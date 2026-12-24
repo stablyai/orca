@@ -25,8 +25,7 @@ import {
 } from '../../../bots/bot-background-sessions'
 import {
   createTabOwnerCache,
-  ownerInputChanged,
-  ownerInputs
+  subscribeStatusBridgeStore
 } from './structured-agent-session-tab-owner-cache'
 import {
   createStructuredSessionMembership,
@@ -166,6 +165,7 @@ function installStatusProjection(): () => void {
         }
         transaction.afterCommit(clean)
       })
+      appSub.markCapacity()
       for (const input of dirty) {
         if (current(input)) {
           input.member.status = input
@@ -354,18 +354,14 @@ function installStatusProjection(): () => void {
   const unsubscribeBackground = subscribeBotBackgroundSessionTabs(() =>
     boundary(() => !disposed && reconcile(false))
   )
-  const unsubscribeApp = useAppStore.subscribeKeys(
-    ownerInputs,
-    (state: AppState, previous: AppState) => {
-      if (disposed) {
-        return
-      }
-      const ownersChanged = ownerInputChanged(state, previous)
-      if (ownersChanged || useAppStore.getState().unifiedTabsByWorktree !== tabsSource) {
-        boundary(() => reconcile(ownersChanged))
-      }
-    }
-  )
+  const appSub = subscribeStatusBridgeStore({
+    members,
+    isDisposed: () => disposed,
+    getTabsSource: () => tabsSource,
+    onReconcile: (ownersChanged) => boundary(() => reconcile(ownersChanged)),
+    forgetBurst: (member) => burst.forget(member),
+    onRevive: (revived) => boundary(() => capture(revived))
+  })
   const unsubscribeLaunch = subscribeStructuredAgentLaunchStatus((sessionIds) =>
     boundary(() => {
       if (disposed) {
@@ -385,7 +381,7 @@ function installStatusProjection(): () => void {
   return () => {
     disposed = true
     burst.dispose()
-    unsubscribeApp()
+    appSub.unsubscribe()
     unsubscribeLaunch()
     unsubscribeBackground()
     for (const group of groups.values()) {

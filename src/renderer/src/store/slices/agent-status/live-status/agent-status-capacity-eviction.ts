@@ -54,18 +54,27 @@ function rootHasLeaf(root: TerminalPaneLayoutNode, leafId: string): boolean {
 // Existing chat tabs and exact terminal leaves prove placement without mounting the workspace.
 export function classifyPaneKeyLiveness(
   layouts: AppState['terminalLayoutsByTabId'],
-  representedTabs?: Pick<ReadonlyMap<string, Tab>, 'get'>
+  representedTabs?: Pick<ReadonlyMap<string, Tab>, 'get'>,
+  openTerminalTabs?: Pick<ReadonlyMap<string, unknown>, 'has'>
 ): (paneKey: string) => PaneLiveness {
   return (paneKey) => {
     const tab = representedTabs?.get(paneKey)
     if (tab?.contentType === 'agent-session' && chatPaneKey(tab.entityId) === paneKey) {
       return 'live'
     }
+    let hasOpenTabWithoutLayout = false
     for (const tabId of paneKeyCandidateTabIds(paneKey)) {
       const root = layouts[tabId]?.root
-      if (root && rootHasLeaf(root, paneKey.slice(tabId.length + 1))) {
-        return 'live'
+      if (root) {
+        if (rootHasLeaf(root, paneKey.slice(tabId.length + 1))) {
+          return 'live'
+        }
+      } else if (openTerminalTabs?.has(tabId)) {
+        hasOpenTabWithoutLayout = true
       }
+    }
+    if (hasOpenTabWithoutLayout) {
+      return 'live'
     }
     const tabId = getTabIdFromPaneKey(paneKey)
     return tabId !== null && layouts[tabId]?.root ? 'dead' : 'unprovable'
@@ -105,7 +114,7 @@ export function classifyEvictionCandidate(
           : evidenceAt + AGENT_STATUS_STALE_AFTER_MS
     }
   }
-  if (isHostOwned && !isUnconfirmed) {
+  if (!isUnconfirmed && (isHostOwned || entry.state === 'waiting' || entry.state === 'blocked')) {
     return null
   }
   return {

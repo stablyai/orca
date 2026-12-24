@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import * as keyedRecordTransitions from '@/store/record-transitions/keyed-record-transitions'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -528,6 +529,52 @@ it('evicts in tier order: dead -> fresh unprovable -> live-stale (incl. unconfir
     pushLiveWorking(5)
     expect(useAppStore.getState().agentStatusByPaneKey.has(activeDoneKey)).toBe(false)
     expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(500)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps 600 layoutless open terminals with working, 31-min-quiet waiting, and blocked agents without eviction', () => {
+  vi.useFakeTimers()
+  try {
+    const start = FIXED_TIME
+    const quietWaitingAt = start
+    const now = start + AGENT_STATUS_STALE_AFTER_MS + 60_000
+    vi.setSystemTime(now)
+    useAppStore.setState(useAppStore.getInitialState(), true)
+
+    const tabsByWorktree: Record<string, ReturnType<typeof makeTab>[]> = {}
+    const panes = Array.from({ length: 600 }, (_, i) => {
+      const worktreeId = `wt-term-${i}`
+      const tabId = `tab-term-${i}`
+      tabsByWorktree[worktreeId] = [makeTab({ id: tabId, worktreeId })]
+      const state = (['working', 'waiting', 'blocked'] as const)[i % 3]!
+      return {
+        paneKey: `${tabId}:leaf-0`,
+        tabId,
+        worktreeId,
+        state,
+        updatedAt: state === 'waiting' ? quietWaitingAt : now
+      }
+    })
+    useAppStore.setState({ tabsByWorktree })
+
+    const store = useAppStore.getState()
+    for (const pane of panes) {
+      store.setAgentStatus(
+        pane.paneKey,
+        { state: pane.state, prompt: pane.state, agentType: 'claude' },
+        undefined,
+        { updatedAt: pane.updatedAt, stateStartedAt: pane.updatedAt },
+        { tabId: pane.tabId, worktreeId: pane.worktreeId }
+      )
+    }
+
+    const statuses = useAppStore.getState().agentStatusByPaneKey
+    expect(statuses.size).toBe(600)
+    for (const pane of panes) {
+      expect(statuses.get(pane.paneKey)?.state).toBe(pane.state)
+    }
   } finally {
     vi.useRealTimers()
   }

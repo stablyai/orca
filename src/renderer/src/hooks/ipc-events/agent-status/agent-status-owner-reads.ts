@@ -1,4 +1,6 @@
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { onScreenWorkspaceIds } from '@/attention/agent-auto-ack-targets'
+import { MAX_LIVE_AGENT_STATUSES } from '@/store/slices/agent-status/live-status/agent-status-capacity-eviction'
 import {
   resolveAgentPaneAuthorityKey,
   sourceTabIdsForAgentPaneAuthorityOwnerTabs
@@ -36,6 +38,7 @@ export function createAgentStatusOwnerReads(args: {
   let flushScheduled = false
   let snapshotRequestId = 0
   let disposed = false
+  let seenCapacity = useAppStore.getState().agentStatusByPaneKey.size >= MAX_LIVE_AGENT_STATUSES
 
   const addPaneTabs = (paneKey: string, fallback?: string): void => {
     const first = paneKeyTabId(paneKey, fallback)
@@ -165,11 +168,28 @@ export function createAgentStatusOwnerReads(args: {
     startFullRead: (callbacks: FullReadCallbacks): boolean => runRead(null, callbacks),
     isCurrent: (requestId: number): boolean => !disposed && requestId === snapshotRequestId,
     onStoreUpdate: (state: AppState, previous: AppState): void => {
+      seenCapacity ||= state.agentStatusByPaneKey.size >= MAX_LIVE_AGENT_STATUSES
       let added = false
       if (unloaded.size > 0) {
         for (const tabId of unloaded.collectDueTabs(state, previous)) {
           due.add(tabId)
           added = true
+        }
+      }
+      if (seenCapacity) {
+        const prevVisible = onScreenWorkspaceIds(previous)
+        for (const workspaceId of onScreenWorkspaceIds(state)) {
+          if (prevVisible.includes(workspaceId)) {
+            continue
+          }
+          for (const tab of state.tabsByWorktree[workspaceId] ?? []) {
+            if (
+              state.agentStatusByPaneKey.projection.tabKeys(tab.id)[Symbol.iterator]().next().done
+            ) {
+              due.add(tab.id)
+              added = true
+            }
+          }
         }
       }
       if (

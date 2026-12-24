@@ -180,7 +180,7 @@ export class AgentStatusProjection {
     return readProjectionMobileSnapshots(this.data, statuses)
   }
   isLivePaneKey(key: string, layouts: AppState['terminalLayoutsByTabId']): boolean {
-    return classifyPaneKeyLiveness(layouts, this.data.represented)(key) === 'live'
+    return classifyPaneKeyLiveness(layouts, this.data.represented, this.data.tabs)(key) === 'live'
   }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],

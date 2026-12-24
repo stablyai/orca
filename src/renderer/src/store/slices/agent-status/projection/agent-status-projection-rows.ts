@@ -105,7 +105,15 @@ export function stageProjectionRows(
     changedKeys.add(key)
   }
   const prepared = new Map<string, PreparedRow>(),
-    classifier = classifyPaneKeyLiveness(state.terminalLayoutsByTabId, represented)
+    openTerminalTabs = {
+      has: (tabId: string) =>
+        nextTabs.has(tabId) ? nextTabs.get(tabId) !== null : data.tabs.has(tabId)
+    },
+    classifier = classifyPaneKeyLiveness(
+      state.terminalLayoutsByTabId,
+      represented,
+      openTerminalTabs
+    )
   for (const key of changedKeys) {
     const accepted = state.agentStatusByPaneKey.get(key),
       entry = sourceEntry(key)

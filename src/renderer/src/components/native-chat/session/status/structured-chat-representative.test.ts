@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
@@ -9,7 +9,12 @@ import { AgentStatusProjectionState } from '@/store/slices/agent-status/projecti
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { createStructuredSessionMembership } from './structured-agent-session-status-membership'
+import {
+  createStructuredSessionMembership,
+  type Member,
+  type ProjectionInput
+} from './structured-agent-session-status-membership'
+import { subscribeVisibleEvictedChats } from './structured-agent-session-tab-owner-cache'
 import { markHostMirrorPatchFullResync } from '@/runtime/web-session-tabs-sync/snapshots/scoped-patch-annotation'
 import {
   getStructuredAgentSessionTabs,
@@ -114,4 +119,79 @@ it('a host frame that retitles only A keeps a repeated terminal id owned by B, a
   expect(stageProjectionTopology(projection, afterState, [], []).nextTabOwners.get('term-x')).toBe(
     'wt-b'
   )
+})
+
+it('revives an evicted finished chat when its workspace becomes visible past 500 rows', () => {
+  const unifiedTabsByWorktree: Record<string, Tab[]> = {}
+  const members = new Map<string, Member>()
+  for (let i = 0; i < 510; i += 1) {
+    const worktreeId = `wt-chat-${i}`
+    const tab = makeStructuredChatTab({
+      id: `chat-tab-${i}`,
+      worktreeId,
+      entityId: `sess-cap-${i}`,
+      label: `Chat ${i}`
+    })
+    if (!isStructuredTab(tab)) {
+      throw new Error('fixture is not a chat tab')
+    }
+    unifiedTabsByWorktree[worktreeId] = [tab]
+    const key = chatPaneKey(tab.entityId)
+    const member: Member = { paneKey: key, tab, hostKey: 'local', group: null }
+    const input: ProjectionInput = {
+      member,
+      tab,
+      summary: {
+        sessionId: tab.entityId,
+        workspaceId: worktreeId,
+        agent: 'claude',
+        status: 'idle',
+        latestPrompt: 'done',
+        updatedAt: 1_700_000_000_000 + i
+      },
+      observation: 'live',
+      failedAt: null,
+      sleptAt: null,
+      directory: undefined
+    }
+    member.status = input
+    member.captured = input
+    members.set(key, member)
+  }
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: 'wt-chat-509',
+    unifiedTabsByWorktree
+  })
+  const store = useAppStore.getState()
+  for (let i = 0; i < 510; i += 1) {
+    store.setAgentStatus(
+      chatPaneKey(`sess-cap-${i}`),
+      { state: 'done', prompt: 'done', agentType: 'claude' },
+      undefined,
+      { updatedAt: 1_700_000_000_000 + i },
+      { tabId: `chat-tab-${i}`, worktreeId: `wt-chat-${i}` },
+      { structuredHostOwned: true }
+    )
+  }
+  const evictedKey = chatPaneKey('sess-cap-0')
+  expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(500)
+  expect(useAppStore.getState().agentStatusByPaneKey.has(evictedKey)).toBe(false)
+
+  const onRevive = vi.fn()
+  const sub = subscribeVisibleEvictedChats({
+    members,
+    isDisposed: () => false,
+    forgetBurst: () => {},
+    onRevive
+  })
+  try {
+    useAppStore.setState({ activeView: 'terminal', activeWorktreeId: 'wt-chat-0' })
+    expect(onRevive).toHaveBeenCalledTimes(1)
+    expect(onRevive.mock.calls[0]?.[0].map((m: Member) => m.paneKey)).toEqual([evictedKey])
+    expect(members.get(evictedKey)?.status).toBeUndefined()
+    expect(members.get(evictedKey)?.captured).toBeUndefined()
+  } finally {
+    sub.unsubscribe()
+  }
 })

@@ -529,4 +529,50 @@ describe('agent-status-ipc-bridge backend reconnect recovery', () => {
       bridge.unsubscribeStore()
     }
   })
+
+  it('re-reads a dropped finished terminal past 500 when its workspace is opened', async () => {
+    const baseTime = 1_700_000_000_000
+    const tabsByWorktree: Record<string, ReturnType<typeof makeTab>[]> = {}
+    const ownerRows = new Map<string, AgentStatusIpcPayload>()
+    for (let i = 0; i < 510; i += 1) {
+      const worktreeId = `wt-cap-${i}`
+      const tabId = `tab-cap-${i}`
+      const paneKey = makePaneKey(tabId, uuidFor(9000 + i))
+      tabsByWorktree[worktreeId] = [makeTab({ id: tabId, worktreeId })]
+      ownerRows.set(paneKey, {
+        paneKey,
+        tabId,
+        worktreeId,
+        connectionId: null,
+        state: 'done',
+        agentType: 'claude',
+        prompt: `finished-${i}`,
+        receivedAt: baseTime + i,
+        stateStartedAt: baseTime + i
+      })
+    }
+    useAppStore.setState({
+      ...initial,
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: 'wt-cap-509',
+      tabsByWorktree
+    })
+    const { bridge } = installOwnerBridge(ownerRows)
+    try {
+      await flushMicrotasks(6)
+      const evictedKey = makePaneKey('tab-cap-0', uuidFor(9000))
+      expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(500)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(evictedKey)).toBe(false)
+
+      // Opening the dropped workspace re-reads its terminal from the owner.
+      useAppStore.setState({ activeView: 'terminal', activeWorktreeId: 'wt-cap-0' })
+      await flushMicrotasks(6)
+      expect(useAppStore.getState().agentStatusByPaneKey.get(evictedKey)?.state).toBe('done')
+      expect(useAppStore.getState().agentStatusByPaneKey.get(evictedKey)?.prompt).toBe('finished-0')
+    } finally {
+      bridge.disposeAsyncState()
+      bridge.unsubscribeStore()
+    }
+  })
 })

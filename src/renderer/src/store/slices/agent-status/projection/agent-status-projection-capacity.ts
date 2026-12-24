@@ -93,7 +93,7 @@ export function projectionEvictionKeys(
     }
     drafts.set(statuses, draft)
   }
-  const classify = classifyPaneKeyLiveness(layouts, data.represented)
+  const classify = classifyPaneKeyLiveness(layouts, data.represented, data.tabs)
   for (const [key, row] of statuses.replacementsSince(draft.offset)) {
     const rank = row
       ? draft.ranks.has(key)
