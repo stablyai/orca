@@ -63,6 +63,19 @@ export function pickAgentAccountPins(
   return pins
 }
 
+/** The pins a draft changed; an own undefined key clears one, so the record inherits the project's again. */
+export function changedAgentAccountPins(
+  initial: AgentAccountPins,
+  draft: AgentAccountPins
+): AgentAccountPins {
+  return Object.fromEntries(
+    REPO_AGENT_ACCOUNT_FIELDS.filter((field) => draft[field] !== initial[field]).map((field) => [
+      field,
+      draft[field]
+    ])
+  )
+}
+
 /** Applies pin updates to a record: null clears, undefined leaves, an id sets. */
 export function withAgentAccountPins<T extends AgentAccountPins>(
   record: T,

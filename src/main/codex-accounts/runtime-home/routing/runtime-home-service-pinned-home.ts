@@ -18,6 +18,7 @@ import {
 import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { assertStableHostLaunchHome } from './runtime-home-launch-fencing'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
@@ -34,7 +35,7 @@ export abstract class CodexRuntimeHomePinnedHome extends CodexRuntimeHomeRouting
     const account = this.store
       .getSettings()
       .codexManagedAccounts.find((saved) => saved.id === accountId)
-    return account && !this.getWslManagedHomePath(account) ? account : null
+    return account && !getWslManagedHomePath(account) ? account : null
   }
 
   private pinnedAccountId(target?: CodexAccountSelectionTarget): string | null {

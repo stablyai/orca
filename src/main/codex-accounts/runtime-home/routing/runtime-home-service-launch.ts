@@ -23,6 +23,7 @@ import {
   prepareHostManagedAccountLaunch,
   type VerifiedStableHostLaunchHome
 } from './runtime-home-launch-fencing'
+import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import { CodexRuntimeHomeLaunchReadOnly } from './runtime-home-service-launch-read-only'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
@@ -36,7 +37,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeLaunchReadO
       normalizeCodexRuntimeSelection(settings).host
     )
     // WSL selection must not make cold-start reconciliation treat host auth as previously managed.
-    this.lastSyncedAccountId = this.getWslManagedHomePath(activeAccount)
+    this.lastSyncedAccountId = getWslManagedHomePath(activeAccount)
       ? null
       : normalizeCodexRuntimeSelection(settings).host
   }
@@ -133,7 +134,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeLaunchReadO
     }
     syncSystemCodexResourcesIntoManagedHome()
     if (options?.reusePreparedLaunch) {
-      return this.getRuntimeHomePath()
+      return this.homeLayout.getRuntimeHomePath()
     }
     if (options?.deferConfigSync) {
       options.deferConfigSync({
@@ -153,7 +154,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeLaunchReadO
         resolveHostCodexSessionSourceHome(this.store.getSettings())
       )
     }
-    return this.getRuntimeHomePath()
+    return this.homeLayout.getRuntimeHomePath()
   }
 
   /** A pin saved while the selected home's evidence is read moves the launch, so refuse it. */
@@ -253,7 +254,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeLaunchReadO
       (!codexHomePath && !options.reattached) ||
       (codexHomePath &&
         normalizeRuntimePathForComparison(codexHomePath) !==
-          normalizeRuntimePathForComparison(this.getRuntimeHomePath()))
+          normalizeRuntimePathForComparison(this.homeLayout.getRuntimeHomePath()))
     ) {
       return null
     }

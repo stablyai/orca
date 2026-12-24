@@ -14,6 +14,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import {
+  isAwaitingWorkspaceEmojiShortcodes,
+  resolveAwaitedWorkspaceEmojiShortcodes
+} from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import { useWorktreeMetaWorkspace } from './use-worktree-meta-workspace'
 import {
   getScreenSubmitShortcutLabel,
@@ -40,7 +44,7 @@ import { WorktreeAccountField } from './WorktreeAccountField'
 import {
   agentAccountPinField,
   pickAgentAccountPins,
-  REPO_AGENT_ACCOUNT_FIELDS,
+  changedAgentAccountPins,
   type AgentAccountPins
 } from '../../../../../../shared/agent-accounts/agent-account-pin'
 
@@ -104,6 +108,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
   const [saving, setSaving] = useState(false)
+  const [awaitingEmoji, setAwaitingEmoji] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [dialogElement, setDialogElement] = useState<HTMLElement | null>(null)
   const displayNameInputRef = useRef<HTMLInputElement>(null)
@@ -121,21 +126,21 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     setSaveError(null)
     await runWithFinally(
       async () => {
+        let settledName = displayNameInput
+        if (displayNameEdited && isAwaitingWorkspaceEmojiShortcodes(displayNameInput)) {
+          setAwaitingEmoji(true)
+          settledName = await resolveAwaitedWorkspaceEmojiShortcodes(displayNameInput)
+          setAwaitingEmoji(false)
+        }
+        const displayName = settledName.trim()
         const updates = {
-          ...(displayNameEdited || displayNameInput.trim() !== initial.displayName
-            ? { displayName: displayNameInput.trim() }
-            : {}),
+          ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
           ...buildWorkspaceAttachmentEdits({
             initial: initial.items,
             draft: items
           }),
-          // An own undefined key clears the workspace's account, so it inherits the project's again.
-          ...Object.fromEntries(
-            REPO_AGENT_ACCOUNT_FIELDS.filter(
-              (field) => accountPins[field] !== initial.accountPins[field]
-            ).map((field) => [field, accountPins[field]])
-          )
+          ...changedAgentAccountPins(initial.accountPins, accountPins)
         }
         const result =
           executionHostId || suppressHostedReviewRefresh
@@ -241,6 +246,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
               setDisplayNameEdited(true)
             }}
             portalContainer={dialogElement}
+            // Not disabled: that drops focus, so a failed save could not be retried from the keyboard.
+            readOnly={awaitingEmoji}
             value={displayNameInput}
           />
           <WorktreeLinkedItemsField

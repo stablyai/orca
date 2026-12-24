@@ -132,7 +132,7 @@ type ParityMainSnapshot = {
   seq: number
   alternateScreen: boolean
   pendingDeliveryStartSeq?: number
-  /** Write the hidden stream’s incomplete escape last, after post-replay resets (Bug E). */
+  /** Write the hidden stream’s incomplete escape last, after post-replay resets. */
   pendingEscapeTailAnsi?: string
 }
 

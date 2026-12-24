@@ -29,6 +29,7 @@ import {
   setFullWindowVisibilityChecker
 } from '../host/full-window-broadcast-port'
 import type { IpcHandleRegistrar, registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
+import { broadcastWhenWslDistroRunning } from '../ipc/preflight/preflight-wsl-refusal-retry'
 import { registerRepoCatalogHandlers } from '../ipc/repos/repo-catalog-handlers'
 import { registerProjectWorkspaceHandlers } from '../ipc/repos/project-workspace-handlers'
 import { registerProjectGroupHandlers } from '../ipc/repos/project-group-handlers'
@@ -140,8 +141,13 @@ export function registerBackendCatalogIpcHandlers(options: {
       getUserDataPath: () => options.userDataPath
     })
   )
-  registerCatalogHandlers(null, store, runtime, registrar, (channels, load) =>
-    registerLazyBackendIpcGroup(registrar, channels, load)
+  registerCatalogHandlers(
+    null,
+    store,
+    runtime,
+    registrar,
+    (channels, load) => registerLazyBackendIpcGroup(registrar, channels, load),
+    broadcastWhenWslDistroRunning
   )
   const disposeWorkspaceCleanup = registerWorkspaceCleanupHandlers(
     store,
