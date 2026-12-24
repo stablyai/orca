@@ -15,6 +15,7 @@ import {
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
@@ -91,10 +92,21 @@ const ERRNO_TO_SFTP_CODE: Record<string, number> = {
   EBUSY: 4
 }
 
+const SSH_FX_OP_UNSUPPORTED = 8
+
 function toSftpError(failure: { errno?: string; message?: string }): Error {
   const err = new Error(failure.message ?? 'wsl fs bridge failure') as Error & { code?: number }
   err.code = ERRNO_TO_SFTP_CODE[failure.errno ?? ''] ?? 5
   return err
+}
+
+function toHardLinkError(failure: { errno?: string; message?: string }): Error {
+  const cause = toSftpError(failure)
+  // Classify from the guest Linux errno only; fixed text prevents path/message substrings triggering SFTP fallback.
+  const code = isHardLinkUnsupported({ code: failure.errno }, 'linux')
+    ? SSH_FX_OP_UNSUPPORTED
+    : (ERRNO_TO_SFTP_CODE[failure.errno ?? ''] ?? 5)
+  return Object.assign(new Error('wsl fs bridge link failed', { cause }), { code })
 }
 
 function toHookStat({ mode, uid, gid }: WslFsStat): WslHookStat {
@@ -165,6 +177,22 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
         callback,
         (r) => r.path
       )
+    },
+    ext_openssh_hardlink(src: string, dst: string, callback: SftpCallback): void {
+      mux
+        .request(WSL_HOOK_FS_METHODS.link, { src, dst })
+        .then((raw) => {
+          const result = raw as WslFsResult<Record<string, never>>
+          if (!result || typeof result !== 'object' || result.ok !== true) {
+            callback(toHardLinkError((result ?? {}) as { errno?: string; message?: string }))
+            return
+          }
+          callback(null, undefined)
+        })
+        .catch((err) => {
+          const cause = err instanceof Error ? err : new Error(errorMessage(err))
+          callback(Object.assign(new Error('wsl fs bridge link failed', { cause }), { code: 5 }))
+        })
     },
     // Guest POSIX rename supplies OpenSSH atomic overwrite semantics.
     ext_openssh_rename(src: string, dst: string, callback: SftpCallback): void {

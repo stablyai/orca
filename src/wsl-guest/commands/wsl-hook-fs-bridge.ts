@@ -114,6 +114,15 @@ export function registerWslHookFsHandlers(
     }
   )
 
+  dispatcher.onRequest(WSL_HOOK_FS_METHODS.link, async (params): Promise<WslFsResult> => {
+    try {
+      await fs.link(scoped(params.src), scoped(params.dst))
+      return { ok: true }
+    } catch (err) {
+      return failure(err)
+    }
+  })
+
   dispatcher.onRequest(WSL_HOOK_FS_METHODS.rename, async (params): Promise<WslFsResult> => {
     try {
       // Why: POSIX rename overwrites atomically — exactly the OpenSSH
