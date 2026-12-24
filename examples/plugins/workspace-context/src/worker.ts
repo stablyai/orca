@@ -6,7 +6,7 @@ import { inlineRestriction } from './source-access'
 import { readDocument, saveSource } from './source-save'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { discover, inside } from './discovery'
-import type { Location, OpenResult, Preview, Selection } from './protocol'
+import type { Location, OpenResult, Preview, SaveResult, Selection } from './protocol'
 
 // Legacy workspace IDs can contain host paths that Orca omits from frame events.
 function workspaceKey(id: string) {
@@ -105,7 +105,8 @@ export default function activate(orca: OrcaWorkerApi) {
     }
     return { kind: 'tab' }
   })
-  orca.panels.handle('context.save', async (input) => {
+  orca.panels.handle('context.save', async (input, { signal, panel }) => {
+    signal.throwIfAborted()
     const selected = await select(input)
     const { target } = selected
     const requireInline = ({
@@ -125,13 +126,29 @@ export default function activate(orca: OrcaWorkerApi) {
     if (saving.has(target)) {
       throw new Error('Another save is in progress.')
     }
-    const pending = saveSource({ ...input, target }, async () => {
+    const checkOwnership = async () => {
       const current = await workspaceLocations(input)
       requireInline(await current.ownership(target))
-    })
+    }
+    const reportLate = (result: SaveResult) => {
+      // A timeout drops the normal reply, even if the exchange has already committed.
+      if (signal.aborted) {
+        orca.panels.post(
+          'context.saveFinished',
+          { workspaceKey: input.workspaceKey, target, previousDigest: input.digest, result },
+          { panel: panel.id }
+        )
+      }
+    }
+    const pending = saveSource({ ...input, target }, checkOwnership, signal)
     saving.set(target, pending)
     try {
-      return await pending
+      const saved = await pending
+      reportLate(saved)
+      return saved
+    } catch (error) {
+      reportLate({ error: error instanceof Error ? error.message : String(error) })
+      throw error
     } finally {
       saving.delete(target)
     }

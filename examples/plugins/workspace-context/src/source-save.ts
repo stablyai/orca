@@ -57,8 +57,10 @@ async function verifyPrivateCopy(target: string, digest: string, original: BigIn
 
 export async function saveSource(
   { entry, target, text, digest }: Pick<Selection, 'entry' | 'target'> & Preview,
-  checkOwnership?: () => Promise<void>
+  checkOwnership?: () => Promise<void>,
+  signal?: AbortSignal
 ) {
+  signal?.throwIfAborted()
   if (typeof text !== 'string' || Buffer.byteLength(text) > inlineEditLimit) {
     throw new Error(inlineSizeWarning)
   }
@@ -97,6 +99,7 @@ export async function saveSource(
     if ((await realpath(entry)) !== target) {
       throw new Error('The source moved. Refresh the panel before continuing.')
     }
+    signal?.throwIfAborted()
     // A timeout can arrive after the swap. Only clean up a confirmed refusal.
     retain = true
     const result = await exchangeFiles(
@@ -105,7 +108,8 @@ export async function saveSource(
       before,
       staged,
       entry,
-      checkOwnership
+      checkOwnership,
+      signal
     ).catch((cause) => {
       throw new Error(`Check the source and the alternate file before retrying. ${alternate}`, {
         cause

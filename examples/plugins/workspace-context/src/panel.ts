@@ -1,4 +1,13 @@
-import { draftText, tooLarge, type Draft } from './inline-draft'
+import {
+  discardDraft,
+  drafts,
+  draftStatus,
+  editDraft,
+  saveDraft,
+  recordSave,
+  tooLarge,
+  type Draft
+} from './inline-draft'
 import { inlineSizeWarning, launches, type Selection, type Source } from './protocol'
 
 const agent = document.querySelector<HTMLSelectElement>('#agent')!
@@ -8,13 +17,15 @@ const heading = document.getElementById('workspace')!
 const rows = document.querySelector<HTMLTemplateElement>('#file-row')!
 const form = document.querySelector<HTMLTemplateElement>('#edit-form')!
 const sections = document.querySelectorAll<HTMLButtonElement>('nav button')
-const drafts = new Map<string, Draft>()
-const receipts = new Map<string, string>()
-const saveErrors = new Map<string, string>()
 let workspaceKey: string | null = null
 let sources: Source[] = []
 let category = 'Instructions'
-let opened: { button: HTMLButtonElement; editor: HTMLElement } | null = null
+let opened: {
+  button: HTMLButtonElement
+  editor: HTMLElement
+  draft?: Draft
+  refresh?: () => void
+} | null = null
 let scanGeneration = 0
 let contextGeneration = 0
 
@@ -25,6 +36,17 @@ for (const name of launches) {
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
+
+orca.plugin.on('context.saveFinished', ({ workspaceKey, target, previousDigest, result }) => {
+  const key = JSON.stringify([workspaceKey, target])
+  const visible = opened?.editor.dataset.key === key ? opened : null
+  const draft = drafts.get(key) ?? visible?.draft
+  if (!draft || draft.digest !== previousDigest) {
+    return
+  }
+  recordSave(key, draft, result)
+  visible?.refresh?.()
+})
 
 function collapse() {
   if (!opened) {
@@ -112,14 +134,13 @@ function showEditor(
   const discard = editor.querySelector<HTMLButtonElement>('.discard')!
   const status = editor.querySelector<HTMLElement>('[role="status"]')!
   function showStatus(message = '') {
-    status.textContent = [message, saveErrors.get(key), receipts.get(key)].filter(Boolean).join(' ')
+    status.textContent = draftStatus(key, message)
   }
   area.setAttribute('aria-label', `Edit ${file.name}`)
   area.value = draft.text
   editor.querySelector('.destination')!.textContent = file.target
   discard.onclick = () => {
-    saveErrors.delete(key)
-    drafts.delete(key)
+    discardDraft(key)
     const button = opened?.button
     collapse()
     if (sources.some((source) => source.target === file.target)) {
@@ -127,6 +148,10 @@ function showEditor(
     } else {
       listFiles()
     }
+  }
+  if (opened?.editor === editor) {
+    opened.draft = draft
+    opened.refresh = draft.readOnlyReason ? showStatus : update
   }
   if (draft.readOnlyReason) {
     area.readOnly = true
@@ -147,13 +172,7 @@ function showEditor(
     showStatus(draft.saving ? 'Saving…' : oversized ? inlineSizeWarning : draft.message)
   }
   area.oninput = () => {
-    draft.text = draftText(draft.original, area.value)
-    draft.message = ''
-    if (draft.text !== draft.original) {
-      drafts.set(key, draft)
-    } else {
-      drafts.delete(key)
-    }
+    editDraft(key, draft, area.value)
     update()
   }
   save.onclick = async () => {
@@ -163,20 +182,7 @@ function showEditor(
     draft.saving = true
     update()
     try {
-      const saved = await orca.plugin.request('context.save', {
-        ...selection,
-        text: draft.text,
-        digest: draft.digest
-      })
-      draft.original = saved.text
-      draft.digest = saved.digest
-      const receipt = `Check the previous file for edits from other apps before removing it. ${saved.recoveryPath}`
-      receipts.set(key, receipt)
-      saveErrors.delete(key)
-      draft.message = 'Saved.'
-      drafts.delete(key)
-    } catch (error) {
-      saveErrors.set(key, errorText(error))
+      await saveDraft(key, draft, selection)
     } finally {
       draft.saving = false
       if (area.isConnected) {

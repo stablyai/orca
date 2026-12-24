@@ -101,7 +101,8 @@ export async function exchangeFiles(
   before: Awaited<ReturnType<typeof fileVersion>>,
   staged: Awaited<ReturnType<typeof fileVersion>>,
   entry: string,
-  authorize?: () => Promise<void>
+  authorize?: () => Promise<void>,
+  signal?: AbortSignal
 ) {
   if (!python) {
     return 'unsupported'
@@ -133,6 +134,7 @@ export async function exchangeFiles(
   }
   try {
     await authorize?.()
+    signal?.throwIfAborted()
   } catch (error) {
     stdin.end()
     await execution.catch(() => undefined)

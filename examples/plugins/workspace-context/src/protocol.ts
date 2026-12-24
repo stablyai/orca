@@ -25,8 +25,18 @@ export type Location = { workspaceKey: string }
 export type Selection = Location & { entry: string; target: string }
 export type Catalog = { sources: Source[] }
 export type Preview = { text: string; digest: string }
+export type Saved = Preview & { recoveryPath: string }
+export type SaveResult = Saved | { error: string }
 export type OpenResult = { kind: 'tab' } | ({ kind: 'inline'; readOnlyReason?: string } & Preview)
 declare module 'orca' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- plugin event declaration merging
+  interface PluginPanelEvents {
+    'context.saveFinished': Location & {
+      target: string
+      previousDigest: string
+      result: SaveResult
+    }
+  }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- plugin request declaration merging
   interface PluginRequests {
     'context.current': { input: Record<string, never>; output: string | null }
@@ -34,7 +44,7 @@ declare module 'orca' {
     'context.open': { input: Selection & { hasDraft?: boolean }; output: OpenResult }
     'context.save': {
       input: Selection & { digest: string; text: string }
-      output: Preview & { recoveryPath: string }
+      output: Saved
     }
   }
 }

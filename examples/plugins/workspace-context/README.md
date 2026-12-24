@@ -8,6 +8,8 @@ If a reused link moves or disappears, Save refuses to follow the changed link or
 
 Before switching to an older Orca release, save or copy unsaved edits in linked tabs. Version 1.4.304 can read the draft and its content signature, but it drops the link identity check.
 
+The manifest’s minimum Orca version (1.4.259) covers the plugin API. The linked-tab checks above require the native editor changes in [Orca PR #51874](https://github.com/stablyai/orca/pull/51874). On earlier builds, two paths can open separate tabs. Before editing a link on those builds, save any open draft and open the original file directly in Files.
+
 ## Run the demo
 
 Use this opt-in example in the Orca desktop app. Enable plugins in Orca, then run these commands from this directory in a terminal connected to Orca. Each user approves their own copy.
@@ -33,7 +35,9 @@ The panel previews and saves UTF-8 Markdown up to 48 KiB. This leaves room in a 
 
 If the workspace list is incomplete or Orca cannot inspect a workspace root, Context opens known workspace files in their tabs and limits other files to a preview. The worker checks which workspace owns the file when you open it, while preparing a save and once more when the file exchange is ready. If a workspace claims the file before the last check, the worker refuses the save and the panel keeps your draft. A rollback also checks ownership before it can exchange the two files again. The panel waits for a pending save to finish and checks ownership again before opening the native tab. A folder registered after the final ownership check cannot cancel a file exchange that is already authorized.
 
-Inline saving requires a file you own with one link and ordinary Unix permissions. It uses an isolated system Python 3 process for one atomic file exchange. The source path stays present. The worker checks the owner, group, mode, access control lists and extended attributes, including security labels. It installs the new contents with owner access only. It restores group and other permissions after checking both files. Other accounts can briefly lose access. If the check fails and the worker cannot safely restore the previous file, the new file can remain private.
+Closing the panel or timing out cancels a pending save until the worker commits the exchange. After that point, the worker finishes checking both files and rolls back if necessary. The worker sends a late result to the original panel if it is still open. If a result is missing, check both files and their permissions before retrying.
+
+Inline saving requires a file you own with one link and ordinary Unix permissions. It uses an isolated system Python 3 process for one atomic file exchange. The source path stays present. The worker checks the owner, group, mode, access control lists and extended attributes, including security labels. It installs the new contents with owner access only. It restores group and other permissions after checking both files. Other accounts can briefly lose access. An interruption or a failed rollback can leave the new file private. Check the original file’s permissions on the recovery copy before restoring access.
 
 - On macOS, the example uses Python from the Command Line Tools or Xcode, `/bin/ls -ldne`, `/usr/bin/xattr -slx` and a volume that supports `RENAME_SWAP`.
 - On Linux, it uses `/usr/bin/python3`, `/usr/bin/getfacl` and `renameat2` with `RENAME_EXCHANGE`.
