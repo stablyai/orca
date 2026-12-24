@@ -110,7 +110,7 @@ export class AcpJsonRpcPeer {
   request(
     method: string,
     params: unknown,
-    options?: Pick<AcpRequestOptions, 'timeoutMs' | 'onTimeout'>
+    options?: Pick<AcpRequestOptions, 'timeoutMs' | 'onTimeout' | 'onId'>
   ): Promise<unknown>
   request(
     method: string,

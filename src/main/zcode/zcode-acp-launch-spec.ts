@@ -5,6 +5,11 @@ import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
+  providerDiagnostic,
+  withProviderDiagnostic
+} from '../../shared/agent-session/failures/agent-session-failure'
+import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -27,11 +32,11 @@ const ZCODE_TERMINAL_VALUE_FLAGS = new Set([
   '--prompt',
   '--target',
   '--surface',
-  '--workflow-mode',
-  '--disallowed-tools',
-  '--disallowedTools'
+  '--workflow-mode'
 ])
 const ZCODE_TERMINAL_BOOL_FLAGS = new Set(['-c', '--continue', '--target-replace'])
+// Tool exclusions cannot be enforced by `app-server --stdio`; fail closed instead of dropping them.
+const ZCODE_UNSUPPORTED_POLICY_FLAGS = new Set(['--disallowed-tools', '--disallowedTools'])
 
 export function zcodeAppServerPrefixArgs(prefixArgs: readonly string[]): string[] {
   const kept: string[] = []
@@ -42,6 +47,18 @@ export function zcodeAppServerPrefixArgs(prefixArgs: readonly string[]): string[
     }
     const eq = token.indexOf('=')
     const flag = eq !== -1 ? token.slice(0, eq) : token
+    if (ZCODE_UNSUPPORTED_POLICY_FLAGS.has(flag)) {
+      throw withProviderDiagnostic(
+        new AgentSessionPreSpawnError(
+          `ZCode Chat does not support ${flag} in the Command setting`,
+          { reason: 'agentCommandNotRunnable' }
+        ),
+        providerDiagnostic(
+          `ZCode Chat cannot enforce ${flag} from the Command setting; use Terminal mode or remove ${flag}`,
+          'person'
+        )
+      )
+    }
     if (ZCODE_TERMINAL_VALUE_FLAGS.has(flag)) {
       if (eq === -1 && i + 1 < prefixArgs.length) {
         i++
@@ -101,6 +118,8 @@ export const ZCODE_LAUNCH_SPEC: AcpLaunchSpec = {
     discardSession: async () => undefined
   },
   modelConfigFiles: zcodeModelConfigFiles,
+  // `zcode app-server` does not accept Orca session-open MCP servers.
+  botToolsOff: "ZCode doesn't load the tools Orca passes to its chats",
   transcriptImport: null,
   sessionHistory: ZCODE_SESSION_HISTORY
 }

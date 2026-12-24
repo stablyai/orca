@@ -61,7 +61,18 @@ export const zcodePromptSchema = lazyZodSchema(() =>
 export const zcodeSendReplySchema = lazyZodSchema(() =>
   z.object({
     accepted: z.literal(true),
-    turnId: z.string().min(1).optional()
+    turnId: z.string().min(1).optional(),
+    stateRevision: z.number().optional()
+  })
+)
+
+export const zcodeStateUpdatedSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    scope: z.string().optional(),
+    reason: z.string().optional(),
+    revision: z.number().optional(),
+    patch: z.object({ status: z.string().optional() }).optional()
   })
 )
 

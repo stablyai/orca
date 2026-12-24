@@ -5,15 +5,18 @@ import {
   parseZcodeSubscribeSnapshot,
   ZCODE_SELECTABLE_MODE_SET,
   zcodeAddressSchema,
-  zcodePermissionAnswerSchema,
-  zcodePermissionRequestSchema,
   zcodePromptSchema,
   zcodeSendReplySchema,
   zcodeSessionSchema,
   zcodeSetConfigOptionSchema,
   type StoredZcodeModel
 } from './zcode-protocol'
-import { dispatchZcodeSessionEvent, type ActiveZcodeTurn } from './zcode-events'
+import {
+  dispatchZcodeSessionEvent,
+  dispatchZcodeStateUpdated,
+  forwardZcodePermissionRequest,
+  type ActiveZcodeTurn
+} from './zcode-events'
 
 const stop = (stopReason: 'end_turn' | 'cancelled') => ({ stopReason })
 
@@ -138,7 +141,13 @@ export class ZcodeChat {
     }
     const content = parsed.data.prompt.map((item) => item.text).join('\n')
     return new Promise<ReturnType<typeof stop>>((resolve, reject) => {
-      const turn: ActiveZcodeTurn = { emittedText: false, resolve, reject }
+      const turn: ActiveZcodeTurn = {
+        accepted: false,
+        cancelling: false,
+        emittedText: false,
+        resolve,
+        reject
+      }
       this.turn = turn
       void this.server
         .request('session/send', { sessionId, content })
@@ -147,8 +156,14 @@ export class ZcodeChat {
           if (!accepted.success) {
             throw new Error('ZCode refused the prompt')
           }
-          if (this.turn === turn && accepted.data.turnId) {
-            turn.turnId = accepted.data.turnId
+          if (this.turn === turn) {
+            turn.accepted = true
+            if (accepted.data.turnId) {
+              turn.turnId = accepted.data.turnId
+            }
+            if (accepted.data.stateRevision !== undefined) {
+              turn.stateRevision = accepted.data.stateRevision
+            }
           }
         })
         .catch((error: unknown) => {
@@ -209,26 +224,19 @@ export class ZcodeChat {
     if (
       method !== 'session/cancel' ||
       !this.turn ||
+      this.turn.cancelling ||
       zcodeAddressSchema.safeParse(params).data?.sessionId !== this.id
     ) {
       return
     }
     const turn = this.turn
-    if (turn.turnId) {
-      this.ignoredTurns.add(turn.turnId)
-    }
-    void this.server
-      .request('session/stop', { sessionId: this.id })
-      .then(() => {
-        if (this.turn === turn) {
-          if (turn.turnId) {
-            this.ignoredTurns.add(turn.turnId)
-          }
-          this.turn = undefined
-          turn.resolve(stop('cancelled'))
-        }
-      })
-      .catch(() => this.server.close())
+    turn.cancelling = true
+    // ZCode acknowledges session/stop before releasing the session; wait for turn/state completion.
+    void this.server.request('session/stop', { sessionId: this.id }).catch(() => {
+      if (this.turn === turn) {
+        this.server.close()
+      }
+    })
   }
 
   async serverRequest(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -242,40 +250,12 @@ export class ZcodeChat {
     if (method !== 'interaction/requestPermission') {
       throw new Error('Unsupported ZCode request')
     }
-    const ask = zcodePermissionRequestSchema.safeParse(params).data
-    const toolCallId = ask?.toolCallId ?? ask?.requestId
-    if (!ask || !toolCallId || ask.sessionId !== this.id || !this.turn || signal?.aborted) {
-      return { decision: 'deny' }
-    }
-    const turn = this.turn
-    let onAbort: (() => void) | undefined
-    try {
-      const request = this.host.request('session/request_permission', {
-        sessionId: this.id,
-        toolCall: { toolCallId, title: ask.toolName, rawInput: ask.input },
-        options: [
-          { optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
-          { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
-        ]
-      })
-      const answer = signal
-        ? await Promise.race([
-            request,
-            new Promise<never>((_, reject) => {
-              onAbort = () => reject(new Error('Permission request cancelled'))
-              signal.addEventListener('abort', onAbort, { once: true })
-            })
-          ])
-        : await request
-      const allowed = zcodePermissionAnswerSchema.safeParse(answer).success
-      return { decision: allowed && !signal?.aborted && turn === this.turn ? 'allow' : 'deny' }
-    } catch {
-      return { decision: 'deny' }
-    } finally {
-      if (signal && onAbort) {
-        signal.removeEventListener('abort', onAbort)
-      }
-    }
+    return forwardZcodePermissionRequest(params, {
+      host: this.host,
+      sessionId: this.id,
+      getTurn: () => this.turn,
+      signal
+    })
   }
 
   private emitUpdate(update: Record<string, unknown>): void {
@@ -288,6 +268,17 @@ export class ZcodeChat {
   }
 
   event(method: string, params: unknown): void {
+    if (method === 'state.updated') {
+      dispatchZcodeStateUpdated(params, {
+        sessionId: this.id,
+        turn: this.turn,
+        ignoredTurns: this.ignoredTurns,
+        clearTurn: () => {
+          this.turn = undefined
+        }
+      })
+      return
+    }
     if (method !== 'session/event') {
       return
     }

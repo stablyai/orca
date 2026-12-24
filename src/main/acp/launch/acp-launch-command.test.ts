@@ -264,4 +264,40 @@ describe('ZCode Command override resolution', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it.each(['--disallowed-tools Bash', '--disallowedTools=Bash'])(
+    'fails closed when Command override carries %s',
+    async (flagArg) => {
+      const dir = mkdtempSync(join(tmpdir(), 'acp-zcode-disallowed-'))
+      try {
+        const program = join(dir, process.platform === 'win32' ? 'zcode.cmd' : 'zcode')
+        writeFileSync(program, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+        chmodSync(program, 0o755)
+        const spec = acpLaunchSpecFor('zcode')
+        if (!spec) {
+          throw new Error('no ACP launch spec for zcode')
+        }
+        const env = { HOME: dir, USERPROFILE: dir, PATH: join(dir, 'empty-bin') }
+        const options = {
+          commandSettings: { agentCmdOverrides: { zcode: `"${program}" ${flagArg}` } },
+          dataDirectory: null
+        }
+
+        expect(() => resolveAcpLaunchCommand(spec, env, options)).toThrow(
+          expect.objectContaining({
+            name: 'AgentSessionPreSpawnError',
+            reason: 'agentCommandNotRunnable'
+          })
+        )
+        await expect(resolveAcpLaunchCommandAsync(spec, env, options)).rejects.toThrow(
+          expect.objectContaining({
+            name: 'AgentSessionPreSpawnError',
+            reason: 'agentCommandNotRunnable'
+          })
+        )
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
 })

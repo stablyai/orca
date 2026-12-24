@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
+import type { AcpPermissionHandler } from '../acp/protocol/acp-permission-requests'
 import { acpConnectionProtocolOptions } from '../acp/launch/acp-client-info'
 import { acpSpecRelays } from '../acp/process/acp-relay-work-markers'
 import { ZCODE_LAUNCH_SPEC } from './zcode-acp-launch-spec'
@@ -11,14 +12,28 @@ const ref = { providerId: 'account:bigmodel-individual-coding-plan', modelId: 'G
 const id = `${ref.providerId}/${ref.modelId}`
 const sessionId = 'test-session'
 
-function fixture(options: { resumeMode?: string; malformedCompletion?: boolean } = {}) {
+function fixture(
+  options: {
+    resumeMode?: string
+    malformedCompletion?: boolean
+    onPermission?: AcpPermissionHandler
+    onFrame?: (
+      frame: Record<string, unknown>,
+      helpers: {
+        send: (value: unknown) => void
+        event: (type: string, payload: unknown, turnId?: string) => void
+      }
+    ) => boolean | void
+  } = {}
+) {
   const input = new PassThrough()
   const output = new PassThrough()
   const frames: Record<string, unknown>[] = []
   const events: unknown[] = []
   const client = new AcpSessionRuntime(input, output, {
     ...acpConnectionProtocolOptions(ZCODE_LAUNCH_SPEC),
-    onPermission: () => ({ outcome: { outcome: 'selected', optionId: 'allow' } })
+    onPermission:
+      options.onPermission ?? (() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }))
   })
   client.subscribe((event) => events.push(event))
   const send = (value: unknown) => input.write(`${JSON.stringify(value)}\n`)
@@ -31,6 +46,9 @@ function fixture(options: { resumeMode?: string; malformedCompletion?: boolean }
     (raw) => {
       const frame = z.record(z.string(), z.unknown()).parse(raw)
       frames.push(frame)
+      if (options.onFrame?.(frame, { send, event }) === true) {
+        return
+      }
       const { method, id: frameId } = z
         .object({ method: z.string().optional(), id: z.union([z.number(), z.string()]) })
         .parse(frame)
@@ -111,6 +129,8 @@ function fixture(options: { resumeMode?: string; malformedCompletion?: boolean }
     client,
     events,
     frames,
+    send,
+    event,
     close() {
       client.close()
       input.end()
@@ -120,8 +140,9 @@ function fixture(options: { resumeMode?: string; malformedCompletion?: boolean }
 }
 
 describe('ZCode app-server bridge', () => {
-  it('excludes bridged specs from ACP daemon relay', () => {
+  it('excludes bridged specs from ACP daemon relay and marks session MCP unsupported', () => {
     expect(acpSpecRelays(ZCODE_LAUNCH_SPEC)).toBe(false)
+    expect(ZCODE_LAUNCH_SPEC.botToolsOff).toBeTruthy()
   })
 
   it('bridges model, thought level, permission mode, tools, and approvals without outbound jsonrpc', async () => {
@@ -215,6 +236,153 @@ describe('ZCode app-server bridge', () => {
       await expect(f.client.prompt([{ type: 'text', text: 'test' }])).rejects.toThrow(
         'malformed turn completion'
       )
+    } finally {
+      f.close()
+    }
+  })
+
+  it('cancels the forwarded host permission request and replies deny when ZCode aborts', async () => {
+    let hostSignal: AbortSignal | undefined
+    let resolveHostPermission!: () => void
+    const permissionReachedHost = new Promise<void>((resolve) => {
+      resolveHostPermission = resolve
+    })
+    let hostAbortedResolve!: () => void
+    const hostAborted = new Promise<void>((resolve) => {
+      hostAbortedResolve = resolve
+    })
+    const f = fixture({
+      resumeMode: 'build',
+      onPermission: (_req, context) => {
+        hostSignal = context.signal
+        context.signal.addEventListener('abort', () => hostAbortedResolve(), { once: true })
+        resolveHostPermission()
+        return new Promise(() => {})
+      },
+      onFrame: (frame, { send, event }) => {
+        if (frame.method === 'session/send') {
+          send({ id: frame.id, result: { accepted: true, turnId: 'turn-1' } })
+          event('turn.started', { turnNumber: 1 }, 'turn-1')
+          send({
+            id: 'perm-abort',
+            method: 'interaction/requestPermission',
+            params: { sessionId, toolCallId: 'tc-1', toolName: 'Bash', input: { command: 'ls' } }
+          })
+          return true
+        }
+        if (frame.id === 'perm-abort') {
+          event('turn.completed', { resultType: 'success', response: 'done' }, 'turn-1')
+          return true
+        }
+        return false
+      }
+    })
+    try {
+      await f.client.start({ cwd: '/workspace/demo', mcpServers: [] })
+      const promptPromise = f.client.prompt([{ type: 'text', text: 'test' }])
+      await permissionReachedHost
+      f.send({ method: '$/cancel_request', params: { requestId: 'perm-abort' } })
+      await hostAborted
+      expect(hostSignal?.aborted).toBe(true)
+      expect(await promptPromise).toMatchObject({ stopReason: 'end_turn' })
+      expect(f.frames).toContainEqual({ id: 'perm-abort', result: { decision: 'deny' } })
+    } finally {
+      f.close()
+    }
+  })
+
+  it('waits for readiness on cancel and ignores stale stop failures after a successor turn starts', async () => {
+    const yieldTick = () => new Promise<void>((resolve) => setImmediate(resolve))
+    const deferred = () => {
+      let resolve!: () => void
+      const promise = new Promise<void>((done) => {
+        resolve = done
+      })
+      return { promise, resolve }
+    }
+    let sendCount = 0
+    const send1Seen = deferred()
+    const send2Seen = deferred()
+    const send3Seen = deferred()
+    const stop1Replied = deferred()
+    const stop2Seen = deferred()
+    let stop2FrameId: number | string | undefined
+    const f = fixture({
+      resumeMode: 'build',
+      onFrame: (frame, { send, event }) => {
+        if (frame.method === 'session/send') {
+          sendCount += 1
+          if (sendCount === 1) {
+            send({ id: frame.id, result: { accepted: true, stateRevision: 1 } })
+            send1Seen.resolve()
+            return true
+          }
+          if (sendCount === 2) {
+            send({ id: frame.id, result: { accepted: true, turnId: 'turn-2', stateRevision: 3 } })
+            event('turn.started', { turnNumber: 2 }, 'turn-2')
+            send2Seen.resolve()
+            return true
+          }
+          send({ id: frame.id, result: { accepted: true, turnId: 'turn-3', stateRevision: 5 } })
+          event('turn.started', { turnNumber: 3 }, 'turn-3')
+          send3Seen.resolve()
+          return true
+        }
+        if (frame.method === 'session/stop') {
+          if (sendCount === 1) {
+            send({ id: frame.id, result: {} })
+            stop1Replied.resolve()
+            return true
+          }
+          stop2FrameId = z.union([z.number(), z.string()]).parse(frame.id)
+          stop2Seen.resolve()
+          return true
+        }
+        return false
+      }
+    })
+    try {
+      await f.client.start({ cwd: '/workspace/demo', mcpServers: [] })
+
+      // Turn 1: stopped before turn.started; bare session/stop reply must not release the turn yet.
+      let turn1Settled = false
+      const turn1 = f.client.prompt([{ type: 'text', text: 'first' }]).then((result) => {
+        turn1Settled = true
+        return result
+      })
+      await send1Seen.promise
+      await f.client.cancel()
+      await stop1Replied.promise
+      await yieldTick()
+      expect(turn1Settled).toBe(false)
+      // Stale revision <= 1 is ignored; revision 2 ends the cancelled pre-turn prompt.
+      f.send({
+        method: 'state.updated',
+        params: { sessionId, scope: 'session', reason: 'prompt_failed', revision: 1 }
+      })
+      await yieldTick()
+      expect(turn1Settled).toBe(false)
+      f.send({
+        method: 'state.updated',
+        params: { sessionId, scope: 'session', reason: 'prompt_failed', revision: 2 }
+      })
+      expect(await turn1).toMatchObject({ stopReason: 'cancelled' })
+
+      // Turn 2: completes while session/stop is still in flight; stale stop error must not kill turn 3.
+      const turn2 = f.client.prompt([{ type: 'text', text: 'second' }])
+      await send2Seen.promise
+      await f.client.cancel()
+      await stop2Seen.promise
+      f.event('turn.completed', { resultType: 'cancelled' }, 'turn-2')
+      expect(await turn2).toMatchObject({ stopReason: 'cancelled' })
+
+      const turn3 = f.client.prompt([{ type: 'text', text: 'third' }])
+      await send3Seen.promise
+      f.send({ id: stop2FrameId, error: { code: -32000, message: 'No active turn' } })
+      await yieldTick()
+      expect(f.client.closed).toBe(false)
+      f.event('turn.completed', { resultType: 'success', response: 'third ok' }, 'turn-3')
+      expect(await turn3).toMatchObject({ stopReason: 'end_turn' })
     } finally {
       f.close()
     }
