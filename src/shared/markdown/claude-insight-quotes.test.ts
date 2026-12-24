@@ -23,7 +23,8 @@ describe('quoteClaudeInsights', () => {
   it.each([
     '::orca-visual{file="latency.html" title="Latency"}',
     '::orca-webhook{hook="wh_0123456789abcdef"}',
-    '> [!NOTE]'
+    '> [!NOTE]',
+    '>  [!warning]'
   ])('keeps %s at the top level, where it draws', (line) => {
     const reply = [OPEN, '- A', line, CLOSE].join('\n')
     expect(quoteClaudeInsights(reply, false)).toBe(reply)

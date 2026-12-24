@@ -8,7 +8,7 @@ export const CLAUDE_INSIGHT_TITLE = 'Insight'
 const OPENING_RULE = /^`★ Insight(?: ─{3,}`\s*| ?─*)$/
 const CLOSING_RULE = /^`─{3,}`\s*$/
 const PARTIAL_CLOSING_RULE = /^`─*$/
-const GITHUB_ALERT_LINE = /^ {0,3}> ?\[![a-z]+\]/i
+const GITHUB_ALERT_LINE = /^ {0,3}> {0,4}\[![a-z]+\]/i
 // Past this, an insight still missing its closing rule would quote and re-parse a whole streaming reply.
 const MAX_OPEN_INSIGHT_LINES = 100
 
