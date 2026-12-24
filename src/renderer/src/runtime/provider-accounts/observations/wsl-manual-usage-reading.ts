@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import type {
@@ -45,7 +46,7 @@ function replacedLoginReading(provider: TargetUsageReadProvider, now: number): P
     session: null,
     weekly: null,
     updatedAt: now,
-    error: 'Usage unavailable',
+    error: translate('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable'),
     status: 'error',
     usageMetadata: { failureKind: 'usage-unavailable' }
   }
