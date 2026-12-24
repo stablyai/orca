@@ -20,6 +20,8 @@ import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/In
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { canOfferReset } from '../usage/usage-row-actions'
+import { useResetExpiryClock } from '../usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { formatDetailWithPlan } from '../usage/usage-roster-formatting'
 import { LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
 import { AccountSignedOutNote } from './claude-account-card-sign-in'
@@ -135,6 +137,8 @@ function CodexSwitcherForOwner({
           (limits?.status === 'error' && isCodexUsageSignInRequired(limits)))
     return { target, inactiveUsage, limits, showSignInAction, usageId }
   })
+  const now = useResetExpiryClock(usageResetTimes(displayedCodex))
+  const showResetButton = isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset, now })
   const resetCredits =
     !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
       <CodexResetCredits
@@ -145,7 +149,7 @@ function CodexSwitcherForOwner({
         }
         resetCreditCount={resetCreditCount}
         resetCreditExpiry={resetCreditExpiry}
-        canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
+        canRedeemReset={showResetButton}
         isRedeemingReset={isRedeemingReset}
         resetFailed={resetFailed}
         disabled={resetBlocked}
@@ -236,9 +240,7 @@ function CodexSwitcherForOwner({
     )
   }
 
-  const showRowReset =
-    resetCreditCount !== null &&
-    (isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset }))
+  const showRowReset = resetCreditCount !== null && showResetButton
   const rowResetAction = showRowReset ? (
     <CodexResetActionButton
       resetCreditCount={resetCreditCount}

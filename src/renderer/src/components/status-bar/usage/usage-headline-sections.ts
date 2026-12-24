@@ -147,11 +147,23 @@ function headlineSections(
   return scope === 'all' ? usedSections(p, t) : primarySections(p, t)
 }
 
-/** Most-consumed window within the scope. */
+function hasReset(window: RateLimitWindow, now: number): boolean {
+  const resetAt = validResetAt(window.resetsAt)
+  return resetAt !== null && resetAt <= now
+}
+
+/** Whether `a` ranks above `b`: more used, or as much used while `b`'s reset has passed. */
+function ranksAbove(a: RateLimitWindow, b: RateLimitWindow, now: number): boolean {
+  const more = clampUsedPercent(a.usedPercent) - clampUsedPercent(b.usedPercent)
+  return more > 0 || (more === 0 && hasReset(b, now) && !hasReset(a, now))
+}
+
+/** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */
 export function getTightestUsageSection(
   p: ProviderRateLimits,
   t?: Translate,
-  scope: UsageHeadlineScope = 'primary'
+  scope: UsageHeadlineScope = 'primary',
+  now: number = Date.now()
 ): UsageSection | null {
   const sections = headlineSections(p, t, scope)
   if (sections.length === 0) {
@@ -159,9 +171,7 @@ export function getTightestUsageSection(
   }
   // Rank by consumption even when the displayed percentage means remaining allowance.
   const tightest = sections.reduce((current, candidate) =>
-    clampUsedPercent(candidate.window.usedPercent) > clampUsedPercent(current.window.usedPercent)
-      ? candidate
-      : current
+    ranksAbove(candidate.window, current.window, now) ? candidate : current
   )
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
 }
@@ -225,15 +235,12 @@ export function getUsageHeadlineSection(
 export function getHeadlineLimits(
   p: ProviderRateLimits,
   headline: RateLimitWindow,
-  t?: Translate
+  t?: Translate,
+  now: number = Date.now()
 ): UsageSection[] {
   const others = primarySections(p, t).filter(({ window }) => window !== headline)
   const other = others.reduce<UsageSection | null>(
-    (top, section) =>
-      top &&
-      clampUsedPercent(top.window.usedPercent) >= clampUsedPercent(section.window.usedPercent)
-        ? top
-        : section,
+    (top, section) => (!top || ranksAbove(section.window, top.window, now) ? section : top),
     null
   )
   return usedSections(p, t).filter(({ window }) => window === headline || window === other?.window)

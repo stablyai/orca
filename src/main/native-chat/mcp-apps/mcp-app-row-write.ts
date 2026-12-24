@@ -1,3 +1,4 @@
+import type { JournalRetainedOutput } from '../agent-session-journal/writing/journal-writer-step'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -12,13 +13,20 @@ export function writeMcpAppRow(
   sink: StructuredAgentSessionEventSink,
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
-  options: StructuredAgentSessionItemAppendOptions
+  options: StructuredAgentSessionItemAppendOptions,
+  kind: 'literal-if-present' | 'codex-kept-tool' = 'literal-if-present',
+  retainedOutput?: JournalRetainedOutput
 ): void | (() => void) {
   if (sink.tryReviseResolvedItemAndPublish) {
     const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
     sink.tryReviseResolvedItemAndPublish(
-      bytes,
-      { kind: 'literal-if-present', identity, body },
+      bytes + (retainedOutput?.bytes ?? 0),
+      {
+        kind,
+        identity,
+        body,
+        ...(retainedOutput ? { retainedRevision: retainedOutput.revision } : {})
+      },
       options
     )
     const app = body.kind === 'tool-call' && body.mcpApp

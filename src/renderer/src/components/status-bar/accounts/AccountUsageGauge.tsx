@@ -15,7 +15,7 @@ import {
   usedSections
 } from '../usage/usage-headline-sections'
 import { formatResetsInCaption } from '../usage/usage-reset-caption'
-import { useResetCountdownClock } from '../usage/useResetCountdownClock'
+import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
@@ -25,11 +25,13 @@ import {
   fullUsageSection
 } from '../usage/usage-percentage-label'
 import { UsageReadingTooltip, useUsageReadingSurface } from '../usage/UsageReadingTooltip'
+import { STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
 import { formatCompactExtraUsage } from '../usage/format-compact-extra-usage'
-import { UsageLimitLines, UsageListContext } from '../usage/UsageLimitLines'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
+import { UsageLimitLines, UsageListContext, UsageListExpiryContext } from '../usage/UsageLimitLines'
 import { LiveAccountUsage } from './AccountUsageList'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
@@ -105,7 +107,8 @@ type AccountUsageGaugeProps = {
 export function AccountUsageGauge(props: AccountUsageGaugeProps): React.JSX.Element {
   const t = useTranslate()
   const inList = useContext(UsageListContext) !== null
-  const { limits, isFetching } = props
+  const { isFetching } = props
+  const limits = usageAfterReset(props.limits, useContext(UsageListExpiryContext))
   const sections = inList ? usedSections(limits, t) : []
   const spend = inList && isSpendWithoutLimit(limits.extraUsage)
   if (sections.length === 0 && !spend) {
@@ -129,7 +132,7 @@ export function AccountUsageGauge(props: AccountUsageGaugeProps): React.JSX.Elem
 
 /** One mini bar and value per account, or all windows in Detailed switcher rows. */
 function CompactAccountUsageGauge({
-  limits,
+  limits: reading,
   isFetching,
   detailed = false
 }: AccountUsageGaugeProps): React.JSX.Element | null {
@@ -138,6 +141,7 @@ function CompactAccountUsageGauge({
   const inSurface = useUsageReadingSurface()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
+  const { limits } = useUsageAfterReset(reading)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
@@ -218,6 +222,7 @@ function CompactAccountUsageGauge({
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
+          trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
           usedPercent={headline.window.usedPercent}

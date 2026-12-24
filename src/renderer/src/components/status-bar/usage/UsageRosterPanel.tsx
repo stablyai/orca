@@ -2,11 +2,12 @@ import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
-import { useUsageListClock } from '../accounts/AccountUsageList'
+import { useUsageListClocks } from '../accounts/AccountUsageList'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { UsageProviderRefreshContext } from './UsageRefreshButton'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { sortUsageRosterProviders } from './usage-headline-sections'
@@ -56,9 +57,11 @@ export function UsageRosterPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
-  const now = useUsageListClock(providers)
+  const { resetNow, countdownNow } = useUsageListClocks(providers)
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers)
+  const sorted = sortUsageRosterProviders(
+    providers.map((provider) => usageAfterReset(provider, resetNow))
+  )
 
   const refreshContext = React.useMemo(
     () =>
@@ -102,6 +105,8 @@ export function UsageRosterPanel({
       <div className="border-t border-border/70" />
       <div className={USAGE_ROSTER_GRID_CLASS}>
         {sorted.map((p) => {
+          // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
+          const reading = providers.find(({ provider }) => provider === p.provider) ?? p
           const hasAnyWindow = hasUsageData(p)
           const state = getUsageRosterRowState(p, hasAnyWindow, t, 'verbose')
           const showSignInAction =
@@ -114,7 +119,7 @@ export function UsageRosterPanel({
               display={display}
               state={state}
               showSignInAction={showSignInAction}
-              now={now}
+              now={countdownNow}
               isRefreshing={isProviderRefreshing?.(p.provider) ?? false}
               action={action}
             />
@@ -131,7 +136,7 @@ export function UsageRosterPanel({
               </DropdownMenuItem>
             )
           }
-          const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
+          const custom = actionsAvailable ? renderRow?.(reading, rowNode, buildRow) : null
           if (custom) {
             return (
               <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>

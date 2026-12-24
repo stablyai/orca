@@ -8,7 +8,8 @@ import { useAppStore } from '@/store/index'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ProviderRateLimits,
-  RateLimitState
+  RateLimitState,
+  RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
@@ -70,6 +71,7 @@ async function openMenu(menu: React.ReactElement): Promise<void> {
   await screen.findByRole('menu')
 }
 const accountRow = (name: RegExp): HTMLElement => screen.getByRole('menuitem', { name })
+import { AccountUsageList, LiveAccountUsage } from './AccountUsageList'
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -81,6 +83,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -354,6 +357,51 @@ it('shows Google Cloud billing apart from the saved account and its cached limit
   )
   expect(within(accountRow(/saved@example/)).getByRole('img', percent(12))).toBeDefined()
   expect(accountRow(/Google Cloud|Agent Platform/i).getAttribute('data-current')).toBeNull()
+})
+function limit(usedPercent: number, windowMinutes: number, resetsAt: number): RateLimitWindow {
+  return { usedPercent, windowMinutes, resetsAt, resetDescription: null }
+}
+
+function renderList(limits: Partial<ProviderRateLimits>): void {
+  const reading: ProviderRateLimits = {
+    provider: 'gemini',
+    session: null,
+    weekly: null,
+    status: 'ok',
+    error: null,
+    updatedAt: 1,
+    ...limits
+  }
+  render(
+    <AccountUsageList readings={[reading]} display="used">
+      <LiveAccountUsage limits={reading} />
+    </AccountUsageList>
+  )
+}
+
+it('drops a limit to 0% the moment it resets while its countdown follows the spent week', () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 })
+  const now = Date.now()
+  renderList({
+    session: limit(70, 300, now + 3_000),
+    weekly: limit(100, 10_080, now + 86_400_000 + 3_000)
+  })
+  act(() => vi.advanceTimersByTime(2_999))
+  expect(screen.getByRole('img', { name: /: 70% used/ })).toBeDefined()
+  act(() => vi.advanceTimersByTime(1))
+  expect(screen.getByRole('img', { name: /: 0% used.*resets in 1d/s })).toBeDefined()
+  expect(screen.getByRole('img', { name: /100% used.*resets in 1d/ })).toBeDefined()
+})
+
+it.each([4, 40])('hides one label per line, not all of them, for %i limits', (count) => {
+  const buckets = Array.from({ length: count }, (_, index) => ({
+    ...limit(10, 0, 0),
+    name: `Model ${10 + index}`
+  }))
+  renderList({ buckets })
+  const hidden = [...document.querySelectorAll<HTMLElement>('[data-usage-label]')]
+  expect(hidden).toHaveLength(count)
+  expect(hidden.map((label) => label.dataset.widest).join('')).toHaveLength(count * 8)
 })
 
 it('keeps the balance of an agent without accounts, and why a reading failed', async () => {

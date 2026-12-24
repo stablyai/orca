@@ -13,7 +13,7 @@ import {
   ptyPaneKey,
   reattachedPtys,
   rememberPaneKeyForPty
-} from '../../ipc/pty/pane/key-state'
+} from '../../pty/pane/key-state'
 import { AgentHookServer } from '../server/agent-hook-server'
 import {
   buildBody,

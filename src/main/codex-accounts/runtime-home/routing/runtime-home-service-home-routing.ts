@@ -16,7 +16,6 @@ import {
 } from '../../../codex/configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { syncWslCodexConfigInDistro } from '../../../codex/configuration/settings/wsl-codex-config-sync'
-import { codexHookService } from '../../../codex/hooks/installation/hook-service'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import {
   getWslSelectionKey,
@@ -35,6 +34,7 @@ import type {
   CodexMirroredHomeStatus,
   CodexRateLimitHomeResolution
 } from '../runtime-home-service-types'
+import { prepareHostCodexHomeForReadOnlyProbe } from './self-contained-managed-home-resolution'
 import { CodexRuntimeHomeManagedHome } from './runtime-home-service-managed-home'
 
 export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHome {
@@ -303,24 +303,23 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       : { kind: 'ready', codexHomePath }
   }
 
-  /** Sync shared-mirror credentials for catalog probes; per-account homes already own their auth. */
-  async prepareHostCodexHomeForReadOnlyAppServer(
+  /** Sync config (and shared-mirror auth) for catalog probes; per-account homes keep their own auth. */
+  prepareHostCodexHomeForReadOnlyAppServer(
     homePath: string,
     launchEnv?: NodeJS.ProcessEnv
-  ): Promise<void> {
-    const mirrorHome = resolveOrcaManagedCodexHomePath()
-    if (
-      this.getSelfContainedManagedHostAccount() ||
-      normalizeRuntimePathForComparison(homePath) !== normalizeRuntimePathForComparison(mirrorHome)
-    ) {
-      return
-    }
-    this.syncForCurrentSelection(undefined, launchEnv)
-    syncSystemCodexResourcesIntoManagedHome()
-    // Launch preparation already mirrored these exact files; repeating it costs a full TOML merge.
-    if (!(await codexHookService.isConfigPreparationCurrent(mirrorHome))) {
-      syncSystemConfigIntoManagedCodexHome()
-    }
+  ): Promise<boolean> {
+    return prepareHostCodexHomeForReadOnlyProbe({
+      homePath,
+      managedAccountsRoot: this.homeLayout.getManagedAccountsRoot(),
+      getAccounts: () => this.store.getSettings().codexManagedAccounts,
+      hasSelfContainedAccount: () => this.getSelfContainedManagedHostAccount() !== null,
+      resolveSelfContainedHomeAsync: this.resolveSelfContainedManagedHomeAsync.bind(this),
+      syncMirrorResources: () => {
+        this.syncForCurrentSelection(undefined, launchEnv)
+        syncSystemCodexResourcesIntoManagedHome()
+      },
+      syncMirrorConfigFallback: () => syncSystemConfigIntoManagedCodexHome()
+    })
   }
 
   private syncMirrorForReadOnlyAppServer(launchEnv?: NodeJS.ProcessEnv): void {

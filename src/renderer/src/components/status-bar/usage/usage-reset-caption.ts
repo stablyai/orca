@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
+import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import {
   formatResetDuration,
@@ -31,7 +32,7 @@ export function formatLocalizedResetDuration(
   )
 }
 
-/** "resets in 3h 35m" / "resets now"; null when the window reports no reset. */
+/** "resets in 3h 35m" / "reset at 2:32 PM"; null when the window reports no reset. */
 export function formatResetsInCaption(
   resetsAt: number | null | undefined,
   now: number,
@@ -44,7 +45,9 @@ export function formatResetsInCaption(
   }
   const duration = formatLocalizedResetDuration(at, now, intlLocale)
   return duration === null
-    ? t('auto.components.status.bar.InlineUsageBars.resetsNow', 'resets now')
+    ? t('auto.components.status.bar.InlineUsageBars.resetAt', 'reset at {{time}}', {
+        time: formatUsageLimitResetClock(at, now, intlLocale, { short: true })
+      })
     : t('auto.components.status.bar.InlineUsageBars.resetsIn', 'resets in {{duration}}', {
         duration
       })

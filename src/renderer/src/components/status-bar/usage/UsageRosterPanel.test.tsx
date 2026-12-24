@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { StatusBarUsageArea } from '../StatusBarUsageArea'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { sortUsageRosterProviders } from './usage-headline-sections'
 import type {
@@ -11,11 +12,6 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-vi.mock('./usage-meter', () => ({
-  UsageDisplayToggle: () => null,
-  UsageBar: () => null,
-  UsageValue: () => null
-}))
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 11, 24, 12)
 
@@ -217,7 +213,10 @@ const spend = {
   spentPercent: null
 }
 
-function renderRow(p: ProviderRateLimits): HTMLElement {
+function renderRow(
+  p: ProviderRateLimits,
+  renderAgent?: React.ComponentProps<typeof UsageRosterPanel>['renderRow']
+): HTMLElement {
   render(
     <TooltipProvider>
       <DropdownMenu open>
@@ -234,6 +233,7 @@ function renderRow(p: ProviderRateLimits): HTMLElement {
             canSignIn={() => true}
             onManageAccounts={() => {}}
             onUsageDetails={() => {}}
+            renderRow={renderAgent}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -351,4 +351,41 @@ it.each<[string, ProviderRateLimits, string]>([
   ]
 ])('keeps what a row without limits says: %s', (_name, p, text) => {
   expect(renderRow(p).textContent).toBe(text)
+})
+
+it.each([
+  ['alone', null, '0%'],
+  ['under a used-up week', limit(100, 10_080, NOW + 24 * HOUR), '100%']
+])('drops an open 5h limit to 0% the moment it resets, %s', (_name, weekly, chip) => {
+  vi.useFakeTimers({ now: NOW })
+  // Why: every width reads 0 here, which would collapse the chip.
+  vi.stubGlobal('ResizeObserver', undefined)
+  const reading = agent('codex', { session: limit(70, 300, NOW + 60_000), weekly })
+  const actionReadings: ProviderRateLimits[] = []
+  const shown = {
+    hasVisibleUsageMeters: true,
+    remoteOwner: null,
+    rosterProviders: [reading],
+    usageMenuOpen: false,
+    usagePercentageDisplay: 'used',
+    usageSurface: 'menu'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with the menu closed, omitted fields are only falsy flags or uncalled handlers.
+  const controller = shown as React.ComponentProps<typeof StatusBarUsageArea>['controller']
+  render(<StatusBarUsageArea controller={controller} />)
+  renderRow(reading, (p, row) => {
+    actionReadings.push(p)
+    return <div role="menuitem">{row}</div>
+  })
+  const line = (): string | null =>
+    document.querySelector('[data-usage-limits] [role=img]')!.getAttribute('aria-label')
+  expect(line()).toContain('5h: 70% used')
+
+  act(() => vi.advanceTimersByTime(60_000))
+
+  expect(line()).toContain('5h: 0% used')
+  const trigger = document.querySelector('[data-usage-trigger]')
+  expect(trigger?.textContent).toContain(chip)
+  expect(actionReadings.every((p) => p === reading)).toBe(true)
+  vi.unstubAllGlobals()
 })

@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -32,6 +32,10 @@ import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { formatUsageChipReading } from './usage/usage-chip-title'
 import { UsageReadingSurface } from './usage/UsageReadingTooltip'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
+import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { useResetExpiryClock } from './usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -67,13 +71,19 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
     isEmptyUsageState,
     isRefreshing,
     remoteOwner,
-    rosterProviders,
+    rosterProviders: readings,
     showEmptyUsageCta,
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
+  // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
+  const rosterProviders = useMemo(
+    () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
+    [readings, now]
+  )
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => {
     const percentage = usageChipShowsPercentage(p, 'compact', t)
     return {
