@@ -13,6 +13,7 @@ import { parseAskFromStatus, resolveNativeChatAsk } from './native-chat-ask'
 import type { AskPrompt } from './questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../native-chat-types'
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
+import { isOpenCodeAgent } from '../../program-status/opencode-program-status'
 import { parseOmpPlanReviewPrompt } from './questions/omp-plan-review-prompt'
 import {
   approvalJournalDescription,
@@ -187,10 +188,13 @@ export function interactivePromptLabel(
 
 /** The program's own line for an approval it reports waiting on ('' without one); null when it reports none. */
 export function programReportedApproval(
-  status: Pick<AgentStatusEntry, 'state' | 'programStatus'> | null | undefined
+  status: Pick<AgentStatusEntry, 'state' | 'programStatus' | 'agentType'> | null | undefined
 ): string | null {
   const report = status?.programStatus
-  return status?.state === 'waiting' && report?.state === 'blocked' && report.kind === 'permission'
+  return status?.state === 'waiting' &&
+    !isOpenCodeAgent(status.agentType) &&
+    report?.state === 'blocked' &&
+    report.kind === 'permission'
     ? (report.message ?? '')
     : null
 }
