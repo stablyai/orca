@@ -3,6 +3,7 @@ import { ContextMenuItem } from '@/components/ui/context-menu'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   useNativeChatWorktreeForkOffered,
   type NativeChatWorktreeForkMode
@@ -14,6 +15,10 @@ export function openNativeChatWorktreeFork(
   tab: { id: string; worktreeId: string },
   mode: NativeChatWorktreeForkMode = 'worktree'
 ): void {
+  // The sidebar can name a chat in another workspace; activateTab alone leaves that one hidden.
+  if (useAppStore.getState().activeWorktreeId !== tab.worktreeId) {
+    activateAndRevealWorktree(tab.worktreeId)
+  }
   useAppStore.getState().activateTab(tab.id, { worktreeId: tab.worktreeId })
   requestNativeChatWorktreeFork(tab.id, mode)
 }
