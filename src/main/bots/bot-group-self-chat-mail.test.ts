@@ -27,7 +27,6 @@ vi.mock('./bot-session-tabs', () => ({
     id === HOME || id === ALICE_CHAT ? { id: 'bot-0', shares: [ALICE_SHARE] } : { id: 'bot-1' }
 }))
 
-// Kept beside the follow-up suite: that file is at the test line cap after main's reply coverage.
 const SESSION = 'bot-group-member-scout'
 
 let directory: string

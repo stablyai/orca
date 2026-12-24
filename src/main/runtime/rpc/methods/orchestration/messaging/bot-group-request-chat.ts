@@ -56,7 +56,7 @@ export function assertOwnGroupSeat(
     botHomeOfChat(runtime, callerBot, callerSessionId) !== 'owner'
   ) {
     throw new Error(
-      "Group bot sessions accept peer requests only from current members of their own group, or from that same bot's own chats with its owner. To post into a room on a schedule, make an automation with --runs-in chat:<member chat>."
+      "Group bot sessions accept peer requests only from current members of their own group, or from that same bot's own chats with its owner. To post into a room on a schedule, its owner or that bot can make an automation with --runs-in chat:<member chat>."
     )
   }
   const seat = loadedBotGroups(runtime)?.store.memberOf(chat)

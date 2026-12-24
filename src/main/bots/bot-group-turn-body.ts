@@ -72,8 +72,8 @@ export function botGroupTurnBody({
       : undefined
   const postText = original.text || '(Attached images only.)'
   // The room's history is others' words, as is a post the owner didn't write: a late report, a member's
-  // request from another of its chats, or what
-  // an automation's event quoted after its prompt. An item update may carry the owner's comment.
+  // request from another of its chats, or what an automation's event quoted after its prompt. An item
+  // update may carry the owner's comment.
   // A run's own turn is quoted after its prompt by botMessageBody.
   const ownWords =
     (original.fromReports || original.fromChat ? 0 : automationRun?.instructionsLength) ??
