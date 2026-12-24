@@ -134,7 +134,10 @@ let main: TabsDrawnFromMain | undefined
 beforeEach(async () => {
   resetWebSessionTabsSyncTestState()
   useAppStore.setState(useAppStore.getInitialState(), true)
-  useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
+  useAppStore.setState({
+    fetchFolderWorkspaces: async () => {},
+    folderWorkspaces: [makeFolderWorkspace({ id: 'research-home' })]
+  })
   selectWorkspace(WT)
   rpc.mockReset()
   capabilityProbe.mockReset().mockResolvedValue(true)
@@ -446,10 +449,15 @@ it('reuses a new thread opened from the group before its first layout frame arri
   await main!.settle()
 
   layoutApplyTestTransport.answerWith('pending')
-  await startBotGroupThread(room)
-  await openBotGroup(saved, 'fresh')
+  const sent = layoutApplyTestTransport.sent.length
+  // Each open waits for main, so both are under way before it answers.
+  const opens: Promise<unknown>[] = [startBotGroupThread(room)]
+  await vi.waitFor(() => expect(layoutApplyTestTransport.sent).toHaveLength(sent + 1))
+  opens.push(openBotGroup(saved, 'fresh'))
+  await vi.waitFor(() => expect(layoutApplyTestTransport.sent).toHaveLength(sent + 2))
   layoutApplyTestTransport.answerWith('apply')
   layoutApplyTestTransport.answerPending()
+  await Promise.all(opens)
   await main!.settle()
 
   const state = useAppStore.getState()
