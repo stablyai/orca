@@ -5,8 +5,7 @@ import {
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
   type DeepSeekResolvedConfig,
-  type OpenCodeGoResolvedConfig,
-  toErrorMessage
+  type OpenCodeGoResolvedConfig
 } from './service-types'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type {
@@ -20,6 +19,7 @@ import type {
   CodexRateLimitResetOutcome,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unreadable-error'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { CredentialWatchedProvider } from './credential-change-fingerprint'
@@ -196,7 +196,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
           session: null,
           weekly: null,
           updatedAt: Date.now(),
-          error: toErrorMessage(error),
+          error: errorMessage(error),
           status: 'error'
         }
       } finally {
@@ -298,7 +298,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
           endpoint: 'overseas',
           apiKey: ''
         },
-        error: toErrorMessage(error)
+        error: errorMessage(error)
       }
     }
   }
@@ -311,7 +311,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       }
     } catch (error) {
       // Key decryption failure affects ZCode only, not sibling refreshes.
-      return { config: { site: 'zai', apiKey: '' }, error: toErrorMessage(error) }
+      return { config: { site: 'zai', apiKey: '' }, error: errorMessage(error) }
     }
   }
 
@@ -322,7 +322,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         error: null
       }
     } catch (error) {
-      return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
+      return { config: { apiKey: '', source: null }, error: errorMessage(error) }
     }
   }
 }
