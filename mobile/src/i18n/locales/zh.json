@@ -982,6 +982,14 @@
       "providerAccounts": "{{agent}} 账户",
       "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",
       "accountOutUntil": "额度已用完，{{time}} 恢复",
+      "continuesAt": "将于 {{time}} 继续",
+      "continueAt": "在 {{time}} 继续",
+      "continueOnReset": "重置后继续",
+      "sessionReached": "已达会话上限",
+      "weeklyReached": "已达每周上限",
+      "weeklyModelReached": "已达模型每周上限",
+      "creditsReached": "已达额外用量上限",
+      "limitReached": "已达用量上限",
       "accountPercentUsed": "已用 {{value}}%"
     },
     "useImageUpload": {
