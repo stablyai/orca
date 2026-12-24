@@ -40,12 +40,28 @@ export function MobileOpenCallChatButton() {
   ) : null
 }
 
+export type MobileLiveVoiceHostController = Pick<
+  MobileSessionController,
+  | 'client'
+  | 'sessionTabs'
+  | 'activeSessionTab'
+  | 'switchSessionTab'
+  | 'nativeChatController'
+  | 'showLoadingState'
+  | 'showEmptyState'
+  | 'showOfflineState'
+  | 'activeMarkdownTab'
+  | 'activeFileTab'
+  | 'activeBrowserTab'
+  | 'activePendingTerminalTab'
+>
+
 /** Keeps a call through this screen's tabs, with its own row above the ones that are not chats. */
 export function MobileLiveVoiceHost({
   controller,
   children
 }: {
-  controller: MobileSessionController
+  controller: MobileLiveVoiceHostController
   children: ReactNode
 }) {
   const { client, sessionTabs, activeSessionTab, switchSessionTab } = controller
