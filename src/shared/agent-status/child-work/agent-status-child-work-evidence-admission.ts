@@ -19,6 +19,7 @@ import {
   agentChildWorkHandleAliases,
   currentAgentChildWorkAliases,
   isPreviousAgentChildWorkRun,
+  isRetiredAgentChildWorkRun,
   resolveAgentChildWorkHandle,
   resolveAgentChildWorkOwner,
   STRUCTURED_CHILD_WORK_PROVENANCE,
@@ -93,7 +94,10 @@ export function agentChildWorkRunVerdict(
   if (isPreviousAgentChildWorkRun(ctx, existing, runId)) {
     return 'previous'
   }
-  return current === undefined ? 'current' : 'new'
+  if (current === undefined) {
+    return 'current'
+  }
+  return isRetiredAgentChildWorkRun(ctx, runId) ? 'previous' : 'new'
 }
 
 /** Pass only this edge's facts: admission retains labels/tokens and same-run owner/message. prior names the current run only; new runs start bare. */

@@ -7,7 +7,7 @@ import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { executePtySpawn } from '../spawn/spawn-execute'
 import { bindProviderListeners } from './bind-listeners'
-import { getLocalPtyProvider, setLocalPtyProvider } from './registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
 
 const PTY_ID = 'restored-session'

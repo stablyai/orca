@@ -57,7 +57,7 @@ export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
   lineageGroupKey?: string
-  /** Present for collapsed popped-out project marker rows (W26); selecting focuses that window. */
+  /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */

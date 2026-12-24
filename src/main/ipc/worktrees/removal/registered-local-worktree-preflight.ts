@@ -21,7 +21,9 @@ import {
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import {
   assertRegisteredLocalWorktreePreflight,
-  readRegisteredWorktreeForRemoval
+  readRegisteredWorktreeForRemoval,
+  readIgnoredWorktreeLinks,
+  untrackedWorktreeLinks
 } from './registered-worktree-removal-reads'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
@@ -42,7 +44,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { formatWorktreeRemovalError } from '../../../workspaces/paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from '../../../workspaces/removal/worktree-removal-filesystem'
 
 export function assertPreflightUnlocked(
   row: GitWorktreeInfo,
@@ -201,10 +203,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   const guard = reads.guard()
   // After the archive hook had its chance to restore the gitdir file, before any teardown.
   assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
-  const ignoredLinkedPaths = force
-    ? []
-    : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
+  const ignoredLinkedPaths =
+    force || markerMissing || guard.markerOptions.forbidAnyMarker
+      ? []
+      : await readIgnoredWorktreeLinks(repo, canonicalWorktreePath, linkedPaths, localOptions)
   const preflight = (markerOptions = guard.markerOptions, forcedCheck?: () => void) =>
     assertRegisteredLocalWorktreePreflight(
       repo.path,
@@ -263,10 +266,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
         canonicalWorktreePath,
-        linkedPaths,
+        force ? linkedPaths : ignoredLinkedPaths,
         guard,
         markerMissing,
-        localOptions
+        localOptions,
+        force ? undefined : repo
       )
   }
 }
@@ -277,7 +281,8 @@ export async function removeVerifiedWorktreeLinkedPaths(
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,
   markerMissing: boolean,
-  localOptions: LocalProjectWorktreeGitOptions
+  localOptions: LocalProjectWorktreeGitOptions,
+  removalRepo?: Repo
 ): Promise<void> {
   if (
     !markerMissing &&
@@ -285,6 +290,19 @@ export async function removeVerifiedWorktreeLinkedPaths(
     linkedPaths.length > 0 &&
     (await isAcceptedMarkerStillPresent(canonicalWorktreePath, guard.gitdir, localOptions))
   ) {
-    await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
+    if (!removalRepo) {
+      return removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
+    }
+    const untracked = await untrackedWorktreeLinks(canonicalWorktreePath, linkedPaths, localOptions)
+    if (
+      untracked.length &&
+      (await isAcceptedMarkerStillPresent(canonicalWorktreePath, guard.gitdir, localOptions))
+    ) {
+      const current = await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, untracked, {
+        ...localOptions,
+        removalRepo
+      })
+      await removeWorktreeLinkedPaths(canonicalWorktreePath, current)
+    }
   }
 }

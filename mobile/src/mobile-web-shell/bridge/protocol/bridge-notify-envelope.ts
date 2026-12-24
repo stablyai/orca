@@ -96,7 +96,7 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
   }),
   z.object({ v: versionSchema, ...BRIDGE_HAPTICS_NOTIFY_FIELDS }),
   z.object({ v: versionSchema, ...BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS }),
-  // Allow only the shell-provided one-shot param; its holder ignores a clear naming an older value (ruling 34).
+  // Allow only the shell-provided one-shot param; its holder ignores a clear naming an older value.
   z.object({
     v: versionSchema,
     type: z.literal('notify'),

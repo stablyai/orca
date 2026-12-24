@@ -1,4 +1,16 @@
-import type { WorktreeRemovalPreflightOptions } from '../../../git/worktrees/worktree-operation-options'
+import { lstat } from 'node:fs/promises'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
+import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import {
+  gitExecOptions,
+  WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
+  type WorktreeRemovalPreflightOptions
+} from '../../../git/worktrees/worktree-operation-options'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
   CheckoutIdentityRefusal,
@@ -21,7 +33,7 @@ import {
   readCheckoutMarkerState,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from '../../../workspaces/removal/worktree-removal-filesystem'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 
 /** A present `.git` marker proves the folder is there and pins which checkout the removal accepted. */
@@ -162,4 +174,85 @@ export async function assertRegisteredLocalWorktreePreflight(
     }
     // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
   }
+}
+
+export function readIgnoredWorktreeLinks(
+  repo: Repo,
+  path: string,
+  paths: readonly string[],
+  options: LocalProjectWorktreeGitOptions
+): Promise<string[]> {
+  return findExistingWorktreeSymlinkPaths(path, paths, {
+    ...options,
+    removalRepo: repo,
+    excludeTracked: (links) => untrackedWorktreeLinks(path, links, options)
+  })
+}
+
+// Git removes tracked links itself. Detaching one first would dirty a clean checkout.
+export async function untrackedWorktreeLinks(
+  path: string,
+  links: readonly string[],
+  options: LocalProjectWorktreeGitOptions
+): Promise<string[]> {
+  // A Windows junction can be absent from ls-files --others even when it must be detached.
+  let tracked: Set<string>
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['ls-files', '-t', '-z', '--cached', '--', ...links.map((name) => `:(icase,literal)${name}`)],
+      { ...gitExecOptions(path, options), timeout: WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS }
+    )
+    if (!stdout) {
+      return [...links]
+    }
+    // A junction can own indexed files below its root even when it has no index entry itself.
+    const candidates = new Set(links.map((link) => link.toLowerCase()))
+    tracked = new Set()
+    for (const row of stdout.split('\0')) {
+      const name = row.slice(2)
+      for (let end = name.length; end > 0; end = name.lastIndexOf('/', end - 1)) {
+        // Skip-worktree descendants do not occupy a sparse checkout. An exact entry still owns its path.
+        if (end < name.length && row.startsWith('S ')) {
+          break
+        }
+        const prefix = name.slice(0, end)
+        if (candidates.has(prefix.toLowerCase())) {
+          tracked.add(prefix)
+        }
+      }
+    }
+  } catch (error) {
+    if (isOrphanCompatiblePreflightError(error)) {
+      return []
+    }
+    throw error
+  }
+
+  const unmatched = links.filter((link) => !tracked.has(link))
+  if (!unmatched.length) {
+    return unmatched
+  }
+
+  // The volume can be case-sensitive even when Git matched the other spelling.
+  const root = resolveWorktreeHostPath(path, options) ?? path
+  const spellings = new Map(Array.from(tracked, (name) => [name.toLowerCase(), name]))
+  const distinct = await mapWithConcurrency(unmatched, 8, async (link) => {
+    const indexed = spellings.get(link.toLowerCase())
+    if (!indexed) {
+      return true
+    }
+    try {
+      const [actual, cached] = await Promise.all([
+        lstat(join(root, link), { bigint: true }),
+        lstat(join(root, indexed), { bigint: true })
+      ])
+      return actual.dev !== cached.dev || actual.ino !== cached.ino
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return true
+      }
+      throw error
+    }
+  })
+  return unmatched.filter((_, index) => distinct[index])
 }
