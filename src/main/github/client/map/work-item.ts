@@ -127,9 +127,11 @@ export function mapPullRequestWorkItem(
       ? { reviewDecision: normalizeReviewDecision(item.reviewDecision) }
       : {}),
     ...(item.reviewRequests !== undefined || item.requested_reviewers !== undefined
-      ? { reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers) }
+      ? {
+          reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers),
+          hasTeamReviewRequests: hasTeamReviewRequest(item)
+        }
       : {}),
-    ...(hasTeamReviewRequest(item) ? { hasTeamReviewRequests: true } : {}),
     ...(item.latestReviews !== undefined
       ? { latestReviews: latestReviewsFromUnknown(item.latestReviews) }
       : {}),

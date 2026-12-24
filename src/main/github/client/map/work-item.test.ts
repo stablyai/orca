@@ -99,4 +99,13 @@ describe('mapPullRequestWorkItem team review requests', () => {
       expect(item.reviewRequests).toEqual([])
     }
   })
+
+  it('clears the flag once reviewer data has no team, and omits it without reviewer data', () => {
+    expect(mapPullRequestWorkItem({ ...pr, reviewRequests: [] }).hasTeamReviewRequests).toBe(false)
+    expect(
+      mapPullRequestWorkItem({ ...pr, requested_reviewers: [], requested_teams: [] })
+        .hasTeamReviewRequests
+    ).toBe(false)
+    expect(mapPullRequestWorkItem(pr)).not.toHaveProperty('hasTeamReviewRequests')
+  })
 })
