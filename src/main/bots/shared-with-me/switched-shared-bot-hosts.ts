@@ -42,8 +42,8 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
     return { ...state, requests, sharing: teamSharingForcedForRigs() || (state.sharing ?? true) }
   }
 
-  override listed(): SharedBotHostEntry[] {
-    return this.switchedOn() ? super.listed().filter((entry) => !this.runsHere(entry)) : []
+  override listed(among?: readonly SharedBotHostEntry[]): SharedBotHostEntry[] {
+    return this.switchedOn() ? super.listed(among).filter((entry) => !this.runsHere(entry)) : []
   }
 
   /** Ends the connections to shares hidden only now, as once this computer's key is known. */

@@ -9,10 +9,10 @@ import type {
 } from '../../../shared/avatar-generation/avatar-generation-contract'
 import { useAppStore } from '@/store'
 import { useBotPictureSetting } from '@/components/settings/bots/use-bot-picture-setting'
-import { BotPictureButton } from '@/components/bots/BotPictureButton'
-import { NewBotDialog } from '@/components/bots/NewBotDialog'
-import { resetAvatarRequestsForTests } from '@/components/bots/avatar-generation-requests'
-import { refreshAvatarCapability } from '@/components/bots/avatar-generation-capability-store'
+import { BotPictureButton } from '@/components/bots/avatars/BotPictureButton'
+import { NewBotDialog } from '@/components/bots/create/NewBotDialog'
+import { resetAvatarRequestsForTests } from '@/components/bots/avatars/avatar-generation-requests'
+import { refreshAvatarCapability } from '@/components/bots/avatars/avatar-generation-capability-store'
 
 export const perf: Bot = {
   id: 'perf',

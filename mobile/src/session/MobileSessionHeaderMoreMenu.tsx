@@ -162,9 +162,12 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     if (!tab) {
       return []
     }
-    // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
-    const worktreeFork = mobileWorktreeForkAction(controller, tab, t)
-    const subagentFork = mobileWorktreeForkAction(controller, tab, t, undefined, 'subagent')
+    // A terminal's transcript loads only in chat view, and the fork sheet picks from it.
+    const forkTab =
+      tab.type === 'terminal' && !controller.nativeChatController.isTabChatView(tab.id) ? null : tab
+    // Open a copy in terminal for a chat, resume in new chat for a terminal: [] for any other tab.
+    const worktreeFork = mobileWorktreeForkAction(controller, forkTab, t)
+    const subagentFork = mobileWorktreeForkAction(controller, forkTab, t, undefined, 'subagent')
     const continueIn: ActionSheetAction[] = [
       ...(worktreeFork ? [{ ...worktreeFork, icon: GitBranchPlus }] : []),
       ...(subagentFork ? [{ ...subagentFork, icon: Bot }] : []),
