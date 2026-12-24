@@ -12,16 +12,16 @@ public enum ForegroundEffect: Equatable, Sendable {
     /// One element a press would land on, as the classifier reads it.
     public struct Node: Equatable, Sendable {
         public let role: String?
-        /// AXSubrole, when the reader could get it; a sortable tab carries "AXSortButton".
-        public let subrole: String?
+        /// AXRoleDescription, read for buttons only; dnd-kit marks a draggable tab or row "sortable".
+        public let roleDescription: String?
         /// Title and description.
         public let labels: [String?]
         /// Inside a web page, where a combobox is a text input whose suggestions the page draws itself.
         public let inWebContent: Bool
 
-        public init(role: String?, subrole: String? = nil, labels: [String?] = [], inWebContent: Bool = false) {
+        public init(role: String?, roleDescription: String? = nil, labels: [String?] = [], inWebContent: Bool = false) {
             self.role = role
-            self.subrole = subrole
+            self.roleDescription = roleDescription
             self.labels = labels
             self.inWebContent = inWebContent
         }
@@ -37,8 +37,8 @@ public enum ForegroundEffect: Equatable, Sendable {
             guard let role = node.role else { continue }
             if menuOwnerRoles.contains(role), !(role == "AXComboBox" && node.inWebContent) { return .showsMenu }
             // Why: only buttons, so a truncated "Loading..." text or a "Read more..." link still clicks.
-            // A sortable tab is exempt: its ellipsis is a shortened title, not a dialog convention.
-            if role == "AXButton", node.subrole != "AXSortButton",
+            // A sortable tab is exempt: its ellipsis is a shortened title.
+            if role == "AXButton", node.roleDescription != "sortable",
                node.labels.contains(where: endsInEllipsis) { return .opensDialog }
         }
         return nil
