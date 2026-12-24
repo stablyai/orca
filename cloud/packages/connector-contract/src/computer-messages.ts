@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CONNECTOR_LIMITS } from './connector-limits.js'
+import { PhonePassSchema } from './phone-pass.js'
 import { ShareIdSchema, SharePublicKeySchema } from './share-messages.js'
 import { ConnectorHelloWakeOfferSchema } from './wake-messages.js'
 
@@ -21,7 +22,10 @@ export const COMPUTER_REFUSALS = [
   'phone_removed',
   'not_this_account',
   'failed',
-  'expired'
+  'expired',
+  // No phone pass, or one that isn't real; pass_expired: refresh the sign-in and ask again.
+  'bad_pass',
+  'pass_expired'
 ] as const
 export type ComputerRefusal = (typeof COMPUTER_REFUSALS)[number]
 const Refusal = z.string().min(1).max(64)
@@ -40,12 +44,15 @@ const ComputerFields = {
 // every safetyPollMs. DELETE the same path when it signs out.
 export const ComputerRegisterRequestSchema = z.object({ v: z.literal(1), ...ComputerFields })
 
-// One phone waiting for this computer to open. The computer checks accountId against its own sign-in.
+// One phone waiting for this computer to open. The computer believes only phonePass on whose phone it
+// is; accountId, sessionId and sealKey are what the cloud says.
 export const PendingComputerOpenSchema = z.object({
   requestId: ShareIdSchema,
   accountId: z.string().min(1).max(128),
   sessionId: SessionId,
   sealKey: SharePublicKeySchema,
+  // As the phone sent it. A computer refuses a request without one.
+  phonePass: PhonePassSchema.optional().catch(undefined),
   deviceName: Name.optional(),
   expiresAt: Time
 })
@@ -88,11 +95,12 @@ export const ComputersSchema = z.object({
     .transform((rows) => rows.flatMap((row) => ListedComputerSchema.safeParse(row).data ?? []))
 })
 
-// POST `${computers}/<computer id>/open`, by a phone, with a key made for this ask. A repeat with the
-// same key while it waits answers the same requestId.
+// POST `${computers}/<computer id>/open`, by a phone, with its newest pass and the key that names. A
+// repeat with the same key while it waits answers the same requestId and keeps the newer pass.
 export const ComputerOpenAskSchema = z.object({
   v: z.literal(1),
   sealKey: SharePublicKeySchema,
+  phonePass: PhonePassSchema.optional(),
   deviceName: Name.optional()
 })
 export const ComputerOpenAskedSchema = z.object({

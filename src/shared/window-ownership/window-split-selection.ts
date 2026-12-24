@@ -59,6 +59,17 @@ export function parseSplitSelection(raw: unknown): WindowSplitSelection | null {
   return { activeGroupId, activeTabId, activeTabType, activeFileId, activeBrowserTabId }
 }
 
+/** The split in front. The layout records each split's own tab; the other fields stay for older builds. */
+export function splitSelectionOf(activeGroupId: string): WindowSplitSelection {
+  return {
+    activeGroupId,
+    activeTabId: null,
+    activeTabType: null,
+    activeFileId: null,
+    activeBrowserTabId: null
+  }
+}
+
 export function cloneSplitSelection(split: WindowSplitSelection): WindowSplitSelection {
   return {
     activeGroupId: split.activeGroupId,

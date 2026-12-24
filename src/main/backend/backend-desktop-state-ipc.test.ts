@@ -59,6 +59,10 @@ vi.mock('../tray/system-tray', () => ({ rebuildSystemTrayMenu: mocks.rebuildSyst
 vi.mock('../i18n/main-i18n', () => ({ setMainUiLanguage: mocks.setMainUiLanguage }))
 
 import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BackendRuntimeControlInvokeParamsSchema
+} from '../../shared/backend/backend-control-lane'
+import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BackendRuntimeCoreIpcInvokeParamsSchema
@@ -217,11 +221,12 @@ describe('backend desktop-state IPC registration and main UI chrome bridge', () 
     const coreForwarder = createBackendCoreIpcForwarder(
       {
         callRuntimeControl: async (method, params, signal) => {
-          expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
-          return host.invoke(
-            BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
-            signal ?? new AbortController().signal
-          )
+          const parsed =
+            method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
+              ? BackendRuntimeControlInvokeParamsSchema.parse(params)
+              : (expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD),
+                BackendRuntimeCoreIpcInvokeParamsSchema.parse(params))
+          return host.invoke(parsed, signal ?? new AbortController().signal)
         }
       },
       { trackSender: () => {}, getBackendIncarnation: () => 'inc-1' }

@@ -9,7 +9,10 @@ import { quotePosixShell as quoteShellString } from '../../../shared/shell/launc
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
-import { discoverClaudePluginSkillSourcesInWsl } from './claude-plugin-skill-sources-wsl'
+import {
+  applyWslClaudePluginManifestNames,
+  discoverClaudePluginSkillSourcesInWsl
+} from './claude-plugin-skill-sources-wsl'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
   CLAUDE_SYNC_SCRATCH_DIRECTORY_NAMES,
@@ -219,21 +222,22 @@ export async function discoverSkillObservationInWsl(
       pluginRoots = []
     }
   }
-  const roots = [
-    ...buildSkillDiscoverySources({
-      homeDir: args.homeDir,
-      cwd,
-      repos: [],
-      includeCwd: true,
-      pathApi: pathPosix,
-      providerRootOverrides: args.providerRootOverrides
-    }),
-    ...pluginRoots
-  ].filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
+  const roots = buildSkillDiscoverySources({
+    homeDir: args.homeDir,
+    cwd,
+    repos: [],
+    includeCwd: true,
+    pathApi: pathPosix,
+    providerRootOverrides: args.providerRootOverrides
+  }).filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   // Keep enumeration, metadata and path identity in the distro; UNC applies Windows casing/symlink rules.
-  const output = await executeWslSkillDiscovery(
-    args.distro,
-    buildWslSkillDiscoveryCommand(roots, args.names)
-  )
-  return readWslSkillDiscoveryObservation(output, roots)
+  // Manifest names affect projection only. Keep the 5s read within the 10s scan window.
+  const [output, namedPlugins] = await Promise.all([
+    executeWslSkillDiscovery(
+      args.distro,
+      buildWslSkillDiscoveryCommand([...roots, ...pluginRoots], args.names)
+    ),
+    applyWslClaudePluginManifestNames(args.distro, pluginRoots)
+  ])
+  return readWslSkillDiscoveryObservation(output, [...roots, ...namedPlugins])
 }

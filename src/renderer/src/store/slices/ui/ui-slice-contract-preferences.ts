@@ -150,8 +150,8 @@ export type UISlicePreferences = {
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
   sidebarThreadsHeight: number | null
-  setSidebarBotsHeight: (height: number | null) => void
-  setSidebarThreadsHeight: (height: number | null) => void
+  /** One write for both: each write echoes every saved height back, so two would undo each other. */
+  setSidebarSectionHeights: (heights: { bots?: number | null; threads?: number | null }) => void
   sidebarProjectsFirst: boolean
   sidebarThreadsPosition: number
   swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
@@ -201,6 +201,9 @@ export type UISliceSurfaces = {
   /** Square CSS-pixel size so imported sprites can be resized. */
   petSize: number
   setPetSize: (size: number) => void
+  /** Persisted choice; a machine that cannot show the pet's own window still draws it inside Orca. */
+  petOutsideWindow: boolean
+  setPetOutsideWindow: (outside: boolean) => void
   pendingRevealWorktree: UISliceCore['pendingRevealWorktree']
   pendingRevealSidebarRow: UISliceCore['pendingRevealSidebarRow']
   revealWorktreeInSidebar: UISliceCore['revealWorktreeInSidebar']

@@ -7,7 +7,13 @@ import { resolveWorktreeGitCopy, worktreeCopyPushTarget } from './worktree-git-c
 it('reads and updates a detected SSH companion without changing its visible local twin', () => {
   const store = createEditorTabsStore()
   const repo = { id: 'repo', path: '/repo', displayName: 'repo', addedAt: 0, badgeColor: '' }
-  const row = makeWorktree({ id: 'repo::/task', repoId: 'repo', path: '/task', hostId: 'local' })
+  const row = makeWorktree({
+    id: 'repo::/task',
+    repoId: 'repo',
+    path: '/task',
+    hostId: 'local',
+    linkedPR: 9
+  })
   store.setState({
     repos: [repo, { ...repo, connectionId: 'remote' }],
     worktreesByRepo: { repo: [row] },
@@ -17,7 +23,15 @@ it('reads and updates a detected SSH companion without changing its visible loca
         authoritative: true,
         source: 'git',
         worktrees: [
-          { ...row, head: 'stale', visible: true, ownership: 'external', selectedCheckout: false },
+          {
+            ...row,
+            head: 'stale',
+            branch: 'old',
+            linkedPR: 7,
+            visible: true,
+            ownership: 'external',
+            selectedCheckout: false
+          },
           {
             ...row,
             hostId: 'ssh:remote',
@@ -43,7 +57,11 @@ it('reads and updates a detected SSH companion without changing its visible loca
     visible: false
   })
   update(row.id, { head: row.head }, 'local')
-  expect(store.getState().detectedWorktreesByRepo.repo.worktrees[0].head).toBe(row.head)
+  expect(store.getState().detectedWorktreesByRepo.repo.worktrees[0]).toMatchObject({
+    head: row.head,
+    branch: row.branch,
+    linkedPR: 9
+  })
   expect(store.getState().worktreesByRepo.repo[0]).toBe(row)
   update(row.id, { head: 'abc123', branch: 'refs/heads/local' }, 'local')
   expect(

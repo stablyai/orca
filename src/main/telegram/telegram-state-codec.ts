@@ -16,6 +16,7 @@ export type TelegramSentAnswerProgress = {
   chunksSent: number
   posted: boolean
   updatedAt: number
+  lastHandledMessageId?: number
 }
 
 export type TelegramSeenPerson = {
@@ -35,6 +36,7 @@ export type TelegramTrackedThread = {
   rootMessageId?: number
   messageIds: number[]
   updatedAt: number
+  lastHandledMessageId?: number
 }
 
 export type TelegramBotRuntimeState = {
@@ -179,7 +181,10 @@ function parseThreads(raw: unknown): Record<string, TelegramTrackedThread> {
         messageIds: Array.isArray(v.messageIds)
           ? v.messageIds.filter((n): n is number => typeof n === 'number')
           : [],
-        updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0
+        updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
+        ...(typeof v.lastHandledMessageId === 'number'
+          ? { lastHandledMessageId: v.lastHandledMessageId }
+          : {})
       }
     }
   }

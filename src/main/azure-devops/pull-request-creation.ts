@@ -27,6 +27,7 @@ import {
 } from './azure-devops-api-request'
 import { getAzureDevOpsPullRequestForBranch } from './client'
 import { mapAzureDevOpsPullRequest, type RawAzureDevOpsPullRequest } from './pull-request-mappers'
+import { getRepository } from './repository-lookup'
 import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from './repository-ref'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
@@ -118,7 +119,7 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
       ok: false,
       code: 'auth_required',
       error:
-        'Create PR failed: Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment.',
+        'Create PR failed: Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).',
       reason: 'auth_required'
     }
   }
@@ -253,7 +254,9 @@ export async function createAzureDevOpsPullRequest(
         body: JSON.stringify(requestBody)
       }
     )
-    const created = mapAzureDevOpsPullRequest(raw, 'neutral', repo.webBaseUrl)
+    // The API host may not serve web pages, so ask the server for the repository's own link.
+    const { webBaseUrl } = raw._links?.web?.href ? repo : await getRepository(repo)
+    const created = mapAzureDevOpsPullRequest(raw, 'neutral', webBaseUrl)
     if (created) {
       return { ok: true, number: created.number, url: created.url }
     }

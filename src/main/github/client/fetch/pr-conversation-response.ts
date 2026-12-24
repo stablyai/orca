@@ -44,6 +44,8 @@ const threadSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
     isResolved: z.boolean(),
+    isOutdated: z.boolean().nullish().catch(undefined),
+    subjectType: z.string().nullish().catch(undefined),
     line: z.number().nullable(),
     startLine: z.number().nullable(),
     originalLine: z.number().nullable(),
@@ -216,10 +218,9 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
   }
   const reviewComments: PRComment[] = []
   if (threads) {
-    for (const thread of threads.nodes) {
-      if (!thread) {
-        continue
-      }
+    for (const thread of threads.nodes.filter((node) => node !== null)) {
+      // GitHub reports line 1 for a comment on the whole file.
+      const onWholeFile = thread.subjectType === 'FILE'
       for (const c of thread.comments.nodes.filter(hasDatabaseId)) {
         reviewComments.push(
           Object.assign(await mapGraphQLComment(c), {
@@ -227,9 +228,9 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
             path: c.path,
             threadId: thread.id,
             isResolved: thread.isResolved,
-            isOutdated: thread.line == null,
+            isOutdated: onWholeFile ? thread.isOutdated === true : thread.line == null,
             side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
-            line: thread.line ?? thread.originalLine ?? undefined,
+            line: onWholeFile ? undefined : (thread.line ?? thread.originalLine ?? undefined),
             startLine: thread.startLine ?? thread.originalStartLine ?? undefined
           })
         )

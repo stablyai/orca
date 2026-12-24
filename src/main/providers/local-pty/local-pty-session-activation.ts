@@ -43,6 +43,7 @@ import {
   ptyReportsChildExitStatus,
   ptyShellPath,
   ptyTerminalHandle,
+  ptyOrphanSweeps,
   ptyTerminationMode,
   ptyWorktreeId,
   ptyWslDistroById,
@@ -179,6 +180,7 @@ export function activateLocalPtySession(args: {
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
     const wasTerminationRequested = ptyTerminationMode.has(id)
+    const wasCloseAskedFor = wasTerminationRequested && !ptyOrphanSweeps.has(id)
     const replacedByRestart = ptyReplacedByRestartIncarnations.get(id) === incarnationId
     if (replacedByRestart) {
       ptyReplacedByRestartIncarnations.delete(id)
@@ -194,7 +196,7 @@ export function activateLocalPtySession(args: {
     cause = replacedByRestart
       ? HOST_LOST_EXIT_CAUSE
       : withInitialOutputDiagnostic(
-          wasTerminationRequested ? { kind: 'operator_close' } : cause,
+          wasCloseAskedFor ? { kind: 'operator_close' } : cause,
           initialOutput?.detected() === true
         )
     exitCause = cause

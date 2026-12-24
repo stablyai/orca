@@ -3,7 +3,7 @@ import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-type
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
-import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
+import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
