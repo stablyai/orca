@@ -95,6 +95,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     liveWork?: {
       isOwn: (chat: BotChatTreeChat) => boolean
       childrenOf: (line: T) => readonly T[]
+      /** Whether the line's card hides its children. */
+      collapsed?: (line: T) => boolean
     }
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
@@ -139,7 +141,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       const key = botWorkspaceHostKey(workspaceHostKey(line), line.id)
       if (liveWork && !keys.has(key)) {
         keys.add(key)
-        liveWork.childrenOf(line).forEach(visit)
+        if (!liveWork.collapsed?.(line)) {
+          liveWork.childrenOf(line).forEach(visit)
+        }
       }
     }
     lines.forEach(visit)
