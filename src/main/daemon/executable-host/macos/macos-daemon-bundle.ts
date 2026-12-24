@@ -193,7 +193,15 @@ export async function verifyMacDaemonCopy(
       : requirement
   const verified = await runProcess({
     program: '/usr/bin/codesign',
-    args: ['--verify', '--strict', '-R', `=${demanded}`, bundle],
+    args: [
+      '--verify',
+      // Without it codesign accepts altered code in a download's nested programs.
+      ...(notarized ? ['--deep'] : []),
+      '--strict',
+      '-R',
+      `=${demanded}`,
+      bundle
+    ],
     maxOutputBytes: 8192,
     signal
   })
