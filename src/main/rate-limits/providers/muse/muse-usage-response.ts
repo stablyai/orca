@@ -66,6 +66,13 @@ function describeMissingAllowance(reason: unknown): {
       message: 'Muse usage is unavailable. This account has no Muse subscription allowance.'
     }
   }
+  if (reason === 'server_sent_no_usage') {
+    return {
+      failureKind: 'usage-not-reported',
+      message:
+        'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
+    }
+  }
   return {
     failureKind: 'usage-unavailable',
     message: 'Muse usage is unavailable. Muse did not report a subscription allowance.'
