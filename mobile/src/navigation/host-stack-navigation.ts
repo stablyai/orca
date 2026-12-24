@@ -8,7 +8,6 @@ import {
   isSameScreen,
   sessionUpdateParams
 } from './host-stack-route-match'
-} from './host-stack-route-match'
 
 export type HostStackNavigationState = Readonly<{
   key?: string
@@ -187,7 +186,9 @@ export function navigateToHostStackRoute(
       target: hostState.key,
       source: focused.key,
       payload: {
-        params: isSessionRoute(target) ? sessionUpdateParams(focused, target) : inPlaceParams(target)
+        params: isSessionRoute(target)
+          ? sessionUpdateParams(focused, target)
+          : inPlaceParams(target)
       }
     })
     return SETTLED_NAVIGATION

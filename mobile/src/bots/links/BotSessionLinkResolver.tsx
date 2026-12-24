@@ -1,4 +1,3 @@
-import { workspacePeerHref } from '../../navigation/workspace-peer-route'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'

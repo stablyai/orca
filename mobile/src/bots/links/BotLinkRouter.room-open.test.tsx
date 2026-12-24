@@ -1,9 +1,9 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
-import type { HostStackNavigationState } from '../navigation/host-stack-navigation'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { HostStackNavigationState } from '../../navigation/host-stack-navigation'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { BotLinkRouter } from './BotLinkRouter'
 import { publishBotLink, readPendingBotLink } from './pending-bot-link'
@@ -38,26 +38,26 @@ vi.mock('expo-router', () => {
   }
 })
 // The link's screens and copy load native modules and the catalog; a room open reaches none of them.
-vi.mock('../components/sheets/PickerModal', () => ({ PickerModal: () => null }))
-vi.mock('../host-catalog/selection/use-connected-host-picker', () => ({
+vi.mock('../../components/sheets/PickerModal', () => ({ PickerModal: () => null }))
+vi.mock('../../host-catalog/selection/use-connected-host-picker', () => ({
   hostPickerOptions: () => []
 }))
-vi.mock('../new-workspace/NewWorkspaceLoadingDrawer', () => ({
+vi.mock('../../new-workspace/NewWorkspaceLoadingDrawer', () => ({
   NewWorkspaceLoadingDrawer: () => null
 }))
-vi.mock('../i18n/use-mobile-translation', () => ({
+vi.mock('../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
-vi.mock('../i18n/ui-intl-locale', () => ({ getUiIntlLocale: () => 'en' }))
+vi.mock('../../i18n/ui-intl-locale', () => ({ getUiIntlLocale: () => 'en' }))
 vi.mock('./bot-link-copy', () => ({}))
 vi.mock('./bot-link-notice', () => ({}))
 vi.mock('./bot-access-request-redeem', () => ({}))
-vi.mock('./host-bots-read', () => ({}))
-vi.mock('./use-open-bot-home', () => ({
+vi.mock('../core/host-bots-read', () => ({}))
+vi.mock('../chats/use-open-bot-home', () => ({
   botPlaceClient: () => null,
   useOpenBotHome: () => () => {}
 }))
-vi.mock('../session/use-open-mobile-session', () => ({ useOpenMobileSession: () => () => {} }))
+vi.mock('../../session/use-open-mobile-session', () => ({ useOpenMobileSession: () => () => {} }))
 vi.mock('./use-bot-link-host-answers', () => ({
   BOT_LINK_HOST_WAIT_MS: 0,
   useBotLinkHostAnswers: () => GATE
@@ -75,7 +75,7 @@ vi.mock('./bot-session-link-locate', () => ({
     }
   })
 }))
-vi.mock('../session/native-chat/agent-session/open-mobile-structured-session', () => ({
+vi.mock('../../session/native-chat/agent-session/open-mobile-structured-session', () => ({
   openMobileStructuredSession: async () => ({ kind: 'room', groupId: 'g1', threadId: 't1' })
 }))
 

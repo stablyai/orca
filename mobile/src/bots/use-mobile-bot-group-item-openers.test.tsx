@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from './host-bots-operations'
+import type { PhoneBot } from './core/host-bots-operations'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
 
 // An Items row for a member whose chat this room's group info doesn't list yet: the host still names
@@ -16,7 +16,7 @@ vi.mock('../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
 vi.mock('../session/use-open-mobile-session', () => ({ useOpenMobileSession: () => vi.fn() }))
-vi.mock('./use-open-bot-home', () => ({ useOpenBotHome: () => vi.fn() }))
+vi.mock('./chats/use-open-bot-home', () => ({ useOpenBotHome: () => vi.fn() }))
 vi.mock('./items/bot-item-file-open', () => ({ openBotItemFile: vi.fn() }))
 vi.mock('./items/bot-item-worker-open', () => ({ openBotItemWorker: vi.fn() }))
 vi.mock('../session/native-chat/agent-session/open-mobile-structured-session', () => ({

@@ -1,8 +1,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { BotSessionLinkResolver } from './BotSessionLinkResolver'
 
@@ -20,20 +20,20 @@ const mocks = vi.hoisted(() => ({
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }))
 vi.mock('react-native', () => ({ Alert: { alert: mocks.alert } }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
-vi.mock('../new-workspace/NewWorkspaceLoadingDrawer', () => ({
+vi.mock('../../new-workspace/NewWorkspaceLoadingDrawer', () => ({
   NewWorkspaceLoadingDrawer: () => null
 }))
-vi.mock('../i18n/use-mobile-translation', () => ({
+vi.mock('../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string, values?: Record<string, string>) =>
     fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values?.[name] ?? '')
 }))
-vi.mock('../session/use-open-mobile-session', () => ({
+vi.mock('../../session/use-open-mobile-session', () => ({
   useOpenMobileSession: () => mocks.openSession
 }))
 // The resolver's other host reads load native modules; a room open calls none of them.
 vi.mock('./use-bot-link-host-answers', () => ({ BOT_LINK_HOST_WAIT_MS: 0 }))
-vi.mock('./host-bots-read', () => ({}))
-vi.mock('../i18n/ui-intl-locale', () => ({ getUiIntlLocale: () => 'en' }))
+vi.mock('../core/host-bots-read', () => ({}))
+vi.mock('../../i18n/ui-intl-locale', () => ({ getUiIntlLocale: () => 'en' }))
 vi.mock('./pending-bot-link', () => ({
   abortWhenNotPending: () => () => {},
   botLinkPublishGeneration: () => 1
@@ -51,7 +51,7 @@ vi.mock('./bot-session-link-locate', () => ({
     }
   })
 }))
-vi.mock('../session/native-chat/agent-session/open-mobile-structured-session', () => ({
+vi.mock('../../session/native-chat/agent-session/open-mobile-structured-session', () => ({
   openMobileStructuredSession: async () => mocks.opened.current
 }))
 
