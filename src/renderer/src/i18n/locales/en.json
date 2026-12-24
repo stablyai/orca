@@ -9542,6 +9542,7 @@
           },
           "09faabd875": "Project order",
           "7bada3b1ab": "Sort by",
+          "reverseOrder": "Reverse order",
           "dc0bb670bc": "Group by",
           "9919ae1082": "Workspace options",
           "af9249c505": "Most recent workspace activity",

@@ -45,7 +45,7 @@ import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-wor
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useMainVisibleRepos } from './use-main-visible-repos'
-import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
+import { useSidebarWorkspaceOrder, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import {
   indexFoldersByKey,
@@ -133,7 +133,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   )
   const liveIndex = useWindowSidebarFeedIndex(domains, repos)
   const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
-  const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
+  const rankedIds = useSidebarWorkspaceOrder(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
 
   const ownershipIndex = useWindowOwnershipIndex()
