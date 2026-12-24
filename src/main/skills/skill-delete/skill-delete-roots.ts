@@ -70,7 +70,11 @@ export async function buildSkillDeleteRootSet(input: {
       claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),
       cwd
     }).catch(() => []),
-    discoverAntigravityPluginSkillSources({ homeDir: home }).catch(() => [])
+    discoverAntigravityPluginSkillSources({
+      homeDir: home,
+      ignoreChatRoute: true,
+      maxPlugins: null
+    }).catch(() => [])
   ])
   return {
     roots: [

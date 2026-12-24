@@ -73,17 +73,24 @@ function configuredEnablement(config: string | null): Map<string, boolean> {
 export async function discoverAntigravityPluginSkillSources(args: {
   homeDir: string
   signal?: AbortSignal
+  /** Bypass the last-chat Orca-home filter so deletion guards still protect host plugins. */
+  ignoreChatRoute?: boolean
+  /** Pass null for deletion protection so enabled plugins beyond the discovery cap stay guarded. */
+  maxPlugins?: number | null
 }): Promise<SkillScanRoot[]> {
-  if (lastAntigravityChatRunsInOrcaHome()) {
+  if (!args.ignoreChatRoute && lastAntigravityChatRunsInOrcaHome()) {
     return []
   }
   const configRoot = join(args.homeDir, '.gemini', 'config')
   const pluginsRoot = join(configRoot, 'plugins')
-  const folders = (await readdir(pluginsRoot, { withFileTypes: true }).catch(() => []))
+  const sortedFolders = (await readdir(pluginsRoot, { withFileTypes: true }).catch(() => []))
     .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
     .map((entry) => entry.name)
     .sort()
-    .slice(0, MAX_ANTIGRAVITY_PLUGINS)
+  const folders =
+    args.maxPlugins === null
+      ? sortedFolders
+      : sortedFolders.slice(0, args.maxPlugins ?? MAX_ANTIGRAVITY_PLUGINS)
   args.signal?.throwIfAborted()
   if (folders.length === 0) {
     return []
