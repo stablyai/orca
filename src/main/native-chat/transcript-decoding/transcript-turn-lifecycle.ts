@@ -3,11 +3,13 @@ import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native
 import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
 import { isNoiseMessage } from '../../../shared/native-chat/transcript/messages/native-chat-noise'
 import { claudeBashInputAsTypedCommand } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input'
+import { dropClaudeLeadingSystemReminders } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { decodeClaudeTranscriptLine } from './transcript-line-decoders-claude'
+import { claudeContentBlocks } from './transcript-record-blocks'
 import { decodeMuseTurnLifecycle } from './transcript-turn-lifecycle-muse'
 import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import {
@@ -126,14 +128,10 @@ export function decodeClaudeTurnLifecycle(
 
 // ! commands are not prompts; without a reply terminal, a working mark would stick.
 function isClaudeBashInputRecord(record: Record<string, unknown>): boolean {
-  const content = asRecord(record.message)?.content
-  const texts =
-    typeof content === 'string'
-      ? [content]
-      : Array.isArray(content)
-        ? content.map((block) => extractString(asRecord(block)?.text))
-        : []
-  return texts.some((text) => text != null && claudeBashInputAsTypedCommand(text) !== null)
+  const blocks = claudeContentBlocks(asRecord(record.message)?.content)
+  return dropClaudeLeadingSystemReminders(blocks).some(
+    (block) => block.type === 'text' && claudeBashInputAsTypedCommand(block.text) !== null
+  )
 }
 
 function lifecycleTimestamp(value: unknown): number | null {
