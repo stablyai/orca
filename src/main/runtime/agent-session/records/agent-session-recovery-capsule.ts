@@ -4,7 +4,6 @@ import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-tex
 import {
   MAX_FAILURE_FIELD_LENGTH,
   normalizeState,
-  shouldReplaceMarker,
   splitDismissedAll,
   type AgentSessionResumeFailureInput,
   type AgentSessionResumeFailureRecord,
@@ -17,7 +16,6 @@ import {
 } from './agent-session-recovery-capsule-entries'
 import {
   automaticallyContinuable,
-  dismissedOffer,
   passOverAutomaticOffers,
   recordDismissedOffers,
   readAutomaticReservationLedger,
@@ -27,8 +25,14 @@ import {
 import {
   createRecoveryCapsuleLock,
   publishRecoveryCapsuleState,
-  readRecoveryCapsuleState
+  serializeRecoveryCapsule,
+  readRecoveryCapsuleState,
+  writeRecoveryFileDurable
 } from './agent-session-recovery-capsule-file'
+import {
+  prepareRecoveryRecord,
+  recordConfirmedInterruptions
+} from './agent-session-recovery-record'
 
 export const AGENT_SESSION_RECOVERY_CAPSULE_FILE = 'agent-session-recovery.json'
 
@@ -58,44 +62,42 @@ export class AgentSessionRecoveryCapsule {
 
   /** Adds fresh teardown witnesses while preserving an action already in progress. */
   record(markers: readonly AgentSessionResumeMarker[], now: number): Promise<void> {
+    return this.withLock(() => recordConfirmedInterruptions(this.filePath, markers, now))
+  }
+
+  /** Only a fenced update probes storage. Offers stay private until quit confirms child exit. */
+  canRecordForAutomaticContinuation(
+    markers: readonly AgentSessionResumeMarker[],
+    now: number,
+    options?: { probeWriteWhile: () => boolean }
+  ): Promise<boolean> {
     return this.withLock(async () => {
-      const state = await this.readState()
-      const { entries, failed } = normalizeState(state, now)
-      const bySession = new Map(entries.map((entry) => [entry.marker.sessionId, entry]))
-      const failedBySession = new Map(failed.map((failure) => [failure.marker.sessionId, failure]))
-      const dismissedAt = state.dismissedAt
-      const ledger = await readAutomaticReservationLedger(this.filePath)
-      for (const marker of markers) {
-        if (
-          (dismissedAt !== undefined && marker.recordedAt <= dismissedAt) ||
-          (ledger !== null && dismissedOffer(ledger, marker))
-        ) {
-          continue
-        }
-        const existing = bySession.get(marker.sessionId)
-        if (existing?.state === 'in-progress') {
-          const current = existing.replacement ?? existing.marker
-          if (
-            shouldReplaceMarker(current, marker) &&
-            (marker.recordedAt > current.recordedAt || marker.teardownId !== current.teardownId)
-          ) {
-            bySession.set(marker.sessionId, { ...existing, replacement: marker })
-          }
-          continue
-        }
-        const failure = failedBySession.get(marker.sessionId)
-        if (
-          (existing && !shouldReplaceMarker(existing.marker, marker)) ||
-          (failure && !shouldReplaceMarker(failure.marker, marker))
-        ) {
-          continue
-        }
-        // A newer witness than a recorded failure supersedes it when the records are normalized.
-        bySession.set(marker.sessionId, { state: 'pending', marker })
+      const { records, dismissedAt, ledger } = await prepareRecoveryRecord(
+        this.filePath,
+        markers,
+        now
+      )
+      if (!ledger) {
+        return false
       }
-      // Keep dismissal fences across newer interruptions; older delayed writers must not resurrect offers.
-      await this.publish({ entries: [...bySession.values()], failed }, now, dismissedAt)
-    })
+      const pending = new Set(
+        normalizeState(records, now).entries.flatMap((entry) =>
+          entry.state === 'pending' ? [entry.marker] : []
+        )
+      )
+      const serialized = serializeRecoveryCapsule(records, now, dismissedAt)
+      const eligible = markers.every(
+        (marker) => pending.has(marker) && automaticallyContinuable(ledger, marker, now)
+      )
+      if (!eligible || !options) {
+        return eligible
+      }
+      if (!options.probeWriteWhile()) {
+        return false
+      }
+      await writeRecoveryFileDurable(this.filePath, serialized, 'probe')
+      return options.probeWriteWhile()
+    }).catch(() => false)
   }
 
   /** Reserve selected offers for one user action; failures retry only when named explicitly.

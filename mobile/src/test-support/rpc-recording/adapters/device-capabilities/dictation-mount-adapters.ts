@@ -1,12 +1,12 @@
 import type { MountAdapter } from '../../scenarios/recording-scenario'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import type { operationModuleLoader } from '../../module-mounting/operation-module-loader'
-import type * as AudioChunkModule from '../../../../hooks/mobile-dictation-audio-chunk'
-import type * as HeldAudioModule from '../../../../hooks/mobile-dictation-held-audio'
+import type * as AudioChunkModule from '../../../../dictation/recording/mobile-dictation-audio-chunk'
+import type * as HeldAudioModule from '../../../../dictation/recording/mobile-dictation-held-audio'
 import type * as MobileDictationSetupModule from '../../../../dictation/mobile-dictation-setup'
-import type * as MobileDictationDesktopStartModule from '../../../../hooks/mobile-dictation-desktop-start'
-import type * as MobileDictationPendingAudioBudgetModule from '../../../../hooks/mobile-dictation-pending-audio-budget'
-import type * as UseMobileDictationModule from '../../../../hooks/use-mobile-dictation'
+import type * as MobileDictationDesktopStartModule from '../../../../dictation/recording/mobile-dictation-desktop-start'
+import type * as MobileDictationPendingAudioBudgetModule from '../../../../dictation/recording/mobile-dictation-pending-audio-budget'
+import type * as UseMobileDictationModule from '../../../../dictation/recording/use-mobile-dictation'
 
 const DICTATION_ID = 'dictation-1'
 const MODEL_ID = 'whisper-small'
@@ -46,7 +46,7 @@ export function dictationMountAdapters(
     },
     'speech.desktop-start': ({ client, effect }) => {
       const start = modules.load<typeof MobileDictationDesktopStartModule>(
-        'mobile/src/hooks/mobile-dictation-desktop-start.ts'
+        'mobile/src/dictation/recording/mobile-dictation-desktop-start.ts'
       ).startMobileDictationDesktopSession
       let generation = 1
       let activeId: string | null = DICTATION_ID
@@ -89,14 +89,14 @@ export function dictationMountAdapters(
     },
     'speech.audio-chunk': ({ client, effect }) => {
       const chunks = modules.load<typeof AudioChunkModule>(
-        'mobile/src/hooks/mobile-dictation-audio-chunk.ts'
+        'mobile/src/dictation/recording/mobile-dictation-audio-chunk.ts'
       )
       const enqueue = chunks.enqueueMobileDictationAudioChunk
       const budget = modules.load<typeof MobileDictationPendingAudioBudgetModule>(
-        'mobile/src/hooks/mobile-dictation-pending-audio-budget.ts'
+        'mobile/src/dictation/recording/mobile-dictation-pending-audio-budget.ts'
       )
       const heldAudio = new (modules.load<typeof HeldAudioModule>(
-        'mobile/src/hooks/mobile-dictation-held-audio.ts'
+        'mobile/src/dictation/recording/mobile-dictation-held-audio.ts'
       ).MobileDictationHeldAudio)()
       const pendingChunks = new Set<Promise<void>>()
       const pendingAudioBudget = new budget.MobileDictationPendingAudioBudget()
@@ -133,7 +133,7 @@ export function dictationMountAdapters(
     },
     'speech.dictation-session': ({ client, effect }) => {
       const useDictation = modules.load<typeof UseMobileDictationModule>(
-        'mobile/src/hooks/use-mobile-dictation.ts'
+        'mobile/src/dictation/recording/use-mobile-dictation.ts'
       ).useMobileDictation
       let session: ReturnType<typeof useDictation>
       const transcripts: string[] = []

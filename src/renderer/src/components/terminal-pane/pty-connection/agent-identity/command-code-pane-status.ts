@@ -12,6 +12,14 @@ import {
   hostOwnsCommandCodeStatus
 } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
 
+export type CommandCodePaneStatus = {
+  canApplyCommandCodeOutputStatus: () => boolean
+  seedCommandCodeOutputWorkingStatus: (prompt: string) => void
+  releaseCommandCodeDoneSettleExecutor: () => void
+  clearCommandCodeOutputDoneTimer: () => void
+  scheduleCommandCodeOutputDoneStatus: (prompt: string) => void
+}
+
 export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): void {
   session.canApplyCommandCodeOutputStatus = (): boolean => {
     const state = useAppStore.getState()

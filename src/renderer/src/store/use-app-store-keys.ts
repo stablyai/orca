@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { AppStoreActions } from './actions'
 import { useAppStore } from './index'
@@ -86,25 +86,56 @@ function useKey<K extends AppStoreKey, R>(
 // Keep the selected record stable without retaining a historical root or skipping forced updates.
 function createPicker<K extends AppStoreKey>(keys: readonly K[]) {
   let picked: Pick<AppState, K> | undefined
-  return (state: AppState): Pick<AppState, K> => {
-    if (picked && keys.every((key) => Object.is(picked?.[key], state[key]))) {
-      return picked
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: all listed fields are assigned before publishing.
+  const empty = (): Pick<AppState, K> => ({}) as Pick<AppState, K>
+  const pick = (state: AppState): Pick<AppState, K> => {
+    const current = picked
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i]!
+      const value = state[key]
+      if (current && Object.is(current[key], value)) {
+        continue
+      }
+      // The prefix already matched. Avoid reading those fields through the store proxy again.
+      const next = empty()
+      if (current) {
+        for (let j = 0; j < i; j++) {
+          const earlier = keys[j]!
+          next[earlier] = current[earlier]
+        }
+      }
+      next[key] = value
+      for (let j = i + 1; j < keys.length; j++) {
+        const later = keys[j]!
+        next[later] = state[later]
+      }
+      picked = next
+      return next
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: all listed properties are assigned before returning.
-    const next = {} as Pick<AppState, K>
-    for (const key of keys) {
-      next[key] = state[key]
-    }
-    picked = next
-    return next
+    picked ??= empty()
+    return picked
   }
+  const release = (): void => {
+    picked = undefined
+  }
+  const subscribe = (listener: () => void): (() => void) => subscribeAppStoreKeys(keys, listener)
+  return { pick, subscribe, release }
+}
+
+function useFieldPicker<K extends AppStoreKey>(fields: readonly K[] | null) {
+  const signature = fields?.join('\0')
+  return useMemo(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: store field names cannot contain NUL.
+    () => createPicker((signature?.split('\0') ?? []) as K[]),
+    [signature]
+  )
 }
 
 export function useAppStoreFields<const K extends FieldList, R>(
   keys: K & FixedFields<K>,
   selector: (state: Fields<NoInfer<K>>) => R
 ): R {
-  return useFields<K[number], R>(keys, selector)
+  return useFields<K[number], R>(useFieldPicker<K[number]>(keys), selector)
 }
 
 export function useAppStoreFieldsWhen<const K extends FieldList, R, F>(
@@ -113,24 +144,25 @@ export function useAppStoreFieldsWhen<const K extends FieldList, R, F>(
   selector: (state: Fields<NoInfer<K>>) => R,
   fallback: F
 ): R | F {
+  // Release the previous cache only after React commits a pause or a new field list.
+  const picker = useFieldPicker<K[number]>(enabled ? keys : null)
+  const committed = useRef(picker)
+  useEffect(() => {
+    if (committed.current !== picker) {
+      committed.current.release()
+      committed.current = picker
+    }
+  }, [picker])
   const paused = useCallback(() => fallback, [fallback])
-  return useFields<K[number], R | F>(keys, selector, enabled ? undefined : paused)
+  return useFields<K[number], R | F>(picker, selector, enabled ? undefined : paused)
 }
 
 function useFields<K extends AppStoreKey, R>(
-  fields: readonly K[],
+  { pick, subscribe }: ReturnType<typeof createPicker<K>>,
   selector: (state: Pick<AppState, K>) => R,
   paused?: () => R
 ): R {
   const view = useAppStateView()
-  const signature = fields.join('\0')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: store field names cannot contain NUL.
-  const keys = useMemo(() => signature.split('\0') as K[], [signature])
-  const pick = useMemo(() => createPicker(keys), [keys])
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeAppStoreKeys(keys, listener),
-    [keys]
-  )
   const read = useCallback(() => selector(pick(view.getState())), [view, pick, selector])
   const initial = useCallback(() => selector(pick(initialState(view))), [view, pick, selector])
   return useSyncExternalStore(
