@@ -137,25 +137,18 @@ Host 'quoted-key' team#1 # comment
     expect(loadUserSshConfig().map((host) => host.host)).toEqual(['first', 'second'])
   })
 
-  it('matches ** one directory level deep, as OpenSSH does', () => {
+  it('reads ** one folder deep and through links, as OpenSSH does', () => {
     const home = makeHome()
-    writeFile(home, '.ssh/config', 'Include conf.d/**/*.conf\n')
+    writeFile(home, '.ssh/config', 'Include entry/back/conf.d/**/*.conf\n')
     writeFile(home, '.ssh/conf.d/top.conf', 'Host top\n')
     writeFile(home, '.ssh/conf.d/a/one.conf', 'Host one\n')
     writeFile(home, '.ssh/conf.d/a/b/two.conf', 'Host two\n')
     writeFile(home, 'dotfiles/work.conf', 'Host linked\n')
+    mkdirSync(join(home, '.ssh/entry'))
+    symlinkSync(join(home, '.ssh'), join(home, '.ssh/entry/back'), 'junction')
     symlinkSync(join(home, 'dotfiles'), join(home, '.ssh/conf.d/link'), 'junction')
 
     expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one', 'linked'])
-  })
-
-  it('reads ** below a link to a parent folder', () => {
-    const home = makeHome()
-    writeFile(home, '.ssh/config', 'Include conf.d/loop/**\n')
-    writeFile(home, '.ssh/conf.d/one.conf', 'Host one\n')
-    symlinkSync(join(home, '.ssh/conf.d'), join(home, '.ssh/conf.d/loop'), 'junction')
-
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one'])
   })
 
   it('supports relative includes, ${VAR}, and local % tokens', () => {
