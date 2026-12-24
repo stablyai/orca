@@ -80,10 +80,10 @@ it.each([
 
 it('merges tabs, chats, edits and layout saved under both, dropping neither side', async () => {
   const side = (id: string, name: string) => ({
-    tabs: [terminal(id, `${name}-terminal`)],
-    unified: [unifiedTab(`${name}-terminal`, id, 'g1'), chat(id, `${name}-chat`)],
+    tabs: [terminal(id, `tab-${name}`)],
+    unified: [unifiedTab(`tab-${name}`, id, 'g1'), chat(id, `${name}-chat`)],
     // One group id on both sides: its strip has to list the tabs of both.
-    groups: [tabGroup('g1', id, [`${name}-terminal`, `${name}-chat`])]
+    groups: [tabGroup('g1', id, [`tab-${name}`, `${name}-chat`])]
   })
   const listed = side(listedId, 'listed')
   const slashed = side(slashedId, 'slashed')
@@ -92,8 +92,8 @@ it('merges tabs, chats, edits and layout saved under both, dropping neither side
     unifiedTabs: { [slashedId]: slashed.unified, [listedId]: listed.unified },
     tabGroups: { [slashedId]: slashed.groups, [listedId]: listed.groups },
     terminalLayoutsByTabId: {
-      'listed-terminal': layoutOf('11111111-1111-4000-8000-000000000001'),
-      'slashed-terminal': layoutOf('11111111-1111-4000-8000-000000000002')
+      'tab-listed': layoutOf('11111111-1111-4000-8000-000000000001'),
+      'tab-slashed': layoutOf('11111111-1111-4000-8000-000000000002')
     },
     tabGroupLayouts: {
       [slashedId]: { type: 'leaf', groupId: 'g1' },
@@ -107,7 +107,7 @@ it('merges tabs, chats, edits and layout saved under both, dropping neither side
 
   expect(Object.keys(session.tabsByWorktree)).toEqual([listedId])
   expect(session.tabGroups?.[listedId].map((group) => group.tabOrder)).toEqual([
-    ['listed-terminal', 'listed-chat', 'slashed-terminal', 'slashed-chat']
+    ['tab-listed', 'listed-chat', 'tab-slashed', 'slashed-chat']
   ])
   expect(session.unifiedTabs?.[listedId]).toHaveLength(4)
   expect(session.openFilesByWorktree?.[listedId].map((row) => row.dirtyDraftContent)).toEqual([
