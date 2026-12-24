@@ -55,10 +55,13 @@ device.
 | Type text                | `ORCA emulator type "text" --json`                          | Any text. US keyboard text on a US hardware layout is typed as keys; other text is pasted via the simulator pasteboard.                                               |
 | Hardware button          | `ORCA emulator button home --json`                          | `home` and `side_button` are documented by the CLI spec; other names such as `swipe_home`, `app_switcher`, `lock`, and `siri` are forwarded to serve-sim unvalidated. |
 | Rotate device            | `ORCA emulator rotate landscape_left --json`                | The orientation persists for subsequent gestures.                                                                                                                     |
+| Shake                    | `ORCA emulator shake --json`                                | One real device shake.                                                                                                                                                |
+| Open a link              | `ORCA emulator open-url 'myapp://path?a=1' --json`          | Web or deep link. Fails with `emulator_url_unhandled` when no app opens it.                                                                                           |
+| Screenshot               | `ORCA emulator screenshot --json`                           | Saves a full-resolution PNG where the CLI runs and returns `path`; `--out <path>` picks the file.                                                                     |
 | Accessibility tree       | `ORCA emulator ax --json`                                   | serve-sim node tree, capped at 500 nodes, frames normalized 0..1 with a top-left origin. Needs an active session.                                                     |
 | Raw passthrough          | `ORCA emulator exec --command "ca-debug blended on" --json` | serve-sim subcommand string, without a `serve-sim` prefix.                                                                                                            |
-| Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted.                                                                                                                                             |
-| Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator device down.                                                                                                                 |
+| Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted and drops Orca's session, so nothing shuts it down later. For a device that was already running.                                             |
+| Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator down. For a device `attach` booted for you.                                                                                  |
 
 ## Targeting
 
@@ -95,7 +98,11 @@ and retry.
   Mac's current layout and restores it when the helper stops.
 - The pane and the CLI share one stream and one helper, so closing the pane can stop the
   stream.
-- Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Leave each device as you found it. Before `attach`, note the device's `state` in
+  `ORCA emulator devices --json`. When you are done, run `shutdown` if it was `shutdown`, because
+  `attach` booted it for you, and `kill` if it was already `booted`: someone else may be using it.
+- Do not end with `kill` on a device you booted. Orca loses track of it, so closing the pane or
+  quitting Orca no longer shuts it down and it keeps using memory.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
 - While Xcode's Device Hub is running, the simulator drops Orca's touch and keyboard input, so
   `tap`, `type`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts
@@ -115,7 +122,7 @@ ORCA emulator type "user@example.com" --json
 ORCA emulator button home --json
 ORCA emulator ax --json
 ORCA emulator exec --command "ca-debug blended on" --json
-ORCA emulator kill --device "iPhone 16 Pro" --json
+ORCA emulator shutdown --device "iPhone 16 Pro" --json
 ```
 
 See also: `orca-emulator-android` for Android devices, `orca-cli` for terminals, worktrees,

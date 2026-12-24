@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import { GIT_FOR_WINDOWS_ROOT_MARKERS, classifyGitForWindowsBashLauncher } from './git-bash-paths'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 const GIT_BASH_LAUNCHER_MEMO_LIMIT = 64
 let launcherMemoGeneration = 0
@@ -9,16 +10,10 @@ const gitForWindowsLauncherInFlight = new Map<string, Promise<boolean>>()
 
 type PathExistsStatus = 'exists' | 'missing' | 'error'
 
-function isNotFoundError(error: unknown): boolean {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 function pathExists(path: string): Promise<PathExistsStatus> {
   return access(path).then(
     () => 'exists',
-    (error: unknown) => (isNotFoundError(error) ? 'missing' : 'error')
+    (error: unknown) => (isDefinitiveAbsence(error) ? 'missing' : 'error')
   )
 }
 
