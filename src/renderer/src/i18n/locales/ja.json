@@ -24129,9 +24129,12 @@
         "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "notNow": "今はしない",
-        "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
-        "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
+        "accessTitle": "{{server}} からあなたのボットへのメッセージを許可しますか？",
+        "about": "このリクエストについて",
+        "aboutBody": "{{server}} の Agent があなたのボットの 1 つにメッセージを送りました。あなたの確認を待っています。",
+        "onceEffect": "このメッセージを配信",
+        "alwaysAllowEffect": "{{server}} からのメッセージをすべて配信",
+        "denyEffect": "このメッセージを破棄"
       },
       "clientAsk": {
         "declined": "拒否しました",

@@ -1,4 +1,5 @@
 import { net, session } from 'electron'
+import { broadcastToFullWindowsOrFallback } from './full-window-broadcast-port'
 import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { getMainSystemLocale } from '../i18n/main-i18n'
 import { ModelManager } from '../speech/model-manager'
@@ -45,7 +46,9 @@ export const openElectronSpeechDownloadRequest: OpenSpeechDownloadRequest = (url
 /** Importing these factories loads Electron net. */
 export const electronSpeechServiceFactories: SpeechServiceFactories = {
   createModelManager: (customModelsDir) =>
-    new ModelManager(customModelsDir, openElectronSpeechDownloadRequest),
+    new ModelManager(customModelsDir, openElectronSpeechDownloadRequest, undefined, (modelId) => {
+      broadcastToFullWindowsOrFallback(null, 'speech:downloadProgress', { modelId, progress: -1 })
+    }),
   createSttService: (models, gpuEnabled) => {
     const gpu = createSttGpuPolicy(models.getModelsDir(), gpuEnabled)
     return new SttService(models, () => spawnSttWorkerWithCpuFallback(spawnSttUtilityProcess, gpu))

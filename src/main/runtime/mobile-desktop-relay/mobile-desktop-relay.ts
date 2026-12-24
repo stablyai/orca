@@ -34,6 +34,7 @@ import {
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
 } from './relayed-phone-frames'
+import { RelayedAccessRefusal, relayRefusalCode } from './relayed-access-refusal'
 
 const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
 
@@ -63,7 +64,7 @@ export class MobileDesktopRelay {
       options.relayedPhoneServers
     )
     this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
-      this.endLink(link, unavailable(why))
+      this.endLink(link, new RelayedAccessRefusal(why))
     )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
@@ -104,7 +105,10 @@ export class MobileDesktopRelay {
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
       const target = redeem ? environmentId : undefined
-      return phone.reply(failure(request.id, refusal.code, refusal.message, target), request.method)
+      return phone.reply(
+        failure(request.id, relayRefusalCode(refusal, request.method), refusal.message, target),
+        request.method
+      )
     }
     if (!this.binaryLanes.claim(link, request)) {
       return

@@ -14,6 +14,7 @@ import {
   unavailable,
   type RelayLink
 } from './mobile-desktop-relay-link'
+import { RelayedAccessRefusal } from './relayed-access-refusal'
 
 const NOT_OWN_WSL_HOST = 'Only this computer’s own WSL hosts are relayed to paired clients.'
 
@@ -73,7 +74,7 @@ export class RuntimeClientHostWatch {
       phone.delegatedScope === 'runtime' &&
       !(await link.setup.within(this.read(host.environmentId)))
     ) {
-      throw unavailable(NOT_OWN_WSL_HOST)
+      throw new RelayedAccessRefusal(NOT_OWN_WSL_HOST)
     }
     // One budget covers the whole open, so a phone's open still answers in time.
     const synced = await link.setup

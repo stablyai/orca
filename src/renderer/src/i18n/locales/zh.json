@@ -24093,9 +24093,12 @@
         "alwaysAllow": "始终允许",
         "thisServer": "此服务器",
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
-        "notNow": "暂不",
-        "serverTitle": "允许 {{server}} 上的智能体向这里的 bots 发送消息？",
-        "serverTitlePills": "允许 <server>{{server}}</server> 上的智能体向这里的 bots 发送消息？"
+        "accessTitle": "允许 {{server}} 向你的 bots 发送消息？",
+        "about": "关于此请求",
+        "aboutBody": "{{server}} 上的智能体向你的一个 bot 发送了一条消息，正在等待你处理。",
+        "onceEffect": "送达这条消息",
+        "alwaysAllowEffect": "送达来自 {{server}} 的所有消息",
+        "denyEffect": "丢弃这条消息"
       },
       "clientAsk": {
         "declined": "已拒绝",

@@ -1,6 +1,9 @@
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   encodeTerminalStreamFrame,
   type TerminalStreamOpcode
@@ -127,13 +130,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
           {
             onResponse: (response) => this.handleResponse(response),
             onBinary: (bytes) => this.handleBinary(bytes),
-            onError: (error) => {
-              if (isRecoverableRemoteRuntimeConnectionError(error)) {
-                this.handleClose(error.message)
-              } else {
-                this.failConnection(Object.assign(new Error(error.message), { code: error.code }))
-              }
-            },
+            onError: (error) =>
+              this.handleConnectionError(
+                Object.assign(new Error(error.message), { code: error.code })
+              ),
             onClose: () => this.handleClose('Remote Orca runtime closed the connection.')
           }
         )
@@ -194,6 +194,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     this.readyRejecter = null
   }
 
+  protected handleConnectionError(error: Error): void {
+    if (!isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))) {
+      this.failConnection(error)
+      return
+    }
+    // Why first: a waiting subscriber needs the code, which the close below reduces to its message.
+    this.readyRejecter?.(error)
+    this.handleClose(error.message)
+  }
+
   protected failConnection(error: Error): void {
     this.readyRejecter?.(error)
     this.readyResolver = null
@@ -204,10 +214,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
         stream.callbacks.onError?.(error.message)
       }
     }
-    this.handleClose(undefined, false)
+    this.handleClose(undefined, false, error.message)
   }
 
-  protected handleClose(message?: string, recoverable = true): void {
+  protected handleClose(message?: string, recoverable = true, refusal?: string): void {
     const streams = Array.from(this.streams.values())
     const closingSubscription = this.subscription
     this.ready = false
@@ -225,7 +235,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     for (const stream of streams) {
       disposeRemoteTerminalStreamState(stream, message ?? remoteConnectionClosed())
       const canHandleClose = Boolean(stream.callbacks.onTransportClose)
-      stream.callbacks.onTransportClose?.({ recoverable })
+      stream.callbacks.onTransportClose?.({
+        recoverable,
+        ...(refusal && !stream.subscriptionRequested ? { refusal } : {})
+      })
       if (message && !canHandleClose) {
         stream.callbacks.onError?.(message)
       }

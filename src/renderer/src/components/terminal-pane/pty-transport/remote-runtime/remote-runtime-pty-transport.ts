@@ -3513,7 +3513,7 @@ export function createRemoteRuntimePtyTransport(
             inputJournal.acknowledge(appliedSeq, kind)
           }
         },
-        onTransportClose: ({ recoverable, retryWithBackoff, stalled }) => {
+        onTransportClose: ({ recoverable, retryWithBackoff, stalled, refusal }) => {
           const current = isCurrentSubscription()
           transportClosed = true
           if (!current) {
@@ -3537,6 +3537,9 @@ export function createRemoteRuntimePtyTransport(
             recovery.cancel()
             setAttachmentUnavailable()
             emitRecoveryState()
+            if (refusal) {
+              surfaceErrorMessage(refusal)
+            }
           }
         }
       }
