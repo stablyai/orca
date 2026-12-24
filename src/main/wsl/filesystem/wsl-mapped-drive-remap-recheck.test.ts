@@ -396,6 +396,28 @@ describe('a saved mapping this logon overrides with a session-only one', () => {
     expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
     expect(runProcess).not.toHaveBeenCalled()
   })
+
+  it('holds a read that overlaps the question, and asks again when it got no answer', async () => {
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await logonMaps('no answer')
+    vi.setSystemTime(START + MINUTE)
+    const both = await Promise.all([refusedRead('L:\\src\\a'), refusedRead('L:\\src\\b')])
+    expect(both.map(({ read }) => read)).toEqual([false, false])
+    // Still held just after, though Ubuntu, the last answer, runs.
+    expect((await refusedRead('L:\\src\\a')).read).toBe(false)
+    const { settledDriveLetterKinds } = await import('./drive-letter-kinds')
+    expect(settledDriveLetterKinds()).toEqual([])
+    const { holdPassiveRestoreOfStoppedWslDistro } =
+      await import('../../daemon/providers/wsl/daemon-wsl-passive-restore-hold')
+    const restore = { wslPassiveRestore: true as const, sessionId: 's1', cwd: 'L:\\src' }
+    await expect(holdPassiveRestoreOfStoppedWslDistro(restore, undefined)).rejects.toThrow()
+
+    await logonMaps({ L: DEBIAN })
+    vi.setSystemTime(START + MINUTE + 1_000)
+    expect(await refusedRead('L:\\src\\a')).toEqual({ distro: 'Debian', read: false })
+    expect(runProcess).not.toHaveBeenCalled()
+  })
 })
 
 describe('a drive saved as a stopped distro share', () => {

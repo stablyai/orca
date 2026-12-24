@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
-import { logonMaps } from '../../wsl/filesystem/wsl-mapped-drive-classifier-test-harness'
 
 // A backend or orcad core (ORCA_DESKTOP_CORE_OWNER=backend) loads its store here, not in main.
 const { runProcess, storeLoad } = vi.hoisted(() => ({
@@ -54,7 +53,6 @@ beforeEach(async () => {
   vi.resetModules()
   runProcess.mockReset()
   storeLoad.mockReset()
-  await logonMaps({})
   Object.defineProperty(process, 'platform', { value: 'win32' })
   userData = await mkdtemp(join(tmpdir(), 'orcad-wsl-drives-'))
   // Answers an earlier launch saved: L in WSL, D outside it (long enough ago to recheck).

@@ -124,9 +124,9 @@ export declare function tcpClientOwnerAsync(
 ): Promise<TcpClientOwner | null>
 
 /**
- * The share behind each drive letter in `letters` (such as `QR`), as this logon maps it; '' when this
- * logon has nothing connected there; null for a disk or a drive Windows won't name. Follows `subst`.
- * Never opens a drive.
+ * The share behind each drive letter in `letters` (such as `QR`), as this logon maps it; a local path for
+ * a disk; '' when this logon has nothing connected there; null when Windows won't name it. Follows
+ * `subst`. Never opens a drive.
  */
 export declare function driveConnectionsAsync(letters: string): Promise<(string | null)[]>
 

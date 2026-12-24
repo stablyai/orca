@@ -17,14 +17,21 @@ export type WslSetup = {
 export const SHARE = '\\\\wsl.localhost\\orca-qa-own'
 
 /** What Windows says this logon maps; a letter left out has nothing there, so a saved mapping stands. */
-export async function logonMaps(shares: Record<string, string | null>): Promise<void> {
+export async function logonMaps(
+  shares: Record<string, string | null> | 'no answer' | 'no addon'
+): Promise<void> {
   const security = await import('../../../shared/secure-storage/windows-security-addon')
   const { createFakeWindowsSecurity } =
     await import('../../../shared/secure-storage/windows-security-addon.test-fixture')
   security.setWindowsSecurityForTests({
     ...createFakeWindowsSecurity(),
-    driveConnectionsAsync: async (letters) =>
-      [...letters].map((letter) => (letter in shares ? shares[letter] : ''))
+    hasNativeExport: () => shares !== 'no addon',
+    driveConnectionsAsync: async (letters) => {
+      if (typeof shares === 'string') {
+        throw new Error(shares)
+      }
+      return [...letters].map((letter) => (letter in shares ? shares[letter] : ''))
+    }
   })
 }
 

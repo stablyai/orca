@@ -15,8 +15,8 @@ it('stops waiting for a hung lookup, and starts no second one beside it', async 
   )
   setWindowsSecurityForTests({ ...createFakeWindowsSecurity(), driveConnectionsAsync: lookup })
 
-  expect((await readWindowsDriveConnections(['Q'], 1)).size).toBe(0)
-  expect((await readWindowsDriveConnections(['Q'], 1)).size).toBe(0)
+  expect((await readWindowsDriveConnections(['Q'], 1)).get('Q')).toBe('unanswered')
+  expect((await readWindowsDriveConnections(['Q'])).get('Q')).toBe('unanswered')
   expect(lookup).toHaveBeenCalledTimes(1)
 
   answer([null])
@@ -28,4 +28,23 @@ it('stops waiting for a hung lookup, and starts no second one beside it', async 
       ['R', 'unnamed']
     ])
   )
+})
+
+it('answers an overlapping lookup once the first is done, one at a time', async () => {
+  let running = 0
+  const lookup = vi.fn(async (letters: string) => {
+    expect(++running).toBe(1)
+    await new Promise((resolve) => setImmediate(resolve))
+    running -= 1
+    return [...letters].map((letter) => `\\\\nas\\${letter}`)
+  })
+  setWindowsSecurityForTests({ ...createFakeWindowsSecurity(), driveConnectionsAsync: lookup })
+  const answers = await Promise.all(
+    ['Q', 'R', 'S'].map((letter) => readWindowsDriveConnections([letter]))
+  )
+  expect(answers.map((answer) => [...answer.values()])).toEqual([
+    [{ share: '\\\\nas\\Q' }],
+    [{ share: '\\\\nas\\R' }],
+    [{ share: '\\\\nas\\S' }]
+  ])
 })

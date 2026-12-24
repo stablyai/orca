@@ -261,6 +261,7 @@ describe('classifying project drive letters at launch', () => {
 
   it('fails open for a network drive it cannot name, and says so once', async () => {
     classifierSays('M|Network|')
+    await logonMaps({ M: null })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
     const gate = await import('./wsl-unc-access-gate')

@@ -55,9 +55,9 @@ describeInWindowsCi('network drive letters against the real addon', () => {
       [mapped]: { share: SHARE },
       [onShare]: { share: `${SHARE}\\Windows` },
       [chained]: { share: `${SHARE}\\Windows` },
-      [local]: 'unnamed',
+      [local]: 'local',
       [savedOnly]: 'absent',
-      C: 'unnamed'
+      C: 'local'
     })
   })
 })

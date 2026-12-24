@@ -16,14 +16,15 @@ import { peekWslInstallation } from '../discovery/wsl-installation'
 import {
   classifyDriveLetters,
   driveLetterAskedAt,
-  driveLetterClassifiedAt
+  driveLetterClassifiedAt,
+  settleDriveConnection
 } from './drive-letter-kinds'
 import { readWindowsDriveConnections } from './windows-drive-connections'
 import {
-  rememberWslMappedDriveRead,
   wslMappedDriveAnswers,
   wslMappedDriveLastKnownWslShare
 } from './wsl-mapped-drive-last-known'
+import { isWslMappedDriveHeld } from './wsl-mapped-drive-last-known-read'
 import { isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
 
 const MINUTE = 60_000
@@ -51,8 +52,11 @@ const registryReads = new Map<string, { read: RegistryRead; at: number }>()
 const seenPersistent = new Set<string>()
 // The registry share this logon's own mapping of a letter overruled: no reason to ask again.
 const overruled = new Map<string, string>()
-// When each letter was last asked of Windows in-process.
-const sessionCheckedAt = new Map<string, number>()
+// One in-process question per letter; a read that overlaps it waits for the same answer.
+const asking = new Map<string, Promise<void>>()
+
+/** A letter Windows gave no answer for is asked about again by the next read, but not in a loop. */
+const REASK_MS = 1_000
 
 /** The persistent mapping's remote path, read in-process (microseconds, no process); never opens the drive. */
 function readRegistryShareUncached(letter: string): RegistryRead {
@@ -149,6 +153,10 @@ type DueReason = 'mismatch' | 'session' | 'timer' | null
  */
 function dueReason(letter: string, now: number): DueReason {
   const saved = wslMappedDriveLastKnownWslShare(letter)
+  if (saved && isWslMappedDriveHeld(`${letter}:`)) {
+    const askedAt = driveLetterAskedAt(letter) ?? 0
+    return asking.has(letter) || now - askedAt >= REASK_MS || now < askedAt ? 'session' : null
+  }
   const distro = saved ? parseWslUncPath(saved)?.distro : undefined
   // A held-stopped saved distro is already refused; its refusal re-verifies on its own cadence.
   if (!saved || !distro || isWslDistroStoppedHeld(distro)) {
@@ -160,9 +168,8 @@ function dueReason(letter: string, now: number): DueReason {
   if (typeof persistent === 'object') {
     seenPersistent.add(letter)
     if (sameShare(persistent.share, saved)) {
-      const checkedAt = Math.max(sessionCheckedAt.get(letter) ?? 0, at ?? 0)
       const interval = timerIntervalMs(letter, distro)
-      return interval !== null && now - checkedAt >= interval ? 'session' : null
+      return interval !== null && age >= interval ? 'session' : null
     }
     if (overruled.get(letter) !== persistent.share) {
       // Just classified, yet the registry differs (this logon maps the drive elsewhere, or it was
@@ -192,8 +199,9 @@ function runForAllWslLetters(): Promise<void> {
       return
     }
     for (const letter of letters) {
-      // A failed run (it resolves with the old answers) settles nothing: the letter keeps its flags.
-      if (driveLetterClassifiedAt(letter) === classifiedBefore.get(letter)) {
+      const classifiedAt = driveLetterClassifiedAt(letter)
+      // A run that failed or got no answer settles nothing: the letter keeps its flags.
+      if (classifiedAt === undefined || classifiedAt === classifiedBefore.get(letter)) {
         continue
       }
       // The classifier's answer now stands; a key seen again re-arms the vanished-key check.
@@ -217,31 +225,33 @@ function letterOfPath(path: string): string | null {
   return letter && letter !== 'C' ? letter : null
 }
 
-/**
- * What this logon maps the letter to, else the registry's share when it maps nothing there. Where a
- * run left another answer (it failed, or ran from before a remap), the gate decides on this one
- * rather than let reads through on the old share.
- */
-async function adoptCurrentShare(letter: string, now: number): Promise<void> {
+/** Asks Windows, in-process, what this logon has at the letter, and settles it on the answer. */
+function askWindows(letter: string, now: number): Promise<void> {
+  const current = asking.get(letter)
+  if (current) {
+    return current
+  }
+  const ask = (async () => {
+    const connection = (await readWindowsDriveConnections([letter])).get(letter) ?? 'unanswered'
+    const persistent = readRegistryShare(letter, now)
+    const saved = typeof persistent === 'object' ? persistent.share : null
+    if (saved && (typeof connection === 'object' || connection === 'local')) {
+      overruled.set(letter, saved)
+    } else {
+      overruled.delete(letter)
+    }
+    settleDriveConnection(letter, connection, saved, now)
+  })().finally(() => asking.delete(letter))
+  asking.set(letter, ask)
+  return ask
+}
+
+/** After a run: the registry may still name another share (the run failed, or began before a remap). */
+async function askIfRegistryDiffers(letter: string, now: number): Promise<void> {
   const persistent = readRegistryShare(letter, now)
-  if (typeof persistent !== 'object') {
-    return
-  }
-  sessionCheckedAt.set(letter, now)
-  const connection = (await readWindowsDriveConnections([letter])).get(letter)
-  if (!connection) {
-    return
-  }
-  if (connection === 'absent') {
-    overruled.delete(letter)
-  } else {
-    overruled.set(letter, persistent.share)
-  }
-  const share =
-    connection === 'absent' ? persistent.share : connection === 'unnamed' ? null : connection.share
-  const saved = wslMappedDriveLastKnownWslShare(letter)
-  if (saved && share && !sameShare(share, saved)) {
-    rememberWslMappedDriveRead(letter, share, now)
+  const last = wslMappedDriveLastKnownWslShare(letter)
+  if (last && typeof persistent === 'object' && !sameShare(persistent.share, last)) {
+    await askWindows(letter, now)
   }
 }
 
@@ -263,10 +273,12 @@ export async function confirmWslMappedDriveLetter(
     void runForAllWslLetters()
     return
   }
-  if (reason === 'mismatch') {
-    await runForAllWslLetters()
+  if (reason === 'session') {
+    await askWindows(letter, now)
+    return
   }
-  await adoptCurrentShare(letter, now)
+  await runForAllWslLetters()
+  await askIfRegistryDiffers(letter, now)
 }
 
 /** A synchronous reader of a drive saved as a distro share: the same check, in the background. */
@@ -280,10 +292,10 @@ export function recheckWslMappedDriveLetterInBackground(
     return
   }
   if (reason === 'session') {
-    void adoptCurrentShare(letter, now)
+    void askWindows(letter, now)
     return
   }
   void runForAllWslLetters().then(() =>
-    reason === 'mismatch' ? adoptCurrentShare(letter, Date.now()) : undefined
+    reason === 'mismatch' ? askIfRegistryDiffers(letter, Date.now()) : undefined
   )
 }

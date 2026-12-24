@@ -3,12 +3,13 @@ import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import {
   rememberWslMappedDriveAbsent,
-  rememberWslMappedDriveFailure,
-  rememberWslMappedDriveRead
+  rememberWslMappedDriveRead,
+  rememberWslMappedDriveUnanswered
 } from './wsl-mapped-drive-last-known'
 import {
   isWindowsDriveLookupHanging,
-  readWindowsDriveConnections
+  readWindowsDriveConnections,
+  type WindowsDriveConnection
 } from './windows-drive-connections'
 
 export type DriveLetterKind = { letter: string; share: string | null }
@@ -109,39 +110,48 @@ async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<
   failure = null
   const asked = lettersToAskWindows(output, letters)
   const connections = await readWindowsDriveConnections(asked)
-  // The saved mapping stands only when this logon has nothing at the letter.
-  const found = parseDriveKinds(output, letters).flatMap((kind) => {
-    const connection = asked.includes(kind.letter) ? connections.get(kind.letter) : 'absent'
-    return connection === 'absent' ? [kind] : []
-  })
-  for (const [letter, connection] of connections) {
-    if (typeof connection === 'object') {
-      found.push({ letter, share: connection.share })
-    }
-  }
+  const kinds = new Map(parseDriveKinds(output, letters).map((kind) => [kind.letter, kind]))
   const neverWsl = neverWslLetters(output)
   const at = deps.now()
   for (const letter of letters) {
-    if (asked.includes(letter) && !connections.has(letter)) {
-      unansweredAt.set(letter, at)
-      continue
-    }
+    const kind = kinds.get(letter)
+    const connection =
+      connections.get(letter) ?? (kind ? 'local' : neverWsl.has(letter) ? 'absent' : 'unnamed')
+    settleDriveConnection(letter, connection, kind?.share ?? null, at)
+  }
+}
+
+/**
+ * What Windows says is at `letter` in this logon settles it. The mapping saved in the registry
+ * names it only when this logon has nothing there; with no current answer it has no name, and a
+ * saved or last answer in WSL only gates reads. One answer per letter for every gate.
+ */
+export function settleDriveConnection(
+  letter: string,
+  connection: WindowsDriveConnection,
+  saved: string | null,
+  at: number
+): void {
+  const share =
+    typeof connection === 'object' ? connection.share : connection === 'absent' ? saved : null
+  const kind = share !== null || connection === 'local' ? { letter, share } : null
+  if (connection === 'unanswered') {
+    unansweredAt.set(letter, at)
+    answers.delete(letter)
+  } else {
     unansweredAt.delete(letter)
-    const kind = found.find((candidate) => candidate.letter === letter) ?? null
     answers.set(letter, { kind, at })
-    // One answer per letter for every gate: a remap away from WSL replaces the stale share.
-    if (kind) {
-      rememberWslMappedDriveRead(letter, kind.share ?? `${letter}:\\`, at)
-    } else if (neverWsl.has(letter)) {
-      // Settles as outside WSL, but keeps a WSL answer: the letter may be a dropped session mapping.
-      rememberWslMappedDriveAbsent(letter, at)
-    } else {
-      // Unnamed (a network drive Windows won't name without opening it): gates fail open.
-      rememberWslMappedDriveFailure(letter, at)
-      if (!unnamedWarned.has(letter)) {
-        unnamedWarned.add(letter)
-        console.warn(`[wsl] Drive ${letter}: could not be classified without opening it`)
-      }
+  }
+  if (kind) {
+    rememberWslMappedDriveRead(letter, share ?? `${letter}:\\`, at)
+  } else if (connection === 'absent') {
+    // Settles as outside WSL, but keeps a WSL answer: the letter may be a dropped session mapping.
+    rememberWslMappedDriveAbsent(letter, at)
+  } else {
+    rememberWslMappedDriveUnanswered(letter, saved, at, connection !== 'unavailable')
+    if (connection !== 'unanswered' && !unnamedWarned.has(letter)) {
+      unnamedWarned.add(letter)
+      console.warn(`[wsl] Drive ${letter}: could not be classified without opening it`)
     }
   }
 }

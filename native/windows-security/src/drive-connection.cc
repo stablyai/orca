@@ -51,9 +51,10 @@ Connection ConnectionOfLetter(wchar_t letter) {
     if (StartsWith(target, L"\\??\\UNC\\")) {
       return {true, L"\\\\" + target.substr(8) + tail};
     }
-    // Only `subst` targets start with `\??\`; a disk or a share has a device name.
+    // Only `subst` targets start with `\??\`; a disk has a device name, a share its redirector's.
     if (!StartsWith(target, L"\\??\\") || target.size() < 6 || target[5] != L':') {
-      return {true, L""};
+      const bool redirected = target.find(L"\\;") != std::wstring::npos;
+      return {true, redirected ? L"" : std::wstring(1, letter) + L":" + tail};
     }
     letter = target[4];
     tail = target.substr(6) + tail;
@@ -98,7 +99,7 @@ class DriveConnectionsWorker : public Napi::AsyncWorker {
 
 }  // namespace
 
-// driveConnectionsAsync(letters): each letter's share, '' when nothing is connected there, or null.
+// driveConnectionsAsync(letters): each letter's share or local path, '' for none, null if unnamed.
 Napi::Value DriveConnectionsAsync(const Napi::CallbackInfo& info) {
   auto env = info.Env();
   std::vector<wchar_t> letters;
