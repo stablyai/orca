@@ -101,8 +101,8 @@ export function useNativeChatFailedTurnSetup(
     return {
       ...setup,
       signIn: saved.systemSignIn === undefined ? setup.signIn : saved.systemSignIn,
+      // No next account named: the selected one can run on this same login.
       signInAccountLabel: systemLabel,
-      nextAccountLabel: selectedLabel,
       switchedToSignInAccount: false
     }
   }
