@@ -1,3 +1,4 @@
+import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
@@ -32,6 +33,8 @@ import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
   originOpener?: AgentJournalRenderItem | null
+  /** On a turn the agent opened without saying whose work it ends: the chat's one outside asker. */
+  onlyAsker?: { source: string; externalId: string }
   /** The background-task origin turn accepted a steer or paired-device send: never reuse its delivery id. */
   originAttributionSuppressed?: boolean
   lastAssistantMessage?: string
@@ -68,6 +71,18 @@ export type EndedChatTurn = {
   ) => Pick<EndedChatTurn, 'lastAssistantMessage' | 'turnProse' | 'turnBotProse'> | null
   /** True once a shown async question's text was omitted from this turn's reply. */
   promptShown?: true
+}
+
+/** Agents whose own turns name no request, so the chat's only asker gets the answer. */
+const ANSWERS_ONLY_ASKER: ReadonlySet<string> = new Set(['pi', 'opencode'])
+
+function openedUnnamed(row: AgentJournalRenderItem | undefined): boolean {
+  const id = row && parseAgentJournalItemKey(row.itemId)
+  return (
+    id?.provider === 'legacy' &&
+    ANSWERS_ONLY_ASKER.has(id.agent) &&
+    readAgentJournalTurn(row?.body)?.userItemId === row?.itemId
+  )
 }
 
 function isTurnAsyncQuestion(item: AgentJournalRenderItem, turnItemId: string): boolean {
@@ -139,6 +154,12 @@ export async function endedTurn(
     originMessages &&
     (originMessages.length > 1 || originMessages.some(typedOnAnotherDevice))
   )
+  const onlyAsker = openedUnnamed(endedChatTurnRow(items, turnId))
+    ? await chat
+        .journalReads(sessionId)
+        .then((reads) => reads.onlyAsker(cursor.sequence))
+        .catch(() => null)
+    : null
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
   return {
@@ -147,6 +168,7 @@ export async function endedTurn(
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
     ...(originOpener === undefined ? {} : { originOpener }),
+    ...(onlyAsker ? { onlyAsker } : {}),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
     ...outboxTurn(items, journal, opener, turnId)
   }

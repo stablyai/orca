@@ -9,9 +9,12 @@ import { connectorReplyStampsOf } from '../../../shared/agent-session/journal/jo
 import { journalTurnAnsweredMessages } from '../../../shared/agent-session/journal/journal-turn-answered-messages'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isConversationReport } from '../../external-conversations/external-conversation-turn-opener'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { journalCanonicalItemId, journalVisibleItem } from './journal-sql-item-reads'
 import type { JournalSqlScope } from './journal-sql-scope'
+
+type JournalConversation = AgentJournalConnectorDelivery['conversation']
 
 /** Whom a turn acts for rests on its opener and the deliveries it answered (connectorReplyTurnStamps).
  *  messages: those it answered (journalTurnAnsweredMessages). stamps and messages null: no turn
@@ -105,6 +108,38 @@ export function readJournalDomainTurnAnswersConversation(
     }
   }
   return false
+}
+
+/** The outside conversation every request in this chat came from; null when any came from elsewhere.
+ *  Orca's own continues and reports on that conversation's work ask for nothing new. */
+export function readJournalDomainOnlyAsker(
+  scope: JournalSqlScope,
+  through: number
+): JournalConversation | null {
+  const rows = scope.db.prepare(`SELECT payload_json FROM journal_items
+    INDEXED BY journal_items_user_message WHERE session_id=? AND epoch=? AND hidden=0
+    AND kind='message' AND message_role='user' AND root=1 AND sequence<=? ORDER BY ordinal DESC`)
+  let only: JournalConversation | null = null
+  for (const row of rows.iterate(...scope.prefix, through)) {
+    const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
+    if (body.kind !== 'message') {
+      return null
+    }
+    const asker = body.connectorConversation ?? body.connectorDelivery?.conversation
+    if (asker) {
+      if (only && (only.source !== asker.source || only.externalId !== asker.externalId)) {
+        return null
+      }
+      only = asker
+    } else if (
+      body.origin !== 'restart-continuation' &&
+      body.command?.name !== 'compact' &&
+      !isConversationReport(body)
+    ) {
+      return null
+    }
+  }
+  return only
 }
 
 /** A message stamped with this conversation's delivery, or a continuation claiming its requests; a

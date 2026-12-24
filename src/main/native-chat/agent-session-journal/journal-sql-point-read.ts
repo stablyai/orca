@@ -11,7 +11,10 @@ import {
 import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read'
 import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
 import { readJournalDomainBotAsks } from './journal-domain-bot-asks'
-import { readJournalDomainTurnAnswersConversation } from './journal-domain-turn-attribution'
+import {
+  readJournalDomainOnlyAsker,
+  readJournalDomainTurnAnswersConversation
+} from './journal-domain-turn-attribution'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
 import { readJournalGeneration } from './journal-generation-read'
 import { readJournalDomainAcceptedSendUnopened } from './journal-domain-accepted-unopened'
@@ -135,6 +138,8 @@ function read(
         kind: operation.kind,
         items: readJournalDomainSourceItems(scope, operation.clientMessageIds)
       }
+    case 'only-asker':
+      return { kind: operation.kind, asker: readJournalDomainOnlyAsker(scope, operation.through) }
     case 'turn-answers-conversation':
       return {
         kind: operation.kind,

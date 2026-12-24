@@ -79,6 +79,7 @@ export type JournalSqlPointRead = {
     | { kind: 'bot-asks'; limit: number }
     | { kind: 'provider-turn-in-namespace'; namespace: string; sinceFence?: number }
     | { kind: 'saved-item-ids'; itemIds: readonly string[] }
+    | { kind: 'only-asker'; through: number }
     | {
         kind: 'turn-answers-conversation'
         turnId: string
@@ -143,6 +144,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'bot-asks'; asks: JournalBotAsk[] }
   | { kind: 'provider-turn-in-namespace'; present: boolean }
   | { kind: 'saved-item-ids'; itemIds: string[] }
+  | { kind: 'only-asker'; asker: { source: string; externalId: string } | null }
   | { kind: 'turn-answers-conversation'; answered: boolean }
   | { kind: 'codex-history'; history: CodexHistoryJournalView }
   | { kind: 'pi-history'; history: ReturnType<typeof readJournalDomainPiHistory> }
