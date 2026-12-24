@@ -153,8 +153,11 @@ export function TitlebarAppMenu({
       {items?.length ? (
         <DropdownMenuContent
           align="start"
-          onInteractOutside={() => {
-            leftByOutsideRef.current = true
+          onInteractOutside={({ detail }) => {
+            // A second press on the button only dismisses the menu, so the pane still gets focus back.
+            const { target } = detail.originalEvent
+            leftByOutsideRef.current =
+              !(target instanceof Node) || !triggerRef.current?.contains(target)
           }}
           onCloseAutoFocus={(event) => {
             const chosen = chosenRef.current
