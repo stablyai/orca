@@ -125,3 +125,7 @@ export async function clear(l) { const o = []; for (let i = 0; i < 6; i++) { con
 export async function killApp() { const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); return sh('taskkill', ['/PID', pid, '/T', '/F']) }
 /** remove a mapped letter the way a script or Explorer does (WNetCancelConnection2), until Windows lists none */
 export function dropLetter(l) { return ps(`$w=New-Object -ComObject WScript.Network; for($i=0;$i -lt 6;$i++){ try{ $w.RemoveNetworkDrive('${l}:',$true,$true); 'removed' }catch{ $_.Exception.Message.Trim(); break } }`) + ' | ' + cmd(`subst ${l}: /d`) }
+/** app log lines since the newest start */
+export const agentLogAll = () => readFileSync(agentLog, 'utf8').trim().split('\n')
+export async function projects(P) { const o = {}; for (const [n, path, kind, chat = true] of P) { const r = await step(`add ${n}`, () => addProject(path, kind), 500); o[n] = r?.id; if (!r?.id) { await shot('add-' + n); continue } await step(`open ${n}`, () => openWorkspace(r.id)); if (chat) { await step(`chat ${n}`, () => newChat('turn-1 edit-1'), 500); await step(`say ${n}`, () => say('turn-1 edit-2'), 300) } } return o }
+export const basics = () => js("await g().updateSettings({experimentalWslHosts:false,checkAgentCliUpdates:false,agentCliUpdateMode:'off'});await zz(1000);[...document.querySelectorAll('button')].find(b=>/^Got it$/.test(b.innerText))?.click();return 'ok'")

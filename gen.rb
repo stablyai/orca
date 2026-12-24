@@ -116,6 +116,7 @@ Y
       - name: Round #{i}
         id: r#{i}
         if: ${{ !cancelled()#{i>1 ? " && steps.r#{i-1}.outputs.stop != 'true'" : ''} }}
+        timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 #{i}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r#{i}.outputs.ran == 'true' }}
