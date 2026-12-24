@@ -1891,12 +1891,7 @@
         "modifierOnly": "Press a key, not only a modifier.",
         "invalidBindingValue": "Use a string, string array, null, or false.",
         "stringArrayRequired": "Use a string array.",
-        "fileNotObject": "Keybindings file must contain a JSON object.",
-        "digitIndex": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
-        "exampleChord": "Use a shortcut like Ctrl+Shift+P or Cmd+K.",
-        "modOrPlatform": "Use either Mod or a platform-specific modifier, not both.",
-        "needModifier": "Include at least one modifier key.",
-        "needNonModifier": "Press a key, not only a modifier."
+        "fileNotObject": "Keybindings file must contain a JSON object."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} must be an object.",
@@ -1907,18 +1902,6 @@
         "conflictingOverrides": "Conflicting custom shortcuts were ignored: {{actions}}.",
         "readFailed": "Could not read keybindings file: {{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "New {{agent}} tab",
-          "newAgent": "New agent tab (default agent)"
-        }
-      },
-      "filters": {
-        "all": "All",
-        "modified": "Modified",
-        "conflicts": "Conflicts"
-      },
-      "conflict": "{{binding}} conflicts with {{titles}}.",
       "dashboardOff": "Dashboard is off",
       "groups": {
         "agents": "Agents",
@@ -2290,13 +2273,11 @@
         "notInstalled": "Orca not installed"
       },
       "noGitHubBots": "No bots on GitHub yet",
-      "connectorPeopleCount": "{{count}} with access",
       "whoCanAsk": "Who can ask {{bot}}",
       "addConnector": "Add a connector",
       "connectorRequests": "{{count}} requests",
       "connectorRequests_one": "{{count}} request",
       "connectorRequests_other": "{{count}} requests",
-      "connectorOnlyYou": "Only you",
       "memorySource": "From {{source}}",
       "lookAround": {
         "firstLook": "First look: {{time}}",
@@ -4102,20 +4083,6 @@
           "jcode_label": "Jcode",
           "reasonix_label": "Reasonix",
           "minimax_code_label": "MiniMax Code"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI is not visible on PATH yet",
-              "e99d7dc36f": "Orca CLI registration needs attention",
-              "2db0bd7515": "Orca CLI registration is unavailable",
-              "8d6eedf97e": "Failed to register the Orca CLI in PATH.",
-              "0f116999f1": "Restart your shell or add the Orca CLI directory to PATH before setup.",
-              "15cbedc3e3": "Install the Orca CLI before running agent skill setup.",
-              "windowsPathUnknown": "Orca could not check your Windows user PATH",
-              "refreshCliRegistration": "Refresh CLI registration status and try again."
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -4209,9 +4176,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "File Explorer",
-              "8247848395": "File Manager",
-              "85cc2c844c": "Open in {{name}}",
-              "57b632c0bd": "Open in "
+              "8247848395": "File Manager"
             }
           }
         }
@@ -4871,10 +4836,6 @@
             "ambiguousOwner": "Couldn't tell which computer runs this workspace. Reopen it and try again."
           }
         }
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "Approve the system prompt so skill setup can use the Orca CLI command.",
-        "registrationToastTitle": "Orca needs to register its CLI on PATH."
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "Managed browser tabs are unavailable in the web client floating workspace.",
@@ -5824,7 +5785,6 @@
         "activityMidReply": "Was mid-reply",
         "activitySubagentOne": "Subagent running: {{value0}}",
         "activityMonitorOne": "Monitoring: {{value0}}",
-        "workspaceSelectedCount": "{{value0}} of {{value1}}",
         "collapseNode": "Collapse {{value0}}",
         "expandNode": "Expand {{value0}}",
         "activitySubagentCount_other": "{{count}} subagents running",
@@ -10217,7 +10177,6 @@
           "runtimeHostProject": "Project on {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "Could not keep external worktrees hidden. Try again.",
           "b7e4d1a062": "Could not import external worktrees. Try again.",
           "c94f0b3a15": "Could not hide external worktrees permanently. Try again."
         },
@@ -10577,9 +10536,6 @@
           "inProgress": "In progress",
           "inReview": "In review",
           "done": "Done"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "New workspace in {{status}}"
         },
         "AddProjectMenu": {
           "changeProjectHost": "Project host: {{host}}",
@@ -12009,11 +11965,6 @@
           "d2e00809e4": "Switch",
           "05e0fc3ebf": "Switch to",
           "b2290ed203": "Orca will focus this host and load its projects. Existing terminals and browser tabs on other hosts stay alive.",
-          "9a91c4a0eb": "Compatible",
-          "86ed75bec8": "Update server",
-          "62ac182a27": "Update client",
-          "c8791efc45": "Status unavailable",
-          "5120beaac6": "Checking…",
           "b07070ed3c": "No server connected",
           "99ac81fb43": "Switched to {{value0}}.",
           "b5b5114cb0": "Removed {{value0}}.",
@@ -14655,10 +14606,7 @@
           "modeTitle": "Keep computer awake",
           "modeDescriptionWindows": "Agent mode prevents sleep while agents work. Power settings control what happens when you close the lid.",
           "modeDescriptionMac": "Agent mode prevents idle sleep while agents work. Keep the lid open.",
-          "modeDescriptionDefault": "Agent mode prevents sleep while agents work, even with the lid closed if power settings allow.",
-          "lidNoteWindows": "Lid-close behavior follows this device's power settings.",
-          "lidNoteMac": "Closing the lid still puts this Mac to sleep.",
-          "lidNoteDefault": "Orca requests that this device stay awake with the lid closed if power settings allow."
+          "modeDescriptionDefault": "Agent mode prevents sleep while agents work, even with the lid closed if power settings allow."
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent status hooks",
@@ -17353,7 +17301,6 @@
             "286dbda4d6": "Retry",
             "476b77745b": "Change Base Ref",
             "ed34038d0d": "Refresh branch compare",
-            "493f963029": "Change base ref",
             "a9bf7c171a": "Commit Failed",
             "011f9713fc": "Commit blocked",
             "cc199ccc5f": "More commit and remote actions",
@@ -17544,9 +17491,6 @@
             "branchFilesChangedVsBase_other": "{{count}} files changed vs {{ref}}",
             "noteCount_one": "{{count}} note",
             "noteCount_other": "{{count}} notes",
-            "comparingAgainstRef": "Comparing against {{ref}}",
-            "commitsAheadShort_one": "{{count}} ahead",
-            "commitsAheadShort_other": "{{count}} ahead",
             "unresolvedConflictOfKind": "Unresolved conflict ({{kind}})",
             "unresolvedConflict": "Unresolved conflict",
             "locallyResolvedConflictOfKind": "Conflict resolved locally ({{kind}})",
@@ -18230,12 +18174,6 @@
                       "7a04c6f8b3": "Generated"
                     }
                   }
-                }
-              },
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{count}} commit ahead of {{ref}}",
-                  "commitsAhead_other": "{{count}} commits ahead of {{ref}}"
                 }
               },
               "conflict": {
@@ -22394,7 +22332,6 @@
           "clearSearch": "Clear search",
           "notInstalled": "Not installed"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Official"
         }
@@ -25384,9 +25321,11 @@
       },
       "signInNotice": {
         "signedIn": "Signed in. Send again.",
+        "signedInNextAccount": "Signed in. Your next message uses {{nextAccount}}.",
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
         "notSignedInOnAccount": "{{agent}} isn't signed in on {{account}}.",
+        "notSignedInNextAccount": "{{agent}} isn't signed in on {{account}}. Your next message uses {{nextAccount}}.",
         "notSignedInOnHost": "{{agent}} isn't signed in on {{host}}.",
         "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which isn't signed in.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
