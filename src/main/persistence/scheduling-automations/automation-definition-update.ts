@@ -24,7 +24,6 @@ import {
 } from '../../../shared/automations/ownership/automation-execution-target'
 import {
   assertAutomationDestination,
-  assertAutomationDefinitionVersion,
   assertAutomationOwnerFence,
   assertAutomationWorkspaceModePrecondition,
   assertExecutionTargetMatchesDestination,
@@ -127,7 +126,6 @@ export function mergeAutomationUpdate(
     assertAutomationDestination(options.destination, projectionContext)
   }
   assertAutomationWorkspaceModePrecondition(current, options?.expectedWorkspaceMode)
-  assertAutomationDefinitionVersion(current, options?.expectedDefinition)
   const retainContexts = retainAutomationReselectionContexts(
     operations.state,
     current,

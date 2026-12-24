@@ -48,7 +48,6 @@ function capabilitiesOf(result: unknown): readonly string[] | null {
 
 /** Records a WSL orcad's capabilities from any `status.get` answer that passes the desktop. */
 const AUTOMATION_MUTATIONS = new Set([
-  'automation.commitMove',
   'automation.create',
   'automation.update',
   'automation.delete'

@@ -19,10 +19,7 @@ import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
 } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type {
-  AutomationDefinitionVersion,
-  AutomationDestination
-} from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { translate } from '@/i18n/i18n'
 import type {
   AutomationActionAvailability,
@@ -178,13 +175,12 @@ export async function updateOwnedAutomation(
 export async function deleteOwnedAutomation(
   availability: AutomationActionAvailability,
   authority: AutomationAuthorityRef,
-  id: string,
-  expectedDefinition?: AutomationDefinitionVersion
+  id: string
 ): Promise<AutomationActionResult<void>> {
   return await attempt(
     availability,
-    (owner) => deleteAutomationForOwner(owner, id, expectedDefinition),
-    () => deleteOrphanAutomation(authority, id, expectedDefinition)
+    (owner) => deleteAutomationForOwner(owner, id),
+    () => deleteOrphanAutomation(authority, id)
   )
 }
 

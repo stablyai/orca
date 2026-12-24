@@ -52,7 +52,6 @@ export const EXECUTION_HOST_METHODS = [
   'automation.list',
   'automation.show',
   'automation.create',
-  'automation.commitMove',
   'automation.update',
   'automation.delete',
   'automation.runNow',

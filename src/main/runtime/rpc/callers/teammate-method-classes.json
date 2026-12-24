@@ -741,7 +741,6 @@
     "artifacts.unshare",
     "artifacts.update",
     "automation.cancelRun",
-    "automation.commitMove",
     "automation.create",
     "automation.delete",
     "automation.list",

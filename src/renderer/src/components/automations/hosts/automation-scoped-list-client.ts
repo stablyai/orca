@@ -1,9 +1,7 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
-import {
-  callAutomationAuthority as callAuthority,
-  commitAutomationMove
-} from './automation-authority-rpc'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
   AutomationCreateInput,
@@ -25,7 +23,6 @@ import type {
 /** The one classifier every client shares; re-exported so call sites keep importing it from here. */
 
 import type {
-  AutomationDefinitionVersion,
   AutomationDestination,
   AutomationOwnerPrecondition
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
@@ -38,7 +35,8 @@ import {
   prepareAutomationLaunchSetup,
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
-  AutomationHostScopeUnsupportedError
+  AutomationHostScopeUnsupportedError,
+  REQUEST_TIMEOUT_MS
 } from './automation-capability-probe'
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
@@ -57,6 +55,12 @@ export class AutomationListResponseError extends Error {
 export type ScopedAutomationList = AutomationListResult & {
   /** Rows dropped because their metadata was missing, duplicated, or scoped elsewhere. */
   invalidRows: number
+}
+
+function runtimeTarget(authority: AutomationAuthorityRef): RuntimeClientTarget {
+  return authority.kind === 'desktop'
+    ? { kind: 'local' }
+    : { kind: 'environment', environmentId: authority.environmentId }
 }
 
 function scopeSelector(owner: AutomationOwnerRef): AutomationListScopeSelector {
@@ -85,6 +89,20 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
           }
         : { kind: 'self' }
   }
+}
+
+async function callAuthority<TResult>(
+  authority: AutomationAuthorityRef,
+  method: string,
+  params: unknown
+): Promise<TResult> {
+  return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    // Why: a same-id re-pair must invalidate this request instead of retargeting it.
+    ...(authority.kind === 'runtime'
+      ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
+      : {})
+  })
 }
 
 function validated(raw: unknown, selector: AutomationListScopeSelector): ScopedAutomationList {
@@ -222,24 +240,10 @@ async function updateFenced(
 async function deleteFenced(
   authority: AutomationAuthorityRef,
   id: string,
-  expectedOwner: AutomationOwnerPrecondition,
-  expectedDefinition?: AutomationDefinitionVersion
+  expectedOwner: AutomationOwnerPrecondition
 ): Promise<void> {
   await assertOwnerFencingSupported(authority)
-  if (expectedDefinition) {
-    const result = await commitAutomationMove(
-      authority,
-      id,
-      expectedOwner,
-      expectedDefinition,
-      'delete'
-    )
-    if (result.removed !== true) {
-      throw new Error('Could not confirm the original automation was removed.')
-    }
-  } else {
-    await callAuthority(authority, 'automation.delete', { id, expectedOwner })
-  }
+  await callAuthority(authority, 'automation.delete', { id, expectedOwner })
 }
 
 export async function updateAutomationForOwner(
@@ -253,10 +257,9 @@ export async function updateAutomationForOwner(
 
 export async function deleteAutomationForOwner(
   owner: AutomationOwnerRef,
-  id: string,
-  expectedDefinition?: AutomationDefinitionVersion
+  id: string
 ): Promise<void> {
-  await deleteFenced(owner.authority, id, ownerPrecondition(owner), expectedDefinition)
+  await deleteFenced(owner.authority, id, ownerPrecondition(owner))
 }
 
 /** Fence orphan mutations with their known authority/orphan precondition and the same capability probe as owned rows. No destination is accepted. */
@@ -271,10 +274,9 @@ export async function updateOrphanAutomation(
 
 export async function deleteOrphanAutomation(
   authority: AutomationAuthorityRef,
-  id: string,
-  expectedDefinition?: AutomationDefinitionVersion
+  id: string
 ): Promise<void> {
-  await deleteFenced(authority, id, ORPHAN_OWNER_PRECONDITION, expectedDefinition)
+  await deleteFenced(authority, id, ORPHAN_OWNER_PRECONDITION)
 }
 
 /** Orphans retain read-only history even though they cannot execute. */
