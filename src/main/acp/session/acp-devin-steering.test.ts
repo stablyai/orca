@@ -34,7 +34,7 @@ const MID_TURN_PROMPTS_META = { 'cognition.ai/midTurnPrompts': true }
 const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
-  for (const dispose of disposals.splice(0)) {
+  for (const dispose of disposals.splice(0).toReversed()) {
     await dispose()
   }
 })

@@ -53,7 +53,6 @@ async function createBackendFixture(prefix: string) {
     runtime,
     store,
     userDataPath: dir,
-    rewatchMountedPaths: () => {},
     hostSend: async (senderId, channel, args) => {
       broadcastEvents.push([senderId, channel, ...args])
     }

@@ -30,7 +30,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       : {}),
     ...(spec.dialect.steerCommand ||
     spec.dialect.sessionSteering?.live ||
-    spec.dialect.promptSteering?.live
+    spec.dialect.promptSteering
       ? { liveSteering: true as const }
       : {}),
     capabilities: {
@@ -49,7 +49,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       imagePrompts: true,
       steering:
         (spec.dialect.sessionSteering && !spec.dialect.sessionSteering.live) ||
-        (spec.dialect.promptSteers && !spec.dialect.promptSteering?.live)
+        spec.dialect.promptSteers
           ? 'inject'
           : 'queue',
       approvalEnforcement: 'orca'

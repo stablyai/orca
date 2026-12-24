@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { parseBatchedSourceCacheJson } from './batched-source-cache-json'
+import type { UsageSourceCacheRef } from './usage-source-cache-file'
 import { encodeUsageCacheJson, parseUsageCacheJson } from './usage-cache-json'
 
 const INTEGRITY_HEADER = /^\{"usageIntegrity":"([a-f0-9]{64})",/
@@ -22,7 +24,7 @@ export function protectedUsageCacheJson(
   const prefix = `{"usageIntegrity":"${digest}",`
   return {
     bytes: bytes + (sealed ? Buffer.byteLength(prefix) - 1 : 0),
-    encode: function* () {
+    *encode() {
       let first = true
       for (const text of encodeUsageCacheJson(value)) {
         if (first && sealed) {
@@ -44,7 +46,8 @@ export function protectedUsageCacheJson(
 export async function readProtectedUsageCacheJson<T extends { usageIntegrity?: unknown }>(
   chunks: AsyncIterable<string>,
   domain: string,
-  strict = true
+  strict = true,
+  batch?: { ref: UsageSourceCacheRef; enabled: () => boolean }
 ): Promise<{ parsed: T; verified: boolean }> {
   const hash = createHash('sha256').update(domain).update('\n{')
   let leading = ''
@@ -66,7 +69,11 @@ export async function readProtectedUsageCacheJson<T extends { usageIntegrity?: u
       yield text
     }
   }
-  const parsed = await parseUsageCacheJson<T>(inspect())
+  const parsed = batch
+    ? await parseBatchedSourceCacheJson<T>(inspect(), batch.ref, () =>
+        batch.enabled() ? header?.[0] : undefined
+      )
+    : await parseUsageCacheJson<T>(inspect())
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Saved usage cache must be a JSON object.')
   }

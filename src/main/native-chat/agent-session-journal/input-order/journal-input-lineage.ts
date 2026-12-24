@@ -1,6 +1,7 @@
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalKeyedMap } from '../journal-keyed-storage'
 import { memoryJournalMap } from '../journal-memory-collections'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type JournalInputContext = {
   source: AgentJournalCursor
@@ -15,13 +16,11 @@ export type JournalCardLineage = JournalInputCard & { messageId: string }
 export type JournalInputEntry = { context: JournalInputContext; witnessCardId?: string }
 export type JournalInputLineage = { clock: number; cards: JournalCardLineage[] }
 
-const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const ordinal = (value: unknown): value is number =>
   Number.isSafeInteger(value) && Number(value) >= 0
 export function isInputCoordinate(value: unknown): value is AgentJournalCursor {
   return (
-    object(value) &&
+    isPlainRecord(value) &&
     typeof value.epoch === 'string' &&
     value.epoch.length > 0 &&
     ordinal(value.sequence)
@@ -29,21 +28,21 @@ export function isInputCoordinate(value: unknown): value is AgentJournalCursor {
 }
 export function isInputContext(value: unknown): value is JournalInputContext {
   return (
-    object(value) &&
+    isPlainRecord(value) &&
     isInputCoordinate(value.source) &&
     ordinal(value.cut) &&
     (value.basis === 'observed' || value.basis === 'legacy')
   )
 }
 export function isInputLineage(value: unknown): value is JournalInputLineage {
-  if (!object(value) || !ordinal(value.clock) || !Array.isArray(value.cards)) {
+  if (!isPlainRecord(value) || !ordinal(value.clock) || !Array.isArray(value.cards)) {
     return false
   }
   const clock = value.clock
   const ids = new Set<string>()
   return value.cards.every((card) => {
     if (
-      !object(card) ||
+      !isPlainRecord(card) ||
       typeof card.messageId !== 'string' ||
       !card.messageId ||
       ids.has(card.messageId) ||
@@ -55,7 +54,7 @@ export function isInputLineage(value: unknown): value is JournalInputLineage {
     ids.add(card.messageId)
     return (
       card.baseline === undefined ||
-      (object(card.baseline) &&
+      (isPlainRecord(card.baseline) &&
         (card.baseline.coordinate === null || isInputCoordinate(card.baseline.coordinate)))
     )
   })

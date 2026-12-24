@@ -99,7 +99,7 @@ export function selectJournalEligibleQueueCard(
   allowSteer: boolean,
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
   childAcceptsInput = true,
-  mailJoinsTurn = true,
+  mailJoinsTurn: boolean | 'urgent' = true,
   picks?: JournalQueuePicks,
   takesSendNow = false,
   queueBoundary?: 'drain' | 'hold'
@@ -121,12 +121,11 @@ export function selectJournalEligibleQueueCard(
       scope.db,
       scope,
       {
-        reopenFloor: facts.reopenFloor,
+        ...facts,
         now,
         steer,
         activeTurnItemId: state.activeTurnItemId,
         automatic: true,
-        mail: facts.mail,
         mailOnly,
         mailJoinsTurn,
         // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.

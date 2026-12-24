@@ -248,8 +248,9 @@ export class AcpTimelineTranslator {
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
-    if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
-      return events
+    const absorbed = settledCommand ? [] : this.prompts.absorb(owner.turn, extension, update, join)
+    if (absorbed) {
+      return [...events, ...absorbed]
     }
     const failure = this.failures.resolveNotification(
       { turn, at, standard, update, extension, join },

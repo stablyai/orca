@@ -1,4 +1,3 @@
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
@@ -6,17 +5,9 @@ import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
-import {
-  nativeChatFullCommand,
-  nativeChatPlainCommandInput,
-  nativeChatToolInputText
-} from './native-chat-tool-input-text'
-import {
-  createNormalizedToolInputDisplay,
-  createToolInputDisplay,
-  normalizeToolInput,
-  summarizeToolInput
-} from './native-chat-tool-summary'
+import { nativeChatCommandRow } from './native-chat-command-row'
+import { nativeChatPlainCommandInput, nativeChatToolInputText } from './native-chat-tool-input-text'
+import { createNormalizedToolInputDisplay, normalizeToolInput } from './native-chat-tool-summary'
 import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
 import {
   ANTIGRAVITY_SUBAGENT_ROW_NAMES,
@@ -25,6 +16,7 @@ import {
 } from './native-chat-subagent-tool-rows'
 import { isCodexCollabToolRowName } from '../../agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
 export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
@@ -72,6 +64,8 @@ export type NativeChatToolLineLabel = {
   target: string
   title: string
   command: boolean
+  /** `target` is the agent's description of the command, not the command. */
+  described?: boolean
   filePath: string | null
   /** The whole command a command row ran; null when its input names none. */
   fullCommand: string | null
@@ -111,7 +105,7 @@ function currentPlanStep(input: Record<string, unknown>): string | null {
   if (Array.isArray(steps)) {
     let firstUnfinished: string | null = null
     for (const entry of steps) {
-      if (!isRecord(entry)) {
+      if (!isPlainRecord(entry)) {
         continue
       }
       const status = entry.status
@@ -223,9 +217,9 @@ export function nativeChatToolLineLabel(
 
   if (taskRow) {
     const input = normalizeToolInput(call.input)
-    const verbs = (isRecord(input) && taskRow.verbs?.(input)) || taskRow
+    const verbs = (isPlainRecord(input) && taskRow.verbs?.(input)) || taskRow
     const verb = running ? verbs.running : completed ? verbs.completed : null
-    const taskTarget = isRecord(input) ? taskRow.target(input) : null
+    const taskTarget = isPlainRecord(input) ? taskRow.target(input) : null
     if (taskTarget !== null) {
       const target = taskTarget ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH) : ''
       return {
@@ -257,14 +251,16 @@ export function nativeChatToolLineLabel(
     }
   }
 
-  const display = createToolInputDisplay(call.input)
+  const input = normalizeToolInput(call.input)
+  const display = createNormalizedToolInputDisplay(input)
   const phase = { running, completed, failed }
   let fullCommand: string | null = null
   let commandDetail: string | null = null
   let commandLanguage: string | null = null
   let verb: NativeChatToolRowVerb | null = null
   const quiet = category === 'subAgentActivity' || isCodexCollabToolRowName(call.name)
-  let target = withoutSerializedInput(display.label, normalizeToolInput(call.input), quiet)
+  let target = withoutSerializedInput(display.label, input, quiet)
+  let described = command && target !== '' && target !== display.label
   let title = display.filePath ?? target
   // Only reads/edits target files; Codex Diff’s N files summary names no openable path.
   const filePath =
@@ -275,15 +271,14 @@ export function nativeChatToolLineLabel(
       : null
 
   if (command) {
-    fullCommand = nativeChatFullCommand(call.input)
-    target = fullCommand === null ? target : summarizeToolInput(fullCommand)
-    title = fullCommand ?? target
-    if (fullCommand !== null) {
-      commandLanguage = nativeChatCommandLanguage(call.name, call.input)
-      const plainCommand = nativeChatPlainCommandInput(call.input)
-      if (plainCommand?.trim() === fullCommand) {
-        commandDetail = plainCommand === target ? null : plainCommand
-      }
+    const row = nativeChatCommandRow(call.name, input)
+    title = row?.command ?? target
+    if (row !== null) {
+      commandLanguage = nativeChatCommandLanguage(call.name, input)
+      fullCommand = row.command
+      target = row.text
+      described = row.described
+      commandDetail = row.detail
     }
     if (running) {
       verb = 'running'
@@ -302,7 +297,7 @@ export function nativeChatToolLineLabel(
     target = (filePath && getRuntimePathBasename(filePath)) || target
   } else if (category === 'subAgentActivity') {
     verb = 'subagent'
-    target = nativeChatToolInputText(call.input, 'description') ?? target
+    target = nativeChatToolInputText(input, 'description') ?? target
     title = target
   } else if (category === 'search') {
     verb = phaseVerb(phase, { running: 'searching', completed: 'searched', failed: 'triedSearch' })
@@ -310,7 +305,7 @@ export function nativeChatToolLineLabel(
     verb = phaseVerb(phase, { running: 'listing', completed: 'listed', failed: 'triedList' })
   } else if (category === 'webSearch') {
     if (WEB_FETCH_ROW_WORDS.has(call.name.trim().toLowerCase())) {
-      const url = nativeChatToolInputText(call.input, 'url') ?? target
+      const url = nativeChatToolInputText(input, 'url') ?? target
       target = url.replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
       title = url
       verb = phaseVerb(phase, { running: 'fetching', completed: 'fetched', failed: 'triedFetch' })
@@ -323,11 +318,21 @@ export function nativeChatToolLineLabel(
     }
   } else if (category === null) {
     // A generic call (e.g. an ACP title) that carries a command opens to it, not just its clipped preview.
-    const plainCommand = nativeChatPlainCommandInput(call.input)?.trim()
+    const plainCommand = nativeChatPlainCommandInput(input)?.trim()
     if (plainCommand && plainCommand !== target) {
       commandDetail = plainCommand
       title = plainCommand
     }
   }
-  return { verb, target, title, command, filePath, fullCommand, commandDetail, commandLanguage }
+  return {
+    verb,
+    target,
+    title,
+    command,
+    described,
+    filePath,
+    fullCommand,
+    commandDetail,
+    commandLanguage
+  }
 }

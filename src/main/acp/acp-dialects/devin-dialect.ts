@@ -35,9 +35,7 @@ function askUserQuestionPresentation(params: unknown): AcpRequestPresentation {
 // Its mode commands would switch modes behind the permission picker; sign-in belongs to Orca's setup.
 export const DEVIN_ACP_DIALECT: AcpDialect = {
   // Devin CLI advertises `cognition.ai/midTurnPrompts` when mid-turn `session/prompt` steers the active turn.
-  promptSteers: true,
   promptSteering: {
-    live: true,
     supported: ({ agentCapabilities }) =>
       midTurnPromptsSchema.safeParse(agentCapabilities?._meta).success
   },
