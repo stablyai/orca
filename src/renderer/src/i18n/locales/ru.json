@@ -29940,7 +29940,7 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "hiddenByRepoScope": "Скрыто из-за выбора репозиториев: {{count}}",
+    "hiddenByRepoScope": "Скрыто фильтром репозиториев: {{count}}",
     "empty": {
       "unmatchedRepos_one": "Скрыт {{count}} элемент: его репозиторий не добавлен в Orca или его не удалось сопоставить с удалённым репозиторием GitHub.",
       "unmatchedRepos_few": "Скрыто {{count}} элемента: их репозитории не добавлены в Orca или их не удалось сопоставить с удалёнными репозиториями GitHub.",

@@ -28833,7 +28833,7 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "hiddenByRepoScope": "Durch Repository-Auswahl ausgeblendet: {{count}}",
+    "hiddenByRepoScope": "Durch Repository-Filter ausgeblendet: {{count}}",
     "empty": {
       "unmatchedRepos_one": "{{count}} Element ist ausgeblendet, weil sein Repository nicht zu Orca hinzugefügt wurde oder keinem GitHub-Remote zugeordnet werden konnte.",
       "unmatchedRepos_other": "{{count}} Elemente sind ausgeblendet, weil ihre Repositorys nicht zu Orca hinzugefügt wurden oder keinem GitHub-Remote zugeordnet werden konnten.",

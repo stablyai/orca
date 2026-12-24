@@ -28794,7 +28794,7 @@
   "projectViews": {
     "hiddenByRepoScope": "저장소 범위로 인해 {{count}}개 숨김",
     "empty": {
-      "unmatchedRepos_other": "저장소가 Orca에 추가되지 않았거나 GitHub 원격 저장소와 연결할 수 없어 항목 {{count}}개가 숨겨졌습니다.",
+      "unmatchedRepos_other": "저장소가 Orca에 추가되지 않았거나 일치하는 GitHub 원격 저장소를 찾을 수 없어 항목 {{count}}개가 숨겨졌습니다.",
       "unselectedRepos_other": "저장소가 Orca에서 선택되지 않아 항목 {{count}}개가 숨겨졌습니다."
     },
     "layout": {
