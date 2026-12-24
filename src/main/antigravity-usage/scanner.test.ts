@@ -86,4 +86,36 @@ describe('scanAntigravityUsageFiles', () => {
     )
     expect(again.sessions).toEqual(result.sessions)
   })
+
+  it('retries project attribution after a failed history read without reparsing settled files', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agy-usage-'))
+    dirs.push(root)
+    const home = join(root, '.gemini', 'antigravity-cli')
+    await writeTranscript(home, 'conv-a', [response(1, { input_tokens: 1, output_tokens: 1 })])
+    const scan = (previous: Parameters<typeof scanAntigravityUsageFiles>[1]) =>
+      scanAntigravityUsageFiles([], previous, undefined, undefined, root)
+
+    const absent = await scan([])
+    expect((await scan(absent.processedFiles)).processedFiles[0]).toBe(absent.processedFiles[0])
+
+    // A directory in place of the file makes the read fail without being absent.
+    const history = join(home, 'history.jsonl')
+    await mkdir(history)
+    const failed = await scan([])
+    expect(failed.sessions[0]).toMatchObject({
+      totalTokens: 2,
+      primaryProjectLabel: 'Unknown location'
+    })
+
+    await rm(history, { recursive: true })
+    await writeFile(
+      history,
+      `${JSON.stringify({ conversationId: 'conv-a', workspace: '/work/app', timestamp: '2026-05-01T10:00:00.000Z' })}\n`
+    )
+    const recovered = await scan(failed.processedFiles)
+    expect(recovered.dailyAggregates[0].projectKey).toBe('cwd:/work/app')
+    expect((await scan(recovered.processedFiles)).processedFiles[0]).toBe(
+      recovered.processedFiles[0]
+    )
+  })
 })

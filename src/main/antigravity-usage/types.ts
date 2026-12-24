@@ -17,6 +17,8 @@ export type AntigravityUsagePersistedFile = {
   path: string
   mtimeMs: number
   size: number
+  /** History or metadata could not be read, so the next scan parses this transcript again. */
+  attributionIncomplete?: true
   sessions: AntigravityUsageSession[]
   dailyAggregates: AntigravityUsageDailyAggregate[]
 }

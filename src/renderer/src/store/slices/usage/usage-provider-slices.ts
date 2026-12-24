@@ -61,7 +61,8 @@ export const createAntigravityUsageSlice = createUsageProviderSlice<
 >({
   prefix: 'antigravity',
   name: 'Antigravity',
-  initialScope: 'orca',
+  // The overview has no scope control, so count standalone sessions too.
+  initialScope: 'all',
   initialRange: '30d',
   getApi: (host) => usageApiForHost(host, 'antigravityUsage'),
   hasCachedData: (state) => state.hasAnyAntigravityData

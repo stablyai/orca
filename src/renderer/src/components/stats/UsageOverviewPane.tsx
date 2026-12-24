@@ -341,6 +341,11 @@ export function UsageOverviewPane(): React.JSX.Element {
               provider={provider}
               totalTokens={overview.totalTokens}
               stateKnown={!!knownProviders[provider.id]}
+              onDisable={
+                provider.id === 'antigravity'
+                  ? () => void appStoreActions.setAntigravityUsageEnabled(false)
+                  : undefined
+              }
               onEnable={() => {
                 recordFeatureInteraction('usage-tracking')
                 if (provider.id === 'claude') {

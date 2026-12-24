@@ -43,6 +43,8 @@ async function openUsageScanWorker(): Promise<UsageScanWorkerClient> {
 }
 
 let sharedClient: Promise<UsageScanWorkerClient> | null = null
+// A stalled scan retires its whole worker, so Antigravity runs apart from the other providers.
+let antigravityClient: Promise<UsageScanWorkerClient> | null = null
 
 function getSharedClient(): Promise<UsageScanWorkerClient> {
   if (!sharedClient) {
@@ -55,6 +57,19 @@ function getSharedClient(): Promise<UsageScanWorkerClient> {
     sharedClient = opening
   }
   return sharedClient
+}
+
+function getAntigravityClient(): Promise<UsageScanWorkerClient> {
+  if (!antigravityClient) {
+    const opening = openUsageScanWorker().catch((error: unknown) => {
+      if (antigravityClient === opening) {
+        antigravityClient = null
+      }
+      throw error
+    })
+    antigravityClient = opening
+  }
+  return antigravityClient
 }
 
 export function scanClaudeUsageFilesViaWorker(
@@ -139,7 +154,7 @@ export function scanAntigravityUsageFilesViaWorker(
   roots: Parameters<typeof scanAntigravityUsageOnWorker>[3]
 ): ReturnType<typeof scanAntigravityUsageOnWorker> {
   return scanAntigravityUsageOnWorker(
-    async (body) => (await getSharedClient()).scan(body),
+    async (body) => (await getAntigravityClient()).scan(body),
     worktrees,
     sourceCache,
     roots
@@ -154,8 +169,13 @@ export async function splitUsageCacheFileViaWorker(
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
-  const opening = sharedClient
+  const openings = [sharedClient, antigravityClient]
   sharedClient = null
-  const client = await opening?.catch(() => null)
-  await client?.dispose()
+  antigravityClient = null
+  await Promise.all(
+    openings.map(async (opening) => {
+      const client = await opening?.catch(() => null)
+      await client?.dispose()
+    })
+  )
 }

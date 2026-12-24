@@ -82,7 +82,8 @@ export type UsageOverviewModel = {
   hasPartialCost: boolean
   cacheShare: number | null
   daily: UsageOverviewDailyPoint[]
-  loadedRanges: Pick<UsageSummary, 'range' | 'rangeStartDay'>[]
+  /** One entry per enabled provider; null until its summary loads. */
+  loadedRanges: (Pick<UsageSummary, 'range' | 'rangeStartDay'> | null)[]
   bestDay: UsageOverviewDailyPoint | null
   lastUpdatedAt: number | null
 }
