@@ -58,6 +58,9 @@ export type CallOptions = {
   onDispatched?: () => void
   /** The user asked for it: it may wake a WSL host Orca stopped idle (#46567). */
   wake?: boolean
+  /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+  personAsked?: boolean
+  directSendQueuedAt?: number
 }
 
 export async function callRuntimeEnvironment(
@@ -126,6 +129,7 @@ async function callPairedRuntimeEnvironmentInner(
     })
   }
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
+  const exactId = options?.preparation?.exactId
   if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
@@ -134,11 +138,7 @@ async function callPairedRuntimeEnvironmentInner(
       await requireWslHostWithoutStart(userDataPath, selector, preparation)
       statusOptions = rest
     }
-    const environment = await resolveExactEnvironment(
-      userDataPath,
-      selector,
-      options?.preparation?.exactId
-    )
+    const environment = await resolveExactEnvironment(userDataPath, selector, exactId)
     if (options?.wake) {
       await wakeIdleStoppedWslHost(environment.id)
     }
@@ -153,16 +153,12 @@ async function callPairedRuntimeEnvironmentInner(
         userDataPath,
         selector,
         timeoutMs,
-        options?.preparation?.exactId ? { ...statusOptions, exactId: true } : statusOptions,
+        { ...statusOptions, expectedEnvironmentPairingRevision, exactId },
         expectedEnvironmentPairingRevision === undefined
       )
     )
   }
-  const environment = await resolveExactEnvironment(
-    userDataPath,
-    selector,
-    options?.preparation?.exactId
-  )
+  const environment = await resolveExactEnvironment(userDataPath, selector, exactId)
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
   let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
   try {
@@ -211,8 +207,13 @@ async function callPairedRuntimeEnvironmentInner(
             userDataPath,
             environment.id,
             method,
-            options?.background || options?.wake
-              ? { ...options.preparation, background: options.background, wake: options.wake }
+            options?.background || options?.wake || options?.personAsked
+              ? {
+                  ...options.preparation,
+                  background: options.background,
+                  wake: options.wake,
+                  personAsked: options.personAsked
+                }
               : options?.preparation,
             {
               pairingRevision: expectedEnvironmentPairingRevision,
@@ -274,7 +275,7 @@ async function callPairedRuntimeEnvironmentInner(
               expectedPairingRevision: expected.pairingRevision,
               expectedRuntimeId: expected.runtimeId,
               envelope: sharedControlEnvelope,
-              ...(options?.preparation?.exactId ? { exactId: true } : {})
+              exactId
             })
           }
           // One-shot startup/control RPCs keep repo hydration independent of stale terminal-control sockets.

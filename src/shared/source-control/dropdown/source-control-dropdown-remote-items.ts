@@ -4,7 +4,8 @@ import {
   formatAheadStatus,
   formatBehindStatus,
   formatRebaseBaseRef,
-  formatSyncStatus
+  formatSyncStatus,
+  isRemoteRebaseBaseRef
 } from './source-control-dropdown-labels'
 import {
   ENGLISH_REMOTE_DROPDOWN_COPY,
@@ -214,7 +215,7 @@ export function buildRemoteDropdownItems(
   }
 
   const rebaseBaseLabel = rebaseBaseRef ? formatRebaseBaseRef(rebaseBaseRef) : null
-  const hasRemoteBaseRef = rebaseBaseLabel?.includes('/') === true
+  const hasRemoteBaseRef = isRemoteRebaseBaseRef(rebaseBaseRef)
   const rebase: DropdownItem = {
     kind: 'rebase_base',
     label: rebaseBaseLabel

@@ -11,10 +11,7 @@ import {
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { MobileDesktopRelayHosts } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
-import {
-  prepareManagedRuntimeRequest,
-  type ManagedRuntimeCallPreparation
-} from '../managed-orcad/runtime-environment-managed-tunnel'
+import { prepareManagedRuntimeRequest } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import type { RelayableEnvironmentEntry } from './relayable-runtime-environments'
@@ -30,7 +27,7 @@ import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environme
 import { watchRuntimeEnvironmentRegistry } from '../catalog/runtime-environment-preference'
 import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-changes'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
-import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { PHONE_CALL_PREPARATION, relayedCallPreparation } from './relayed-call-preparation'
 import { withExactEnvironmentLookups } from '../../../../shared/remote-runtime/host-store/runtime-environment-exact-lookups'
 
 type StatusListener = Parameters<MobileDesktopRelayHosts['onStatusChanged']>[0]
@@ -51,20 +48,6 @@ export type PairedServerRelayHosts = Pick<
 > & {
   /** `onSeeded` runs once the registry watch has its first snapshot; writes before it are no event. */
   onCatalogChanged: (listener: () => void, options?: { onSeeded?: () => void }) => () => void
-}
-
-// Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.
-// A phone's open of a sleeping recipe VM is answered before the phone itself gives up.
-// Relayed by exact saved id: a server merely named like a removed one's id is never reached for it.
-const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
-  wslStart: 'never',
-  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS,
-  exactId: true
-}
-// A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
-const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
-  ...PHONE_CALL_PREPARATION,
-  background: true
 }
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
@@ -151,7 +134,14 @@ export function createPairedServerRelayHosts(options: {
     },
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal, openingBackground, audience) => {
+    resolve: async (
+      environmentId,
+      openingMethod,
+      signal,
+      openingBackground,
+      audience,
+      personAsked
+    ) => {
       if (!(await findRelayable(environmentId))) {
         return null
       }
@@ -159,10 +149,7 @@ export function createPairedServerRelayHosts(options: {
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        {
-          ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
-          ...(audience === 'computer' ? { audience } : {})
-        },
+        relayedCallPreparation({ audience, background: openingBackground, personAsked }),
         openingMethod,
         signal
       )
@@ -200,10 +187,7 @@ export function createPairedServerRelayHosts(options: {
         callOptions?.expected?.pairingRevision,
         undefined,
         {
-          preparation: {
-            ...PHONE_CALL_PREPARATION,
-            ...(callOptions?.audience === 'computer' ? { audience: callOptions.audience } : {})
-          },
+          preparation: relayedCallPreparation({ audience: callOptions?.audience }),
           ...(callOptions?.background ? { background: true } : {}),
           ...(callOptions?.signal ? { signal: callOptions.signal } : {}),
           ...(callOptions?.expected?.runtimeId

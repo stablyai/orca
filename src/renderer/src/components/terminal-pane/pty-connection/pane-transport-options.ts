@@ -152,7 +152,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(session.deps.onPreconnectInput
       ? { onPreconnectInput: session.deps.onPreconnectInput }
       : {}),
-    onTypingDiscardedBeforeBind: () => notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId),
+    onTypingDiscardedBeforeBind: () => {
+      session.interruptedLine.onTerminalReplaced()
+      notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
+    },
+    onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
     env: session.paneEnv,
     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),
     command: session.shouldDeliverStartupViaTerminalPaste

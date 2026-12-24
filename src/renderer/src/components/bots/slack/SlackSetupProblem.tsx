@@ -53,6 +53,7 @@ export function slackSetupProblem(
     case 'checking':
     case 'pick':
     case 'prepare':
+    case 'admin':
     case 'token':
     case 'setting-up':
     case 'adding':

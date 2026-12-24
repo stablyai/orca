@@ -1,4 +1,3 @@
-import type { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { resolveExactEnvironment } from '../catalog/runtime-environment-exact-id'
 import {
   getOrcadSshDeployment,
@@ -48,6 +47,8 @@ export type ManagedRuntimeCallPreparation = {
   wake?: boolean
   /** The selector is an exact saved id: a server merely named like it is never prepared or called. */
   exactId?: true
+  /** An explicit act (a relayed client's own word for it): it may reconnect a host that is down. */
+  personAsked?: boolean
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -57,7 +58,7 @@ export async function resolveManagedRuntimeEnvironment(
   /** The request that needs the server: only one that opens a workspace wakes a sleeping recipe VM. */
   method?: string,
   signal?: AbortSignal
-): Promise<Awaited<ReturnType<typeof resolveEnvironment>>> {
+): Promise<KnownRuntimeEnvironment> {
   return (await prepareManagedRuntimeRequest(userDataPath, selector, preparation, method, signal))
     .environment
 }
@@ -94,9 +95,8 @@ export async function prepareManagedRuntimeRequest(
       await prepareNetworkServerForCall(userDataPath, environment)
       break
   }
-  const prepared = await resolveExactEnvironment(userDataPath, environment.id, preparation?.exactId)
   return {
-    environment: prepared,
+    environment: await resolveExactEnvironment(userDataPath, environment.id, preparation?.exactId),
     before: environment,
     wokenPairingRevision: vm.wokenPairingRevision
   }
@@ -143,7 +143,12 @@ async function prepareWslHostForCall(
         environment.orcadDeployment?.kind === 'wsl' ? environment.orcadDeployment.distro : null
       throw wslHostPhoneRefusal('unavailable', distro ?? environment.id, preparation.audience)
     }
-    await gate.requireRunningWithoutStart(environment.id, phoneWake, preparation.audience)
+    await gate.requireRunningWithoutStart(
+      environment.id,
+      phoneWake,
+      preparation.audience,
+      preparation.personAsked === true
+    )
     return
   }
   // Reached over the wsl.exe bridge; connects only when an open project or terminal needs it.
@@ -151,7 +156,8 @@ async function prepareWslHostForCall(
     environment.id,
     undefined,
     preparation?.wake === true,
-    preparation?.background === true
+    preparation?.background === true,
+    preparation?.personAsked === true
   )
 }
 

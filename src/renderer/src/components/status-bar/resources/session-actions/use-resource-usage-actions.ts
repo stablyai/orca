@@ -184,7 +184,7 @@ export function useResourceUsageActions({
         return
       }
       setOpen(false)
-      deleteResourceManagerWorktree(worktreeId, target.hostId)
+      deleteResourceManagerWorktree(target)
     },
     [setOpen]
   )

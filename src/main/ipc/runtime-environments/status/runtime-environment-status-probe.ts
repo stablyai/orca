@@ -3,18 +3,22 @@ import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
   getPreferredPairingOffer,
+  canRecheckPairedRuntimeOnSend,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../connections/runtime-environment-capability-evidence'
-import { getRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
+import { withRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
-import { runtimeEnvironmentChangedFailure } from '../requests/runtime-environment-revision-guard'
+import {
+  runtimeEnvironmentChangedFailure,
+  runtimeEnvironmentRevisionFailure
+} from '../requests/runtime-environment-revision-guard'
 import { attachRemoteControlDiagnostics } from './runtime-environment-status-diagnostics'
 import { withTailscaleHintForResponse } from '../requests/runtime-environment-tailscale-response'
 import {
@@ -31,14 +35,15 @@ export async function getRuntimeEnvironmentStatus(
     signal?: AbortSignal
     reconnect?: true
     force?: true
+    directSendQueuedAt?: number
+    expectedEnvironmentPairingRevision?: number
     /** Never a server merely named like `selector` (relayed calls). */
     exactId?: true
   },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
-  const { exactId, ...refreshOptions } = options ?? {}
-  const environment = await resolveExactEnvironment(userDataPath, selector, exactId)
+  const environment = await resolveExactEnvironment(userDataPath, selector, options?.exactId)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return {
       id: 'status.get',
@@ -50,17 +55,32 @@ export async function getRuntimeEnvironmentStatus(
     }
   }
   const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
-  const owner = await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
-  // The owner's own lookup may also have found a server by name since.
-  requireExactEnvironmentId({ id: owner.read().environmentId }, environment.id, exactId)
-  const response = await owner.refresh({
-    timeoutMs,
-    ...refreshOptions,
-    reconnect:
-      refreshOptions.reconnect && isWslHostRuntimeEnvironment(environment)
-        ? 'wsl'
-        : refreshOptions.reconnect
-  })
+  const response = await withRuntimeEnvironmentStatusOwner(
+    userDataPath,
+    environment.id,
+    (pairing, owner) => {
+      // The owner's own lookup may also have found a server by name since.
+      requireExactEnvironmentId(pairing, environment.id, options?.exactId)
+      // The pairing can change while resolving the owner.
+      const failure = runtimeEnvironmentRevisionFailure(
+        pairing,
+        options?.expectedEnvironmentPairingRevision,
+        'status.get'
+      )
+      if (failure) {
+        return Promise.resolve(failure)
+      }
+      const freshDirectStatus =
+        Number.isFinite(options?.directSendQueuedAt) && canRecheckPairedRuntimeOnSend(pairing)
+      return owner.refresh({
+        timeoutMs,
+        ...options,
+        force: freshDirectStatus ? 'send' : options?.force === true || undefined,
+        reconnect:
+          options?.reconnect && isWslHostRuntimeEnvironment(pairing) ? 'wsl' : options?.reconnect
+      })
+    }
+  )
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {
     // Follow one repair started by this probe; the successor owner verifies the new pairing.

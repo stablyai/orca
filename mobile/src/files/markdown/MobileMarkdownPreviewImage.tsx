@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
+import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
+import { MarkdownTableContext } from '../../components/markdown/blocks/MobileMarkdownEdgeFadeScroll'
+import { MobileMarkdownRemoteImageGate } from '../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
 import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -28,7 +31,26 @@ type Props = {
   layout?: MarkdownImageLayout
 }
 
-export function MobileMarkdownPreviewImage({
+export function MobileMarkdownPreviewImage(props: Props) {
+  const inTable = useContext(MarkdownTableContext)
+  if (!inTable || !/^https?:\/\//i.test(props.href)) {
+    return <PreviewImage {...props} />
+  }
+  // The paired host fetches these bytes. A chat approval only covers loading on the phone.
+  const remote = classifyRemoteChatImageUrl(props.href)
+  return remote ? (
+    <MobileMarkdownRemoteImageGate
+      remote={remote}
+      alt={props.alt}
+      approvalScope="instance"
+      renderLoaded={() => <PreviewImage {...props} href={remote.url} />}
+    />
+  ) : (
+    <Text>{props.alt}</Text>
+  )
+}
+
+function PreviewImage({
   client,
   connected = true,
   worktreeId,
