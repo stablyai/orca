@@ -209,6 +209,16 @@ const reply = (turn: string) =>
 const endTurn = (turnId: string, outcome: 'success' | 'failure' | 'cancellation' = 'success') =>
   write(turnId, { kind: 'turn', turnId, state: 'completed', outcome })
 
+/** Ends the turn as failed, after the row that says why. */
+async function failTurn(turnId: string, kind: 'usageLimitReached' | 'notSignedIn') {
+  const words = agentSessionFailureWords(agentSessionFailureFact(kind), {
+    agentName: 'Codex',
+    surface: 'row'
+  })
+  await write(`${turnId}-failure`, { kind: 'status', tone: 'error', ...words }, turnId)
+  await endTurn(turnId, 'failure')
+}
+
 /** Waits until the agent holds the message at `index`, and returns the submission it came as. */
 async function handedOver(index: number): Promise<string> {
   await eventually(() => expect(rig.dispatch.mock.calls.length).toBeGreaterThan(index))
@@ -259,17 +269,8 @@ describe('native_chat_switch_outcome from a real send to its answer', () => {
     ['turn_failed', () => endTurn('new', 'failure')],
     ['cancelled', () => endTurn('new', 'cancellation')],
     ['no_reply', () => endTurn('new')],
-    [
-      'usage_limit',
-      async () => {
-        const words = agentSessionFailureWords(agentSessionFailureFact('usageLimitReached'), {
-          agentName: 'Codex',
-          surface: 'row'
-        })
-        await write('limit', { kind: 'status', tone: 'warning', ...words }, 'new')
-        await endTurn('new', 'failure')
-      }
-    ]
+    ['usage_limit', () => failTurn('new', 'usageLimitReached')],
+    ['no_account', () => failTurn('new', 'notSignedIn')]
   ])('reports %s from how the turn ended', async (expected, end) => {
     await seedHistory()
     await pick('Go on').result

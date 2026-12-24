@@ -30,7 +30,7 @@ type SwitchAttempt = {
   contextMissing?: boolean
   turnItemId?: string
   replied?: boolean
-  limited?: boolean
+  failure?: { itemId: string; result?: SwitchResult } // Kept by row, as an agent may correct it.
 }
 
 let attempt: SwitchAttempt | null = null
@@ -167,7 +167,7 @@ export function observeChatSwitch(
         return
       }
       void journal.reads.submission(dispatch.clientMessageId).then(
-        (sent) => finish(current, rejectedResult(sent?.rejection)),
+        (sent) => finish(current, failureResult(sent?.rejection) ?? 'start_failed'),
         () => finish(current, 'unconfirmed')
       )
       return
@@ -194,8 +194,10 @@ export function observeChatSwitch(
         ended = turnRecord.readAgentJournalTurn(body)
       } else if (turnScope?.kind !== 'turn' || turnScope.turnItemId === current.turnItemId) {
         current.replied ||= body.kind === 'message' && body.role === 'assistant'
-        const failure = body.kind === 'status' && readAgentSessionFailureFact(body.failure)
-        current.limited ||= !!failure && failure.kind === 'usageLimitReached'
+        const result = body.kind === 'status' ? failureResult(body.failure) : undefined
+        if (result || current.failure?.itemId === itemId) {
+          current.failure = { itemId, result }
+        }
       }
     }
     if (ended && ended.state !== 'running') {
@@ -206,19 +208,19 @@ export function observeChatSwitch(
   }
 }
 
-const REJECTED_RESULTS: Partial<Record<string, SwitchResult>> = {
+const FAILURE_RESULTS: Partial<Record<string, SwitchResult>> = {
   cancelled: 'cancelled',
   chatClosed: 'cancelled',
   usageLimitReached: 'usage_limit',
   notSignedIn: 'no_account'
 }
 
-function rejectedResult(rejection: unknown): SwitchResult {
-  const fact = readAgentSessionFailureFact(rejection)
+function failureResult(failure: unknown): SwitchResult | undefined {
+  const fact = readAgentSessionFailureFact(failure)
   if (fact?.kind === 'agentSwitchFailed') {
     return fact.agentSwitch?.cause === 'noAccount' ? 'no_account' : 'switch_refused'
   }
-  return REJECTED_RESULTS[fact?.kind ?? ''] ?? 'start_failed'
+  return FAILURE_RESULTS[fact?.kind ?? '']
 }
 
 function turnResult(current: SwitchAttempt, turn: AgentJournalTurnLifecycle): SwitchResult {
@@ -228,7 +230,7 @@ function turnResult(current: SwitchAttempt, turn: AgentJournalTurnLifecycle): Sw
     return current.contextMissing ? 'context_missing' : current.replied ? 'success' : 'no_reply'
   }
   if (verdict === 'failure' || verdict === 'interruption') {
-    return current.limited ? 'usage_limit' : 'turn_failed'
+    return current.failure?.result ?? 'turn_failed'
   }
   return verdict === 'cancellation' ? 'cancelled' : 'unconfirmed'
 }
