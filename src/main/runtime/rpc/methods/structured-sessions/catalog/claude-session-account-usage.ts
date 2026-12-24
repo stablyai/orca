@@ -150,6 +150,10 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   ) {
     account = { kind: 'unknown', reason: 'signedOut' }
   }
+  // Turning usage off mid-fetch ends it with no outcome: answer as a read with usage off does.
+  if (oauthStop.aborted && !signal?.aborted && limits.status === 'error' && !failure) {
+    return { status: 'ok', account, rateLimits: known ?? claudeOAuthUsageDisabledResult() }
+  }
   const fallback =
     failure === 'rate-limited' || failure === 'stale-token' || failure === 'missing-scope'
   return { status: 'ok', account, rateLimits: fallback && known ? known : limits }

@@ -104,6 +104,9 @@ vi.mock('../../../../../claude-accounts/profiles/routing/claude-profile-installe
           })
         }
 }))
+vi.mock('../../../../../rate-limits/providers/claude/claude-copied-system-default', () => ({
+  findCopiedSystemDefaultMismatch: async () => null
+}))
 vi.mock('../../../../../rate-limits/providers/claude/claude-non-subscription-auth', () => ({
   claudeUsesNonSubscriptionAuth: async (_dir: string, env: Record<string, string>) =>
     env?.CLAUDE_CODE_USE_VERTEX === '1'
@@ -388,6 +391,33 @@ it.each(['whileResolving', 'whileReadingCredentials'] as const)(
     expect(sends.next).toEqual({ usage: 1, profile: 1 })
   }
 )
+it.each([
+  ['whileResolving', false],
+  ['whileResolving', true],
+  ['whileReadingCredentials', false],
+  ['whileReadingCredentials', true]
+] as const)(
+  'answers a chat read stopped by turning usage off with no error (%s, cached: %s)',
+  async (moment, cached) => {
+    const dir = await mkdtemp(join(tmpdir(), 'usage-stop-'))
+    try {
+      route.home = dir
+      route.system = true
+      route.cachedAt = cached ? Number.MAX_SAFE_INTEGER : 0
+      await writeFile(join(dir, '.claude.json'), '{}')
+      const { result } = await sendsAroundStop(moment)
+      expect(result).toMatchObject({
+        status: 'ok',
+        account: { kind: 'system', email: 'system@example.test' },
+        rateLimits: cached
+          ? { status: 'ok', session: { utilization: 25 } }
+          : { status: 'unavailable', error: 'Usage appears when a Claude session runs.' }
+      })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
 async function sendsAroundStop(moment: 'whileResolving' | 'whileReadingCredentials') {
   const sends = { usage: 0, profile: 0 }
   setMainHttpClient({
@@ -406,13 +436,13 @@ async function sendsAroundStop(moment: 'whileResolving' | 'whileReadingCredentia
   route.change = true
   try {
     route[moment] = stopClaudeOAuthUsage
-    await read('claude')
+    const result = await read('claude')
     await claudeProfilePlanLookupsForTest()
     const stopped = { ...sends }
     route[moment] = () => {}
     await read('claude')
     await claudeProfilePlanLookupsForTest()
-    return { stopped, next: { ...sends } }
+    return { result, stopped, next: { ...sends } }
   } finally {
     setMainHttpClient(null)
     clearClaudeUsageAdmissionForTests()
