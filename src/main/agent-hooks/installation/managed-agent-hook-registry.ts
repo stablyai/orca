@@ -63,7 +63,9 @@ export type ManagedAgentHookAsyncRemover = readonly [
 ]
 export type ManagedAgentHookStatusReader = readonly [
   HookInstallAgent,
-  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+  (
+    launchSettings?: AgentLaunchProfileSettings
+  ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
@@ -85,7 +87,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['hermes', (options) => hermesHookService.install(options)],
   ['devin', () => devinHookService.install()],
   ['kimi', () => kimiHookService.install()],
-  ['polytoken', () => polytokenHookService.install()],
+  ['polytoken', (options) => polytokenHookService.install(options?.launchSettings)],
   ['muse', () => museHookService.install()],
   ['zcode', () => zcodeHookService.install()],
   ['dsh', () => dshHookService.install()],
@@ -138,7 +140,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['hermes', (options) => hermesHookService.remove(options)],
   ['devin', () => devinHookService.remove()],
   ['kimi', () => kimiHookService.remove()],
-  ['polytoken', () => polytokenHookService.remove()],
+  ['polytoken', (options) => polytokenHookService.remove(options?.launchSettings)],
   ['muse', () => museHookService.remove()],
   ['zcode', () => zcodeHookService.remove()],
   ['dsh', () => dshHookService.remove()],
@@ -169,7 +171,7 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['hermes', () => hermesHookService.getStatus()],
   ['devin', () => devinHookService.getStatus()],
   ['kimi', () => kimiHookService.getStatus()],
-  ['polytoken', () => polytokenHookService.getStatus()],
+  ['polytoken', (settings) => polytokenHookService.getStatus(settings)],
   ['muse', () => museHookService.getStatus()],
   ['zcode', () => zcodeHookService.getStatus()],
   ['dsh', () => dshHookService.getStatus()],

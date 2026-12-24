@@ -1,11 +1,11 @@
 import { access, constants, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, posix } from 'node:path'
+import { posix } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { polytokenConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
+import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { hasUnresolvedPolytokenHome } from '../agent-hooks/installation/agent-home-login-shell'
+import { localPolytokenHookPath } from './polytoken-launch-roots'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   withHooksJsonPathLock,
@@ -48,15 +48,18 @@ function planHooks(raw: string | null, action: Action, script: string, configPat
   }
 }
 
-async function localHooks(action: Action): Promise<AgentHookInstallStatus> {
-  if (hasUnresolvedPolytokenHome()) {
+async function localHooks(
+  action: Action,
+  settings?: AgentLaunchProfileSettings
+): Promise<AgentHookInstallStatus> {
+  const configPath = localPolytokenHookPath(settings)
+  if (!configPath) {
     return hooksJsonErrorStatus(
       'polytoken',
       homedir(),
       'Could not resolve the login shell Polytoken configuration directory'
     )
   }
-  const configPath = join(polytokenConfigDirectory(process.env, homedir()), 'hooks.json')
   if (process.platform === 'win32') {
     return {
       agent: 'polytoken',
@@ -107,9 +110,9 @@ async function localHooks(action: Action): Promise<AgentHookInstallStatus> {
 }
 
 export const polytokenHookService = {
-  install: () => localHooks('install'),
-  remove: () => localHooks('remove'),
-  getStatus: () => localHooks('status'),
+  install: (settings?: AgentLaunchProfileSettings) => localHooks('install', settings),
+  remove: (settings?: AgentLaunchProfileSettings) => localHooks('remove', settings),
+  getStatus: (settings?: AgentLaunchProfileSettings) => localHooks('status', settings),
   async refreshManagedScripts(): Promise<void> {
     if (process.platform !== 'win32') {
       await refreshManagedScriptIfPresent(

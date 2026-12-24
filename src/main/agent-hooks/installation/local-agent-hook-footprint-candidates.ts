@@ -186,6 +186,10 @@ export function collectFootprintCandidates(
     (rawClaudeConfigDir?.trim() ? undefined : rawClaudeConfigDir)
   const extraDirs: Partial<Record<AgentHookTarget, string[]>> = {
     claude: resolveDir(claudeConfigDir),
+    polytoken: [
+      ...resolveDir(launchSettings?.agentDefaultEnv?.polytoken?.POLYTOKEN_CONFIG_PATH),
+      ...resolveDir(launchSettings?.agentDefaultEnv?.polytoken?.XDG_CONFIG_HOME, 'polytoken')
+    ],
     devin: isWindows
       ? [join(home, 'AppData/Roaming/devin'), ...resolveDir(getEnv('APPDATA'), 'devin')]
       : xdgDirs('devin'),

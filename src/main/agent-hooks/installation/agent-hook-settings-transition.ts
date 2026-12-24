@@ -129,7 +129,9 @@ function fullHookTargets(settings: GlobalSettings): readonly AgentHookTarget[] {
 }
 
 type HookStore = Partial<Pick<Store, 'updateSettingsAndFlush'>> & {
-  getSettings: () => NonNullable<AgentStatusHooksSettings> & NativeChatDefaultSettings
+  getSettings: () => NonNullable<AgentStatusHooksSettings> &
+    NativeChatDefaultSettings &
+    Pick<GlobalSettings, 'agentDefaultEnv'>
   isWritesFrozen?: () => boolean
 }
 

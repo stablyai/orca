@@ -41,11 +41,11 @@ export type ProfileStateOfflineLocation = {
 
 export type AgentHookSettings = Pick<
   GlobalSettings,
-  'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'
+  'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission' | 'agentDefaultEnv'
 >
 
 export type AgentHookSettingsUpdate = {
-  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents' | 'agentDefaultEnv'>
   settingsPath: string
 }
 
@@ -208,10 +208,25 @@ export function assertOfflineProfileStateMutationRuntime(): void {
   }
 }
 
+function hookLaunchPaths(env: unknown): Pick<GlobalSettings, 'agentDefaultEnv'> {
+  if (!isPlainRecord(env) || !isPlainRecord(env.polytoken)) {
+    return {}
+  }
+  const paths: Record<string, string> = {}
+  for (const key of ['POLYTOKEN_CONFIG_PATH', 'XDG_CONFIG_HOME']) {
+    const value = env.polytoken[key]
+    if (typeof value === 'string') {
+      paths[key] = value
+    }
+  }
+  return { agentDefaultEnv: { polytoken: paths } }
+}
+
 function projectAgentHookSettings(
   settings: AgentHookSettingsUpdate['settings']
 ): AgentHookSettingsUpdate['settings'] {
   return {
+    ...hookLaunchPaths(settings.agentDefaultEnv),
     agentCmdOverrides: isPlainRecord(settings.agentCmdOverrides)
       ? Object.fromEntries(
           Object.entries(settings.agentCmdOverrides).filter(
@@ -269,6 +284,7 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
     settings.agentStatusHooksEnabled !== false
   )
   return {
+    ...hookLaunchPaths(settings.agentDefaultEnv),
     ...(admission ? { agentHookAdmission: admission } : {}),
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)

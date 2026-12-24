@@ -6,6 +6,7 @@ import {
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { localPolytokenHookPath } from '../../polytoken/polytoken-launch-roots'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
@@ -15,7 +16,7 @@ type LaunchHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks
 
 const pendingByAgent = new Map<AgentHookTarget, Promise<void>>()
 
-async function installIfCliAppeared(
+async function installForLaunch(
   getSettings: () => LaunchHookSettings,
   agent: AgentHookTarget
 ): Promise<void> {
@@ -42,7 +43,21 @@ async function installIfCliAppeared(
   }
 }
 
-/** Only an agent whose last install pass found no CLI does any work here; that pass's outcome is in memory. */
+function needsLaunchInstall(
+  agent: AgentHookTarget,
+  getSettings: () => LaunchHookSettings
+): boolean {
+  const previous = lastHookOutcome(agent)
+  if (previous?.skipReason === 'cli_not_found') {
+    return true
+  }
+  return (
+    agent === 'polytoken' &&
+    previous?.state === 'installed' &&
+    previous.configPath !== localPolytokenHookPath(getSettings())
+  )
+}
+
 export async function reconcileManagedAgentHooksForLaunch(
   getSettings: () => LaunchHookSettings,
   agent: TuiAgent,
@@ -52,7 +67,7 @@ export async function reconcileManagedAgentHooksForLaunch(
     // Codex installs its hooks in its own launch preparation.
     agent === 'codex' ||
     !isManagedAgentHookTarget(agent) ||
-    lastHookOutcome(agent)?.skipReason !== 'cli_not_found' ||
+    !needsLaunchInstall(agent, getSettings) ||
     !isAgentStatusHooksEnabledForAgent(getSettings(), agent) ||
     // An agent in WSL reads the distro's hooks, not this home's.
     runsInWsl()
@@ -61,7 +76,7 @@ export async function reconcileManagedAgentHooksForLaunch(
   }
   const task =
     pendingByAgent.get(agent) ??
-    installIfCliAppeared(getSettings, agent).finally(() => pendingByAgent.delete(agent))
+    installForLaunch(getSettings, agent).finally(() => pendingByAgent.delete(agent))
   pendingByAgent.set(agent, task)
   await task
 }

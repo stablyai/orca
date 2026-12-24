@@ -267,7 +267,8 @@ export async function removeManagedAgentHooksAsync(
 }
 
 export async function getManagedAgentHookStatuses(
-  agents?: readonly string[]
+  agents?: readonly string[],
+  launchSettings?: AgentLaunchProfileSettings
 ): Promise<AgentHookInstallStatus[]> {
   const readers = agents
     ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
@@ -275,7 +276,7 @@ export async function getManagedAgentHookStatuses(
   return await Promise.all(
     readers.map(async ([agent, getStatus]) => {
       try {
-        return await getStatus()
+        return await getStatus(launchSettings)
       } catch (error) {
         return errorStatus(agent, error)
       }
@@ -304,7 +305,7 @@ async function applyHooks(
   const launchSettings = settings ?? undefined
   if (!enabled && !waiting && !automaticOff) {
     return (await keepSharedEntries())
-      ? await getManagedAgentHookStatuses()
+      ? await getManagedAgentHookStatuses(undefined, launchSettings)
       : await removeHooks({ agents: options.agents, launchSettings })
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)

@@ -9,6 +9,7 @@ import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
 import { REINSTALL_MIN_INTERVAL_MS, type WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
+import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
 import { openCodePluginSettingsKey } from '../installation/opencode-plugin-settings'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 
@@ -33,6 +34,7 @@ type GuestInstallState = {
   ompStatusExtension?: string
   lastInstallAt?: number
   lastOpenCodeSettings?: string
+  lastPolytokenRoots?: string
   // Failed attempts throttle retries without claiming the guest accepted those settings.
   lastAttemptOpenCodeSettings?: string
   lastInstallMux?: SshChannelMultiplexer
@@ -86,7 +88,9 @@ async function installGuestHooksAndPlugins(
   }
   state.lastInstallMux = mux
   state.lastInstallAt = Date.now()
-  state.lastAttemptOpenCodeSettings = openCodePluginSettingsKey(deps.managedHookSettings())
+  const hookSettings = deps.managedHookSettings()
+  state.lastPolytokenRoots = JSON.stringify(polytokenLaunchRoots(hookSettings))
+  state.lastAttemptOpenCodeSettings = openCodePluginSettingsKey(hookSettings)
   await installWslGuestHooks({
     mux,
     guestHome,
@@ -94,7 +98,7 @@ async function installGuestHooksAndPlugins(
     distro: state.distro,
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
-    settings: deps.managedHookSettings(),
+    settings: hookSettings,
     warn: deps.warn
   })
   // Record plugin overlays for PTY environments only while this relay still owns the state.
@@ -149,12 +153,14 @@ export async function maybeRerunWslRelayGuestInstall(
       }
       const mux = state.mux
       const guestHome = state.guestHome
-      const settingsKey = openCodePluginSettingsKey(deps.managedHookSettings())
+      const settings = deps.managedHookSettings()
+      const settingsKey = openCodePluginSettingsKey(settings)
       if (
         !mux ||
         !guestHome ||
         mux.isDisposed() ||
         (state.lastInstallMux === mux &&
+          state.lastPolytokenRoots === JSON.stringify(polytokenLaunchRoots(settings)) &&
           (waited || Date.now() - (state.lastInstallAt ?? 0) < REINSTALL_MIN_INTERVAL_MS) &&
           (state.lastOpenCodeSettings === settingsKey ||
             state.lastAttemptOpenCodeSettings === settingsKey))

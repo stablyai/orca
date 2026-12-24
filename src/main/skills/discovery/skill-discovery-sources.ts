@@ -18,6 +18,7 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
+import { polytokenHostProfile } from '../../agent-hooks/installation/agent-home-login-shell'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import {
   polytokenConfigDirectory,
@@ -165,11 +166,10 @@ export function buildSkillDiscoverySources(
     ? pathApi.join(home, '.qwen', 'skills')
     : resolveQwenCodeSkillsRoot(home)
   const env = {
-    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-    POLYTOKEN_CONFIG_PATH: process.env.POLYTOKEN_CONFIG_PATH
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME
   }
   const configRoots = [
-    ['polytoken', 'Polytoken', polytokenConfigDirectory],
+    ['polytoken', 'Polytoken', () => polytokenConfigDirectory(polytokenHostProfile() ?? {}, home)],
     ['muse', 'Muse', resolveXdgAppConfigDirectory],
     ['opencode', 'OpenCode', resolveOpenCodeConfigDirectory]
   ] as const

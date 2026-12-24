@@ -1,4 +1,6 @@
-import { basename, posix } from 'node:path'
+import { basename } from 'node:path'
+import { polytokenConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
 
@@ -64,10 +66,10 @@ async function readLoginShellAgentHome(
 }
 
 // Resolve both variables in one shell without adopting a guest XDG root for unrelated agents.
-export async function readPolytokenConfigOverride(
+export async function readPolytokenProfile(
   shell: string,
   mode = ['bash', 'zsh', 'fish'].includes(basename(shell)) ? '-ilc' : '-lc'
-): Promise<string | null | undefined> {
+): Promise<NodeJS.ProcessEnv | null> {
   const result = await runProcess({
     program: shell,
     args: [mode, `/bin/sh -c 'printf "\\0%s\\0%s\\0" "$POLYTOKEN_CONFIG_PATH" "$XDG_CONFIG_HOME"'`],
@@ -81,20 +83,32 @@ export async function readPolytokenConfigOverride(
   if (end === undefined) {
     return null
   }
-  if (override) {
-    return normalizeAgentHome(override, true)
-  }
-  if (!xdg) {
-    return undefined
-  }
-  const root = normalizeAgentHome(xdg, true)
-  return root ? posix.join(root, 'polytoken') : null
+  return { POLYTOKEN_CONFIG_PATH: override, XDG_CONFIG_HOME: xdg }
 }
 
-let polytokenProbeFailed = false
+let polytokenProfile: NodeJS.ProcessEnv | null | undefined
 
-export function hasUnresolvedPolytokenHome(): boolean {
-  return polytokenProbeFailed && !normalizeAgentHome(process.env.POLYTOKEN_CONFIG_PATH ?? '', true)
+export function polytokenHostProfile(): NodeJS.ProcessEnv | null {
+  return polytokenProfile === undefined ? process.env : polytokenProfile
+}
+
+export function resolvePolytokenHookDirectory(
+  profile: NodeJS.ProcessEnv | null,
+  launch: unknown,
+  home: string
+): string | null {
+  if (!profile) {
+    return null
+  }
+  const value = (key: string) =>
+    isPlainRecord(launch) && typeof launch[key] === 'string' ? launch[key] : profile[key]
+  const override = value('POLYTOKEN_CONFIG_PATH')
+  const xdg = value('XDG_CONFIG_HOME')
+  const root = override || xdg
+  if (root && !normalizeAgentHome(root, true)) {
+    return null
+  }
+  return polytokenConfigDirectory({ POLYTOKEN_CONFIG_PATH: override, XDG_CONFIG_HOME: xdg }, home)
 }
 
 /** SSH hosts may lack profile-only agent homes; adopt them before installers choose paths. */
@@ -106,9 +120,7 @@ export async function adoptLoginShellAgentHomes(
   }
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
   const shell = resolveLoginShell()
-  const polytoken = env.POLYTOKEN_CONFIG_PATH
-    ? normalizeAgentHome(env.POLYTOKEN_CONFIG_PATH, true)
-    : readPolytokenConfigOverride(shell)
+  const polytoken = readPolytokenProfile(shell)
   await Promise.all(
     names
       .filter((name) => !env[name])
@@ -119,11 +131,5 @@ export async function adoptLoginShellAgentHomes(
         }
       })
   )
-  const configDir = await polytoken
-  if (env === process.env) {
-    polytokenProbeFailed = configDir === null
-  }
-  if (configDir && !env.POLYTOKEN_CONFIG_PATH) {
-    env.POLYTOKEN_CONFIG_PATH = configDir
-  }
+  polytokenProfile = await polytoken
 }

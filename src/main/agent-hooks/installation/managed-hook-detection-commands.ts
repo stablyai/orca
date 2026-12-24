@@ -13,6 +13,7 @@ export type ManagedHookDetectionSettings = Partial<
   Pick<
     GlobalSettings,
     | 'agentCmdOverrides'
+    | 'agentDefaultEnv'
     | 'disabledTuiAgents'
     | 'agentStatusHooksEnabled'
     | 'claudeSubagentNavigationEnabled'

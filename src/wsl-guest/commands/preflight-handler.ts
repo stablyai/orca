@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process'
 import { homedir, userInfo } from 'node:os'
-import { readPolytokenConfigOverride } from '../../main/agent-hooks/installation/agent-home-login-shell'
-import { polytokenConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
+import {
+  readPolytokenProfile,
+  resolvePolytokenHookDirectory
+} from '../../main/agent-hooks/installation/agent-home-login-shell'
 import { promisify } from 'node:util'
 import path, { win32 } from 'node:path'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
@@ -111,12 +113,9 @@ export class PreflightHandler {
     let polytokenConfigDir: string | undefined
     if (agents.includes('polytoken') && process.platform !== 'win32') {
       const shell = pickTrustedPosixShell(process.env, resolveAccountLoginShell(process.platform))
-      const override = shell
-        ? await readPolytokenConfigOverride(shell, getShellCommandMode(shell))
-        : null
-      if (override !== null) {
-        polytokenConfigDir = override ?? polytokenConfigDirectory(process.env, homedir())
-      }
+      const profile = shell ? await readPolytokenProfile(shell, getShellCommandMode(shell)) : null
+      polytokenConfigDir =
+        resolvePolytokenHookDirectory(profile, params.polytokenConfigEnv, homedir()) ?? undefined
     }
     return {
       agents,
