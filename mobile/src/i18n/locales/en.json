@@ -4951,7 +4951,8 @@
         "agentOff": "Off in Agent settings on {{computer}}",
         "cantRunOn": "Can’t run on {{computer}}",
         "respondOnDesktop": "Open this chat on desktop to respond.",
-        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop."
+        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop.",
+        "recover": "Check creation"
       },
       "toolAdded": {
         "added": "Added",

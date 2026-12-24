@@ -220,7 +220,7 @@ export function MobileBotCardHostProvider({
                   const currentDest = resolveRemoteDestination(editRemote.installationId)
                   if (!source || !currentDest?.client) {
                     throw new Error(
-                      t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
+                      t('bots.new.unreachable', 'Can’t reach {{host}}.', {
                         host: currentDest?.label ?? editRemote.destination.label
                       })
                     )

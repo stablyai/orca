@@ -177,7 +177,7 @@ function MobileInteractiveBotOfferCard({
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
   const blockedHint =
     destination && !targetClient
-      ? t('bots.new.hostUnreachable', 'Can’t reach {{host}}', { host: targetLabel })
+      ? t('bots.new.unreachable', 'Can’t reach {{host}}.', { host: targetLabel })
       : null
   // The agent the card asks for, never swapped for another, else its proposer's. A proposer's agent
   // this build doesn't know isn't made directly; Edit picks one.
