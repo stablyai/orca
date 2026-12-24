@@ -185,7 +185,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: 'chat-continue-in-terminal-button',
     title: translate(
       'components.settings.nativeChat.continueInTerminalButtonTitle',
-      'Show Continue in terminal button'
+      'Show "Open a copy in terminal" button'
     ),
     keywords: searchKeywords([
       ['components.settings.nativeChat.continueInTerminalButtonSearchCli', 'CLI']

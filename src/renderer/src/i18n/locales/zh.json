@@ -17293,7 +17293,7 @@
             "resumeInNewNativeChat": "在新聊天中恢复",
             "resumeInNewCli": "在新终端中恢复",
             "resumeInNewCliTooltipFork": "使用此对话的副本启动新的终端智能体会话",
-            "resumeInNewCliTooltipChat": "此聊天保持不变"
+            "resumeInNewCliTooltipChat": "此聊天会保留自己的会话和正在运行的工作"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "“{{value0}}”将被删除，删除后，也将无法通过 {{value1}} 自身的命令行恢复",
@@ -24425,6 +24425,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "在终端中打开副本",
           "switchToTerminalView": "在终端中继续",
           "switchToChatView": "在聊天中继续",
           "allowAutoClose": "允许自动关闭",
@@ -24992,7 +24993,7 @@
         "claudeArtifactToolSearchPublish": "发布",
         "claudeArtifactToolSearchTokens": "令牌",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "显示“在终端中继续”按钮",
+        "continueInTerminalButtonTitle": "显示“在终端中打开副本”按钮",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "切换后台压缩",
         "backgroundCompactionTitle": "后台压缩",
@@ -27511,11 +27512,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} 未通过身份验证。下一步：在此环境中运行 {{command}}",
       "authRequiredVariable": "{{providerName}} 未通过身份验证。下一步：在此环境中设置 {{variable}}",
-      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中设置 ORCA_GITEA_TOKEN，并在“设置 > 集成”中设置你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
+      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中（在 macOS 和 Linux 上为 shell 配置文件）设置 ORCA_GITEA_TOKEN 并重启 Orca。在“设置 > 集成”中仅填写你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
       "authRequiredBitbucket": "Bitbucket 未通过身份验证。下一步：在“设置 > 集成”中连接 Bitbucket，或在此环境中设置 ORCA_BITBUCKET_*",
       "signInHintCommand": "在此环境中运行 {{command}}",
       "signInHintVariable": "在此环境中设置 {{variable}}",
-      "signInHintGitea": "在“设置 > 集成”中设置 ORCA_GITEA_TOKEN 和你的 Gitea 服务器 URL",
+      "signInHintGitea": "在此环境中设置 ORCA_GITEA_TOKEN，并在“设置 > 集成”中设置你的 Gitea 服务器 URL",
       "signInHintBitbucket": "在“设置 > 集成”中连接 Bitbucket",
       "dirty": "请在创建 {{reviewLabel}} 之前提交或放弃本地更改",
       "detachedHead": "请在创建 {{reviewLabel}} 之前切换到某个分支",
@@ -35639,7 +35640,6 @@
     "updateAllCount": "全部更新 ({{count}})",
     "updateAllCount_one": "全部更新 ({{count}})",
     "updateAllCount_other": "全部更新 ({{count}})",
-    "updateFailedFallback": "更新失败。",
     "updateAvailable": "有可用更新"
   },
   "backgroundWorkerPaused": {
