@@ -194,10 +194,7 @@ export function buildEditorSessionData(
         activeFileEntries.push([worktreeId, fileId])
       }
     }
-    persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries) as Record<
-      string,
-      string
-    >
+    persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries)
     const allEditFileIds = new Set(Object.values(editFileIdsByWorktree).flatMap((ids) => [...ids]))
     // Why: preserve the value so per-file hide overrides survive restart (map only carries `false`; visible is the default).
     persistedMarkdownFrontmatterVisible = Object.fromEntries(
