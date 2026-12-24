@@ -26,7 +26,7 @@ export type AgentCliUpdateRun =
       output: string
       /** What Orca ran; absent when nothing ran. */
       command?: string
-      /** The release it aimed for; a newer one makes this failure old. */
+      /** The release it aimed for; absent when unread or the host predates it. */
       latestVersion?: string
       finishedAt: number
     }
@@ -118,35 +118,18 @@ export async function callAgentCliUpdateRun(
 }
 
 /**
- * The runs left after a check sent at `sentAt`: a failure from before it is settled once the CLI is
- * `current` (e.g. fixed or updated elsewhere) or a release newer than the one it aimed for is out.
- * Unchanged runs come back as the same object; an older host's answer has no `current`.
+ * The runs left once a check sent at `sentAt` read `current` agents at their latest release: their
+ * failures from before it are settled (e.g. the CLI was fixed or updated elsewhere). Unchanged runs
+ * come back as the same object; an older host's answer has no `current` and drops nothing.
  */
 export function agentCliUpdateRunsAfterCheck(
   runs: AgentCliUpdateHost['runs'],
-  {
-    updates,
-    current
-  }: {
-    updates: readonly AgentCliUpdate[]
-    current: readonly AgentCliUpdateAgent[] | undefined
-  },
+  current: readonly AgentCliUpdateAgent[] | undefined,
   sentAt: number
 ): AgentCliUpdateHost['runs'] {
-  const settled = AGENT_CLI_UPDATE_AGENTS.filter((agent) => {
+  const settled = (current ?? []).filter((agent) => {
     const run = runs[agent]
-    if (run?.phase !== 'failed' || run.finishedAt > sentAt) {
-      return false
-    }
-    const { latestVersion } = run
-    return (
-      current?.includes(agent) === true ||
-      (latestVersion !== undefined &&
-        updates.some(
-          (update) =>
-            update.agent === agent && compareAppVersions(update.latestVersion, latestVersion) > 0
-        ))
-    )
+    return run?.phase === 'failed' && run.finishedAt <= sentAt
   })
   if (settled.length === 0) {
     return runs
@@ -165,6 +148,17 @@ export function agentCliUpdateHostRows(host: AgentCliUpdateHost): AgentCliUpdate
     update: host.updates.find((update) => update.agent === agent) ?? null,
     run: host.runs[agent] ?? null
   }))
+}
+
+/** `row` as an offer: a failure to reach an older release says nothing about the one offered now. */
+export function agentCliUpdateOfferedRow<Row extends AgentCliUpdateHostRow>(row: Row): Row {
+  const { update, run } = row
+  return update &&
+    run?.phase === 'failed' &&
+    run.latestVersion !== undefined &&
+    compareAppVersions(update.latestVersion, run.latestVersion) > 0
+    ? { ...row, run: null }
+    : row
 }
 
 export function agentCliUpdateBusy(row: Pick<AgentCliUpdateHostRow, 'run'>): boolean {

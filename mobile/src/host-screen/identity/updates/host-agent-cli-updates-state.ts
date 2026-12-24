@@ -131,7 +131,7 @@ export function applyHostCliCheckAnswer(
   lost: readonly LostRunSnapshot[],
   sentClock: number
 ): HostAgentCliUpdates {
-  const runs = { ...agentCliUpdateRunsAfterCheck(host.runs, { updates, current }, sentClock) }
+  const runs = { ...agentCliUpdateRunsAfterCheck(host.runs, current, sentClock) }
   const hasCurrent = current !== undefined
   for (const { agent, row, markedAt, finishedBeforeSend } of lost) {
     if (runs[agent] !== row) {
