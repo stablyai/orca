@@ -3,6 +3,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
+import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
@@ -69,6 +70,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     sendButton,
     sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
   })
+  const dropRootProps = useEmulatorFileDrop({
+    worktreeId,
+    deviceId: isLive ? deviceId : null,
+    deviceName: displayName
+  })
   // Physical Android phones have no emulator console to fake the accelerometer with.
   const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
   const visibleError = error ?? inputError
@@ -87,6 +93,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   return (
     <div
       data-emulator-pane
+      {...dropRootProps}
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
       <EmulatorPaneToolbar

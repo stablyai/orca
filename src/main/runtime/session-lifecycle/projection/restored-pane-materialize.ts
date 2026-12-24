@@ -106,6 +106,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   protected paneStarter(): PaneStarter {
     this.restoredPanes ??= new PaneStarter({
       boundPtyId: (target) => this.storedPaneBinding(target),
+      isRemoving: (pane) => this.isRemovingTabWorkspace(pane.worktreeId, pane.tabId),
       isLive: (ptyId) =>
         !this.isPtyStopRequested(ptyId) && this.ptysById.get(ptyId)?.connected === true,
       hasResumeRecord: (target) =>
@@ -169,7 +170,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       this.mainHoldsSleptPane(worktreeId, paneKey)
     )
     const started = await Promise.allSettled(
-      panes.map((pane) => this.ensureRestoredPaneStarted(pane))
+      panes.map((pane) => this.ensureRestoredPaneStarted({ ...pane, passive: true }))
     )
     for (const result of started) {
       if (result.status === 'rejected') {

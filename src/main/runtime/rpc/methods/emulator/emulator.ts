@@ -3,6 +3,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
+  AddFileParams,
   AttachParams,
   AxParams,
   ButtonParams,
@@ -182,6 +183,13 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: EmulatorListDevicesParams,
     handler: async (params, { runtime }) => runtime.emulatorListDevices(params)
+  }),
+  defineMethod({
+    name: 'emulator.addFile',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AddFileParams,
+    handler: async (params, { runtime }) => runtime.emulatorAddFile(params)
   }),
   defineMethod({
     name: 'emulator.install',

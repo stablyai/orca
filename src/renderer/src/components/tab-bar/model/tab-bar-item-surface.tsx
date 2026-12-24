@@ -1,4 +1,5 @@
 import React from 'react'
+import type { ChatTabBotLookup } from '../../bots/bot-home-tab-order'
 import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
 import type { PlainShellDisambiguatedLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveNativeChatTabAgentEvidence } from '../session-actions/native-chat-tab-agent-evidence'
@@ -37,6 +38,8 @@ export type TabBarItemSurfaceRuntime = Pick<
 
 export function renderTabBarItems({
   items,
+  homeBotFor,
+  legacyOwner,
   props,
   runtime,
   actions,
@@ -49,6 +52,8 @@ export function renderTabBarItems({
   renderFolderLabels
 }: {
   items: TabBarItem[]
+  homeBotFor: ChatTabBotLookup | null
+  legacyOwner: string | null
   /** Mounted runs of `items` from `itemOffset` on; gaps render as fixed-width spacers. */
   segments: readonly TabStripSegment[]
   /** Items before the strip, such as a pinned Home: segment indices start after them. */
@@ -141,6 +146,16 @@ export function renderTabBarItems({
     return (
       <TabBarItemRow
         item={item}
+        legacyOwner={
+          item.type === 'agent-session' &&
+          item.data.executionHostId == null &&
+          item.data.worktreeId === worktreeId
+            ? legacyOwner
+            : undefined
+        }
+        bot={
+          item.type === 'agent-session' ? (homeBotFor?.(item.data.executionHostId) ?? null) : null
+        }
         actions={actions}
         worktreeId={worktreeId}
         groupId={resolvedGroupId}
