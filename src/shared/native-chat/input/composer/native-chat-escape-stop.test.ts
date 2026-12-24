@@ -63,7 +63,18 @@ describe('decideNativeChatEscapeStop', () => {
       pending: first.pending,
       now: 1_200
     })
-    expect(held).toEqual({ action: 'ignore', pending: first.pending })
+    expect(held).toEqual({ action: 'ignore', pending: null })
+
+    const afterHeld = decideNativeChatEscapeStop({
+      ...base,
+      behavior: 'confirm',
+      pending: held.pending,
+      now: 1_500
+    })
+    expect(afterHeld).toEqual({
+      action: 'arm',
+      pending: { scopeKey: 'pane-1', draft: 'hello', at: 1_500 }
+    })
 
     const expired = decideNativeChatEscapeStop({
       ...base,

@@ -49,7 +49,7 @@ export function decideNativeChatEscapeStop(input: {
     return repeated ? { action: 'ignore', pending: null } : { action: 'interrupt', pending: null }
   }
   if (repeated) {
-    return { action: 'ignore', pending }
+    return { action: 'ignore', pending: null }
   }
   if (!needsConfirmation) {
     return { action: 'interrupt', pending: null }
