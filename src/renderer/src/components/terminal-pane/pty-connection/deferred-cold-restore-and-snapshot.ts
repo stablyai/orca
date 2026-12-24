@@ -21,8 +21,7 @@ import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
 import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
 import { bindReplacedProcessInputModes } from './output/replaced-process-input-modes'
 import {
-  cancelFreshSpawnIfNeeded,
-  cancelObsoletePaneStart,
+  cancelPaneStartIfNeeded,
   holdsDeletedWorkspaceRestore,
   runRequestedPaneWake
 } from './spawn/deferred-spawn-release'
@@ -89,7 +88,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     options: FreshSpawnOptions = {},
     automatic?: boolean
   ): Promise<string | null> => {
-    if (cancelObsoletePaneStart(session, startup)) {
+    if (cancelPaneStartIfNeeded(session, startup, 'attach')) {
       return Promise.resolve(null)
     }
     const mainPane = mainResumedSleepPane(session, startup)
@@ -97,7 +96,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       return attachToMainResumedSleepPane(session, mainPane, startup, options, automatic)
     }
     return startPaneThroughMainThenAttach(session, () => {
-      if (cancelFreshSpawnIfNeeded(session, startup)) {
+      if (cancelPaneStartIfNeeded(session, startup)) {
         return Promise.resolve(null)
       }
       session.applyColdRestoreAgentResumeStartup(startup)

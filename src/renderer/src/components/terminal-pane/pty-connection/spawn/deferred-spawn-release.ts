@@ -40,19 +40,36 @@ export async function runRequestedPaneWake(
     return null
   }
   session.requestedPaneWake = request
+  let retry = false
   try {
     const id = await wake()
-    const retry = !id && !session.deferredSpawn && request.current()
-    if (retry) {
-      wakes.requestPaneWake(retry, entry.paneKey, host)
-    }
+    retry = !id && !session.deferredSpawn
     return id
   } finally {
     if (session.deferredSpawn?.request === request) {
       clear()
     } else {
-      request.release()
+      request.release(retry ? 'retry' : undefined)
     }
+  }
+}
+
+export function paneStartRetry(
+  session: ConnectPanePtySession,
+  start: () => Promise<string | null>
+) {
+  const restart = session.userRestart
+  const record = session.requestedPaneWake?.current()
+  return async () => {
+    if (record && session.getSleepingRecordForPane(useAppStore.getState())?.record !== record) {
+      return false
+    }
+    if (record && wakes.hasTargetedWake(record)) {
+      const taken = wakes.takeSleepingAgentWakeRequest(record, true, session.executionHostId)
+      return !!taken && (await runRequestedPaneWake(session, start)) !== null
+    }
+    session.userRestart = restart
+    return (await start()) !== null
   }
 }
 
@@ -62,23 +79,18 @@ export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: 
   if (!request) {
     return
   }
-  const stopWaiting = (): void => {
+  const finish = (settle: () => void): void => {
     const index = session.waitTeardowns.indexOf(retry)
     if (index !== -1) {
       session.waitTeardowns.splice(index, 1)
     }
+    settle()
   }
-  const retry = (): void => {
-    stopWaiting()
-    request.retry()
-  }
+  const retry = () => finish(request.retry)
   session.waitTeardowns.push(retry)
   return {
     retry,
-    release() {
-      stopWaiting()
-      request.release()
-    },
+    release: () => finish(request.release),
     resume() {
       if (session.disposed) {
         return
@@ -135,29 +147,18 @@ export function paneTeardownStarted(session: ConnectPanePtySession): boolean {
   return hasWorktreeTeardownStarted(deletions, session.deps.worktreeId, session.executionHostId)
 }
 
-export function cancelObsoletePaneStart(
+export function cancelPaneStartIfNeeded(
   session: ConnectPanePtySession,
-  startup: PendingStartupCommand | null | undefined
+  startup: PendingStartupCommand | null | undefined,
+  phase: 'attach' | 'spawn' = 'spawn'
 ): boolean {
-  if (!startup?.resumeSource?.cancelled && !paneTeardownStarted(session)) {
+  if (startup?.resumeSource?.cancelled || paneTeardownStarted(session)) {
+    session.userRestart = false
+  } else if (phase === 'spawn' && holdsDeletedWorkspaceRestore(session)) {
+    showPaneTerminalEnded(session)
+  } else {
     return false
   }
-  session.userRestart = false
-  releaseDeferredCwdFence(session)
-  return true
-}
-
-export function cancelFreshSpawnIfNeeded(
-  session: ConnectPanePtySession,
-  startup: PendingStartupCommand | null | undefined
-): boolean {
-  if (cancelObsoletePaneStart(session, startup)) {
-    return true
-  }
-  if (!holdsDeletedWorkspaceRestore(session)) {
-    return false
-  }
-  showPaneTerminalEnded(session)
   releaseDeferredCwdFence(session)
   return true
 }

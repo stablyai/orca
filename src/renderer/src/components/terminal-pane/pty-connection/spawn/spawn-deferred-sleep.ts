@@ -196,7 +196,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
   }
 
   session.disposeSpawnDeferral = (): void => {
-    session.deferredSpawn?.request?.release()
+    session.deferredSpawn?.request?.release('retry')
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
     clearPaneSpawnDeferral(session.cacheKey)

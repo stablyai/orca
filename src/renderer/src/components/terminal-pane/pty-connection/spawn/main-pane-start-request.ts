@@ -78,12 +78,7 @@ export function startPaneThroughMain(
   const sent = sendLayoutApply(
     useAppStore.getState(),
     session.deps.worktreeId,
-    {
-      type: 'startPane',
-      tabId,
-      paneKey: session.cacheKey,
-      ...(automatic ? { automatic: true } : {})
-    },
+    { type: 'startPane', tabId, paneKey: session.cacheKey, ...(automatic ? { automatic } : {}) },
     {
       // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
       apply: (result) => {

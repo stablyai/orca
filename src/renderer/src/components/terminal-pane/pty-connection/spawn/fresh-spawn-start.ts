@@ -20,7 +20,7 @@ import type {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
-import { releaseDeferredCwdFence, cancelFreshSpawnIfNeeded } from './deferred-spawn-release'
+import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -38,7 +38,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
       return Promise.resolve(null)
     }
-    if (cancelFreshSpawnIfNeeded(session, effectiveStartup)) {
+    if (starts.cancelPaneStartIfNeeded(session, effectiveStartup)) {
       return Promise.resolve(null)
     }
     session.authoritativeReattachGeneration += 1
@@ -71,6 +71,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     session.transportConnectInFlightSince = Date.now()
     session.pendingSpawnDeferral = null
     const visibleAtSpawn = session.deps.isVisibleRef.current === true
+    const retry = starts.paneStartRetry(session, () =>
+      session.startFreshSpawn(startupOverride, options)
+    )
     let ownerRefused = false
     let paneClosed = false
     let claimedReplacedPtyId: string | null = null
@@ -97,7 +100,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       activeStartup
     )
     const cleanupUnbound = (): void => {
-      releaseDeferredCwdFence(session)
+      starts.releaseDeferredCwdFence(session)
       clearPreSignaledSerializer()
       session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
       if (session.paneStartup?.launchConfig || coldRestoreOverride) {
@@ -204,7 +207,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           }
           if (!accepted) {
             // A rejected reattach ends this spawn; nothing later clears the fence.
-            releaseDeferredCwdFence(session)
+            starts.releaseDeferredCwdFence(session)
           }
           return accepted ? resolvedPtyId : null
         }
@@ -306,8 +309,6 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           return
         }
         settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
-          const retry = () =>
-            session.startFreshSpawn(startupOverride, options).then((ptyId) => ptyId !== null)
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
         })
       })

@@ -20,7 +20,7 @@ import {
 export type RetainedWake = {
   host?: hosts.ExecutionHostId
   current: (owner?: hosts.ExecutionHostId) => SleepingAgentSessionRecord | undefined
-  release: () => void
+  release: (action?: 'retry') => void
 }
 type TargetedWake = RetainedWake & { claim?: symbol }
 const requestedRecords = new WeakMap<SleepingAgentSessionRecord, TargetedWake | 'sweep'>()
@@ -179,10 +179,15 @@ export function retainSleepingAgentWake(
       }
       return held || !awaitsWorktreeDeleteRetry(worktreeId, owner) ? record : undefined
     },
-    release() {
+    release(action) {
+      const retry = action === 'retry' && request.current()
       unsubscribe()
       active = false
       clear()
+      const pending = retry && requestedRecords.get(retry)
+      if (retry && (!pending || pending === 'sweep')) {
+        requestPaneWake(retry, paneKey, host)
+      }
     }
   }
   return request
@@ -229,6 +234,11 @@ export function claimPaneWake(record: SleepingAgentSessionRecord, host?: hosts.E
       }
     }
   }
+}
+
+export function hasTargetedWake(record: SleepingAgentSessionRecord): boolean {
+  const wake = requestedRecords.get(record)
+  return !!wake && wake !== 'sweep'
 }
 
 export function takeSleepingAgentWakeRequest(

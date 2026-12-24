@@ -367,7 +367,7 @@ export type LayoutApplyReply = (
     }
 ) & { frameSeq?: number }
 
-export type LayoutContext = Pane.LayoutPaneLiveness & {
+export type LayoutContext = Pane.PaneStartGuard & {
   visibility?: LayoutClientVisibility
   mintId: () => string
   /** Pane ids must be UUIDs (pane keys and PTY env carry them). */
@@ -378,6 +378,12 @@ export type LayoutContext = Pane.LayoutPaneLiveness & {
   /** Why panes this commit drops are closed: only a live edit's drops run the dropped-leaf step.
    *  Absent (load, restore, peer merge, moves) records nothing. */
   droppedLeafReason?: DroppedLeafReason
+  /** Missing callback means live; dead/start-status bindings instead identify what a pane restores from. */
+  isBindingLive?: (paneKey: string, ptyId: string) => boolean
+  /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
+  retiresBinding?: (paneKey: string, ptyId: string) => boolean
+  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
+  isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
   /** The chat that leads its group in a workspace (a bot's Home); a pin change keeps it first. */
   leadChatOf?: (workspace: string) => string | null
 }
