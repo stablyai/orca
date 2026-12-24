@@ -18,7 +18,7 @@ describe('Claude Agent Teams leader auth', () => {
       })
     })
 
-    const launch = await runtime.agentTeamsTerminals.prepareLeaderForHandle({
+    const launch = await runtime.prepareClaudeAgentTeamsLeaderForHandle({
       handle: 'term-1',
       baseEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'account-a', ANTHROPIC_AUTH_TOKEN: 'gateway' },
       prepareAuth: true

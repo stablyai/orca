@@ -4,7 +4,7 @@ import type {
   MobileSessionTabCloseOptions,
   MobileSessionTabCloseOutcome
 } from '../../session-lifecycle/close/mobile-session-tab-close-outcome'
-import { OrcaRuntimeWithWaitForMobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
+import { OrcaRuntimeWithFocusTerminal } from '../../terminal/focus/focus-terminal'
 
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -33,7 +33,7 @@ function isSuccessor(
   return expected != null && current != null && current !== expected
 }
 
-export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntimeWithWaitForMobileTerminalSurface {
+export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntimeWithFocusTerminal {
   /** The host closing its own terminal's tab (its PTY exited or was stopped): the host's write. */
   protected closeHostTerminalTab(
     worktreeSelector: string,
@@ -100,7 +100,7 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
       return 0
     }
     const owed = new Map<string, PtyIncarnationId | null | undefined>()
-    const ptyIdsByTab = this.terminalTabPtys.byTab(worktreeId)
+    const ptyIdsByTab = this.getPtyIdsByTabForExplicitClose(worktreeId)
     for (const parentTabId of parentTabIds) {
       for (const [ptyId, incarnationId] of this.captureOwedPtyStops(
         ptyIdsByTab.get(parentTabId) ?? []
@@ -265,7 +265,7 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
     ptyId: string,
     earlierOwed: OwedPtyIncarnations = new Map()
   ): Promise<RuntimeTerminalClose> {
-    const ptyIdsToKill = this.terminalTabPtys.ofTab(leaf.worktreeId, leaf.tabId)
+    const ptyIdsToKill = this.getPtyIdsForExplicitTabClose(leaf.worktreeId, leaf.tabId)
     const owed = new Map([...this.captureOwedPtyStops(ptyIdsToKill), ...earlierOwed])
     try {
       // Resolves without a window tab close when the notifier cannot close tabs.

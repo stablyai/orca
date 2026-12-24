@@ -1,4 +1,4 @@
-import type { RendererTabShells } from '../view/renderer-tab-shells'
+import type { RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
 import { isReadyMobileTerminalSurface } from '../view/mobile-terminal-surface-readiness'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { MobileTerminalCommandOptions, MobileTerminalCommand } from './mobile-terminal-startup'
@@ -44,7 +44,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
     options?: { requireReady?: boolean }
   ): RuntimeMobileSessionCreateTerminalResult | null
 
-  protected abstract readonly rendererTabShells: RendererTabShells
+  protected abstract readonly rendererTerminalRescue: RendererTerminalRescue
 
   /** The Windows shells a paired client may offer for a new terminal here; empty off Windows and over SSH. */
   async listMobileSessionTerminalShellChoices(worktreeSelector: string) {
@@ -223,7 +223,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           signal: opts.signal
         })
         if (isReadyMobileTerminalSurface(surface)) {
-          this.rendererTabShells.deliverPendingStartupCommand(worktreeId, reply.tabId)
+          this.rendererTerminalRescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
           // The window spawned it outside this RPC, so the runtime's spawn point never saw the caller.
           noteCallerOpenedTerminal(surface.tab.terminal)
           return surface
@@ -234,7 +234,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           signal: opts.signal
         }).catch(() => null)
         if (readySurface) {
-          this.rendererTabShells.deliverPendingStartupCommand(worktreeId, reply.tabId)
+          this.rendererTerminalRescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
           noteCallerOpenedTerminal(readySurface.tab.terminal)
           return readySurface
         }
@@ -273,17 +273,17 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         )
       } catch (error) {
         // Hidden-renderer publication can time out; rescue only a live-backed tab or rollback would leave a ghost (#7587).
-        if (this.rendererTabShells.findRegisteredPty(worktreeId, reply.tabId)) {
+        if (this.rendererTerminalRescue.findRegisteredPty(worktreeId, reply.tabId)) {
           const rescued = this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, reply.tabId)
           if (rescued) {
-            this.rendererTabShells.deliverPendingStartupCommand(worktreeId, reply.tabId)
+            this.rendererTerminalRescue.deliverPendingStartupCommand(worktreeId, reply.tabId)
             return rescued
           }
         }
         // Disconnect or a live backing shell must never trigger tab rollback (#7718).
         if (
           isClientDisconnectedError(error) ||
-          this.rendererTabShells.hasLiveShell(worktreeId, reply.tabId)
+          this.rendererTerminalRescue.hasLiveShell(worktreeId, reply.tabId)
         ) {
           throw error
         }

@@ -1,10 +1,10 @@
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import type { PtyPaneOf } from '../surface/pty-pane-query'
+import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
-export type RendererTabShellHost = {
-  getPtys(): Iterable<RuntimePtyWorktreeRecord>
+export type RendererTerminalRescueHost = {
+  getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   paneOfPty: PtyPaneOf
   /** The command a mobile create still waits to run in the tab. */
   getPendingStartupCommand(worktreeId: string, tabId: string): string | undefined
@@ -13,12 +13,12 @@ export type RendererTabShellHost = {
   getPtyController(): Pick<RuntimePtyController, 'write'> | null
 }
 
-/** The live shells in a tab the window opened for a mobile create. */
-export class RendererTabShells {
-  constructor(private readonly host: RendererTabShellHost) {}
+/** Finds the live shell of a tab the window opened for a mobile create, and starts the command it missed. */
+export class RendererTerminalRescue {
+  constructor(private readonly host: RendererTerminalRescueHost) {}
 
   findRegisteredPty(worktreeId: string, tabId: string): RuntimePtyWorktreeRecord | null {
-    for (const pty of this.host.getPtys()) {
+    for (const pty of this.host.getPtys().values()) {
       if (pty.worktreeId !== worktreeId) {
         continue
       }
@@ -36,7 +36,7 @@ export class RendererTabShells {
 
   // Unregistered-pane shells are still real terminals rollback must not kill (#7718).
   hasLiveShell(worktreeId: string, tabId: string): boolean {
-    for (const pty of this.host.getPtys()) {
+    for (const pty of this.host.getPtys().values()) {
       if (
         pty.worktreeId === worktreeId &&
         this.host.paneOfPty(pty).tabId === tabId &&

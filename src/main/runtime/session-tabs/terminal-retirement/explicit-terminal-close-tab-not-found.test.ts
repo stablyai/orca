@@ -27,7 +27,7 @@ type TestRuntimeInternals = {
     paneKey: string | null
     recordedAtGraphSequence: number
   }
-  terminalTabPtys: { ofTab: (...args: unknown[]) => string[] }
+  getPtyIdsForExplicitTabClose: (...args: unknown[]) => string[]
   getLivePtyForHandle: (handle: string) => null
   getLiveLeafForHandle: (handle: string) => {
     leaf: { worktreeId: string; tabId: string; leafId: string; ptyId: string }
@@ -100,7 +100,7 @@ async function createPtyRuntime(options: {
     surface: { tab: { parentTabId: TAB_ID, leafId: LEAF_ID } }
   })
   internals.resolveTerminalCloseTarget = () => 'last-pane'
-  internals.terminalTabPtys.ofTab = () => [PTY_ID, ...(options.siblingPtyIds ?? [])]
+  internals.getPtyIdsForExplicitTabClose = () => [PTY_ID, ...(options.siblingPtyIds ?? [])]
   internals.isTabPinnedInAnySession = () => options.tabPinned === true
   internals.closeHostTerminalTab = vi.fn(async () => {
     throw options.tabCloseError

@@ -64,7 +64,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
     await this.checkFreshTerminalStart(workspace, workspace.path, parentTabId, {
       command: opts.command
     })
-    const sourceAuthority = this.paneEvidence.resolveSplitSource(
+    const sourceAuthority = this.resolveTerminalSplitSourceAuthority(
       list,
       parentTabId,
       parsedPaneKey.leafId,
@@ -166,7 +166,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
 
     try {
       const revalidateSourceAuthority = (): void => {
-        const current = this.paneEvidence.resolveSplitSource(
+        const current = this.resolveTerminalSplitSourceAuthority(
           list,
           parentTabId,
           parsedPaneKey.leafId,
@@ -224,7 +224,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       throw error
     }
     const committedSourceAuthority = sourceAuthority.persisted
-      ? this.paneEvidence.resolveSplitSource(
+      ? this.resolveTerminalSplitSourceAuthority(
           workspace.id,
           parentTabId,
           parsedPaneKey.leafId,

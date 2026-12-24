@@ -1,4 +1,3 @@
-import type { TerminalTabPtys } from './terminal-tab-ptys'
 import type { RuntimeHeadlessTabProperties as HeadlessTabPropertiesMethods } from '../layout/headless-tab-properties'
 import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from '../layout/headless-tab-group-moves'
 import {
@@ -45,7 +44,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     ...args: Parameters<HeadlessTabPropertiesMethods['persistHeadlessTerminalPaneLayout']>
   ): ReturnType<HeadlessTabPropertiesMethods['persistHeadlessTerminalPaneLayout']>
 
-  protected abstract readonly terminalTabPtys: TerminalTabPtys
+  protected abstract getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[]
 
   abstract renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename>
 

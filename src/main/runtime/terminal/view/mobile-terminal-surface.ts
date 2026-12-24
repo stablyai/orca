@@ -1,10 +1,9 @@
 import { PairedRendererTerminals } from '../../session-tabs/restoration/paired-renderer-terminals'
-import { TerminalTabPtys } from '../../session-tabs/terminal-retirement/terminal-tab-ptys'
-import { TerminalPaneEvidence } from '../surface/terminal-pane-evidence'
 import { HeadlessTerminalRecovery } from './headless-terminal-recovery'
 import { isReadyMobileTerminalSurface } from './mobile-terminal-surface-readiness'
-import { RendererTabShells } from './renderer-tab-shells'
+import { RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
 import { RendererTerminalSerializer } from './renderer-terminal-serializer'
+import type { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
 import { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal } from '../launch/mobile-terminal-owned-create'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -18,13 +17,13 @@ import type {
 } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal {
-  readonly paneEvidence = new TerminalPaneEvidence({
-    getTab: (tabId) => this.tabs.get(tabId),
-    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
-    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-    getPtyIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
-    getMobileSnapshots: () => this.mobileSessionTabsByWorktree.entries()
-  })
+  protected abstract resolveTerminalSplitSourceAuthority(
+    ...args: Parameters<
+      OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
+    >
+  ): ReturnType<
+    OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
+  >
 
   readonly rendererTerminalSerializer = new RendererTerminalSerializer({
     getHandleRecord: (handle) => this.handles.get(handle),
@@ -52,21 +51,14 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       this.publishPtyBackedMobileSessionTerminal(worktreeId, pty, options)
   })
 
-  protected readonly rendererTabShells = new RendererTabShells({
-    getPtys: () => this.ptysById.values(),
+  protected readonly rendererTerminalRescue = new RendererTerminalRescue({
+    getPtys: () => this.ptysById,
     paneOfPty: (pty) => this.paneOfPty(pty),
     getPendingStartupCommand: (worktreeId, tabId) =>
       this.pendingMobileTerminalCreatesByKey.get(`${worktreeId}::${tabId}`)?.startupCommand,
     hasSpawnCommand: (ptyId) => this.terminalSpawnCommandsByPtyId.has(ptyId),
     noteSpawnCommand: (ptyId, command) => this.noteTerminalSpawnCommand(ptyId, command),
     getPtyController: () => this.ptyController
-  })
-
-  protected readonly terminalTabPtys = new TerminalTabPtys({
-    getPtys: () => this.ptysById.values(),
-    getLeaves: () => this.leaves.values(),
-    tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
-    captureTerminalPaneReader: () => this.captureTerminalPaneReader()
   })
 
   protected waitForMobileTerminalSurface(
@@ -211,7 +203,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       return null
     }
     if (
-      !this.paneEvidence.resolveSplitSource(
+      !this.resolveTerminalSplitSourceAuthority(
         list,
         surface.tab.parentTabId,
         surface.tab.leafId,
@@ -233,7 +225,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       return null
     }
     const existing = this.findMobileTerminalSurface(worktreeId, tabId)
-    const pty = this.rendererTabShells.findRegisteredPty(worktreeId, tabId)
+    const pty = this.rendererTerminalRescue.findRegisteredPty(worktreeId, tabId)
     if (pty) {
       pty.runtimeSessionOwned = true
       if (pending.paired) {
