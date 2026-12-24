@@ -22,7 +22,7 @@ export class GuestNetworkRecordRelease {
 
   constructor(private readonly send: SendCommand) {}
 
-  /** Nothing is released while a command on the session is unanswered, so settled order is sent order. */
+  /** Nothing is released while a command on the session is unanswered. */
   noteCommand(
     method: string,
     params: Record<string, unknown>,
@@ -63,7 +63,10 @@ export class GuestNetworkRecordRelease {
         return
       }
       if (!enabling) {
-        this.sessions.delete(sessionId)
+        // A pin outlives disable: replies can arrive out of order, so it may be the newer of the two.
+        if (!session?.pinned) {
+          this.sessions.delete(sessionId)
+        }
         return
       }
     }

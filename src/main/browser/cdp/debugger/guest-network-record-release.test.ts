@@ -45,6 +45,12 @@ it('never resets network state a client set or is still changing', async () => {
     ['Network.enable', enable]
   ])
   expect(pinned.poll(50_000)).toEqual([])
+  const reordered = await trackCommands([
+    ['Network.emulateNetworkConditions', { offline: true }],
+    ['Network.disable', {}],
+    ['Network.enable', enable]
+  ])
+  expect(reordered.poll(50_000)).toEqual([])
   const revoked = await trackCommands([
     ['Network.enable', enable],
     ['Network.setExtraHTTPHeaders', { headers: { a: 'b' } }, Promise.reject(new Error('revoked'))]
