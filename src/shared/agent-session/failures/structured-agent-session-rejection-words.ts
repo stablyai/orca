@@ -1,7 +1,4 @@
-import {
-  agentSessionWriteNoticeEnglish,
-  agentSessionWriteNotDoneParts
-} from './agent-session-refusal-notice'
+import { agentSessionWriteNotDoneParts } from './agent-session-refusal-notice'
 import type { AgentSessionWriteNoticePart } from './agent-session-write-notice-copy'
 import {
   readWholeAgentSessionFailureFact,
@@ -11,15 +8,6 @@ import type { AgentSessionFailureWordsContext } from './agent-session-failure-wo
 import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
 import { agentSessionFailureStatedByRow } from './agent-session-visible-failures'
 import { classifyDispatchRejection } from '../requests/structured-agent-session-dispatch-rejection'
-
-/** Show provider content refusals verbatim, but replace internal transport markers with actionable copy across desktop/mobile.
- * Proven non-delivery permits resend without duplication; a null reason claims no unknown cause or next step. */
-export function structuredAgentSessionRejectionNotice(
-  reason: string | null,
-  write: 'send' | 'composer-send'
-): string {
-  return agentSessionWriteNoticeEnglish(structuredAgentSessionRejectionParts(reason, write))
-}
 
 export function structuredAgentSessionRejectionParts(
   reason: string | null,

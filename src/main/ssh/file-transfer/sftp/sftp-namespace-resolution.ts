@@ -1,4 +1,4 @@
-// Map differing shell/SFTP namespaces, such as Synology /var/services/homes/alice vs /homes/alice. See docs/ssh-relay-sftp-namespace.md.
+// Map differing shell/SFTP namespaces, such as Synology /var/services/homes/alice vs /homes/alice.
 
 import type { SFTPWrapper } from 'ssh2'
 import {

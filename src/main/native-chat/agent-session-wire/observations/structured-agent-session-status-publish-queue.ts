@@ -98,9 +98,18 @@ export class StructuredAgentSessionStatusPublishQueue {
             await this.deps.readProjection(
               sessionId,
               source,
-              (value) => {
+              (projection) => {
                 const live = this.deps.getSession(sessionId)
                 if (live?.journal === source) {
+                  // The selected tool can hide a concurrent plan write, including its settlement.
+                  const plan = live.lastPlanWrite
+                  const value =
+                    plan &&
+                    plan.epoch === projection.epoch &&
+                    plan.revision !== projection.work?.planWrite?.revision &&
+                    plan.turnItemId === projection.work?.activeTurn?.item.itemId
+                      ? { ...projection, work: { ...projection.work, planWrite: plan } }
+                      : projection
                   this.deps.publishProjection(
                     sessionId,
                     live,

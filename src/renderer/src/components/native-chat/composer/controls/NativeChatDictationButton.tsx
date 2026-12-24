@@ -34,7 +34,7 @@ export function NativeChatDictationButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant={isDictating ? 'secondary' : compact ? 'ghost-muted' : 'ghost'}
+          variant={isDictating ? 'secondary' : compact ? 'ghost-muted' : 'chat-ghost'}
           size={compact ? 'icon-xs' : 'icon-sm'}
           aria-label={label}
           disabled={disabled}

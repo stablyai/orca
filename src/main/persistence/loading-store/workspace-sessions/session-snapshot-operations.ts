@@ -142,29 +142,6 @@ export class SessionSnapshotOperations {
     this.publishSession(next, resolved, written, rewrites, topologyChanged, previous)
   }
 
-  /** Relay ids and their ownership only: no rows change, so topology is untouched, and listeners hear
-   *  only about the tabs whose relay ids changed. */
-  patchWorkspaceSessionRelays(
-    patch: Pick<
-      WorkspaceSessionPatch,
-      'remoteSessionIdsByTabId' | 'desktopRelayOwnerByTabId' | 'desktopRelayAdoptionVersion'
-    >,
-    hostId: string | null | undefined,
-    changedTabIds: readonly string[]
-  ): void {
-    const resolved = resolveHostId(hostId)
-    const session = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
-    let next: WorkspaceSessionState = { ...session, ...patch }
-    if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      next = keepWslMoveFrozenSessionsForStore(next, session)
-    }
-    if (!hasWslMoveFrozenSessions()) {
-      noteSlicedSessionPatch(session, next, [])
-    }
-    const written = { workspaces: new Set<string>(), refs: new Set(changedTabIds.map(rowShareRef)) }
-    this.publishSession(next, resolved, written, undefined, false)
-  }
-
   /** Drops one pane's saved resume when `retire` accepts it. Topology is untouched, so rows keep
    *  their order and the next coalesced save persists it. */
   retireSleepingAgentSession(

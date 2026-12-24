@@ -1,5 +1,4 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import '../../../../../../shared/orca-profiles/constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { resolveBrowserPagePartition } from '../browser-page-partition'
 

@@ -62,3 +62,24 @@ export const relocated = (pick: RowPick | null, at: number): RowPick | null =>
 
 export const samePick = (a: RowPick | null, b: RowPick | null): boolean =>
   a === b || (a !== null && b !== null && a.uid === b.uid && a.at === b.at)
+
+/** The row focus goes to when `left` loses it: the row itself if still here, the next one after it in
+ *  `before` that is, the nearest one before it, or whichever is now in its place. -1 for none `takes`. */
+export function survivingRow(
+  items: readonly BotItem[],
+  before: readonly BotItem[],
+  left: RowPick,
+  takes: (index: number) => boolean = () => true
+): number {
+  const now = new Map(items.map((item, index) => [item.uid, index]))
+  const at = before.findIndex((item) => item.uid === left.uid)
+  const rows = at === -1 ? [] : [...before.slice(at + 1), ...before.slice(0, at).toReversed()]
+  for (const uid of [left.uid, ...rows.map((item) => item.uid)]) {
+    const index = now.get(uid)
+    if (index !== undefined && takes(index)) {
+      return index
+    }
+  }
+  const inPlace = Math.min(left.at, items.length - 1)
+  return inPlace >= 0 && takes(inPlace) ? inPlace : -1
+}
