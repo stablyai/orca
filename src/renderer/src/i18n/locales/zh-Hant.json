@@ -34571,7 +34571,7 @@
       "errors": {
         "capacityReached": "目前無法將 Orca 新增到更多 Discord 伺服器。請稍後再試一次。",
         "off": "Discord 目前尚無法使用。",
-        "notAllowed": "此 Orca 帳戶尚未開放使用 Discord。",
+        "notAllowed": "此帳戶無法使用 Discord。",
         "notLinked": "請先連結你的 Discord 帳戶，再試一次。",
         "notInstalled": "該 Discord 伺服器尚未安裝 Orca。",
         "notConnected": "該 Discord 伺服器已中斷連線。",
