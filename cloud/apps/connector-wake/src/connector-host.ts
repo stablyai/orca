@@ -29,7 +29,7 @@ function frameOver(message: string | ArrayBuffer, limit: number): boolean {
 
 export class ConnectorHost extends DurableObject<Env> {
   // In memory only: this instance was woken before any socket reached it, so a socket that comes
-  // later may be talking to an object placed near the publisher (design W7).
+  // later may be talking to an object placed near the publisher.
   private wokenWithoutSocket = false
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -85,7 +85,7 @@ export class ConnectorHost extends DurableObject<Env> {
     return { ok: true }
   }
 
-  // Spike only (SPIKE_DEBUG=1): where this object runs, and its sockets' connect places (design W7).
+  // Spike only (SPIKE_DEBUG=1): where this object runs, and its sockets' connect places.
   async spikePlace(): Promise<{ colo: string | null; sockets: string[] }> {
     const trace = await fetch('https://cloudflare.com/cdn-cgi/trace').then((r) => r.text()).catch(() => '')
     const colo = /^colo=(\w+)$/m.exec(trace)?.[1] ?? null

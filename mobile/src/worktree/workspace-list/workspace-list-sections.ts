@@ -136,9 +136,8 @@ export function buildMobileWorkspacePlan({
   const filtered = listRows(filters, search)
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
   // Same Recent ranking as the desktop: a hidden default-branch checkout's chats still count.
-  const activityOnlyItems = listRows({ ...filters, hideDefaultBranchWorkspace: false }).filter(
-    hiddenRows.isShownDefaultBranch
-  )
+  const unfiltered = listRows({ ...filters, hideDefaultBranchWorkspace: false })
+  const activityOnlyItems = unfiltered.filter(hiddenRows.isShownDefaultBranch)
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
   const visibleRows = hiddenProjects.any
     ? keepHiddenRowsBelowFolders({
@@ -164,7 +163,8 @@ export function buildMobileWorkspacePlan({
     sectionsOf: ({ pinned, natural: canonicalGroupWorktrees, displayRootByIdentity }) => {
       const sections: PlannedSection[] = []
       if (pinned.length > 0) {
-        sections.push(makeSection('pinned', groupLabels.pinned, pinned, { icon: 'pin' }))
+        const pinnedRows = withFolderWorkspacesLast(pinned)
+        sections.push(makeSection('pinned', groupLabels.pinned, pinnedRows, { icon: 'pin' }))
       }
       if (groupMode === 'none') {
         if (canonicalGroupWorktrees.length > 0) {

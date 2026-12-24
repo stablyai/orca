@@ -1,5 +1,5 @@
 // Incrementally push desktop-only view content (local webview pages and unsaved editor drafts) for a
-// frozen pure-client paired server to main's separate desktop overlay store, debounced per tab (M1, S3).
+// frozen pure-client paired server to main's separate desktop overlay store, debounced per tab.
 
 import type { AppState } from '@/store/types'
 import type {
@@ -237,7 +237,7 @@ export function createPureClientFreezeController(
       }
       void Promise.resolve(report)
         .then((confirmed) => {
-          // R4-1: stay unfrozen locally while main waits on another window's pending handover.
+          // Stay unfrozen locally while main waits on another window's pending handover.
           if (confirmed !== false) {
             activateLocalFreeze()
           }
