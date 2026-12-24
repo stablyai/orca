@@ -64,6 +64,11 @@ type RepoScanFailureBackoff = {
 export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCatalog {
   private readonly repoScanFailureBackoff = new Map<string, RepoScanFailureBackoff>()
 
+  /** The cached rows a host-side reconciler reads; no scan beyond the shared TTL. */
+  async readResolvedWorktrees(): Promise<ResolvedWorktree[]> {
+    return this.listResolvedWorktrees()
+  }
+
   /** Runtime readers accept the owner's observation for the scan TTL, then its admin-fingerprint verifier. */
   protected async readRepoWorktreeCatalog(
     repo: Repo,

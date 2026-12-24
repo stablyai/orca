@@ -3,6 +3,11 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
+import {
+  getSyncWorkspaceStatusFromPRDescription,
+  getSyncWorkspaceStatusFromPRKeywords,
+  getSyncWorkspaceStatusFromPRTitle
+} from './sync-workspace-status-from-pr-setting'
 
 export const getBranchPrefixSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('auto.components.settings.git.search.25eac7e904', 'Branch prefix'),
@@ -59,6 +64,14 @@ export const getKeepLocalMainUpToDateSearchEntry = createLocalizedCatalog(
   })
 )
 
+export const getSyncWorkspaceStatusFromPRSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: getSyncWorkspaceStatusFromPRTitle(),
+    description: getSyncWorkspaceStatusFromPRDescription(),
+    keywords: getSyncWorkspaceStatusFromPRKeywords()
+  })
+)
+
 export const getSourceControlGroupOrderSearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
     title: translate(
@@ -106,6 +119,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearch
   getBranchPrefixSearchEntry(),
   getJiraIssueKeyCasingSearchEntry(),
   getKeepLocalMainUpToDateSearchEntry(),
+  getSyncWorkspaceStatusFromPRSearchEntry(),
   getSourceControlGroupOrderSearchEntry(),
   getDefaultCompareBaseSearchEntry(),
   ...getAutoRenameBranchSearchEntries()

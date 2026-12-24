@@ -157,6 +157,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeRemoteFetchOperati
         crossStoreParentIsBotHome?: true
         noParent?: boolean
       }
+      ifWorkspaceStatus?: string
     } & MobileDiffReviewMutation,
     writer: RpcCallerScope | undefined
   ) {

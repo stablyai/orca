@@ -21,9 +21,11 @@ import {
   getBranchPrefixSearchEntry,
   getJiraIssueKeyCasingSearchEntry,
   getKeepLocalMainUpToDateSearchEntry,
-  getSourceControlGroupOrderSearchEntry
+  getSourceControlGroupOrderSearchEntry,
+  getSyncWorkspaceStatusFromPRSearchEntry
 } from './git-search'
 import { KeepLocalMainUpToDateSetting } from './KeepLocalMainUpToDateSetting'
+import { SyncWorkspaceStatusFromPRSetting } from './SyncWorkspaceStatusFromPRSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -140,6 +142,14 @@ export function GitPane({
     matchesSettingsSearch(searchQuery, getKeepLocalMainUpToDateSearchEntry()) ? (
       <KeepLocalMainUpToDateSetting
         key={`refresh-base-ref:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
+        hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, getSyncWorkspaceStatusFromPRSearchEntry()) ? (
+      <SyncWorkspaceStatusFromPRSetting
+        key={`sync-status-from-pr:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
         hostScope={hostScope}
         settings={settings}
         updateSettings={updateSettings}
