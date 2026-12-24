@@ -6,7 +6,6 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
 import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
 import { localProvider } from './provider/registry'
 import { finishPtyShutdown } from './provider/liveness'
 import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
@@ -141,12 +140,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
       passiveWslRestore,
       connectionId
     )
-  const resolvePtySpawnStartupCwd = (
-    worktreeId: string | undefined,
-    cwd: string | undefined,
-    missingDirFallback?: TerminalStartupCwdMissingDirFallback,
-    connectionId?: string | null
-  ) => resolvePtySpawnStartupCwdImpl(store, worktreeId, cwd, missingDirFallback, connectionId)
+  const resolvePtySpawnStartupCwd = resolvePtySpawnStartupCwdImpl.bind(null, store)
   const prepareCodexResumeHomeBound = (
     resumeArgs: Parameters<typeof prepareCodexResumeHome>[1]
   ): ReturnType<typeof prepareCodexResumeHome> =>

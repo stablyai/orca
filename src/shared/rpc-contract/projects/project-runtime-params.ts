@@ -99,6 +99,7 @@ const ProjectSecretDeclarationRpc = lazyZodSchema(() =>
 
 const ProjectConfigRpc = lazyZodSchema(() =>
   z.object({
+    agentCwd: OptionalPlainString,
     instructionsPath: OptionalString,
     envVars: z.record(z.string(), z.string()).optional(),
     secretDeclarations: z.array(ProjectSecretDeclarationRpc).max(100).optional(),

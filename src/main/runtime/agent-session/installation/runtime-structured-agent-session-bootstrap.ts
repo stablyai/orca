@@ -27,7 +27,6 @@ import { structuredAgentSettingGates } from '../launch/structured-agent-setting-
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
-import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
 import { botStructuredSessionWiring } from '../../../bots/bot-structured-session-wiring'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
@@ -38,6 +37,9 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
+import { stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { resolveExistingProjectAgentLaunchDirectory } from '../../workspaces/task-folder/project-agent-cwd-lookup'
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
 
 type StructuredHostDeps = Exclude<
@@ -50,14 +52,13 @@ type FirstWorkRenameStore = Parameters<typeof firstWorkRenameDeps>[0]
 type FirstWorkRenameRuntime = Parameters<typeof firstWorkRenameDeps>[1]
 type NamingStore = ReturnType<Parameters<typeof structuredChatNamingDeps>[0]>
 type NamingRuntime = Parameters<typeof structuredChatNamingDeps>[1]
-type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
 
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
   teammateHomeBots: StructuredHostDeps['teammateHomeBots']
   claimKeyId: StructuredHostDeps['claimKeyId']
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
-  resolveRuntimeFileTarget: PrWatchSourcesRuntime['resolveRuntimeFileTarget']
+  resolveRuntimeFileTarget: OrcaRuntimeService['resolveRuntimeFileTarget']
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
   getOrchestrationDbIfAvailable: () => OrchestrationDb | null
   getExistingOrchestrationDb: () => OrchestrationDb | null
@@ -151,6 +152,33 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
+      resolveProjectAgentLaunchDirectory: async (workspaceId) => {
+        const resolved = await context.resolveRuntimeFileTarget(`id:${workspaceId}`)
+        if (!resolved.worktree.taskFolderRoot) {
+          return undefined
+        }
+        return resolveExistingProjectAgentLaunchDirectory(
+          context.requireStore(),
+          {
+            worktreeId: resolved.worktree.id,
+            repoId: resolved.worktree.repoId,
+            projectId: resolved.worktree.projectId,
+            worktreePath: resolved.worktree.path,
+            taskFolderRoot: resolved.worktree.taskFolderRoot,
+            connectionId: null
+          },
+          async (targetPath) => {
+            try {
+              return (await stat(targetPath)).isDirectory()
+            } catch (error) {
+              if (isDefinitiveAbsence(error)) {
+                return false
+              }
+              throw error
+            }
+          }
+        )
+      },
       ...context.botStructuredSessionHostDeps(
         () => context.requireStore(),
         botStructuredSessionWiring

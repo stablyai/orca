@@ -43,6 +43,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
+  resolveProjectAgentLaunchDirectory?: StructuredAgentSessionHostDeps['resolveProjectAgentLaunchDirectory']
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string

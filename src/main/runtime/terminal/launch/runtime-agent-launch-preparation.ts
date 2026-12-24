@@ -15,6 +15,7 @@ import {
   prepareHostAgentTerminalLaunch
 } from './runtime-agent-terminal-startup'
 import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
+import { resolveTerminalCreateOptionsWithAgentCwd } from '../../workspaces/task-folder/project-agent-cwd-lookup'
 import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
 import {
   firstSizeFor,
@@ -29,15 +30,22 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
     opts: TerminalCreateOptions,
     sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined = opts.sessionOptions
   ): Promise<TerminalCreateOptions> {
-    const resolvedLaunch = await resolveAgentTerminalCreateOptions(
+    const resolvedLaunch = await resolveTerminalCreateOptionsWithAgentCwd(
+      this.store,
       workspace,
       opts,
-      {
-        store: this.store,
-        hostIdentity: this.runtimeId,
-        toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
-      },
-      sessionOptions
+      undefined,
+      (nextOpts) =>
+        resolveAgentTerminalCreateOptions(
+          workspace,
+          nextOpts,
+          {
+            store: this.store,
+            hostIdentity: this.runtimeId,
+            toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
+          },
+          sessionOptions
+        )
     )
     const { store } = this
     if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {

@@ -119,6 +119,9 @@ export async function installOnJournal(
     ...(deps.createWorkspacePathResolver
       ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
       : {}),
+    ...(deps.resolveProjectAgentLaunchDirectory
+      ? { resolveProjectAgentLaunchDirectory: deps.resolveProjectAgentLaunchDirectory }
+      : {}),
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }

@@ -305,10 +305,13 @@ export function buildAgentLaunchRouteInput(
           workspaceId: workspace.worktreeId,
           requestedCwd: tuiCustomization?.cwd,
           workspacePath: workspace.worktreeId
-            ? findFirstIndexedWorktree<Worktree>(
-                selectWorktreesByRepo(store) ?? {},
-                workspace.worktreeId
-              )?.path
+            ? (() => {
+                const wt = findFirstIndexedWorktree<Worktree>(
+                  selectWorktreesByRepo(store) ?? {},
+                  workspace.worktreeId
+                )
+                return wt?.taskFolderRoot ?? wt?.path
+              })()
             : undefined,
           resolveFolderWorkspacePath: (folderWorkspaceId) =>
             selectFolderWorkspaces(store)?.find((entry) => entry.id === folderWorkspaceId)

@@ -18,6 +18,7 @@ export type ResolvedProjectConfigSources = {
   mcpServers: Record<string, ProjectConfigSource>
   disabledSkills: Record<string, ProjectConfigSource>
   agentDefaults: Partial<Record<keyof ProjectAgentDefaults, ProjectConfigSource>>
+  agentCwd?: ProjectConfigSource
   instructionsPath?: ProjectConfigSource
   secretDeclarations: Record<string, ProjectConfigSource>
 }
@@ -27,6 +28,7 @@ export type ResolvedProjectConfig = {
     mcpServers: Record<string, ProjectMcpServerOverride>
     disabledSkills: Record<string, boolean>
     agentDefaults: ProjectAgentDefaults
+    agentCwd?: string
     instructionsPath?: string
     secretDeclarations: ProjectSecretDeclaration[]
   }
@@ -67,6 +69,8 @@ export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): Resolved
   const disabledSkillSources: Record<string, ProjectConfigSource> = {}
   const agentDefaults: ProjectAgentDefaults = {}
   const agentDefaultSources: Partial<Record<keyof ProjectAgentDefaults, ProjectConfigSource>> = {}
+  let agentCwd: string | undefined
+  let agentCwdSource: ProjectConfigSource | undefined
   let instructionsPath: string | undefined
   let instructionsPathSource: ProjectConfigSource | undefined
   const secretDeclMap = new Map<string, ProjectSecretDeclaration>()
@@ -114,6 +118,17 @@ export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): Resolved
       }
     }
 
+    if (typeof layer.agentCwd === 'string') {
+      const trimmedAgentCwd = layer.agentCwd.trim()
+      if (trimmedAgentCwd.length > 0) {
+        agentCwd = trimmedAgentCwd
+        agentCwdSource = source
+      } else {
+        agentCwd = undefined
+        agentCwdSource = undefined
+      }
+    }
+
     if (typeof layer.instructionsPath === 'string' && layer.instructionsPath.trim().length > 0) {
       instructionsPath = layer.instructionsPath.trim()
       instructionsPathSource = source
@@ -141,6 +156,7 @@ export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): Resolved
       mcpServers,
       disabledSkills,
       agentDefaults,
+      ...(agentCwd ? { agentCwd } : {}),
       ...(instructionsPath ? { instructionsPath } : {}),
       secretDeclarations: [...secretDeclMap.values()]
     },
@@ -148,6 +164,7 @@ export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): Resolved
       mcpServers: mcpServerSources,
       disabledSkills: disabledSkillSources,
       agentDefaults: agentDefaultSources,
+      ...(agentCwdSource ? { agentCwd: agentCwdSource } : {}),
       ...(instructionsPathSource ? { instructionsPath: instructionsPathSource } : {}),
       secretDeclarations: secretDeclSources
     }

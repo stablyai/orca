@@ -23,6 +23,7 @@ import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../.
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import { resolveTaskFolderAgentLaunchCwd } from '../../../../../../shared/project/task-folder/project-agent-cwd'
 
 export type AgentLaunchExecutionContext = {
   /** `undefined` means rival host rows disagree, which is not evidence of a remote. */
@@ -106,6 +107,37 @@ export function agentTabLaunchStore(
         activeWorkspaceExecutionHostId: hostId
       })
     : store
+}
+
+/** Apply a multi-repo project's default `agentCwd` when launching without an explicit custom cwd. */
+export function resolveProjectAgentLaunchCwd(
+  store: ReturnType<typeof useAppStore.getState>,
+  args: Pick<LaunchAgentInNewTabArgs, 'worktreeId' | 'workspaceExecutionHostId' | 'initialCwd'>
+): string | undefined {
+  const worktree =
+    store.getKnownWorktreeById?.(args.worktreeId, args.workspaceExecutionHostId) ??
+    store.allWorktrees?.().find((entry) => entry.id === args.worktreeId)
+  if (!worktree?.taskFolderRoot) {
+    return args.initialCwd ?? undefined
+  }
+  const projectId =
+    worktree.projectId ??
+    store.projectHostSetups?.find(
+      (entry) =>
+        entry.repoId === worktree.repoId &&
+        (!args.workspaceExecutionHostId ||
+          !entry.hostId ||
+          entry.hostId === args.workspaceExecutionHostId)
+    )?.projectId
+  const configuredAgentCwd = projectId
+    ? store.projects?.find((entry) => entry.id === projectId)?.config?.agentCwd
+    : undefined
+  return resolveTaskFolderAgentLaunchCwd({
+    taskFolderRoot: worktree.taskFolderRoot,
+    worktreePath: worktree.path,
+    requestedCwd: args.initialCwd,
+    configuredAgentCwd
+  })
 }
 
 /** Preparation returns facts; the launch action owns failure presentation. */

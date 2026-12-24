@@ -3,17 +3,22 @@ import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import {
+  resolveConfiguredProjectAgentCwd,
+  resolveTaskFolderAgentLaunchCwd
+} from '../../../../shared/project/task-folder/project-agent-cwd'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { readConfiguredProjectAgentCwd } from '../../../runtime/workspaces/task-folder/project-agent-cwd-lookup'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
+  resolveTerminalStartupCwd,
   resolveTerminalStartupCwdForWorkspace,
   type TerminalStartupCwdMissingDirFallback
 } from '../../../../shared/shell/launch/terminal-startup-cwd'
@@ -184,18 +189,52 @@ export function resolvePtySpawnStartupCwd(
   worktreeId: string | undefined,
   cwd: string | undefined,
   missingDirFallback?: TerminalStartupCwdMissingDirFallback,
-  connectionId?: string | null
+  connectionId?: string | null,
+  options?: { isAgentLaunch?: boolean }
 ): string | undefined {
   let effectiveCwd = cwd
-  if (!connectionId && store && worktreeId) {
-    const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+  if (store && worktreeId) {
+    const hostId = getConnectionExecutionHostId(connectionId)
+    const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
     if (meta?.taskFolderRoot) {
-      const worktreeCheckoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-      if (
+      const parsedWorktree = splitWorktreeIdForFilesystem(worktreeId)
+      const worktreeCheckoutPath = parsedWorktree?.worktreePath
+      const isDefaultOrEmpty =
         !effectiveCwd ||
         (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
-      ) {
+      let resolvedFromTaskRoot = false
+      if (options?.isAgentLaunch) {
+        const configuredAgentCwd = readConfiguredProjectAgentCwd(store, {
+          projectId: meta.projectId,
+          repoId: parsedWorktree?.repoId,
+          hostId
+        })
+        const resolvedDefault = resolveConfiguredProjectAgentCwd({
+          taskFolderRoot: meta.taskFolderRoot,
+          configuredAgentCwd
+        })
+        const resolvedAgentCwd = resolveTaskFolderAgentLaunchCwd({
+          taskFolderRoot: meta.taskFolderRoot,
+          worktreePath: worktreeCheckoutPath,
+          requestedCwd: effectiveCwd,
+          configuredAgentCwd
+        })
+        if (resolvedDefault && resolvedAgentCwd) {
+          effectiveCwd = resolvedAgentCwd
+          resolvedFromTaskRoot = resolvedAgentCwd === resolvedDefault
+        } else if (!connectionId && isDefaultOrEmpty) {
+          effectiveCwd = meta.taskFolderRoot
+          resolvedFromTaskRoot = true
+        }
+      } else if (!connectionId && isDefaultOrEmpty) {
         effectiveCwd = meta.taskFolderRoot
+      }
+      if (connectionId && resolvedFromTaskRoot) {
+        // Remote directories cannot be probed via the desktop filesystem fallback.
+        return effectiveCwd
+      }
+      if (resolvedFromTaskRoot) {
+        return resolveTerminalStartupCwd(meta.taskFolderRoot, effectiveCwd, missingDirFallback)
       }
     }
   }

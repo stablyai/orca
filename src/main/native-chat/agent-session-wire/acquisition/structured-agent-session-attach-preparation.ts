@@ -15,6 +15,31 @@ import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/man
 import { TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
+/** Pin an explicit launch folder, a floating workspace folder, or a multi-repo project's configured agentCwd. */
+export async function resolveInitialAgentSessionLaunchDirectory(
+  deps: Pick<
+    StructuredAgentSessionAttachContext['deps'],
+    'resolveWorkspacePath' | 'resolveProjectAgentLaunchDirectory'
+  >,
+  workspaceId: string,
+  hostLaunchDirectory?: string,
+  wait: <T>(promise: Promise<T>) => Promise<T> = (promise) => promise
+): Promise<string | undefined> {
+  if (hostLaunchDirectory !== undefined) {
+    return hostLaunchDirectory
+  }
+  if (isFloatingWorkspaceId(workspaceId)) {
+    const resolved = await wait(Promise.resolve(deps.resolveWorkspacePath?.(workspaceId)))
+    if (!resolved) {
+      throw new Error('floating_agent_session_launch_directory_unavailable')
+    }
+    return resolved
+  }
+  return deps.resolveProjectAgentLaunchDirectory
+    ? wait(Promise.resolve(deps.resolveProjectAgentLaunchDirectory(workspaceId)))
+    : undefined
+}
+
 /** Ordinary recovery observes the old death proof before reservation can replace it. */
 export async function prepareStructuredAgentSessionAttach(
   context: StructuredAgentSessionAttachContext,
@@ -65,17 +90,14 @@ export async function prepareStructuredAgentSessionAttach(
   if (!opened.ok) {
     return opened
   }
-  // Pinned when the host named a folder (an adopted sub-folder conversation) or the workspace floats.
+  // Pinned when the host named a folder (adopted/forked chat), the workspace floats, or project agentCwd applies.
   const launchDirectory = priorRecord
     ? undefined
-    : (options.hostLaunchDirectory ??
-      (isFloatingWorkspaceId(params.location.workspaceId)
-        ? await lock.wait(
-            Promise.resolve(context.deps.resolveWorkspacePath?.(params.location.workspaceId))
-          )
-        : undefined))
-  if (!priorRecord && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
-    throw new Error('floating_agent_session_launch_directory_unavailable')
-  }
+    : await resolveInitialAgentSessionLaunchDirectory(
+        context.deps,
+        params.location.workspaceId,
+        options.hostLaunchDirectory,
+        (promise) => lock.wait(promise)
+      )
   return { ok: true as const, fenceBefore, priorRecord, priorDeathEvidence, probe, launchDirectory }
 }

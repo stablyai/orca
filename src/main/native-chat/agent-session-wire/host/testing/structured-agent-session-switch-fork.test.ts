@@ -250,4 +250,45 @@ describe('forking a reply across an in-chat provider switch', () => {
     expect(copiedA.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
     expect(copied).toEqual([agentJournalItemKey(claudeA)])
   })
+
+  it('keeps an unpinned same-workspace fork at the source workspace directory when agentCwd is configured', async () => {
+    let configuredAgentCwd: string | undefined
+    const current = await createRig({
+      hostDeps: {
+        resolveWorkspacePath: async () => '/task-root',
+        resolveProjectAgentLaunchDirectory: async () => configuredAgentCwd
+      },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        copyConversation: async () => ({ sessionId: 'fixture-native-fork' })
+      })
+    })
+    const first = await current.workingSend()
+    const reply = await claudeReply(current, 'first', 'UNPINNED_REPLY')
+    await current.settleAccepted(first, 'first')
+    expect(current.store.requireWritableRecord(SESSION).launchDirectory).toBeUndefined()
+
+    configuredAgentCwd = '/task-root/repo-a'
+    const intent = await forkIntent(current, SESSION, agentJournalItemKey(reply))
+    expect(intent.hostLaunchDirectory).toBe('/task-root')
+  })
+
+  it('leaves an unpinned same-workspace fork unpinned when no project agentCwd applies', async () => {
+    const current = await createRig({
+      hostDeps: {
+        resolveWorkspacePath: async () => '/single-repo',
+        resolveProjectAgentLaunchDirectory: async () => undefined
+      },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        copyConversation: async () => ({ sessionId: 'fixture-native-fork' })
+      })
+    })
+    const first = await current.workingSend()
+    const reply = await claudeReply(current, 'first', 'UNPINNED_SINGLE_REPLY')
+    await current.settleAccepted(first, 'first')
+
+    const intent = await forkIntent(current, SESSION, agentJournalItemKey(reply))
+    expect(intent.hostLaunchDirectory).toBeUndefined()
+  })
 })

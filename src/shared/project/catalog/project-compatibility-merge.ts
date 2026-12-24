@@ -87,6 +87,26 @@ export function mergeUpdatedProjectCompatibilityProject(
       project.localWindowsRuntimePreference = localWindowsRuntimePreference
     }
   }
+  if ('config' in updates) {
+    if (updates.config?.agentCwd === '') {
+      // Why: keep the empty-string clear tombstone even as the sole key so later host refreshes cannot resurrect stale values.
+      project.config = { ...project.config, agentCwd: '' }
+    } else {
+      const clearedAgentCwd =
+        updates.config === undefined ||
+        (updates.config.agentCwd === undefined && updated.config?.agentCwd === undefined)
+      // Why: explicit full-config updates clearing agentCwd must not be resurrected by cross-host preservation merge.
+      if (clearedAgentCwd && project.config && 'agentCwd' in project.config) {
+        const nextConfig = { ...project.config }
+        delete nextConfig.agentCwd
+        if (Object.keys(nextConfig).length > 0) {
+          project.config = nextConfig
+        } else {
+          delete project.config
+        }
+      }
+    }
+  }
   return project
 }
 
