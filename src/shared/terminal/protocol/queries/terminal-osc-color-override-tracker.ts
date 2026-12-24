@@ -52,6 +52,13 @@ function isOsc133(input: string, bodyStart: number): boolean {
   )
 }
 
+/** The theme app-set colours are made against: a change of its colours, or of `paletteKey` (the palette and cursor
+ *  beside them), drops them. */
+export type TerminalOscColorOverrideBase = {
+  colors: TerminalOscColorQueryReplyColors
+  paletteKey?: string
+}
+
 /** Mirror app-set OSC 10/11 and their resets for the PTY owner, and OSC 4/12 for an owner that answers them; theme
  *  changes drop overrides like the viewer does. */
 export class TerminalOscColorOverrideTracker {
@@ -73,7 +80,7 @@ export class TerminalOscColorOverrideTracker {
   }
 
   /** `currentBase` is read only when an app sets a colour. */
-  scan(data: string, currentBase: () => TerminalOscColorQueryReplyColors): void {
+  scan(data: string, currentBase: () => TerminalOscColorOverrideBase): void {
     const input = this.pending + data
     this.pending = ''
     let offset = input.indexOf('\x1b]')
@@ -107,14 +114,14 @@ export class TerminalOscColorOverrideTracker {
     this.markerEndsInput = markerEnd === input.length - this.pending.length
   }
 
-  resolve(base: TerminalOscColorQueryReplyColors): TerminalOscColorQueryReplyColors {
+  resolve(base: TerminalOscColorOverrideBase): TerminalOscColorQueryReplyColors {
     if (this.overridesBase !== null && this.overridesBase !== baseKey(base)) {
       this.overrides = {}
       this.cursor = null
       this.palette.clear()
       this.overridesBase = null
     }
-    return { ...base, ...this.overrides }
+    return { ...base.colors, ...this.overrides }
   }
 
   /** App-set cursor and palette colours, valid only after `resolve` has seen the current base. */
@@ -126,7 +133,7 @@ export class TerminalOscColorOverrideTracker {
     return this.palette.get(index)
   }
 
-  private apply(body: string, currentBase: () => TerminalOscColorQueryReplyColors): void {
+  private apply(body: string, currentBase: () => TerminalOscColorOverrideBase): void {
     const [ident = '', ...params] = body.split(';')
     if (ident === '4' || ident === '104') {
       if (this.appearance) {
@@ -166,7 +173,7 @@ export class TerminalOscColorOverrideTracker {
   private applyPalette(
     ident: string,
     params: string[],
-    currentBase: () => TerminalOscColorQueryReplyColors
+    currentBase: () => TerminalOscColorOverrideBase
   ): void {
     if (ident === '104') {
       if (params.length === 0 || (params.length === 1 && params[0] === '')) {
@@ -188,13 +195,13 @@ export class TerminalOscColorOverrideTracker {
   }
 
   /** Drop overrides made against an older theme before recording one against the current theme. */
-  private rebase(currentBase: () => TerminalOscColorQueryReplyColors): void {
+  private rebase(currentBase: () => TerminalOscColorOverrideBase): void {
     const base = currentBase()
     this.resolve(base)
     this.overridesBase = baseKey(base)
   }
 }
 
-function baseKey(colors: TerminalOscColorQueryReplyColors): string {
-  return `${colors.foreground ?? ''}\n${colors.background ?? ''}`
+function baseKey({ colors, paletteKey = '' }: TerminalOscColorOverrideBase): string {
+  return `${colors.foreground ?? ''}\n${colors.background ?? ''}\n${paletteKey}`
 }

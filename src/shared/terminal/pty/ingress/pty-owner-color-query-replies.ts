@@ -9,7 +9,8 @@ import type { PtyStartupIngressIntent } from './pty-startup-ingress-intent'
 import { COLOR_SCHEME_QUERY, type PtyStartupQuery } from './pty-startup-query'
 import {
   TerminalOscColorOverrideTracker,
-  type TerminalOsc133MarkerSink
+  type TerminalOsc133MarkerSink,
+  type TerminalOscColorOverrideBase
 } from '../../protocol/queries/terminal-osc-color-override-tracker'
 import {
   cssColorToOscRgb,
@@ -35,9 +36,14 @@ const MAX_QUERY_CANDIDATE_CHARS = 64
 // Room for the `ESC ] 4 ;` prefix and terminator around the longest palette body.
 const MAX_APPEARANCE_QUERY_CANDIDATE_CHARS = MAX_APPEARANCE_OSC_BODY_CHARS + 16
 
+/** `answer`'s verdict for a query this owner leaves to the host-wide responders, as an unpinned PTY's owner does. */
+export const HOST_ANSWERS_QUERY = Symbol('host answers query')
+
 /** What one PTY's owner reports for OSC 10/11: the theme, with anything the app set on top. */
 export class PtyOwnerColorQueryReplies {
   private readonly overrides: TerminalOscColorOverrideTracker
+  // Pushes replace every client's theme object, so the key is recomputed only when the selected palette object changes.
+  private paletteKeyFor: { attributes?: TerminalViewAttributes; key: string } = { key: '' }
 
   constructor(
     private readonly intent: PtyStartupIngressIntent | undefined,
@@ -82,10 +88,14 @@ export class PtyOwnerColorQueryReplies {
     return query.kind === 'appearance' ? terminalOscAppearanceSets(query.entries) : ''
   }
 
-  /** What to emit in the query's place once answered (its SETs, for a mixed OSC), or null to pass it on. Answered
-   *  means the first reply landed (a failed write stops the rest in order) or a pinned query was consumed silently,
-   *  since silence beats another theme's contradicting answer. */
-  answer(query: PtyStartupQuery, deliver: (reply: string) => boolean): string | null {
+  /** What to emit in the query's place once answered (its SETs, for a mixed OSC), null when unanswered, or
+   *  HOST_ANSWERS_QUERY when it is not this owner's to answer. Answered means the first reply landed (a failed write
+   *  stops the rest in order) or a pinned query was consumed silently, since silence beats another theme's
+   *  contradicting answer. */
+  answer(
+    query: PtyStartupQuery,
+    deliver: (reply: string) => boolean
+  ): string | null | typeof HOST_ANSWERS_QUERY {
     switch (query.kind) {
       case 'match': {
         const replies = this.suppressesReplies ? null : this.replies(query.slots)
@@ -96,7 +106,10 @@ export class PtyOwnerColorQueryReplies {
           return this.forwardedSets(query)
         }
         const replies = this.appearanceReplies(query.entries)
-        return replies && deliverAll(replies, deliver) ? this.forwardedSets(query) : null
+        if (!replies) {
+          return HOST_ANSWERS_QUERY
+        }
+        return deliverAll(replies, deliver) ? this.forwardedSets(query) : null
       }
       case 'color-scheme':
         return deliverAll(this.colorSchemeReplies(), deliver) ? '' : null
@@ -109,7 +122,7 @@ export class PtyOwnerColorQueryReplies {
 
   /** Every byte the PTY emits, so app-set colours are seen in stream order. */
   observe(data: string): void {
-    this.overrides.scan(data, () => this.themeColors())
+    this.overrides.scan(data, () => this.overrideBase())
   }
 
   replies(slots: readonly TerminalOscColorQuerySlot[]): readonly string[] {
@@ -170,7 +183,17 @@ export class PtyOwnerColorQueryReplies {
   }
 
   private currentColors(): TerminalOscColorQueryReplyColors {
-    return this.overrides.resolve(this.themeColors())
+    return this.overrides.resolve(this.overrideBase())
+  }
+
+  /** The viewer repaints, dropping app-set colours, when the palette or cursor changes as well as the colours. */
+  private overrideBase(): TerminalOscColorOverrideBase {
+    const { attributes } = this.appearancePalette()
+    if (this.paletteKeyFor.attributes !== attributes) {
+      const key = attributes ? JSON.stringify([attributes.ansi, attributes.cursor]) : ''
+      this.paletteKeyFor = { attributes, key }
+    }
+    return { colors: this.themeColors(), paletteKey: this.paletteKeyFor.key }
   }
 
   private themeColors(): TerminalOscColorQueryReplyColors {
