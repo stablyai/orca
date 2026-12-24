@@ -478,6 +478,7 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(tsSymbols.find((s) => s.name === 'load')?.kind).toBe('method')
     expect(tsSymbols.find((s) => s.name === 'retries')?.kind).toBe('property')
     expect(tsSymbols.find((s) => s.name === 'reload')?.kind).toBe('method')
+    expect(await findDefinitionsInText('typescript', SAMPLES.typescript.code, 'load')).toEqual([])
     // Object types in parameter annotations are not named declarations.
     expect(tsSymbols.find((s) => s.name === 'retry')).toBeUndefined()
 
