@@ -95,6 +95,7 @@ describe('Home bots in the desktop order', () => {
     computerKey: string,
     extra: { name?: string; sidebarOrder?: number; createdAt?: number; needsYou?: number } = {}
   ): HomeBotRow =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture fills only the fields the ordering reads
     ({
       kind: 'bot',
       key,
