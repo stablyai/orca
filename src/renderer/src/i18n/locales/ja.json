@@ -2947,6 +2947,7 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
+          "nca_label": "NCA",
           "reasonix_label": "Reasonix"
         },
         "skill": {
@@ -35806,7 +35807,21 @@
     "usage": {
       "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
       "blockedUntilResetUnknown": "{{window}} の上限がリセットされるまでブロック中",
-      "cursorModelsPool": "Cursor モデル"
+      "cursorModelsPool": "Cursor モデル",
+      "nca": {
+        "agentPlan": "AP · Agentプラン",
+        "teamPlan": "TP · チームプラン",
+        "tokens": "使用済みトークン",
+        "subscription": "サブスクリプション期間",
+        "today": "今日",
+        "week": "今週",
+        "month": "今月",
+        "period": "現在の期間",
+        "signIn": "NCA にサインイン",
+        "unavailable": "データなし",
+        "title": "NCA · 現在のアカウントの使用量",
+        "updated": "更新時刻"
+      }
     }
   },
   "workspaceCleanup": {

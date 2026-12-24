@@ -1,5 +1,6 @@
 // orca skills loads detection outside Electron; exclude integration-client dependencies.
 import { homedir } from 'node:os'
+import { NCA_MACOS_CLI } from '../../shared/agent-launch/catalog/nca'
 import path from 'node:path'
 import {
   getTuiAgentDetectionProbeCommands,
@@ -107,7 +108,10 @@ export async function detectInstalledAgents(
   options?: InstalledAgentDetectionOptions
 ): Promise<string[]> {
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
-  const commands = activeDetectionCommands(options)
+  // Older PATH installs may lack the matching ACP server bundled with NCA.app.
+  const commands = activeDetectionCommands(options).map((entry) =>
+    runtime === 'darwin' && entry.id === 'nca' ? { ...entry, cmd: NCA_MACOS_CLI } : entry
+  )
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
   const overrides = overrideProbeCommands(commands, options?.agentCmdOverrides, runtime)
   const probeCommands = [

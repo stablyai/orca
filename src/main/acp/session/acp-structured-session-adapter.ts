@@ -34,6 +34,7 @@ import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
+import { noteNcaPermissionPick } from '../../nca/nca-live-permission'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
@@ -242,6 +243,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     if (s.fence !== input.fence) {
       return
     }
+    noteNcaPermissionPick(s, input.mode)
     const hooks = perm.acpDeferredPermissionHooks(s, this.deps)
     await perm.applyAcpPermissionModeWithDeferral(s, input.mode, this.writeBound(s), hooks)
   }

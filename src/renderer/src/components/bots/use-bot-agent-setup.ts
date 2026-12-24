@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { newBotAgent } from '../../../../shared/bots/bot-agent-choices'
+import { newBotDefaultPermission } from '../../../../shared/bots/bot-agents'
 import type { BotAgentMenu } from './use-bot-agent-choices'
 
 /** The owner's permission for the bot, whichever agent it ends up on: a mode, or the chats' own. */
@@ -108,7 +109,9 @@ export function useBotAgentSetup(
       : initialHere
         ? ('kept' as const)
         : ('swapped' as const)
-  const setup = intent === undefined ? followed : withIntent(followed, intent)
+  const chosen = intent === undefined ? followed : withIntent(followed, intent)
+  const fallbackPermission = !chosen.permissionMode && newBotDefaultPermission(chosen.agent)
+  const setup = fallbackPermission ? { ...chosen, permissionMode: fallbackPermission } : chosen
   return {
     setup,
     initial,
@@ -130,7 +133,7 @@ export function useBotAgentSetup(
       }
     } satisfies BotAgentChatDefault,
     /** The permission Create writes for a kept one, even on an agent that can't offer it yet. */
-    intent,
+    intent: fallbackPermission ? ('inherit' as const) : intent,
     /** Whether the owner picked an agent, model, option or permission, so leaving must confirm. */
     dirty: picked !== null,
     /** `permissionPicked` when the owner chose the permission, even the one already shown. */

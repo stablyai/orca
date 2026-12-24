@@ -27,6 +27,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'openclaude',
   'codex',
   'antigravity',
+  'nca',
   'grok',
   'copilot',
   'opencode2',

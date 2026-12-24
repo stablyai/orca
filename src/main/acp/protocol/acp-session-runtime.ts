@@ -102,17 +102,18 @@ export class AcpSessionRuntime {
     return this.call('authenticate', { methodId }, Acp.AuthenticateResponseSchema)
   }
 
-  /** Reject core session methods for session-free discovery. */
+  /** Only allow session/options with an empty payload: no session can be targeted. */
   async requestSessionFreeExtension(
     method: string,
     params: unknown,
     timeoutMs: number | null = null
   ): Promise<unknown> {
-    if (!method.includes('/') || method.startsWith('session/')) {
+    const defaults = method === 'session/options' && params === undefined
+    if (!method.includes('/') || (method.startsWith('session/') && !defaults)) {
       throw new Error(`Not an ACP extension method: ${method}`)
     }
     await this.initialize()
-    return this.peer.request(method, params, { timeoutMs })
+    return this.peer.request(method, defaults ? {} : params, { timeoutMs })
   }
 
   /** Fork without starting a session here; requires advertised fork support. */

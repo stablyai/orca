@@ -1,4 +1,5 @@
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
+import { observeNcaDesktopProjects } from '../../../nca/nca-project-visibility'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
@@ -183,6 +184,7 @@ export async function installOnJournal(
       store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
   const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
+  const stopNcaVisibility = observeNcaDesktopProjects(deps, store)
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery
@@ -210,9 +212,7 @@ export async function installOnJournal(
     (sessionId, keys) =>
       void store.updateRecord(sessionId, { kind: 'bot-context-keys', keys }).catch(() => {})
   )
-  let turnAttention:
-    | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
-    | undefined
+  let turnAttention: ReturnType<NonNullable<typeof deps.createTurnAttention>> | undefined
   let stopAccountRecovery: (() => void) | undefined
   let stopTurnAttention: (() => void) | undefined
   let stopChatFileSweep: (() => void) | undefined
@@ -221,6 +221,7 @@ export async function installOnJournal(
   const stopOwnedWork = (): Promise<void> => {
     stopAccountRecovery?.()
     stopCodexProofPruning()
+    stopNcaVisibility()
     turnAttention?.stop()
     stopTurnAttention?.()
     const namingStopped = providerNaming.stop()

@@ -67,14 +67,21 @@ function disambiguateGroupedModelLabels(
 /** The model select's choices, or the legacy model list when the agent offers no select. */
 export function acpListedModels(
   modelOption: SelectOption | null,
-  models: SessionModelState | null
+  models: SessionModelState | null,
+  formatLabel?: AcpDialect['modelLabel']
 ): ListedModelChoice[] {
+  const choices = modelOption ? acpGroupedSelectChoices(modelOption) : []
+  if (formatLabel) {
+    for (const choice of choices) {
+      choice.name = formatLabel(choice.value, choice.name)
+    }
+  }
   return uniqueListedModels(
     modelOption
-      ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption))
+      ? disambiguateGroupedModelLabels(choices)
       : (models?.availableModels.map((model) => ({
           id: model.modelId,
-          label: model.name,
+          label: formatLabel?.(model.modelId, model.name) ?? model.name,
           ...(model.description ? { description: model.description } : {})
         })) ?? [])
   )

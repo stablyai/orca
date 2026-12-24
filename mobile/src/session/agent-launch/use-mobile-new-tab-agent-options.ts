@@ -17,6 +17,7 @@ import { newTabAgentOptionsFrom } from './mobile-new-tab-agent-loader'
 import type { MobileNewTabAgentOption } from './mobile-new-tab-agent-options'
 import type { MobileNewTabAgentLoadState } from './mobile-agent-load-state'
 import type { AgentLaunchSurface } from '../../../../src/shared/agent-launch/contracts/agent-launch-surface'
+import { projectPreferredAgent } from '../../../../src/shared/agent-launch/choices/project-preferred-agent'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useMobileRegisteredAgents } from '../native-chat/agent-session/use-mobile-registered-agent'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
@@ -196,7 +197,11 @@ export function useMobileNewTabAgentOptions(args: {
     const ids = availableChatAgents
       ? [...detected.detectedAgents, ...availableChatAgents]
       : detected.detectedAgents
-    return newTabAgentOptionsFrom(settings.data?.settings, ids).map((option) =>
+    const options = newTabAgentOptionsFrom(settings.data?.settings, ids)
+    const preferred = projectPreferredAgent(detected.repo)
+    const pick = options.find((option) => option.agent === preferred)
+    const ordered = pick ? [pick, ...options.filter((option) => option !== pick)] : options
+    return ordered.map((option) =>
       cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
     )
   }, [availableChatAgents, detected, loadState, settings.data])

@@ -36,6 +36,7 @@ import {
   acpVisualsLaunch,
   canLoadAcpVisuals
 } from './acp-visuals-instructions'
+import { acpChatLaunchPolicy } from './acp-launch-permission-modes'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export {
@@ -240,15 +241,17 @@ export function acpStructuredLaunchPart(
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
+    const policy = acpChatLaunchPolicy(effectiveSpec, basis.permissionMode, allowUserOverrides)
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
+      ...policy.args,
       ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
     ]
     return {
       launch: {
-        spec: effectiveSpec,
+        spec: policy.spec,
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),

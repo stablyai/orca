@@ -6,6 +6,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import { ncaBotProjectWorkspace } from './nca-bot-project-workspace'
 import type { Repo } from '../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
@@ -216,7 +217,8 @@ async function readBoundedProjectInstructions(
 /** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
 export async function buildBotBoundProjectInstructions(
   bot: Pick<Bot, 'projectId'>,
-  store: BotProjectRuntimeEnvStore | undefined
+  store: BotProjectRuntimeEnvStore | undefined,
+  provider?: string
 ): Promise<string | null> {
   const project = findBoundProject(bot, store)
   if (!project) {
@@ -249,6 +251,18 @@ export async function buildBotBoundProjectInstructions(
     `## Bound Project`,
     `You are bound to the Orca project **${project.displayName}**. Use this project as your default repository context when answering questions or starting workers.`
   ]
+  if (provider === 'nca') {
+    const workspace = ncaBotProjectWorkspace(bot, store)
+    if (workspace) {
+      sections.push(
+        `Existing main workspace on this computer (pass as one literal --worktree value): ${JSON.stringify(workspace)}. Use this only for work on the bound project. An explicit project or host in the task takes priority.`
+      )
+    } else {
+      sections.push(
+        'Confirm the target project directory before delegating. There is no unique main workspace here.'
+      )
+    }
+  }
   if (memberLines.length > 0) {
     sections.push(`Repositories & folders:\n${memberLines.join('\n')}`)
   }
@@ -273,11 +287,12 @@ export async function buildBotBoundProjectInstructions(
 export async function appendBotBoundProjectInstructions(
   base: string | null,
   bot: Pick<Bot, 'projectId'> | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  store: BotProjectRuntimeEnvStore | undefined,
+  provider?: string
 ): Promise<string | null> {
   if (!base || !bot?.projectId) {
     return base
   }
-  const projectBlock = await buildBotBoundProjectInstructions(bot, store)
+  const projectBlock = await buildBotBoundProjectInstructions(bot, store, provider)
   return projectBlock ? `${base}\n\n${projectBlock}` : base
 }

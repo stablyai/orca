@@ -53,8 +53,7 @@ export const CLI_CLIENT_CAPABILITIES = [
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
 
-// `agent read`, `send`, `wait`, and model catalog reads reach chats through the host, so they serve
-// every chat agent; only those requests say so, leaving how other commands launch chats unchanged.
+// The host renders chats for the CLI, including registered agents such as NCA.
 const AGENT_READ_CLIENT_CAPABILITIES = [
   ...CLI_CLIENT_CAPABILITIES,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -63,9 +62,19 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
-function clientCapabilitiesFor(method: string) {
+function clientCapabilitiesFor(method: string, params: unknown) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
+  }
+  // A paired host checks the caller's chat support on both first launch and replay.
+  if (
+    (method === 'agent.launch' || method === 'agent.launchReplay') &&
+    typeof params === 'object' &&
+    params !== null &&
+    'agent' in params &&
+    params.agent === 'nca'
+  ) {
+    return AGENT_READ_CLIENT_CAPABILITIES
   }
   return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
     ? AGENT_READ_CLIENT_CAPABILITIES
@@ -89,7 +98,7 @@ export async function sendWebSocketRequest<TResult>(
       envelope,
       undefined,
       signal,
-      clientCapabilitiesFor(method),
+      clientCapabilitiesFor(method, params),
       undefined,
       undefined
     ).catch(rejectFirstDial)
@@ -118,7 +127,7 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       envelope,
       validateStatus,
       signal,
-      clientCapabilitiesFor(method),
+      clientCapabilitiesFor(method, params),
       requestSelection,
       undefined
     ).catch(rejectFirstDial)

@@ -235,11 +235,13 @@ export function UsageRosterPanel({
   onUsageDetails,
   actionsAvailable = true,
   machine,
+  additionalRow,
   renderRow
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
   machine?: UsageMachineView
+  additionalRow?: React.ReactNode
   statusBarUsageMode: StatusBarUsageMode
   isRefreshing: boolean
   onRefresh: () => void
@@ -372,6 +374,7 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
+      {additionalRow}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
         disabled={!actionsAvailable}

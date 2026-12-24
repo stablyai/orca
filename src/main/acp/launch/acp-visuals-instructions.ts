@@ -72,7 +72,11 @@ export function acpVisualsLaunch(
 
 /** Whether the visuals skill may reach this agent through its standing instructions. */
 export function visualsByInstructions(spec: AcpLaunchSpec): boolean {
-  return spec.instructions !== undefined && !spec.instructionsInWorkspace
+  return (
+    spec.instructions !== undefined &&
+    !spec.instructionsInWorkspace &&
+    !spec.instructions.promptOnly
+  )
 }
 
 function optionalAroundSessionOpen(
@@ -102,6 +106,7 @@ export type AcpInstructionsLaunchFields = Pick<
   | 'resumeSessionMeta'
   | 'takesSessionMeta'
   | 'sessionMetaOptional'
+  | 'openingContext'
   | 'aroundSessionOpen'
   | 'reopenNotice'
   | 'release'
@@ -115,6 +120,7 @@ export function acpInstructionsLaunchFields(
     return {}
   }
   return {
+    ...(instructions.openingContext ? { openingContext: instructions.openingContext } : {}),
     ...(instructions.sessionMeta
       ? {
           sessionMeta: instructions.sessionMeta,

@@ -4,6 +4,7 @@ import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
+import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -183,12 +184,16 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
+  const showLocalNcaUsage =
+    !remoteOwned &&
+    detectedAgentIds?.includes('nca') === true &&
+    isTuiAgentEnabled('nca', settings?.disabledTuiAgents)
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
-    hasMeters: hasVisibleUsageMeters
+    empty: !showLocalNcaUsage && isUsageEmptyState(rateLimits, usageSettings),
+    hasMeters: hasVisibleUsageMeters || showLocalNcaUsage
   })
-  const anyVisible = hasVisibleUsageMeters || showResourceUsage
+  const anyVisible = hasVisibleUsageMeters || showLocalNcaUsage || showResourceUsage
   const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
@@ -289,6 +294,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showLocalNcaUsage,
     showPorts,
     showResourceUsage,
     showSsh,

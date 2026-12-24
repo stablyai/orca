@@ -31,5 +31,11 @@ export const BOT_AGENTS = [
   'codebuddy',
   'muse',
   'dsh',
-  'qoder-cn'
+  'qoder-cn',
+  'nca'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
+
+/** A new NCA bot must not silently inherit a host-wide Full access default. */
+export function newBotDefaultPermission(agent: string | undefined): 'ask' | undefined {
+  return agent === 'nca' ? 'ask' : undefined
+}

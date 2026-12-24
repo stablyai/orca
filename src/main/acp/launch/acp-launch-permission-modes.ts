@@ -12,6 +12,40 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
+export type AcpPermissionModeConfig = {
+  /** Oldest CLI version whose ACP session advertises this selector; older supported CLIs
+   *  fall back to Orca-answered Ask/Full access and refuse `auto` as too old. */
+  minimumVersion?: string
+  values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
+  /** A stricter native sandbox for read-only and tool-free runs, including resumed sessions. */
+  readOnly?: { args: readonly string[]; mode: string }
+  /** An interactive Ask launch can offer a later mode switch without starting in that mode. */
+  interactiveAskArgs?: readonly string[]
+  /** `args` grants full access; its session mode can equal another mode's. */
+  fullAccessAtLaunch?: true
+  /** The modes govern only some requests; under full access Orca answers the rest itself. */
+  fullAccessAnswersRequests?: true
+  /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
+  reopenReportsEnforcedMode?: true
+  /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
+  checkAutoOffered?: true
+}
+
+export function acpChatLaunchPolicy(
+  spec: AcpLaunchSpec,
+  mode: AgentChatPermissionChoice | undefined,
+  interactive: boolean
+): { spec: AcpLaunchSpec; args: readonly string[] } {
+  const config = spec.permissionModeConfig
+  if (!interactive && config?.readOnly) {
+    return {
+      spec: { ...spec, permissionModeConfig: { values: { ask: config.readOnly.mode } } },
+      args: config.readOnly.args
+    }
+  }
+  return { spec, args: interactive && mode === 'ask' ? (config?.interactiveAskArgs ?? []) : [] }
+}
+
 /** True when the session's permission selector lists choices and omits the requested Auto value. */
 export function isAutoPermissionOmitted(
   options: readonly SessionConfigOption[],

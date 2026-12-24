@@ -56,6 +56,8 @@ export function getAgentResumeArgv(
   switch (agent) {
     case 'codebuddy':
       return providerSession.key === 'session_id' ? ['codebuddy', '--resume', id] : null
+    case 'nca':
+      return providerSession.key === 'session_id' ? ['nca', '--resume', id] : null
     case 'claude':
       return providerSession.key === 'session_id'
         ? [
@@ -140,6 +142,7 @@ const FORK_ARGV: Partial<
 > = {
   claude: ({ id }) => ['claude', '--resume', id, '--fork-session'],
   codex: ({ id }) => ['codex', 'fork', id],
+  nca: ({ id }) => ['nca', '--fork', id],
   grok: ({ id }) => ['grok', '--resume', id, '--fork-session'],
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }

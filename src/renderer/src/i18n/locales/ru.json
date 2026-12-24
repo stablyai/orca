@@ -4289,6 +4289,7 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
+          "nca_label": "NCA",
           "reasonix_label": "Reasonix"
         },
         "skill": {
@@ -37232,7 +37233,21 @@
     "usage": {
       "blockedUntilReset": "Заблокировано до сброса лимита {{window}} через {{duration}}",
       "blockedUntilResetUnknown": "Заблокировано до сброса лимита {{window}}",
-      "cursorModelsPool": "Модели Cursor"
+      "cursorModelsPool": "Модели Cursor",
+      "nca": {
+        "agentPlan": "AP · Тариф агента",
+        "teamPlan": "TP · Командный тариф",
+        "tokens": "Использовано токенов",
+        "subscription": "Период подписки",
+        "today": "Сегодня",
+        "week": "На этой неделе",
+        "month": "В этом месяце",
+        "period": "Текущий период",
+        "signIn": "Войти в NCA",
+        "unavailable": "Недоступно",
+        "title": "NCA · Расход текущей учётной записи",
+        "updated": "Обновлено в"
+      }
     }
   },
   "files": {

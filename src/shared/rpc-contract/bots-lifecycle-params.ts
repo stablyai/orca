@@ -54,7 +54,7 @@ export const BotCreate = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS).optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
-    /** Absent, its chats follow the native chat permission default. */
+    /** Absent, NCA starts in Ask. Other agents follow their native chat permission default. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** Absent, the bot gets a random mascot. */
     avatar: SettableBotAvatar.optional(),

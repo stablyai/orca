@@ -26,7 +26,7 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpModelMenuModels(input: {
   dialect: Pick<
     AcpDialect,
-    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
+    'modelLabel' | 'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
   >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
@@ -41,7 +41,7 @@ export function acpModelMenuModels(input: {
         ...(choice.description ? { description: choice.description } : {})
       }))
     : []
-  const rawModels = acpListedModels(modelOption, state)
+  const rawModels = acpListedModels(modelOption, state, dialect.modelLabel)
   const listed = dialect.modelVariantFamilies
     ? dialect.modelVariantFamilies.collapseChoices(rawModels)
     : rawModels
@@ -186,6 +186,7 @@ export function acpEffortAvailability(
 export function buildAcpOptionsMenu(
   dialect: Pick<
     AcpDialect,
+    | 'modelLabel'
     | 'modelEfforts'
     | 'familyEfforts'
     | 'modelVariantFamilies'

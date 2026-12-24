@@ -3,6 +3,7 @@ import { Keyboard } from 'react-native'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
 import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
+import { projectPreferredAgent } from '../../../../../src/shared/agent-launch/choices/project-preferred-agent'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
@@ -162,6 +163,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   })
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
+    projectAgent: group ? undefined : projectPreferredAgent(selectedRepo),
     runtimeSettings: runtime.runtimeSettings,
     detection: executionTarget.agentDetection
   })

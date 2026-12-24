@@ -1,6 +1,8 @@
+import type { useNcaUsage } from './use-nca-usage'
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { NcaUsageRow } from './NcaUsageRow'
 import { ClaudeSwitcherMenu } from '../accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from '../accounts/CodexSwitcherMenu'
 import { AntigravitySwitcherMenu } from '../accounts/AntigravitySwitcherMenu'
@@ -12,9 +14,11 @@ type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>
 
 /** The usage menu's roster and per-provider drill-ins; split out because the menu starts closed. */
 export function StatusBarUsageMenuPanel({
-  controller
+  controller,
+  ncaUsage
 }: {
   controller: StatusBarController
+  ncaUsage: ReturnType<typeof useNcaUsage>
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -30,6 +34,7 @@ export function StatusBarUsageMenuPanel({
     ownerUsage,
     remoteOwner,
     rosterProviders,
+    showLocalNcaUsage,
     statusBarUsageMode,
     usageMachine,
     usagePercentageDisplay
@@ -43,11 +48,25 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.wslDistro !== undefined
       }
       providers={rosterProviders}
+      additionalRow={
+        showLocalNcaUsage && controller.usageMenuOpen ? (
+          <NcaUsageRow
+            snapshot={ncaUsage.snapshot}
+            refreshing={ncaUsage.refreshing}
+            onRefresh={ncaUsage.refresh}
+          />
+        ) : null
+      }
       display={usagePercentageDisplay}
       machine={usageMachine}
       statusBarUsageMode={statusBarUsageMode}
       isRefreshing={isRefreshing || anyFetching}
-      onRefresh={handleRefresh}
+      onRefresh={() => {
+        if (showLocalNcaUsage) {
+          ncaUsage.refresh()
+        }
+        void handleRefresh()
+      }}
       isProviderRefreshing={isProviderRefreshing}
       onRefreshProvider={(provider) => void handleRefreshProvider(provider)}
       onOpenProvider={handleOpenProviderAccounts}

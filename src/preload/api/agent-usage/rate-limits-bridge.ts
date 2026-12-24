@@ -1,3 +1,4 @@
+import type { NcaUsageSnapshot } from '../../../shared/agent-usage/nca-usage'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
@@ -17,6 +18,7 @@ import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
   get: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:get'),
+  getNcaUsage: (): Promise<NcaUsageSnapshot> => ipcRenderer.invoke('rateLimits:getNcaUsage'),
   getReadings: (hostId?: string): Promise<UsageReadingsSnapshot> =>
     ipcRenderer.invoke('rateLimits:getReadings', hostId),
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<RateLimitState> =>

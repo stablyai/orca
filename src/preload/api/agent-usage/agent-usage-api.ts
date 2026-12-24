@@ -1,3 +1,4 @@
+import type { NcaUsageSnapshot } from '../../../shared/agent-usage/nca-usage'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
@@ -74,6 +75,7 @@ export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdow
 
 export type RateLimitsApi = {
   get: () => Promise<RateLimitState>
+  getNcaUsage?: () => Promise<NcaUsageSnapshot>
   getReadings?: (hostId?: string) => Promise<UsageReadingsSnapshot>
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>
   refreshOnOwnerReturn: () => Promise<void>

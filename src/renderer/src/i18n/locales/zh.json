@@ -2948,6 +2948,7 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI 中国版",
           "minimax_code_label": "MiniMax Code",
+          "nca_label": "NCA",
           "reasonix_label": "Reasonix"
         },
         "skill": {
@@ -35855,7 +35856,21 @@
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
       "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
-      "cursorModelsPool": "Cursor 模型"
+      "cursorModelsPool": "Cursor 模型",
+      "nca": {
+        "agentPlan": "AP · 智能体套餐",
+        "teamPlan": "TP · 团队套餐",
+        "tokens": "已用 Token",
+        "subscription": "本订阅周期",
+        "today": "今天",
+        "week": "本周",
+        "month": "本月",
+        "period": "当前周期",
+        "signIn": "请登录 NCA",
+        "unavailable": "暂无数据",
+        "title": "NCA · 当前账号已用量",
+        "updated": "更新于"
+      }
     }
   },
   "workspaceCleanup": {

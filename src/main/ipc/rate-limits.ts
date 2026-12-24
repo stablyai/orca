@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   RateLimitRuntimeTarget,
@@ -36,6 +37,16 @@ export function registerRateLimitHandlers(
   getSettings: () => GlobalSettings,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  ipc.handle('rateLimits:getNcaUsage', async () => {
+    if (
+      process.platform !== 'darwin' ||
+      !isTuiAgentEnabled('nca', getSettings().disabledTuiAgents)
+    ) {
+      return { status: 'unavailable', updatedAt: Date.now(), amounts: [] }
+    }
+    const { readNcaAccountUsage } = await import('../nca/nca-account-usage')
+    return readNcaAccountUsage()
+  })
   ipc.handle('rateLimits:get', () => rateLimits.getState())
   ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
     rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)

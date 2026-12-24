@@ -1,3 +1,4 @@
+import { isNcaHeadlessCommand } from './nca-headless-command'
 import { isCodebuddyNonInteractiveCommand } from './codebuddy-headless-command'
 import { isQoderHeadlessCommand } from './qoder-headless-command'
 import { isAnteHeadlessOneShotCommand } from './ante-headless-command'
@@ -16,6 +17,7 @@ import type { TerminalAgent } from '../identity/terminal-agent'
 const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   Record<TerminalAgent, (tokens: readonly string[]) => boolean>
 > = {
+  nca: isNcaHeadlessCommand,
   qoder: isQoderHeadlessCommand,
   'qoder-cn': isQoderHeadlessCommand,
   claude: isPrintModeHeadlessOneShotCommand,

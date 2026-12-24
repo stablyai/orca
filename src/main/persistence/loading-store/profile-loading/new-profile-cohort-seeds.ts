@@ -14,6 +14,7 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
+  agentPermissionOverrides: { nca: 'ask' },
   tabSwitchKeybindingSeed: 'done',
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',

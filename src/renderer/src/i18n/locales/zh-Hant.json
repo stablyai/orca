@@ -4055,6 +4055,7 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
+          "nca_label": "NCA",
           "reasonix_label": "Reasonix"
         },
         "skill": {
@@ -36032,7 +36033,21 @@
     "usage": {
       "blockedUntilReset": "已封鎖，{{window}} 限額將在 {{duration}} 後重設",
       "blockedUntilResetUnknown": "已封鎖，直到 {{window}} 限額重設",
-      "cursorModelsPool": "Cursor 模型"
+      "cursorModelsPool": "Cursor 模型",
+      "nca": {
+        "agentPlan": "AP · 代理方案",
+        "teamPlan": "TP · 團隊方案",
+        "tokens": "已用 Token",
+        "subscription": "本訂閱週期",
+        "today": "今天",
+        "week": "本週",
+        "month": "本月",
+        "period": "目前週期",
+        "signIn": "請登入 NCA",
+        "unavailable": "暫無資料",
+        "title": "NCA · 目前帳號用量",
+        "updated": "更新於"
+      }
     }
   },
   "wslHostWindowsDriveFolder": {

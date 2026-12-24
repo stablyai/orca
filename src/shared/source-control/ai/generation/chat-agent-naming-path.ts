@@ -10,6 +10,7 @@ const SKIPPED = new Set([
   'cursor',
   'hermes',
   'kiro',
+  'nca',
   'goose',
   'aug',
   'kilo',

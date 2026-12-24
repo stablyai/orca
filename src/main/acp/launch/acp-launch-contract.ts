@@ -4,7 +4,7 @@ import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AcpPermissionModeConfig } from './acp-launch-permission-modes'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
@@ -219,20 +219,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
    *  PATH and excludes `minimumVersions`. */
   managedRuntime?: ManagedRuntime
   /** Agent-enforced modes; Orca does not answer its permission requests. */
-  permissionModeConfig?: {
-    /** Oldest CLI version whose ACP session advertises this selector; older supported CLIs
-     *  fall back to Orca-answered Ask/Full access and refuse `auto` as too old. */
-    minimumVersion?: string
-    values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
-    /** `args` grants full access; its session mode can equal another mode's. */
-    fullAccessAtLaunch?: true
-    /** The modes govern only some requests; under full access Orca answers the rest itself. */
-    fullAccessAnswersRequests?: true
-    /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
-    reopenReportsEnforcedMode?: true
-    /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
-    checkAutoOffered?: true
-  }
+  permissionModeConfig?: AcpPermissionModeConfig
   /** Enables /compact as a prompt command. */
   compaction?: true
   /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */

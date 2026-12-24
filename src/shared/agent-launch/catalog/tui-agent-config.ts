@@ -1,3 +1,4 @@
+import { NCA_TUI_CONFIG } from './nca'
 import type { TuiAgent } from './tui-agent'
 import {
   getOrcaCliCommandNameForPlatform,
@@ -6,7 +7,7 @@ import {
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
 import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
 
-function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
+function resolveConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   return {
     ...source,
     launchCmd: source.launchCmd ?? source.detectCmd,
@@ -205,6 +206,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'kilo',
     promptInjectionMode: 'stdin-after-start'
   },
+  nca: NCA_TUI_CONFIG,
   kiro: {
     // The installer ships kiro-cli; preserve kiro as the stored preference ID.
     detectCmd: 'kiro-cli',
@@ -355,10 +357,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
-  Object.entries(TUI_AGENT_CONFIG_SOURCE).map(([agent, source]) => [
-    agent,
-    resolveTuiAgentConfig(source)
-  ])
+  Object.entries(TUI_AGENT_CONFIG_SOURCE).map(([id, source]) => [id, resolveConfig(source)])
 ) as Record<TuiAgent, TuiAgentConfig>
 
 export function isTuiAgent(value: unknown): value is TuiAgent {

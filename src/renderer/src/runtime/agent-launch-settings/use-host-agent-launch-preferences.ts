@@ -1,3 +1,4 @@
+import { workspaceProjectAgent, withProjectAgent } from './project-agent-preference'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
@@ -34,7 +35,10 @@ function preferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspac
       ? { agentLaunchChoices: state.settings.agentLaunchChoices }
       : {})
   }
-  const host = parseExecutionHostId(resolveAgentLaunchOwner(state, workspace).executionHostId)
+  const route = resolveAgentLaunchOwner(state, workspace)
+  const host = parseExecutionHostId(route.executionHostId)
+  const projectAgent =
+    route.owner === null ? undefined : workspaceProjectAgent(state.repos, workspace, host?.id)
   const owner =
     host?.kind === 'runtime'
       ? {
@@ -44,18 +48,18 @@ function preferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspac
             ?.runtimeId
         }
       : null
-  return { desktop, owner }
+  return { desktop, owner, projectAgent }
 }
 
 function cachedPreferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspace) {
-  const { desktop, owner } = preferencesForWorkspace(state, workspace)
+  const { desktop, owner, projectAgent } = preferencesForWorkspace(state, workspace)
   const snapshot = owner
     ? cachedSnapshot(
         owner.environmentId,
         snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
       )
     : null
-  return { desktop, owner, snapshot }
+  return { desktop, owner, projectAgent, snapshot }
 }
 
 /** The current owner model map shares the existing availability fallback. */
@@ -63,8 +67,8 @@ export function readAgentLaunchPreferencesForWorkspace(
   state: AppState,
   workspace: ProspectiveWorkspace
 ): AgentLaunchPreferences {
-  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace)
-  return effectiveAgentLaunchPreferences(owner, desktop, snapshot)
+  const { desktop, owner, projectAgent, snapshot } = cachedPreferencesForWorkspace(state, workspace)
+  return withProjectAgent(effectiveAgentLaunchPreferences(owner, desktop, snapshot), projectAgent)
 }
 
 /** Null until the workspace's runtime host has answered, so callers wait instead of auto-picking. */
@@ -72,10 +76,10 @@ export function readAnsweredAgentLaunchPreferencesForWorkspace(
   state: AppState,
   workspace: ProspectiveWorkspace
 ): AgentLaunchPreferences | null {
-  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace)
+  const { desktop, owner, projectAgent, snapshot } = cachedPreferencesForWorkspace(state, workspace)
   return owner && snapshot === null
     ? null
-    : effectiveAgentLaunchPreferences(owner, desktop, snapshot)
+    : withProjectAgent(effectiveAgentLaunchPreferences(owner, desktop, snapshot), projectAgent)
 }
 
 export function readAgentLaunchPreferencesForWorktree(
@@ -96,9 +100,9 @@ export async function ensureAgentLaunchPreferences(
   if (signal?.aborted) {
     throw cancelled()
   }
-  const { desktop, owner } = preferencesForWorkspace(state, workspace)
+  const { desktop, owner, projectAgent } = preferencesForWorkspace(state, workspace)
   if (!owner) {
-    return desktop
+    return withProjectAgent(desktop, projectAgent)
   }
   const entry = resource(owner)
   const { promise, resolve, reject } = Promise.withResolvers<Snapshot>()
@@ -117,7 +121,7 @@ export async function ensureAgentLaunchPreferences(
     if (signal?.aborted || !current(entry)) {
       throw cancelled()
     }
-    return effectiveAgentLaunchPreferences(owner, desktop, snapshot)
+    return withProjectAgent(effectiveAgentLaunchPreferences(owner, desktop, snapshot), projectAgent)
   } finally {
     signal?.removeEventListener('abort', listener)
     release()

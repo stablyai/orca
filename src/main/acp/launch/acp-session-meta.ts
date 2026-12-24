@@ -1,3 +1,5 @@
+import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { AcpInstructionsLaunch } from './acp-instructions'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
@@ -64,4 +66,24 @@ export function acpSessionOpenFields(
       ? { additionalDirectories: [...launch.additionalDirectories] }
       : {})
   }
+}
+
+/** Fail before opening the chat when the agent cannot receive required instructions. */
+export function checkAcpInstructionSupport(
+  launch: AcpInstructionsLaunch,
+  initialized: InitializeResponse,
+  agentName: string
+): boolean {
+  const sessionMetaRefused = Boolean(
+    launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
+  )
+  const contextRefused =
+    launch.openingContext && !initialized.agentCapabilities?.promptCapabilities?.embeddedContext
+  if (contextRefused || (sessionMetaRefused && !launch.sessionMetaOptional)) {
+    const version = initialized.agentInfo?.version
+    throw new Error(
+      `${agentName}${version ? ` ${version}` : ''} cannot take this chat's standing instructions, so it did not start`
+    )
+  }
+  return sessionMetaRefused
 }

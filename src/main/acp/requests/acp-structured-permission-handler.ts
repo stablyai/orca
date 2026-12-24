@@ -11,6 +11,7 @@ import {
 } from './acp-antigravity-worker-orchestration-approval'
 import { isAcpEditInsideScratchFolder } from './acp-scratch-edit-approval'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
+import { ncaLiveCommandGrant } from '../../nca/nca-live-permission'
 
 /** A chat's permission answers: none while nobody can answer, Orca's own in full access (and narrow
  *  agent-mode exceptions: scratch edits in accept-edits, Antigravity worker orchestration commands in auto), else the person's. */
@@ -26,6 +27,12 @@ export function acpStructuredPermissionHandler(
       return { outcome: { outcome: 'cancelled' } }
     }
     const running = acpRunningPermission(child)
+    if (child.spec.agent === 'nca' && !context.signal.aborted) {
+      const optionId = ncaLiveCommandGrant(child, request)
+      if (optionId) {
+        return { outcome: { outcome: 'selected', optionId } }
+      }
+    }
     const modeValue = child.options.configOptions.find(
       (option) => option.id === child.options.modeConfigId()
     )?.currentValue

@@ -27,7 +27,7 @@ import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AcpAdvertisedEfforts } from './acp-advertised-efforts'
 import type {
   AvailableCommand,
   CompactionUpdate,
@@ -47,15 +47,7 @@ export const pendingAcpResolution = {
   resolvedAt: null
 } as const
 
-export type AcpAdvertisedEfforts = Pick<
-  AgentSessionModelOption,
-  | 'efforts'
-  | 'chatEfforts'
-  | 'effortsKnown'
-  | 'defaultEffort'
-  | 'declaredDefaultEffort'
-  | 'levelVariants'
->
+export type { AcpAdvertisedEfforts } from './acp-advertised-efforts'
 
 type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
@@ -330,6 +322,7 @@ export type AcpDialect = AcpDialectBase & {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
+  modelLabel?(id: string, name: string): string
   modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */

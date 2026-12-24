@@ -26,6 +26,7 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   aider: '--yes-always',
   amp: '--dangerously-allow-all',
   kiro: '--trust-all-tools',
+  nca: '--permission-mode full-access',
   crush: '--yolo',
   autohand: '--unrestricted',
   cline: '--auto-approve true',

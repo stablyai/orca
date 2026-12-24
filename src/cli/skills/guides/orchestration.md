@@ -76,9 +76,10 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   and omit `--repo` (add `--on <server>` on a paired server); continue a worker
   you started on that work—live, finished, or closed—with `send` rather than
   starting a second one, and never touch unrelated active workspaces. Use a new
-  Git worktree only when the user
-  asks or sharing would conflict (or by default for fresh, unrelated Git code
-  work from a bot): `--worktree new-child --name <short-name>` nests it under
+  Git worktree only when the user asks or sharing would conflict (or by default
+  for fresh, unrelated Git code work from a non-NCA bot). NCA bots reuse the
+  selected project's main workspace, asking before creating a separate one.
+  To create a worktree, `--worktree new-child --name <short-name>` nests it under
   yours (bots and multi-repo folder workspaces add `--repo <git-repo>`). For
   one with no parent, use
   `--worktree new-top-level --repo id:<repoId> --name <short-name>`

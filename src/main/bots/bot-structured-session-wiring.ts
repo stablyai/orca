@@ -214,7 +214,7 @@ export function botStructuredSessionWiring(
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = ownSkills.noteSession(record)
       const base = await baseInstructions(bot, record, launchDirectory, linkedSkills, eachStart)
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
+      return appendBotBoundProjectInstructions(base, bot, deps.store(), record.provider)
     },
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.

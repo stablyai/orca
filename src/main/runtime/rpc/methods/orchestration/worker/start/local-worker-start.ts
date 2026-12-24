@@ -7,6 +7,7 @@ import {
 } from './worker-start-selector-refusal'
 import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
+import { defaultNcaBotWorkspace } from './placement/nca-bot-workspace'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
 import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 import type { LocalWorkerStartRequest } from './worker-start-input'
@@ -43,7 +44,12 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const recordStart = await prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
-  const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
+  const workspace = defaultNcaBotWorkspace(args)
+  const params = terminal
+    ? { ...args.params, terminal: terminal.address }
+    : workspace
+      ? { ...args.params, worktree: workspace }
+      : args.params
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree =
     params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal, params.origin))

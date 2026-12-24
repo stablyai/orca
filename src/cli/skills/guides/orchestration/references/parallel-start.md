@@ -4,6 +4,9 @@ Each `worker-start` waits until its agent is ready (often about 10 seconds). Man
 own tool calls one after another, so separate tool calls do not overlap. Start a group of up to
 about 4 from one shell command instead, then start the rest as that group returns.
 
+NCA bots should serialize conflicting edits in the selected project. Use the
+isolated worktree examples below only when the owner requests separate checkouts.
+
 Rules:
 
 - Put each spec in its own file and pass `--spec-file`, so no argument needs quoting.

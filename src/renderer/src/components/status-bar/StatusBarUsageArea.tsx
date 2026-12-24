@@ -1,4 +1,7 @@
 import React, { useId, useRef } from 'react'
+import { ncaSummary, useNcaUsage } from './usage/use-nca-usage'
+
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -8,7 +11,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -67,6 +70,10 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const locale = useIntlLocale()
+  const ncaUsage = useNcaUsage(controller.showLocalNcaUsage, usageMenuOpen)
+  const ncaLabel = t('auto.lib.agent.catalog.nca_label', 'NCA')
+  const ncaUsed = ncaSummary(ncaUsage.snapshot, locale)
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -140,13 +147,24 @@ export function StatusBarUsageArea({
                       {alertDescription}
                     </span>
                   ) : null}
-                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
+                  {controller.showLocalNcaUsage ? (
+                    <span
+                      data-nca-chip=""
+                      className="inline-flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums"
+                      title={ncaUsed ? `${ncaLabel} · ${ncaUsed}` : ncaLabel}
+                    >
+                      <AgentIcon agent="nca" size={13} />
+                      <span>{ncaLabel}</span>
+                      {ncaUsed ? <span>{ncaUsed}</span> : null}
+                    </span>
+                  ) : null}
+                  {rosterProviders.length === 0 && !controller.showLocalNcaUsage ? (
                     <span className="text-muted-foreground">
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
                   ) : null}
+                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
                       key={p.provider}
@@ -220,6 +238,7 @@ export function StatusBarUsageArea({
                       </div>
                     }
                     controller={controller}
+                    ncaUsage={ncaUsage}
                   />
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>
@@ -231,7 +250,12 @@ export function StatusBarUsageArea({
             <TooltipTrigger asChild>
               <button
                 data-usage-refresh=""
-                onClick={handleRefresh}
+                onClick={() => {
+                  if (controller.showLocalNcaUsage) {
+                    ncaUsage.refresh()
+                  }
+                  void handleRefresh()
+                }}
                 disabled={isRefreshing}
                 className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
                 aria-label={t(

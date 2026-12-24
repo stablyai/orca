@@ -5307,6 +5307,7 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
+          "nca_label": "NCA",
           "reasonix_label": "Reasonix"
         },
         "skill": {
@@ -36487,7 +36488,21 @@
     "usage": {
       "blockedUntilReset": "Bloqueado até o limite {{window}} ser redefinido em {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado até o limite {{window}} ser redefinido",
-      "cursorModelsPool": "Modelos do Cursor"
+      "cursorModelsPool": "Modelos do Cursor",
+      "nca": {
+        "agentPlan": "AP · Plano de agente",
+        "teamPlan": "TP · Plano de equipe",
+        "tokens": "Tokens usados",
+        "subscription": "Período de assinatura",
+        "today": "Hoje",
+        "week": "Esta semana",
+        "month": "Este mês",
+        "period": "Período atual",
+        "signIn": "Entrar no NCA",
+        "unavailable": "Indisponível",
+        "title": "NCA · Uso da conta atual",
+        "updated": "Atualizado às"
+      }
     }
   },
   "workspaceCleanup": {

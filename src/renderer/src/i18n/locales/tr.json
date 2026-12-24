@@ -4039,6 +4039,7 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
+          "nca_label": "NCA",
           "reasonix_label": "Reasonix"
         },
         "skill": {
@@ -35823,7 +35824,21 @@
     "usage": {
       "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
       "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
-      "cursorModelsPool": "Cursor Modelleri"
+      "cursorModelsPool": "Cursor Modelleri",
+      "nca": {
+        "agentPlan": "AP · Ajan planı",
+        "teamPlan": "TP · Ekip planı",
+        "tokens": "Kullanılan tokenler",
+        "subscription": "Abonelik dönemi",
+        "today": "Bugün",
+        "week": "Bu hafta",
+        "month": "Bu ay",
+        "period": "Geçerli dönem",
+        "signIn": "NCA oturumu aç",
+        "unavailable": "Kullanılamıyor",
+        "title": "NCA · Geçerli hesabın kullanımı",
+        "updated": "Güncellendi"
+      }
     }
   },
   "workspaceCleanup": {

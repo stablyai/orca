@@ -37,6 +37,12 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/openai/codex'
     },
     {
+      id: 'nca',
+      label: translate('auto.lib.agent.catalog.nca_label', 'NCA'),
+      cmd: getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.nca, getCatalogPlatform()),
+      homepageUrl: 'https://github.com/anzhsoft/orca/blob/feat/nca-app/docs/readme/NCA.md'
+    },
+    {
       id: 'grok',
       label: translate('auto.lib.agent.catalog.0baad2d5d2', 'Grok'),
       cmd: 'grok',

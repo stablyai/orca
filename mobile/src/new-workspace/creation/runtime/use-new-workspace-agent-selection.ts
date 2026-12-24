@@ -1,5 +1,6 @@
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useState } from 'react'
+import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import { isMobileTuiAgentEnabled } from '../../../agents/mobile-tui-agents'
 import {
   NEW_WORKTREE_BLANK_AGENT,
@@ -21,6 +22,7 @@ export type WorkspaceAgentPicker = {
 
 export function useNewWorkspaceAgentSelection(args: {
   visible: boolean
+  projectAgent?: TuiAgent
   runtimeSettings: NewWorktreeRuntimeSettings | null
   detection: WorkspaceAgentDetection
 }): {
@@ -38,11 +40,18 @@ export function useNewWorkspaceAgentSelection(args: {
   const [selectedAgentState, setSelectedAgent] =
     useState<NewWorktreeAgentOption>(NEW_WORKTREE_BLANK_AGENT)
   const [agentOverriddenState, setAgentOverridden] = useState(false)
+  const { projectAgent, runtimeSettings } = args
+  const preferProjectAgent =
+    projectAgent &&
+    ids?.has(projectAgent) &&
+    isMobileTuiAgentEnabled(projectAgent, runtimeSettings?.disabledTuiAgents)
   const resolution = resolveNewWorktreeAgentSelection({
     visible: args.visible,
     selectedAgent: selectedAgentState,
     agentOverridden: agentOverriddenState,
-    runtimeSettings: args.runtimeSettings,
+    runtimeSettings: preferProjectAgent
+      ? { ...runtimeSettings, defaultTuiAgent: projectAgent }
+      : runtimeSettings,
     // An explicit pick outlives a pending check; only the automatic pick waits for the answer.
     detectedAgentIds: ids ?? (agentOverriddenState ? null : UNVERIFIED_AGENTS)
   })

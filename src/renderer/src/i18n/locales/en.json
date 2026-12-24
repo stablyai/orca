@@ -4100,6 +4100,7 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
+          "nca_label": "NCA",
           "reasonix_label": "Reasonix",
           "minimax_code_label": "MiniMax Code"
         },
@@ -36024,7 +36025,21 @@
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
-      "cursorModelsPool": "Cursor Models"
+      "cursorModelsPool": "Cursor Models",
+      "nca": {
+        "agentPlan": "AP · Agent Plan",
+        "teamPlan": "TP · Team Plan",
+        "tokens": "Tokens used",
+        "subscription": "Subscription period",
+        "today": "Today",
+        "week": "This week",
+        "month": "This month",
+        "period": "Current period",
+        "signIn": "Sign in to NCA",
+        "unavailable": "Unavailable",
+        "title": "NCA · Current account usage",
+        "updated": "Updated"
+      }
     }
   },
   "files": {

@@ -1,5 +1,18 @@
 # Placement and remote execution
 
+NCA bots start a fresh chat in the named project's existing main workspace.
+Use the bound project when no other target is named. Match the correct computer
+and project path with `ORCA worktree list --environment <local-or-server> --json`.
+Pass the full workspace ID as one argument. Ask if ambiguous or if concurrent
+edits would conflict. For reviews, inspect the requested revision without
+modifying the shared checkout, switching branches or resetting work. Ask before
+creating any separate checkout.
+
+```text
+ORCA orchestration worker-start --environment local --spec "<brief>" --worktree "id:<local-worktree-id>" --agent nca
+ORCA orchestration worker-start --on <server> --spec "<brief>" --worktree "id:<remote-worktree-id>" --agent nca
+```
+
 Folder workspaces are valid. `new-child` and `new-top-level` make Git worktrees,
 never in a folder project; never `git init` a user's folder. From a multi-repo
 folder workspace, `new-child` nests under the folder and needs `--repo` naming

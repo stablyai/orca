@@ -3,7 +3,7 @@ import type { AgentJournalItemIdentity } from '../../../shared/agent-session/jou
 import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
-import type { PromptResponse } from '../generated/acp-protocol.generated'
+import type { ContentBlock, PromptResponse } from '../generated/acp-protocol.generated'
 import {
   AcpAuthRequiredError,
   AcpCompactionExitUnprovenError,
@@ -49,7 +49,7 @@ export type AcpEarlierPromptAnswer = (
 ) => Promise<PromptResponse>
 
 export function sendAcpTurnPrompt(
-  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane' | 'openingContext'>,
   entry: AcpInFlightTurn,
   promptId: string,
   handlers: {
@@ -76,7 +76,27 @@ export function sendAcpTurnPrompt(
         handle(answer)
       }
     }
-  const onResult = once(handlers.onResult)
+  // A replay, failed dispatch or cancelled first turn must not consume a new child's instructions.
+  const opening = earlier ? undefined : deps.openingContext
+  const prompt: ContentBlock[] = opening
+    ? [
+        {
+          type: 'resource',
+          resource: {
+            uri: 'orca://bot/instructions.md',
+            mimeType: 'text/markdown',
+            text: opening()
+          }
+        },
+        ...entry.send.prompt
+      ]
+    : entry.send.prompt
+  const onResult = once((result: PromptResponse) => {
+    if (opening && deps.openingContext === opening && result.stopReason !== 'cancelled') {
+      deps.openingContext = undefined
+    }
+    handlers.onResult(result)
+  })
   const onError = once(handlers.onError)
   if (!earlier) {
     deps.lane.translator.context.hidden.makeWay()
@@ -87,8 +107,8 @@ export function sendAcpTurnPrompt(
       ? earlier(onResult, onError)
       : earlier()
     : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta)
+      ? deps.connection.prompt(prompt, meta, onResult, onError)
+      : deps.connection.prompt(prompt, meta)
   entry.sent = true
   answered.then(onResult, onError)
 }

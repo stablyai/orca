@@ -24,6 +24,8 @@ import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-s
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
+  /** In-memory context for a session's first user turn. Never put it on argv or in a workspace. */
+  openingContext?: () => string
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
@@ -64,6 +66,8 @@ export type AcpInstructionsDelivery = {
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
+  /** Prompt-only delivery cannot add the visuals skill to a system prompt. */
+  promptOnly?: true
   withoutText?: true
   launch: AcpInstructionsLaunchInput
   /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */

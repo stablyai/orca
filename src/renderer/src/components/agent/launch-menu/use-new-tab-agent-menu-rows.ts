@@ -44,6 +44,11 @@ import type { AgentMenuObservationOptions } from './agent-menu-observation-optio
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { readChatProgram } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import {
+  workspaceProjectAgent,
+  withProjectAgent
+} from '@/runtime/agent-launch-settings/project-agent-preference'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
@@ -116,7 +121,19 @@ export function useAgentMenuObservation(
     viewActive && (open || shown),
     viewActive && open
   )
-  const { settings, pending: preferencesPending } = hostPreferences
+  const projectAgent = useAppStoreKeyWhen(
+    viewActive && (open || shown) && !unresolvedTarget,
+    'repos',
+    (repos) =>
+      workspaceProjectAgent(
+        repos,
+        workspace,
+        ExecutionHost.parseExecutionHostId(facts.executionHostId)?.id
+      ),
+    undefined
+  )
+  const settings = withProjectAgent(hostPreferences.settings, projectAgent)
+  const preferencesPending = hostPreferences.pending
   useAgentMenuSettingsSubscription(
     settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
   )

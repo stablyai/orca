@@ -1,3 +1,4 @@
+import { NCA_MACOS_CLI } from '../../../agent-launch/catalog/nca'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../agent-launch/catalog/tui-agent-display-names'
 import type { AgentSessionAccountKind } from '../../failures/agent-session-availability'
 import {
@@ -95,6 +96,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
   { agent: 'muse', loginCommand: ['muse', 'login'] },
+  { agent: 'nca', loginCommand: ['nca'], slashCommand: '/login' },
   { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {
     agent: 'droid',
@@ -214,8 +216,11 @@ export function agentSessionSignInDisplayCommand(
 
 function signInStockArgv(
   entry: (typeof AGENT_SESSION_SETUP_COMMANDS)[number],
-  options: { account?: AgentSessionAccountKind; remote: boolean }
+  options: { account?: AgentSessionAccountKind; remote: boolean; platform?: NodeJS.Platform }
 ): readonly string[] {
+  if (entry.agent === 'nca' && options.platform === 'darwin') {
+    return [NCA_MACOS_CLI]
+  }
   return options.account === 'system' && 'systemLoginCommand' in entry
     ? entry.systemLoginCommand
     : options.remote && 'remoteLoginCommand' in entry
