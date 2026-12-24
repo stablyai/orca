@@ -257,6 +257,7 @@ export function createBrowserScreencastSnapshotCapture(
           return false
         }
         // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
+        // A failure must still reach the stale check, which hands a live clean mark to the superseding resize.
         const data = await captureScreencastCdpScreenshot(
           options,
           (method, params) =>
@@ -272,7 +273,7 @@ export function createBrowserScreencastSnapshotCapture(
                   LAYOUT_METRICS_TIMEOUT_MS
                 ),
           isStale
-        )
+        ).catch(() => null)
         const bailedAfterCdp = bailIfStale()
         if (bailedAfterCdp !== null) {
           return bailedAfterCdp
