@@ -143,11 +143,13 @@ export function useMobileNativeChatImageAttachments({
   })
 
   // Images riding a send that hasn't settled: the text stays as sent, or the draft won't clear.
-  const sendingIds = useRef<readonly string[]>([])
+  // Per terminal, as sends are: another chat's send must not end this one's hold.
+  const sending = useRef(new Map<string | null, readonly string[]>())
   const removeAttachment = useCallback(
     (id: string): void => {
       if (scopeKey) {
-        takeMobileNativeChatDraftImage(scopeKey, id, !sendingIds.current.includes(id))
+        const riding = [...sending.current.values()].some((ids) => ids.includes(id))
+        takeMobileNativeChatDraftImage(scopeKey, id, !riding)
       }
     },
     [scopeKey]
@@ -175,7 +177,7 @@ export function useMobileNativeChatImageAttachments({
         }
         const pendingImages = queued ? queued.images : attachments
         const sentImageIds = pendingImages.map((attachment) => attachment.id)
-        sendingIds.current = sentImageIds
+        sending.current.set(operationTerminal, sentImageIds)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -310,7 +312,7 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
       } finally {
-        sendingIds.current = []
+        sending.current.delete(operationTerminal)
         if (operationTerminal) {
           releaseMobileNativeChatTerminalWrite(operationTerminal)
         }
