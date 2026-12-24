@@ -23,7 +23,8 @@ export function useGitLabDetailsEditing(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     bodyDraft,
@@ -57,7 +58,11 @@ export function useGitLabDetailsEditing(
     setLabelOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      const labels = await gitLabApiFor(repoSelector).listLabels(repoSelector)
+      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro (E9).
+      const labels = await gitLabApiFor(repoSelector).listLabels({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
       if (ownsResult()) {
         setLabelOptions(normalizeGitLabLabels(labels))
       }
@@ -195,6 +200,7 @@ export function useGitLabDetailsEditing(
         showGitLabMutationError(error)
       }
     } finally {
+      onItemChanged()
       // Only while this item is still shown: a switched-to item keeps its own read and busy state.
       if (ownsResult()) {
         setDetailsSaving(false)
@@ -211,6 +217,7 @@ export function useGitLabDetailsEditing(
     item,
     labelDraft,
     mountedRef,
+    onItemChanged,
     repoSelector,
     setBodyDraft,
     setDetails,

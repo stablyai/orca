@@ -4,7 +4,7 @@ import type Database from '../../sqlite/sync-database'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageShowsAsCard as showsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import { combinedQueueBody, refuseBatch } from './journal-domain-queue-batch-body'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
@@ -17,6 +17,7 @@ import {
 import { JournalSqlScope } from './journal-sql-scope'
 import {
   insertJournalDomainQueueRow,
+  journalDomainAdmittedPersonal as isPersonalCard,
   replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
@@ -24,12 +25,11 @@ import type { JournalDomainSubmissionTarget } from './journal-domain-submission-
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
-import {
-  queueBatchRevision,
-  visibleResumableQueuePause
-} from './queued-messages/queued-message-pause'
+import { queuePauseHolding } from './queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
+import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
@@ -68,7 +68,7 @@ export function admitJournalQueueBatch(
   facts: JournalWriterHostFacts & { send?: JournalBatchAuthority },
   savedAt: number
 ) {
-  const { batch } = operation
+  const { batch, clientMessageId, fence } = operation
   if (facts.send?.handle !== target.ownerToken) {
     refuseBatch('changed')
   }
@@ -111,7 +111,13 @@ export function admitJournalQueueBatch(
   }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
-  const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
+  const pauses = readJournalDomainQueuePauses(
+    db,
+    target,
+    facts.reopenFloor ?? null,
+    live,
+    facts.releasedMailTurn
+  )
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
     refuseBatch('changed')
   }
@@ -123,7 +129,7 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  // Matches the publication, which shows waiting notices as cards while any pause is visible.
+  // Match the cards covered by the published pause.
   const paused = visibleResumableQueuePause(pauses, liveCards) !== null
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
@@ -137,7 +143,7 @@ export function admitJournalQueueBatch(
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      queuedMessageShowsAsCard(message, paused) &&
+      showsCard(message, paused && (isPersonalCard(card) || !!queuePauseHolding(pauses, card))) &&
       (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
     )
   })
@@ -177,7 +183,6 @@ export function admitJournalQueueBatch(
   if (!firstRun) {
     throw new Error('queue batch produced no submissions')
   }
-  const { clientMessageId, fence } = operation
   if (
     liveSelection &&
     (runs.length !== 1 ||

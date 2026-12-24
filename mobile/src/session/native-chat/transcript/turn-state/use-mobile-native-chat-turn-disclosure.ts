@@ -1,28 +1,30 @@
 import { useMobileNativeChatGeneratedImageAnswers } from '../message-content/use-mobile-native-chat-generated-image-answers'
+import { mobileNativeChatTurnBars } from './mobile-native-chat-bot-turn-edges'
 import { useMobileNativeChatTurnDiffs } from './use-mobile-native-chat-turn-diffs'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
 import { useCallback, useMemo } from 'react'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
-import { foldBotItemNotes } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { foldBotTurnNotes } from '../projection/mobile-bot-item-note-turns'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import { mobileLiveLineGate } from './mobile-native-chat-live-line-gate'
+import {
+  mobileLiveLineGate,
+  mobileNativeChatLiveLineView
+} from './mobile-native-chat-live-line-gate'
 import { nativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { mobileNativeChatListedRows } from './mobile-native-chat-listed-rows'
 import { NATIVE_CHAT_STREAMING_ID } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
 import { mobileNativeChatFooterGap } from '../projection/mobile-native-chat-row-gaps'
+import { mobileNativeChatTurnLineSideProps } from './mobile-native-chat-turn-line-sides'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
-import {
-  nativeChatRowsInDrawOrder,
-  nativeChatTurnBarRows
-} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
+import { nativeChatRowsInDrawOrder } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
-import { mobileNativeChatReplyActionIndices } from './mobile-native-chat-reply-actions'
+import { useMobileNativeChatTurnEffects } from './use-mobile-native-chat-turn-effects'
 import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
 import type {
   MobileNativeChatLiveLine,
@@ -59,7 +61,7 @@ export function useMobileNativeChatTurnDisclosure({
   } = useMemo(() => {
     if (!enabled) {
       return {
-        rows: foldBotItemNotes(messages),
+        rows: foldBotTurnNotes(messages, NO_TURN_KEYS),
         turnKeys: NO_TURN_KEYS,
         liveTurnKey: undefined,
         unresolvedRowIds: undefined,
@@ -69,7 +71,7 @@ export function useMobileNativeChatTurnDisclosure({
     const membership = nativeChatTurnMembership(messages, turnJournal)
     const turnKeys = nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
     return {
-      rows: foldBotItemNotes(nativeChatRowsInDrawOrder(messages, membership.drawOrder), turnKeys),
+      rows: foldBotTurnNotes(nativeChatRowsInDrawOrder(messages, membership.drawOrder), turnKeys),
       turnKeys,
       liveTurnKey: membership.liveTurnKey,
       partialTurnKey: membership.partialTurnKey,
@@ -110,7 +112,7 @@ export function useMobileNativeChatTurnDisclosure({
   const [expandedTurnIds, toggleExpandedTurn] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const [expandedReasoning, toggleReasoning] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
-  const bars = useMemo(() => nativeChatTurnBarRows(rows, turnKeys), [rows, turnKeys])
+  const bars = useMemo(() => mobileNativeChatTurnBars(rows, turnKeys), [rows, turnKeys])
 
   const inLiveWorkingTurn = useCallback(
     (index: number) =>
@@ -149,9 +151,11 @@ export function useMobileNativeChatTurnDisclosure({
     ]
   )
   const liveReasoningId = line?.reasoning?.message.id
-  const replyActionIndices = useMemo(
-    () => mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn),
-    [rows, turnKeys, inLiveWorkingTurn]
+  const { effectProps, drawn } = useMobileNativeChatTurnEffects(
+    { rows, turnKeys, inLiveWorkingTurn, isWorking },
+    answers.undrawnRows,
+    quiet?.ids,
+    receipts
   )
   const { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries } =
     useMobileNativeChatTranscriptRows({
@@ -159,13 +163,12 @@ export function useMobileNativeChatTurnDisclosure({
       rows,
       turnKeys,
       receipts,
-      undrawnRows: answers.undrawnRows,
       completedByTurn,
       expandedTurnKeys: expandedTurnIds,
       liveReasoningId,
       turnDiffs: summaries,
       turnBars: { bars, quiet, active, activeTurnKey },
-      replyActionIndices
+      ...drawn
     })
   const linePlacement = mobileNativeChatLiveLinePlacement(line, {
     active,
@@ -176,20 +179,16 @@ export function useMobileNativeChatTurnDisclosure({
     listMessages: waiting.listMessages,
     liveRun: { trailingRunIndex, inLiveWorkingTurn }
   })
-  const liveLine = useMemo<MobileNativeChatLiveLine | null>(
+  const liveLine = useMemo(
     () =>
-      line && {
-        ...line,
+      mobileNativeChatLiveLineView(line, {
         awaitsAgent: gate.awaitsAgent,
-        // A bare "Working…" or "Waiting for <agent>…" right under the turn line repeats it, so the
-        // turn line spins in its place; a step the live run's header names repeats that run. Either
-        // way the line stays mounted, empty, so TalkBack hears its next step.
-        hidden: linePlacement === 'merged' || linePlacement === 'repeats',
-        reasoningExpanded:
-          line.reasoning !== null &&
-          expandedReasoning.has(nativeChatReasoningDisclosureKey(line.reasoning.message.id))
-      },
-    [expandedReasoning, gate.awaitsAgent, line, linePlacement]
+        placement: linePlacement,
+        expandedReasoning,
+        rows,
+        listMessages: waiting.listMessages
+      }),
+    [expandedReasoning, gate.awaitsAgent, line, linePlacement, rows, waiting.listMessages]
   )
   const footerGap = useMemo(
     () => mobileNativeChatFooterGap(waiting.listMessages, waiting.indexById, rowGaps.bottoms),
@@ -217,9 +216,10 @@ export function useMobileNativeChatTurnDisclosure({
         turnStatus?.workedSeconds != null && turnKey ? turnSummaries.get(turnKey) : undefined
       return {
         turnDiff: summaries.get(message.id),
+        ...effectProps(index, message.id),
         turnStatus,
         ...(turnSummary ? { turnSummary } : {}),
-        ...(turnLines.get(index) === 'above' ? { turnStatusAbove: true } : {}),
+        ...mobileNativeChatTurnLineSideProps(turnLines.get(index)),
         ...(linePlacement === 'merged' && turnStatus !== null && turnKey === activeTurnKey
           ? { turnStatusLive: true as const }
           : {}),
@@ -234,15 +234,13 @@ export function useMobileNativeChatTurnDisclosure({
           ? { inActingTurn: true as const }
           : {}),
         // A bot's answer that drew only its marker keeps just its turn's bar, as a folded row does.
-        ...(fold.foldedRows.has(index) || answers.undrawnRows.has(index)
-          ? { foldedAway: true }
-          : {}),
+        ...(fold.foldedRows.has(index) || drawn.undrawnRows.has(index) ? { foldedAway: true } : {}),
         ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
           : isWorking && message.id === NATIVE_CHAT_STREAMING_ID,
-        withoutMeta: message.role === 'assistant' && !replyActionIndices.has(index),
+        withoutMeta: message.role === 'assistant' && !drawn.replyActionIndices.has(index),
         trailingRun:
           index === trailingRunIndex ||
           (workRuns.heads.get(index)?.includes(rows[trailingRunIndex]!) ?? false),
@@ -265,6 +263,8 @@ export function useMobileNativeChatTurnDisclosure({
     [
       turnKeys,
       answers,
+      drawn,
+      effectProps,
       summaries,
       waiting,
       enabled,
@@ -274,7 +274,6 @@ export function useMobileNativeChatTurnDisclosure({
       completedByTurn,
       expandedTurnIds,
       inLiveWorkingTurn,
-      replyActionIndices,
       trailingRunIndex,
       workRuns,
       rowGaps,

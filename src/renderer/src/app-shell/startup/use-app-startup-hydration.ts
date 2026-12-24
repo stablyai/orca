@@ -1,4 +1,4 @@
-import { preloadWorktreeViewport } from '@/components/sidebar/worktree-list/viewport/WorktreeViewport'
+import { preloadWorktreeList } from '@/components/sidebar/worktree-list/listing/worktree-list-chunks'
 import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { useEffect, useRef } from 'react'
@@ -121,7 +121,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         // Warm visible rows while project groups and workspace sessions are still loading.
         if (!cancelled && persistedUI.sidebarOpen && useAppStore.getState().repos.length > 0) {
-          preloadWorktreeViewport()
+          preloadWorktreeList()
         }
         await timeRendererStartupStep('repo-catalog-settlement', () =>
           actions.awaitLocalRepoCatalogSettlement()
@@ -245,9 +245,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
               const blockingConnectionIds = collectActiveWorkspaceSshTargetIds(
                 useAppStore.getState()
               )
+              const { registeredEnvironmentIds } = await runtimeHostsPromise
               await restoreSshConnectionsForStartup({
                 connectionIds,
                 blockingConnectionIds,
+                registeredEnvironmentIds,
                 setDeferredSshReconnectTargets: actions.setDeferredSshReconnectTargets,
                 removeDeferredSshReconnectTarget: actions.removeDeferredSshReconnectTarget,
                 publishSshConnectionState: actions.setSshConnectionState

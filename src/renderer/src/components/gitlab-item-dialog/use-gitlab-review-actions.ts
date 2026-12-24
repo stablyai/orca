@@ -1,3 +1,4 @@
+import { inlineCommentLineNumber } from './inline-comment-line'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -15,7 +16,8 @@ export function useGitLabReviewActions(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     claimDetailsOwner,
@@ -42,7 +44,11 @@ export function useGitLabReviewActions(
     setReviewerOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      const users = await gitLabApiFor(repoSelector).listAssignableUsers(repoSelector)
+      // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro (E9).
+      const users = await gitLabApiFor(repoSelector).listAssignableUsers({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
       if (ownsResult()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }
@@ -111,6 +117,7 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
+        onItemChanged()
         // Only while this item is still shown: a switched-to item keeps its own read and busy state.
         if (ownsResult()) {
           setReviewerUpdating(false)
@@ -125,6 +132,7 @@ export function useGitLabReviewActions(
       handleRefresh,
       item,
       mountedRef,
+      onItemChanged,
       repoSelector,
       setDetails,
       setReviewerDraftId,
@@ -138,24 +146,9 @@ export function useGitLabReviewActions(
       return
     }
     const file = (details.files ?? []).find((row) => row.path === inlineCommentFilePath)
-    const line = Number.parseInt(inlineCommentLine, 10)
+    const line = inlineCommentLineNumber(inlineCommentLine)
     const bodyState = getCommentBodySubmitState(inlineCommentBody)
-    if (!file || !Number.isFinite(line) || line <= 0 || bodyState.status === 'empty') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.00d0d25825',
-          'File, line, and comment are required.'
-        )
-      )
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (!file || line === null || bodyState.status !== 'ready') {
       return
     }
     if (!details.baseSha || !details.startSha || !details.headSha) {

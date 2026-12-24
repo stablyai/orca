@@ -35,6 +35,9 @@ export function sidecarUnchanged(
 
 // Older cache rows omit this field; reparse only when discovery finds a sidecar.
 export function parsePersistedSidecar(value: unknown): SessionSidecarObservation | undefined {
+  if (isRecord(value) && typeof value.contentRevision === 'number') {
+    value = value.sidecar
+  }
   if (value === 'none' || value === 'unknown') {
     return value
   }

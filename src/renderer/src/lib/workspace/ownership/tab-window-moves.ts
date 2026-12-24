@@ -1,12 +1,14 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
-  MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type GroupWindowClaim,
-  type WindowClaim,
   type WindowOwnershipSnapshot,
   type WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
+import {
+  workspaceWindowKeyOf,
+  type TabWindowDestination,
+  type TabWindowWorkspace
+} from '../../../../../shared/window-ownership/tab-window-destinations'
 import type {
   WindowDropPoint,
   ClaimResult,
@@ -19,70 +21,6 @@ import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
-
-export type TabWindowWorkspace = {
-  readonly hostId: ExecutionHostId
-  readonly workspaceKey: string
-}
-
-/** Where a tab or group can go besides a new window: the workspace's window and its tab windows. */
-export type TabWindowDestination = {
-  readonly windowKey: string
-  /** The workspace's own window rather than one of its tab windows. */
-  readonly isWorkspaceWindow: boolean
-}
-
-function isGroupClaimOf(claim: WindowClaim, workspace: TabWindowWorkspace): boolean {
-  return (
-    claim.kind === 'group' &&
-    claim.hostId === workspace.hostId &&
-    claim.workspaceKey === workspace.workspaceKey
-  )
-}
-
-/** Window keys of the tab windows holding groups of this workspace, in window-number order. */
-export function tabWindowKeysOfWorkspace(
-  snapshot: WindowOwnershipSnapshot,
-  workspace: TabWindowWorkspace
-): string[] {
-  const keys: string[] = []
-  for (const entry of snapshot.claims) {
-    if (
-      entry.claims.length > 0 &&
-      entry.claims.every((claim) => isGroupClaimOf(claim, workspace))
-    ) {
-      keys.push(entry.windowKey)
-    }
-  }
-  return keys
-}
-
-/** The window that draws the workspace's unclaimed groups. */
-export function workspaceWindowKeyOf(
-  snapshot: WindowOwnershipSnapshot,
-  workspace: TabWindowWorkspace
-): string {
-  return (
-    snapshot.ownerByWorkspace[workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)] ??
-    MAIN_WINDOW_KEY
-  )
-}
-
-/** Move to Window targets seen from `fromWindowKey`: other tab windows of the workspace, then its own window. */
-export function tabWindowDestinations(
-  snapshot: WindowOwnershipSnapshot,
-  workspace: TabWindowWorkspace,
-  fromWindowKey: string
-): TabWindowDestination[] {
-  const destinations: TabWindowDestination[] = tabWindowKeysOfWorkspace(snapshot, workspace)
-    .filter((windowKey) => windowKey !== fromWindowKey)
-    .map((windowKey) => ({ windowKey, isWorkspaceWindow: false }))
-  const workspaceWindowKey = workspaceWindowKeyOf(snapshot, workspace)
-  if (workspaceWindowKey !== fromWindowKey) {
-    destinations.push({ windowKey: workspaceWindowKey, isWorkspaceWindow: true })
-  }
-  return destinations
-}
 
 /** Tab windows holding tabs of this workspace, as main last broadcast them. */
 export function splitWindowsOfWorkspace(
@@ -116,14 +54,12 @@ export function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): Gr
 export async function moveTabToNewWindow(
   workspace: TabWindowWorkspace,
   tabId: string,
-  dropPoint?: WindowDropPoint,
-  options?: { readonly discardUnsavedBrowserPages?: boolean }
+  dropPoint?: WindowDropPoint
 ): Promise<ClaimResult> {
   const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
   return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
     item,
     ...(dropPoint ? { dropPoint } : {}),
-    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {}),
     target: 'new-window',
     cause: 'user',
     select: true
@@ -133,15 +69,9 @@ export async function moveTabToNewWindow(
 export async function moveTabsToWindow(
   workspace: TabWindowWorkspace,
   tabIds: readonly string[],
-  windowKey: string,
-  options?: { readonly discardUnsavedBrowserPages?: boolean }
+  windowKey: string
 ): Promise<ClaimResult> {
-  const request: WindowMoveTabsRequest = {
-    ...workspace,
-    tabIds,
-    target: { windowKey },
-    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
-  }
+  const request: WindowMoveTabsRequest = { ...workspace, tabIds, target: { windowKey } }
   return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.moveTabs', request)
 }
 

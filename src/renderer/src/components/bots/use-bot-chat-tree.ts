@@ -318,6 +318,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
     ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
+    ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
     refreshFailed,
@@ -342,3 +343,5 @@ export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
 }
+
+export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []

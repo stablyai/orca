@@ -21,7 +21,9 @@ import {
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
-  CONNECTOR_SHARE_NAMES_FEATURE
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
+  CONNECTOR_SHARE_NAMES_FEATURE,
+  CONNECTOR_SHARE_PHONES_FEATURE
 } from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
@@ -59,7 +61,8 @@ const FEATURES = [
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
-  ITEM_LINKS_FEATURE
+  ITEM_LINKS_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.
@@ -84,6 +87,8 @@ export type ConnectorHelloSaid = {
   hostKey: string | null
   /** Whether this machine advertises `item.ask.card` (host setting opted in and itemAnswer wired). */
   itemAskCard: boolean
+  /** Whether this machine advertises `shares.phones`. */
+  sharePhones: boolean
 }
 
 /**
@@ -101,16 +106,18 @@ export function connectorHelloSaid(
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
   const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
+  const sharePhones = machine.takesSharePhones?.() === true
+  const same = { triggers, hostKey, itemAskCard, sharePhones }
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
-    return { bots, paged: false, cut: false, triggers, hostKey, itemAskCard }
+    return { bots, paged: false, cut: false, ...same }
   }
   if (cloudFeatures === null) {
-    return { bots: null, paged: false, cut: false, triggers, hostKey, itemAskCard }
+    return { bots: null, paged: false, cut: false, ...same }
   }
   return cloudFeatures.has('bots.pages' satisfies ConnectorCloudFeature)
-    ? { bots, paged: true, cut: false, triggers, hostKey, itemAskCard }
-    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey, itemAskCard }
+    ? { bots, paged: true, cut: false, ...same }
+    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, ...same }
 }
 
 function helloBotPages(said: ConnectorHelloSaid) {
@@ -200,7 +207,8 @@ export function connectorHello(
     features: [
       ...FEATURES,
       ...(machine.prEvent ? ['prEvents'] : []),
-      ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : [])
+      ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : []),
+      ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : [])
     ],
     sources: SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
