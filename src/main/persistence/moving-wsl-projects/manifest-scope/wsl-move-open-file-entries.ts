@@ -6,12 +6,13 @@ import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/w
 export function withOneEntryPerOpenFile(
   payload: OrcadMigrationCatalogPayload
 ): OrcadMigrationCatalogPayload {
-  const workspaceSession = payload.dormantState?.workspaceSession
-  if (!workspaceSession?.openFilesByWorktree) {
+  const { dormantState } = payload
+  const saved = dormantState?.workspaceSession
+  if (!saved?.openFilesByWorktree) {
     return payload
   }
   const openFilesByWorktree = Object.fromEntries(
-    Object.entries(workspaceSession.openFilesByWorktree).map(([owner, files]) => {
+    Object.entries(saved.openFilesByWorktree).map(([owner, files]) => {
       const kept = new Map<string, PersistedOpenFile>()
       for (const file of files) {
         const key = editorFileKey(file)
@@ -24,11 +25,6 @@ export function withOneEntryPerOpenFile(
       return [owner, [...kept.values()]]
     })
   )
-  return {
-    ...payload,
-    dormantState: {
-      ...payload.dormantState,
-      workspaceSession: { ...workspaceSession, openFilesByWorktree }
-    }
-  }
+  const workspaceSession = { ...saved, openFilesByWorktree }
+  return { ...payload, dormantState: { ...dormantState, workspaceSession } }
 }
