@@ -51,6 +51,7 @@ describe('unchanged bot edits', () => {
         readBytes: io,
         listNames: io,
         statFile: vi.fn().mockResolvedValue(null),
+        isDirectory: vi.fn().mockResolvedValue(false),
         fileMissing: io,
         writeBytes: io,
         replaceBytes: io,

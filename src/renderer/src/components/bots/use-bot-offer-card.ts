@@ -4,7 +4,7 @@ import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useTranslate } from '@/i18n/use-translate'
-import { createBot, openBotHomeTabById } from '@/lib/bot-catalog'
+import { createBot, openBotHomeTabById, useHostBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import { botHostHas } from '@/lib/bot-host-status'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
@@ -32,6 +32,7 @@ import {
 } from './bot-offer-acceptance'
 import { botErrorMessage } from './bot-presentation'
 import { useOwnInstallation } from './use-paired-server-client-mentions'
+import { useNewBotShare } from './NewBotSharePicker'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 
 type OfferState = ReturnType<typeof botCreateOfferState>
@@ -121,6 +122,8 @@ export function useBotOfferCard({
 }) {
   const t = useTranslate()
   const explicit = offer.proposal.destination
+  // The owner's own choice, among the bots on the computer that would make it.
+  const share = useNewBotShare(true, proposer.hostId, useHostBots(proposer.hostId))
   const marker = proposer.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
   // A deleted marker may be a remote receipt; a named computer's card always reads its receipt.
   const readReceipt = teammate
@@ -230,10 +233,13 @@ export function useBotOfferCard({
     },
     routes: acceptance.routes,
     busy: creating || Boolean(remote) || Boolean(explicit && remote === undefined),
+    share: share.choice,
     submit
   }
   return {
     state,
+    // Edit shows the choice in the dialog instead; a remote offer is made on a computer this card can't list.
+    sharePicker: !teammate && !explicit && !editing && state.kind === 'open' ? share.picker : null,
     created: createdRef
       ? bots.find((bot) => bot.id === createdRef.id && bot.hostId === createdRef.hostId)
       : undefined,
@@ -252,7 +258,11 @@ export function useBotOfferCard({
         setEditing(true)
       }
     },
-    accept: () => submit(createTarget, proposalCreateParams(offer.proposal, createAgent, options)),
+    accept: () =>
+      submit(createTarget, {
+        ...proposalCreateParams(offer.proposal, createAgent, options),
+        ...(share.shareFrom ? { shareFrom: share.shareFrom } : {})
+      }),
     createBlocked:
       teammate || Boolean(explicit && (!destination || blockedHint || remote !== null)),
     checkCreation:

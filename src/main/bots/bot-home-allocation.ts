@@ -7,8 +7,11 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import type { BotControllerDependencies } from './bot-controller'
 import type { BotAllocationCheckpoint } from './bot-controller-store'
 import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './bot-home'
+import { botHomeShareOf, shareBotSoulAndMemory } from './bot-home-share'
 
-export type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
+export type HomeStore = Required<
+  Pick<RuntimeStore, 'getBots' | 'getProjectGroups' | 'createProjectGroup'>
+>
 type HomeRecord = { folder: string; folderWorkspaceId: string }
 type HomeDeps = Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'createFolderWorkspace'>
 
@@ -24,8 +27,14 @@ export async function allocateBotHome(
   const folder = checkpoint ? `${slug}-${id}` : slug
   await checkpoint?.({ ...draft, folder, folderWorkspaceId: id })
   const soul = input.seed ? proposalSoul(name, input.seed) : undefined
-  const fill = (path: string, folder: string) =>
-    writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
+  // What the owner chose to share from another bot, in place of what the new home was seeded with.
+  const share = botHomeShareOf(store.getBots(), input.shareFrom, deps.botsRoot())
+  const fill = async (path: string, folder: string): Promise<void> => {
+    await writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
+    if (share) {
+      await shareBotSoulAndMemory(deps.filesystem, share, path)
+    }
+  }
   return makeBotsHome(deps, store, folder, name, agent, fill, Boolean(checkpoint))
 }
 

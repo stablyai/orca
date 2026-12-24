@@ -1,0 +1,119 @@
+// The owner's choice when creating a bot: start it with copies of another bot's soul and memory.
+// Nothing is shared until a bot is picked, so a new bot starts blank as it always has.
+import { useEffect, useId, useState } from 'react'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { useTranslate } from '@/i18n/use-translate'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_CREATE_SHARE_FROM_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import type { Bot } from '../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
+
+export type NewBotShareChoice = NonNullable<BotCreateParams['shareFrom']>
+
+const NONE = '__none__'
+
+/** What the create call is sent for a choice; undefined when nothing is shared, or the bot is gone. */
+function shareFromChoice(
+  choice: NewBotShareChoice | null,
+  bots: readonly Bot[]
+): BotCreateParams['shareFrom'] {
+  return choice && (choice.soul || choice.memory) && bots.some((bot) => bot.id === choice.botId)
+    ? choice
+    : undefined
+}
+
+function NewBotSharePicker({
+  bots,
+  choice,
+  onChange
+}: {
+  bots: readonly Bot[]
+  choice: NewBotShareChoice | null
+  onChange: (choice: NewBotShareChoice | null) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const labelId = useId()
+  const picked = choice && bots.some((bot) => bot.id === choice.botId) ? choice : null
+  const part = (key: 'soul' | 'memory', label: string) => (
+    <label className="flex items-center gap-1.5 text-xs text-foreground">
+      <Checkbox
+        size="sm"
+        checked={picked?.[key] ?? false}
+        onCheckedChange={(on) => picked && onChange({ ...picked, [key]: on === true })}
+      />
+      {label}
+    </label>
+  )
+  return (
+    <div className="space-y-1.5">
+      <p id={labelId} className="text-xs text-muted-foreground">
+        {t('bots.new.shareFrom', 'Start from another bot')}
+      </p>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <Select
+          value={picked?.botId ?? NONE}
+          onValueChange={(botId) =>
+            onChange(botId === NONE ? null : { botId, soul: true, memory: true })
+          }
+        >
+          <SelectTrigger size="xs" aria-labelledby={labelId} className="max-w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>{t('bots.new.shareNone', 'Starts blank')}</SelectItem>
+            {bots.map((bot) => (
+              <SelectItem key={bot.id} value={bot.id}>
+                {bot.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {picked ? (
+          <>
+            {part('soul', t('settings.bots.soul', 'Soul'))}
+            {part('memory', t('settings.bots.memory', 'Memory'))}
+          </>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+/** The owner's choice for a new bot made on `hostId`, among that computer's bots: `shareFrom` for
+ *  the create call and `picker`, the control to render (null where the computer has no bots, or an
+ *  Orca too old to share). `initial` is what the choice starts at, and what closing puts back. */
+export function useNewBotShare(
+  open: boolean,
+  hostId: ExecutionHostId,
+  bots: readonly Bot[],
+  initial?: NewBotShareChoice | null
+): {
+  choice: NewBotShareChoice | null
+  shareFrom: BotCreateParams['shareFrom']
+  picker: React.ReactNode
+} {
+  const [choice, setChoice] = useState<NewBotShareChoice | null>(initial ?? null)
+  const supported = useBotHostHas(hostId, BOTS_CREATE_SHARE_FROM_RUNTIME_CAPABILITY)
+  const picked = choice && bots.some((bot) => bot.id === choice.botId) ? choice : null
+  useEffect(() => {
+    if (!open) {
+      setChoice(initial ?? null)
+    }
+  }, [open, initial])
+  return {
+    choice,
+    shareFrom: supported ? shareFromChoice(picked, bots) : undefined,
+    picker:
+      supported && bots.length > 0 ? (
+        <NewBotSharePicker bots={bots} choice={picked} onChange={setChoice} />
+      ) : null
+  }
+}

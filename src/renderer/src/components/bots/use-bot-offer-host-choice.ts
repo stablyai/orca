@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createBot } from '@/lib/bot-catalog'
+import { createBot, useHostBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotProposal } from '../../../../shared/bots/bot-proposal'
 import {
@@ -10,6 +10,7 @@ import {
 import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
 import { useBotCreateHost, type BotCreateHost } from './bot-create-hosts'
 import { openRemoteOfferBot, type BotOfferRoute } from './bot-offer-acceptance'
+import { useNewBotShare, type NewBotShareChoice } from './NewBotSharePicker'
 
 /** New bot opened from an offer card: the computers that can accept it, and the card's accept. */
 export type BotOfferDialogAcceptance = {
@@ -18,6 +19,8 @@ export type BotOfferDialogAcceptance = {
   explicit: boolean
   routes: readonly BotOfferRoute[]
   busy: boolean
+  /** What the owner chose on the card to share from another bot; the dialog's choice starts there. */
+  share?: NewBotShareChoice | null
   submit: (route: BotOfferRoute | undefined, params: BotCreateParams) => Promise<Bot | null>
 }
 
@@ -30,6 +33,10 @@ export function useBotOfferHostChoice(
 ) {
   const initial = offer?.initial
   const raw = useBotCreateHost(open, hosts, initial?.hostId ?? offerHostId, initial)
+  const hostBots = useHostBots(raw.host.hostId)
+  const share = useNewBotShare(open, raw.host.hostId, hostBots, offer?.share)
+  const withShare = (params: BotCreateParams): BotCreateParams =>
+    share.shareFrom ? { ...params, shareFrom: share.shareFrom } : params
   const [pinned, setPinned] = useState(initial?.installationId)
   // A destination that connects after Edit opened is picked, unless the owner already picked one.
   const unresolved = raw.host.hostId === UNRESOLVED_OWNER_HOST_ID
@@ -52,8 +59,10 @@ export function useBotOfferHostChoice(
     here,
     omitted,
     worktrees: omitted ? undefined : worktrees,
+    hostBots,
+    sharePicker: share.picker,
     create: (hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot | null> =>
-      offer ? offer.submit(route, params) : createBot(hostId, params),
+      offer ? offer.submit(route, withShare(params)) : createBot(hostId, withShare(params)),
     reveal: (bot: Bot) =>
       offer && !here && route ? () => openRemoteOfferBot(route, bot) : undefined
   }

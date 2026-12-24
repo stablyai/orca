@@ -362,6 +362,7 @@ function OfferCard({
             ) : null}
           </NativeChatExpandable>
         ) : null}
+        {card.sharePicker ? <div className="mt-2">{card.sharePicker}</div> : null}
       </NativeChatCardFrame>
       {!teammate && editing ? (
         <Suspense fallback={null}>
