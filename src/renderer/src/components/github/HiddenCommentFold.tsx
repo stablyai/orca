@@ -20,15 +20,19 @@ export function HiddenCommentFold({
   const t = useTranslate()
   const contentId = useId()
   const [open, setOpen] = useState(!hiddenReason || defaultOpen)
+  const [opened, setOpened] = useState(open)
   if (!hiddenReason && !open) {
     setOpen(true)
+  }
+  if (open && !opened) {
+    setOpened(true)
   }
   // Plain content: Radix measures each one on mount, which every visible comment would pay for.
   return (
     <div className={cn('min-w-0', hiddenReason && 'rounded-lg border border-border/40 bg-card/40')}>
       {hiddenReason ? (
         <Collapsible open={open} onOpenChange={setOpen}>
-          <CollapsibleTrigger variant="summary" aria-controls={open ? contentId : undefined}>
+          <CollapsibleTrigger variant="summary" aria-controls={opened ? contentId : undefined}>
             <span className="min-w-0 truncate text-[13px] font-medium">
               {hiddenCommentLabel(hiddenReason, author, t)}
             </span>
@@ -36,8 +40,9 @@ export function HiddenCommentFold({
           </CollapsibleTrigger>
         </Collapsible>
       ) : null}
-      {open ? (
-        <div id={contentId} className={cn(hiddenReason && 'px-2.5 pb-2')}>
+      {/* Stays mounted once opened, so closing the fold keeps a typed reply. */}
+      {opened ? (
+        <div id={contentId} hidden={!open} className={cn(hiddenReason && 'px-2.5 pb-2')}>
           {children}
         </div>
       ) : null}
