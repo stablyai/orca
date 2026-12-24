@@ -5,7 +5,16 @@ import type { TabLeadingIconSpec } from '../../tab-bar/strip/TabLeadingIcon'
 
 export type TabDropZone = 'center' | TabSplitDirection
 
-export type TabDragItemData = {
+export type TabStripPosition = {
+  stripIndex: number
+  pinEnd: number
+  pinEdgeId: string
+  pinEdgeTabId: string
+  pinEdgeSide: 'left' | 'right'
+}
+
+export type TabDragItemData = Partial<TabStripPosition> & {
+  isPinned?: boolean
   kind: 'tab'
   worktreeId: string
   groupId: string

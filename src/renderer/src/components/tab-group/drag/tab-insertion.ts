@@ -21,7 +21,7 @@ export function resolveTabInsertion(
     x: number
     y: number
   } | null
-): HoveredTabInsertion | null {
+): (HoveredTabInsertion & { unifiedTabId: string }) | null {
   const overData = event.over?.data.current
   const activeData = event.active.data.current
   if (!event.over || !isTabDragData(activeData) || !isTabDragData(overData)) {
@@ -35,10 +35,24 @@ export function resolveTabInsertion(
     return null
   }
   const midpoint = event.over.rect.left + event.over.rect.width / 2
+  const side = center.x < midpoint && !overData.fixedFirst ? 'left' : 'right'
+  const clamp = overData.fixedFirst
+    ? !activeData.isPinned
+    : !!activeData.isPinned !== !!overData.isPinned
+  const gap = clamp ? overData.pinEnd : (overData.stripIndex ?? -1) + (side === 'right' ? 1 : 0)
+  const from = activeData.stripIndex
+  if (
+    activeData.groupId === overData.groupId &&
+    from !== undefined &&
+    (gap === from || gap === from + 1)
+  ) {
+    return null
+  }
   return {
     groupId: overData.groupId,
-    visibleTabId: overData.visibleTabId,
-    side: center.x < midpoint && !overData.fixedFirst ? 'left' : 'right'
+    visibleTabId: clamp ? overData.pinEdgeId! : overData.visibleTabId,
+    unifiedTabId: clamp ? overData.pinEdgeTabId! : overData.unifiedTabId,
+    side: clamp ? overData.pinEdgeSide! : side
   }
 }
 

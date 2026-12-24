@@ -165,6 +165,11 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
   if (!neighborId || neighborId === pinnedHomeTabId || !group.tabOrder.includes(neighborId)) {
     return false
   }
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const pinned = (id: string): boolean => tabs.find((tab) => tab.id === id)?.isPinned === true
+  if (pinned(tabId) !== pinned(neighborId)) {
+    return false
+  }
   const tabOrder = group.tabOrder.filter((id) => id !== tabId)
   tabOrder.splice(tabOrder.indexOf(neighborId) + (direction === 1 ? 1 : 0), 0, tabId)
   reorderTabInGroup(worktreeId, { kind: 'reorder', tabId, groupId: group.id, tabOrder })

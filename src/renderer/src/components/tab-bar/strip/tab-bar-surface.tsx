@@ -103,6 +103,7 @@ export function renderTabBarSurface(
   ): React.ReactNode[] =>
     renderTabBarItems({
       items: orderedItems,
+      homeCount: pinnedCount,
       props,
       runtime,
       actions: itemActions,

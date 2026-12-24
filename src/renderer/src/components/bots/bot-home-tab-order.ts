@@ -8,6 +8,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { findBotByWorkspace, findBotForChatTab } from './bot-workspace'
 import {
   findBotHomeTab,
+  pinnedFirst,
   withBotHomeFirstTabIds,
   type HomeBotLookup
 } from '../tab-bar/model/pinned-home-tab'
@@ -46,23 +47,20 @@ export function readHomeBotLookup(worktreeId: string): HomeBotLookup | null {
     : null
 }
 
-/**
- * `tabOrder` as the tab bar shows it, for shortcuts, drops and side closes: tabs the stored order misses follow it, as
- * the bar appends them, and the pinned Home leads wherever it is stored (or missing).
- */
+export function reconciledTabOrder(tabOrder: string[], groupTabs: readonly Tab[]): string[] {
+  const listed = new Set(tabOrder)
+  const unlisted = groupTabs.filter((tab) => !listed.has(tab.id)).map((tab) => tab.id)
+  return unlisted.length === 0 ? tabOrder : [...tabOrder, ...unlisted]
+}
+
+/** Match the strip for number shortcuts and directional closes, including tabs missing from storage. */
 export function displayedTabOrder(
   tabOrder: string[],
   groupTabs: readonly Tab[],
   worktreeId: string,
   homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
 ): string[] {
-  const listed = new Set(tabOrder)
-  const unlisted = groupTabs.filter((tab) => !listed.has(tab.id)).map((tab) => tab.id)
-  return withBotHomeFirstTabIds(
-    unlisted.length === 0 ? tabOrder : [...tabOrder, ...unlisted],
-    groupTabs,
-    homeBotFor
-  )
+  return withBotHomeFirstTabIds(reconciledTabOrder(tabOrder, groupTabs), groupTabs, homeBotFor)
 }
 
 /**
@@ -74,13 +72,16 @@ export function displayedTabNavOrder(
   worktreeId: string,
   homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
 ): { refs: VisibleTabRef[]; pinnedHomeTabId: string | null } {
-  const refs = getActiveTabNavOrder(state, worktreeId)
-  if (homeBotFor === null) {
+  const visible = getActiveTabNavOrder(state, worktreeId)
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  if (!homeBotFor && !tabs.some((tab) => tab.isPinned)) {
+    return { refs: visible, pinnedHomeTabId: null }
+  }
+  const tabsById = new Map(tabs.map((tab) => [tab.id, tab]))
+  const refs = pinnedFirst(visible, (ref) => !!ref.tabId && !!tabsById.get(ref.tabId)?.isPinned)
+  if (!homeBotFor) {
     return { refs, pinnedHomeTabId: null }
   }
-  const tabsById = new Map(
-    (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => [tab.id, tab])
-  )
   const drawnTabs = refs.flatMap((ref) => (ref.tabId ? (tabsById.get(ref.tabId) ?? []) : []))
   const home = findBotHomeTab(drawnTabs, homeBotFor)
   if (!home) {
