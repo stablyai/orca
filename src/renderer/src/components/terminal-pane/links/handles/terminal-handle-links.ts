@@ -1,5 +1,6 @@
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm'
 
+import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
@@ -11,7 +12,12 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { findTerminalHandleTarget } from './terminal-handle-target'
+import { extractTerminalHandleLinks, TERMINAL_HANDLE_PREFIX } from './terminal-handle-extraction'
+import {
+  ptyIdMatchesTerminalHandle,
+  terminalHandleTarget,
+  type TerminalHandleTarget
+} from './terminal-handle-target'
 import {
   buildWrappedLogicalLine,
   rangeForParsedFileLink
@@ -31,11 +37,10 @@ import {
 } from '../terminal-link-action-request'
 import { translate } from '@/i18n/i18n'
 
-export type ParsedTerminalHandleLink = {
-  handle: string
-  startIndex: number
-  endIndex: number
-}
+export type TerminalHandleFocusState = Pick<
+  AppState,
+  'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'
+>
 
 type TerminalHandleLinkProviderDeps = {
   getTerminal: () => Terminal | null
@@ -44,60 +49,32 @@ type TerminalHandleLinkProviderDeps = {
   getLinkActionContext?: () => TerminalLinkActionContext | null
 }
 
-const TERMINAL_HANDLE_PREFIX = 'term_'
-const MAX_TERMINAL_HANDLE_BODY_LENGTH = 128
-const TERMINAL_HANDLE_BOUNDARY_CHAR = /[A-Za-z0-9_-]/
+export function findTerminalHandleTarget(
+  handle: string,
+  state: TerminalHandleFocusState,
+  runtimeEnvironmentId?: string | null
+): TerminalHandleTarget | null {
+  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+    for (const tab of tabs) {
+      const layout = state.terminalLayoutsByTabId[tab.id]
+      for (const [leafId, ptyId] of Object.entries(layout?.ptyIdsByLeafId ?? {})) {
+        if (ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)) {
+          return terminalHandleTarget(ptyId, worktreeId, tab.id, leafId)
+        }
+      }
 
-export function extractTerminalHandleLinks(lineText: string): ParsedTerminalHandleLink[] {
-  return extractPrefixedTokenLinks(lineText, TERMINAL_HANDLE_PREFIX).map((link) => ({
-    handle: link.token,
-    startIndex: link.startIndex,
-    endIndex: link.endIndex
-  }))
-}
-
-function extractPrefixedTokenLinks(
-  lineText: string,
-  prefix: string
-): { token: string; startIndex: number; endIndex: number }[] {
-  if (!lineText.includes(prefix)) {
-    return []
-  }
-
-  const links: { token: string; startIndex: number; endIndex: number }[] = []
-  let searchStart = 0
-  while (searchStart < lineText.length) {
-    const startIndex = lineText.indexOf(prefix, searchStart)
-    if (startIndex === -1) {
-      break
+      const tabPtyIds = [tab.ptyId, ...(state.ptyIdsByTabId[tab.id] ?? [])].filter(
+        (ptyId): ptyId is string => Boolean(ptyId)
+      )
+      const matchedPtyId = tabPtyIds.find((ptyId) =>
+        ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)
+      )
+      if (matchedPtyId) {
+        return terminalHandleTarget(matchedPtyId, worktreeId, tab.id, layout?.activeLeafId ?? null)
+      }
     }
-
-    const bodyStart = startIndex + prefix.length
-    const tokenEnd = findPrefixedTokenEnd(lineText, bodyStart)
-    searchStart = Math.max(tokenEnd, bodyStart + 1)
-    const bodyLength = tokenEnd - bodyStart
-    if (bodyLength === 0 || bodyLength > MAX_TERMINAL_HANDLE_BODY_LENGTH) {
-      continue
-    }
-
-    const token = lineText.slice(startIndex, tokenEnd)
-    if (
-      TERMINAL_HANDLE_BOUNDARY_CHAR.test(lineText[startIndex - 1] ?? '') ||
-      TERMINAL_HANDLE_BOUNDARY_CHAR.test(lineText[tokenEnd] ?? '')
-    ) {
-      continue
-    }
-    links.push({ token, startIndex, endIndex: tokenEnd })
   }
-  return links
-}
-
-function findPrefixedTokenEnd(lineText: string, startIndex: number): number {
-  let index = startIndex
-  while (index < lineText.length && TERMINAL_HANDLE_BOUNDARY_CHAR.test(lineText[index])) {
-    index += 1
-  }
-  return index
+  return null
 }
 
 export function focusRendererTerminalHandle(

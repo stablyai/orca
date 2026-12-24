@@ -1,4 +1,3 @@
-import type { AppState } from '@/store/types'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
@@ -10,12 +9,7 @@ export type TerminalHandleTarget = {
   executionHostId?: ReturnType<typeof toRuntimeExecutionHostId>
 }
 
-export type TerminalHandleFocusState = Pick<
-  AppState,
-  'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'
->
-
-function terminalHandleTarget(
+export function terminalHandleTarget(
   ptyId: string,
   worktreeId: string,
   tabId: string,
@@ -30,35 +24,7 @@ function terminalHandleTarget(
   }
 }
 
-export function findTerminalHandleTarget(
-  handle: string,
-  state: TerminalHandleFocusState,
-  runtimeEnvironmentId?: string | null
-): TerminalHandleTarget | null {
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      const layout = state.terminalLayoutsByTabId[tab.id]
-      for (const [leafId, ptyId] of Object.entries(layout?.ptyIdsByLeafId ?? {})) {
-        if (ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)) {
-          return terminalHandleTarget(ptyId, worktreeId, tab.id, leafId)
-        }
-      }
-
-      const tabPtyIds = [tab.ptyId, ...(state.ptyIdsByTabId[tab.id] ?? [])].filter(
-        (ptyId): ptyId is string => Boolean(ptyId)
-      )
-      const matchedPtyId = tabPtyIds.find((ptyId) =>
-        ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)
-      )
-      if (matchedPtyId) {
-        return terminalHandleTarget(matchedPtyId, worktreeId, tab.id, layout?.activeLeafId ?? null)
-      }
-    }
-  }
-  return null
-}
-
-function ptyIdMatchesTerminalHandle(
+export function ptyIdMatchesTerminalHandle(
   ptyId: string,
   handle: string,
   runtimeEnvironmentId?: string | null
