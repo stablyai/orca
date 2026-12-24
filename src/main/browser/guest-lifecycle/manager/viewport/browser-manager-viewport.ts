@@ -15,7 +15,7 @@ import * as viewport from '../../../cdp/debugger/guest-cdp-command'
 import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
-import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
+import { applyTouchEmulation } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
 import type { ApplyViewportOptions } from './browser-manager-viewport-scroll-state'
 
@@ -228,7 +228,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       return false
     }
 
-    const touch = touchEmulationParams(override?.mobile === true)
+    const mobile = override?.mobile === true
     const current = (): boolean => this.webContentsIdByTabId.get(browserTabId) === webContentsId
     const step = (name: string, send: () => Promise<unknown>): Promise<boolean> =>
       current()
@@ -256,8 +256,8 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     const touchApplied =
       metricsApplied &&
       (await cdp.applyViewportSetting(guest, 'touch', settingOptions, () =>
-        step('touch emulation', () =>
-          sendDebuggerCommand(guest.debugger, 'Emulation.setTouchEmulationEnabled', touch)
+        applyTouchEmulation(mobile, (name, method, params) =>
+          step(name, () => sendDebuggerCommand(guest.debugger, method, params))
         )
       ))
     if (!current()) {

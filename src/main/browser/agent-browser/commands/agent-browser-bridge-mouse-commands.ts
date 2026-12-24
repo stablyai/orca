@@ -14,7 +14,7 @@ import {
 } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { isCrossSiteFrameUnderPointer } from '../../cdp/input/cross-site-frame-pointer-route'
-import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
+import { sendTouchEmulation } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointer-commands'
@@ -276,7 +276,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
       const size = metrics ?? result
       const mobile = !!size && typeof size === 'object' && 'mobile' in size && size.mobile === true
       if (!metrics) {
-        await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))
+        await sendTouchEmulation(wc, mobile, sendGuestCdpCommand)
       }
       const device = parseAgentDevice(size, !!metrics)
       if (device) {

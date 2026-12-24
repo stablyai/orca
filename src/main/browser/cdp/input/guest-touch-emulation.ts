@@ -1,7 +1,40 @@
 // Omit maxTouchPoints when disabling: Chromium rejects 0 even then (#22749).
 const TOUCH_EMULATION_DISABLED = { enabled: false } as const
 const TOUCH_EMULATION_MOBILE = { enabled: true, maxTouchPoints: 5 } as const
+const EMIT_TOUCH_FOR_MOUSE_DISABLED = { enabled: false } as const
+const EMIT_TOUCH_FOR_MOUSE_MOBILE = { enabled: true, configuration: 'mobile' } as const
 
 export function touchEmulationParams(mobile: boolean) {
   return mobile ? TOUCH_EMULATION_MOBILE : TOUCH_EMULATION_DISABLED
+}
+
+export function emitTouchEventsForMouseParams(mobile: boolean) {
+  return mobile ? EMIT_TOUCH_FOR_MOUSE_MOBILE : EMIT_TOUCH_FOR_MOUSE_DISABLED
+}
+
+export async function applyTouchEmulation(
+  mobile: boolean,
+  send: (step: string, method: string, params: Record<string, unknown>) => Promise<boolean>
+): Promise<boolean> {
+  return (
+    (await send(
+      'touch emulation',
+      'Emulation.setTouchEmulationEnabled',
+      touchEmulationParams(mobile)
+    )) &&
+    (await send(
+      'mouse touch emulation',
+      'Emulation.setEmitTouchEventsForMouse',
+      emitTouchEventsForMouseParams(mobile)
+    ))
+  )
+}
+
+export async function sendTouchEmulation<T>(
+  target: T,
+  mobile: boolean,
+  send: (target: T, method: string, params: Record<string, unknown>) => Promise<unknown>
+): Promise<void> {
+  await send(target, 'Emulation.setTouchEmulationEnabled', touchEmulationParams(mobile))
+  await send(target, 'Emulation.setEmitTouchEventsForMouse', emitTouchEventsForMouseParams(mobile))
 }

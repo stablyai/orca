@@ -6,7 +6,10 @@ import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-b
 import { beginViewportSetting, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'
 import { runDebuggerCommandWithTimeout } from '../../cdp/screencast/browser-screencast-debugger-command'
 import * as cdp from '../../cdp/debugger/guest-cdp-command'
-import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
+import {
+  emitTouchEventsForMouseParams,
+  touchEmulationParams
+} from '../../cdp/input/guest-touch-emulation'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
 export const AgentBrowserDevice = lazyZodSchema(() =>
@@ -43,9 +46,14 @@ export async function applyAgentViewport(
         assertRemoteCliBrowserAccess(guest.id)
         attempt.touch = beginViewportSetting(guest, 'touch')
       }
+      const mobile = override?.mobile === true
       const touch = 'Emulation.setTouchEmulationEnabled'
       await runDebuggerCommandWithTimeout(touch, () =>
-        cdp.sendGuestCdpCommand(guest, touch, touchEmulationParams(override?.mobile === true))
+        cdp.sendGuestCdpCommand(guest, touch, touchEmulationParams(mobile))
+      )
+      const emitTouch = 'Emulation.setEmitTouchEventsForMouse'
+      await runDebuggerCommandWithTimeout(emitTouch, () =>
+        cdp.sendGuestCdpCommand(guest, emitTouch, emitTouchEventsForMouseParams(mobile))
       )
     }
     if (!registered || !override) {

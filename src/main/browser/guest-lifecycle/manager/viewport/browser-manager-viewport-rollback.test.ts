@@ -693,3 +693,17 @@ it('retains a newer stale epoch and a mid-operation deferred touch failure acros
   recordViewportRecoveryOutcome(presets, PAGE_ID, guest, wrapped, true, true, true, true)
   expect(presets.get(PAGE_ID)?.stale).toEqual({ touch: 6 })
 })
+
+it('emits mouse touch events in mobile viewport and disables them on desktop', async () => {
+  const emitCalls: (Record<string, unknown> | undefined)[] = []
+  guest.setCdpHook((method, params) => {
+    if (method === 'Emulation.setEmitTouchEventsForMouse') {
+      emitCalls.push(params)
+    }
+    return null
+  })
+
+  expect(await manager.setViewportOverride(PAGE_ID, MOBILE, { source: 'agent' })).toBe(true)
+  expect(await manager.setViewportOverride(PAGE_ID, DESKTOP, { source: 'agent' })).toBe(true)
+  expect(emitCalls).toEqual([{ enabled: true, configuration: 'mobile' }, { enabled: false }])
+})
