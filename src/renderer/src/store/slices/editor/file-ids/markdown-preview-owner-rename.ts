@@ -33,11 +33,8 @@ export function withRenamedPreviewOwners(
   }
   // Main's frame can bring the renamed preview first; it is the same document.
   const renamedIds = new Set(rekeys.map((rekey) => rekey.newFileId))
-  const renamed = {
-    ...state,
-    ...patch,
-    openFiles: files.filter((file) => !renamedIds.has(file.id))
-  }
+  const openFiles = files.filter((file) => !renamedIds.has(file.id))
+  const renamed = { ...state, ...patch, openFiles }
   // That frame can also leave the window's selection on the id it replaced.
   const selected = renamed.activeFileId
   const selectedFileId =
