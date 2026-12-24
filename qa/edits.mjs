@@ -2,6 +2,7 @@
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt, saved, text } from './drafts.mjs'
+import { asPrerelease } from './released.mjs'
 import { readFileSync } from 'node:fs'
 const { step, log, js, guest } = q
 const VIEW = `[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`, off = { ORCA_WSL_MOVE_AUTO: '0' }
@@ -67,5 +68,15 @@ export async function again2(tag, w, at) {
   await q.leaveSettings(); for (const [n, p] of P.slice(0, 2)) { await openTabs(p, tag); await step('type more ' + n, async () => { const c = await q.click(q.rect(VIEW)); await q.type(`CURRENT-${n} `); return [c, await text()] }) } await q.sleep(8000); await dump('typed after the cancelled move', tag, w)
   await step('second move', () => q.moveAll('qarun'), 2500); await dump('after the second move', tag, w); await q.leaveSettings(); for (const [, , l] of P) await openTabs(l, tag); await dump('second move, tabs opened', tag, w); await kill(); await again('restart', tag, w, P); await kill()
 }
+// automatic move to a host no window has ever connected to; more text right after the reload and an immediate restart, then Don't Save and a restart
+export async function fresh(tag, w) {
+  const P = await begin(tag, w, false), L = P[0][2]; asPrerelease(); await q.setBridge(true); await step('quit', () => q.quitApp()); await step('start, automatic moves on, hidden window counts as away', () => q.startApp(tag, { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' })); log('hosts before the move ' + JSON.stringify(await js('return await window.api.runtimeEnvironments.wslHosts.getStatuses()')))
+  const has = () => Promise.race([js(`return Object.values(g().worktreesByRepo).flat().some(w=>w.path===A.p)`, { p: L }).catch(() => null), q.sleep(4000)]); let ok = false, last = Date.now(); await openIt(P[0][1]).catch(() => {})
+  for (const t = Date.now(); Date.now() - t < 420000 && !ok; await q.sleep(500)) { ok = (await has()) === true; if (ok) log(`moved after ${Date.now() - t} ms`); else if (Date.now() - last > 90000) { last = Date.now(); await openIt(P[0][1]).catch(() => {}) } } if (!ok) { log('NO AUTOMATIC MOVE, case stopped'); return void await kill() }
+  await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(1500);return 1`, { p: L }); const T = `const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`; log(await q.click(T)); await q.sleep(1500)
+  log(await q.click(q.rect(VIEW))); await q.type('NEWER '); log('typed: ' + JSON.stringify(await text())); await step('quit at once', () => q.quitApp()); await again('restart', tag, w, P)
+  await step('open main checkout', () => openIt(L)); log('close its tab: ' + await q.click(`const t=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));const b=t?.querySelector('button[aria-label^="Close"]')||t?.parentElement.querySelector('button[aria-label^="Close"]');if(!b)return 'no button';const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`)); await q.sleep(2000); log(await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Don.t Save$/.test(b.innerText.trim()))`))); await q.sleep(4000)
+  await step('quit', () => q.quitApp()); await again('restart after the discard', tag, w, P); await kill()
+}
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
-export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
+export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
