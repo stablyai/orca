@@ -154,6 +154,8 @@ const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
 // run a download as surely as a pipe does.
 const FETCH_SUBSTITUTION =
   /(?:<\(|\$\(|\b(?:iex|invoke-expression)\s*\(+)\s*(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:iex|invoke-expression)\s*\(+\s*new-object\b/i
+// `echo text | sh -c "exit 0"`: fixed text into a fixed program. A bare `sh` or `sh i.sh` could still run a download.
+const LITERAL_INPUT_TO_PROGRAM = /^\s*(?:echo|printf)\s[^|<>$`()]*\|\s*[\w.-]+\s+-c\s[^|<>$`()]*$/
 // Options whose value curl sends as the request body; `@file` makes that value a local file.
 const DATA_OPTION = /^(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?|--json)$/
 const FORM_OPTION = /^(?:-F|--form)$/
@@ -192,22 +194,22 @@ function commandName(word: string): string {
     .replace(/\.(?:exe|cmd|bat|ps1)$/, '')
 }
 
-/** Whether a word `isSource` picks is later piped into something that runs its input. */
-function pipesSourceToShell(
-  words: readonly string[],
-  isSource: (word: string) => boolean,
-  runsInput: (words: readonly string[], index: number) => boolean
-): boolean {
+/** Whether a download, in these words or an earlier command, is piped into something that runs it. */
+function pipesFetchToShell(words: readonly string[], fetchedEarlier: boolean): boolean {
   let fetched = false
   for (let index = 0; index < words.length; index++) {
     if (words[index] !== '|') {
-      fetched ||= isSource(words[index])
-    } else if (fetched) {
+      fetched ||= isFetchTool(words[index])
+    } else if (fetched || fetchedEarlier) {
       let next = index + 1
       while (next < words.length && commandName(words[next]) === 'sudo') {
         next++
       }
-      if (next < words.length && runsInput(words, next)) {
+      if (
+        next < words.length &&
+        SHELLS.has(commandName(words[next])) &&
+        (fetched || !readsInputAsData(words, next))
+      ) {
         return true
       }
     }
@@ -217,47 +219,32 @@ function pipesSourceToShell(
 
 const isFetchTool = (word: string): boolean => FETCH_TOOLS.has(commandName(word))
 
-const isShell = (words: readonly string[], index: number): boolean =>
-  SHELLS.has(commandName(words[index]))
-
-/** `node -e …` and `python3 -m …` read piped input as data; a shell's `-e` still runs it. */
-function runsFileInput(words: readonly string[], index: number): boolean {
-  const inlineProgram =
+/** `node -e …` and `python3 -m …` run their own program; a shell's `-e` still runs its input. */
+function readsInputAsData(words: readonly string[], index: number): boolean {
+  return (
     /^(?:python3?|node|perl|ruby)$/.test(commandName(words[index])) &&
     /^(?:-[cem]|--eval)$/.test(words[index + 1] ?? '')
-  return isShell(words, index) && !inlineProgram
-}
-
-/** The file a word names, also when attached to its option or redirect: `-oi.sh`, `--output=i.sh`, `>i.sh`. */
-function fileNameOf(word: string): string {
-  return getCommandTokenPathBasename(word.replace(/^(?:-[oO]|--[\w-]+=|\d?>+)/, ''))
+  )
 }
 
 function pipesToShell(words: readonly string[], line: string): boolean {
   if (FETCH_SUBSTITUTION.test(line)) {
     return true
   }
-  if (!pipesSourceToShell(words, isFetchTool, isShell)) {
+  if (!pipesFetchToShell(words, false)) {
     return false
   }
   if (line.length > COMMAND_TOKEN_SCAN_MAX_CHARS) {
     return true
   }
-  // A later command is unrelated to the download unless it names a file the download touched.
-  const downloaded = new Set<string>()
-  const isDownloaded = (word: string): boolean => downloaded.has(fileNameOf(word))
+  // A later command may run the download under any name, so only one that clearly cannot is let off.
+  let fetchedEarlier = false
   for (const list of splitCommandLists(line)) {
     const listWords = commandWords(list)
-    if (
-      pipesSourceToShell(listWords, isFetchTool, isShell) ||
-      pipesSourceToShell(listWords, isDownloaded, runsFileInput)
-    ) {
+    if (pipesFetchToShell(listWords, fetchedEarlier && !LITERAL_INPUT_TO_PROGRAM.test(list))) {
       return true
     }
-    if (listWords.some((word) => isFetchTool(word) || isDownloaded(word))) {
-      listWords.forEach((word) => downloaded.add(fileNameOf(word)))
-      downloaded.delete('')
-    }
+    fetchedEarlier ||= listWords.some(isFetchTool)
   }
   return false
 }
