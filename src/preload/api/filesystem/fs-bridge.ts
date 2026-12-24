@@ -67,6 +67,9 @@ export const fsApi = {
     rangePreview?: boolean
     notebookLimit?: boolean
   }): Promise<{
+    readOnly?: true
+    readOnlyEncoding?: 'gb18030'
+    utf8DiskSignature?: string
     content: string
     isBinary: boolean
     isImage?: boolean

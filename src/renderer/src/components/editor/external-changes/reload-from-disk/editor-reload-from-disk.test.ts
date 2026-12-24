@@ -248,6 +248,22 @@ describe('reloadEditorFileFromDisk', () => {
     expect(mocks.read).not.toHaveBeenCalled()
   })
 
+  it('re-reads a legacy preview on explicit reload but lets a watcher compare UTF-8 baselines', async () => {
+    const preview: FileContent = { content: '中文', isBinary: false, readOnlyEncoding: 'gb18030' }
+    // Different GBK characters can decode to the same UTF-8 replacement text, so only the viewer can tell.
+    open(tab())
+    mocks.read.mockResolvedValue({ content: BASE, isBinary: false })
+    expect(await reloadEditorFileFromDisk('/repo/a.md', preview)).toEqual({ kind: 'reloaded' })
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.read).not.toHaveBeenCalled()
+
+    mocks.notify.mockReset()
+    expect(await reloadEditorFileFromDisk('/repo/a.md', preview, { background: true })).toEqual({
+      kind: 'unchanged'
+    })
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
   it('retries a failed load through the panel so a stopped WSL distro can start', async () => {
     open(tab())
     const retryFailedLoad = vi.fn()

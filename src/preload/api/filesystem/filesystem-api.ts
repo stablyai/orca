@@ -89,6 +89,9 @@ export type FilesystemApi = {
       /** The editor's notebook view: a local .ipynb may read up to the notebook limit. */
       notebookLimit?: boolean
     }) => Promise<{
+      readOnly?: true
+      readOnlyEncoding?: 'gb18030'
+      utf8DiskSignature?: string
       content: string
       isBinary: boolean
       mediaUrl?: string

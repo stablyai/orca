@@ -1,4 +1,5 @@
 import type { RuntimeFileReadResult } from '../../../../../shared/file-content/runtime-file-read'
+import { decodeFileViewerText } from '../../../../../shared/file-content/file-viewer-text'
 import { BINARY_PROBE_BYTES } from '../../../../../shared/file-preview/binary-buffer'
 import { remoteFileRequest } from '../../../../../shared/file-access/remote-file-locator'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
@@ -52,11 +53,25 @@ export async function readRemoteFileContent(
   if (result?.content.slice(0, BINARY_PROBE_BYTES).includes('\0')) {
     return { content: '', isBinary: true }
   }
-  if (!result || result.truncated) {
-    // Replies stop at 512KiB; page the whole file or later editable saves truncate it.
-    const paged = await readRemoteFileInChunks(remote)
+  // files.read returns UTF-8 text, even on older SSH hosts. Recover the original
+  // bytes only for viewers, keeping disk comparisons on their UTF-8 baseline.
+  const complete = result?.truncated ? null : result
+  if (!complete || (pageOversizedBinary && complete.content.includes('\uFFFD'))) {
+    // A literal U+FFFD is valid UTF-8. An optional byte read must not break a complete reply.
+    const paged = await readRemoteFileInChunks(remote).catch((error) => {
+      if (!complete) {
+        throw error
+      }
+      return { kind: 'unsupported' } as const
+    })
     if (paged.kind === 'ok') {
+      if (pageOversizedBinary && !paged.bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) {
+        return decodeFileViewerText(paged.bytes)
+      }
       return pagedTextFileResult(paged.bytes)
+    }
+    if (complete) {
+      return { content: complete.content, isBinary: false }
     }
     throw new Error(
       paged.kind === 'unsupported'
@@ -64,5 +79,5 @@ export async function readRemoteFileContent(
         : `Remote file is too large to open in the editor (${paged.size} bytes)`
     )
   }
-  return { content: result.content, isBinary: false }
+  return { content: complete.content, isBinary: false }
 }

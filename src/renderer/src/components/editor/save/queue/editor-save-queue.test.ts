@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { createEditorSaveQueue } from './editor-save-queue'
 import type { EditorSaveQueue } from './editor-save-queue-contract'
+import { setEditorEncodingPreviewView } from './editor-encoding-preview-views'
+import type * as PendingFlush from '../flush/editor-pending-flush'
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import {
   createEditorStore,
@@ -14,6 +16,18 @@ import {
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdForFile: () => undefined
 }))
+// Runs inside the save's flush, after its entry checks and before the write is sent.
+const duringFlush = vi.hoisted((): { run: (() => void) | null } => ({ run: null }))
+vi.mock('../flush/editor-pending-flush', async (importOriginal) => {
+  const actual = await importOriginal<typeof PendingFlush>()
+  return {
+    ...actual,
+    flushEditorViewsForSave: (...args: Parameters<typeof actual.flushEditorViewsForSave>) => {
+      duringFlush.run?.()
+      return actual.flushEditorViewsForSave(...args)
+    }
+  }
+})
 
 const PATH = '/repo/a.ts'
 
@@ -76,6 +90,7 @@ describe('editor save queue: one running and one queued save per record', () => 
 
   afterEach(() => {
     queue.dispose()
+    setEditorEncodingPreviewView('a', false)
     __clearSelfWriteRegistryForTests()
     vi.unstubAllGlobals()
   })
@@ -119,6 +134,29 @@ describe('editor save queue: one running and one queued save per record', () => 
     expect(await editSave).toBe('written')
     expect(await diffSave).toBe('blocked-stale')
     expect(disk.files.get(PATH)).toBe('from edit')
+  })
+
+  it('never writes a legacy-encoded preview, even on Overwrite', async () => {
+    setEditorEncodingPreviewView('a', true)
+    edit('a', 'converted')
+
+    expect(await queue.queueSave(file('a'), 'converted', 'overwrite')).toBe('failed')
+    expect(await queue.queueSave(file('a'), 'converted', 'user')).toBe('failed')
+    expect(disk.fs.writeFile).not.toHaveBeenCalled()
+
+    setEditorEncodingPreviewView('a', false)
+    expect(await queue.queueSave(file('a'), 'converted')).toBe('written')
+  })
+
+  it('refuses an Overwrite that a reload marks as a legacy preview before the write is sent', async () => {
+    edit('a', 'converted')
+    duringFlush.run = () => setEditorEncodingPreviewView('a', true)
+    try {
+      expect(await queue.queueSave(file('a'), 'converted', 'overwrite')).toBe('failed')
+    } finally {
+      duringFlush.run = null
+    }
+    expect(disk.fs.writeFile).not.toHaveBeenCalled()
   })
 
   it('settle (rename, delete, hot exit) drains the running and queued saves, cancelling neither', async () => {
