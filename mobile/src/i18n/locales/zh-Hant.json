@@ -630,8 +630,7 @@
       "harnessSwitched": "已從 {{from}} 切換為 {{to}}",
       "changedFromCli": "已從命令列變更 · {{when}}",
       "changedInChat": "已在此聊天中變更 · {{when}}",
-      "changedAt": "已變更 · {{when}}",
-      "opensDetails": "顯示完整通知"
+      "changedAt": "已變更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -1742,8 +1741,7 @@
       "waitingUntil": "等待至 {{time}}",
       "updated": "已更新",
       "created": "已建立",
-      "ran": "已執行",
-      "didNotStart": "{{name}} 未啟動"
+      "ran": "已執行"
     },
     "question": {
       "fromChat": "來自「{{chat}}」",
