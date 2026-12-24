@@ -3,7 +3,6 @@ import type { Store } from '../persistence/loading-store/store'
 import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
-  type AutomationPrecheckResult,
   type AutomationRun,
   type AutomationRunStarter
 } from '../../shared/automations/history/automation-run'
@@ -36,12 +35,12 @@ import { AutomationWakeGate } from './dispatch/automation-wake-settle'
 import type { AutomationsChangedPayload } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
-  latestAutomationEvent,
   runForEvent,
   type AutomationOnceEffects,
   type AutomationTriggerRunContext,
   type EventRunOptions
 } from './automation-trigger-runs'
+import { manualRunOccurrence } from './automation-rerun'
 import { runDueAutomations } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
 
@@ -121,7 +120,12 @@ export class AutomationService {
     this.timer = null
   }
 
-  async runNow(automationId: string, startedBy?: AutomationRunStarter): Promise<AutomationRun> {
+  /** With `rerunRunId`, retries that finished run for its own time and event. */
+  async runNow(
+    automationId: string,
+    startedBy?: AutomationRunStarter,
+    rerunRunId?: string
+  ): Promise<AutomationRun> {
     const generation = this.dispatchGeneration
     const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (!listed) {
@@ -131,11 +135,7 @@ export class AutomationService {
     const target = this.resolveTarget(automation)
     const run = await this.runs.createRun(
       automation,
-      Date.now(),
-      'manual',
-      latestAutomationEvent(this.store, automation),
-      undefined,
-      startedBy
+      ...manualRunOccurrence(this.store, automation, startedBy, rerunRunId)
     )
     // The saved pending row is the acknowledgement; the lane owns execution behind earlier launches.
     this.launchInLane(automation, run, target, generation)
@@ -196,15 +196,6 @@ export class AutomationService {
     }
   }
 
-  async runPrecheck(
-    automationId: string,
-    runId: string,
-    signal: AbortSignal
-  ): Promise<AutomationPrecheckResult | null> {
-    const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
-    return runAutomationRequestPrecheck(this.store, automationId, runId, this.resolveTarget, signal)
-  }
-
   async markDispatchResult(
     result: AutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
@@ -233,6 +224,8 @@ export class AutomationService {
       codexUsage: this.opts.codexUsage ?? null
     })
   }
+
+  readonly moveRunChat: CancellableRunWriter['moveChat'] = (...args) => this.runs.moveChat(...args)
 
   /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */
   private evaluateDueRuns(): Promise<void> {
@@ -285,11 +278,10 @@ export class AutomationService {
     }
   }
 
-  private readonly resolveTarget = (automation: Automation): AutomationRunTargetResult => {
-    return resolveAutomationRunTarget(this.store, automation, {
+  private readonly resolveTarget = (automation: Automation): AutomationRunTargetResult =>
+    resolveAutomationRunTarget(this.store, automation, {
       allowRemoteHostScheduling: this.allowRemoteHostScheduling
     })
-  }
 
   /** The terminal launcher, while a window graph can hold run terminals. */
   private availableLauncher(): Launch.AutomationLauncher | null {
@@ -308,7 +300,8 @@ export class AutomationService {
     generation: number
   ): Promise<AutomationRun> {
     return this.runInAutomationLane(automation.id, async () => {
-      const { requestAutomationDispatch } = await import('./dispatch/automation-dispatch-request')
+      const { requestAutomationDispatch, runAutomationRequestPrecheck } =
+        await import('./dispatch/automation-dispatch-request')
       return requestAutomationDispatch(
         {
           store: this.store,
@@ -323,7 +316,15 @@ export class AutomationService {
           resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
-          runPrecheck: (signal) => this.runPrecheck(automation.id, run.id, signal),
+          runPrecheck: (signal) =>
+            runAutomationRequestPrecheck(
+              this.store,
+              automation.id,
+              run.id,
+              this.resolveTarget,
+              signal,
+              this.opts.botPrecheckHomeOf
+            ),
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)
         },

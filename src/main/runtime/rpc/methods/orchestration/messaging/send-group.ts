@@ -9,9 +9,9 @@ import { resolveGroupAddress } from '../../../../orchestration/addressing/groups
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import {
   resolveBareOrchestrationRecipient,
-  type BareRecipientResolution,
-  type SendRecipientWarning
+  type BareRecipientResolution
 } from './recipient-routing'
+import type { SendReceipt, SendRecipientWarning } from './send-recipient-warning'
 import {
   listAddressableStructuredWorkers,
   type OrchestrationAddressableAgent
@@ -34,7 +34,6 @@ import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
 type GroupAgentSnapshot = OrchestrationAddressableAgent & { tabId?: string; leafId?: string }
 
@@ -243,6 +242,7 @@ export async function sendGroupMessage(args: {
           db,
           handle,
           senderRunId,
+          senderCoordinates: (runId) => db.getCoordinatedRun(sender, runId) !== undefined,
           explicitRunId,
           legacyAdoptedMailboxOwner
         })

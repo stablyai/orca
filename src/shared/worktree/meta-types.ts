@@ -115,6 +115,8 @@ export type WorktreeMeta = {
   diffComments?: DiffComment[]
   /** Prior path-derived IDs let session GC/hydration retain sessions across folder renames. Removed with the worktree. */
   priorWorktreeIds?: string[]
+  /** Explicit Agent Session History links. These paths do not identify former workspaces. */
+  linkedSessionPaths?: string[]
   mobileDiffReview?: MobileDiffReviewState
   /** System-owned provenance for workspaces created by automation new-per-run dispatches. */
   automationProvenance?: AutomationWorkspaceProvenance

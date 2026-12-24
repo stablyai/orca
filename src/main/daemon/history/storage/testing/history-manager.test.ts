@@ -336,6 +336,17 @@ describe('HistoryManager', () => {
       }
     })
 
+    it('keeps the last checkpointed cwd when a later writer has none to report', async () => {
+      const sessionId = 'cwd-after-reattach'
+      await mgr.openSession(sessionId, { cwd: '/started', cols: 80, rows: 24 })
+      await mgr.checkpoint(sessionId, makeSnapshot({ cwd: '/moved' }))
+      const later = new HistoryManager(dir)
+      later.registerWriter(sessionId)
+      await later.checkpoint(sessionId, makeSnapshot({ cwd: null }))
+      const saved = JSON.parse(readFileSync(sessionPath(dir, sessionId, 'checkpoint.json'), 'utf8'))
+      expect(saved.cwd).toBe('/moved')
+    })
+
     it('preserves endedAt and exitCode when probed cwd updates race closeSession', async () => {
       const sessionId = 'probed-cwd-close-race'
       await mgr.openSession(sessionId, { cwd: '/alpha', cols: 80, rows: 24 })

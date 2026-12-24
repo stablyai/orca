@@ -1,7 +1,12 @@
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
-import { useSyncExternalStore } from 'react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { botFolderFoldKey, botFolderMirrorOf } from '../../../../shared/bots/bot-folder-mirror'
+import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
 import {
   BOT_FOLDER_KEY as key,
@@ -29,20 +34,48 @@ function current(raw = localStorage.getItem(key)): Snapshot {
   return snapshot
 }
 
+const unavailable = { ...empty }
 function read(): Snapshot {
   try {
     return current()
   } catch {
-    return empty
+    return unavailable
+  }
+}
+
+let requested: string | undefined
+async function mirrorFolders(layout: FolderLayout): Promise<void> {
+  const set = window.api?.ui?.set
+  if (!set) {
+    return
+  }
+  const botSidebarFolders = botFolderMirrorOf(layout)
+  const signature = JSON.stringify(botSidebarFolders)
+  if (signature === requested) {
+    return
+  }
+  requested = signature
+  try {
+    await set({ botSidebarFolders })
+  } catch {
+    if (requested === signature) {
+      requested = undefined
+    }
   }
 }
 
 export function useBotFolders(enabled: boolean): FolderLayout {
-  return useSyncExternalStore(
+  const snapshot = useSyncExternalStore(
     enabled ? subscribeBotFolders : skip,
     enabled ? read : readEmpty,
     readEmpty
-  ).layout
+  )
+  useEffect(() => {
+    if (enabled && snapshot !== unavailable && !isWebClientLocation() && snapshot === read()) {
+      void mirrorFolders(snapshot.layout)
+    }
+  }, [enabled, snapshot])
+  return snapshot.layout
 }
 
 let lockDatabase: ReturnType<typeof indexedDbConnection> | undefined
@@ -101,7 +134,36 @@ export async function saveFolders(
     return false
   }
 }
+
+export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
+
+/** Main's fold is part of the shared layout; every other window folds for itself. */
+export function toggleBotFolder({ id, folded }: BotFolder): void {
+  if (isSecondaryAppWindow()) {
+    appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
+    return
+  }
+  const edit = (layout: FolderLayout): FolderLayout => ({
+    ...layout,
+    folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
+  })
+  // Saving waits for a lock; a move started right after this click must already find the fold.
+  const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
+  mirror(edit(read().layout))
+  void saveFolders(edit).then((saved) => saved || mirror(read().layout))
+}
+
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
+  if (isSecondaryAppWindow()) {
+    const { collapsedGroups } = useAppStore.getState()
+    const folder = read().layout.folders.find(
+      ({ id, keys }) => keys.includes(entryId) && collapsedGroups.has(botFolderFoldKey(id))
+    )
+    if (folder) {
+      toggleBotFolder(folder)
+    }
+    return folder !== undefined
+  }
   const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
   const original = read().layout.folders.find(containsEntry)
   if (!original) {

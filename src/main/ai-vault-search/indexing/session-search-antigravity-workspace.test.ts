@@ -22,7 +22,7 @@ import { SessionSearchStore } from '../storage/session-search-store'
 import {
   AntigravityWorkspaceSearchCache,
   antigravityMetadataFingerprint
-} from './session-search-antigravity-cwd-backfill'
+} from './session-search-antigravity-workspace-cache'
 import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
 import { SessionSearchIndexer } from './session-search-indexer'
 import {
@@ -556,9 +556,12 @@ it('recovers after transient summary failures, caches unchanged metadata, isolat
     expect(wslRow).toMatchObject({ state: 'current', failCount: 0, cwdMissing: true })
 
     // 4. Cold title-read republish without antigravityHistoryPath/resolver preserves backfilled cwd.
-    expect(store.applySessionCwds([[wslTranscript, '/Users/ada/preserved-repo']])).toEqual([
-      wslTranscript
-    ])
+    expect(
+      store.applyAntigravityUpdate({
+        column: 'cwd',
+        values: [[wslTranscript, '/Users/ada/preserved-repo']]
+      })
+    ).toEqual([wslTranscript])
     resetSessionParseCacheForTests()
     const parsedSession = await parseAgentSessionFileCached(
       {
@@ -693,9 +696,12 @@ it('recovers after transient summary failures, caches unchanged metadata, isolat
         timestamp: '2026-12-04T09:01:00.000Z'
       })
       // Concurrent backfill populates cwd after the provisional chunk committed NULL.
-      expect(store.applySessionCwds([[raceTranscript, '/Users/ada/raced-backfill']])).toEqual([
-        raceTranscript
-      ])
+      expect(
+        store.applyAntigravityUpdate({
+          column: 'cwd',
+          values: [[raceTranscript, '/Users/ada/raced-backfill']]
+        })
+      ).toEqual([raceTranscript])
       expect(
         write!.commit({
           session: { ...raceParsed!, cwd: null, messageCount: 2 },

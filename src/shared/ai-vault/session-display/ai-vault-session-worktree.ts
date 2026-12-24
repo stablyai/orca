@@ -24,7 +24,12 @@ export type AiVaultSessionOwnerWorkspace = Pick<
   Worktree,
   'id' | 'path' | 'repoId' | 'displayName'
 > &
-  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds' | 'taskFolderRoot'>>
+  Partial<
+    Pick<
+      Worktree,
+      'hostId' | 'isArchived' | 'priorWorktreeIds' | 'linkedSessionPaths' | 'taskFolderRoot'
+    >
+  >
 
 export type AiVaultSessionOwnerRepo = {
   id: string
@@ -228,24 +233,6 @@ export function createAiVaultSessionWorktreeResolver(args: {
     bySession.set(session, { paneOwnerWorkspaceId, resolved })
     return resolved
   }
-}
-
-/** Session id to owning workspace, without the active-worktree stamp so workspace switches reuse it. */
-export function buildAiVaultSessionWorktreeMap(args: {
-  sessions: readonly AiVaultSession[]
-  repos: readonly AiVaultSessionOwnerRepo[]
-  worktrees: readonly AiVaultSessionOwnerWorkspace[]
-}): ReadonlyMap<string, AiVaultSessionWorktreeInfo> {
-  const resolveWorktree = createAiVaultSessionWorktreeResolver({
-    repos: args.repos,
-    worktrees: args.worktrees
-  })
-  return new Map(
-    args.sessions.flatMap((session) => {
-      const worktreeInfo = resolveWorktree(session)
-      return worktreeInfo ? [[session.id, worktreeInfo] as const] : []
-    })
-  )
 }
 
 export function canJumpToAiVaultSessionWorktree(

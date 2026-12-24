@@ -18,6 +18,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'
 import { nixConfigurationPackage } from './agent-cli-nix-configuration'
@@ -52,6 +53,8 @@ export type OwnAgentCli = {
   realPath: string
   /** The npm or bun that owns it, when its own link leads to it. */
   packageManager?: AgentCliPackageManager
+  /** On Windows, the npm prefix that holds both its shim and its package; PATH's npm may use another. */
+  windowsNpmPrefix?: string
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -83,6 +86,14 @@ async function packagedFile(
   return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
 }
 
+function windowsNpmPrefixOf(shim: string | null, realPath: string): string | undefined {
+  if (!shim || !/\.cmd$/i.test(shim)) {
+    return undefined
+  }
+  const folder = win32.dirname(shim)
+  return /^node_modules\\/i.test(win32.relative(folder, realPath)) ? folder : undefined
+}
+
 async function installedFile(
   program: string,
   programRealPath: string | null,
@@ -111,7 +122,7 @@ export async function findOwnAgentCli(
   // ACP chats also search their installers' folders after PATH.
   const command = spec?.command ?? agent
   const pathEnv = [
-    env.PATH ?? env.Path,
+    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
     ...(spec?.installDirectories({ env, homePath: homePath ?? homedir() }) ?? [])
   ]
     .filter(Boolean)
@@ -161,13 +172,19 @@ export async function findOwnAgentCli(
           program,
           realPath,
           // The PATH the command was found on, as the lookup falls back to Orca's own.
-          effectivePathEnv ?? process.env.PATH ?? process.env.Path ?? ''
+          effectivePathEnv ??
+            readWindowsDiscoveryPath(process.env) ??
+            process.env.PATH ??
+            process.env.Path ??
+            ''
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
+  const windowsNpmPrefix = windowsNpmPrefixOf(programRealPath, realPath)
   return {
     program,
     realPath,
     ...(packageManager ? { packageManager } : {}),
+    ...(windowsNpmPrefix ? { windowsNpmPrefix } : {}),
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },

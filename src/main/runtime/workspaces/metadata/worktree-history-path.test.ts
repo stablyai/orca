@@ -1,11 +1,12 @@
 import { mkdir, mkdtemp, realpath, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, toNamespacedPath } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { aiVaultSessionAt } from '../../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
 import { resolveAiVaultSessionWorktreeDisplay } from '../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
-import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
+import { resolveSessionSearchScope } from '../../../ai-vault-search/scope/session-search-scope-resolution'
+import { sessionSearchScopeCatalogFromStore } from '../../../ai-vault-search/scope/session-search-store-scope-catalog'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import {
   closeTestStores,
@@ -43,16 +44,33 @@ it('recovers sessions after a checkout is moved and re-imported, including after
   await mkdir(live)
   await expect(runtime.linkManagedWorktreeHistory(selector, live)).rejects.toThrow('still exists')
   const claimed = join(root, 'claimed')
-  store.addRepo(makeRepo({ id: 'other', path: claimed, kind: 'git' }))
-  await expect(runtime.linkManagedWorktreeHistory(selector, claimed)).rejects.toThrow(
-    'already records'
-  )
-  await runtime.linkManagedWorktreeHistory(selector, former)
+  const group = store.createProjectGroup({
+    name: 'Folders',
+    parentPath: root,
+    connectionId: null,
+    parentGroupId: null,
+    createdFrom: 'manual'
+  })
+  store.createFolderWorkspace({ projectGroupId: group.id, folderPath: claimed })
+  await expect(
+    runtime.linkManagedWorktreeHistory(selector, toNamespacedPath(claimed))
+  ).rejects.toThrow('already records')
+  await runtime.linkManagedWorktreeHistory(selector, toNamespacedPath(former))
   await runtime.linkManagedWorktreeHistory(selector, former)
   await closeTestStores()
 
-  const reopened = new OrcaRuntimeService(createStore())
+  const profile = createStore()
+  const reopened = new OrcaRuntimeService(profile)
   const after = await reopened.showManagedWorktree(selector)
-  expect(after.priorWorktreeIds).toEqual([getRepoMainWorktreeId({ ...repo, path: former })])
+  expect(after.linkedSessionPaths).toEqual([former])
+  expect(after.priorWorktreeIds).toEqual(before.priorWorktreeIds)
   expect(owner(after)).toMatchObject({ status: 'current', worktreeId: before.id })
+  const search = () =>
+    resolveSessionSearchScope(
+      { kind: 'workspace', worktreeId: after.id },
+      sessionSearchScopeCatalogFromStore(profile, 'local')
+    )
+  expect(search()).toEqual({ kind: 'resolved', paths: [after.path, former] })
+  profile.addRepo(makeRepo({ id: 'replacement', path: former, kind: 'git' }))
+  expect(search()).toEqual({ kind: 'resolved', paths: [after.path] })
 })

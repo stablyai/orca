@@ -1,9 +1,7 @@
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type { SourceControlScope } from '../panel/worktree-scope'
-import {
-  sourceControlFileWatchRuntimeEnvironmentId,
-  useWorktreeGitOwnerTarget
-} from './worktree-git-owner-target'
+import { useSourceControlFileWatch, useWorktreeGitOwnerTarget } from './worktree-git-owner-target'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -65,9 +63,6 @@ export function useWorktreeGitStatusObservation(
   const activeExecutionHostId = useAppStore(
     (s) => owner?.executionHostId ?? getExecutionHostIdForWorktree(s, activeWorktreeId)
   )
-  const fileWatchRuntimeEnvironmentId = useAppStore((state) =>
-    owner ? sourceControlFileWatchRuntimeEnvironmentId(state, owner) : undefined
-  )
   const updateWorktreeGitIdentity = appStoreActions.updateWorktreeGitIdentity
   const setGitStatus = appStoreActions.setGitStatus
   const huge = useAppStoreKey('gitStatusHugeByWorktree', (gitStatusHugeByWorktree) =>
@@ -107,11 +102,8 @@ export function useWorktreeGitStatusObservation(
   const activeRepo = owner?.repo ?? selectedRepo
   const activeRepoSupportsGit = activeRepo ? isGitRepoKind(activeRepo) : false
   const activeConnectionId = activeRepo?.connectionId ?? null
-  const isActiveConnectionReady = useAppStoreKey(
-    'sshConnectionStates',
-    (sshConnectionStates) =>
-      !activeConnectionId || sshConnectionStates.get(activeConnectionId)?.status === 'connected'
-  )
+  const ssh = useRepoSshGate(activeRepo ?? {})
+  const isActiveConnectionReady = !ssh.connectionId || ssh.status === 'connected'
   const canFetchActiveWorktreeGitStatus =
     enabled &&
     !!activeWorktreeId &&
@@ -125,6 +117,10 @@ export function useWorktreeGitStatusObservation(
   const activeStatusPollScope = shouldPollActiveWorktreeGitStatus
     ? `${activeExecutionHostId}\0${activeWorktreeId}\0${worktreePath}`
     : null
+  const fileWatchRuntimeEnvironmentId = useSourceControlFileWatch(
+    owner,
+    shouldPollActiveWorktreeGitStatus
+  )
   // Main binds one upstream ref (the selected worktree's); sections must not add per-tick resolutions.
   const publishUpstreamRefWatch = useGitStatusUpstreamRefWatch({
     enabled: canFetchActiveWorktreeGitStatus && !owner,
