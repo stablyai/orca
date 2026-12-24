@@ -1,4 +1,4 @@
-// A saved markdown preview tab has no file record: its id and label rebuild the document it shows.
+// A saved markdown preview tab has no file record: its id, label and source rebuild the document it shows.
 
 import {
   isRuntimePathAbsolute,
@@ -6,7 +6,8 @@ import {
 } from '../../file-access/cross-platform-path'
 import { splitWorktreeIdForFilesystem } from '../../worktree/id'
 import { parseOwnedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
-import type { Tab } from '../tab-groups/tab-types'
+import { pickStoredFields } from '../persistence/stored-record-fields'
+import type { SavedMarkdownPreviewSource, Tab } from '../tab-groups/tab-types'
 import type { LayoutEditorFile } from '../workspace-layout-model'
 import type { LayoutEditorView } from './layout-editor-view'
 import { createEditorTabFileResolver } from './workspace-layout-editor-tab-file'
@@ -14,7 +15,27 @@ import { createEditorTabFileResolver } from './workspace-layout-editor-tab-file'
 const PREVIEW_ID_PREFIX = 'markdown-preview::'
 const PREVIEW_LABEL_SUFFIX = ' (preview)'
 
-type SavedTab = Pick<Tab, 'id' | 'contentType' | 'entityId' | 'label'>
+type SavedTab = Pick<Tab, 'id' | 'contentType' | 'entityId' | 'label' | 'markdownPreviewSource'>
+
+/** What a preview's tab saves beside its id; undefined for any other view. */
+export function savedMarkdownPreviewSource(
+  editorView: LayoutEditorView | undefined,
+  placementWorktreeId: string
+): SavedMarkdownPreviewSource | undefined {
+  if (editorView?.view.mode !== 'markdown-preview') {
+    return undefined
+  }
+  const { file } = editorView
+  const source = {
+    ...(file.worktreeId && file.worktreeId !== placementWorktreeId
+      ? { worktreeId: file.worktreeId }
+      : {}),
+    // Moves rewrite the id's path, never an absolute copy of it here.
+    ...(file.relativePath !== file.filePath ? { relativePath: file.relativePath } : {}),
+    ...pickStoredFields(file, ['runtimeEnvironmentId', 'externalSshTargetId', 'readOnly'])
+  }
+  return Object.keys(source).length > 0 ? source : undefined
+}
 
 function savedRelativePath(label: string, filePath: string, worktreeId: string): string {
   const labelled = label.endsWith(PREVIEW_LABEL_SUFFIX)
@@ -53,18 +74,21 @@ export function savedMarkdownPreviewViews(
     const runtimeEnvironmentId =
       source?.runtimeEnvironmentId ??
       (owned && owned.runtimeKey !== 'local' ? owned.runtimeKey : undefined)
+    const ownerWorktreeId =
+      entry.markdownPreviewSource?.worktreeId ?? owned?.worktreeId ?? worktreeId
     views ??= {}
     views[entry.id] = {
       view: { mode: 'markdown-preview', markdownPreviewSourceFileId: sourceFileId },
       file: {
-        ...(owned && owned.worktreeId !== worktreeId ? { worktreeId: owned.worktreeId } : {}),
+        ...(ownerWorktreeId !== worktreeId ? { worktreeId: ownerWorktreeId } : {}),
         filePath,
         relativePath:
-          source?.relativePath ?? savedRelativePath(entry.label ?? '', filePath, worktreeId),
+          source?.relativePath ?? savedRelativePath(entry.label ?? '', filePath, ownerWorktreeId),
         language: 'markdown',
         ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {}),
         ...(source?.externalSshTargetId ? { externalSshTargetId: source.externalSshTargetId } : {}),
-        ...(source?.readOnly ? { readOnly: true } : {})
+        ...(source?.readOnly ? { readOnly: true } : {}),
+        ...entry.markdownPreviewSource
       }
     }
   }

@@ -259,7 +259,15 @@ function copyBrowserPages(
 function mapUnifiedTab(tab: Tab, projection: SessionOwnerProjection): Tab {
   return {
     ...structuredClone(tab),
-    worktreeId: projection.mapWorktreeId(tab.worktreeId)
+    worktreeId: projection.mapWorktreeId(tab.worktreeId),
+    ...(tab.markdownPreviewSource?.worktreeId
+      ? {
+          markdownPreviewSource: {
+            ...tab.markdownPreviewSource,
+            worktreeId: projection.mapWorktreeId(tab.markdownPreviewSource.worktreeId)
+          }
+        }
+      : {})
   }
 }
 

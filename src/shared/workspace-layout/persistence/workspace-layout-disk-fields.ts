@@ -43,16 +43,10 @@ type PartSources = {
     | Prefixed<'legacy', keyof LegacyLayoutPersistence>
     | Prefixed<
         'workspace',
+        // Of `editorViews` only a markdown preview's source is saved, on its tab.
         Exclude<
           keyof WorkspaceLayout,
-          // `editorViews` is in memory only; a markdown preview's is rebuilt from its saved tab.
-          | 'tabs'
-          | 'groups'
-          | 'editorFiles'
-          | 'editorViews'
-          | 'browserTabs'
-          | 'leaves'
-          | 'closedTerminalTabs'
+          'tabs' | 'groups' | 'editorFiles' | 'browserTabs' | 'leaves' | 'closedTerminalTabs'
         >
       >
     | Prefixed<
@@ -149,6 +143,7 @@ const ENTRY_FIELDS = {
   isPreview: tab('isPreview'),
   sourceControlOwnerHostId: tab('sourceControlOwnerHostId'),
   agentSessionAgent: tab('agentSessionAgent'),
+  markdownPreviewSource: own('workspace', 'editorViews'),
   lastFocusedAt: own('view', 'lastFocusedAt')
 } as const
 

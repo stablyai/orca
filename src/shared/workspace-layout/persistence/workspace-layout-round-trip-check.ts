@@ -46,6 +46,8 @@ export const KNOWN_LOAD_CHANGES: ReadonlySet<string> = new Set([
   'entry.executionHostId',
   'entry.groupId',
   'entry.isPreview',
+  // A preview saved by an older build gains its source.
+  'entry.markdownPreviewSource',
   'file.isPreview',
   'file.worktreeId',
   // Switch-off drops untitled flags on load, matching main; switch-on keeps them in the model.

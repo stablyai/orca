@@ -55,7 +55,8 @@ export function layoutEditorViewOfOpenFile(
   return {
     view,
     file: {
-      worktreeId: file.worktreeId,
+      // Why only another's: the placement's own id would go stale when the workspace is renamed.
+      ...(file.worktreeId !== placementWorkspaceId ? { worktreeId: file.worktreeId } : {}),
       filePath: file.filePath,
       relativePath: file.relativePath,
       language: file.language,

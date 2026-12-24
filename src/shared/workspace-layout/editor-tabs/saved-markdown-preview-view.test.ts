@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../orca-profiles/constants'
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
+import { parseWorkspaceSession } from '../../workspace-session/workspace-session-schema'
+import { loadWorkspaceLayout } from '../persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '../persistence/workspace-layout-save'
 import type { LayoutEditorFile } from '../workspace-layout-model'
+import type { LayoutEditorView } from './layout-editor-view'
 import { savedMarkdownPreviewViews } from './saved-markdown-preview-view'
 
 const WORKTREE = 'repo::/work/app'
@@ -49,4 +56,81 @@ it('reads with the open source tab’s host, never a same-path file on another s
   expect(
     restoredFile('/etc/notes.md', label, [{ ...file, runtimeEnvironmentId: 'server-1' }])
   ).toEqual(file)
+})
+
+it('keeps a closed-source preview’s owner, host and relative path through a save and restart', () => {
+  const placement = 'folder:11111111-1111-4111-8111-111111111111'
+  const previewOf = (file: LayoutEditorView['file']): LayoutEditorView => ({
+    view: { mode: 'markdown-preview', markdownPreviewSourceFileId: file.filePath },
+    file
+  })
+  const views: Record<string, LayoutEditorView> = {
+    folder: previewOf({
+      filePath: '/folder/docs/f.md',
+      relativePath: 'docs/f.md',
+      language: 'markdown'
+    }),
+    child: previewOf({
+      worktreeId: 'repo::/folder/child',
+      filePath: '/folder/child/docs/a.md',
+      relativePath: 'docs/a.md',
+      language: 'markdown'
+    }),
+    thisComputer: previewOf({
+      filePath: '/me/n.md',
+      relativePath: '/me/n.md',
+      language: 'markdown',
+      runtimeEnvironmentId: null,
+      readOnly: true
+    }),
+    sshOutside: previewOf({
+      filePath: '/etc/s.md',
+      relativePath: '/etc/s.md',
+      language: 'markdown',
+      externalSshTargetId: 'box'
+    })
+  }
+  const stored = {
+    ...getDefaultWorkspaceSession(),
+    unifiedTabs: {
+      [placement]: Object.entries(views).map(([id, { file }], sortOrder) => ({
+        id,
+        entityId: `markdown-preview::${file.filePath}`,
+        groupId: 'group',
+        worktreeId: placement,
+        contentType: 'editor' as const,
+        // A paired server never learns the label.
+        label: '',
+        customLabel: null,
+        color: null,
+        sortOrder,
+        createdAt: 1
+      }))
+    },
+    tabGroups: {
+      [placement]: [
+        {
+          id: 'group',
+          worktreeId: placement,
+          activeTabId: null,
+          tabOrder: Object.keys(views)
+        }
+      ]
+    }
+  }
+  const live = loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, stored, {
+    ...nameBasedLoadContext(),
+    editorViewsOf: () => views
+  })
+  const parsed = parseWorkspaceSession(JSON.parse(JSON.stringify(saveWorkspaceLayout(live))))
+  if (!parsed.ok) {
+    throw new Error(parsed.error)
+  }
+  const restarted = loadWorkspaceLayout(
+    LOCAL_EXECUTION_HOST_ID,
+    parsed.value,
+    nameBasedLoadContext()
+  )
+  expect(restarted.layout.workspaces[placement]?.editorViews).toEqual(views)
+  expect(restarted.changes).toEqual([])
 })

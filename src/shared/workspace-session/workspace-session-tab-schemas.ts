@@ -69,6 +69,17 @@ export const tabSchema = lazyZodSchema(() =>
       .refine((value) => isStructuredAgentId(value))
       .optional()
       .catch(undefined),
+    // Why: a corrupt value must not discard the tab; its id and label still name the document.
+    markdownPreviewSource: z
+      .object({
+        worktreeId: z.string().optional(),
+        relativePath: z.string().optional(),
+        runtimeEnvironmentId: z.string().nullable().optional(),
+        externalSshTargetId: z.string().trim().min(1).optional(),
+        readOnly: z.boolean().optional()
+      })
+      .optional()
+      .catch(undefined),
     label: z.string(),
     generatedLabel: z.string().nullable().optional(),
     aiVaultTitle: z

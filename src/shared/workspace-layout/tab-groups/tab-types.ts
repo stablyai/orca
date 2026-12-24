@@ -65,6 +65,18 @@ export function toVisibleTabType(contentType: TabContentType): WorkspaceVisibleT
   return TAB_CONTENT_TRAITS[contentType].visibleType
 }
 
+/** What a markdown preview tab's id and label cannot say about its document. */
+export type SavedMarkdownPreviewSource = {
+  /** The document's own workspace, when the preview is placed in another. */
+  worktreeId?: string
+  /** Absent when the document is outside its workspace. */
+  relativePath?: string
+  /** Null: this computer's file, whatever host the workspace is on. */
+  runtimeEnvironmentId?: string | null
+  externalSshTargetId?: string
+  readOnly?: boolean
+}
+
 export type Tab = {
   id: string // UUID for terminals, filePath for editors (preserves current convention)
   entityId: string // ID of the backing content (terminal tab ID, file path, browser workspace ID)
@@ -87,6 +99,7 @@ export type Tab = {
   /** Provider backing a structured agent-session tab. */
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
+  markdownPreviewSource?: SavedMarkdownPreviewSource
   /** Chat overlays retain the mounted terminal; missing/legacy mode uses raw xterm. */
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */

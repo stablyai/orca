@@ -12,6 +12,7 @@ import type {
   LayoutTerminalTab,
   WorkspaceLayout
 } from '../workspace-layout-model'
+import { savedMarkdownPreviewSource } from '../editor-tabs/saved-markdown-preview-view'
 import { tabExecutionHostId } from '../editor-tabs/workspace-layout-tab-host'
 
 const SHARED_OPTIONAL_FIELDS = [
@@ -25,7 +26,7 @@ export type WorkspaceSaveScope = {
   workspaceKey: string
   worktreeId: string
   hostId: ExecutionHostId
-  workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles'>
+  workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles' | 'editorViews'>
   leaves: Readonly<Record<string, LayoutLeaf>>
   facts: Pick<LayoutContentFacts, 'tabLabels' | 'terminalRows' | 'scrollback' | 'browserTabs'>
   view: DesktopLayoutView
@@ -89,6 +90,10 @@ export function saveTabBarEntry(
     tab.kind === 'terminal'
       ? terminalTitle(tab, facts)
       : (facts.tabLabels[workspaceKey]?.[tab.id] ?? '')
+  const previewSource = savedMarkdownPreviewSource(
+    scope.workspace.editorViews?.[tab.id],
+    scope.worktreeId
+  )
   const lastFocusedAt = scope.view.lastFocusedAt[workspaceKey]?.[tab.id]
   return {
     id: tab.id,
@@ -105,6 +110,7 @@ export function saveTabBarEntry(
     sortOrder: placement.sortOrder,
     createdAt: tab.createdAt,
     ...pickStoredFields(tab, ['isPreview', 'agentSessionAgent', 'sourceControlOwnerHostId']),
+    ...(previewSource ? { markdownPreviewSource: previewSource } : {}),
     ...(lastFocusedAt !== undefined ? { lastFocusedAt } : {})
   }
 }
