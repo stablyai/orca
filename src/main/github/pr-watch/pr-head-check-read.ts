@@ -15,8 +15,8 @@ import {
 
 type PRRepository = { host: string; owner: string; repo: string }
 
-/** A background REST read in the candidate checkout's GitHub execution scope. */
-function withPRRepository<T>(
+/** A background read in the candidate checkout's GitHub execution scope. */
+export function withPRRepository<T>(
   candidate: GitHubPRRefreshCandidate,
   pr: PRRepository,
   read: (repository: GitHubApiRepository, options: GhExecOptions) => Promise<T>

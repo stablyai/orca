@@ -35,7 +35,7 @@ import {
 import { applyJournalDispatchRow } from './journal-dispatch-reducer'
 
 import { journalItemExecutionFence } from './journal-item-provenance'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { isPullRequestNoticePresentation } from '../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { retireRewoundJournalSubmission } from '../context-epochs/journal-rewind-submission-retirement'
 
 import {
@@ -174,7 +174,7 @@ function isPullRequestEventRow(row: JournalRow): boolean {
   return (
     row.kind === 'item' &&
     row.body.kind === 'status' &&
-    row.body.presentation === PULL_REQUEST_EVENT_PRESENTATION
+    isPullRequestNoticePresentation(row.body.presentation)
   )
 }
 

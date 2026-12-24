@@ -2,7 +2,10 @@ import { GitPullRequest } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import { parsePullRequestBotPost } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
+import { PULL_REQUEST_BOT_POST_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post-presentation'
 import {
+  PULL_REQUEST_EVENT_PRESENTATION,
   parsePullRequestEventItemId,
   pullRequestEventCommitUrl,
   pullRequestEventPullRequestUrl,
@@ -12,6 +15,24 @@ import { NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID } from '../../../setting
 import { NativeChatCardHideButton } from '../disclosure/NativeChatCardHideButton'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
+import { NativeChatPullRequestBotPostLine } from './NativeChatPullRequestBotPostLine'
+
+export function renderNativeChatPullRequestNotice(
+  block: NativeChatTextBlock,
+  messageId: string | undefined,
+  timestamp: number | null
+): React.JSX.Element | null {
+  if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
+    return (
+      <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
+    )
+  }
+  if (block.presentation !== PULL_REQUEST_BOT_POST_PRESENTATION) {
+    return null
+  }
+  const post = parsePullRequestBotPost(block.text, messageId)
+  return post ? <NativeChatPullRequestBotPostLine post={post} timestamp={timestamp} /> : null
+}
 
 function LineLink({
   href,

@@ -13,9 +13,8 @@ import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
-import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
+import { renderNativeChatPullRequestNotice } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
@@ -120,10 +119,9 @@ export function NativeChatNoticeRow({
     )
   }
 
-  if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
-    return (
-      <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
-    )
+  const pullRequestNotice = renderNativeChatPullRequestNotice(block, messageId, timestamp)
+  if (pullRequestNotice) {
+    return pullRequestNotice
   }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {
