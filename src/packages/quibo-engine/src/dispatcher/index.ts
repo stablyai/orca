@@ -19,6 +19,8 @@ import { SINGLE_STEP, takeBackRun } from './resume-point'
 import { routeWorkflowless, routingSchema } from './routing'
 import { loadWorkflowFiles, staleWorkflow } from './saved-workflows'
 import { runAgentsOff } from '../workflows/rules'
+import { configuredRemote } from '../reconciler/github'
+import { createReviewerMessages, type ReviewerMessages } from '../reconciler/reviewer-messages'
 
 const optionsSchema = z.strictObject({
   /** The machine this engine starts agents on; without it nothing runs. */
@@ -42,7 +44,10 @@ const optionsSchema = z.strictObject({
   routing: routingSchema.optional()
 })
 
-export function createDispatcher(context: EngineContext): Dispatcher {
+export function createDispatcher(
+  context: EngineContext,
+  messages: ReviewerMessages = createReviewerMessages(context, configuredRemote(context))
+): Dispatcher {
   const inFlight = new Map<Id, InFlight>()
   let timer: NodeJS.Timeout | undefined
   let stopping = false
@@ -180,6 +185,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
   const follow = (claimed: ClaimedTicket) =>
     followRun(context, inFlight, claimed, {
       pollMs: options().intervalMs,
+      messages,
       isStopping: () => stopping
     })
 

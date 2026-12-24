@@ -2,6 +2,7 @@ import type { PullRequestReview, WorkflowStep } from '../contracts'
 import type { GithubState } from '../tickets/ticket-facts'
 import type { Merged, Position } from './position'
 import { mergeCounts, mergeStepAt } from './position-moves'
+import { awaitedReview, pendingAnswers, type ReviewerLook, type ReviewerVerdict } from './reviewer'
 import { cleanReport, reasonLine } from './stop-report'
 
 const MINUTE_MS = 60_000
@@ -16,7 +17,7 @@ const SILENT_MS = 3 * 60 * MINUTE_MS
 const NOTE_CHARS = 8_000
 
 export type GithubVerdict =
-  | { kind: 'wait'; reason: string }
+  | ReviewerVerdict
   | { kind: 'passed' }
   | { kind: 'no-pull-request' }
   | { kind: 'merged'; merged: Merged }
@@ -35,6 +36,8 @@ type Look = {
   now: Date
   /** Requests for changes an earlier return already passed on; only their reviewer can clear them. */
   passedOn: ReadonlySet<string>
+  /** The bot this step waits for, if its workflow names one. */
+  reviewer?: ReviewerLook
 }
 
 type OpenPull = GithubState & { prNumber: number; head: string; review: PullRequestReview }
@@ -136,13 +139,14 @@ function noteOf({ review, head }: OpenPull): string {
     ...(review.conflicting ? ['The branch conflicts with its base branch.'] : []),
     ...review.changes.map(({ author, body }) => `Changes requested by ${author}:\n${body}`),
     ...(review.threads?.first ?? []).map(
-      ({ author, path, body }) => `Open review thread by ${author} on ${path}:\n${body}`
+      ({ id, author, path, body }) =>
+        `Open review thread ${id ? `${id} ` : ''}by ${author} on ${path}:\n${body}`
     )
   ]
   return cleanReport(parts.join('\n\n'), NOTE_CHARS)
 }
 
-function judgeReview(pull: OpenPull, passedOn: ReadonlySet<string>): GithubVerdict {
+function judgeReview(pull: OpenPull, { passedOn, reviewer }: Look): GithubVerdict {
   const { review, prNumber } = pull
   const name = `pull request #${prNumber}`
   if (!ciFinished(pull)) {
@@ -150,6 +154,11 @@ function judgeReview(pull: OpenPull, passedOn: ReadonlySet<string>): GithubVerdi
   }
   if (!review.threads) {
     return { kind: 'wait', reason: `Waiting for GitHub to list the review threads of ${name}` }
+  }
+  const checkedAt = pull.checkedAt ?? ''
+  const answers = reviewer && pendingAnswers(review, reviewer, checkedAt)
+  if (answers) {
+    return answers
   }
   const asked = review.changes.filter(({ id }) => !passedOn.has(id))
   const problems = [
@@ -170,6 +179,11 @@ function judgeReview(pull: OpenPull, passedOn: ReadonlySet<string>): GithubVerdi
       reviews: review.changes.map(({ id }) => id)
     }
   }
+  const awaited =
+    reviewer && awaitedReview(review, reviewer, { headSeenAt: pull.headSeenAt, checkedAt })
+  if (awaited) {
+    return awaited
+  }
   if (review.changes.length > 0) {
     const reviewers = review.changes.map(({ author }) => author || 'a reviewer').join(', ')
     return { kind: 'wait', reason: reasonLine(`Waiting for ${reviewers} to review ${name} again`) }
@@ -178,7 +192,7 @@ function judgeReview(pull: OpenPull, passedOn: ReadonlySet<string>): GithubVerdi
 }
 
 function judge(look: Look & { state: GithubState }): GithubVerdict {
-  const { state, position, steps, index, passedOn } = look
+  const { state, position, steps, index } = look
   if (!hasPullRequest(state, position)) {
     return { kind: 'no-pull-request' }
   }
@@ -200,7 +214,7 @@ function judge(look: Look & { state: GithubState }): GithubVerdict {
     const reason = `Waiting for GitHub to show the last push on pull request #${state.prNumber}`
     return { kind: 'wait', reason }
   }
-  return judgeReview(state, passedOn)
+  return judgeReview(state, look)
 }
 
 /** What GitHub decides about a step that waits for it. Without a fresh answer that is nothing yet. */

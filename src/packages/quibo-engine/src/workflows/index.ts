@@ -23,6 +23,12 @@ const runnerRuleSchema = z.discriminatedUnion('kind', [
 
 const nameSchema = z.string().trim().min(1)
 
+export const reviewerSchema = z.strictObject({
+  login: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?$/, 'The name of a GitHub bot'),
+  ask: z.string().trim().min(1).max(500),
+  waitMinutes: z.number().int().positive().max(1440).optional()
+})
+
 const stepSchema = z
   .strictObject({
     name: nameSchema,
@@ -33,7 +39,8 @@ const stepSchema = z
     returnsTo: nameSchema.optional(),
     verdict: z.literal(true).optional(),
     passesOn: z.literal('merge').optional(),
-    requires: z.literal('merge').optional()
+    requires: z.literal('merge').optional(),
+    reviewer: reviewerSchema.optional()
   })
   .refine((step) => step.kind !== 'person' || !step.role || step.role === 'owner', {
     message: 'A person step is decided by the owner'
@@ -49,7 +56,7 @@ export const sharedPersonStep = (steps: { name: string; kind?: StepKind }[]): st
 
 type StepRules = Pick<
   WorkflowStep,
-  'name' | 'kind' | 'role' | 'returnsTo' | 'verdict' | 'passesOn' | 'requires'
+  'name' | 'kind' | 'role' | 'returnsTo' | 'verdict' | 'passesOn' | 'requires' | 'reviewer'
 > & { needsApproval?: boolean }
 
 /** What is wrong with the steps that wait for GitHub, or undefined. */
@@ -62,6 +69,9 @@ function githubProblem(steps: StepRules[]): string | undefined {
     }
     if (kind === 'check' && merge !== -1 && index > merge) {
       return `Step ${name}: a check step comes before the step that passes on the merge`
+    }
+    if (step.reviewer && kind !== 'check') {
+      return `Step ${name}: only a check step can have a reviewer`
     }
     if (passesOn && kind !== 'person') {
       return `Step ${name}: only a person step can pass on the merge`

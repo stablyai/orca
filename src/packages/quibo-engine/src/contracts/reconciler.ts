@@ -47,7 +47,12 @@ export type PullRequestReview = {
   /** Missing from what an older engine stored. */
   decision?: ReviewDecision
   /** Unresolved ones; null when GitHub did not say. */
-  threads: { open: number; first: { author: string; path: string; body: string }[] } | null
+  threads: {
+    open: number
+    first: { id?: string; bot?: boolean; author: string; path: string; body: string }[]
+  } | null
+  /** Who reviewed the last commit. */
+  reviewed?: string[]
 }
 
 export type PullRequestFacts = Omit<

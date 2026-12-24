@@ -153,6 +153,16 @@ export type RunnerRule =
 export const STEP_KINDS = ['agent', 'person', 'check'] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
+/** A bot that has to review every last commit before a check step passes. */
+export type Reviewer = {
+  /** Its GitHub name, with or without `[bot]`. */
+  login: string
+  /** The comment that makes it review. */
+  ask: string
+  /** How long it may take before it is asked, and again before the owner is. */
+  waitMinutes?: number
+}
+
 export type WorkflowStep = {
   name: string
   needsApproval: boolean
@@ -172,6 +182,8 @@ export type WorkflowStep = {
   passesOn?: 'merge'
   /** The step is skipped when the ticket got past its merge step without a merge. */
   requires?: 'merge'
+  /** On a check step. */
+  reviewer?: Reviewer
 }
 
 export type Workflow = {

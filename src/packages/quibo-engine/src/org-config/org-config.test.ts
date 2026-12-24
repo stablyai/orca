@@ -114,6 +114,13 @@ steps:
     await expect(loadMergedConfig({ org, personal })).rejects.toThrow(message)
   })
 
+  it('rejects a layer that drops the reviewer of a check', async () => {
+    const bot = check.replace(' }', ', reviewer: { login: reviewbot, ask: "@reviewbot review" } }')
+    const org = await layer(flow(spec, bot))
+    const personal = await layer(flow(spec, check))
+    await expect(loadMergedConfig({ org, personal })).rejects.toThrow(/change the reviewer of ci/)
+  })
+
   it('rejects a merge step that would let a merge skip an approval', async () => {
     const org = await layer(flow(spec, ok, build))
     const personal = await layer(flow(spec, ok, build, merged))

@@ -9,7 +9,7 @@ const MAX_THREAD_PAGES = 10
 
 const THREADS = `reviewThreads(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
-        nodes { isResolved path comments(first: 1) { nodes { body author { login } } } }
+        nodes { id isResolved path comments(first: 1) { nodes { body author { login __typename } } } }
       }`
 const MORE_THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${THREADS} } }
@@ -58,13 +58,16 @@ const threaded = z.object({
           pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }),
           nodes: z.array(
             z.object({
+              id: z.string().optional(),
               isResolved: z.boolean(),
               path: z.string().nullish(),
               comments: z.object({
                 nodes: z.array(
                   z.object({
                     body: z.string(),
-                    author: z.object({ login: z.string() }).nullish()
+                    author: z
+                      .object({ login: z.string(), __typename: z.string().optional() })
+                      .nullish()
                   })
                 )
               })
@@ -98,11 +101,12 @@ async function openThreads(
   let page = answer
   for (let read = 1; read <= MAX_THREAD_PAGES; read += 1) {
     const { nodes, pageInfo } = threaded.parse(page).data.repository.pullRequest.reviewThreads
-    for (const { path, comments } of nodes.filter(({ isResolved }) => !isResolved)) {
+    for (const { id, path, comments } of nodes.filter(({ isResolved }) => !isResolved)) {
       threads.open += 1
       if (threads.first.length < MAX_QUOTED) {
         const [comment] = comments.nodes
         threads.first.push({
+          ...(id ? { id, bot: comment?.author?.__typename === 'Bot' } : {}),
           author: comment?.author?.login ?? '',
           path: cleanReport(path ?? '', QUOTED_CHARS),
           body: cleanReport(comment?.body ?? '', QUOTED_CHARS)

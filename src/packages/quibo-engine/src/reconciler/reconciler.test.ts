@@ -110,17 +110,18 @@ it('reads a request for changes, open threads and re-run checks of the last comm
     author: { login: 'writer' },
     reviews: [
       review('r1', 'first', 'CHANGES_REQUESTED', 1),
-      review('r2', 'second', 'CHANGES_REQUESTED', 1),
+      { ...review('r2', 'second', 'CHANGES_REQUESTED', 1), commit: { oid: 'c0' } },
       // A comment leaves the request; an approval ends it.
       review('r3', 'first', 'COMMENTED', 2),
-      review('r4', 'second', 'APPROVED', 2)
+      { ...review('r4', 'second', 'APPROVED', 2), commit: { oid: 'c0' } }
     ],
     statusCheckRollup: [check('unit', 'FAILURE', 1), check('unit', 'SUCCESS', 2)]
   }
   const thread = (isResolved: boolean) => ({
+    id: 'T1',
     isResolved,
     path: 'a.ts',
-    comments: { nodes: [{ body: 'Why?', author: { login: 'first' } }] }
+    comments: { nodes: [{ body: 'Why?', author: { login: 'first', __typename: 'Bot' } }] }
   })
   const lookup = createGhPullRequestLookup(async (program, args) => {
     const page = args.includes('after=next')
@@ -146,7 +147,11 @@ it('reads a request for changes, open threads and re-run checks of the last comm
       running: false,
       failed: [],
       changes: [{ id: 'r1', author: 'first', body: 'r1 says' }],
-      threads: { open: 1, first: [{ author: 'first', path: 'a.ts', body: 'Why?' }] }
+      threads: {
+        open: 1,
+        first: [{ id: 'T1', bot: true, author: 'first', path: 'a.ts', body: 'Why?' }]
+      },
+      reviewed: ['first']
     }
   })
 })

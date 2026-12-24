@@ -8,6 +8,7 @@ type Review = {
   body?: string | null
   submittedAt?: string | null
   author?: { login: string } | null
+  commit?: { oid: string } | null
 }
 type Viewed = {
   reviews: readonly Review[]
@@ -53,3 +54,11 @@ export function reviewDecision(view: Viewed, decided: readonly Review[]): Review
     (given('CHANGES_REQUESTED') ? 'changes' : given('APPROVED') ? 'approved' : 'none')
   )
 }
+
+export const reviewersOf = (reviews: readonly Review[], head?: string | null): string[] => [
+  ...new Set(
+    reviews
+      .filter(({ state, commit }) => head && commit?.oid === head && state !== 'DISMISSED')
+      .flatMap(({ author }) => author?.login ?? [])
+  )
+]

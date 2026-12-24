@@ -14,6 +14,12 @@ const OperationSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('pr-comment'), body: BODY.min(1) }),
     z.object({ kind: z.literal('pr-checks') }),
     z.object({ kind: z.literal('issue-view'), number: z.number().int().positive() }),
+    z.object({
+      kind: z.literal('thread-answer'),
+      thread: z.string().regex(/^[\w=-]{1,200}$/),
+      author: z.string().min(1),
+      body: BODY.min(1)
+    }),
     z.object({ kind: z.literal('fetch'), branch: z.string() }),
     z.object({ kind: z.literal('gh-read'), args: z.array(z.string()).min(1).max(40) }),
     z.object({

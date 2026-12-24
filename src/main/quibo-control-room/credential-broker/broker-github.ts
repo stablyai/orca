@@ -2,11 +2,21 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { BrokerProcesses, ChildResult } from './broker-process'
 import { BrokerRefusal, type BrokerAnswer, type BrokerOperation } from './broker-request'
+import { answerThread } from './broker-review-thread'
 
 export type GithubTarget = { slug: string; token: string }
 type PullOperation = Extract<
   BrokerOperation,
-  { kind: 'pr-open' | 'pr-view' | 'pr-edit' | 'pr-comment' | 'pr-checks' | 'issue-view' }
+  {
+    kind:
+      | 'pr-open'
+      | 'pr-view'
+      | 'pr-edit'
+      | 'pr-comment'
+      | 'pr-checks'
+      | 'issue-view'
+      | 'thread-answer'
+  }
 >
 
 const OpenPullsSchema = lazyZodSchema(() =>
@@ -168,6 +178,8 @@ export async function runGithubOperation(
       return answerOf(
         await gh(['pr', 'comment', number, '-R', slug, '--body-file=-'], operation.body)
       )
+    case 'thread-answer':
+      return answerOf(await answerThread(gh, { slug, number: own.number }, operation))
     case 'pr-edit': {
       const { title, body } = operation
       if (title === undefined && body === undefined) {

@@ -53,6 +53,10 @@ scope. Redaction knows the prefix.
 | PR: create, view, edit, comment, checks | Merge, approve, close                                                             |
 | Issue: read                             | Admin, secrets, `gh auth`, `alias`, `extension`, free `gh api`                    |
 
+The engine itself has one more operation, which no agent session can ask for: reply in a review thread
+and resolve it. The app first checks that the thread is in the branch's own pull request and that the
+named bot opened it.
+
 An agent runs `gh push` instead of `git push`. A push that changes a workflow file is refused before
 it is sent: "This branch changes a workflow file. A person has to push it."
 

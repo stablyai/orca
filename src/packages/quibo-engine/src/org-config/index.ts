@@ -1,8 +1,9 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { EngineError, STEP_KINDS } from '../contracts'
 import { nameSchema } from '../definitions'
 import type { WorkflowRegistry } from '../router'
-import { sharedPersonStep, stepProblem } from '../workflows'
+import { reviewerSchema, sharedPersonStep, stepProblem } from '../workflows'
 import {
   readFolder,
   readRules,
@@ -27,7 +28,9 @@ const stepSchema = z
     /** On a person step: only a merge on GitHub passes it, or the owner when there is nothing to merge. */
     passesOn: z.literal('merge').optional(),
     /** Skipped when the ticket had nothing to merge. */
-    requires: z.literal('merge').optional()
+    requires: z.literal('merge').optional(),
+    /** On a check: a bot that has to review the last commit. */
+    reviewer: reviewerSchema.optional()
   })
   .superRefine((step, issues) => {
     const { kind, role } = step
@@ -138,7 +141,7 @@ function requireWaitingStep(
   index: number,
   kind: 'person' | 'check'
 ): void {
-  const { id } = base.steps[index]
+  const { id, reviewer } = base.steps[index]
   const refuse = (problem: string): never => {
     throw new EngineError('invalid', `Workflow ${base.name} cannot ${problem}`)
   }
@@ -149,6 +152,9 @@ function requireWaitingStep(
   if (over.steps[at].kind !== kind) {
     const other = over.steps[at].kind ?? 'agent'
     refuse(`turn the ${kind} step ${id} into ${other === 'agent' ? 'an' : 'a'} ${other} step`)
+  }
+  if (reviewer && !isDeepStrictEqual(over.steps[at].reviewer, reviewer)) {
+    refuse(`drop or change the reviewer of ${id}`)
   }
   const agents = (steps: WorkflowDefinition['steps']) =>
     steps.filter((step) => step.kind !== 'person').map((step) => step.id)

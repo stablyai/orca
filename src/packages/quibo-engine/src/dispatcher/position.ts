@@ -6,6 +6,8 @@ export type StepNote = {
   from: 'person' | 'report' | 'github' | 'commits'
   step: string
   text: string | null
+  /** The review bot's open threads, for the agent to answer. */
+  threads?: string[]
 }
 
 /** The PASS that later commits are compared with. */

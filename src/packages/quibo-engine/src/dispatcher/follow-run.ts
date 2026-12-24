@@ -18,7 +18,7 @@ export function followRun(
   context: EngineContext,
   inFlight: Map<Id, InFlight>,
   claimed: ClaimedTicket,
-  engine: Pick<ClaimedRun, 'pollMs' | 'isStopping'>
+  engine: Pick<ClaimedRun, 'pollMs' | 'isStopping' | 'messages'>
 ): void {
   const { id } = claimed.ticket
   let reportStarted = () => {}

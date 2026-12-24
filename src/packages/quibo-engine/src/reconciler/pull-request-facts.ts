@@ -3,7 +3,7 @@ import type { PullRequestLookup, TicketFacts } from '../contracts'
 import { cleanReport } from '../dispatcher/stop-report'
 import type { Exec } from '../runner/orca/orca-cli'
 import { MAX_QUOTED, readPullRequestDetails } from './pull-request-preview'
-import { latestDecisions, requestedChanges, reviewDecision } from './review-decision'
+import { latestDecisions, requestedChanges, reviewDecision, reviewersOf } from './review-decision'
 
 const checkSchema = z.union([
   z.object({
@@ -252,7 +252,8 @@ export function createPullRequestFactsReader(
             conflicting: view.mergeable === 'CONFLICTING',
             changes: requestedChanges(decided),
             decision: reviewDecision(view, decided),
-            threads
+            threads,
+            reviewed: reviewersOf(reviewed, view.headRefOid)
           },
           ciFirstPassed: first,
           reviewRounds: new Set(reviewed.map((review) => review.commit?.oid || review.id)).size,

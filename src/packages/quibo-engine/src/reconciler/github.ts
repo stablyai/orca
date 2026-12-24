@@ -90,13 +90,15 @@ export function createGhPullRequestLookup(
   }
 }
 
-/** Reads the git remote the engine's runner uses. */
-export function configuredPullRequests(context: EngineContext): Required<PullRequestLookup> {
-  const { config } = context
-  const remote = z
+/** The git remote the engine's runner uses. */
+export const configuredRemote = ({ config }: Pick<EngineContext, 'config'>): string | undefined =>
+  z
     .object({ remote: z.string().optional() })
-    .safeParse(config.options[config.runner === 'herdr' ? 'herdrRunner' : 'orcaRunner'])
-    .data?.remote
+    .safeParse(config.options[config.runner === 'herdr' ? 'herdrRunner' : 'orcaRunner']).data
+    ?.remote
+
+export function configuredPullRequests(context: EngineContext): Required<PullRequestLookup> {
+  const remote = configuredRemote(context)
   const lookup = async (repository: string) => {
     const scope = { who: 'reconciler', repository, workspacePath: null, branch: null }
     return createGhPullRequestLookup(await context.broker.execFor(execProcess, scope), remote)

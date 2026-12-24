@@ -1,6 +1,7 @@
 import type { Claim, RunOutcome, WorkflowStep } from '../contracts'
 import type { Move, Position } from './position'
 import { MAX_RETURNS, moveBack, moveOn } from './position-moves'
+import { ANSWERS, readAnswers } from './reviewer'
 import { reasonLine } from './stop-report'
 import { readVerdict, verdictCode } from './verdict'
 
@@ -26,7 +27,13 @@ export function endOfStep(
   if (!step.verdict) {
     // A step the workflow itself has after its test: testing its commits again would never end.
     const pushed = tested && delivered ? { ...tested, delivered, at } : tested
-    return { move: moveOn({ ...position, tested: pushed }, steps, index + 1), problem: null }
+    const move = moveOn({ ...position, tested: pushed }, steps, index + 1)
+    const answers = readAnswers(summary, position.note?.threads ?? [])
+    if (answers.length > 0) {
+      const text = `${step.name} answered ${answers.length} of ${position.note?.threads?.length} review threads`
+      move.events.unshift({ type: ANSWERS, data: { text, step: step.name, answers } })
+    }
+    return { move, problem: null }
   }
   const verdict = readVerdict(summary, verdictCode(claim, position.round, index))
   if (verdict.kind === 'unreadable') {

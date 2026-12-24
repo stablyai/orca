@@ -21,6 +21,7 @@ import { createMachineService } from '../machines'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { NO_FACTS, saveFacts } from '../tickets/ticket-facts'
 import { createWorkflowService } from '../workflows'
+import type { ReviewerMessages } from '../reconciler/reviewer-messages'
 import { createDispatcher } from '.'
 
 const MINUTE_MS = 60_000
@@ -63,11 +64,16 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('steps that follow GitHub', () => {
   let requests: RunRequest[]
   /** How often the run read the stored facts. */
   let looks: number
+  /** What the engine wrote on GitHub. */
+  let written: string[]
+  let summaryOf: (step: string) => string
 
   beforeEach(async () => {
     now = Date.parse('2026-01-01T12:00:00Z')
     requests = []
     looks = 0
+    written = []
+    summaryOf = () => 'Done'
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
     await startNewTickets(temp.db)
@@ -120,7 +126,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('steps that follow GitHub', () => {
       // Every test passes; the line is the one its prompt asks for.
       outcome: async () => {
         const asked = /^VERDICT \w+: PASS$/m.exec(requests.at(-1)?.sections?.join('\n') ?? '')
-        const summary = asked?.[0] ?? 'Done'
+        const summary = asked?.[0] ?? summaryOf(requests.at(-1)?.step.name ?? '')
         return { kind: 'done', cost: 0, summary, commit: TESTED, delivered: DELIVERED }
       },
       state: async () => 'dead',
@@ -128,8 +134,13 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('steps that follow GitHub', () => {
       stop: async () => {},
       cleanup: async () => null
     }
-    dispatcher = createDispatcher(context)
+    dispatcher = createDispatcher(context, messages)
   })
+
+  const messages: ReviewerMessages = {
+    comment: async (_pull, body) => written.push(body) > 0,
+    answerThread: async (_pull, { id }, body) => written.push(`${id}: ${body}`) > 0
+  }
 
   afterEach(async () => {
     await dispatcher.stop()
@@ -151,7 +162,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('steps that follow GitHub', () => {
   }
   const restart = async () => {
     await dispatcher.stop()
-    dispatcher = createDispatcher(context)
+    dispatcher = createDispatcher(context, messages)
     await dispatcher.start()
   }
   const agents = () => requests.map((request) => request.step.name)
@@ -190,7 +201,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('steps that follow GitHub', () => {
       headSeenAt = new Date(now).toISOString()
     }
     now += MINUTE_MS + 1
-    const pull = { prNumber: 7, prUrl: URL, prState: 'open' as const }
+    const pull = { prNumber: 7, prUrl: URL, prState: 'open' as const, branch: 'b' }
     const facts = { ...NO_FACTS, ...(commit ? pull : {}), checkedAt: new Date(now).toISOString() }
     await context.db.transaction((tx) =>
       saveFacts(tx, id, { ...facts, ...more }, { head, headSeenAt, review: commit ? review : null })
@@ -318,5 +329,63 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('steps that follow GitHub', () => {
       'deploy',
       'merge'
     ])
+  })
+
+  const REVIEWED = FLOW.map((each) =>
+    each.kind === 'check'
+      ? { ...each, reviewer: { login: 'reviewbot', ask: '@reviewbot review', waitMinutes: 5 } }
+      : each
+  )
+
+  it('asks the reviewer once per commit, then the owner, and passes only on a review', async () => {
+    const id = await begin(REVIEWED)
+    await shows(id, 'waiting')
+    await github(id, DELIVERED)
+    await shows(id, 'waiting', 'reviewbot to review the last commit')
+    expect(written).toEqual([])
+
+    now += 5 * MINUTE_MS
+    await github(id, DELIVERED)
+    await expect.poll(() => written, { timeout: 5_000 }).toEqual(['@reviewbot review'])
+    await restart()
+    await looksAgain()
+    await github(id, DELIVERED)
+    await shows(id, 'waiting', 'asked at')
+    expect(written).toHaveLength(1)
+
+    now += 5 * MINUTE_MS
+    await github(id, DELIVERED)
+    await shows(id, 'needs-owner', 'did not review')
+    const { version } = await context.tickets.get(owner, id)
+    await context.tickets.update(owner, id, version, { status: 'open' })
+    await shows(id, 'waiting')
+    await github(id, DELIVERED)
+    await expect.poll(() => written.length, { timeout: 5_000 }).toBe(2)
+
+    await github(id, DELIVERED, {}, { ...GREEN, reviewed: ['reviewbot'] })
+    await shows(id, 'needs-approval', 'merge of pull request #7')
+    expect(agents()).toEqual(['build', 'test'])
+  })
+
+  it("posts the agent's answers in the bot's threads and leaves a person's alone", async () => {
+    summaryOf = () => 'Fixed.\nTHREAD T1: Renamed it.\nTHREAD T2: Not mine.'
+    const id = await begin(REVIEWED)
+    await shows(id, 'waiting')
+    const bot = { id: 'T1', bot: true, author: 'reviewbot', path: 'a.ts', body: 'Bad name' }
+    const person = { id: 'T2', bot: false, author: 'someone', path: 'a.ts', body: 'Why?' }
+    const reviewed = ['reviewbot']
+    const threads = { open: 2, first: [bot, person] }
+    await github(id, DELIVERED, {}, { ...GREEN, reviewed, threads })
+    await expect.poll(agents, { timeout: 5_000 }).toEqual(['build', 'test', 'build', 'test'])
+    const asked = requests[2].sections?.join('\n')
+    expect(asked).toContain('opened these threads: T1.')
+    expect(written).toEqual([])
+
+    await shows(id, 'waiting')
+    await github(id, DELIVERED, {}, { ...GREEN, reviewed, threads: { open: 1, first: [bot] } })
+    await expect.poll(() => written, { timeout: 5_000 }).toEqual(['T1: Renamed it.'])
+    await github(id, DELIVERED, {}, { ...GREEN, reviewed })
+    await shows(id, 'needs-approval', 'merge of pull request #7')
+    expect(written).toHaveLength(1)
   })
 })

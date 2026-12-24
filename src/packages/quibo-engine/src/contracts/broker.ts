@@ -8,6 +8,8 @@ export type BrokerOperation =
   | { kind: 'pr-edit'; title?: string; body?: string }
   | { kind: 'pr-comment'; body: string }
   | { kind: 'pr-checks' }
+  /** Replies in a thread that this bot opened and resolves it. Never for an agent. */
+  | { kind: 'thread-answer'; thread: string; author: string; body: string }
   | { kind: 'issue-view'; number: number }
   | { kind: 'fetch'; branch: string }
   | { kind: 'gh-read'; args: string[] }

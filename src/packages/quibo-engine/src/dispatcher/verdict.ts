@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Claim, WorkflowStep } from '../contracts'
 import { stripControls } from '../tickets/access'
 import type { Position, StepNote } from './position'
+import { answerSection } from './reviewer'
 import { cleanReport } from './stop-report'
 
 const NOTE_CHARS = 8_000
@@ -96,6 +97,7 @@ export function promptSections(
   const { note, round = 1 } = position ?? {}
   const sections = [
     ...(note ? [noteSection(note, claim, round, index)] : []),
+    ...(note?.threads?.length ? [answerSection(note.threads)] : []),
     ...(verdict ? [verdictSection(verdictCode(claim, round, index))] : [])
   ]
   return sections.length ? { sections } : {}

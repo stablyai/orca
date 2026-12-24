@@ -5,6 +5,8 @@ import { noReturnsLeft } from './finished-step'
 import { githubVerdict, hasPullRequest, mergeOf, type GithubVerdict } from './github-verdict'
 import type { Move, Position } from './position'
 import { mergeStepAt, moveBack, moveMerged, moveOn, moveToRetest, skipStep } from './position-moves'
+import { createReviewerFollower } from './follow-reviewer'
+import { reviewerThreads } from './reviewer'
 import type { Outage } from './through-outage'
 import { setTicketStatusWhileClaimed } from './ticket-status'
 
@@ -45,12 +47,15 @@ async function awaitVerdict(
   context: EngineContext,
   run: ClaimedRun,
   { index, position, claimLost, online, held, onShown }: GithubGate
-): Promise<Exclude<GithubVerdict, { kind: 'wait' }> | 'abandoned'> {
+): Promise<Exclude<GithubVerdict, { kind: 'wait' | 'ask' | 'answer' }> | 'abandoned'> {
   const { actor, ticket, claim, steps } = run
   const step = steps[index]
   const status = step.kind === 'person' ? 'needs-approval' : 'waiting'
   const arrivedAt = context.clock.now()
   let shown = false
+  const following = step.reviewer
+    ? createReviewerFollower(context, run, step.reviewer, step.name, { position, online, held })
+    : null
   run.setWaitingOn('github')
   try {
     for (;;) {
@@ -70,7 +75,15 @@ async function awaitVerdict(
         ? await online(() => passedOnBy(context, run, step))
         : new Set<string>()
       const now = context.clock.now()
-      const verdict = githubVerdict({ state, position, steps, index, arrivedAt, now, passedOn })
+      const look = { state, position, steps, index, arrivedAt, now, passedOn }
+      const reviewer = state && (await following?.look(state))
+      let verdict = githubVerdict({ ...look, ...(reviewer ? { reviewer } : {}) })
+      if (state && following && (verdict.kind === 'ask' || verdict.kind === 'answer')) {
+        verdict = await following.write(state, verdict)
+      }
+      if (verdict.kind === 'ask' || verdict.kind === 'answer') {
+        throw new Error('Only a step with a reviewer can write to one')
+      }
       if (verdict.kind !== 'wait') {
         return verdict
       }
@@ -154,6 +167,7 @@ export async function githubStep(
     case 'no-pull-request':
       return index === merge ? 'ordinary' : skipStep(position, steps, index, NO_PULL_REQUEST)
     case 'closed':
+    case 'silent':
       await finish('needs-owner', verdict.reason)
       return 'stopped'
     case 'outdated': {
@@ -168,11 +182,13 @@ export async function githubStep(
     }
     case 'failed': {
       const { why, note, reviews } = verdict
+      const state = await online(() => readGithubState(context.db, ticket.id))
+      const threads = reviewerThreads(state?.review?.threads ?? null, step.reviewer)
       const back = moveBack(
         position,
         steps,
         index,
-        { from: 'github', step: step.name, text: note },
+        { from: 'github', step: step.name, text: note, threads: threads.map(({ id }) => id) },
         context.clock.now(),
         why,
         { reviews }

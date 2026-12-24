@@ -179,6 +179,23 @@ steps:
 - A run that waits for GitHub keeps its ticket but no place for an agent. It reads the [stored facts](ENGINE-SETUP.md#pull-request-facts-per-ticket), so waiting asks GitHub nothing extra. While GitHub does not answer, the ticket waits and says so after 3 hours.
 - A later layer may add steps. It may not drop a `person` or `check` step, change its kind, or move an agent step from one side of it to the other. It may not change `passesOn` or `requires`, or add a merge step behind an approval, because an early merge would skip that approval. It may not drop or change a `returnsTo` or `verdict`, or move either end of a return past another step.
 
+### A review bot
+
+A `check` step can name the organisation's review bot. The step then passes only when the bot has reviewed the last commit, next to green CI and no open threads.
+
+```yaml
+- id: review
+  kind: check
+  returnsTo: implementation
+  reviewer: { login: coderabbitai, ask: '@coderabbitai review', waitMinutes: 15 }
+```
+
+- Most bots start by themselves. If there is no review `waitMinutes` after the push (15 by default) and CI has finished, Quibo writes the `ask` comment, once per commit.
+- Still no review after another `waitMinutes`: the ticket goes to needs-owner. Reopening it asks again, and a merge on GitHub takes it past the step.
+- Open threads and requests for changes go back to `returnsTo`. The agent gets the id of each thread the bot opened and ends with one `THREAD <id>: <answer>` line per thread. Back at the check, Quibo posts the answers and resolves those threads.
+- Quibo never answers or resolves a person's thread. The ticket waits, or goes back, until that person closes it.
+- A later layer may not drop or change the reviewer.
+
 ## Router
 
 Ticket type and size pick a workflow. Workflows are configurable per org, with personal variants.

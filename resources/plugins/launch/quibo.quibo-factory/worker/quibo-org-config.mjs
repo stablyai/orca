@@ -7371,6 +7371,9 @@ var require_dist = __commonJS({
   }
 });
 
+// src/packages/quibo-engine/src/org-config/index.ts
+import { isDeepStrictEqual } from "node:util";
+
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -27155,6 +27158,11 @@ var runnerRuleSchema = external_exports.discriminatedUnion("kind", [
   external_exports.strictObject({ kind: external_exports.literal("machine"), machineId: external_exports.string().min(1) })
 ]);
 var nameSchema2 = external_exports.string().trim().min(1);
+var reviewerSchema = external_exports.strictObject({
+  login: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?$/, "The name of a GitHub bot"),
+  ask: external_exports.string().trim().min(1).max(500),
+  waitMinutes: external_exports.number().int().positive().max(1440).optional()
+});
 var stepSchema = external_exports.strictObject({
   name: nameSchema2,
   needsApproval: external_exports.boolean(),
@@ -27164,7 +27172,8 @@ var stepSchema = external_exports.strictObject({
   returnsTo: nameSchema2.optional(),
   verdict: external_exports.literal(true).optional(),
   passesOn: external_exports.literal("merge").optional(),
-  requires: external_exports.literal("merge").optional()
+  requires: external_exports.literal("merge").optional(),
+  reviewer: reviewerSchema.optional()
 }).refine((step) => step.kind !== "person" || !step.role || step.role === "owner", {
   message: "A person step is decided by the owner"
 }).transform((step) => step.kind === "person" ? { ...step, needsApproval: true } : step);
@@ -27180,6 +27189,9 @@ function githubProblem(steps) {
     }
     if (kind === "check" && merge2 !== -1 && index > merge2) {
       return `Step ${name}: a check step comes before the step that passes on the merge`;
+    }
+    if (step.reviewer && kind !== "check") {
+      return `Step ${name}: only a check step can have a reviewer`;
     }
     if (passesOn && kind !== "person") {
       return `Step ${name}: only a person step can pass on the merge`;
@@ -27322,7 +27334,9 @@ var stepSchema2 = external_exports.strictObject({
   /** On a person step: only a merge on GitHub passes it, or the owner when there is nothing to merge. */
   passesOn: external_exports.literal("merge").optional(),
   /** Skipped when the ticket had nothing to merge. */
-  requires: external_exports.literal("merge").optional()
+  requires: external_exports.literal("merge").optional(),
+  /** On a check: a bot that has to review the last commit. */
+  reviewer: reviewerSchema.optional()
 }).superRefine((step, issues) => {
   const { kind, role } = step;
   if (kind === "person" ? role && role !== "owner" : kind !== "check" && !role) {
@@ -27407,7 +27421,7 @@ function requireSameMerge(base, over) {
   }
 }
 function requireWaitingStep(base, over, index, kind) {
-  const { id } = base.steps[index];
+  const { id, reviewer } = base.steps[index];
   const refuse = (problem) => {
     throw new EngineError("invalid", `Workflow ${base.name} cannot ${problem}`);
   };
@@ -27418,6 +27432,9 @@ function requireWaitingStep(base, over, index, kind) {
   if (over.steps[at].kind !== kind) {
     const other = over.steps[at].kind ?? "agent";
     refuse(`turn the ${kind} step ${id} into ${other === "agent" ? "an" : "a"} ${other} step`);
+  }
+  if (reviewer && !isDeepStrictEqual(over.steps[at].reviewer, reviewer)) {
+    refuse(`drop or change the reviewer of ${id}`);
   }
   const agents = (steps) => steps.filter((step) => step.kind !== "person").map((step) => step.id);
   const after = agents(base.steps.slice(index + 1));
