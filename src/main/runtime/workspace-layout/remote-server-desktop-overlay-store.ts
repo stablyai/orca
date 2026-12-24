@@ -20,11 +20,22 @@ import {
   parsePersistedOverlayFile,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
+import {
+  followSavedSession,
+  followsSavedSession,
+  releaseStagedDrafts,
+  stageMovedDrafts,
+  type MovedDrafts
+} from './remote-server-moved-drafts'
+import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
 
+type MoveHooks = Pick<PureClientPartitionsHooks, 'readMovedDrafts' | 'isMoveReloadPending'>
+
 export class RemoteServerDesktopOverlayStore {
+  private moveHooks: MoveHooks = {}
   private readonly file: PerServerJsonFile<PersistedServerOverlay>
   private readonly entries: Map<string, PersistedServerOverlay>
   private readonly mergedCache = new Map<
@@ -49,7 +60,8 @@ export class RemoteServerDesktopOverlayStore {
     this.entries = this.file.entries
   }
 
-  initialize(profileDirectory: string): void {
+  initialize(profileDirectory: string, hooks: MoveHooks = {}): void {
+    this.moveHooks = hooks
     this.mergedCache.clear()
     this.file.initialize(profileDirectory)
   }
@@ -64,6 +76,10 @@ export class RemoteServerDesktopOverlayStore {
     readStoredSession: () => WorkspaceSessionState | null | undefined
   ): void {
     const existing = this.entries.get(environmentId)
+    if (existing && followsSavedSession(existing)) {
+      followSavedSession(existing, readStoredSession(), true)
+      this.saveMovedDrafts(environmentId)
+    }
     if (existing?.draftsInitialized) {
       return
     }
@@ -118,7 +134,8 @@ export class RemoteServerDesktopOverlayStore {
       patch,
       isWindowLive,
       preserveRemovedBrowserTab,
-      (worktreeId, groupId) => this.hasGroup?.(environmentId, worktreeId, groupId) ?? true
+      (worktreeId, groupId) => this.hasGroup?.(environmentId, worktreeId, groupId) ?? true,
+      this.moveHooks.isMoveReloadPending?.() === true
     )
     if (isOverlayEntryEmpty(entry)) {
       this.entries.delete(environmentId)
@@ -132,12 +149,41 @@ export class RemoteServerDesktopOverlayStore {
     return changed
   }
 
+  /**
+   * On disk when this returns; throws, with nothing newly staged, when that failed. Synchronous: the move
+   * asks for its commit right after, with nothing awaited in between.
+   */
+  stageMovedDrafts(environmentId: string, moved: MovedDrafts): void {
+    this.file.markMutated(environmentId)
+    const entry: PersistedServerOverlay = this.entries.get(environmentId) ?? {
+      draftsInitialized: false,
+      byWindow: {},
+      tabSelection: {}
+    }
+    // An earlier move's edits no window has read yet; this one must not replace them.
+    releaseStagedDrafts(entry, this.moveHooks.readMovedDrafts ?? (() => null))
+    const takeBack = stageMovedDrafts(entry, moved)
+    this.mergedCache.delete(environmentId)
+    if (isOverlayEntryEmpty(entry)) {
+      this.entries.delete(environmentId)
+    } else {
+      this.entries.set(environmentId, entry)
+    }
+    try {
+      this.file.flushOrThrow()
+    } catch (error) {
+      takeBack()
+      throw error
+    }
+  }
+
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
     const entry = this.entries.get(environmentId)
     if (!entry) {
       this.mergedCache.delete(environmentId)
       return null
     }
+    this.releaseStaged(environmentId, entry)
     const cached = this.mergedCache.get(environmentId)
     if (cached && cached.entry === entry) {
       return cached.merged
@@ -145,6 +191,40 @@ export class RemoteServerDesktopOverlayStore {
     const merged = mergeOverlayEntry(entry)
     this.mergedCache.set(environmentId, { entry, merged })
     return merged
+  }
+
+  /** Before a window settled on the server: windows still save their edits to its `saved` session. */
+  getMergedBeforeSettle(
+    environmentId: string,
+    saved: WorkspaceSessionState
+  ): PureClientDesktopOverlay | null {
+    const entry = this.entries.get(environmentId)
+    if (!entry) {
+      return null
+    }
+    this.releaseStaged(environmentId, entry)
+    if (followSavedSession(entry, saved, false)) {
+      this.saveMovedDrafts(environmentId)
+    }
+    return mergeOverlayEntry(entry, saved)
+  }
+
+  private releaseStaged(environmentId: string, entry: PersistedServerOverlay): void {
+    const { readMovedDrafts } = this.moveHooks
+    if (readMovedDrafts && releaseStagedDrafts(entry, readMovedDrafts)) {
+      this.saveMovedDrafts(environmentId)
+    }
+  }
+
+  /** At once: a crash within the usual delay would bring back an edit discarded since. */
+  private saveMovedDrafts(environmentId: string): void {
+    this.mergedCache.delete(environmentId)
+    this.file.markMutated(environmentId)
+    try {
+      this.file.flushOrThrow()
+    } catch {
+      this.file.scheduleSave()
+    }
   }
 
   remove(environmentId: string): void {

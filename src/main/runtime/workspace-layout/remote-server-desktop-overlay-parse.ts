@@ -14,6 +14,12 @@ import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const OVERLAY_VERSION = 1
 export const MIGRATED_WINDOW_KEY = '__migrated__'
+// "_" sorts before every window key: builds that merge by key order let a window's own draft win.
+export const STAGED_KEY_PREFIX = '__moving__:'
+
+/** Staged edits belong to a move that may still be undone: no window reads or clears them. */
+export const isStagedDraftsKey = (windowKey: string): boolean =>
+  windowKey.startsWith(STAGED_KEY_PREFIX)
 
 export type WindowOverlayBucket = {
   browserPages: Record<string, readonly BrowserPage[]>
@@ -124,8 +130,9 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
     const byWindow: Record<string, WindowOverlayBucket> = {}
     if (isPlainRecord(serverRaw.byWindow)) {
       for (const [winKey, bucketRaw] of Object.entries(serverRaw.byWindow)) {
-        const parsed = winKey ? parseBucket(bucketRaw) : null
-        if (parsed) {
+        const parsed =
+          parseBucket(bucketRaw) ?? (isStagedDraftsKey(winKey) ? emptyOverlayBucket() : null)
+        if (winKey && parsed) {
           byWindow[winKey] = parsed
         }
       }
@@ -157,7 +164,8 @@ export function sameOverlayDraft(a: PersistedOpenFile | undefined, b: PersistedO
     a.worktreeId === b.worktreeId &&
     a.language === b.language &&
     a.isPreview === b.isPreview &&
-    a.lastKnownDiskSignature === b.lastKnownDiskSignature
+    a.lastKnownDiskSignature === b.lastKnownDiskSignature &&
+    structuralValuesEqual(a.strandedDrafts, b.strandedDrafts)
   )
 }
 

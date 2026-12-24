@@ -108,7 +108,7 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { sessions, report } = useMobileBotGroupSessions()
+  const { working, prompts, report, updates } = useMobileBotGroupSessions()
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
@@ -148,7 +148,7 @@ export function MobileBotGroupRoom({
     draft: composerDraft,
     deferSetupSheet: itemsOpen
   })
-  const dockComposer = {
+  const composer = {
     draftKey: composerDraft.key,
     photos: { images: photos.images, uploading: photos.uploading },
     mic: dictation.mic
@@ -176,8 +176,7 @@ export function MobileBotGroupRoom({
       setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
     }
   }
-  const workingCount =
-    group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
+  const workingCount = group?.members.filter((member) => working.has(member.sessionId)).length ?? 0
   const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
     <View
@@ -262,7 +261,7 @@ export function MobileBotGroupRoom({
                 hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
                 botFolderById={botFolderById}
-                sessions={sessions}
+                updates={updates}
                 fontScale={fontScale}
                 onStop={stopBot}
                 onReply={replyToBot}
@@ -271,7 +270,7 @@ export function MobileBotGroupRoom({
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />
+          <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"

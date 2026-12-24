@@ -7,6 +7,7 @@ import { nameBasedLoadContext } from '../../../../../../shared/workspace-layout/
 import { saveWorkspaceLayout } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import { buildHydratedEditorSessionState } from './hydrated-editor-session-state'
 
 const WORKTREE = 'repo::/repo'
@@ -101,4 +102,37 @@ it('gives a clean or read-only record no text that belongs to another host', () 
     record({ dirtyDraftContent: 'remote', runtimeEnvironmentId: 'server' })
   ])
   expect(texts(restart(twoOwners))).toEqual({ tabs: ['local', 'remote'], stranded: [] })
+})
+
+it("strands a paired server's unsaved file that no tab of its workspace shows", () => {
+  const file = record({ dirtyDraftContent: 'moved', runtimeEnvironmentId: 'server' })
+  const hydrateWithTabs = (entityIds: string[], listedAs = WORKTREE) =>
+    buildHydratedEditorSessionState(
+      {
+        ...session([file]),
+        unifiedTabs: {
+          [listedAs]: entityIds.map((entityId, sortOrder) => ({
+            id: entityId,
+            entityId,
+            groupId: 'g1',
+            worktreeId: WORKTREE,
+            contentType: 'editor',
+            label: 'index.ts',
+            customLabel: null,
+            color: null,
+            sortOrder,
+            createdAt: 0
+          }))
+        }
+      },
+      new Set([WORKTREE]),
+      WORKTREE
+    ).state
+  expect(texts(hydrateWithTabs([]))).toEqual({ tabs: [], stranded: ['moved'] })
+  const owned = buildOwnedEditorFileId(file.filePath, WORKTREE, 'server')
+  expect(texts(hydrateWithTabs([owned]))).toEqual({ tabs: ['moved'], stranded: [] })
+  const longerName = buildOwnedEditorFileId(`${file.filePath}x`, WORKTREE, 'server')
+  expect(texts(hydrateWithTabs([longerName]))).toEqual({ tabs: [], stranded: ['moved'] })
+  // The layout may list the workspace later: until then nothing says the file has no tab.
+  expect(texts(hydrateWithTabs([], 'repo::/other'))).toEqual({ tabs: ['moved'], stranded: [] })
 })

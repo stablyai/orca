@@ -19,6 +19,7 @@ import type {
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
+  isStagedDraftsKey,
   MIGRATED_WINDOW_KEY,
   sameOverlayDraft,
   sameOverlayMeta,
@@ -26,6 +27,7 @@ import {
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
+import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
   environmentId: string,
@@ -119,7 +121,9 @@ export function applyOverlayPatchToEntry(
   patch: PureClientDesktopOverlayPatch,
   isWindowLive?: (key: string) => boolean,
   preserveRemovedBrowserTab?: (browserTabId: string) => boolean,
-  hasGroup?: (worktreeId: string, groupId: string) => boolean
+  hasGroup?: (worktreeId: string, groupId: string) => boolean,
+  /** The window reloads after a move and has not read the moved edits yet. */
+  keepMovedDrafts = false
 ): boolean {
   let changed = applyTabSelection(entry, patch.tabSelectionSet, hasGroup)
   const bucket = entry.byWindow[windowKey] ?? emptyOverlayBucket()
@@ -127,7 +131,9 @@ export function applyOverlayPatchToEntry(
     for (const [otherKey, otherBucket] of Object.entries(entry.byWindow)) {
       if (
         otherKey === windowKey ||
-        (otherKey !== MIGRATED_WINDOW_KEY && isWindowLive?.(otherKey))
+        (otherKey !== MIGRATED_WINDOW_KEY && isWindowLive?.(otherKey)) ||
+        isStagedDraftsKey(otherKey) ||
+        (keepMovedDrafts && isMovedDraftsKey(otherKey))
       ) {
         continue
       }
@@ -259,13 +265,18 @@ export function removeWorkspacesFromOverlayEntry(
   return changed
 }
 
-export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesktopOverlay | null {
+export function mergeOverlayEntry(
+  entry: PersistedServerOverlay,
+  saved?: WorkspaceSessionState
+): PureClientDesktopOverlay | null {
   const browserPagesByWorkspace: Record<string, readonly BrowserPage[]> = {}
   const browserTabMetaByWorkspace: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const draftsByKey = new Map<string, PersistedOpenFile>()
-  const keys = Object.keys(entry.byWindow).sort((a, b) =>
-    a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
-  )
+  const keys = Object.keys(entry.byWindow)
+    .filter((key) => !isStagedDraftsKey(key) && !isMovedDraftsKey(key))
+    .sort((a, b) =>
+      a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
+    )
   for (const winKey of keys) {
     const bucket = entry.byWindow[winKey]!
     Object.assign(browserPagesByWorkspace, bucket.browserPages)
@@ -274,6 +285,7 @@ export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesk
       draftsByKey.set(tabKey, file)
     }
   }
+  mergeMovedDrafts(entry, draftsByKey, saved)
   const openFilesWithDrafts: Record<string, PersistedOpenFile[]> = {}
   for (const file of draftsByKey.values()) {
     ;(openFilesWithDrafts[file.worktreeId] ??= []).push(file)

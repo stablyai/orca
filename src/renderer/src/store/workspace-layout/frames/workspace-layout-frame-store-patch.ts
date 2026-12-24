@@ -193,7 +193,7 @@ export function buildLayoutFrameStorePatch(
   }
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
-  const droppedFileIds: string[] = []
+  const droppedFiles: AppState['openFiles'] = []
   for (const file of state.openFiles) {
     if (keeps(file)) {
       if (file.isUntitled === true && built.openFiles.length > 0) {
@@ -206,7 +206,7 @@ export function buildLayoutFrameStorePatch(
       }
       keptFiles.push(file)
     } else {
-      droppedFileIds.push(file.id)
+      droppedFiles.push(file)
     }
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
@@ -215,7 +215,8 @@ export function buildLayoutFrameStorePatch(
     built,
     keptFiles,
     addedFiles,
-    droppedFileIds
+    droppedFiles,
+    isWorkspaceShown: (key) => built.groupsByWorktree[key] !== undefined
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {

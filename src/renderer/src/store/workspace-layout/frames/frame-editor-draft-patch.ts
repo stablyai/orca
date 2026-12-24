@@ -16,11 +16,15 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
       | 'editorBufferIdOf'
       | 'editorBufferViews'
       | 'frameEditorDraftsByFileId'
+      | 'strandedEditorDrafts'
     >
   >
 
 export type FrameEditorDraftPatch = Partial<
-  Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
+  Pick<
+    AppState,
+    'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId' | 'strandedEditorDrafts'
+  >
 >
 
 export type FrameEditorDraftResult = {
@@ -81,9 +85,11 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts'>
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
-  readonly droppedFileIds: readonly string[]
+  readonly droppedFiles: readonly OpenFile[]
+  /** False for a workspace that is gone: its removal has its own notice for unsaved files. */
+  readonly isWorkspaceShown: (worktreeId: string) => boolean
 }): FrameEditorDraftResult {
-  const { state, built, keptFiles, addedFiles, droppedFileIds } = params
+  const { state, built, keptFiles, addedFiles, droppedFiles, isWorkspaceShown } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
   let editorDrafts = state.editorDrafts
   let editorBuffers = state.editorBuffers
@@ -133,7 +139,16 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     baselines[fileId] = { draft: next, locallyEdited }
   }
 
-  for (const fileId of droppedFileIds) {
+  let stranded = state.strandedEditorDrafts
+  for (const file of droppedFiles) {
+    const fileId = file.id
+    const lost = localDraftBaselineOf(file, state.editorDrafts ?? {})
+    // The server closed the tab; a tab closed here has saved or discarded its text by now.
+    if (lost && stranded && file.runtimeEnvironmentId && isWorkspaceShown(file.worktreeId)) {
+      const { worktreeId, filePath, relativePath, language, runtimeEnvironmentId } = file
+      const draft = { filePath, relativePath, worktreeId, language, runtimeEnvironmentId, ...lost }
+      stranded = { ...stranded, [worktreeId]: [...(stranded[worktreeId] ?? []), draft] }
+    }
     if (editorDrafts !== undefined && fileId in editorDrafts) {
       editorDrafts = editorDrafts === state.editorDrafts ? { ...editorDrafts } : editorDrafts
       delete editorDrafts[fileId]
@@ -209,6 +224,9 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   const patch: FrameEditorDraftPatch = {}
   if (editorDrafts !== state.editorDrafts) {
     patch.editorDrafts = editorDrafts
+  }
+  if (stranded !== state.strandedEditorDrafts) {
+    patch.strandedEditorDrafts = stranded
   }
   if (editorBuffers !== state.editorBuffers) {
     patch.editorBuffers = editorBuffers

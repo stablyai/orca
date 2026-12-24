@@ -9,6 +9,7 @@ import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/re
 import { runRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { pendingSpawnByPaneKey } from '../spawn/pending-pane-spawn'
 import { releaseHiddenAgentResumeHold } from '../spawn/hidden-agent-resume-deferral'
+import { mainStartsPane } from '../spawn/main-starts-pane'
 import { attachExistingLivePanePty } from '../reattach/deferred-session-reattach-choice'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -82,25 +83,23 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     if (session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport) {
       return null
     }
-    const claimKey = getProviderSessionClaimKey(target.record)
     const state = useAppStore.getState()
     const currentRecord = session.getSleepingRecordForPane(state)?.record
-    // If another conversation now owns this pane's sleeping record, never consume or attach under the stale target.
-    if (currentRecord && getProviderSessionClaimKey(currentRecord) !== claimKey) {
-      session.hibernatedWakeTarget = null
-      session.pendingHibernatedWakeTarget = null
-      return null
-    }
+    const claimKey = getProviderSessionClaimKey(currentRecord ?? target.record)
+    const sleepRecordGone = !currentRecord || claimKey !== getProviderSessionClaimKey(target.record)
     const layoutPtyId =
       state.terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ??
       null
-    const tabLivePtyIds = state.ptyIdsByTabId[session.deps.tabId] ?? []
+    const listedLive =
+      layoutPtyId !== null &&
+      tabLivePtyIdsHas(state.ptyIdsByTabId[session.deps.tabId] ?? [], layoutPtyId)
+    // The terminal main woke may have ended or replaced the slept conversation; its binding still names it.
+    const mainRanPaneSince =
+      sleepRecordGone &&
+      mainStartsPane(session) &&
+      !state.terminalPaneStartsByPaneKey[session.cacheKey]
     // Main may have already woken this pane for mobile: attach first, never resume a second agent.
-    if (
-      !session.transport.isConnected() &&
-      layoutPtyId &&
-      tabLivePtyIdsHas(tabLivePtyIds, layoutPtyId)
-    ) {
+    if (!session.transport.isConnected() && layoutPtyId && (listedLive || mainRanPaneSince)) {
       if (claimedProviderSessions?.has(claimKey)) {
         return null
       }
@@ -116,14 +115,14 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
           // Launch lists saved ids before their terminals are proven live, so a gone one still starts.
           startDeferredSessionReattach(session, layoutPtyId, {
             afterMainStart: true,
-            startIfGone: true
+            ...(listedLive ? { startIfGone: true } : {})
           })
         }
       }
       return claimKey
     }
     // Why claim keys: a held pane can wait a whole session, and a re-capture of the same session must not strand it.
-    if (!currentRecord) {
+    if (sleepRecordGone) {
       session.hibernatedWakeTarget = null
       session.pendingHibernatedWakeTarget = null
       return null
