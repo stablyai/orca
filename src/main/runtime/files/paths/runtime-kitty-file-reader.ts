@@ -1,4 +1,3 @@
-import { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { getProviderForPty } from '../../../ipc/pty/provider/registry'
 import { readTerminalKittyFile } from '../../terminal/output/terminal-kitty-file-read'
@@ -7,16 +6,26 @@ import type {
   TerminalKittyFileResult
 } from '../../../../shared/terminal/images/terminal-kitty-file'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeWorkspaceSelectors {
-  async readKittyFile(
+export type RuntimeKittyFileHost = {
+  resolveLiveLeafForHandle(handle: string): { ptyId: string | null } | null
+  getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
+  getWslDistro(ptyId: string): string | undefined
+  resolveWorkspaceSelector(selector: string): Promise<{ path: string }>
+}
+
+export class RuntimeKittyFileReader {
+  constructor(private readonly host: RuntimeKittyFileHost) {}
+
+  async read(
     handle: string,
     request: TerminalKittyFileRequest,
     signal?: AbortSignal
   ): Promise<TerminalKittyFileResult> {
-    const leaf = this.resolveLiveLeafForHandle(handle)
+    const leaf = this.host.resolveLiveLeafForHandle(handle)
     const ptyId = leaf?.ptyId
-    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+    const pty = ptyId ? this.host.getPty(ptyId) : undefined
     if (!ptyId || !pty?.connected) {
       throw new Error('no_connected_pty')
     }
@@ -30,19 +39,19 @@ export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeWorkspaceSelec
     }
     const workspacePath = isFloatingWorkspaceId(pty.worktreeId)
       ? null
-      : (await this.resolveWorkspaceSelector(`id:${physicalWorkspaceOf(pty.worktreeId)}`)).path
+      : (await this.host.resolveWorkspaceSelector(`id:${physicalWorkspaceOf(pty.worktreeId)}`)).path
     const result = await readTerminalKittyFile(
       request,
       {
         workspacePath,
-        wslDistro: this.wslDistroByPtyId.get(ptyId) ?? pty.wslDistro
+        wslDistro: this.host.getWslDistro(ptyId) ?? pty.wslDistro
       },
       signal
     )
     if (
-      this.resolveLiveLeafForHandle(handle)?.ptyId !== ptyId ||
+      this.host.resolveLiveLeafForHandle(handle)?.ptyId !== ptyId ||
       !pty.connected ||
-      this.ptysById.get(ptyId) !== pty ||
+      this.host.getPty(ptyId) !== pty ||
       pty.incarnationId !== incarnation
     ) {
       throw new Error('terminal_handle_stale')
