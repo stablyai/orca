@@ -7,7 +7,7 @@ import type {
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserScreencastDownloadResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { ActiveDownload } from './browser-active-download'
-import { BrowserManagerDownloadCreation } from './browser-manager-download-creation'
+import type { BrowserPageEvents } from '../../page-activity/browser-page-events'
 
 function downloadRequestedEvent(
   download: ActiveDownload,
@@ -26,82 +26,118 @@ function downloadRequestedEvent(
   }
 }
 
-export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDownloadCreation {
+type BrowserPageDownloadsHost = {
+  readonly guestIdByPageId: Pick<ReadonlyMap<string, number>, 'has'>
+  /** Outlives its page until the page's last download settles, which releases it here. */
+  readonly rendererIdByPageId: Pick<Map<string, number>, 'get' | 'delete'>
+  emitPageEvent: BrowserPageEvents['emit']
+  rendererForPage: (browserPageId: string) => Electron.WebContents | null
+}
+
+/** Follows each download from its page to its finish, telling the page's renderer and viewers. */
+export class BrowserPageDownloads {
+  private readonly downloadsById = new Map<string, ActiveDownload>()
+  private readonly pendingDownloadIdsByGuestId = new Map<number, string[]>()
   // Keyed by browser page id; heard whether or not a window shows the page.
-  private readonly downloadViewers = new EventEmitter().setMaxListeners(0)
+  private readonly viewers = new EventEmitter().setMaxListeners(0)
+
+  constructor(private readonly host: BrowserPageDownloadsHost) {}
 
   /** A page's download events, for the devices streaming a page no window here shows. */
-  watchDownloads(
+  watch(
     browserPageId: string,
     listener: (event: BrowserScreencastDownloadResult) => void
   ): () => void {
-    this.downloadViewers.on(browserPageId, listener)
-    return () => this.downloadViewers.off(browserPageId, listener)
+    this.viewers.on(browserPageId, listener)
+    return () => this.viewers.off(browserPageId, listener)
   }
 
-  private tellDownloadViewers(browserPageId: string, event: BrowserScreencastDownloadResult): void {
-    this.downloadViewers.emit(browserPageId, event)
+  track(download: ActiveDownload): void {
+    this.downloadsById.set(download.downloadId, download)
   }
 
-  protected bindDownloadToTab(downloadId: string, browserTabId: string): void {
+  isTracked(download: ActiveDownload): boolean {
+    return this.downloadsById.get(download.downloadId) === download
+  }
+
+  unfinishedIds(browserTabId: string): string[] {
+    const downloadIds: string[] = []
+    for (const [downloadId, download] of this.downloadsById) {
+      if (download.browserTabId === browserTabId && !download.terminalEvent) {
+        downloadIds.push(downloadId)
+      }
+    }
+    return downloadIds
+  }
+
+  private tellViewers(browserPageId: string, event: BrowserScreencastDownloadResult): void {
+    this.viewers.emit(browserPageId, event)
+  }
+
+  bindToTab(downloadId: string, browserTabId: string): void {
     const download = this.downloadsById.get(downloadId)
     if (!download) {
       return
     }
     download.browserTabId = browserTabId
-    download.rendererWebContentsId = this.rendererWebContentsIdByTabId.get(browserTabId) ?? null
-    this.pageEvents.emit(browserTabId, {
+    download.rendererWebContentsId = this.host.rendererIdByPageId.get(browserTabId) ?? null
+    this.host.emitPageEvent(browserTabId, {
       kind: 'download',
       filename: download.filename,
       origin: download.origin
     })
-    this.tellDownloadViewers(browserTabId, {
+    this.tellViewers(browserTabId, {
       type: 'downloadRequested',
       download: downloadRequestedEvent(download, browserTabId)
     })
   }
 
-  protected flushPendingDownloadRequests(browserTabId: string, guestWebContentsId: number): void {
+  /** Holds a download until its guest's page registers. */
+  queueForRegistration(guestWebContentsId: number, downloadId: string): void {
+    const pending = this.pendingDownloadIdsByGuestId.get(guestWebContentsId) ?? []
+    pending.push(downloadId)
+    this.pendingDownloadIdsByGuestId.set(guestWebContentsId, pending)
+  }
+
+  clearQueued(): void {
+    this.pendingDownloadIdsByGuestId.clear()
+  }
+
+  flushQueued(browserTabId: string, guestWebContentsId: number): void {
     const pending = this.pendingDownloadIdsByGuestId.get(guestWebContentsId)
     if (!pending?.length) {
       return
     }
     this.pendingDownloadIdsByGuestId.delete(guestWebContentsId)
     for (const downloadId of pending) {
-      this.bindDownloadToTab(downloadId, browserTabId)
-      this.flushDownloadSnapshot(downloadId)
+      this.bindToTab(downloadId, browserTabId)
+      this.flushSnapshot(downloadId)
     }
   }
 
-  protected flushDownloadSnapshot(downloadId: string): void {
+  private flushSnapshot(downloadId: string): void {
     const download = this.downloadsById.get(downloadId)
     if (!download) {
       return
     }
     const rendererOwner = download.browserTabId
-      ? this.rendererWebContentsIdByTabId.get(download.browserTabId)
+      ? this.host.rendererIdByPageId.get(download.browserTabId)
       : undefined
-    this.sendDownloadStarted(downloadId)
+    this.sendStarted(downloadId)
     if (download.receivedBytes > 0 || download.transientState) {
-      this.sendDownloadProgress(download.browserTabId, {
-        browserPageId: download.browserTabId ?? undefined,
-        downloadId: download.downloadId,
-        receivedBytes: download.receivedBytes,
-        totalBytes: download.totalBytes,
-        state: download.transientState
-      })
+      this.sendProgress(download)
     }
     if (download.terminalEvent) {
-      this.sendDownloadFinished(download.browserTabId, {
+      this.sendFinished(download.browserTabId, {
         ...download.terminalEvent,
         browserPageId: download.browserTabId ?? undefined
       })
       this.downloadsById.delete(downloadId)
-      this.releaseRetiredDownloadRenderer(download.browserTabId, rendererOwner)
+      this.releaseRetiredRenderer(download.browserTabId, rendererOwner)
     }
   }
 
-  protected sendDownloadStarted(downloadId: string): void {
+  sendStarted(downloadId: string): void {
     const download = this.downloadsById.get(downloadId)
     if (!download?.browserTabId) {
       return
@@ -109,7 +145,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     if (download.startedSent) {
       return
     }
-    const renderer = this.resolveRendererForBrowserTab(download.browserTabId)
+    const renderer = this.host.rendererForPage(download.browserTabId)
     if (!renderer) {
       return
     }
@@ -120,93 +156,47 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     download.startedSent = true
   }
 
-  protected sendDownloadProgress(
-    browserTabId: string | null,
-    payload: BrowserDownloadProgressEvent
-  ): void {
-    if (!browserTabId) {
+  sendProgress(download: ActiveDownload): void {
+    if (!download.browserTabId) {
       return
     }
-    const renderer = this.resolveRendererForBrowserTab(browserTabId)
-    if (!renderer) {
-      return
-    }
-    renderer.send('browser:download-progress', payload)
+    this.host.rendererForPage(download.browserTabId)?.send('browser:download-progress', {
+      browserPageId: download.browserTabId,
+      downloadId: download.downloadId,
+      receivedBytes: download.receivedBytes,
+      totalBytes: download.totalBytes,
+      state: download.transientState
+    } satisfies BrowserDownloadProgressEvent)
   }
 
-  protected sendDownloadFinished(
-    browserTabId: string | null,
-    payload: BrowserDownloadFinishedEvent
-  ): void {
+  private sendFinished(browserTabId: string | null, payload: BrowserDownloadFinishedEvent): void {
     if (!browserTabId) {
       return
     }
-    this.tellDownloadViewers(browserTabId, { type: 'downloadFinished', download: payload })
-    const renderer = this.resolveRendererForBrowserTab(browserTabId)
+    this.tellViewers(browserTabId, { type: 'downloadFinished', download: payload })
+    const renderer = this.host.rendererForPage(browserTabId)
     if (!renderer) {
       return
     }
     renderer.send('browser:download-finished', payload)
   }
 
-  protected async settleClientHostedDownload(
-    download: ActiveDownload,
-    status: BrowserDownloadFinishedEvent['status'],
-    failure: string | null
-  ): Promise<void> {
-    const route = download.clientRoute
-    if (!route) {
-      return
-    }
-    if (status !== 'completed') {
-      download.clientRoute = null
-      await route.abort().catch(() => undefined)
-      this.finishDownloadInternal(download.downloadId, status, failure)
-      return
-    }
-    try {
-      // Keep the route reachable so cancellation can abort a remote commit in progress.
-      const remoteDestination = await route.complete(download.filename)
-      download.clientRoute = null
-      download.remoteDestination = remoteDestination
-      // The local staged copy has been deleted.
-      download.savePath = ''
-      this.finishDownloadInternal(download.downloadId, 'completed', null)
-    } catch (error) {
-      download.clientRoute = null
-      if (download.terminalEvent) {
-        // Cancellation already reported this outcome.
-        return
-      }
-      console.error('[browser-download] Failed to save download to the remote workspace:', error)
-      this.finishDownloadInternal(
-        download.downloadId,
-        'failed',
-        'Could not save the download to the remote workspace.'
-      )
-    }
-  }
-
-  cancelDownload(args: { downloadId: string; senderWebContentsId: number }): boolean {
+  cancelForRenderer(args: { downloadId: string; senderWebContentsId: number }): boolean {
     const download = this.downloadsById.get(args.downloadId)
     if (!download || download.rendererWebContentsId !== args.senderWebContentsId) {
       return false
     }
-    this.cancelDownloadInternal(args.downloadId, 'Canceled.')
+    this.cancel(args.downloadId, 'Canceled.')
     return true
   }
 
-  protected cancelDownloadInternal(
-    downloadId: string,
-    reason: string,
-    status: 'canceled' | 'failed' = 'canceled'
-  ): void {
+  cancel(downloadId: string, reason: string, status: 'canceled' | 'failed' = 'canceled'): void {
     const download = this.downloadsById.get(downloadId)
     if (!download) {
       return
     }
     const rendererOwner = download.browserTabId
-      ? this.rendererWebContentsIdByTabId.get(download.browserTabId)
+      ? this.host.rendererIdByPageId.get(download.browserTabId)
       : undefined
 
     if (download.cleanup) {
@@ -222,15 +212,15 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     }
 
     if (shouldSendFinish) {
-      this.finishDownloadInternal(downloadId, status, reason || null)
+      this.finish(downloadId, status, reason || null)
       return
     }
 
     this.downloadsById.delete(downloadId)
-    this.releaseRetiredDownloadRenderer(download.browserTabId, rendererOwner)
+    this.releaseRetiredRenderer(download.browserTabId, rendererOwner)
   }
 
-  protected finishDownloadInternal(
+  finish(
     downloadId: string,
     status: BrowserDownloadFinishedEvent['status'],
     error: string | null
@@ -240,7 +230,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
       return
     }
     const rendererOwner = download.browserTabId
-      ? this.rendererWebContentsIdByTabId.get(download.browserTabId)
+      ? this.host.rendererIdByPageId.get(download.browserTabId)
       : undefined
 
     if (download.cleanup) {
@@ -266,21 +256,21 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     download.terminalEvent = event
     download.onFinished?.(event)
     if (download.browserTabId) {
-      this.sendDownloadStarted(downloadId)
-      this.sendDownloadFinished(download.browserTabId, event)
+      this.sendStarted(downloadId)
+      this.sendFinished(download.browserTabId, event)
       this.downloadsById.delete(downloadId)
-      this.releaseRetiredDownloadRenderer(download.browserTabId, rendererOwner)
+      this.releaseRetiredRenderer(download.browserTabId, rendererOwner)
     }
   }
 
-  private releaseRetiredDownloadRenderer(
+  private releaseRetiredRenderer(
     browserTabId: string | null,
     rendererOwner: number | undefined
   ): void {
     if (
       !browserTabId ||
-      this.webContentsIdByTabId.has(browserTabId) ||
-      this.rendererWebContentsIdByTabId.get(browserTabId) !== rendererOwner
+      this.host.guestIdByPageId.has(browserTabId) ||
+      this.host.rendererIdByPageId.get(browserTabId) !== rendererOwner
     ) {
       return
     }
@@ -289,10 +279,16 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
         return
       }
     }
-    this.rendererWebContentsIdByTabId.delete(browserTabId)
+    this.host.rendererIdByPageId.delete(browserTabId)
   }
 
-  protected cancelPendingDownloadsForGuest(guestWebContentsId: number): void {
+  cancelAll(reason: string): void {
+    for (const downloadId of this.downloadsById.keys()) {
+      this.cancel(downloadId, reason)
+    }
+  }
+
+  cancelQueued(guestWebContentsId: number): void {
     const pending = this.pendingDownloadIdsByGuestId.get(guestWebContentsId)
     this.pendingDownloadIdsByGuestId.delete(guestWebContentsId)
     if (!pending?.length) {
@@ -307,19 +303,11 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
         this.downloadsById.delete(downloadId)
         continue
       }
-      this.cancelDownloadInternal(downloadId, 'Browser page closed before download could be shown.')
+      this.cancel(downloadId, 'Browser page closed before download could be shown.')
       const afterCancel = this.downloadsById.get(downloadId)
       if (afterCancel?.terminalEvent && !afterCancel.browserTabId) {
         this.downloadsById.delete(downloadId)
       }
-    }
-  }
-
-  protected getDownloadReceivedBytes(item: Electron.DownloadItem): number {
-    try {
-      return Math.max(0, item.getReceivedBytes())
-    } catch {
-      return 0
     }
   }
 }
