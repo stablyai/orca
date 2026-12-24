@@ -855,7 +855,7 @@ describe('TelegramRouter', () => {
       from('no_access', 'Nora', 'it is back')
     ])
 
-    // One more than fits beside the request, then one fewer.
+    // One more than fits beside the request, then exactly as many as fit.
     for (let chat = 1; chat <= 20; chat++) {
       await send('Nora', { text: `chat ${chat}` }, restarted)
     }
@@ -864,9 +864,9 @@ describe('TelegramRouter', () => {
       { kind: 'more' },
       ...kept
     ])
-    for (let chat = 2; chat <= 19; chat++) {
+    for (let chat = 2; chat <= 20; chat++) {
       await send('Nora', { text: `chat ${chat}` }, restarted)
     }
-    expect(await send('Maya', { text: 'and that' }, restarted)).toEqual(kept.slice(0, 18))
+    expect(await send('Maya', { text: 'and that' }, restarted)).toEqual(kept)
   })
 })

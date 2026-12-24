@@ -17,6 +17,8 @@ export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 2000
 
 export type TelegramRecentMessage = {
   messageId: number
+  /** The message kept before it, which may have been pushed out since. */
+  previousId?: number
   /** The reply chain it was posted in: a plain group's ring holds every chain. */
   chainRootId?: number
   senderId: string
@@ -79,17 +81,17 @@ export class TelegramRecentContext {
     const existing = rings.get(key) ?? []
     // Refresh LRU order by re-inserting.
     rings.delete(key)
+    const kept = existing.filter((m) => m.messageId !== entry.messageId)
     const clipped: TelegramRecentMessage = {
       ...entry,
+      previousId: kept.at(-1)?.messageId,
       attachments,
       text:
         text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
           ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
           : text
     }
-    const next = [...existing.filter((m) => m.messageId !== clipped.messageId), clipped].slice(
-      -this.maxMessages
-    )
+    const next = [...kept, clipped].slice(-this.maxMessages)
     rings.set(key, next)
     while (rings.size > this.maxRings) {
       const oldestKey = rings.keys().next().value
@@ -187,7 +189,7 @@ export class TelegramRecentContext {
     if (afterMessageId !== undefined && !list.some((m) => m.messageId === afterMessageId)) {
       if (!following) {
         items.unshift({ kind: 'unreadable' })
-      } else if (list.length >= this.maxMessages) {
+      } else if (list[0]?.previousId !== undefined && list[0].previousId !== afterMessageId) {
         items.unshift({ kind: 'more' })
       }
     }
