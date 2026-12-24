@@ -84,7 +84,10 @@ function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBa
         omittedText
       )
       // Page stores can resolve a dropped write; reading back what stuck makes the next save retry it.
-      return (await persistMirroredReadBack(key, fitted)) === fitted
+      return (
+        (await persistMirroredReadBack(key, fitted)) === fitted &&
+        fitted === encodeLegacySlot(savedDraftsValue(parseSavedDrafts(value)))
+      )
     }
   }
 }
@@ -113,11 +116,13 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       }
       return { ok: true, value }
     },
-    write: (value, signal) =>
-      row.write(
-        fitSavedDrafts(value, (fitted) => fitted, fitsDeviceStore, workspace.omittedText),
-        signal
+    write: async (value, signal) => {
+      const fitted = fitSavedDrafts(value, (next) => next, fitsDeviceStore, workspace.omittedText)
+      return (
+        (await row.write(fitted, signal)) &&
+        JSON.stringify(fitted) === JSON.stringify(savedDraftsValue(parseSavedDrafts(value)))
       )
+    }
   }
 }
 
@@ -250,4 +255,11 @@ export function closeSavedMobileNativeChatDraft(scope: string): void {
     }
     tab.workspace.row.save('immediate')
   }
+}
+
+export function persistMobileNativeChatDrafts(
+  hostId: string,
+  worktreeId: string
+): Promise<boolean> {
+  return workspaceFor(hostId, worktreeId).row.persist()
 }

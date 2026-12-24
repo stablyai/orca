@@ -62,6 +62,8 @@ export const MobileRelayCredentialBundleSchema = z
 
 export type MobileRelayCredentialBundle = z.infer<typeof MobileRelayCredentialBundleSchema>
 
+const RELAY_BUNDLE_KEYCHAIN_OPTIONS = { accessibility: 'after-first-unlock' } as const
+
 function credentialKey(hostId: string): string {
   return `orca.mobile-relay.credentials.${hostId}`
 }
@@ -95,7 +97,11 @@ export async function readMobileRelayCredentialBundle(
   signal?: AbortSignal
 ): Promise<MobileRelayCredentialBundle | null> {
   requireNativeSecretStore()
-  const raw = await readPairingKeychainItem(credentialKey(hostId), signal)
+  const raw = await readPairingKeychainItem(
+    credentialKey(hostId),
+    signal,
+    RELAY_BUNDLE_KEYCHAIN_OPTIONS
+  )
   if (raw === null) {
     return null
   }
@@ -114,7 +120,11 @@ export async function writeMobileRelayCredentialBundle(
   const validated = MobileRelayCredentialBundleSchema.parse(bundle)
   await enqueueBundleMutation(validated.hostId, async () => {
     markHostCredentialWrite(validated.hostId)
-    await writePairingKeychainItem(credentialKey(validated.hostId), JSON.stringify(validated))
+    await writePairingKeychainItem(
+      credentialKey(validated.hostId),
+      JSON.stringify(validated),
+      RELAY_BUNDLE_KEYCHAIN_OPTIONS
+    )
   })
 }
 
@@ -134,7 +144,11 @@ export async function scrubMobileRelayBundleDeviceToken(
     }
     const updated = MobileRelayCredentialBundleSchema.parse({ ...latest, deviceToken: sentinel })
     markHostCredentialWrite(hostId)
-    await writePairingKeychainItem(credentialKey(hostId), JSON.stringify(updated))
+    await writePairingKeychainItem(
+      credentialKey(hostId),
+      JSON.stringify(updated),
+      RELAY_BUNDLE_KEYCHAIN_OPTIONS
+    )
   })
 }
 
