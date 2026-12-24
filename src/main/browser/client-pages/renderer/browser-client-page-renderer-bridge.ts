@@ -6,10 +6,16 @@ import {
   BrowserClientPageRendererRequest,
   type BrowserClientPageRendererIdentity as RendererPageIdentity,
   type BrowserClientPageRendererReply as RendererReply,
-  type BrowserClientPageRendererRequest as RendererRequest,
   type BrowserClientPageRetiredGuest
 } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type { BrowserClientPageRenderer } from './browser-client-page-renderer-contract'
+import type {
+  BrowserClientPageRendererTransport,
+  PendingRequest,
+  RendererRequestInput,
+  RendererState,
+  ReplyListener
+} from './browser-client-page-renderer-bridge-state'
 import {
   clearPendingEntry,
   findRendererStateByEndpoint,
@@ -18,43 +24,11 @@ import {
   readRendererReplyRequestId,
   rendererReplyMatchesRequest,
   selectLiveRendererBridge,
-  type BrowserClientPageRendererEndpoint,
-  type BrowserClientPageRendererFrame,
-  type BrowserClientPageRendererReplyEvent
+  type BrowserClientPageRendererEndpoint
 } from './browser-client-page-renderer-reply-admission'
 
 const DEFAULT_MAX_PENDING_REQUESTS = 512
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
-
-type ReplyListener = (event: BrowserClientPageRendererReplyEvent, reply: unknown) => void
-
-type BrowserClientPageRendererTransport = {
-  onReply(listener: ReplyListener): void
-  offReply(listener: ReplyListener): void
-}
-
-type RendererState = {
-  readonly rendererId: number
-  endpoint: BrowserClientPageRendererEndpoint
-  frame: BrowserClientPageRendererFrame
-  bridge: BrowserClientPageRenderer | null
-}
-
-type PendingRequest = {
-  state: RendererState
-  request: RendererRequest
-  signal: AbortSignal | null
-  onAbort: (() => void) | null
-  timer: ReturnType<typeof setTimeout>
-  resolve: (reply: RendererReply) => void
-  reject: (error: Error) => void
-}
-
-type RendererRequestInput = RendererRequest extends infer Request
-  ? Request extends { requestId: string }
-    ? Omit<Request, 'requestId'>
-    : never
-  : never
 
 export class BrowserClientPageRendererBridgeRegistry {
   private readonly maxPending: number
@@ -122,7 +96,7 @@ export class BrowserClientPageRendererBridgeRegistry {
       mountPage: (page, signal, metadataRevision) =>
         this.mountPage(state, page, signal, metadataRevision),
       rekeyPage: (previous, next, signal) => this.rekeyPage(state, previous, next, signal),
-      retirePage: (page) => this.retirePage(state, page)
+      retirePage: (page, destroyedGuestId) => this.retirePage(state, page, destroyedGuestId)
     })
     this.renderers.set(rendererId, state)
     if (options.primary !== false) {
@@ -184,10 +158,11 @@ export class BrowserClientPageRendererBridgeRegistry {
 
   private async retirePage(
     state: RendererState,
-    candidate: RendererPageIdentity
+    candidate: RendererPageIdentity,
+    destroyedGuestId?: number
   ): Promise<BrowserClientPageRetiredGuest | undefined> {
     const page = BrowserClientPageRendererIdentity.parse(candidate)
-    const reply = await this.request(state, { type: 'retirePage', page }, null)
+    const reply = await this.request(state, { type: 'retirePage', page, destroyedGuestId }, null)
     if (reply.type !== 'retired') {
       throw new Error(
         reply.type === 'failed' ? reply.errorCode : 'browser_client_page_retirement_failed'

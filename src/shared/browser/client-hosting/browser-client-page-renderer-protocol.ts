@@ -33,7 +33,11 @@ export const BrowserClientPageRendererRequest = lazyZodSchema(() =>
       type: z.literal('mountPage'),
       metadataRevision: MetadataRevision.optional()
     }),
-    RendererRequestBase.extend({ type: z.literal('retirePage') }),
+    RendererRequestBase.extend({
+      type: z.literal('retirePage'),
+      // Main saw this guest destroyed: free its page, never start a retirement.
+      destroyedGuestId: WebContentsId.optional()
+    }),
     RendererRequestBase.extend({
       type: z.literal('rekeyPage'),
       nextPage: BrowserClientPageRendererIdentity
