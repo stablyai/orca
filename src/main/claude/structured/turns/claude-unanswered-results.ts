@@ -192,6 +192,12 @@ export class ClaudeUnansweredResults {
         return
       }
       const calls = content.map((part) => claudeToolResultId(claudeRecord(part)))
+      // Claude is not notified of other work it stopped itself, only of a stopped agent.
+      const stoppedId = taskAliasId(receipt?.task_id)
+      const stopped = stoppedId ? this.invocations.get(stoppedId) : undefined
+      if (stopped?.subagent === false && stopped.toolUseId) {
+        calls.push(stopped.toolUseId)
+      }
       for (const [id, task] of this.pending) {
         if (task.call && calls.includes(task.call)) {
           this.pending.delete(id)

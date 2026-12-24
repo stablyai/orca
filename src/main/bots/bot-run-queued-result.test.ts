@@ -233,6 +233,38 @@ it("keeps a run's own answer when an earlier request's task joins its turn", asy
   })
 })
 
+it.each([
+  { type: 'local_bash' as const, tool: 'Bash' as const, message: 'Stopped it.' },
+  { type: 'local_agent' as const, tool: 'Agent' as const, message: 'Agent stopped.' }
+])(
+  'waits for a follow-up to its own stop of a $type only when Claude sends one',
+  async ({ type, tool, message }) => {
+    const { host, send, frame, answer } = await queuedAnswer({ tasks: ['a', 'b', 'x'] })
+    answer('b', 'Second.')
+    await host.flushStreamedEvents(sessionId)
+    const { run } = await send('second')
+    frame(bgToolUse('launch-own', 'call-own', tool, { run_in_background: true }))
+    frame(taskStarted('own', 'call-own', type))
+    const ending = { type: 'system', task_id: 'own', run_id: 'own' }
+    frame({ ...ending, subtype: 'task_updated', uuid: 'killed', patch: { status: 'killed' } })
+    frame({ ...taskNotif('stopped', 'own', 'call-own'), ...ending, status: 'stopped' })
+    const receipt = { type: 'tool_result', tool_use_id: 'call-stop', content: 'Stopped own' }
+    frame({
+      type: 'user',
+      uuid: 'stop-result',
+      message: { role: 'user', content: [receipt] },
+      tool_use_result: { message: 'Stopped own', task_id: 'own', task_type: type }
+    })
+    frame(assistantText('final', 'Stopped it.'))
+    frame({ ...successResult('sent-second'), num_turns: 3, user_message_uuid: 'second' })
+    await host.flushStreamedEvents(sessionId)
+    if (type === 'local_agent') {
+      answer('own', 'Agent stopped.')
+    }
+    expect(await run).toEqual({ outcome: 'success', message })
+  }
+)
+
 it('ten silent minutes release the run and a switch that waited on the answer', async () => {
   // A faked setTimeout would also expire journal reads still in flight.
   vi.useFakeTimers({ toFake: ['performance'], shouldAdvanceTime: true })
