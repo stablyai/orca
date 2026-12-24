@@ -1,0 +1,3572 @@
+diff --git a/config/main-blocking-helper-baseline.txt b/config/main-blocking-helper-baseline.txt
+index ca059c63c162ac2209a354d27123d35f99de0cd2..900f7aa3b3404bbf57ea0c52a5c72fde90068376 100644
+--- a/config/main-blocking-helper-baseline.txt
++++ b/config/main-blocking-helper-baseline.txt
+@@ -26,8 +26,7 @@
+ 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
+ 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
+ 10 src/main/agent-launch/trust/agent-trust-presets.ts
+-2 src/main/agent-launch/trust/agent-workspace-trust-spawn.ts
+-3 src/main/agent-launch/trust/agent-workspace-trust.ts
++2 src/main/agent-launch/trust/agent-workspace-trust.ts
+ 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
+ 8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+ 3 src/main/ai-vault-search/session-search-child-service.ts
+@@ -250,7 +249,7 @@
+ 1 src/main/codex/codex-conversation-copy.ts
+ 2 src/main/codex/configuration/agent-state-file-reader.ts
+ 1 src/main/codex/configuration/codex-path-observation.ts
+-23 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
++22 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
+ 2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
+ 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
+ 10 src/main/codex/configuration/homes/codex-pane-account-registry.ts
+diff --git a/config/whole-hot-map-selector-baseline.txt b/config/whole-hot-map-selector-baseline.txt
+index b40c29d6b39abab47d4efc1adf3922806d59e728..22a3c58e99887353e1979b67b720d5f9da1af8ba 100644
+--- a/config/whole-hot-map-selector-baseline.txt
++++ b/config/whole-hot-map-selector-baseline.txt
+@@ -411,7 +411,6 @@
+ 1 src/renderer/src/components/terminal-pane/chat/TerminalPaneNativeChatPortal.tsx:wildcard
+ 1 src/renderer/src/components/terminal-pane/chat/TerminalPaneResumeInChatButton.tsx:wildcard
+ 1 src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts:wildcard
+-2 src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx:wildcard
+ 1 src/renderer/src/components/terminal-pane/controller/use-terminal-pane-foundation.ts:wildcard
+ 1 src/renderer/src/components/terminal-pane/parking/lifecycle/use-terminal-tab-cold-parking.ts:wildcard
+ 1 src/renderer/src/components/terminal-pane/provider-notices/agent-presence/agent-terminal-presence.ts:wildcard
+@@ -427,7 +426,6 @@
+ 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts:wildcard
+ 3 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/RemoteServerOutageNotice.tsx:wildcard
+ 1 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/remote-server-outage.ts:wildcard
+-2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx:wildcard
+ 2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx:wildcard
+ 2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/use-managed-pairing-refused.ts:wildcard
+ 1 src/renderer/src/components/terminal-pane/quick-commands/TerminalQuickCommandEditorDialog.tsx:wildcard
+diff --git a/native/macos-menu-dead-key/README.md b/native/macos-menu-dead-key/README.md
+index 7261628f2663365857cd2ef66b37d231e9aa8de7..98a5a68d75cf47f9dc6e6ebf49ac95208ac83658 100644
+--- a/native/macos-menu-dead-key/README.md
++++ b/native/macos-menu-dead-key/README.md
+@@ -1,4 +1,6 @@
+-# macOS dead-key menu routing
++# macOS key guards
++
++## Dead keys in menu routing
+ 
+ On macOS 27, `-[NSMenu performKeyEquivalent:]` indexes character zero of
+ `charactersIgnoringModifiers` for key-down events with `NSEventModifierFlagNumericPad`.
+@@ -12,10 +14,37 @@ window creation, and survives menu rebuilds. It does not catch native exceptions
+ or change signal handlers. Remove this workaround after the upstream AppKit fix
+ is available on the supported macOS versions.
+ 
++## Ctrl+/ alert sound
++
++macOS binds Ctrl+/ to `insertRightToLeftSlash:`. Chromium passes each key-down to
++`interpretKeyEvents:`, where AppKit plays the alert sound for that command before the
++page gets its `keydown` (#28442), so renderer code cannot stop it.
++
++On every macOS version, the addon overrides `interpretKeyEvents:` on Chromium's
++`RenderWidgetHostViewCocoa` and returns early only for a single key-down of `/` with
++exactly Control held and no marked text, while a plain keyboard layout is selected. The
++page still gets the `keydown`, so the terminal sends `0x1F`. With an input method
++selected, Ctrl+/ goes to it as before, because some input methods use that key; the alert
++still plays if the input method ignores it. If an Electron upgrade drops the class or
++method, nothing is installed and main logs a warning. With a plain layout, a custom `^/`
++binding in `~/Library/KeyBindings` does not run inside Orca.
++
++On 2026-12-24, m4air (macOS 27.2.1, arm64) ran the built addon in a hidden Electron
++45.8.2 window with xterm, sending native key events and counting system sound calls:
++Ctrl+/ went from 5 of 5 alerts to 0 of 5 and still sent `0x1F` each time, also in a
++window opened later. Caps Lock+Ctrl+/, Ctrl+keypad `/` and layouts that type `/` with
++Shift still play the alert. With the input-source lookup stubbed to report a Korean input
++method, Ctrl+/ still reached AppKit (5 of 5 alerts). A real input method and a physical
++key press in a focused Orca window were not tested.
++
++## Keyboard type
++
+ The addon also exports `keyboardType()`, the physical type of the keyboard used last.
+ Main reads it on window focus to reuse the cached keyboard layout only while the
+ same type of keyboard (ANSI, ISO, JIS) is in use.
+ 
++## Checking the dead-key guard
++
+ To reproduce the native fault without showing or focusing a window:
+ 
+ ```sh
+diff --git a/native/macos-menu-dead-key/binding.gyp b/native/macos-menu-dead-key/binding.gyp
+index 012142a59b79426941069254a47a67ccbe1915a7..5732c3eb7cd111ed0f9dbc12f48a4d66088da37f 100644
+--- a/native/macos-menu-dead-key/binding.gyp
++++ b/native/macos-menu-dead-key/binding.gyp
+@@ -6,7 +6,7 @@
+       "xcode_settings": {
+         "CLANG_ENABLE_OBJC_ARC": "YES",
+         "MACOSX_DEPLOYMENT_TARGET": "11.0",
+-        "OTHER_LDFLAGS": ["-framework AppKit"]
++        "OTHER_LDFLAGS": ["-framework AppKit", "-framework Carbon"]
+       }
+     }
+   ]
+diff --git a/native/macos-menu-dead-key/menu-dead-key.m b/native/macos-menu-dead-key/menu-dead-key.m
+index 12f5516ff967943a157507305c027c71f3544cfe..09c83a6e9de68d583b7cc8847e7b563485a86656 100644
+--- a/native/macos-menu-dead-key/menu-dead-key.m
++++ b/native/macos-menu-dead-key/menu-dead-key.m
+@@ -1,4 +1,5 @@
+ #import <AppKit/AppKit.h>
++#import <Carbon/Carbon.h>
+ #import <objc/runtime.h>
+ #include <node_api.h>
+ 
+@@ -29,9 +30,49 @@ bool configureMenuDeadKeyGuard(void) {
+   return true;
+ }
+ 
++static void (*originalInterpretKeyEvents)(id, SEL, NSArray<NSEvent *> *);
++
++// interpretKeyEvents: is also how keys reach an input method, and some use Ctrl+/ themselves.
++static bool usesPlainKeyboardLayout(void) {
++  TISInputSourceRef source = TISCopyCurrentKeyboardInputSource();
++  if (source == NULL) return false;
++  CFTypeRef type = TISGetInputSourceProperty(source, kTISPropertyInputSourceType);
++  bool plain = type != NULL && CFEqual(type, kTISTypeKeyboardLayout);
++  CFRelease(source);
++  return plain;
++}
++
++static void interpretKeyEvents(id receiver, SEL selector, NSArray<NSEvent *> *events) {
++  // AppKit binds Ctrl+/ to insertRightToLeftSlash: and beeps; Chromium still sends the page its keydown.
++  NSEvent *event = events.count == 1 ? events[0] : nil;
++  if (event.type == NSEventTypeKeyDown &&
++      (event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask) == NSEventModifierFlagControl &&
++      [event.charactersIgnoringModifiers isEqualToString:@"/"] &&
++      ![(id<NSTextInputClient>)receiver hasMarkedText] && usesPlainKeyboardLayout()) {
++    return;
++  }
++  originalInterpretKeyEvents(receiver, selector, events);
++}
++
++bool configureControlSlashGuard(void) {
++  if (originalInterpretKeyEvents != NULL) return true;
++  if (!NSThread.isMainThread) return false;
++  Class view = NSClassFromString(@"RenderWidgetHostViewCocoa");
++  Method method = class_getInstanceMethod(view, @selector(interpretKeyEvents:));
++  if (method == NULL || ![view instancesRespondToSelector:@selector(hasMarkedText)]) return false;
++  originalInterpretKeyEvents =
++      (void (*)(id, SEL, NSArray<NSEvent *> *))method_getImplementation(method);
++  // Chromium inherits this method, so add the override to its view class and leave NSResponder alone.
++  class_replaceMethod(view, @selector(interpretKeyEvents:), (IMP)interpretKeyEvents,
++                      method_getTypeEncoding(method));
++  return true;
++}
++
+ static napi_value configure(napi_env env, napi_callback_info info) {
++  bool menuGuarded = configureMenuDeadKeyGuard();
++  bool controlSlashGuarded = configureControlSlashGuard();
+   napi_value result;
+-  napi_get_boolean(env, configureMenuDeadKeyGuard(), &result);
++  napi_get_boolean(env, menuGuarded && controlSlashGuarded, &result);
+   return result;
+ }
+ 
+diff --git a/src/main/agent-launch/trust/execution-host-workspace-trust.ts b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
+index 2638a9015553cf62224929fbcb9f1d947e9145ef..48b0bd430c4f27caa6b3cebcf5d5f03da572ab7e 100644
+--- a/src/main/agent-launch/trust/execution-host-workspace-trust.ts
++++ b/src/main/agent-launch/trust/execution-host-workspace-trust.ts
+@@ -31,7 +31,7 @@ export type WorkspaceTrustHost = {
+   agentHome: string
+   /** The config Claude reads on this host, or null when this host cannot tell. */
+   claudeConfig: () => ClaudeTrustConfigTarget | null | Promise<ClaudeTrustConfigTarget | null>
+-  /** Every config.toml the launched Codex may read, in the hook installer's lock order. */
++  /** The config.toml the launched Codex reads, then the ~/.codex one it mirrors. */
+   codexConfigFiles: () => readonly string[]
+   /** The workspace as a WSL agent sees it, when it differs from the host path. */
+   guestWorkspacePath?: string
+diff --git a/src/main/browser/agent-browser/commands/agent-browser-element-commands.ts b/src/main/browser/agent-browser/commands/agent-browser-element-commands.ts
+index 09a5e97be359fe3fabc86cae1855aa826bc18964..924c5cde3bc6bbb68016682b78af88b13a207fc3 100644
+--- a/src/main/browser/agent-browser/commands/agent-browser-element-commands.ts
++++ b/src/main/browser/agent-browser/commands/agent-browser-element-commands.ts
+@@ -96,11 +96,9 @@ export class AgentBrowserElementCommands {
+       worktreeId,
+       browserPageId,
+       async (sessionName) => {
+-        return await this.executor.execAgentBrowser<BrowserDragResult>(sessionName, [
+-          'drag',
+-          from,
+-          to
+-        ])
++        // agent-browser replies `{ dragged: true, source, target }`.
++        await this.executor.execAgentBrowser(sessionName, ['drag', from, to])
++        return { dragged: { from, to } }
+       },
+       { elements: [from, to] }
+     )
+@@ -189,11 +187,8 @@ export class AgentBrowserElementCommands {
+           'select an option in',
+           SELECT_OPTION_TARGET_FUNCTION
+         )
+-        return await this.executor.execAgentBrowser<BrowserSelectResult>(sessionName, [
+-          'select',
+-          element,
+-          value
+-        ])
++        await this.executor.execAgentBrowser(sessionName, ['select', element, value])
++        return { selected: value }
+       },
+       { elements: [element] }
+     )
+@@ -238,14 +233,15 @@ export class AgentBrowserElementCommands {
+       browserPageId,
+       async (sessionName) => {
+         const args = checked ? ['check', element] : ['uncheck', element]
+-        return await this.executor.execAgentBrowser<BrowserCheckResult>(sessionName, args)
++        await this.executor.execAgentBrowser(sessionName, args)
++        return { checked }
+       },
+       { elements: [element] }
+     )
+   }
+ 
+   async scroll(
+-    direction: string,
++    direction: BrowserScrollResult['scrolled'],
+     amount?: number,
+     worktreeId?: string,
+     browserPageId?: string
+@@ -255,7 +251,8 @@ export class AgentBrowserElementCommands {
+       if (amount != null) {
+         args.push(String(amount))
+       }
+-      return await this.executor.execAgentBrowser<BrowserScrollResult>(sessionName, args)
++      await this.executor.execAgentBrowser(sessionName, args)
++      return { scrolled: direction }
+     })
+   }
+ 
+diff --git a/src/main/browser/agent-browser/observation/agent-browser-log-entries.ts b/src/main/browser/agent-browser/observation/agent-browser-log-entries.ts
+index 8fcda7e7139926175cf917ffe85f4308da9be089..8a8dee2ddf2a24d8187f56b953434b6ea7c1bfab 100644
+--- a/src/main/browser/agent-browser/observation/agent-browser-log-entries.ts
++++ b/src/main/browser/agent-browser/observation/agent-browser-log-entries.ts
+@@ -23,7 +23,10 @@ function keepLast<T, U>(
+   toEntry: (item: T) => U
+ ): { entries: U[]; truncated: boolean } {
+   const truncated = limit !== undefined && items.length > limit
+-  return { entries: (truncated ? items.slice(-limit) : items).map(toEntry), truncated }
++  return {
++    entries: (truncated ? items.slice(Math.ceil(items.length - limit)) : items).map(toEntry),
++    truncated
++  }
+ }
+ 
+ export function toBrowserConsoleResult(
+diff --git a/src/main/browser/extensions/installation/browser-extension-json.test.ts b/src/main/browser/extensions/installation/browser-extension-json.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b784239aca9c03b95d279982632f72421ce46d2
+--- /dev/null
++++ b/src/main/browser/extensions/installation/browser-extension-json.test.ts
+@@ -0,0 +1,23 @@
++import { expect, it } from 'vitest'
++import { parseBrowserExtensionJson } from './browser-extension-json'
++
++// Chromium 159 loads or refuses an unpacked extension with each of these in manifest.json.
++it.each([
++  ['{// c\n"a":1}', { a: 1 }],
++  ['{/* a\nb */"a":1} // end', { a: 1 }],
++  ['\ufeff// c\n{"a":1}', { a: 1 }],
++  [String.raw`{"a":"\" // b /* c */ d"} /***/`, { a: '" // b /* c */ d' }]
++])('reads %j like Chrome', (text, expected) => {
++  expect(parseBrowserExtensionJson(text)).toEqual(expected)
++})
++
++it.each([
++  '{"a":1,}',
++  '{"a":1, // c\n}',
++  '{# c\n"a":1}',
++  '{"a":1} /* c',
++  '{"a":1 /* c }',
++  '{"a":tr/**/ue}'
++])('refuses %j like Chrome', (text) => {
++  expect(() => parseBrowserExtensionJson(text)).toThrow()
++})
+diff --git a/src/main/browser/extensions/installation/browser-extension-json.ts b/src/main/browser/extensions/installation/browser-extension-json.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..23eab3681067d4049a1661362dc003421720c731
+--- /dev/null
++++ b/src/main/browser/extensions/installation/browser-extension-json.ts
+@@ -0,0 +1,29 @@
++import { visit } from 'jsonc-parser'
++import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
++
++/** Reads manifest.json and messages.json as Chrome does: comments are allowed, trailing commas are not. */
++export function parseBrowserExtensionJson(text: string): unknown {
++  const source = withoutByteOrderMark(text)
++  const parts: string[] = []
++  let end = 0
++  visit(source, {
++    onComment: (offset, length) => {
++      const comment = source.slice(offset, offset + length)
++      if (comment.startsWith('/*') && (length < 4 || !comment.endsWith('*/'))) {
++        throw new Error('A comment is not closed')
++      }
++      // Not stripComments: it adds a character per comment, which shifts the position JSON.parse reports.
++      parts.push(source.slice(end, offset), comment.replace(/[^\r\n]/g, ' '))
++      end = offset + length
++    }
++  })
++  return JSON.parse(parts.join('') + source.slice(end))
++}
++
++export function parseBrowserExtensionManifest(text: string): Record<string, unknown> {
++  const parsed = parseBrowserExtensionJson(text)
++  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
++    throw new Error('manifest.json is not an object')
++  }
++  return Object.fromEntries(Object.entries(parsed))
++}
+diff --git a/src/main/browser/extensions/installation/browser-extension-load-directory.ts b/src/main/browser/extensions/installation/browser-extension-load-directory.ts
+index adaa219b09e3496b57eb22be017e8925ec3b17a0..9a6b1e357ef55dfa47d905eba4ffdd2ffa4c9e65 100644
+--- a/src/main/browser/extensions/installation/browser-extension-load-directory.ts
++++ b/src/main/browser/extensions/installation/browser-extension-load-directory.ts
+@@ -25,6 +25,7 @@ import {
+   withStaticWebAccessibleResources
+ } from './browser-extension-web-accessible-resources'
+ import { getBrowserExtensionInstallStore } from './browser-extension-install-store'
++import { parseBrowserExtensionManifest } from './browser-extension-json'
+ import { resolveInsideExtensionDirectory } from './browser-extension-manifest'
+ import { getBrowserExtensionWorkerToken } from '../api-runtime/browser-extension-worker-api-host'
+ import {
+@@ -67,14 +68,6 @@ function unpackedManifestKey(sourceDirectory: string): string {
+     .digest('base64')
+ }
+ 
+-function parseManifest(text: string): Record<string, unknown> {
+-  const parsed: unknown = JSON.parse(text.replace(/^﻿/, ''))
+-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+-    throw new Error('manifest.json is not an object')
+-  }
+-  return Object.fromEntries(Object.entries(parsed))
+-}
+-
+ async function writeAtomically(path: string, content: string | Buffer): Promise<void> {
+   await mkdir(dirname(path), { recursive: true })
+   await writeFile(`${path}.orca-tmp`, content)
+@@ -144,7 +137,7 @@ async function readOriginalManifest(
+         )
+       : null
+   const originalText = backup ?? (await readFile(join(directory, 'manifest.json'), 'utf8'))
+-  return { originalText, original: parseManifest(originalText) }
++  return { originalText, original: parseBrowserExtensionManifest(originalText) }
+ }
+ 
+ function manifestKey(
+@@ -162,7 +155,9 @@ function manifestKey(
+ 
+ /** The id an unpacked folder will load under, read without copying or loading anything. */
+ export async function browserExtensionIdForUnpackedFolder(directory: string): Promise<string> {
+-  const original = parseManifest(await readFile(join(directory, 'manifest.json'), 'utf8'))
++  const original = parseBrowserExtensionManifest(
++    await readFile(join(directory, 'manifest.json'), 'utf8')
++  )
+   return chromeExtensionIdFromKey(manifestKey(original, { source: 'unpacked', path: directory }))
+ }
+ 
+diff --git a/src/main/browser/extensions/installation/browser-extension-manifest.ts b/src/main/browser/extensions/installation/browser-extension-manifest.ts
+index a3016261f304212959f3d75ee54eaf73b3753179..3af7a1f4e357054bf9be11d452456143ad91cc08 100644
+--- a/src/main/browser/extensions/installation/browser-extension-manifest.ts
++++ b/src/main/browser/extensions/installation/browser-extension-manifest.ts
+@@ -1,5 +1,6 @@
+ import { readFile, stat } from 'node:fs/promises'
+ import { extname, isAbsolute, join, relative, resolve } from 'node:path'
++import { parseBrowserExtensionJson } from './browser-extension-json'
+ 
+ export type BrowserExtensionManifestSummary = {
+   name: string
+@@ -70,7 +71,7 @@ export function resolveInsideExtensionDirectory(
+ }
+ 
+ async function readJson(path: string): Promise<unknown> {
+-  return JSON.parse((await readFile(path, 'utf8')).replace(/^﻿/, ''))
++  return parseBrowserExtensionJson(await readFile(path, 'utf8'))
+ }
+ 
+ /** Why: store manifests name themselves `__MSG_key__`; Settings must show the real name even when unloaded. */
+diff --git a/src/main/codex/configuration/homes/codex-home-paths.ts b/src/main/codex/configuration/homes/codex-home-paths.ts
+index 5d5232abdd31575d62860c24ae87155df8f13831..70930f1fabb074c8f15ab7878133ce9a0fb8fad4 100644
+--- a/src/main/codex/configuration/homes/codex-home-paths.ts
++++ b/src/main/codex/configuration/homes/codex-home-paths.ts
+@@ -57,18 +57,19 @@ export function getOrcaManagedCodexHomePath(): string {
+   return managedHomePath
+ }
+ 
+-/** Config files an Orca-launched local Codex reads trust from, in the hook installer's lock order. */
++/**
++ * The config an Orca-launched local Codex reads trust from, then the ~/.codex one it is mirrored
++ * from, in the hook installer's lock order.
++ */
+ export function getLocalCodexTrustConfigFiles(
+   agentHome: string,
+   launchCodexHome?: string | null
+ ): string[] {
+-  const files = [
+-    join(getOrcaManagedCodexHomePath(), 'config.toml'),
+-    // Managed accounts launch on their own CODEX_HOME, the only config that launch reads (#27235).
+-    ...(launchCodexHome ? [join(launchCodexHome, 'config.toml')] : []),
+-    join(agentHome, '.codex', 'config.toml')
+-  ]
+-  return [...new Set(files)]
++  const systemHome = join(agentHome, '.codex')
++  // A launch without an Orca-selected home runs on ~/.codex, never on the shared managed home.
++  return [...new Set([launchCodexHome || systemHome, systemHome])].map((home) =>
++    join(home, 'config.toml')
++  )
+ }
+ 
+ export function getCodexSessionBackfillStateDirPath(): string {
+diff --git a/src/main/codex/configuration/settings/codex-config-legacy-shared-merge.ts b/src/main/codex/configuration/settings/codex-config-legacy-shared-merge.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e49c9721448b5a3b73bd9a10545bbce429e4dbd9
+--- /dev/null
++++ b/src/main/codex/configuration/settings/codex-config-legacy-shared-merge.ts
+@@ -0,0 +1,56 @@
++import {
++  mergeSystemCodexConfigIntoRuntime,
++  type CodexConfigMirrorHomes,
++  type MirroredCodexConfig
++} from './codex-config-mirror-merge'
++import {
++  guardSystemConfigForRuntimeMerge,
++  prepareSystemConfigForFreshRuntimeMirror,
++  prepareSystemConfigForRuntimeMirror
++} from './codex-config-mirror-source'
++import type { CodexSettingsBaselineObservation } from './config-settings-baseline'
++
++type LegacySharedHomeOwnership = {
++  recorded: boolean
++  mcpServers: ReadonlySet<string>
++  mcpServerRoot: boolean
++  refusals: ReadonlySet<string>
++}
++
++// The last baseline identifies system-owned MCP servers; the one-way refresh advances only its refusals.
++export function getLegacySharedHomeOwnership(
++  observation: CodexSettingsBaselineObservation
++): LegacySharedHomeOwnership {
++  if (observation.kind === 'indeterminate') {
++    throw new Error('Codex settings baseline could not be read')
++  }
++  if (observation.kind === 'absent') {
++    return { recorded: false, mcpServers: new Set(), mcpServerRoot: true, refusals: new Set() }
++  }
++  const { mcpServers, mcpServerRoot, mirroredRefusals } = observation.baseline
++  return { recorded: true, mcpServers, mcpServerRoot, refusals: mirroredRefusals }
++}
++
++export function mergeSystemConfigIntoLegacySharedConfig(
++  runtimeConfig: string | null,
++  rawSystemConfig: string,
++  homes: CodexConfigMirrorHomes,
++  ownership: LegacySharedHomeOwnership,
++  daemonGuarded: boolean
++): MirroredCodexConfig {
++  if (runtimeConfig === null) {
++    return prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, homes.system, homes.runtime)
++  }
++  return mergeSystemCodexConfigIntoRuntime(
++    runtimeConfig,
++    guardSystemConfigForRuntimeMerge(
++      prepareSystemConfigForRuntimeMirror(rawSystemConfig, homes.system, homes.runtime),
++      homes.runtime.path,
++      daemonGuarded
++    ),
++    homes,
++    ownership.mcpServers,
++    ownership.mcpServerRoot,
++    ownership.refusals
++  )
++}
+diff --git a/src/main/codex/configuration/settings/codex-config-mirror-boundaries.test.ts b/src/main/codex/configuration/settings/codex-config-mirror-boundaries.test.ts
+index 975266775f451f5163c62b4efb20c4813fbdbe08..a75fe9f823917b56eee02a7c3c04623fb2a87110 100644
+--- a/src/main/codex/configuration/settings/codex-config-mirror-boundaries.test.ts
++++ b/src/main/codex/configuration/settings/codex-config-mirror-boundaries.test.ts
+@@ -23,7 +23,7 @@ const merge = (
+   mergeSystemCodexConfigIntoRuntime(runtime, system, {
+     system: { path: '/system/.codex', realPath: realPaths.system },
+     runtime: { path: '/orca/home', realPath: realPaths.runtime }
+-  })
++  }).content
+ 
+ it('keeps runtime-owned tables, including home-keyed hook trust, inside comment-delimited blocks', () => {
+   const system = `model = "new"\n${block('/system/.codex')}`
+@@ -107,7 +107,7 @@ trusted_hash = "slash"
+     mergeSystemCodexConfigIntoRuntime(runtime, system, {
+       system: { path: systemHome, realPath: systemHome },
+       runtime: { path: runtimeHome, realPath: runtimeHome }
+-    })
++    }).content
+   const merged = mergeWindows(`model = "old"\n${variants(runtimeHome)}`)
+   expect(merged.indexOf('"backslash"')).toBeLessThan(merged.indexOf('"slash"'))
+   expect(merged).toContain(String.raw`[hooks.state.'C:\Users\me\.orca\codex\config.toml`)
+diff --git a/src/main/codex/configuration/settings/codex-config-mirror-merge.ts b/src/main/codex/configuration/settings/codex-config-mirror-merge.ts
+index b30809ff12ca7db591497502b5836ad47f3eea03..8a1c40bd7c426907da5f08f9475b3835f3360702 100644
+--- a/src/main/codex/configuration/settings/codex-config-mirror-merge.ts
++++ b/src/main/codex/configuration/settings/codex-config-mirror-merge.ts
+@@ -20,19 +20,48 @@ import type { ResolvedCodexHome } from '../../trust/identity/codex-trust-identit
+ 
+ export type CodexConfigMirrorHomes = { system: ResolvedCodexHome; runtime: ResolvedCodexHome }
+ 
++export type MirroredCodexConfig = {
++  content: string
++  /** Refusals in `content` that came only from ~/.codex, not the runtime's own. */
++  mirroredRefusals: ReadonlySet<string>
++}
++
++export function getRefusedProjectKeys(
++  projectSections: readonly TomlSection[]
++): ReadonlySet<string> {
++  return new Set(
++    projectSections
++      .filter((section) => getProjectTrustLevel(section.block) === 'untrusted')
++      .map((section) => getRevocationTomlSectionHeaderKey(section))
++  )
++}
++
++function refusesOneOf(section: TomlSection, projectKeys: ReadonlySet<string>): boolean {
++  return (
++    projectKeys.size > 0 &&
++    isRuntimeProjectTomlSection(section) &&
++    projectKeys.has(getRevocationTomlSectionHeaderKey(section)) &&
++    getProjectTrustLevel(section.block) === 'untrusted'
++  )
++}
++
+ /** Ordinary settings and shared hook trust from ~/.codex plus the tables the managed home owns. */
+ export function mergeSystemCodexConfigIntoRuntime(
+   runtimeConfig: string,
+   systemConfig: string,
+   homes: CodexConfigMirrorHomes,
+   mirroredMcpServerNames: ReadonlySet<string> = new Set(),
+-  mirroredMcpServerRoot = false
+-): string {
++  mirroredMcpServerRoot = false,
++  previouslyMirroredRefusals: ReadonlySet<string> = new Set()
++): MirroredCodexConfig {
+   const systemSections = deduplicateProjectTomlSections(getTomlSections(systemConfig))
+   // Another spelling in ~/.codex (a [tui] key or inline table) would define the table twice.
+   const keepsTuiBookkeeping = definesCodexTuiBookkeepingOnlyAsTable(systemConfig)
+   const runtimeSections = deduplicateProjectTomlSections(getTomlSections(runtimeConfig)).filter(
+-    (section) => keepsTuiBookkeeping || !isCodexTuiBookkeepingTomlSection(section)
++    (section) =>
++      (keepsTuiBookkeeping || !isCodexTuiBookkeepingTomlSection(section)) &&
++      // ~/.codex lifts only the refusals copied from it; the runtime's own stay the user's decision.
++      !refusesOneOf(section, previouslyMirroredRefusals)
+   )
+   const runtimeOwnedHeaders = new Set(
+     runtimeSections
+@@ -45,11 +74,7 @@ export function mergeSystemCodexConfigIntoRuntime(
+   const systemProjectSections = systemSections.filter((section) =>
+     isRuntimeProjectTomlSection(section)
+   )
+-  const systemUntrustedProjectHeaders = new Set(
+-    systemProjectSections
+-      .filter((section) => getProjectTrustLevel(section.block) === 'untrusted')
+-      .map((section) => getRevocationTomlSectionHeaderKey(section))
+-  )
++  const systemUntrustedProjectHeaders = getRefusedProjectKeys(systemProjectSections)
+   // Exact-cased re-grants must override legacy case-drifted revocations or each mirror reverts trust.
+   const systemTrustedProjectHeaders = new Set(
+     systemProjectSections
+@@ -99,10 +124,17 @@ export function mergeSystemCodexConfigIntoRuntime(
+       return section
+     }
+   )
+-  return joinTomlBlocks([
++  const content = joinTomlBlocks([
+     mirrored,
+     ...carriedRuntimeSections
+       .filter((section) => !placed.has(section))
+       .map((section) => section.block)
+   ])
++  const mirroredRefusals = new Set(systemUntrustedProjectHeaders)
++  for (const section of runtimeSections) {
++    if (refusesOneOf(section, systemUntrustedProjectHeaders)) {
++      mirroredRefusals.delete(getRevocationTomlSectionHeaderKey(section))
++    }
++  }
++  return { content, mirroredRefusals }
+ }
+diff --git a/src/main/codex/configuration/settings/codex-config-mirror-source.ts b/src/main/codex/configuration/settings/codex-config-mirror-source.ts
+index 1a884895f5817ec5d0e272a3e004cb77f4d8049c..250477856fa72322435c40f385d45772cf6f705a 100644
+--- a/src/main/codex/configuration/settings/codex-config-mirror-source.ts
++++ b/src/main/codex/configuration/settings/codex-config-mirror-source.ts
+@@ -6,13 +6,21 @@ import {
+ } from '../../../filesystem/file-content-observation'
+ import { applyCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
+ import { normalizeDeprecatedCodexHookFeatureFlag } from '../toml/config-toml-deprecated-hook-flag'
+-import { stripRuntimeOwnedTomlSections } from '../toml/config-toml-runtime-owned-sections'
++import {
++  getTomlSections,
++  isRuntimeProjectTomlSection,
++  stripRuntimeOwnedTomlSections
++} from '../toml/config-toml-runtime-owned-sections'
+ import {
+   rebaseBundledMarketplaceSources,
+   rewriteRelativePathConfigValues
+ } from './codex-config-path-reference-rewrite'
+ import type { ResolvedCodexHome } from '../../trust/identity/codex-trust-identity'
+-import type { CodexConfigMirrorHomes } from './codex-config-mirror-merge'
++import {
++  getRefusedProjectKeys,
++  type CodexConfigMirrorHomes,
++  type MirroredCodexConfig
++} from './codex-config-mirror-merge'
+ 
+ // How ~/.codex/config.toml is prepared before the managed mirror merges it.
+ 
+@@ -59,12 +67,18 @@ export function prepareSystemConfigForFreshRuntimeMirror(
+   config: string,
+   systemHome: ResolvedCodexHome,
+   resourceLinkHome?: ResolvedCodexHome
+-): string {
+-  return stripRuntimeOwnedTomlSections(
++): MirroredCodexConfig {
++  const content = stripRuntimeOwnedTomlSections(
+     prepareSystemConfigForRuntimeMirror(config, systemHome, resourceLinkHome),
+     new Set(),
+     { systemHome, runtimeHookTrustKeys: new Set() }
+   )
++  return {
++    content,
++    mirroredRefusals: getRefusedProjectKeys(
++      getTomlSections(content).filter(isRuntimeProjectTomlSection)
++    )
++  }
+ }
+ 
+ /**
+diff --git a/src/main/codex/configuration/settings/codex-config-mirror.ts b/src/main/codex/configuration/settings/codex-config-mirror.ts
+index b8b51c0c7a252be2ba2c172b458397c0e7291ae3..aa67d9ca582a8bb87741705ae921d0302bae0a3a 100644
+--- a/src/main/codex/configuration/settings/codex-config-mirror.ts
++++ b/src/main/codex/configuration/settings/codex-config-mirror.ts
+@@ -12,7 +12,12 @@ import {
+   type CodexSettingsPromotionHomes,
+   type CodexSettingsPromotionPlan
+ } from './config-settings-promotion'
+-import { observeCodexSettingsBaseline, readCodexSettingsBaseline } from './config-settings-baseline'
++import {
++  editStoredCodexBaseline,
++  observeCodexSettingsBaseline,
++  readCodexSettingsBaseline,
++  recordMirroredCodexRefusals
++} from './config-settings-baseline'
+ import { getCodexConfigSyncStatus, reportCodexConfigSyncOutcome } from './config-sync-stall'
+ import { preserveRuntimeConflictValues } from './codex-config-settings-preservation'
+ import {
+@@ -27,6 +32,10 @@ import {
+   resolveCodexConfigMirrorHomes
+ } from './codex-config-mirror-source'
+ import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
++import {
++  getLegacySharedHomeOwnership,
++  mergeSystemConfigIntoLegacySharedConfig
++} from './codex-config-legacy-shared-merge'
+ 
+ // Mirrored MCP environment tokens require owner-only writes.
+ const RUNTIME_CONFIG_WRITE = { mode: 0o600 } as const
+@@ -98,7 +107,8 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
+     // Missing marketplace/plugin tables in later source configs now count as removals.
+     mirroredRegistrations: true,
+     mirroredMcpServers: mirrorResult.mirroredMcpServerNames,
+-    mirroredMcpServerRoot: mirrorResult.mirroredMcpServerRoot
++    mirroredMcpServerRoot: mirrorResult.mirroredMcpServerRoot,
++    mirroredRefusals: mirrorResult.mirroredRefusals
+   })
+   return { ran: true, complete }
+ }
+@@ -130,10 +140,7 @@ function writeDaemonSocketGuard(runtimeHomePath: string, runtimeConfig: string |
+ 
+ /** One-way refresh for retained PTYs; promoting stale settings from this retired home could overwrite live config. */
+ export function syncSystemConfigIntoLegacySharedCodexHome(
+-  homes: CodexSettingsPromotionHomes = {
+-    runtimeHomePath: getOrcaManagedCodexHomePath(),
+-    systemHomePath: getSystemCodexHomePath()
+-  }
++  homes: CodexSettingsPromotionHomes
+ ): void {
+   const runtimeConfigPath = join(homes.runtimeHomePath, 'config.toml')
+   recoverInterruptedGuardedFileOperation(runtimeConfigPath)
+@@ -152,29 +159,22 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
+   const daemonGuarded = codexDaemonSocketPathExceedsLimit(homes.runtimeHomePath)
+   // A missing cloud-synced source does not prove the user cleared config.
+   let mirroredRuntimeConfig = runtimeConfigBeforeMirror ?? ''
++  let changedRefusals: ReadonlySet<string> | null = null
+   if (rawSystemConfig.trim() !== '') {
+-    const realHomes = resolveCodexConfigMirrorHomes(homes)
+-    mirroredRuntimeConfig =
+-      runtimeConfigBeforeMirror !== null
+-        ? mergeSystemCodexConfigIntoRuntime(
+-            runtimeConfigBeforeMirror,
+-            guardSystemConfigForRuntimeMerge(
+-              prepareSystemConfigForRuntimeMirror(
+-                rawSystemConfig,
+-                realHomes.system,
+-                realHomes.runtime
+-              ),
+-              homes.runtimeHomePath,
+-              daemonGuarded
+-            ),
+-            realHomes,
+-            ...readLegacySharedHomeMcpOwnership(homes.runtimeHomePath)
+-          )
+-        : prepareSystemConfigForFreshRuntimeMirror(
+-            rawSystemConfig,
+-            realHomes.system,
+-            realHomes.runtime
+-          )
++    const ownership = getLegacySharedHomeOwnership(
++      observeCodexSettingsBaseline(homes.runtimeHomePath)
++    )
++    const { content, mirroredRefusals } = mergeSystemConfigIntoLegacySharedConfig(
++      runtimeConfigBeforeMirror,
++      rawSystemConfig,
++      resolveCodexConfigMirrorHomes(homes),
++      ownership,
++      daemonGuarded
++    )
++    mirroredRuntimeConfig = content
++    if (ownership.recorded && ownership.refusals.symmetricDifference(mirroredRefusals).size > 0) {
++      changedRefusals = mirroredRefusals
++    }
+   }
+   const nextRuntimeConfig = applyMeasuredRuntimeOwnedConfig(
+     mirroredRuntimeConfig,
+@@ -182,29 +182,18 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
+     runtimeConfigBeforeMirror,
+     daemonGuarded
+   )
+-  if ((runtimeConfigBeforeMirror ?? '') === nextRuntimeConfig) {
+-    return
+-  }
+   // Compare before replacement so concurrent trust writes from retained Codex processes win.
+-  writeFileAtomicallyIfUnchanged(
+-    runtimeConfigPath,
+-    runtimeConfigBeforeMirror,
+-    nextRuntimeConfig,
+-    RUNTIME_CONFIG_WRITE
+-  )
+-}
+-
+-// The last baseline identifies system-owned MCP servers; never advance it during this one-way refresh.
+-function readLegacySharedHomeMcpOwnership(
+-  runtimeHomePath: string
+-): [mirroredMcpServerNames: ReadonlySet<string>, mirroredMcpServerRoot: boolean] {
+-  const observation = observeCodexSettingsBaseline(runtimeHomePath)
+-  if (observation.kind === 'indeterminate') {
+-    throw new Error('Codex settings baseline could not be read')
++  const published =
++    (runtimeConfigBeforeMirror ?? '') === nextRuntimeConfig ||
++    writeFileAtomicallyIfUnchanged(
++      runtimeConfigPath,
++      runtimeConfigBeforeMirror,
++      nextRuntimeConfig,
++      RUNTIME_CONFIG_WRITE
++    )
++  if (published && changedRefusals) {
++    editStoredCodexBaseline(homes.runtimeHomePath, recordMirroredCodexRefusals(changedRefusals))
+   }
+-  return observation.kind === 'present'
+-    ? [observation.baseline.mcpServers, observation.baseline.mcpServerRoot]
+-    : [new Set(), true]
+ }
+ 
+ type CodexConfigMirrorResult =
+@@ -216,6 +205,7 @@ type CodexConfigMirrorResult =
+       preservedConflictKeys: ReadonlySet<string>
+       mirroredMcpServerNames: ReadonlySet<string>
+       mirroredMcpServerRoot: boolean
++      mirroredRefusals: ReadonlySet<string>
+     }
+ 
+ function syncSystemConfigIntoManagedCodexHomeUnsafe(
+@@ -256,18 +246,20 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
+           status: 'mirrored',
+           preservedConflictKeys: new Set(),
+           mirroredMcpServerNames: new Set(),
+-          mirroredMcpServerRoot: false
++          mirroredMcpServerRoot: false,
++          mirroredRefusals: new Set()
+         }
+   }
+ 
+   const realHomes = resolveCodexConfigMirrorHomes(homes)
+   const resourceLinkHome = guestHome ? undefined : realHomes.runtime
+   if (runtimeConfig === null) {
+-    const freshRuntimeConfig = applyRuntimeOwnedConfig(
+-      prepareSystemConfigForFreshRuntimeMirror(rawSystemConfig, realHomes.system, resourceLinkHome),
+-      runtimeHomePath,
+-      null
++    const fresh = prepareSystemConfigForFreshRuntimeMirror(
++      rawSystemConfig,
++      realHomes.system,
++      resourceLinkHome
+     )
++    const freshRuntimeConfig = applyRuntimeOwnedConfig(fresh.content, runtimeHomePath, null)
+     const ownership = readMcpServerTomlOwnership(freshRuntimeConfig)
+     const published = writeFileAtomicallyIfUnchanged(
+       runtimeConfigPath,
+@@ -280,7 +272,8 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
+           status: 'mirrored',
+           preservedConflictKeys: new Set(),
+           mirroredMcpServerNames: ownership.names,
+-          mirroredMcpServerRoot: ownership.ownsRoot
++          mirroredMcpServerRoot: ownership.ownsRoot,
++          mirroredRefusals: fresh.mirroredRefusals
+         }
+       : { status: 'superseded' }
+   }
+@@ -293,14 +286,16 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
+   )
+   const { names: mirroredMcpServerNames, ownsRoot: mirroredMcpServerRoot } =
+     readMcpServerTomlOwnership(systemConfig)
++  const merged = mergeSystemCodexConfigIntoRuntime(
++    runtimeConfig,
++    systemConfig,
++    realHomes,
++    promotionPlan.mirroredMcpServers,
++    promotionPlan.mirroredMcpServerRoot,
++    promotionPlan.mirroredRefusals
++  )
+   const preserved = preserveRuntimeConflictValues(
+-    mergeSystemCodexConfigIntoRuntime(
+-      runtimeConfig,
+-      systemConfig,
+-      realHomes,
+-      promotionPlan.mirroredMcpServers,
+-      promotionPlan.mirroredMcpServerRoot
+-    ),
++    merged.content,
+     promotionPlan.runtimeValuesToPreserve
+   )
+   const nextRuntimeConfig = applyMeasuredRuntimeOwnedConfig(
+@@ -324,7 +319,8 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
+         status: 'mirrored',
+         preservedConflictKeys: preserved.keys,
+         mirroredMcpServerNames,
+-        mirroredMcpServerRoot
++        mirroredMcpServerRoot,
++        mirroredRefusals: merged.mirroredRefusals
+       }
+     : { status: 'superseded' }
+ }
+diff --git a/src/main/codex/configuration/settings/codex-native-source-check.ts b/src/main/codex/configuration/settings/codex-native-source-check.ts
+index 2e1176915da033ca049e9c053a9fe0226235160c..08a56ba35af31127ec55127f7539630166f52163 100644
+--- a/src/main/codex/configuration/settings/codex-native-source-check.ts
++++ b/src/main/codex/configuration/settings/codex-native-source-check.ts
+@@ -1,6 +1,6 @@
+ import { resolvesIntoWslShareAsync } from '../../../wsl/filesystem/wsl-share-path-resolution'
+ import { resolvePromotionWriteTargetAsync } from './config-settings-promotion-write-target'
+-import { retireCodexNativeSourceMark } from './config-settings-baseline'
++import { editStoredCodexBaseline, retireCodexNativeSourceMark } from './config-settings-baseline'
+ 
+ const pendingChecks = new Set<string>()
+ 
+@@ -22,7 +22,7 @@ export function startCodexNativeSourceCheck(runtimeHomePath: string, systemTomlP
+     .then((outcome) => {
+       pendingChecks.delete(runtimeHomePath)
+       if (outcome !== 'native') {
+-        retireCodexNativeSourceMark(runtimeHomePath)
++        editStoredCodexBaseline(runtimeHomePath, retireCodexNativeSourceMark)
+       }
+     })
+     .catch((error: unknown) => {
+diff --git a/src/main/codex/configuration/settings/config-settings-baseline.ts b/src/main/codex/configuration/settings/config-settings-baseline.ts
+index cb39015d0d357b63c9fceecb87773abb39a949fe..b76b1b59cafcee3913e88e183a3a9d3860122b82 100644
+--- a/src/main/codex/configuration/settings/config-settings-baseline.ts
++++ b/src/main/codex/configuration/settings/config-settings-baseline.ts
+@@ -51,6 +51,8 @@ export type CodexSettingsBaseline = {
+   /** MCP server names the last mirror copied from the canonical source. */
+   mcpServers: ReadonlySet<string>
+   mcpServerRoot: boolean
++  /** Folder refusals the last mirror copied from ~/.codex; any other refusal is the runtime's own. */
++  mirroredRefusals: ReadonlySet<string>
+   /** False for baselines from before Orca recorded which plugin tables it mirrored. */
+   tracksRegistrations?: boolean
+   /** Read-only: kept values a one-way WSL build left; the next two-way pass promotes them and drops this. */
+@@ -71,6 +73,7 @@ type StoredSettingsBaseline = {
+   registrations?: Record<string, Record<string, string>>
+   mcpServers?: string[]
+   mcpServerRoot?: boolean
++  mirroredRefusals?: string[]
+   guestCarryForward?: StoredGuestCarryForward
+   nativeSource?: boolean
+ }
+@@ -125,9 +128,10 @@ function readParsedCodexSettingsBaseline(
+       settings,
+       conflicts,
+       registrations: readStoredRegistrations(parsed.registrations),
+-      mcpServers: readStoredMcpServers(parsed.mcpServers),
++      mcpServers: readStoredNames(parsed.mcpServers),
+       // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
+       mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
++      mirroredRefusals: readStoredNames(parsed.mirroredRefusals),
+       // Version 3 came with registration tracking.
+       tracksRegistrations: parsed.version === 3,
+       nativeSource: parsed.nativeSource === true,
+@@ -176,7 +180,7 @@ function isStoredRegistrationPromotion(value: unknown): value is CodexRegistrati
+         (typeof value.raw === 'string' || value.raw === null)
+ }
+ 
+-function readStoredMcpServers(stored: string[] | undefined): ReadonlySet<string> {
++function readStoredNames(stored: string[] | undefined): ReadonlySet<string> {
+   return new Set((stored ?? []).filter((name): name is string => typeof name === 'string'))
+ }
+ 
+@@ -229,6 +233,9 @@ export function writeCodexSettingsBaseline(
+   if (baseline.mcpServerRoot) {
+     file.mcpServerRoot = true
+   }
++  if (baseline.mirroredRefusals.size > 0) {
++    file.mirroredRefusals = [...baseline.mirroredRefusals]
++  }
+   if (baseline.nativeSource) {
+     file.nativeSource = true
+   }
+@@ -251,18 +258,31 @@ export function writeCodexSettingsBaseline(
+   writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+ }
+ 
++/** Returns null to leave the file alone. */
++type StoredBaselineEdit = (stored: StoredSettingsBaseline) => StoredSettingsBaseline | null
++
+ /**
+  * Drop the native-source mark a clean pass trusted once a later check finds otherwise. Skipped
+  * unless the baseline still carries that mark, so a newer pass's record always wins.
+  */
+-export function retireCodexNativeSourceMark(runtimeHomePath: string): void {
++export const retireCodexNativeSourceMark: StoredBaselineEdit = ({ nativeSource, ...next }) =>
++  nativeSource === true ? next : null
++
++/** Record the refusals a one-way refresh copied; the rest of the baseline must not advance. */
++export function recordMirroredCodexRefusals(
++  mirroredRefusals: ReadonlySet<string>
++): StoredBaselineEdit {
++  return (stored) => ({ ...stored, mirroredRefusals: [...mirroredRefusals] })
++}
++
++export function editStoredCodexBaseline(runtimeHomePath: string, edit: StoredBaselineEdit): void {
+   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+   const existing = readAgentStateFileSync(baselinePath)
+   const parsed: unknown = JSON.parse(existing)
+-  if (!isStoredSettingsBaseline(parsed) || parsed.nativeSource !== true) {
++  const next = isStoredSettingsBaseline(parsed) ? edit(parsed) : null
++  if (!next) {
+     return
+   }
+-  const { nativeSource: _retired, ...next } = parsed
+   // Its content comes from this read, so a baseline another thread saved since must win.
+   writeFileAtomicallyIfUnchanged(baselinePath, existing, `${JSON.stringify(next, null, 2)}\n`, {
+     mode: 0o600
+diff --git a/src/main/codex/configuration/settings/config-settings-promotion.ts b/src/main/codex/configuration/settings/config-settings-promotion.ts
+index 48bf0af9911a2e10c6cf4b97b54a0f17ac7f1a19..7907dd01b24c336a2a40b693d7dd19402c715145 100644
+--- a/src/main/codex/configuration/settings/config-settings-promotion.ts
++++ b/src/main/codex/configuration/settings/config-settings-promotion.ts
+@@ -40,6 +40,7 @@ export type CodexSettingsBaselineSnapshotOptions = {
+   /** Names copied from the canonical source in this mirror pass. */
+   mirroredMcpServers?: ReadonlySet<string>
+   mirroredMcpServerRoot?: boolean
++  mirroredRefusals?: ReadonlySet<string>
+   nativeSource?: boolean
+   /** Source config whose native-source mark this pass trusted without resolving it. */
+   confirmNativeSource?: string
+@@ -76,6 +77,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
+         : new Map(),
+       mcpServers: options.mirroredMcpServers ?? new Set(),
+       mcpServerRoot: options.mirroredMcpServerRoot ?? false,
++      mirroredRefusals: options.mirroredRefusals ?? new Set(),
+       nativeSource: options.nativeSource
+     })
+     if (options.confirmNativeSource) {
+@@ -101,6 +103,8 @@ export type CodexSettingsPromotionPlan = {
+   /** MCP names the previous mirror copied from the canonical source. */
+   mirroredMcpServers: ReadonlySet<string>
+   mirroredMcpServerRoot: boolean
++  /** Folder refusals the previous mirror copied from the canonical source. */
++  mirroredRefusals: ReadonlySet<string>
+   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
+   nativeSource?: boolean
+   confirmNativeSource?: string
+@@ -238,6 +242,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
+     runtimeValuesToPreserve,
+     mirroredMcpServers,
+     mirroredMcpServerRoot,
++    mirroredRefusals: baseline?.mirroredRefusals ?? new Set(),
+     observedRuntimeConfig: runtimeTomlObservation.value
+   }
+   if (clean && knownNative) {
+@@ -332,6 +337,7 @@ function emptyPromotionPlan(): CodexSettingsPromotionPlan {
+     conflicts: new Map(),
+     runtimeValuesToPreserve: new Map(),
+     mirroredMcpServers: new Set(),
+-    mirroredMcpServerRoot: false
++    mirroredMcpServerRoot: false,
++    mirroredRefusals: new Set()
+   }
+ }
+diff --git a/src/main/codex/trust/project-trust/codex-project-trust-ownership.test.ts b/src/main/codex/trust/project-trust/codex-project-trust-ownership.test.ts
+index 0b18be7c5d08d0861e22bc483c5c1d2fa0225a58..bcc21f0683d22cda3a38028ad9013a4a77b51ed2 100644
+--- a/src/main/codex/trust/project-trust/codex-project-trust-ownership.test.ts
++++ b/src/main/codex/trust/project-trust/codex-project-trust-ownership.test.ts
+@@ -18,6 +18,10 @@ import { tmpdir } from 'node:os'
+ import { join } from 'node:path'
+ import { markCodexProjectTrusted } from '../../../agent-launch/trust/agent-trust-presets'
+ import { removeOrcaCreatedProjectTrustEntries } from './codex-project-trust-worker-client'
++import {
++  syncSystemConfigIntoLegacySharedCodexHome,
++  syncSystemConfigIntoManagedCodexHome
++} from '../../configuration/settings/codex-config-mirror'
+ import type * as TomlAtomicWrite from '../../configuration/toml/config-toml-atomic-write'
+ 
+ // Runs just before each config publication, between the grant's read and its write.
+@@ -117,18 +121,144 @@ describe('Orca-created project trust lifecycle', () => {
+     writeFileSync(managedConfigPath, userTable)
+     writeFileSync(accountConfigPath, userTable)
+ 
+-    // The preflight grant still rewrites the trust line it always did…
++    // An explicit untrusted table is the user's decision, so the preflight grant leaves it alone.
+     await markCodexProjectTrusted(PROJECT, [managedConfigPath])
+ 
+-    // …but the worktree removal must not delete the pre-existing tables.
+     await removeOrcaCreatedProjectTrustEntries(PROJECT)
+ 
++    expect(readFileSync(managedConfigPath, 'utf-8')).toBe(userTable)
++    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(userTable)
++    expect(existsSync(ledgerPath)).toBe(false)
++  })
++
++  it.each([
++    ['table', `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`],
++    ['inline entry', `[projects]\n"${PROJECT}" = { trust_level = "untrusted" }\n`],
++    ['inline projects', `projects = { "${PROJECT}" = { trust_level = "untrusted" } }\n`],
++    ['dotted key', `projects."${PROJECT}".trust_level = "untrusted"\n`],
++    ['triple-quoted value', `[projects."${PROJECT}"]\ntrust_level = """\nuntrusted"""\n`],
++    ['escaped value', `[projects."${PROJECT}"]\ntrust_level = "\\u0075ntrusted"\n`],
++    ['unparseable file', `[projects."${PROJECT}"]\ntrust_level = "untrusted"\nmodel = \n`]
++  ])('pre-trusts nothing when any config marks the folder untrusted: %s', async (_, refusal) => {
++    writeFileSync(accountConfigPath, refusal)
++
++    await markCodexProjectTrusted(PROJECT, [managedConfigPath, accountConfigPath, systemConfigPath])
++    await removeOrcaCreatedProjectTrustEntries(PROJECT)
++
++    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(refusal)
++    for (const untouched of [managedConfigPath, systemConfigPath, ledgerPath]) {
++      expect(existsSync(untouched)).toBe(false)
++    }
++  })
++
++  it('still pre-trusts a folder when only another folder is untrusted', async () => {
++    writeFileSync(managedConfigPath, `[projects."${OTHER}"]\ntrust_level = "untrusted"\n`)
++
++    await markCodexProjectTrusted(PROJECT, [managedConfigPath])
++
+     expect(readFileSync(managedConfigPath, 'utf-8')).toBe(
+-      [`[projects."${PROJECT}"]`, 'trust_level = "trusted"', ''].join('\n')
++      `[projects."${OTHER}"]\ntrust_level = "untrusted"\n\n[projects."${PROJECT}"]\ntrust_level = "trusted"\n`
+     )
+-    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(
+-      [`[projects."${PROJECT}"]`, 'trust_level = "untrusted"', ''].join('\n')
++  })
++
++  it('pre-trusts nothing when any config cannot be read to rule out a refusal', async () => {
++    mkdirSync(systemConfigPath)
++
++    await expect(
++      markCodexProjectTrusted(PROJECT, [accountConfigPath, systemConfigPath])
++    ).rejects.toThrow()
++    expect(existsSync(accountConfigPath)).toBe(false)
++    expect(existsSync(ledgerPath)).toBe(false)
++  })
++
++  it('withdraws tables it already published when a later config turns untrusted mid-grant', async () => {
++    const refusal = `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`
++    const undecided = `[projects."${PROJECT}"]\n\n[tui]\ntheme = "dark"\n`
++    writeFileSync(managedConfigPath, 'model = "o3"\n')
++    writeFileSync(accountConfigPath, undecided)
++    beforePublish.run = (configPath) => {
++      if (configPath !== systemConfigPath) {
++        return
++      }
++      beforePublish.run = null
++      expect(readFileSync(accountConfigPath, 'utf-8')).toContain('trust_level = "trusted"')
++      // A newer edit beside a published table must survive the withdrawal.
++      const granted = readFileSync(managedConfigPath, 'utf-8')
++      expect(granted).toContain('trust_level = "trusted"')
++      writeFileSync(managedConfigPath, `personality = "friendly"\n${granted}`)
++      writeFileSync(systemConfigPath, refusal)
++    }
++
++    await markCodexProjectTrusted(PROJECT, [managedConfigPath, accountConfigPath, systemConfigPath])
++
++    expect(readFileSync(systemConfigPath, 'utf-8')).toBe(refusal)
++    expect(readFileSync(managedConfigPath, 'utf-8').trimEnd()).toBe(
++      'personality = "friendly"\nmodel = "o3"'
++    )
++    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(undecided)
++    expect(readLedger()).toEqual({})
++  })
++
++  it.each([
++    ['trusting the folder', 'untrusted', `[projects."${PROJECT}"]\ntrust_level = "trusted"\n`],
++    ['removing the entry', 'untrusted', ''],
++    ['removing an escaped entry', '\\u0075ntrusted', ''],
++    ['removing a triple-quoted entry', '""\nuntrusted""', '']
++  ])('grants again once ~/.codex lifts a mirrored refusal by %s', async (_, spelling, lifted) => {
++    const homes = {
++      runtimeHomePath: join(accountConfigPath, '..'),
++      systemHomePath: join(systemConfigPath, '..')
++    }
++    const configs = [accountConfigPath, systemConfigPath]
++    const refusal = (path: string): string => `[projects."${path}"]\ntrust_level = "${spelling}"\n`
++    // Another account's grant trusted OTHER in ~/.codex, which must not lift this account's refusal.
++    const otherGrant = `[projects."${OTHER}"]\ntrust_level = "trusted"\n`
++    writeFileSync(accountConfigPath, `model = "o3"\n\n${refusal(OTHER)}`)
++    writeFileSync(systemConfigPath, `model = "o3"\n\n${otherGrant}\n${refusal(PROJECT)}`)
++
++    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
++    await markCodexProjectTrusted(PROJECT, configs)
++    const refused = readFileSync(accountConfigPath, 'utf-8')
++    expect(refused).toContain(refusal(PROJECT))
++    expect(refused).toContain(refusal(OTHER))
++    expect(refused).not.toContain('trust_level = "trusted"')
++
++    writeFileSync(systemConfigPath, `model = "o3"\n\n${otherGrant}\n${lifted}`)
++    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
++    await markCodexProjectTrusted(PROJECT, configs)
++    await markCodexProjectTrusted(OTHER, configs)
++
++    const account = readFileSync(accountConfigPath, 'utf-8')
++    expect(account).toContain(`[projects."${PROJECT}"]\ntrust_level = "trusted"\n`)
++    expect(account).not.toContain(refusal(PROJECT))
++    expect(account).toContain(refusal(OTHER))
++    expect(account).not.toContain(otherGrant)
++  })
++
++  it.each([
++    ['managed', syncSystemConfigIntoManagedCodexHome],
++    ['legacy shared', syncSystemConfigIntoLegacySharedCodexHome]
++  ])('never lifts a refusal it did not copy, in the %s home', (_, sync) => {
++    const homes = {
++      runtimeHomePath: join(accountConfigPath, '..'),
++      systemHomePath: join(systemConfigPath, '..')
++    }
++    const refused = `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`
++    const trusted = `[projects."${PROJECT}"]\ntrust_level = "trusted"\n`
++    // A baseline from before Orca recorded the refusals it copied.
++    writeFileSync(
++      join(homes.runtimeHomePath, '.orca-config-settings-baseline.json'),
++      JSON.stringify({ version: 3, settings: {}, mcpServers: [] })
+     )
++    writeFileSync(accountConfigPath, refused)
++
++    for (const systemConfig of [trusted, refused, trusted]) {
++      writeFileSync(systemConfigPath, systemConfig)
++      sync(homes)
++      const account = readFileSync(accountConfigPath, 'utf-8')
++      expect(account).toContain(refused)
++      expect(account).not.toContain(trusted)
++    }
+   })
+ 
+   it('does not delete a table the user replaced after Orca created the original', async () => {
+@@ -267,7 +397,7 @@ describe('Orca-created project trust lifecycle', () => {
+   })
+ 
+   it('records a table a redo creates before it publishes the next config', async () => {
+-    writeFileSync(managedConfigPath, `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`)
++    writeFileSync(managedConfigPath, `[projects."${PROJECT}"]\n`)
+     let ledgerWhenSystemPublished: Record<string, unknown> | null = null
+     beforePublish.run = (configPath) => {
+       if (configPath === managedConfigPath && ledgerWhenSystemPublished === null) {
+diff --git a/src/main/codex/trust/project-trust/codex-project-trust-transaction.ts b/src/main/codex/trust/project-trust/codex-project-trust-transaction.ts
+index e68c29005074218be328614a84d5665c7364b701..c90b6239746cade3a1478c583ac32924631fdb4e 100644
+--- a/src/main/codex/trust/project-trust/codex-project-trust-transaction.ts
++++ b/src/main/codex/trust/project-trust/codex-project-trust-transaction.ts
+@@ -11,6 +11,7 @@ import { stripLeadingBom } from '../toml/config-toml-trust'
+ import {
+   findProjectTrustRemovedBytes,
+   hasProjectTrustEntry,
++  refusesProjectTrust,
+   removeProjectTrustContent,
+   upsertProjectTrustContent
+ } from '../toml/config-toml-project-trust'
+@@ -32,7 +33,12 @@ import { canonicalizeAgentTrustPath } from '../../../agent-launch/trust/agent-tr
+ 
+ const PUBLISH_ATTEMPTS = 3
+ 
+-type ConfigEdit = { raw: string | null; updated: string; record: CreatedTrustRecord | null }
++type ConfigEdit = {
++  configPath: string
++  raw: string | null
++  updated: string
++  record: CreatedTrustRecord | null
++}
+ 
+ function openLedger(ledgerPath: string): AgentTrustOwnershipLedger {
+   return createAgentTrustOwnershipLedger(() => ledgerPath, normalizeCodexTrustProjectPath)
+@@ -42,16 +48,21 @@ function sameRecord(a: CreatedTrustRecord, b: CreatedTrustRecord): boolean {
+   return a.configPath === b.configPath && a.written === b.written
+ }
+ 
+-function planGrant(configPath: string, projectPath: string): ConfigEdit {
++/** Null when the config refuses the folder. */
++function planGrant(configPath: string, projectPath: string): ConfigEdit | null {
+   // Only confirmed absence permits seeding an empty config.
+   const raw = readRawConfig(configPath)
+   const existing = raw === null ? '' : stripLeadingBom(raw)
++  if (refusesProjectTrust(existing, projectPath)) {
++    return null
++  }
+   const updated = upsertProjectTrustContent(existing, projectPath, 'trusted')
+   // Null also when the project is an inline or dotted entry: the upsert then adds no table.
+   const written = hasProjectTrustEntry(existing, projectPath)
+     ? null
+     : findProjectTrustRemovedBytes(updated, projectPath)
+   return {
++    configPath,
+     raw,
+     updated: updated === existing ? (raw ?? '') : updated,
+     record: written === null ? null : { configPath, projectPath, written }
+@@ -61,34 +72,49 @@ function planGrant(configPath: string, projectPath: string): ConfigEdit {
+ /**
+  * Publishes the edit, redoing it from a fresh read when another writer changed the file first.
+  * `recordAhead` runs before every publication so its record is in the ledger before its table.
++ * Returns the edit that landed, or null when the config now refuses the folder or it was replaced.
+  */
+ function publishEdit(
+-  configPath: string,
+   edit: ConfigEdit,
+-  replan: () => ConfigEdit,
++  projectPath: string,
+   recordAhead: (record: CreatedTrustRecord | null) => void,
+   isCurrent?: () => boolean
+-): CreatedTrustRecord | null {
+-  let current = edit
++): ConfigEdit | null {
++  let current: ConfigEdit | null = edit
+   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
+-    if (current.updated === (current.raw ?? '') && current.raw !== null) {
+-      return current.record
++    if (current.updated === current.raw) {
++      return current
+     }
+     recordAhead(current.record)
+     if (
+-      writeTomlConfigAtomically(configPath, current.updated, current.raw, {
++      writeTomlConfigAtomically(current.configPath, current.updated, current.raw, {
+         backup: true,
+         isCurrent
+       })
+     ) {
+-      return current.record
++      return current
+     }
+     if (isCurrent && !isCurrent()) {
+       return null
+     }
+-    current = replan()
++    current = planGrant(current.configPath, projectPath)
++    if (current === null) {
++      return null
++    }
++  }
++  throw new Error(`${edit.configPath} kept changing while Orca updated its project trust`)
++}
++
++/** Restores the original bytes, or takes out only Orca's table once another writer edited the file. */
++function withdrawEdit(edit: ConfigEdit, projectPath: string, ledgerPath: string): void {
++  const { configPath, raw, updated } = edit
++  if (raw === updated) {
++    return
++  }
++  // Without a backup: the grant's own publication already kept the original bytes.
++  if (!writeTomlConfigAtomically(configPath, raw ?? '', updated, { backup: false })) {
++    removeOrcaCreatedProjectTrust(configPath, projectPath, ledgerPath)
+   }
+-  throw new Error(`${configPath} kept changing while Orca updated its project trust`)
+ }
+ 
+ /** The records the ledger added, or null when it could not be published. */
+@@ -106,9 +132,10 @@ function applyLedger(
+ }
+ 
+ /**
+- * Writes `trusted` into each config in order. Records the tables it is about to create before
+- * publishing any config, so a worker stopped mid-grant still leaves cleanup evidence; a record
+- * whose table never landed is harmless, removal forgets it on a byte mismatch.
++ * Writes `trusted` into each config in order, or into none when any config marks the folder
++ * untrusted or cannot be read to tell. Records the tables it is about to create before publishing
++ * any config, so a worker stopped mid-grant still leaves cleanup evidence; a record whose table
++ * never landed is harmless, removal forgets it on a byte mismatch.
+  */
+ export function grantCodexProjectTrust(
+   configFiles: readonly string[],
+@@ -118,15 +145,13 @@ export function grantCodexProjectTrust(
+ ): void {
+   // Codex checks the starting folder before its repository root; no Git-layout lookup is needed.
+   const projectPath = canonicalizeAgentTrustPath(workspacePath)
+-  const edits: { configPath: string; edit: ConfigEdit }[] = []
+-  let failure: unknown
+-  try {
+-    for (const configPath of configFiles) {
+-      edits.push({ configPath, edit: planGrant(configPath, projectPath) })
++  const edits: ConfigEdit[] = []
++  for (const configPath of configFiles) {
++    const edit = planGrant(configPath, projectPath)
++    if (edit === null) {
++      return
+     }
+-  } catch (error) {
+-    // Why: configs before the unreadable one are still granted, as when each was written in turn.
+-    failure = error
++    edits.push(edit)
+   }
+   // Records the ledger now holds for this grant, and the subset this grant added.
+   const recorded: CreatedTrustRecord[] = []
+@@ -150,24 +175,31 @@ export function grantCodexProjectTrust(
+       added.push(...newlyAdded)
+     }
+   }
+-  recordAhead(edits.flatMap(({ edit }) => (edit.record ? [edit.record] : [])))
+-  const landed: CreatedTrustRecord[] = []
++  recordAhead(edits.flatMap(({ record }) => (record ? [record] : [])))
++  const published: ConfigEdit[] = []
++  let failure: unknown
+   try {
+-    for (const { configPath, edit } of edits) {
+-      const record = publishEdit(
+-        configPath,
++    for (const edit of edits) {
++      const landed = publishEdit(
+         edit,
+-        () => planGrant(configPath, projectPath),
++        projectPath,
+         (ahead) => recordAhead(ahead ? [ahead] : []),
+         isCurrent
+       )
+-      if (record) {
+-        landed.push(record)
++      if (landed === null) {
++        // Why popped after: a table that could not be withdrawn keeps its record for cleanup.
++        for (const done of published.toReversed()) {
++          withdrawEdit(done, projectPath, ledgerPath)
++          published.pop()
++        }
++        break
+       }
++      published.push(landed)
+     }
+   } catch (error) {
+-    failure ??= error
++    failure = error
+   }
++  const landed = published.flatMap(({ record }) => (record ? [record] : []))
+   const forget = added.filter((record) => !landed.some((other) => sameRecord(record, other)))
+   const record = landed.filter((record) => !recorded.some((other) => sameRecord(record, other)))
+   if (forget.length > 0 || record.length > 0) {
+diff --git a/src/main/codex/trust/toml/config-toml-project-trust-level.ts b/src/main/codex/trust/toml/config-toml-project-trust-level.ts
+index 1402a52caf1a275c31b9fe54f897d8f8d043dd38..a038f8957a7fce6d6aa718063a7041aa37dc60de 100644
+--- a/src/main/codex/trust/toml/config-toml-project-trust-level.ts
++++ b/src/main/codex/trust/toml/config-toml-project-trust-level.ts
+@@ -2,14 +2,14 @@ import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
+ import {
+   createTomlLineScanState,
+   isTomlStructuralLine,
+-  parseTomlSingleLineStringValue,
++  parseTomlStringValue,
+   updateTomlLineScanState
+ } from '../../configuration/toml/config-toml-line-scan'
+ 
+ export type ProjectTrustLevelEntry = {
+   /** Null when the value is not a recognised trust level; the key still exists. */
+   value: 'trusted' | 'untrusted' | null
+-  /** Offsets of the line within the scanned text, excluding any trailing `\r`. */
++  /** Offsets of the assignment's lines within the scanned text, excluding any trailing `\r`. */
+   start: number
+   end: number
+   line: string
+@@ -32,10 +32,11 @@ export function findProjectTrustLevelEntries(text: string): ProjectTrustLevelEnt
+         key.segments[0] === 'trust_level' &&
+         line[key.end] === '='
+       ) {
++        const parsed = parseTrustLevelValue(text, cursor + key.end + 1)
+         entries.push({
+-          value: parseTrustLevelValue(line, key.end + 1),
++          value: parsed?.value ?? null,
+           start: cursor,
+-          end: cursor + line.length,
++          end: parsed?.end ?? cursor + line.length,
+           line
+         })
+       }
+@@ -49,10 +50,14 @@ export function findProjectTrustLevelEntries(text: string): ProjectTrustLevelEnt
+   return entries
+ }
+ 
+-function parseTrustLevelValue(line: string, offset: number): 'trusted' | 'untrusted' | null {
+-  const parsed = parseTomlSingleLineStringValue(line, offset)
+-  if (!parsed || !/^[ \t]*(?:#.*)?$/.test(line.slice(parsed.end))) {
++function parseTrustLevelValue(
++  text: string,
++  offset: number
++): { value: 'trusted' | 'untrusted'; end: number } | null {
++  const parsed = parseTomlStringValue(text, offset)
++  if (!parsed || (parsed.value !== 'trusted' && parsed.value !== 'untrusted')) {
+     return null
+   }
+-  return parsed.value === 'trusted' || parsed.value === 'untrusted' ? parsed.value : null
++  const lineRest = /^[ \t]*(?:#[^\r\n]*)?(?=\r?(?:\n|$))/.exec(text.slice(parsed.end))
++  return lineRest ? { value: parsed.value, end: parsed.end + lineRest[0].length } : null
+ }
+diff --git a/src/main/codex/trust/toml/config-toml-project-trust.ts b/src/main/codex/trust/toml/config-toml-project-trust.ts
+index 35a088f073a3490f40a72d614b949e0ed9793e60..85d0c50eaf15e25bd0dec2fd80d31373a2d2c8f2 100644
+--- a/src/main/codex/trust/toml/config-toml-project-trust.ts
++++ b/src/main/codex/trust/toml/config-toml-project-trust.ts
+@@ -1,6 +1,11 @@
+ import { realpathSync } from 'node:fs'
++import { parse as parseToml } from 'smol-toml'
++import { isPlainRecord } from '../../../../shared/validation/plain-record'
+ import type { CodexProjectTrustLevel } from './config-toml-trust'
+-import { normalizeCodexTrustProjectPath } from '../identity/codex-trust-identity'
++import {
++  normalizeCodexTrustProjectPath,
++  normalizeCodexTrustProjectRevocationPath
++} from '../identity/codex-trust-identity'
+ import {
+   createTomlLineScanState,
+   isTomlStructuralLine,
+@@ -53,6 +58,31 @@ export function hasProjectTrustEntry(content: string, projectPath: string): bool
+   return findProjectHeaderLineEnd(content, projectPath) !== null
+ }
+ 
++/** Whether the config marks the path untrusted in any TOML spelling, or cannot be parsed to rule it out. */
++export function refusesProjectTrust(content: string, projectPath: string): boolean {
++  // Without the word or an escape that could spell it, there is no refusal to parse for.
++  if (!/untrusted|\\/.test(content)) {
++    return false
++  }
++  const lookupPath = normalizeCodexTrustProjectRevocationPath(projectPath)
++  try {
++    const { projects } = parseToml(repairOrcaDuplicateTrustTables(content), {
++      integersAsBigInt: 'asNeeded'
++    })
++    return (
++      isPlainRecord(projects) &&
++      Object.entries(projects).some(
++        ([path, project]) =>
++          isPlainRecord(project) &&
++          project.trust_level === 'untrusted' &&
++          normalizeCodexTrustProjectRevocationPath(path) === lookupPath
++      )
++    )
++  } catch {
++    return true
++  }
++}
++
+ /**
+  * Removes every `[projects."<path>"]` table for the path, leaving all other
+  * bytes untouched: only whole tables go, never a sibling key or table.
+diff --git a/src/main/ipc/repos/base-ref-query-handlers.ts b/src/main/ipc/repos/base-ref-query-handlers.ts
+index 2d95f176c04aef4cc23168055d94513aa4628d72..fcacf5420610a31209d542427dc11ed39030823f 100644
+--- a/src/main/ipc/repos/base-ref-query-handlers.ts
++++ b/src/main/ipc/repos/base-ref-query-handlers.ts
+@@ -24,6 +24,7 @@ import {
+   blockedWslDistroForPath,
+   guardWslUncPathAccess
+ } from '../../wsl/filesystem/wsl-unc-access-gate'
++import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+ 
+ export function registerBaseRefQueryHandlers(
+   store: Store,
+@@ -53,12 +54,14 @@ export function registerBaseRefQueryHandlers(
+       // Where the project's runtime runs Git; a runtime needing repair reads with host Git.
+       const git = getProjectRuntimeReadGitOptions(store, repo)
+       // Opening Settings must not start a stopped distro; the renderer re-asks once it runs.
+-      const blocked = await blockedWslDistroForPath(repo.path, git.wslDistro)
+-      if (blocked?.state === 'offline') {
++      // Retry goes ahead whatever WSL answers, so it asks only what needs no wsl.exe list.
++      const wake = args.wakeWslDistro === true
++      const blocked = wake ? null : await blockedWslDistroForPath(repo.path, git.wslDistro)
++      if (blocked?.state === 'offline' || (wake && wslBridgeOfflineSubjectOfPath(repo.path))) {
+         // An offline bridge project: nothing to wait for, so no running-distro poll.
+         return { defaultBaseRef: null, remoteCount: 0 }
+       }
+-      if (blocked && args.wakeWslDistro !== true) {
++      if (blocked) {
+         broadcastWhenWslDistroRunning?.(blocked.distro, `base-ref-default:${repo.id}`)
+         return {
+           defaultBaseRef: null,
+@@ -70,7 +73,7 @@ export function registerBaseRefQueryHandlers(
+       const [defaultBaseRef, remoteCount] = await guardWslUncPathAccess(
+         repo.path,
+         () => Promise.all([getBaseRefDefault(repo.path, git), getRemoteCount(repo.path, git)]),
+-        { wake: args.wakeWslDistro === true, wslDistro: git.wslDistro }
++        { wake, wslDistro: git.wslDistro }
+       )
+       return { defaultBaseRef, remoteCount }
+     }
+diff --git a/src/main/ipc/wsl/wsl-move-driver-wiring.ts b/src/main/ipc/wsl/wsl-move-driver-wiring.ts
+index 891c67a223c4db4a59c34c902696038ed2abc325..4f8c2b74778778aab38237def27ec1bef59be70e 100644
+--- a/src/main/ipc/wsl/wsl-move-driver-wiring.ts
++++ b/src/main/ipc/wsl/wsl-move-driver-wiring.ts
+@@ -15,6 +15,7 @@ import { HistoryReader } from '../../daemon/history/restoration/history-reader'
+ import type { Store } from '../../persistence/loading-store/store'
+ import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
+ import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
++import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
+ import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
+ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
+ import { wslMoveSleepFailures } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-sleep-failures'
+@@ -239,6 +240,13 @@ export function createWslMoveDriverDeps(
+         mappedDrives
+       ),
+     shellHistory: (distro, worktrees) => buildWslMoveShellHistoryBlobs({ distro, worktrees }),
++    keepUnsavedEdits: (cutover) =>
++      keepWslMoveUnsavedEdits(
++        store,
++        runtime.remoteServerLayouts.partitions.overlay,
++        userDataPath,
++        cutover
++      ),
+     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
+     finishOnDesktop: async () => {
+       await runGatedWslMoveDesktopRewritePass({ userDataPath })
+diff --git a/src/main/menu/macos-menu-dead-key.ts b/src/main/menu/macos-menu-dead-key.ts
+index 11f99faaf61d1c7273966eb4c3c415607ac11759..02e3cb9e81b81980e9a4b8569353c9da7bf311a7 100644
+--- a/src/main/menu/macos-menu-dead-key.ts
++++ b/src/main/menu/macos-menu-dead-key.ts
+@@ -23,10 +23,10 @@ export function configureMacMenuDeadKeyGuard(): void {
+       typeof addon.configure !== 'function' ||
+       addon.configure() !== true
+     ) {
+-      throw new Error('Unsupported AppKit menu method')
++      throw new Error('Unsupported AppKit key method')
+     }
+     configured = true
+   } catch (error) {
+-    console.warn('[menu] Could not install macOS dead-key guard:', error)
++    console.warn('[menu] Could not install every macOS key guard:', error)
+   }
+ }
+diff --git a/src/main/orcad/browser-providers/chromium/external-chromium-command-arguments.ts b/src/main/orcad/browser-providers/chromium/external-chromium-command-arguments.ts
+index cb09bdfb8d24be089a08aab0899cbfd5a5efd76d..969e5561dc0b00845d3d8a93170135156944ef09 100644
+--- a/src/main/orcad/browser-providers/chromium/external-chromium-command-arguments.ts
++++ b/src/main/orcad/browser-providers/chromium/external-chromium-command-arguments.ts
+@@ -11,6 +11,12 @@ import {
+   assertAgentBrowserPassthroughStaysOnPage,
+   splitAgentBrowserCommandLine
+ } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
++import {
++  toBrowserConsoleResult,
++  toBrowserNetworkLogResult,
++  type AgentBrowserConsoleOutput,
++  type AgentBrowserNetworkOutput
++} from '../../../browser/agent-browser/observation/agent-browser-log-entries'
+ 
+ export function externalChromiumWaitCommand(
+   params: Record<string, unknown>
+@@ -150,7 +156,14 @@ export function normalizeExternalChromiumCommandResult(
+   params: Record<string, unknown>,
+   result: unknown
+ ): unknown {
++  const limit = typeof params.limit === 'number' ? params.limit : undefined
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read only after `network requests` and `console`, which reply in these shapes.
++  const log = result as AgentBrowserNetworkOutput & AgentBrowserConsoleOutput
+   switch (method) {
++    case 'browserNetworkLog':
++      return toBrowserNetworkLogResult(log, limit)
++    case 'browserConsoleLog':
++      return toBrowserConsoleResult(log, limit)
+     case 'browserInterceptList':
+       return toInterceptList(result)
+     case 'browserInterceptDisable':
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores.ts
+index 4cb4c8d59ab9956fc71294c229da8fc859c4b615..62fde9a4bf419b3d2060dee36d5e88531564d152 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores.ts
+@@ -11,6 +11,8 @@ export type WslMoveDesktopRewriteContext = {
+   recordSeededHostWorkspaceIds: (workspaceIds: readonly string[]) => void
+ }
+ 
++export const WSL_MOVE_HOST_SESSION_SEED_STORE_ID = 'host-session-seed'
++
+ export type WslMoveMainRewriteStore = {
+   id: string
+   side: 'main'
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores.ts
+index cea1cbd5d2c71d1eb56c81fc672070d068b2cd5f..65c02191a413248aa4c303764cb8c90600fc76f5 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores.ts
+@@ -14,7 +14,10 @@ import type {
+ } from '../../../../shared/workspace-session/workspace-session-state-types'
+ import type { Store } from '../../loading-store/store'
+ import { wslMoveAutomationHostFilterUpdate } from './wsl-move-automation-filter-rewrite'
+-import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
++import {
++  registerWslMoveDesktopRewriteStore,
++  WSL_MOVE_HOST_SESSION_SEED_STORE_ID
++} from './wsl-move-desktop-rewrite-stores'
+ import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
+ import { withWslMoveSeededViewState } from './wsl-move-seeded-view-state'
+ import {
+@@ -76,7 +79,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
+     flush
+   })
+   registerWslMoveDesktopRewriteStore({
+-    id: 'host-session-seed',
++    id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
+     side: 'main',
+     run: (context) => {
+       holdWslMoveWindowWrites()
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-seeded-view-state.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-seeded-view-state.ts
+index e1ce47ae0c6ee133e220dcc98c062295c90ac3d6..c73dca8b3d7707e58662d4989cd4e7253598ff71 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-seeded-view-state.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-seeded-view-state.ts
+@@ -8,12 +8,13 @@
+ import type { ClosedTerminalTabTombstone } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+ import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+ import {
++  holdsUnsavedText,
+   unsavedDraftFiles,
+   withUnsavedTexts
+ } from '../../../../shared/workspace-session/repeated-editor-files'
+ import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
+-import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
+ import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
++import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
+ 
+ type ViewStateScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'path'> & {
+   /** The environment the moved files open under on this desktop: their editor ids name it. */
+@@ -39,7 +40,7 @@ export function withWslMoveSeededViewState(
+     const hostKey = scope.worktreeId(owner)
+     return seededWorkspaceIds.has(hostKey) ? hostKey : null
+   }
+-  const drafts = withDrafts(seed, local, scope, seeded)
++  const drafts = withDrafts(seed, local, scope, seededWorkspaceIds)
+   const frontmatter = withFrontmatter(seed, local, scope, seeded)
+   const tombstones = withClosedTabTombstones(seed, local, seeded)
+   if (!drafts && !frontmatter && !tombstones) {
+@@ -59,37 +60,26 @@ function withDrafts(
+   seed: WorkspaceSessionState,
+   local: LocalViewState,
+   scope: ViewStateScope,
+-  seeded: SeededKey
++  seededWorkspaceIds: ReadonlySet<string>
+ ): WorkspaceSessionState['openFilesByWorktree'] | null {
+   const openFilesByWorktree = { ...seed.openFilesByWorktree }
+   let changed = false
+-  for (const [owner, files] of Object.entries(local.openFilesByWorktree ?? {})) {
+-    const hostKey = seeded(owner)
+-    if (!hostKey) {
++  for (const [hostKey, edits] of Object.entries(wslMoveUnsavedEdits(local, scope))) {
++    if (!seededWorkspaceIds.has(hostKey)) {
+       continue
+     }
+-    for (const file of files) {
+-      const texts = unsavedDraftFiles([file]).filter((text) => !isHostBoundOpenFile(text))
+-      if (texts.length === 0) {
+-        continue
+-      }
+-      const hostPath = scope.path(file.filePath)
+-      const held = openFilesByWorktree[hostKey] ?? []
+-      const index = held.findIndex(
+-        (entry) => entry.filePath === hostPath && entry.dirtyDraftContent === undefined
+-      )
+-      if (index === -1) {
+-        continue
++    openFilesByWorktree[hostKey] = (openFilesByWorktree[hostKey] ?? []).map((held) => {
++      const edit = edits.find((file) => file.filePath === held.filePath)
++      if (!edit || holdsUnsavedText(held)) {
++        return held
+       }
+-      const next = [...held]
++      changed = true
+       // Owned by the host now, as the SSH move's draft rename makes it, so saves reach the host.
+-      next[index] = withUnsavedTexts(
+-        { ...held[index]!, runtimeEnvironmentId: scope.destinationEnvironmentId },
+-        texts
++      return withUnsavedTexts(
++        { ...held, runtimeEnvironmentId: scope.destinationEnvironmentId },
++        unsavedDraftFiles([edit])
+       )
+-      openFilesByWorktree[hostKey] = next
+-      changed = true
+-    }
++    })
+   }
+   return changed ? openFilesByWorktree : null
+ }
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.test.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..02409467dbd7e261c5e530bae21b3e7e94413b80
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.test.ts
+@@ -0,0 +1,229 @@
++// A window that already settled on the host reads its unsaved edits from the desktop overlay only.
++import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, beforeEach, expect, it } from 'vitest'
++import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
++import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
++import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
++import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
++import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
++import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
++import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
++import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
++import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
++import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
++import {
++  keepWslMoveUnsavedEdits,
++  readKeptWslMoveUnsavedEdits,
++  wslMoveUnsavedEdits
++} from './wsl-move-unsaved-edits'
++
++const ENV = 'wsl:Ubuntu'
++const HOST = toRuntimeExecutionHostId(ENV)
++const UNC = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
++const LOCAL_ID = `app::${UNC}`
++const HOST_ID = 'app::/home/dev/app'
++const HOST_FILE = '/home/dev/app/a.txt'
++const TAB_KEY = pureClientDraftTabKey(HOST_ID, HOST_FILE)
++
++// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty workspace; the edits need no tab.
++const hostWorkspace = {
++  worktreeId: HOST_ID,
++  groups: [],
++  tabs: [],
++  editorFiles: [],
++  browserTabs: []
++} as unknown as PublishedWorkspaceLayout
++
++let profileDir: string
++let committed: Set<string>
++/** The local session as it is now: typing goes on after the edits were kept. */
++let localFiles: PersistedOpenFile[]
++let reloadPending: boolean
++let open: RemoteServerPureClientPartitions[]
++
++const draft = (dirtyDraftContent: string, filePath = `${UNC}\\a.txt`): PersistedOpenFile => ({
++  filePath,
++  relativePath: 'a.txt',
++  worktreeId: LOCAL_ID,
++  language: 'plaintext',
++  dirtyDraftContent
++})
++
++const localSession = () => ({
++  ...getDefaultWorkspaceSession(),
++  openFilesByWorktree: { [LOCAL_ID]: localFiles }
++})
++
++const scope = {
++  inScope: (id: string) => id.startsWith('app::'),
++  worktreeId: () => HOST_ID,
++  path: (path: string) => `/home/dev/app/${path.split('\\').at(-1)}`,
++  destinationEnvironmentId: ENV
++}
++
++async function launch(): Promise<RemoteServerPureClientPartitions> {
++  const partitions = new RemoteServerPureClientPartitions()
++  partitions.initialize(profileDir, {
++    getLiveWindowKeys: () => ['main'],
++    readStoredSession: () => getDefaultWorkspaceSession(),
++    readMovedDrafts: (id) =>
++      committed.has(id) ? wslMoveUnsavedEdits(localSession(), scope) : null,
++    isMoveReloadPending: () => reloadPending
++  })
++  await partitions.ready()
++  partitions.onPureClientActivated(ENV)
++  partitions.setHandoverSettled(ENV, true, {}, getDefaultWorkspaceSession(), 'main')
++  open.push(partitions)
++  return partitions
++}
++
++function keepEdits(
++  partitions: RemoteServerPureClientPartitions,
++  migrationId: string,
++  files: PersistedOpenFile[]
++): void {
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope and paths read only these.
++  const cutover = {
++    migrationId,
++    destinationEnvironmentId: ENV,
++    manifest: {
++      source: { distro: 'Ubuntu', scopeRepoIds: ['app'], scopeFolderWorkspaceIds: [] },
++      payload: {
++        repositories: [{ id: 'app', path: '/home/dev/app' }],
++        worktrees: [],
++        folderWorkspaces: [],
++        projectGroups: []
++      }
++    }
++  } as unknown as WslMoveCutover
++  localFiles = files
++  keepWslMoveUnsavedEdits(
++    { getWorkspaceSession: localSession },
++    partitions.overlay,
++    profileDir,
++    cutover
++  )
++}
++
++function commit(partitions: RemoteServerPureClientPartitions, migrationId: string): void {
++  committed.add(migrationId)
++  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, null, 'main')
++}
++
++/** What the window reads: each file's text and the further ones stranded on it. */
++const read = (partitions: RemoteServerPureClientPartitions): unknown =>
++  (partitions.readLastSeenSession(HOST)?.openFilesByWorktree?.[HOST_ID] ?? []).map((file) => [
++    file.filePath,
++    file.dirtyDraftContent,
++    ...(file.strandedDrafts ?? []).map((text) => text.dirtyDraftContent)
++  ])
++
++beforeEach(() => {
++  profileDir = mkdtempSync(join(tmpdir(), 'wsl-move-edits-'))
++  committed = new Set()
++  localFiles = []
++  reloadPending = false
++  open = []
++})
++
++afterEach(() => {
++  open.forEach((partitions) => partitions.dispose())
++  rmSync(profileDir, { recursive: true, force: true })
++})
++
++it('shows every unsaved text of a moved file once the move committed, also after a crash', async () => {
++  const before = await launch()
++  keepEdits(before, 'move-1', [draft('one'), draft('two')])
++  // Killed right after the write: the next launch reads only the disk.
++  const after = await launch()
++  expect(read(after)).toEqual([])
++  commit(after, 'move-1')
++  expect(read(after)).toEqual([[HOST_FILE, 'one', 'two']])
++})
++
++it('takes up text typed after the edits were kept, and keeps one no window lists any more', async () => {
++  const partitions = await launch()
++  keepEdits(partitions, 'move-1', [draft('one'), draft('unlisted', `${UNC}\\b.txt`)])
++  localFiles = [draft('typed on')]
++  commit(partitions, 'move-1')
++  expect(read(partitions)).toEqual([
++    [HOST_FILE, 'typed on'],
++    ['/home/dev/app/b.txt', 'unlisted']
++  ])
++})
++
++it('takes up the first text typed after a commit request, also after a crash', async () => {
++  keepEdits(await launch(), 'move-1', [])
++  localFiles = [draft('late')]
++  const after = await launch()
++  commit(after, 'move-1')
++  expect(read(after)).toEqual([[HOST_FILE, 'late']])
++})
++
++it('keeps the edits from the page that is about to reload, then lets the user discard them', async () => {
++  const partitions = await launch()
++  keepEdits(partitions, 'move-1', [draft('one')])
++  commit(partitions, 'move-1')
++  reloadPending = true
++  read(partitions)
++  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
++  expect(read(partitions)).toEqual([[HOST_FILE, 'one']])
++
++  reloadPending = false
++  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
++  expect(read(partitions)).toEqual([])
++})
++
++it('strands a moved edit on the one the window already holds there', async () => {
++  const partitions = await launch()
++  keepEdits(partitions, 'move-1', [draft('moved')])
++  commit(partitions, 'move-1')
++  const held = { ...draft('on host', HOST_FILE), worktreeId: HOST_ID, runtimeEnvironmentId: ENV }
++  reloadPending = true
++  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: held } })
++  expect(read(partitions)).toEqual([[HOST_FILE, 'on host', 'moved']])
++})
++
++it('replaces what an earlier move carried when the project was taken back and moves again', async () => {
++  const partitions = await launch()
++  keepEdits(partitions, 'move-1', [draft('old'), draft('dropped', `${UNC}\\b.txt`)])
++  commit(partitions, 'move-1')
++  expect(read(partitions)).toHaveLength(2)
++  keepEdits(partitions, 'move-2', [draft('new')])
++  commit(partitions, 'move-2')
++  expect(read(partitions)).toEqual([[HOST_FILE, 'new']])
++})
++
++it('throws when the edits cannot reach the disk', async () => {
++  const partitions = await launch()
++  rmSync(profileDir, { recursive: true, force: true })
++  writeFileSync(profileDir, '')
++  expect(() => keepEdits(partitions, 'move-1', [draft('one')])).toThrow()
++  commit(partitions, 'move-1')
++  expect(read(partitions)).toEqual([])
++  open = []
++})
++
++it('hands the edits over only once the host session is seeded: the windows save until then', () => {
++  localFiles = [draft('typed')]
++  const cutover = wslMoveCutoverFixture(
++    'move-1',
++    'destination-committed',
++    { rewrittenStores: ['ui-routing'] },
++    { repoIds: ['app'] }
++  )
++  const readNow = (): unknown =>
++    readKeptWslMoveUnsavedEdits({ getWorkspaceSession: localSession }, profileDir, 'move-1')
++  seedWslMoveCutover(profileDir, cutover)
++  expect(readNow()).toBeNull()
++
++  writeWslMoveCutover(profileDir, {
++    ...cutover,
++    rewrittenStores: ['ui-routing', 'host-session-seed']
++  })
++  expect(readNow()).toMatchObject({
++    [HOST_ID]: [{ filePath: HOST_FILE, dirtyDraftContent: 'typed' }]
++  })
++})
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a5bed63849e17ce763ecca648d9f8018e05ce65
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits.ts
+@@ -0,0 +1,102 @@
++/** Every unsaved text of a moved project, as records of its files on the host. */
++import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
++import { errorMessage } from '../../../../shared/errors/error-message'
++import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
++import {
++  foldRepeatedEditorFiles,
++  unsavedDraftFiles
++} from '../../../../shared/workspace-session/repeated-editor-files'
++import type {
++  PersistedOpenFile,
++  WorkspaceSessionState
++} from '../../../../shared/workspace-session/workspace-session-state-types'
++import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
++import type { Store } from '../../loading-store/store'
++import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
++import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
++import { wslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite'
++import { WSL_MOVE_HOST_SESSION_SEED_STORE_ID } from './wsl-move-desktop-rewrite-stores'
++import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
++
++type UnsavedEditScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'path'> & {
++  /** The environment the moved files open under on this desktop: their editor ids name it. */
++  destinationEnvironmentId: string
++}
++
++/** By host workspace id, one record per file; its further texts are stranded on it. */
++export function wslMoveUnsavedEdits(
++  local: Pick<WorkspaceSessionState, 'openFilesByWorktree'>,
++  scope: UnsavedEditScope
++): Record<string, PersistedOpenFile[]> {
++  const edits: Record<string, PersistedOpenFile[]> = {}
++  for (const [owner, files] of Object.entries(local.openFilesByWorktree ?? {})) {
++    if (!scope.inScope(owner)) {
++      continue
++    }
++    const worktreeId = scope.worktreeId(owner)
++    const texts = unsavedDraftFiles(files)
++      .filter((file) => !isHostBoundOpenFile(file))
++      .map((file) => ({
++        ...file,
++        filePath: scope.path(file.filePath),
++        worktreeId,
++        runtimeEnvironmentId: scope.destinationEnvironmentId
++      }))
++    if (texts.length > 0) {
++      edits[worktreeId] = foldRepeatedEditorFiles([...(edits[worktreeId] ?? []), ...texts])
++    }
++  }
++  return edits
++}
++
++function currentUnsavedEdits(
++  profile: Pick<Store, 'getWorkspaceSession'>,
++  scope: WslMoveRewriteScope,
++  { destinationEnvironmentId }: Pick<WslMoveCutover, 'destinationEnvironmentId'>
++): Record<string, PersistedOpenFile[]> {
++  return wslMoveUnsavedEdits(profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), {
++    ...scope,
++    destinationEnvironmentId
++  })
++}
++
++/** Where a window on the host reads unsaved edits: the host's saved partition is read only once. */
++export function keepWslMoveUnsavedEdits(
++  profile: Pick<Store, 'getWorkspaceSession'>,
++  overlay: Pick<RemoteServerDesktopOverlayStore, 'stageMovedDrafts'>,
++  userDataPath: string,
++  cutover: WslMoveCutover
++): void {
++  const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover))
++  overlay.stageMovedDrafts(cutover.destinationEnvironmentId, {
++    migrationId: cutover.migrationId,
++    drafts: currentUnsavedEdits(profile, scope, cutover),
++    isMovedWorkspace: scope.inScope
++  })
++}
++
++/**
++ * The kept edits as they are now: people may type on while the commit is out. Null until the host
++ * session is seeded, since the windows save until that pass and reload after it.
++ */
++export function readKeptWslMoveUnsavedEdits(
++  profile: Pick<Store, 'getWorkspaceSession'>,
++  userDataPath: string,
++  migrationId: string
++): Record<string, PersistedOpenFile[]> | null {
++  try {
++    const cutover = listWslMoveCutovers(userDataPath).find(
++      (entry) => entry.migrationId === migrationId
++    )
++    return cutover?.rewrittenStores.includes(WSL_MOVE_HOST_SESSION_SEED_STORE_ID)
++      ? currentUnsavedEdits(
++          profile,
++          wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover)),
++          cutover
++        )
++      : null
++  } catch (error) {
++    console.warn('[wsl-move] Could not read the edits kept for a move:', errorMessage(error))
++    return null
++  }
++}
+diff --git a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts
+index 4bed24a0ff804f67ab9a2c2c3d5f66a2eadda0dd..ad48447acdd7dc7482763b293040f973c48ecf87 100644
+--- a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts
++++ b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts
+@@ -13,6 +13,7 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
+ import type { Repo } from '../../../../shared/repository/repo-types'
+ import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
+ import type {
++  WslMoveCutover,
+   WslMoveFocusBeforePause,
+   WslMoveInitiator
+ } from '../../../../shared/wsl-move/wsl-move-cutover'
+@@ -156,6 +157,11 @@ export type WslMoveDriverDeps = {
+     distro: string,
+     worktrees: WslMoveManifestExport['worktrees']
+   ) => Promise<{ descriptors: OrcadMigrationBlobDescriptor[]; source: OrcadMigrationBlobSource }>
++  /**
++   * Right before the commit request, synchronously: this desktop's unsaved edits of the moved
++   * projects, on disk where a window on the host reads them. A throw stops the move.
++   */
++  keepUnsavedEdits: (cutover: WslMoveCutover) => void
+   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
+   finishOnDesktop: () => Promise<void>
+   progress: (event: WslMoveProgressEvent) => void
+diff --git a/src/main/persistence/moving-wsl-projects/wsl-move-driver-chat-before-commit.test.ts b/src/main/persistence/moving-wsl-projects/wsl-move-driver-chat-before-commit.test.ts
+index ce226e88d6ab8f40361d51e249accb48aac644e8..ed759f23a9234bf60161b5995b2f5df207a6eff9 100644
+--- a/src/main/persistence/moving-wsl-projects/wsl-move-driver-chat-before-commit.test.ts
++++ b/src/main/persistence/moving-wsl-projects/wsl-move-driver-chat-before-commit.test.ts
+@@ -1,4 +1,4 @@
+-// A chat can start its agent again under the fence, which stops only terminals.
++// What stops a move between its last check and the commit request.
+ import { expect, it, vi } from 'vitest'
+ import type { WslMoveDriverDeps } from './execution/wsl-move-driver-ports'
+ 
+@@ -48,9 +48,9 @@ vi.mock('./cutover-recovery/wsl-move-reset', () => ({
+ 
+ const { moveProjectsToWslHost } = await import('./wsl-move-driver')
+ 
+-it('puts the move back, naming the chat, when one works again before the commit', async () => {
++function moveDeps(ports: object): WslMoveDriverDeps {
+   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these on this path.
+-  const deps = {
++  return {
+     newMigrationId: () => 'move-1',
+     now: () => new Date(0),
+     progress: () => {},
+@@ -66,10 +66,17 @@ it('puts the move back, naming the chat, when one works again before the commit'
+       automationsToReenable: []
+     }),
+     quiesce: { proveExited: async () => ({ verdict: 'exited' }) },
++    ...ports
++  } as unknown as WslMoveDriverDeps
++}
++
++// A chat can start its agent again under the fence, which stops only terminals.
++it('puts the move back, naming the chat, when one works again before the commit', async () => {
++  const deps = moveDeps({
+     gateInputs: async () => ({
+       chats: [{ sessionId: 'chat-1', workspaceId: 'w-1', title: 'Fix tests', state: 'working' }]
+     })
+-  } as unknown as WslMoveDriverDeps
++  })
+   await expect(moveProjectsToWslHost(deps, { distro: 'Ubuntu' })).resolves.toMatchObject({
+     outcome: 'refused',
+     code: 'wsl_move_terminals_blocked',
+@@ -77,3 +84,17 @@ it('puts the move back, naming the chat, when one works again before the commit'
+   })
+   expect(commitWslMove).not.toHaveBeenCalled()
+ })
++
++it('puts the move back when the unsaved edits cannot be kept for the host', async () => {
++  const deps = moveDeps({
++    gateInputs: async () => ({ chats: [], terminals: [] }),
++    keepUnsavedEdits: () => {
++      throw new Error('disk full')
++    }
++  })
++  await expect(moveProjectsToWslHost(deps, { distro: 'Ubuntu' })).resolves.toMatchObject({
++    outcome: 'reset',
++    detail: 'disk full'
++  })
++  expect(commitWslMove).not.toHaveBeenCalled()
++})
+diff --git a/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts b/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
+index 93afc625a2d7e9f4d84d04b81d7ac86e2395a189..6f12ad00a82c5eef8261830062c768b7d92823b9 100644
+--- a/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
++++ b/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
+@@ -256,6 +256,7 @@ async function moveQuiesced(
+   running.commitRequested = true
+   // The host publishes the moved projects at commit; an open window must not save its view of them.
+   holdWslMoveWindowWritesForCommit()
++  deps.keepUnsavedEdits(transferred)
+   deps.progress({ distro, step: 'switching', migrationId, phase: transferred.phase })
+   const committed = await commitWslMove(deps, host, transferred, blobs.descriptors)
+   return finish(deps, distro, committed.migrationId)
+diff --git a/src/main/runtime/agent-state-rules/blocked-text-layer.ts b/src/main/runtime/agent-state-rules/blocked-text-layer.ts
+index 1363d3e90253939fd49763660ada68adfa7247f2..f9469a5453cab0f6b554deae312b86c5aa49be1a 100644
+--- a/src/main/runtime/agent-state-rules/blocked-text-layer.ts
++++ b/src/main/runtime/agent-state-rules/blocked-text-layer.ts
+@@ -12,7 +12,7 @@ import {
+ // Any pane can contain another agent's dialog; the latest live blocker wins.
+ 
+ const BUILT_IN_SENTINEL_RE =
+-  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*confirm\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
++  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
+ 
+ /** Cheap negative test; identity remains stable until rules change for caller caches. */
+ export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(
+diff --git a/src/main/runtime/repositories/runtime-repository-ref-queries.ts b/src/main/runtime/repositories/runtime-repository-ref-queries.ts
+index ba31ca24c1a9b092d142539d2ead2fb61c831228..3bed631d9f9d8d19d54ed63ee70fcd3a220aa07a 100644
+--- a/src/main/runtime/repositories/runtime-repository-ref-queries.ts
++++ b/src/main/runtime/repositories/runtime-repository-ref-queries.ts
+@@ -17,6 +17,7 @@ import {
+   guardWslUncPathAccess,
+   wslGitRuntimeDistro
+ } from '../../wsl/filesystem/wsl-unc-access-gate'
++import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+ import {
+   isLocalGitRuntimeRouterInstalled,
+   WslGitSkippedError
+@@ -102,12 +103,13 @@ export class RuntimeRepositoryRefQueries {
+       return { defaultBaseRef: null, remoteCount: 0 }
+     }
+     // A client's Settings pane must not start this host's stopped distro over `\\wsl.localhost`.
+-    const blocked = await blockedWslGitForPath(repo.path)
+-    if (blocked?.state === 'offline') {
++    // Retry goes ahead whatever WSL answers, so it asks only what needs no wsl.exe list.
++    const blocked = wake ? null : await blockedWslGitForPath(repo.path)
++    if (blocked?.state === 'offline' || (wake && wslBridgeOfflineSubjectOfPath(repo.path))) {
+       // An offline bridge project: unknown for good this run, so nothing re-asks.
+       return { defaultBaseRef: null, remoteCount: 0 }
+     }
+-    if (blocked && !wake) {
++    if (blocked) {
+       // Optional, so older clients read plain unknown; newer ones re-ask while it is set.
+       return {
+         defaultBaseRef: null,
+diff --git a/src/main/runtime/terminal/output/startup-dialog-screen.ts b/src/main/runtime/terminal/output/startup-dialog-screen.ts
+index 35dbab6539a1bec1e11044294019003e5cde71b2..5c79c424bf6033221590ad1ec9e699cc014f2842 100644
+--- a/src/main/runtime/terminal/output/startup-dialog-screen.ts
++++ b/src/main/runtime/terminal/output/startup-dialog-screen.ts
+@@ -43,6 +43,8 @@ const ESCAPE = '\x1b'
+ const DIALOG_RULE_RE = /^\u2500+$/
+ const TRUST_DIALOG_CHOICE_RE =
+   /^(?:[\u276f\u203a]\s*)?(?:\d+\.\s*)?(?:yes, i trust this folder|trust and continue)$/
++// Codex's folder already marked untrusted: neither choice changes the saved trust.
++const RESTRICTED_FOLDER_CHOICE_RE = /^(?:\u203a\s*)?1\. open (?:restricted|existing task)$/
+ const TRUST_DIALOG_CHOICE_ROWS = 6
+ const TRUST_DIALOG_CURSOR_RE = /^[\u276f\u203a]/
+ 
+@@ -57,6 +59,10 @@ export function startupDialogReason(
+   return dialogReason(normalizedLines(emulator.getVisibleLines()))
+ }
+ 
++function offersChoice(lines: string[], choice: RegExp): boolean {
++  return lines.slice(-TRUST_DIALOG_CHOICE_ROWS, -1).some((line) => choice.test(line))
++}
++
+ function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null {
+   if (!TRUST_DIALOG_FOOTER_RE.test(lines.at(-1) ?? '')) {
+     return null
+@@ -64,8 +70,10 @@ function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null
+   // The live footer is the last line, so the whole grid can be read; a tall dialog's heading sits above the tail window.
+   const reason = findTerminalWaitBlockedSignal(lines.join('\n'), { wholeText: true })?.reason
+   if (reason && TRUST_REASONS.has(reason)) {
+-    const choices = lines.slice(-TRUST_DIALOG_CHOICE_ROWS, -1)
+-    return choices.some((line) => TRUST_DIALOG_CHOICE_RE.test(line)) ? reason : null
++    return offersChoice(lines, TRUST_DIALOG_CHOICE_RE) ||
++      offersChoice(lines, RESTRICTED_FOLDER_CHOICE_RE)
++      ? reason
++      : null
+   }
+   return reason && STARTUP_MENU_REASONS.has(reason) ? reason : null
+ }
+@@ -186,7 +194,7 @@ export function startupDialogPrompt(
+   if (!reason) {
+     return null
+   }
+-  if (TRUST_REASONS.has(reason)) {
++  if (TRUST_REASONS.has(reason) && offersChoice(lines, TRUST_DIALOG_CHOICE_RE)) {
+     const keys = trustChoiceKeys(lines)
+     const escBack = TRUST_DIALOG_FOOTER_RE.exec(lines.at(-1) ?? '')?.groups?.escBack !== undefined
+     return { prompt: buildNativeChatFolderTrustPrompt(keys, escBack), aimed: keys !== null }
+diff --git a/src/main/runtime/terminal/wait/startup-dialog-blocked-signals.ts b/src/main/runtime/terminal/wait/startup-dialog-blocked-signals.ts
+index acc46cbe4d2f1814569a21f01d7f22551bfbb9a7..ae29029b22cbe420057d7b975c3af275bb959c1c 100644
+--- a/src/main/runtime/terminal/wait/startup-dialog-blocked-signals.ts
++++ b/src/main/runtime/terminal/wait/startup-dialog-blocked-signals.ts
+@@ -14,6 +14,8 @@ const VIBE_UPDATE_NOW_RE = /update\s*now/
+ const VIBE_UPDATE_KEY_ROW_RE = /\u2190\u2192\s*navigate/
+ // Why the composer (`>` under its rule): every first main frame paints it, only once the menu is answered.
+ const VIBE_COMPOSER_RE = /\u2500\s*>/
++// Codex's menu for a folder marked untrusted; its heading wraps, so match the first two choices.
++const CODEX_RESTRICTED_FOLDER_MENU_RE = /1\.\s?open\s?(?:restricted|existing\s?task)[\s\u203a]*2\./g
+ // Claude 2.1.316 menus shown before its first prompt; mid-session pickers share the key row, not these headings.
+ const CLAUDE_STARTUP_MENU_HEADING_RE =
+   /new\s*mcp\s*servers?\s*found|detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode|allow\s*external\s*claude\.md\s*file\s*imports/g
+@@ -100,6 +102,10 @@ export function findStartupDialogBlockedSignals(normalized: string): BlockedText
+     // Hooks-review wording is agent-neutral; this matcher never establishes agent identity.
+     candidates.push({ reason: 'agent-hooks-review-prompt', index: hooksIndex })
+   }
++  const restrictedFolderIndex = lastMatchIndex(normalized, CODEX_RESTRICTED_FOLDER_MENU_RE)
++  if (restrictedFolderIndex !== -1) {
++    candidates.push({ reason: 'agent-trust-workspace', index: restrictedFolderIndex })
++  }
+   const claudeMenuIndex = lastMatchIndex(normalized, CLAUDE_STARTUP_MENU_HEADING_RE)
+   if (
+     claudeMenuIndex !== -1 &&
+diff --git a/src/main/runtime/workspace-layout/per-server-json-file.ts b/src/main/runtime/workspace-layout/per-server-json-file.ts
+index 801250381bb9ac2a8c47a71d6eb5b01f26c18f4f..0f3df3491b9d6dcf4ed752655881ba053069b79d 100644
+--- a/src/main/runtime/workspace-layout/per-server-json-file.ts
++++ b/src/main/runtime/workspace-layout/per-server-json-file.ts
+@@ -14,6 +14,8 @@ export class PerServerJsonFile<Entry> {
+   private saveTimer: ReturnType<typeof setTimeout> | null = null
+   private loadPromise: Promise<void> = Promise.resolve()
+   private loadGeneration = 0
++  /** Whether the disk's copy is in `entries`; before that a save could drop servers it holds. */
++  private loaded = false
+   private dirty = false
+   private inFlightWrites = 0
+ 
+@@ -40,7 +42,11 @@ export class PerServerJsonFile<Entry> {
+     this.mutatedEnvs.clear()
+     this.dirty = false
+     this.inFlightWrites = 0
+-    this.loadPromise = this.loadFromDisk(filePath, this.loadGeneration, onLoaded)
++    this.loaded = false
++    const generation = this.loadGeneration
++    this.loadPromise = this.loadFromDisk(filePath, generation, onLoaded).then(() => {
++      this.loaded ||= generation === this.loadGeneration
++    })
+   }
+ 
+   ready(): Promise<void> {
+@@ -72,6 +78,20 @@ export class PerServerJsonFile<Entry> {
+     this.dirty = false
+   }
+ 
++  /** Writes now; throws when nothing reached the disk, and a later save still carries the change. */
++  flushOrThrow(): void {
++    if (!this.writer || !this.loaded) {
++      throw new Error(`${this.fileName} is not open`)
++    }
++    this.dirty = true
++    try {
++      this.flushSync()
++    } catch (error) {
++      this.scheduleSave()
++      throw error
++    }
++  }
++
+   dispose(): void {
+     this.loadGeneration += 1
+     try {
+diff --git a/src/main/runtime/workspace-layout/remote-server-desktop-overlay-mutate.ts b/src/main/runtime/workspace-layout/remote-server-desktop-overlay-mutate.ts
+index ca7bae5dd371426cddfb763fc661c55a70f99a31..1229d240d3e6c19cfec647f320a0eeeb53d0e821 100644
+--- a/src/main/runtime/workspace-layout/remote-server-desktop-overlay-mutate.ts
++++ b/src/main/runtime/workspace-layout/remote-server-desktop-overlay-mutate.ts
+@@ -19,6 +19,7 @@ import type {
+ import {
+   emptyOverlayBucket,
+   isOverlayBucketEmpty,
++  isStagedDraftsKey,
+   MIGRATED_WINDOW_KEY,
+   sameOverlayDraft,
+   sameOverlayMeta,
+@@ -26,6 +27,7 @@ import {
+   type PersistedServerOverlay,
+   type WindowOverlayBucket
+ } from './remote-server-desktop-overlay-parse'
++import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
+ 
+ export function migrateStoredSessionIntoOverlay(
+   environmentId: string,
+@@ -119,7 +121,9 @@ export function applyOverlayPatchToEntry(
+   patch: PureClientDesktopOverlayPatch,
+   isWindowLive?: (key: string) => boolean,
+   preserveRemovedBrowserTab?: (browserTabId: string) => boolean,
+-  hasGroup?: (worktreeId: string, groupId: string) => boolean
++  hasGroup?: (worktreeId: string, groupId: string) => boolean,
++  /** The window reloads after a move and has not read the moved edits yet. */
++  keepMovedDrafts = false
+ ): boolean {
+   let changed = applyTabSelection(entry, patch.tabSelectionSet, hasGroup)
+   const bucket = entry.byWindow[windowKey] ?? emptyOverlayBucket()
+@@ -127,7 +131,9 @@ export function applyOverlayPatchToEntry(
+     for (const [otherKey, otherBucket] of Object.entries(entry.byWindow)) {
+       if (
+         otherKey === windowKey ||
+-        (otherKey !== MIGRATED_WINDOW_KEY && isWindowLive?.(otherKey))
++        (otherKey !== MIGRATED_WINDOW_KEY && isWindowLive?.(otherKey)) ||
++        isStagedDraftsKey(otherKey) ||
++        (keepMovedDrafts && isMovedDraftsKey(otherKey))
+       ) {
+         continue
+       }
+@@ -263,9 +269,11 @@ export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesk
+   const browserPagesByWorkspace: Record<string, readonly BrowserPage[]> = {}
+   const browserTabMetaByWorkspace: Record<string, PureClientDesktopBrowserTabMeta> = {}
+   const draftsByKey = new Map<string, PersistedOpenFile>()
+-  const keys = Object.keys(entry.byWindow).sort((a, b) =>
+-    a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
+-  )
++  const keys = Object.keys(entry.byWindow)
++    .filter((key) => !isStagedDraftsKey(key) && !isMovedDraftsKey(key))
++    .sort((a, b) =>
++      a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
++    )
+   for (const winKey of keys) {
+     const bucket = entry.byWindow[winKey]!
+     Object.assign(browserPagesByWorkspace, bucket.browserPages)
+@@ -274,6 +282,7 @@ export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesk
+       draftsByKey.set(tabKey, file)
+     }
+   }
++  mergeMovedDrafts(entry, draftsByKey)
+   const openFilesWithDrafts: Record<string, PersistedOpenFile[]> = {}
+   for (const file of draftsByKey.values()) {
+     ;(openFilesWithDrafts[file.worktreeId] ??= []).push(file)
+diff --git a/src/main/runtime/workspace-layout/remote-server-desktop-overlay-parse.ts b/src/main/runtime/workspace-layout/remote-server-desktop-overlay-parse.ts
+index 117b6295cc5e84324ed7c5e535fd7edeb0c9d484..8fd813c3dc11626013dc6f1e7dc02b494f582aec 100644
+--- a/src/main/runtime/workspace-layout/remote-server-desktop-overlay-parse.ts
++++ b/src/main/runtime/workspace-layout/remote-server-desktop-overlay-parse.ts
+@@ -14,6 +14,12 @@ import { isPlainRecord } from '../../../shared/validation/plain-record'
+ 
+ export const OVERLAY_VERSION = 1
+ export const MIGRATED_WINDOW_KEY = '__migrated__'
++// "_" sorts before every window key: builds that merge by key order let a window's own draft win.
++export const STAGED_KEY_PREFIX = '__moving__:'
++
++/** Staged edits belong to a move that may still be undone: no window reads or clears them. */
++export const isStagedDraftsKey = (windowKey: string): boolean =>
++  windowKey.startsWith(STAGED_KEY_PREFIX)
+ 
+ export type WindowOverlayBucket = {
+   browserPages: Record<string, readonly BrowserPage[]>
+@@ -124,8 +130,9 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
+     const byWindow: Record<string, WindowOverlayBucket> = {}
+     if (isPlainRecord(serverRaw.byWindow)) {
+       for (const [winKey, bucketRaw] of Object.entries(serverRaw.byWindow)) {
+-        const parsed = winKey ? parseBucket(bucketRaw) : null
+-        if (parsed) {
++        const parsed =
++          parseBucket(bucketRaw) ?? (isStagedDraftsKey(winKey) ? emptyOverlayBucket() : null)
++        if (winKey && parsed) {
+           byWindow[winKey] = parsed
+         }
+       }
+@@ -157,7 +164,8 @@ export function sameOverlayDraft(a: PersistedOpenFile | undefined, b: PersistedO
+     a.worktreeId === b.worktreeId &&
+     a.language === b.language &&
+     a.isPreview === b.isPreview &&
+-    a.lastKnownDiskSignature === b.lastKnownDiskSignature
++    a.lastKnownDiskSignature === b.lastKnownDiskSignature &&
++    structuralValuesEqual(a.strandedDrafts, b.strandedDrafts)
+   )
+ }
+ 
+diff --git a/src/main/runtime/workspace-layout/remote-server-desktop-overlay-store.ts b/src/main/runtime/workspace-layout/remote-server-desktop-overlay-store.ts
+index fc3692a575ab1436c020f1e017602251abdf84ab..63a37fd2092f5464bbed54582f54c847f05b950c 100644
+--- a/src/main/runtime/workspace-layout/remote-server-desktop-overlay-store.ts
++++ b/src/main/runtime/workspace-layout/remote-server-desktop-overlay-store.ts
+@@ -20,11 +20,21 @@ import {
+   parsePersistedOverlayFile,
+   type PersistedServerOverlay
+ } from './remote-server-desktop-overlay-parse'
++import {
++  releaseStagedDrafts,
++  stageMovedDrafts,
++  unstageMovedDrafts,
++  type MovedDrafts
++} from './remote-server-moved-drafts'
++import type { PureClientPartitionsHooks } from './remote-server-layout-types'
+ import { PerServerJsonFile } from './per-server-json-file'
+ 
+ export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
+ 
++type MoveHooks = Pick<PureClientPartitionsHooks, 'readMovedDrafts' | 'isMoveReloadPending'>
++
+ export class RemoteServerDesktopOverlayStore {
++  private moveHooks: MoveHooks = {}
+   private readonly file: PerServerJsonFile<PersistedServerOverlay>
+   private readonly entries: Map<string, PersistedServerOverlay>
+   private readonly mergedCache = new Map<
+@@ -49,7 +59,8 @@ export class RemoteServerDesktopOverlayStore {
+     this.entries = this.file.entries
+   }
+ 
+-  initialize(profileDirectory: string): void {
++  initialize(profileDirectory: string, hooks: MoveHooks = {}): void {
++    this.moveHooks = hooks
+     this.mergedCache.clear()
+     this.file.initialize(profileDirectory)
+   }
+@@ -118,7 +129,8 @@ export class RemoteServerDesktopOverlayStore {
+       patch,
+       isWindowLive,
+       preserveRemovedBrowserTab,
+-      (worktreeId, groupId) => this.hasGroup?.(environmentId, worktreeId, groupId) ?? true
++      (worktreeId, groupId) => this.hasGroup?.(environmentId, worktreeId, groupId) ?? true,
++      this.moveHooks.isMoveReloadPending?.() === true
+     )
+     if (isOverlayEntryEmpty(entry)) {
+       this.entries.delete(environmentId)
+@@ -132,12 +144,44 @@ export class RemoteServerDesktopOverlayStore {
+     return changed
+   }
+ 
++  /**
++   * On disk when this returns; throws, with nothing staged, when that failed. Synchronous: the move
++   * asks for its commit right after, with nothing awaited in between.
++   */
++  stageMovedDrafts(environmentId: string, moved: MovedDrafts): void {
++    this.file.markMutated(environmentId)
++    const entry: PersistedServerOverlay = this.entries.get(environmentId) ?? {
++      draftsInitialized: false,
++      byWindow: {},
++      tabSelection: {}
++    }
++    stageMovedDrafts(entry, moved)
++    this.mergedCache.delete(environmentId)
++    if (isOverlayEntryEmpty(entry)) {
++      this.entries.delete(environmentId)
++    } else {
++      this.entries.set(environmentId, entry)
++    }
++    try {
++      this.file.flushOrThrow()
++    } catch (error) {
++      unstageMovedDrafts(entry, moved.migrationId)
++      throw error
++    }
++  }
++
+   getMerged(environmentId: string): PureClientDesktopOverlay | null {
+     const entry = this.entries.get(environmentId)
+     if (!entry) {
+       this.mergedCache.delete(environmentId)
+       return null
+     }
++    const { readMovedDrafts } = this.moveHooks
++    if (readMovedDrafts && releaseStagedDrafts(entry, readMovedDrafts)) {
++      this.mergedCache.delete(environmentId)
++      this.file.markMutated(environmentId)
++      this.file.scheduleSave()
++    }
+     const cached = this.mergedCache.get(environmentId)
+     if (cached && cached.entry === entry) {
+       return cached.merged
+diff --git a/src/main/runtime/workspace-layout/remote-server-layout-types.ts b/src/main/runtime/workspace-layout/remote-server-layout-types.ts
+index 81dbcb1ee8b8358a4888987c531e1b386f343b57..5da320e1819e5b362807b604d67e408f577ed0ca 100644
+--- a/src/main/runtime/workspace-layout/remote-server-layout-types.ts
++++ b/src/main/runtime/workspace-layout/remote-server-layout-types.ts
+@@ -1,5 +1,6 @@
+ // Shared transport & ownership-port contracts for desktop main's remote layout client.
+ 
++import type { ReadMovedDrafts } from './remote-server-moved-drafts'
+ import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+ import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+ import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+@@ -29,6 +30,9 @@ export type PureClientPartitionsHooks = {
+   readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+   readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
+   readonly onFreezeChanged?: (environmentId: string, frozen: boolean) => void
++  readonly readMovedDrafts?: ReadMovedDrafts
++  /** The main window still shows its page from before a move's commit. */
++  readonly isMoveReloadPending?: () => boolean
+ }
+ 
+ export type RemoteLayoutUpstreamCallbacks = {
+diff --git a/src/main/runtime/workspace-layout/remote-server-moved-drafts.ts b/src/main/runtime/workspace-layout/remote-server-moved-drafts.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c536c0673ba233e7dacf1c63b2e836155a207cc5
+--- /dev/null
++++ b/src/main/runtime/workspace-layout/remote-server-moved-drafts.ts
+@@ -0,0 +1,110 @@
++// Unsaved edits a project move carries to a paired server, kept in overlay buckets of their own.
++
++import {
++  pureClientDraftTabKey,
++  type PureClientDesktopOverlay
++} from '../../../shared/workspace-session/pure-client-desktop-overlay'
++import {
++  foldRepeatedEditorFile,
++  withUnsavedTexts
++} from '../../../shared/workspace-session/repeated-editor-files'
++import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
++import {
++  emptyOverlayBucket,
++  isOverlayBucketEmpty,
++  isStagedDraftsKey,
++  STAGED_KEY_PREFIX,
++  type PersistedServerOverlay
++} from './remote-server-desktop-overlay-parse'
++
++const MOVED_KEY_PREFIX = '__moved__:'
++
++/** A move's edits as they are now, by server workspace; null until its windows may read them. */
++export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | null
++
++export type MovedDrafts = {
++  migrationId: string
++  /** By the workspace's id on the server. */
++  drafts: NonNullable<PureClientDesktopOverlay['openFilesWithDrafts']>
++  isMovedWorkspace: (worktreeId: string) => boolean
++}
++
++export const isMovedDraftsKey = (windowKey: string): boolean =>
++  windowKey.startsWith(MOVED_KEY_PREFIX)
++
++export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDrafts): void {
++  for (const [key, bucket] of Object.entries(entry.byWindow)) {
++    if (isStagedDraftsKey(key)) {
++      delete entry.byWindow[key]
++    } else if (isMovedDraftsKey(key)) {
++      // The project was taken back since, so this computer's newer text replaces what it carried.
++      for (const [tabKey, file] of Object.entries(bucket.drafts)) {
++        if (moved.isMovedWorkspace(file.worktreeId)) {
++          delete bucket.drafts[tabKey]
++        }
++      }
++      if (isOverlayBucketEmpty(bucket)) {
++        delete entry.byWindow[key]
++      }
++    }
++  }
++  const staged = emptyOverlayBucket()
++  for (const [worktreeId, files] of Object.entries(moved.drafts)) {
++    for (const file of files) {
++      staged.drafts[pureClientDraftTabKey(worktreeId, file.filePath)] = file
++    }
++  }
++  // Also with nothing unsaved yet: text typed while the commit is out is taken up on release.
++  entry.byWindow[`${STAGED_KEY_PREFIX}${moved.migrationId}`] = staged
++}
++
++export function unstageMovedDrafts(entry: PersistedServerOverlay, migrationId: string): void {
++  delete entry.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
++}
++
++/**
++ * Hands a move's edits to the windows, once: a discarded edit has no copy to come back from. An edit
++ * missing from the latest ones stays: a window that does not list a file says nothing about it.
++ */
++export function releaseStagedDrafts(
++  entry: PersistedServerOverlay,
++  readMovedDrafts: ReadMovedDrafts
++): boolean {
++  let changed = false
++  for (const [key, bucket] of Object.entries(entry.byWindow)) {
++    const migrationId = isStagedDraftsKey(key) ? key.slice(STAGED_KEY_PREFIX.length) : null
++    const latest = migrationId ? readMovedDrafts(migrationId) : null
++    if (!latest) {
++      continue
++    }
++    for (const [worktreeId, files] of Object.entries(latest)) {
++      for (const file of files) {
++        const tabKey = pureClientDraftTabKey(worktreeId, file.filePath)
++        // Typed on since: the newer text replaces the staged one, whose further texts stay.
++        bucket.drafts[tabKey] = withUnsavedTexts(file, bucket.drafts[tabKey]?.strandedDrafts ?? [])
++      }
++    }
++    delete entry.byWindow[key]
++    if (!isOverlayBucketEmpty(bucket)) {
++      entry.byWindow[`${MOVED_KEY_PREFIX}${migrationId}`] = bucket
++    }
++    changed = true
++  }
++  return changed
++}
++
++/** A draft already on the server's side keeps its tab; a different moved text travels on it. */
++export function mergeMovedDrafts(
++  entry: PersistedServerOverlay,
++  draftsByKey: Map<string, PersistedOpenFile>
++): void {
++  for (const [key, bucket] of Object.entries(entry.byWindow)) {
++    if (!isMovedDraftsKey(key)) {
++      continue
++    }
++    for (const [tabKey, file] of Object.entries(bucket.drafts)) {
++      const held = draftsByKey.get(tabKey)
++      draftsByKey.set(tabKey, held ? foldRepeatedEditorFile(held, file) : file)
++    }
++  }
++}
+diff --git a/src/main/runtime/workspace-layout/remote-server-pure-client-partitions.ts b/src/main/runtime/workspace-layout/remote-server-pure-client-partitions.ts
+index 4fecf5608c6f4ff1933ed98e5bf1ef0791d4b9d9..f39cb5644e4914c8885c628504923d1128cfc7e9 100644
+--- a/src/main/runtime/workspace-layout/remote-server-pure-client-partitions.ts
++++ b/src/main/runtime/workspace-layout/remote-server-pure-client-partitions.ts
+@@ -34,7 +34,7 @@ export type { PureClientPartitionsHooks }
+ 
+ export class RemoteServerPureClientPartitions {
+   private readonly lastSeen = new RemoteServerLastSeenStore()
+-  private readonly overlay = new RemoteServerDesktopOverlayStore(undefined, this.lastSeen.hasGroup)
++  readonly overlay = new RemoteServerDesktopOverlayStore(undefined, this.lastSeen.hasGroup)
+   readonly activePureEnvs = new Set<string>()
+   private readonly handoverSettledEnvs = new Set<string>()
+   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
+@@ -52,7 +52,7 @@ export class RemoteServerPureClientPartitions {
+         }
+       }
+     })
+-    this.overlay.initialize(profileDirectory)
++    this.overlay.initialize(profileDirectory, this.hooks)
+     this.downgrades.beginLoad(
+       Promise.all([this.lastSeen.ready(), this.overlay.ready()]),
+       (envId, stillApplies) => {
+diff --git a/src/main/startup/runtime-startup/main-process-runtime-service.ts b/src/main/startup/runtime-startup/main-process-runtime-service.ts
+index dd75387741324539255837e247d8f531209189d9..e5b7dbb02573961f6204b926ed29df293d721080 100644
+--- a/src/main/startup/runtime-startup/main-process-runtime-service.ts
++++ b/src/main/startup/runtime-startup/main-process-runtime-service.ts
+@@ -33,6 +33,8 @@ import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-envir
+ import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
+ import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
+ import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
++import { readKeptWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
++import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+ import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
+ import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
+ import { recordObservedAgentStatusPaneIdentity } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
+@@ -172,6 +174,8 @@ export function initializeMainProcessRuntime(
+     onHandBackToStore: (hostId, session) => {
+       store.handBackDowngradedRuntimeSession(hostId, session)
+     },
++    readMovedDrafts: (migrationId) => readKeptWslMoveUnsavedEdits(store, userDataPath, migrationId),
++    isMoveReloadPending: isWslMoveWindowWriteHeld,
+     onFreezeChanged: (environmentId, frozen) => {
+       for (const entry of fullAppWindows()) {
+         if (!entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
+diff --git a/src/renderer/src/components/editor/model-lifetime/retention/stranded-editor-draft-recovery.ts b/src/renderer/src/components/editor/model-lifetime/retention/stranded-editor-draft-recovery.ts
+index 05112fc0cd93e96ef9d23d490ca7c87bd27d9c72..4fbe861ec9e19dd5b61587b1b54e3c661461160f 100644
+--- a/src/renderer/src/components/editor/model-lifetime/retention/stranded-editor-draft-recovery.ts
++++ b/src/renderer/src/components/editor/model-lifetime/retention/stranded-editor-draft-recovery.ts
+@@ -1,21 +1,21 @@
+ import { useAppStore } from '@/store/index'
+ import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+ import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
++import { recoveredDraftPatches } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-diff'
+ import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
+ 
+ let moving = false
+ let rerunRequested = false
+-let unsubscribe: (() => void) | null = null
++let subscribed = false
+ 
+-/** Moves drafts no tab could restore at startup into dirty untitled tabs of the active workspace, the common hot-exit pattern; failures stay stranded and retry when the active workspace, its host or a host connection changes. */
++/** From startup on, moves drafts no tab holds into dirty untitled tabs of the active workspace, the common hot-exit pattern; failures stay stranded and retry when the active workspace, its host, a host connection or the drafts change. */
+ export function recoverStrandedEditorDrafts(): void {
+-  if (Object.keys(useAppStore.getState().strandedEditorDrafts).length === 0) {
+-    return
+-  }
+   void moveStrandedDrafts()
+-  if (!unsubscribe) {
+-    unsubscribe = useAppStore.subscribe((state, prev) => {
++  if (!subscribed) {
++    subscribed = true
++    useAppStore.subscribe((state, prev) => {
+       if (
++        state.strandedEditorDrafts !== prev.strandedEditorDrafts ||
+         state.activeWorktreeId !== prev.activeWorktreeId ||
+         state.activeWorkspaceExecutionHostId !== prev.activeWorkspaceExecutionHostId ||
+         state.sshConnectionStates !== prev.sshConnectionStates ||
+@@ -33,7 +33,7 @@ async function moveStrandedDrafts(): Promise<void> {
+     rerunRequested = true
+     return
+   }
+-  if (!state.activeWorktreeId) {
++  if (!state.activeWorktreeId || Object.keys(state.strandedEditorDrafts).length === 0) {
+     return
+   }
+   moving = true
+@@ -56,19 +56,16 @@ async function moveStrandedDrafts(): Promise<void> {
+       await reopenClosedUnsavedFiles([...drafted.keys()], { asDirtyDrafts: true })
+     )
+     // Why only after the tab holds it: the live draft now persists, so the stranded copy may go.
+-    useAppStore
+-      .getState()
+-      .settleRecoveredStrandedEditorDrafts(
+-        new Set([...drafted].flatMap(([file, draft]) => (failed.has(file) ? [] : [draft])))
+-      )
++    const recovered = [...drafted].flatMap(([file, draft]) => (failed.has(file) ? [] : [draft]))
++    useAppStore.getState().settleRecoveredStrandedEditorDrafts(new Set(recovered))
++    // Why here too: the server's own sync may start later and would not know what it no longer holds.
++    for (const [environmentId, patch] of recoveredDraftPatches(useAppStore.getState(), recovered)) {
++      await window.api.session.savePureClientDesktopOverlay?.(environmentId, patch).catch(() => {})
++    }
+   } finally {
+     moving = false
+   }
+-  const after = useAppStore.getState()
+-  if (Object.keys(after.strandedEditorDrafts).length === 0) {
+-    unsubscribe?.()
+-    unsubscribe = null
+-  } else if (rerunRequested) {
++  if (rerunRequested) {
+     // A switch or connection change during the move was dropped by the in-flight guard.
+     void moveStrandedDrafts()
+   }
+diff --git a/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx b/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx
+index a4e8d8bcf3a3e56bd2b8ed815305921cf0063678..89965f230fe3274dd704ab99ae55adc9b14c2fdf 100644
+--- a/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx
++++ b/src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx
+@@ -4,9 +4,12 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+ import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
+ import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
+ import type { TerminalPaneController } from './use-terminal-pane-controller'
+-import { useAppStore } from '@/store/index'
++import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+ import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
+-import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
++import {
++  selectWslHostAwaitingUserConnect,
++  wslHostConnectKeys
++} from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
+ import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
+ import { paneHostConnectTarget } from './pane-host-connect-target'
+ import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+@@ -88,17 +91,22 @@ export function TerminalPaneLazyOverlays({
+   } = controller
+   // WSL hosts off and this host not connected yet: the pane's error is a wait on the user's Connect.
+   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
+-  const awaitingConnect = useAppStore((s) =>
+-    selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
++  const awaitingConnect = useAppStoreFieldsWhen(
++    ownerEnvironmentId !== null,
++    wslHostConnectKeys,
++    (state) => selectWslHostAwaitingUserConnect(state, ownerEnvironmentId),
++    false
++  )
++  const errorWorktreeId = visibleTerminalError ? controller.worktreeId : null
++  const wslBridgeDistro = useAppStoreFieldsWhen(
++    Boolean(errorWorktreeId),
++    ['activeWorktreeId', 'activeWorkspaceExecutionHostId', 'repos', 'worktreesByRepo'],
++    (state) => {
++      const worktree = errorWorktreeId ? findWorktreeById(state, errorWorktreeId) : null
++      return worktree ? (parseWslUncPath(worktree.path)?.distro ?? null) : null
++    },
++    null
+   )
+-  // Read only while an error shows: a share project's missing distro gets its own next steps.
+-  const wslBridgeDistro = useAppStore((s) => {
+-    const worktree =
+-      visibleTerminalError && controller.worktreeId
+-        ? findWorktreeById(s, controller.worktreeId)
+-        : null
+-    return worktree ? (parseWslUncPath(worktree.path)?.distro ?? null) : null
+-  })
+   // Why an effect: the pane's server lives on its transport, a ref render can't read.
+   const [connectTarget, setConnectTarget] = useState<string | null>(null)
+   const activePaneId = activePane?.id
+diff --git a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
+index 04f7d8fb068a60f1582e63734d09f4393c2e4b41..218ed7e4b0dec55aeb2ae04fc329b676388b344e 100644
+--- a/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
++++ b/src/renderer/src/components/terminal-pane/controller/TerminalPaneSurface.tsx
+@@ -23,7 +23,7 @@ import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
+ import type { TerminalPaneController } from './use-terminal-pane-controller'
+ // oxfmt-ignore
+ import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
+-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
++import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+@@ -112,15 +112,18 @@ export function TerminalPaneSurface({
+     titleUsesLightSurface,
+     visibleQuickCommandHosts,
+     visibleLaunchRefusal,
++    visibleTerminalError,
+     worktreeId
+   } = controller
+   // Why: an SSH, runtime, or not-yet-known host must not be described with this client's OS/shell.
+-  const paneOnClient = useAppStoreFields(
++  const paneOnClient = useAppStoreFieldsWhen(
++    Boolean(visibleTerminalError),
+     workspaceOwnerKeys,
+-    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID
++    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID,
++    false
+   )
+   const errorReplacedByStartCard = useWslHostStartCardReplacesPaneError(
+-    worktreeId,
++    visibleTerminalError ? worktreeId : null,
+     activePaneRuntimeEnvironmentId
+   )
+   const hasPaneHeader = showsPaneHeaders({ showSplitButton })
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx
+index 13407bd873d2b0f505b0ad6b1436c4a2effdf2d8..105ce7777e3fd3f9c7efac4048f941a0ae62397e 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx
++++ b/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals.tsx
+@@ -17,11 +17,11 @@ import {
+ import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
+ import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
+ import {
+-  selectWslHostAwaitingUserConnect,
+-  selectWslHostRefusingUntilReady
++  selectWslHostWait,
++  wslHostConnectKeys
+ } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
+-import { useAppStore } from '@/store/index'
+-import { useAppStoreKey } from '@/store/use-app-store-keys'
++import { appStoreActions } from '@/store/actions'
++import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+ import { hasLeftoverServerFiles } from '@/runtime/hosts/wsl/wsl-host-set-aside'
+ import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
+ import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+@@ -99,13 +99,12 @@ export function TerminalPaneRecoveryPortals({
+     if (!pairingRefusedEnvironmentId) {
+       return
+     }
+-    const state = useAppStore.getState()
+-    state.openSettingsTarget({
++    appStoreActions.openSettingsTarget({
+       pane: 'servers',
+       repoId: null,
+       sectionId: pairingRefusedEnvironmentId
+     })
+-    state.openSettingsPage()
++    appStoreActions.openSettingsPage()
+   }, [pairingRefusedEnvironmentId])
+   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
+   // One subscription for both the card and the retry: one listener per mounted surface.
+@@ -114,14 +113,15 @@ export function TerminalPaneRecoveryPortals({
+   )
+   const stoppedWslDistro = ownerWslHost?.state === 'distro-stopped' ? ownerWslHost.distro : null
+   const distroToSetAside = hasLeftoverServerFiles(ownerWslHost) ? ownerWslHost?.distro : undefined
+-  // Switch off: only the user's Connect makes a WSL host's first connect, so Reconnect asks for one.
+-  const awaitingConnect = useAppStore((s) =>
+-    selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
+-  )
+-  // Why not awaitingConnect: a pane refused while the host connects or after a failed Connect waits for Ready too.
+-  const refusingUntilReady = useAppStore((s) =>
+-    selectWslHostRefusingUntilReady(s, ownerEnvironmentId)
++  const waitFor = useAppStoreFieldsWhen(
++    ownerEnvironmentId !== null,
++    wslHostConnectKeys,
++    (state) => selectWslHostWait(state, ownerEnvironmentId),
++    null
+   )
++  const awaitingConnect = waitFor === 'connect'
++  // Even while Connect is running or has failed, refused panes wait for Ready.
++  const refusingUntilReady = waitFor !== null
+   const { setTerminalError, setTerminalErrorsByPaneId } = controller
+   const ownerWslDistro = ownerWslHost?.distro ?? null
+   // Why scoped to this host's distro: a pane on another, still-refused host keeps its line.
+diff --git a/src/renderer/src/lib/workspace/ownership/workspace-runtime-environment.ts b/src/renderer/src/lib/workspace/ownership/workspace-runtime-environment.ts
+index 922ecb42c5f156675735be5227f1b5d0d0ea4dd7..ae30939a258f0c60d525ed0d33a17d34605f01d0 100644
+--- a/src/renderer/src/lib/workspace/ownership/workspace-runtime-environment.ts
++++ b/src/renderer/src/lib/workspace/ownership/workspace-runtime-environment.ts
+@@ -1,4 +1,4 @@
+-import { useAppStoreFields } from '../../../store/use-app-store-keys'
++import { useAppStoreFieldsWhen } from '../../../store/use-app-store-keys'
+ import type { AppState } from '../../../store/types'
+ import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+ import { workspaceOwnerHostId, workspaceRowOwnerKeys } from './workspace-row-owner-host'
+@@ -14,7 +14,10 @@ export function selectWorkspaceRuntimeEnvironmentId(
+ export function useWorkspaceRuntimeEnvironmentId(
+   worktreeId: string | null | undefined
+ ): string | null {
+-  return useAppStoreFields(workspaceRowOwnerKeys, (state) =>
+-    selectWorkspaceRuntimeEnvironmentId(state, worktreeId)
++  return useAppStoreFieldsWhen(
++    Boolean(worktreeId),
++    workspaceRowOwnerKeys,
++    (state) => selectWorkspaceRuntimeEnvironmentId(state, worktreeId),
++    null
+   )
+ }
+diff --git a/src/renderer/src/lib/workspace/persistence/stranded-editor-drafts.ts b/src/renderer/src/lib/workspace/persistence/stranded-editor-drafts.ts
+index c0434bf5d133f3fbbeca5f9b26d51a2963f2dfa7..640c0bf74dfe9c9f9f2635925d05d461badd6377 100644
+--- a/src/renderer/src/lib/workspace/persistence/stranded-editor-drafts.ts
++++ b/src/renderer/src/lib/workspace/persistence/stranded-editor-drafts.ts
+@@ -1,9 +1,38 @@
+-import { foldRepeatedEditorFiles } from '../../../../../shared/workspace-session/repeated-editor-files'
++import {
++  foldRepeatedEditorFiles,
++  holdsUnsavedText,
++  unsavedDraftFiles
++} from '../../../../../shared/workspace-session/repeated-editor-files'
+ import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+ 
+ /** Saved drafts no tab restored (workspace gone while Orca was closed, or another text for an open file), by owner key; saves carry them until recovered. */
+ export type StrandedEditorDrafts = Record<string, PersistedOpenFile[]>
+ 
++/**
++ * A paired server's layout names every tab, so an unsaved file of its own that no tab there shows
++ * would stay open but hidden: its text is stranded instead, for recovery.
++ */
++export function restorableEditorFiles(
++  files: PersistedOpenFile[],
++  tabs: readonly { entityId: string }[] | undefined
++): { restoredFiles: PersistedOpenFile[]; drafts: PersistedOpenFile[] } {
++  const folded = foldRepeatedEditorFiles(files)
++  const isHidden = (file: PersistedOpenFile): boolean =>
++    tabs !== undefined &&
++    Boolean(file.runtimeEnvironmentId) &&
++    holdsUnsavedText(file) &&
++    !tabs.some(
++      ({ entityId }) =>
++        entityId.endsWith(file.filePath) || entityId.includes(encodeURIComponent(file.filePath))
++    )
++  return {
++    restoredFiles: folded.filter((file) => !isHidden(file)),
++    drafts: folded.flatMap((file) =>
++      isHidden(file) ? unsavedDraftFiles([file]) : (file.strandedDrafts ?? [])
++    )
++  }
++}
++
+ /** A live tab's own draft wins; a clean live tab yields to the stranded draft the user never saw. */
+ export function withStrandedEditorDrafts(
+   byWorktree: Record<string, PersistedOpenFile[]>,
+diff --git a/src/renderer/src/runtime/hosts/wsl/wsl-host-awaiting-user-connect.ts b/src/renderer/src/runtime/hosts/wsl/wsl-host-awaiting-user-connect.ts
+index 021623eb73adb001aa405d7ce2b69b85b18fc18b..f2a164aa074a757869b74cd35a86819cb6471040 100644
+--- a/src/renderer/src/runtime/hosts/wsl/wsl-host-awaiting-user-connect.ts
++++ b/src/renderer/src/runtime/hosts/wsl/wsl-host-awaiting-user-connect.ts
+@@ -1,42 +1,44 @@
+ import type { AppState } from '@/store/types'
+-import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
++import { runtimeEnvironmentById } from '../runtime-environment-catalog-index'
+ import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+ import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+ 
+-type WslHostSlice = Pick<AppState, 'settings' | 'runtimeEnvironments' | 'wslHostStatuses'>
++export const wslHostConnectKeys = ['settings', 'runtimeEnvironments', 'wslHostStatuses'] as const
++type WslHostSlice = Pick<AppState, (typeof wslHostConnectKeys)[number]>
+ 
+ // Why: live, failed, or stopped statuses explain themselves; only a never-dialed or idle host needs this hint.
+ const NOT_DIALED_STATES = new Set(['idle', 'closed'])
+ 
+-/** The host's state when it is a saved WSL host and the setting is off; null otherwise. */
+-function switchOffWslHostState(
++// Only a saved WSL host with the switch off can refuse the pane until Ready.
++export function selectWslHostRefusingUntilReady(
+   state: WslHostSlice,
+   environmentId: string | null | undefined
+-): { hostState: WslHostConnectionState | undefined } | null {
++): boolean {
+   if (!environmentId || isWslHostsSettingOn(state.settings)) {
+-    return null
++    return false
+   }
+-  const environment = state.runtimeEnvironments.find((entry) => entry.id === environmentId)
+-  if (!environment || !isWslHostRuntimeEnvironment(environment)) {
+-    return null
+-  }
+-  return { hostState: state.wslHostStatuses[environment.id]?.state }
++  const environment = runtimeEnvironmentById(state.runtimeEnvironments, environmentId)
++  return (
++    !!environment &&
++    isWslHostRuntimeEnvironment(environment) &&
++    state.wslHostStatuses[environmentId]?.state !== 'ready'
++  )
+ }
+ 
+-/** A saved WSL host not dialed while the setting is off: only the user's Connect connects it. */
+-export function selectWslHostAwaitingUserConnect(
++export function selectWslHostWait(
+   state: WslHostSlice,
+   environmentId: string | null | undefined
+-): boolean {
+-  const host = switchOffWslHostState(state, environmentId)
+-  return host !== null && (!host.hostState || NOT_DIALED_STATES.has(host.hostState))
++): 'connect' | 'ready' | null {
++  if (!environmentId || !selectWslHostRefusingUntilReady(state, environmentId)) {
++    return null
++  }
++  const hostState = state.wslHostStatuses[environmentId]?.state
++  return !hostState || NOT_DIALED_STATES.has(hostState) ? 'connect' : 'ready'
+ }
+ 
+-/** Setting off and not Ready: main may refuse this host's calls (connecting and failed too), so its panes wait for Ready. */
+-export function selectWslHostRefusingUntilReady(
++export function selectWslHostAwaitingUserConnect(
+   state: WslHostSlice,
+   environmentId: string | null | undefined
+ ): boolean {
+-  const host = switchOffWslHostState(state, environmentId)
+-  return host !== null && host.hostState !== 'ready'
++  return selectWslHostWait(state, environmentId) === 'connect'
+ }
+diff --git a/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-diff.ts b/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-diff.ts
+index 7be20e1dc3e02af74d38553ee1894415dfc6744b..9596f7071b73501c901951b6f0c97cf2d3c43428 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-diff.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-diff.ts
+@@ -10,6 +10,10 @@ import {
+ } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+ import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+ import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
++import {
++  withStrandedEditorDrafts,
++  type StrandedEditorDrafts
++} from '@/lib/workspace/persistence/stranded-editor-drafts'
+ import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
+ import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
+ import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+@@ -30,7 +34,8 @@ function sameDraftMeta(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
+     a.worktreeId === b.worktreeId &&
+     a.language === b.language &&
+     a.isPreview === b.isPreview &&
+-    a.lastKnownDiskSignature === b.lastKnownDiskSignature
++    a.lastKnownDiskSignature === b.lastKnownDiskSignature &&
++    structuralValuesEqual(a.strandedDrafts, b.strandedDrafts)
+   )
+ }
+ 
+@@ -45,16 +50,15 @@ function sameTabMeta(
+   )
+ }
+ 
+-export function diffDraftOverlayEntries(
+-  state: AppState,
+-  environmentId: string,
+-  sentDrafts: Map<string, TrackedDraft>,
+-  isInitialSync: boolean
+-): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove'> {
+-  const draftsSet: Record<string, PersistedOpenFile> = {}
+-  const draftsRemove: string[] = []
+-  const activeDirtyKeys = new Set<string>()
+-  const cleanKeysOnInit: string[] = []
++type DraftState = Pick<AppState, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>
++
++/** The server's unsaved texts this window holds, one entry per file; stranded ones travel on it. */
++function heldDraftEntries(
++  state: DraftState,
++  environmentId: string
++): { drafts: Map<string, PersistedOpenFile>; cleanKeys: string[] } {
++  const live: Record<string, PersistedOpenFile[]> = {}
++  const cleanKeys: string[] = []
+   for (const file of state.openFiles) {
+     if (
+       file.mode !== 'edit' ||
+@@ -63,18 +67,13 @@ export function diffDraftOverlayEntries(
+     ) {
+       continue
+     }
+-    const tabKey = pureClientDraftTabKey(file.worktreeId, file.filePath)
+     const draft =
+       file.isDirty && !isEditDroppedOnClose(file.id) ? state.editorDrafts[file.id] : undefined
+     if (draft === undefined) {
+-      if (isInitialSync) {
+-        cleanKeysOnInit.push(tabKey)
+-      }
++      cleanKeys.push(pureClientDraftTabKey(file.worktreeId, file.filePath))
+       continue
+     }
+-    activeDirtyKeys.add(tabKey)
+-    const prev = sentDrafts.get(tabKey)
+-    const entry: PersistedOpenFile = {
++    ;(live[file.worktreeId] ??= []).push({
+       filePath: file.filePath,
+       relativePath: file.relativePath,
+       worktreeId: file.worktreeId,
+@@ -85,7 +84,64 @@ export function diffDraftOverlayEntries(
+       ...(file.lastKnownDiskSignature
+         ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
+         : {})
++    })
++  }
++  const stranded: StrandedEditorDrafts = {}
++  for (const [ownerKey, files] of Object.entries(state.strandedEditorDrafts)) {
++    const own = files.filter((file) => file.runtimeEnvironmentId === environmentId)
++    if (own.length > 0) {
++      stranded[ownerKey] = own
++    }
++  }
++  const drafts = new Map<string, PersistedOpenFile>()
++  for (const [worktreeId, files] of Object.entries(withStrandedEditorDrafts(live, stranded))) {
++    for (const file of files) {
++      drafts.set(pureClientDraftTabKey(worktreeId, file.filePath), { ...file, worktreeId })
++    }
++  }
++  return { drafts, cleanKeys }
++}
++
++/** What main still has to forget of `recovered`, whose texts other tabs hold now. */
++export function recoveredDraftPatches(
++  state: DraftState,
++  recovered: readonly PersistedOpenFile[]
++): Map<string, PureClientDesktopOverlayPatch> {
++  const patches = new Map<string, PureClientDesktopOverlayPatch>()
++  const environmentIds = new Set(recovered.flatMap((file) => file.runtimeEnvironmentId ?? []))
++  for (const environmentId of environmentIds) {
++    const { drafts } = heldDraftEntries(state, environmentId)
++    const draftsSet: Record<string, PersistedOpenFile> = {}
++    const draftsRemove: string[] = []
++    for (const file of recovered) {
++      if (file.runtimeEnvironmentId !== environmentId) {
++        continue
++      }
++      const key = pureClientDraftTabKey(file.worktreeId, file.filePath)
++      const held = drafts.get(key)
++      if (held) {
++        draftsSet[key] = held
++      } else {
++        draftsRemove.push(key)
++      }
+     }
++    patches.set(environmentId, { draftsSet, draftsRemove })
++  }
++  return patches
++}
++
++export function diffDraftOverlayEntries(
++  state: DraftState,
++  environmentId: string,
++  sentDrafts: Map<string, TrackedDraft>,
++  isInitialSync: boolean
++): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove'> {
++  const draftsSet: Record<string, PersistedOpenFile> = {}
++  const draftsRemove: string[] = []
++  const { drafts, cleanKeys } = heldDraftEntries(state, environmentId)
++  for (const [tabKey, entry] of drafts) {
++    const draft = entry.dirtyDraftContent ?? ''
++    const prev = sentDrafts.get(tabKey)
+     if (prev && prev.draft === draft && sameDraftMeta(prev.entry, entry)) {
+       continue
+     }
+@@ -93,13 +149,13 @@ export function diffDraftOverlayEntries(
+     draftsSet[tabKey] = entry
+   }
+   for (const tabKey of sentDrafts.keys()) {
+-    if (!activeDirtyKeys.has(tabKey)) {
++    if (!drafts.has(tabKey)) {
+       sentDrafts.delete(tabKey)
+       draftsRemove.push(tabKey)
+     }
+   }
+-  for (const tabKey of cleanKeysOnInit) {
+-    if (!activeDirtyKeys.has(tabKey) && !draftsRemove.includes(tabKey)) {
++  for (const tabKey of isInitialSync ? cleanKeys : []) {
++    if (!drafts.has(tabKey) && !draftsRemove.includes(tabKey)) {
+       draftsRemove.push(tabKey)
+     }
+   }
+diff --git a/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.test.ts b/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.test.ts
+index 027d362317720e76ef538bf4537ddb69fa13fb5b..2d622f7950c824d4312db99729442b4eb49638ff 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.test.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.test.ts
+@@ -4,6 +4,9 @@ import type { BrowserPageAnnotation } from '../../../../../shared/browser/elemen
+ import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+ import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+ import type { AppState } from '@/store/types'
++import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
++import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
++import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
+ import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
+ 
+ const ENV_ID = 'env-overlay-sync'
+@@ -128,6 +131,7 @@ function makeBaseState(): AppState {
+     projectGroups: [],
+     openFiles: [],
+     editorDrafts: {},
++    strandedEditorDrafts: {},
+     browserTabsByWorktree: {},
+     browserPagesByWorkspace: { [BROWSER_TAB_ID]: [page] },
+     remoteBrowserPageHandlesByPageId: {},
+@@ -188,4 +192,40 @@ describe('createPureClientDesktopOverlaySync', () => {
+     expect(patches).toHaveLength(4)
+     expect(patches[3].browserPagesRemove).toEqual([BROWSER_TAB_ID])
+   })
++
++  it('keeps an unsaved text no tab shows until another tab holds it', () => {
++    const FILE = '/srv/ws-1/a.txt'
++    const KEY = pureClientDraftTabKey(WORKTREE_ID, FILE)
++    const stranded: PersistedOpenFile = {
++      filePath: FILE,
++      relativePath: 'a.txt',
++      worktreeId: WORKTREE_ID,
++      language: 'plaintext',
++      runtimeEnvironmentId: ENV_ID,
++      dirtyDraftContent: 'stranded'
++    }
++    const state: AppState = {
++      ...makeBaseState(),
++      openFiles: [{ ...stranded, id: FILE, mode: 'edit', isDirty: true }],
++      editorDrafts: { [FILE]: 'in the tab' },
++      strandedEditorDrafts: { [WORKTREE_ID]: [stranded] }
++    }
++    const patches: PureClientDesktopOverlayPatch[] = []
++    createPureClientDesktopOverlaySync(ENV_ID, {
++      debounceMs: 0,
++      sendPatch: (_envId, patch) => patches.push(patch)
++    }).sync(state, true)
++    expect(patches[0]?.draftsSet?.[KEY]).toMatchObject({
++      dirtyDraftContent: 'in the tab',
++      strandedDrafts: [{ dirtyDraftContent: 'stranded' }]
++    })
++
++    const after = { ...state, strandedEditorDrafts: {} }
++    const kept = recoveredDraftPatches(after, [stranded]).get(ENV_ID)?.draftsSet?.[KEY]
++    expect(kept?.dirtyDraftContent).toBe('in the tab')
++    expect(kept).not.toHaveProperty('strandedDrafts')
++    expect(
++      recoveredDraftPatches({ ...after, openFiles: [] }, [stranded]).get(ENV_ID)?.draftsRemove
++    ).toEqual([KEY])
++  })
+ })
+diff --git a/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.ts b/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.ts
+index 09e6ef06dcb6f3310fbf5fe6055146cd5a15518c..205efc882a89422c64715dcfd367f49fe4b213b1 100644
+--- a/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.ts
++++ b/src/renderer/src/runtime/workspace-layout/server/pure-client-desktop-overlay-sync.ts
+@@ -46,6 +46,7 @@ export function createPureClientDesktopOverlaySync(
+   let lastSeenBrowserTabs: AppState['browserTabsByWorktree'] | null = null
+   let lastSeenOpenFiles: AppState['openFiles'] | null = null
+   let lastSeenDrafts: AppState['editorDrafts'] | null = null
++  let lastSeenStranded: AppState['strandedEditorDrafts'] | null = null
+   let lastSeenGroups: AppState['groupsByWorktree'] | null = null
+   let lastSeenActiveGroups: AppState['activeGroupIdByWorktree'] | null = null
+   let flushedPages: AppState['browserPagesByWorkspace'] | null = null
+@@ -54,6 +55,7 @@ export function createPureClientDesktopOverlaySync(
+   let flushedBrowserTabs: AppState['browserTabsByWorktree'] | null = null
+   let flushedOpenFiles: AppState['openFiles'] | null = null
+   let flushedDrafts: AppState['editorDrafts'] | null = null
++  let flushedStranded: AppState['strandedEditorDrafts'] | null = null
+   let flushedGroups: AppState['groupsByWorktree'] | null = null
+   let flushedActiveGroups: AppState['activeGroupIdByWorktree'] | null = null
+ 
+@@ -79,10 +81,12 @@ export function createPureClientDesktopOverlaySync(
+     if (
+       !initializedSent ||
+       state.openFiles !== flushedOpenFiles ||
+-      state.editorDrafts !== flushedDrafts
++      state.editorDrafts !== flushedDrafts ||
++      state.strandedEditorDrafts !== flushedStranded
+     ) {
+       flushedOpenFiles = state.openFiles
+       flushedDrafts = state.editorDrafts
++      flushedStranded = state.strandedEditorDrafts
+       draftPatch = diffDraftOverlayEntries(state, environmentId, sentDrafts, !initializedSent)
+     }
+     let browserPatch: Pick<
+@@ -133,6 +137,7 @@ export function createPureClientDesktopOverlaySync(
+       state.browserTabsByWorktree !== flushedBrowserTabs ||
+       state.openFiles !== flushedOpenFiles ||
+       state.editorDrafts !== flushedDrafts ||
++      state.strandedEditorDrafts !== flushedStranded ||
+       state.groupsByWorktree !== flushedGroups ||
+       state.activeGroupIdByWorktree !== flushedActiveGroups
+     ) {
+@@ -142,6 +147,7 @@ export function createPureClientDesktopOverlaySync(
+       lastSeenBrowserTabs = state.browserTabsByWorktree
+       lastSeenOpenFiles = state.openFiles
+       lastSeenDrafts = state.editorDrafts
++      lastSeenStranded = state.strandedEditorDrafts
+       lastSeenGroups = state.groupsByWorktree
+       lastSeenActiveGroups = state.activeGroupIdByWorktree
+       flushState(state)
+@@ -172,6 +178,7 @@ export function createPureClientDesktopOverlaySync(
+         state.browserTabsByWorktree === lastSeenBrowserTabs &&
+         state.openFiles === lastSeenOpenFiles &&
+         state.editorDrafts === lastSeenDrafts &&
++        state.strandedEditorDrafts === lastSeenStranded &&
+         state.groupsByWorktree === lastSeenGroups &&
+         state.activeGroupIdByWorktree === lastSeenActiveGroups
+       ) {
+@@ -183,6 +190,7 @@ export function createPureClientDesktopOverlaySync(
+       lastSeenBrowserTabs = state.browserTabsByWorktree
+       lastSeenOpenFiles = state.openFiles
+       lastSeenDrafts = state.editorDrafts
++      lastSeenStranded = state.strandedEditorDrafts
+       lastSeenGroups = state.groupsByWorktree
+       lastSeenActiveGroups = state.activeGroupIdByWorktree
+       if (force || debounceMs <= 0) {
+diff --git a/src/renderer/src/store/github/refresh/worktree-refresh.ts b/src/renderer/src/store/github/refresh/worktree-refresh.ts
+index 9c15df80cc32b38c8d3cdbca8f185348c2c6df51..3e8c01d31013d92ceabf6edbb8d6f3f95e8162bd 100644
+--- a/src/renderer/src/store/github/refresh/worktree-refresh.ts
++++ b/src/renderer/src/store/github/refresh/worktree-refresh.ts
+@@ -28,8 +28,11 @@ import type { GitHubPRRefreshCandidate } from '../../../../../shared/github/pull
+ import type { Repo } from '../../../../../shared/repository/repo-types'
+ import type { Worktree } from '../../../../../shared/worktree/types'
+ 
++type WorktreeLookupState = Pick<AppState, 'repos' | 'worktreesByRepo'>
++
+ export function findWorktreeById(
+-  state: AppState,
++  state: WorktreeLookupState &
++    Pick<AppState, 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'>,
+   worktreeId: string,
+   executionHostId?: string,
+   lookupIndex = getWorktreeLookupIndex(state)
+@@ -110,7 +113,7 @@ export function findWorktreeReviewOwner(
+ }
+ 
+ function matchesLegacyReviewRepository(
+-  state: AppState,
++  state: Pick<AppState, 'repos'>,
+   worktree: Worktree,
+   hostId: ExecutionHostId
+ ): boolean {
+@@ -137,7 +140,7 @@ export type WorktreeLookupIndex = {
+ const EMPTY_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
+ const EMPTY_WORKTREE_REPOS: AppState['repos'] = []
+ 
+-export function buildWorktreeLookupIndex(state: AppState): WorktreeLookupIndex {
++export function buildWorktreeLookupIndex(state: WorktreeLookupState): WorktreeLookupIndex {
+   const byId = new Map<string, WorktreeLookupEntry>()
+   for (const worktrees of Object.values(selectWorktreesByRepo(state) ?? EMPTY_WORKTREES_BY_REPO)) {
+     for (const worktree of worktrees) {
+@@ -170,7 +173,7 @@ const worktreeLookupIndexes = new WeakMap<
+   { repos: AppState['repos']; index: WorktreeLookupIndex }
+ >()
+ 
+-export function getWorktreeLookupIndex(state: AppState): WorktreeLookupIndex {
++export function getWorktreeLookupIndex(state: WorktreeLookupState): WorktreeLookupIndex {
+   const worktreesByRepo = selectWorktreesByRepo(state) ?? EMPTY_WORKTREES_BY_REPO
+   const repos = state.repos ?? EMPTY_WORKTREE_REPOS
+   const cached = worktreeLookupIndexes.get(worktreesByRepo)
+diff --git a/src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts b/src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
+index c7b7276baadc6b429778d26541578c7e35da0919..5b16b01af8dcf3da2cf6013fbd9f316882d98400 100644
+--- a/src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
++++ b/src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
+@@ -2,11 +2,11 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
+ import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+ import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+ import type { AppState } from '../../../types'
+-import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
+ import {
+-  foldRepeatedEditorFiles,
+-  unsavedDraftFiles
+-} from '../../../../../../shared/workspace-session/repeated-editor-files'
++  restorableEditorFiles,
++  type StrandedEditorDrafts
++} from '@/lib/workspace/persistence/stranded-editor-drafts'
++import { unsavedDraftFiles } from '../../../../../../shared/workspace-session/repeated-editor-files'
+ import { isMarkdownPreviewTab } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+ import type { OpenFile } from '../types/open-file'
+ import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
+@@ -126,8 +126,10 @@ export function buildHydratedEditorSessionState(
+       }
+       continue
+     }
+-    const restoredFiles = foldRepeatedEditorFiles(files)
+-    const drafts = restoredFiles.flatMap((file) => file.strandedDrafts ?? [])
++    const { restoredFiles, drafts } = restorableEditorFiles(
++      files,
++      session.unifiedTabs && (session.unifiedTabs[worktreeId] ?? [])
++    )
+     if (drafts.length > 0) {
+       strandedEditorDrafts[worktreeId] = drafts
+     }
+diff --git a/src/renderer/src/store/slices/editor/hydration/repeated-editor-drafts-restart.test.ts b/src/renderer/src/store/slices/editor/hydration/repeated-editor-drafts-restart.test.ts
+index dc438e4f2008996736c43c52c7233785d1eb6d72..dff0fcf7cc0dfa2abc2cf596173f931015a531d1 100644
+--- a/src/renderer/src/store/slices/editor/hydration/repeated-editor-drafts-restart.test.ts
++++ b/src/renderer/src/store/slices/editor/hydration/repeated-editor-drafts-restart.test.ts
+@@ -7,6 +7,7 @@ import { nameBasedLoadContext } from '../../../../../../shared/workspace-layout/
+ import { saveWorkspaceLayout } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-save'
+ import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
+ import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
++import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
+ import { buildHydratedEditorSessionState } from './hydrated-editor-session-state'
+ 
+ const WORKTREE = 'repo::/repo'
+@@ -102,3 +103,32 @@ it('gives a clean or read-only record no text that belongs to another host', ()
+   ])
+   expect(texts(restart(twoOwners))).toEqual({ tabs: ['local', 'remote'], stranded: [] })
+ })
++
++it("strands a paired server's unsaved file that no tab of its workspace shows", () => {
++  const file = record({ dirtyDraftContent: 'moved', runtimeEnvironmentId: 'server' })
++  const hydrateWithTabs = (entityIds: string[]) =>
++    buildHydratedEditorSessionState(
++      {
++        ...session([file]),
++        unifiedTabs: {
++          [WORKTREE]: entityIds.map((entityId, sortOrder) => ({
++            id: entityId,
++            entityId,
++            groupId: 'g1',
++            worktreeId: WORKTREE,
++            contentType: 'editor',
++            label: 'index.ts',
++            customLabel: null,
++            color: null,
++            sortOrder,
++            createdAt: 0
++          }))
++        }
++      },
++      new Set([WORKTREE]),
++      WORKTREE
++    ).state
++  expect(texts(hydrateWithTabs([]))).toEqual({ tabs: [], stranded: ['moved'] })
++  const owned = buildOwnedEditorFileId(file.filePath, WORKTREE, 'server')
++  expect(texts(hydrateWithTabs([owned]))).toEqual({ tabs: ['moved'], stranded: [] })
++})
+diff --git a/src/renderer/src/store/workspace-layout/frames/frame-editor-draft-patch.ts b/src/renderer/src/store/workspace-layout/frames/frame-editor-draft-patch.ts
+index 63a00eafb57ba56bdec0ae819eead6df231e473f..1e3eeeaf0fdf5ca80c6345e7d3354606324e7d68 100644
+--- a/src/renderer/src/store/workspace-layout/frames/frame-editor-draft-patch.ts
++++ b/src/renderer/src/store/workspace-layout/frames/frame-editor-draft-patch.ts
+@@ -16,11 +16,15 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
+       | 'editorBufferIdOf'
+       | 'editorBufferViews'
+       | 'frameEditorDraftsByFileId'
++      | 'strandedEditorDrafts'
+     >
+   >
+ 
+ export type FrameEditorDraftPatch = Partial<
+-  Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
++  Pick<
++    AppState,
++    'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId' | 'strandedEditorDrafts'
++  >
+ >
+ 
+ export type FrameEditorDraftResult = {
+@@ -81,9 +85,11 @@ export function buildLayoutFrameEditorDraftPatch(params: {
+   readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts'>
+   readonly keptFiles: readonly OpenFile[]
+   readonly addedFiles: readonly OpenFile[]
+-  readonly droppedFileIds: readonly string[]
++  readonly droppedFiles: readonly OpenFile[]
++  /** False for a workspace that is gone: its removal has its own notice for unsaved files. */
++  readonly isWorkspaceShown: (worktreeId: string) => boolean
+ }): FrameEditorDraftResult {
+-  const { state, built, keptFiles, addedFiles, droppedFileIds } = params
++  const { state, built, keptFiles, addedFiles, droppedFiles, isWorkspaceShown } = params
+   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
+   let editorDrafts = state.editorDrafts
+   let editorBuffers = state.editorBuffers
+@@ -133,7 +139,16 @@ export function buildLayoutFrameEditorDraftPatch(params: {
+     baselines[fileId] = { draft: next, locallyEdited }
+   }
+ 
+-  for (const fileId of droppedFileIds) {
++  let stranded = state.strandedEditorDrafts
++  for (const file of droppedFiles) {
++    const fileId = file.id
++    const lost = localDraftBaselineOf(file, state.editorDrafts ?? {})
++    // The server closed the tab; a tab closed here has saved or discarded its text by now.
++    if (lost && stranded && file.runtimeEnvironmentId && isWorkspaceShown(file.worktreeId)) {
++      const { worktreeId, filePath, relativePath, language, runtimeEnvironmentId } = file
++      const draft = { filePath, relativePath, worktreeId, language, runtimeEnvironmentId, ...lost }
++      stranded = { ...stranded, [worktreeId]: [...(stranded[worktreeId] ?? []), draft] }
++    }
+     if (editorDrafts !== undefined && fileId in editorDrafts) {
+       editorDrafts = editorDrafts === state.editorDrafts ? { ...editorDrafts } : editorDrafts
+       delete editorDrafts[fileId]
+@@ -210,6 +225,9 @@ export function buildLayoutFrameEditorDraftPatch(params: {
+   if (editorDrafts !== state.editorDrafts) {
+     patch.editorDrafts = editorDrafts
+   }
++  if (stranded !== state.strandedEditorDrafts) {
++    patch.strandedEditorDrafts = stranded
++  }
+   if (editorBuffers !== state.editorBuffers) {
+     patch.editorBuffers = editorBuffers
+   }
+diff --git a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts
+index f18977bfbb2f375769ca39bfe391b2b3c20e671c..e099360b10d571d12570fb3e0f0723b0334d2526 100644
+--- a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts
++++ b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-editor-drafts.test.ts
+@@ -416,6 +416,41 @@ describe('layout-frame editor draft hydration across window moves', () => {
+     }
+   })
+ 
++  it('keeps the unsaved text of a paired-server file whose tab the server closed, not of a window that gave the workspace up', () => {
++    const typed = (): SimulatedWindow => {
++      const win = createWindow('main')
++      deliverOwnerTransfer(
++        null,
++        win,
++        buildMainSession([
++          { filePath: FILE_A, relativePath: 'server.ts' },
++          { filePath: FILE_B, relativePath: 'config.ts' }
++        ])
++      )
++      win.store.setState((state) => ({
++        openFiles: state.openFiles.map((file) => ({ ...file, runtimeEnvironmentId: 'env-1' }))
++      }))
++      win.store.getState().setEditorDraft(FILE_A, 'typed here')
++      win.store.getState().markFileDirty(FILE_A, true)
++      return win
++    }
++
++    const closedByServer = typed()
++    deliverRecordsUpdate(
++      closedByServer,
++      buildMainSession([{ filePath: FILE_B, relativePath: 'config.ts' }])
++    )
++    expect(closedByServer.store.getState().openFiles.map((file) => file.id)).toEqual([FILE_B])
++    expect(closedByServer.store.getState().strandedEditorDrafts[WS_KEY]).toMatchObject([
++      { filePath: FILE_A, dirtyDraftContent: 'typed here' }
++    ])
++
++    const gaveUp = typed()
++    deliverOwnerTransfer(gaveUp, createWindow('other'), buildMainSession([]))
++    expect(gaveUp.store.getState().openFiles).toEqual([])
++    expect(gaveUp.store.getState().strandedEditorDrafts).toEqual({})
++  })
++
+   it('REVIEW-56106: editing a non-frame file creates no baseline entry and closing/pruning removes stale baselines', () => {
+     const winA = createWindow('main')
+     // Editing a file that never arrived from a layout frame must not create an orphan baseline entry.
+diff --git a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
+index d7b1e730822e32af26fda0494497a97bc0bce127..d15ad22e9fc8311c8da4442b99df2648fd30267c 100644
+--- a/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
++++ b/src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
+@@ -193,7 +193,7 @@ export function buildLayoutFrameStorePatch(
+   }
+   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
+   const keptFiles: AppState['openFiles'] = []
+-  const droppedFileIds: string[] = []
++  const droppedFiles: AppState['openFiles'] = []
+   for (const file of state.openFiles) {
+     if (keeps(file)) {
+       if (file.isUntitled === true && built.openFiles.length > 0) {
+@@ -206,7 +206,7 @@ export function buildLayoutFrameStorePatch(
+       }
+       keptFiles.push(file)
+     } else {
+-      droppedFileIds.push(file.id)
++      droppedFiles.push(file)
+     }
+   }
+   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
+@@ -215,7 +215,8 @@ export function buildLayoutFrameStorePatch(
+     built,
+     keptFiles,
+     addedFiles,
+-    droppedFileIds
++    droppedFiles,
++    isWorkspaceShown: (key) => built.groupsByWorktree[key] !== undefined
+   })
+   const files = linkMarkdownPreviewSources(patchedFiles)
+   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
