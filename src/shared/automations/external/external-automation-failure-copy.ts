@@ -6,3 +6,11 @@ export const OPENCLAW_AUTOMATION_FAILURE_COPY = {
   localGatewayRequired:
     'OpenClaw on this computer uses a Gateway on another machine. Manage its automations there.'
 } as const
+
+/** OpenClaw answered: a retry would say the same, and its jobs cannot be managed from here. */
+export function isDefiniteOpenClawAnswer(error: string | null): boolean {
+  return (
+    error === OPENCLAW_AUTOMATION_FAILURE_COPY.localGatewayRequired ||
+    error === OPENCLAW_AUTOMATION_FAILURE_COPY.incompleteInventory
+  )
+}

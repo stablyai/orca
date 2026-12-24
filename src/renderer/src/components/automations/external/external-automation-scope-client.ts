@@ -5,6 +5,7 @@ import type {
   ExternalAutomationManager,
   ExternalAutomationProvider
 } from '../../../../../shared/automations/external/external-automation'
+import { isDefiniteOpenClawAnswer } from '../../../../../shared/automations/external/external-automation-failure-copy'
 import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { EXTERNAL_AUTOMATION_PROVIDERS } from '../../../../../shared/automations/external/external-automation-scope'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
@@ -101,8 +102,9 @@ export async function listScopedExternalAutomationManagers(
     if (!result.manager) {
       continue
     }
-    if (result.manager.status === 'unavailable' && result.manager.error) {
-      failures.push({ scope, message: result.manager.error })
+    const { status, error } = result.manager
+    if (status === 'unavailable' && error && !isDefiniteOpenClawAnswer(error)) {
+      failures.push({ scope, message: error })
     }
     managers.push({ scope, manager: result.manager })
   }

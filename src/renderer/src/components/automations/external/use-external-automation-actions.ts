@@ -18,12 +18,11 @@ import type { AutomationsPageActionContext } from '../automations-page-action-co
 async function executeExternalAutomationAction({
   local,
   list,
-  pageRefresh,
   scope,
   job,
   action,
   t
-}: Pick<AutomationsPageActionContext, 'local' | 'list' | 'pageRefresh'> & {
+}: Pick<AutomationsPageActionContext, 'local' | 'list'> & {
   scope: ExternalAutomationScope
   job: ExternalAutomationJob
   action: ExternalAutomationAction
@@ -44,7 +43,7 @@ async function executeExternalAutomationAction({
     if (action === 'run') {
       useAppStore.getState().recordFeatureInteraction('automation-run')
     }
-    await pageRefresh.refresh({ awaitExternalManagers: true })
+    await scopedExternal.reload()
     if (action === 'delete') {
       const deletedKey = externalAutomationJobKey(scope, job.id)
       if (selectedExternalKeyRef.current === deletedKey) {
@@ -75,7 +74,7 @@ async function executeExternalAutomationAction({
               )
     )
   } catch (error) {
-    await pageRefresh.refresh().catch(() => undefined)
+    await scopedExternal.reload().catch(() => undefined)
     toast.error(
       error instanceof Error
         ? getExternalAutomationErrorMessage(error.message, t)
@@ -92,9 +91,8 @@ async function executeExternalAutomationAction({
 /** External manager actions always carry the scope that produced their row. */
 export function useExternalAutomationActions({
   local,
-  list,
-  pageRefresh
-}: AutomationsPageActionContext) {
+  list
+}: Pick<AutomationsPageActionContext, 'local' | 'list'>) {
   const t = useTranslate()
   const { setSelectedAutomationRunPageId, setExternalDeleteTarget, externalDeleteTarget } = local
 
@@ -102,8 +100,7 @@ export function useExternalAutomationActions({
     scope: ExternalAutomationScope,
     job: ExternalAutomationJob,
     action: ExternalAutomationAction
-  ): Promise<void> =>
-    executeExternalAutomationAction({ local, list, pageRefresh, scope, job, action, t })
+  ): Promise<void> => executeExternalAutomationAction({ local, list, scope, job, action, t })
 
   const openAutomationRunPage = (run: AutomationRun): void => {
     setSelectedAutomationRunPageId(run.id)

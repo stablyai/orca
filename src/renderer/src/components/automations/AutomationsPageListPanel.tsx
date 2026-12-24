@@ -12,6 +12,7 @@ import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
 import { preloadAutomationsEditorDialog } from './LazyAutomationsPageEditorDialog'
 import { nextAutomationListSort } from './listing/automation-list-view'
 import { ExternalAutomationUncheckedHostsLine } from './external/ExternalAutomationUncheckedHostsLine'
+import { externalAutomationScopes } from './external/external-automation-scope-client'
 import { externalAutomationScopeKey } from './external/external-automation-scope-keys'
 import { AUTOMATIONS_FLUSH_BAND_CLASS } from './use-automations-list-chrome'
 
@@ -81,14 +82,6 @@ export function AutomationsPageListPanel({
       hostCatalog.selectHost({ kind: 'all' })
     }
   }
-  // A user's own refresh must probe a failed host again, not replay its cached failure.
-  const refreshUncheckedHosts = (): void => {
-    void pageRefresh.refresh({
-      refreshExternalScopeKeys: list.scopedExternal.failures.map((failure) =>
-        externalAutomationScopeKey(failure.scope)
-      )
-    })
-  }
   return (
     <>
       <RailPageHeader
@@ -106,7 +99,11 @@ export function AutomationsPageListPanel({
                 busy={isLoading}
                 onRefresh={() => {
                   hostCatalog.refreshHosts()
-                  refreshUncheckedHosts()
+                  void pageRefresh.refresh({
+                    refreshExternalScopeKeys: externalAutomationScopes(
+                      list.externalScopeEntries
+                    ).map(externalAutomationScopeKey)
+                  })
                 }}
               />
               <RailPagePrimaryButton
@@ -148,7 +145,11 @@ export function AutomationsPageListPanel({
                     hostCatalog.recover('retry', host.entry)
                   }
                 }
-                refreshUncheckedHosts()
+                void pageRefresh.refresh({
+                  refreshExternalScopeKeys: list.scopedExternal.failures.map((failure) =>
+                    externalAutomationScopeKey(failure.scope)
+                  )
+                })
               }}
             />
           )}
@@ -156,7 +157,7 @@ export function AutomationsPageListPanel({
           onRecoverHost={(action, entry) => {
             hostCatalog.recover(action, entry)
             if (action === 'retry') {
-              void pageRefresh.refresh()
+              void pageRefresh.refresh({ refreshExternalScopeKeys: [] })
             }
           }}
           sortedListItems={list.sortedListItems}
