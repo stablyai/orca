@@ -5,6 +5,7 @@ export const BROWSER_FAMILY_LABELS: Record<string, string> = {
   helium: 'Helium',
   vivaldi: 'Vivaldi',
   arc: 'Arc',
+  dia: 'Dia',
   edge: 'Microsoft Edge',
   brave: 'Brave',
   firefox: 'Firefox',

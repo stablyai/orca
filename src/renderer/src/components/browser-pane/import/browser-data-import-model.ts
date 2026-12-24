@@ -33,6 +33,7 @@ const CHROMIUM_DATA_IMPORT_FAMILIES = new Set([
   'chromium',
   'brave',
   'arc',
+  'dia',
   'edge',
   'comet',
   'helium',

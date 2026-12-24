@@ -29,6 +29,7 @@ const MAC_OTHER_BROWSERS = [
   'Microsoft Edge',
   'Vivaldi',
   'Arc/User Data',
+  'Dia/User Data',
   'net.imput.helium',
   'com.operasoftware.Opera'
 ]

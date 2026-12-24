@@ -152,4 +152,18 @@ describe('detectBrowserAuthNotice', () => {
       })
     ).toEqual({ profileId: 'default', profileLabel: 'Default' })
   })
+
+  it('maps dia profiles to importedFrom Dia', () => {
+    expect(
+      toBrowserAuthNoticeProfile({
+        id: 'dia-1',
+        label: 'Dia',
+        source: { browserFamily: 'dia', importedAt: 1 }
+      })
+    ).toEqual({
+      profileId: 'dia-1',
+      profileLabel: 'Dia',
+      importedFrom: 'Dia'
+    })
+  })
 })
