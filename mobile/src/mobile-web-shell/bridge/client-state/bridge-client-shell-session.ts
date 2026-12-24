@@ -63,41 +63,10 @@ export type BridgeClientShellSession = {
   onTerminalKeyRailUpdate: (listener: (keys: BridgeTerminalKeyRail) => void) => () => void
   onColorSchemeUpdate: (listener: (scheme: BridgeColorScheme) => void) => () => void
   onUiLocaleUpdate: (listener: (locale: BridgeUiLocale | null) => void) => () => void
+  /** Fires when an `init` moved whether the page owns the host area, including a replacement's. */
+  onHostAreaUpdate: (listener: (ownsHostArea: boolean) => void) => () => void
   /** Drops the session and every listener waiting on one, which `close` is the only caller of. */
   close: () => void
-}
-
-/** The session's listeners, which the page client hands on as its own members. */
-export type BridgeShellSessionListeners = Pick<
-  BridgeClientShellSession,
-  | 'onReady'
-  | 'onRouteUpdate'
-  | 'onStorageUpdate'
-  | 'onSafeAreaInsetsUpdate'
-  | 'onKeyboardInsetUpdate'
-  | 'onColorSchemeUpdate'
-  | 'onUiLocaleUpdate'
-  | 'onPageGeometryUpdate'
-  | 'onFoldDivisionUpdate'
-  | 'onTerminalKeyRailUpdate'
->
-
-/** Picked rather than spread: the session's `accept` and `close` are the client's alone. */
-export function shellSessionListeners(
-  session: BridgeClientShellSession
-): BridgeShellSessionListeners {
-  return {
-    onReady: session.onReady,
-    onRouteUpdate: session.onRouteUpdate,
-    onStorageUpdate: session.onStorageUpdate,
-    onSafeAreaInsetsUpdate: session.onSafeAreaInsetsUpdate,
-    onKeyboardInsetUpdate: session.onKeyboardInsetUpdate,
-    onColorSchemeUpdate: session.onColorSchemeUpdate,
-    onUiLocaleUpdate: session.onUiLocaleUpdate,
-    onPageGeometryUpdate: session.onPageGeometryUpdate,
-    onFoldDivisionUpdate: session.onFoldDivisionUpdate,
-    onTerminalKeyRailUpdate: session.onTerminalKeyRailUpdate
-  }
 }
 
 export function createBridgeClientShellSession(args: {
@@ -117,6 +86,7 @@ export function createBridgeClientShellSession(args: {
   const railListeners = new Set<(keys: BridgeTerminalKeyRail) => void>()
   const schemeListeners = new Set<(scheme: BridgeColorScheme) => void>()
   const uiLocaleListeners = new Set<(locale: BridgeUiLocale | null) => void>()
+  const hostAreaListeners = new Set<(ownsHostArea: boolean) => void>()
 
   return {
     current: () => session,
@@ -164,6 +134,9 @@ export function createBridgeClientShellSession(args: {
       const movedScheme = held !== null && held.colorScheme !== colorScheme
       const uiLocale = message.uiLocale ?? null
       const movedUiLocale = held !== null && held.uiLocale !== uiLocale
+      // A fold can hand the page the host area mid-session; readers render before this init lands.
+      const ownsHostArea = message.ownsHostArea === true
+      const movedHostArea = held !== null && held.ownsHostArea !== ownsHostArea
       session =
         update === null
           ? {
@@ -184,6 +157,7 @@ export function createBridgeClientShellSession(args: {
               terminalKeyRail,
               colorScheme,
               uiLocale,
+              ownsHostArea,
               hostStatus: message.hostStatus ?? null,
               hostStatusComplete: message.hostStatusComplete === true
             }
@@ -234,6 +208,11 @@ export function createBridgeClientShellSession(args: {
       if (movedUiLocale) {
         for (const listener of uiLocaleListeners) {
           listener(uiLocale)
+        }
+      }
+      if (movedHostArea) {
+        for (const listener of hostAreaListeners) {
+          listener(ownsHostArea)
         }
       }
       // Only a route that moved is an update. The shell answers every `ready` with the route it
@@ -310,6 +289,12 @@ export function createBridgeClientShellSession(args: {
       uiLocaleListeners.add(listener)
       return () => {
         uiLocaleListeners.delete(listener)
+      }
+    },
+    onHostAreaUpdate: (listener) => {
+      hostAreaListeners.add(listener)
+      return () => {
+        hostAreaListeners.delete(listener)
       }
     },
     close: () => {

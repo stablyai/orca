@@ -10,6 +10,8 @@ export type PageBackHold = Readonly<{
 export type PageBackConsumers = {
   readonly claim: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
   readonly press: () => void
+  // Same walk as press, without the shell's unclaimed handoff. A page control reports that itself.
+  readonly dispatch: () => boolean
   // Reassert held state after init because ready clears the shell claim; when unheld, its false state is already established and needs no extra frame.
   readonly reassert: () => void
   readonly clear: () => void
@@ -27,6 +29,11 @@ export function createPageBackConsumers(args: {
     if ((before === 0) !== (held.length === 0)) {
       args.publishClaim(held.length > 0)
     }
+  }
+
+  // Walk a copy so a handler disposing itself cannot skip the consumer beneath it.
+  function taken(): boolean {
+    return held.toReversed().some((entry) => entry.consumer())
   }
 
   return {
@@ -53,12 +60,12 @@ export function createPageBackConsumers(args: {
         publish(heldBefore)
       }
     },
-    // Walk a copy so a handler disposing itself cannot skip the consumer beneath it.
     press: () => {
-      if (!held.toReversed().some((entry) => entry.consumer())) {
+      if (!taken()) {
         args.onUnclaimed()
       }
     },
+    dispatch: () => taken(),
     reassert: () => {
       if (held.length > 0) {
         args.publishClaim(true)
