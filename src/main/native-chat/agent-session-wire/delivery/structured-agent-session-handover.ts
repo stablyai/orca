@@ -31,6 +31,7 @@ import {
   isPromptCommand,
   withStoppedHistory
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   buildStructuredAgentSessionProviderHandoffText,
   hasProviderHandoffBeenConsumed
@@ -261,7 +262,7 @@ export async function beginSubmissionHandover(
         } catch (error) {
           outcome = {
             state: 'unknown',
-            reason: error instanceof Error ? error.message : String(error)
+            reason: errorMessage(error)
           }
         } finally {
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
@@ -273,6 +274,7 @@ export async function beginSubmissionHandover(
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {
+            await rideAlong.uncertain()
             await resolveHandover(
               { ...ctx, fence: ctx.record()?.lease.runtimeFence ?? ctx.fence },
               clientMessageId,

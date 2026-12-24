@@ -15,6 +15,7 @@ import {
 import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
 import type { PluginRunState } from './worker-supervision/plugin-supervisor'
 import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type PluginWorkerControllerOptions = {
   entryPath: string
@@ -100,8 +101,7 @@ export class PluginWorkerController {
           this.options.contentVerifier.verifyNow({
             pluginKey: plugin.pluginKey,
             rootDir: plugin.rootDir,
-            contentHash: spec.reviewedContentHash ?? null,
-            devFolder: plugin.isDev
+            contentHash: spec.reviewedContentHash ?? null
           })
       })
       if (!this.options.isCurrentApproved(spec)) {
@@ -125,10 +125,7 @@ export class PluginWorkerController {
     } catch (error) {
       // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.
       if (this.stopTokens.get(plugin.pluginKey) === stopToken) {
-        this.activationErrors.set(
-          plugin.pluginKey,
-          error instanceof Error ? error.message : String(error)
-        )
+        this.activationErrors.set(plugin.pluginKey, errorMessage(error))
       }
       this.options.onStateChanged(plugin.pluginKey)
       throw error

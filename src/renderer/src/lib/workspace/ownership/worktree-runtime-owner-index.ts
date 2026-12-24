@@ -3,7 +3,6 @@ import {
   resolveUniqueWorktreeOwnerEntry
 } from './workspace-catalog-owner-index'
 
-import './repo-owner-index'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -12,7 +11,10 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 
-type WorktreeOwnerRecord = Pick<Worktree, 'id' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+type WorktreeOwnerRecord = Pick<
+  Worktree,
+  'id' | 'instanceId' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'
+>
 type DetectedWorktreeListing = { worktrees: readonly WorktreeOwnerRecord[] }
 type FolderWorkspaceOwnerRecord = Pick<
   FolderWorkspace,

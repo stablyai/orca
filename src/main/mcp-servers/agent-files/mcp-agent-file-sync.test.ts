@@ -14,6 +14,7 @@ import { parse } from 'jsonc-parser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentMcpConfigLocations } from '../agent-configs/agent-mcp-config-locations'
 import { agentMcpConfigServersIn } from '../agent-configs/agent-mcp-config-read'
+import { listAgentMcpServers, moveAgentMcpServer } from '../agent-configs/agent-mcp-import'
 import { agentOwnMcpServerNames } from '../agent-own-mcp-server-names'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
 import { addMcpServers } from '../mcp-host-list-add'
@@ -130,6 +131,31 @@ async function setUp() {
 }
 
 describe("Orca's servers in agents' own MCP files", () => {
+  it('keeps every original Cursor server in the backup across Move all and its bridge syncs', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const original =
+      '{"mcpServers":{"docs":{"command":"docs-mcp","timeout":42},"wiki":{"command":"wiki-mcp","timeout":7}}}\r\n'
+    writeFileSync(paths.cursor, original)
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    const host = {
+      ...app,
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      listReaches: async () => (agent: string) => agent === 'cursor'
+    }
+    for (const name of ['docs', 'wiki']) {
+      const row = (await listAgentMcpServers(host)).find((entry) => entry.name === name)!
+      await moveAgentMcpServer(host, row.key, (server) =>
+        addMcpServers([server], { nameGiven: true }, folder)
+      )
+      await syncMcpAgentFiles(app)
+    }
+
+    expect(serverKeys(parse(read(paths.cursor)), 'wiki')).toHaveLength(1)
+    expect(read(`${paths.cursor}.bak`)).toBe(original)
+  })
+
   it('withdrawing consent leaves each file as it was plus only the user’s own edits', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'one', 'orca'))
@@ -222,6 +248,42 @@ describe("Orca's servers in agents' own MCP files", () => {
     writeFileSync(paths.grok, managed + revised)
     await syncMcpAgentFiles(moved)
     expect(read(paths.grok)).toBe(`${GROK_BEFORE}\r\n${revised}`)
+  })
+
+  it('syncs the current Grok file while a retired one is unreadable, and cleans that one later', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    await setMcpAgentFileAllowed('grok', true, folder)
+    await syncMcpAgentFiles(app)
+    const managed = read(paths.grok)
+    const { startMarker } = mcpAgentFileMarkers(app.userDataPath)
+    expect(managed).toContain(startMarker)
+
+    // A folder in its place fails to read on every OS, even for root.
+    rmSync(paths.grok)
+    mkdirSync(paths.grok)
+    const grokHome = join(homeDir, 'other')
+    const currentPath = join(grokHome, 'config.toml')
+    mkdirSync(grokHome)
+    writeFileSync(currentPath, 'model = "grok-5"\n')
+    const logs: string[] = []
+    const moved = {
+      ...app,
+      context: { ...app.context, env: { GROK_HOME: grokHome } },
+      log: (message: string) => logs.push(message)
+    }
+    await syncMcpAgentFiles(moved)
+    expect(read(currentPath)).toContain(startMarker)
+    expect(logs).toEqual([expect.stringContaining(paths.grok)])
+
+    await setMcpAgentFileAllowed('grok', false, folder)
+    await syncMcpAgentFiles(moved)
+    expect(read(currentPath)).toBe('model = "grok-5"\n')
+
+    rmSync(paths.grok, { recursive: true })
+    writeFileSync(paths.grok, managed)
+    await syncMcpAgentFiles(moved)
+    expect(read(paths.grok)).toBe(GROK_BEFORE)
   })
 
   it('leaves no partial agent config when creating one fails partway', async () => {

@@ -4,7 +4,6 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, rmSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
@@ -22,6 +21,7 @@ import {
   BotToolOAuthRecordSchema,
   type BotToolOAuthRecord
 } from './tool-oauth/bot-tool-oauth-record'
+import { orcaUserDir } from '../credentials/orca-user-directory'
 
 export type { BotToolOAuthRecord }
 
@@ -48,8 +48,7 @@ let rootOverride: string | null = null
 /** Tests point the store at a temporary folder. */
 export const useBotToolCredentialsRoot = (root: string | null): void => void (rootOverride = root)
 
-const credentialsRoot = (): string =>
-  rootOverride ?? join(homedir(), '.orca', 'bot-tool-credentials')
+const credentialsRoot = (): string => rootOverride ?? join(orcaUserDir(), 'bot-tool-credentials')
 
 export const botToolCredentialsPath = (folder: string): string =>
   join(

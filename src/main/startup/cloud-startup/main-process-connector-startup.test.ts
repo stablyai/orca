@@ -67,6 +67,7 @@ vi.mock('../main-process-state', () => ({
       uninstallHookStatusRepublish: () => (fixture.hookUpdates = false),
       runtime: {
         getConnectorCloud: () => fixture.connector,
+        onBotShareHostKeyReady: () => () => {},
         flushPaneGrids: () => null,
         saveReattachedPaintLedger: () => null,
         stopRestoredMailRedrive: () => {},
@@ -108,7 +109,7 @@ vi.mock('../../bots/bot-subsystems', async () => {
           return wire.fetch(input, init)
         }
       })
-      return { refreshLinearLogins: () => {} }
+      return { refreshLinearLogins: () => {}, startPhoneAccess: () => {} }
     }
   }
 })
@@ -191,7 +192,7 @@ vi.mock('../../agent-hooks/server/agent-hook-server', () => ({
   agentHookServer: { stop: () => {} }
 }))
 vi.mock('../../ipc/ssh/ssh-shutdown-drain', () => ({ beginSshShutdown: async () => {} }))
-vi.mock('../../ipc/pty/provider/kill-all', () => ({ killAllPty: () => {} }))
+vi.mock('../../providers/pty/kill-all', () => ({ killAllPty: () => {} }))
 vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
   disconnectDaemon: async () => {},
   shutdownDaemon: async () => {}

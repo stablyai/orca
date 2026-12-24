@@ -34,6 +34,8 @@ import {
 import { startPushTokenSync } from '../src/notifications/push-registration'
 import { ensureDesktopNotificationChannel } from '../src/notifications/foreground-delivery/desktop-notification-channel'
 import { loadHostCatalog } from '../src/host-catalog/host-store'
+import { LaunchPlaceRestore } from '../src/navigation/restore/LaunchPlaceRestore'
+import { LAUNCH_PLACE_KEY, launchPlaceReady } from '../src/navigation/restore/launch-place-session'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
 import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
@@ -42,7 +44,7 @@ import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/a
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
-import { BotLinkRouter } from '../src/bots/BotLinkRouter'
+import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
@@ -52,6 +54,7 @@ import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
 import {
   NativeScreenErrorBoundary,
   NativeScreenRecovery
@@ -69,8 +72,9 @@ const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
   UI_LANGUAGE_STORAGE_KEY,
   FEED_PREVIEW_LAYOUT_KEY,
-  HOME_TAB_ORDER_KEY
-]).catch((): readonly (string | null)[] => [null, null, null, null])
+  HOME_TAB_ORDER_KEY,
+  LAUNCH_PLACE_KEY
+]).catch((): readonly (string | null)[] => [])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
@@ -80,6 +84,7 @@ const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = 
 // Feed's last shape rides the same read, so its first frame keeps each section's room.
 seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
+const storedLaunchPlace = bootPreferences.then(([, , , , place = null]) => place)
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -103,19 +108,40 @@ function NotificationViewingTracker() {
   const {
     hostId,
     worktreeId,
-    executionHost: routeExecutionHost
+    executionHost: routeExecutionHost,
+    expectedPeerFingerprint,
+    environmentId,
+    sessionId
   } = useGlobalSearchParams<{
     hostId?: string
     worktreeId?: string
     executionHost?: string
+    expectedPeerFingerprint?: string | string[]
+    environmentId?: string
+    sessionId?: string
   }>()
   const executionHost = readWorkspaceRouteExecutionHost(routeExecutionHost)
   useEffect(() => {
     setNotificationViewingWorkspace(
-      notificationViewingOfRoute(pathname, { hostId, worktreeId, executionHost })
+      notificationViewingOfRoute(pathname, {
+        hostId,
+        worktreeId,
+        executionHost,
+        expectedPeerFingerprint,
+        environmentId,
+        sessionId
+      })
     )
     return () => setNotificationViewingWorkspace(null)
-  }, [pathname, hostId, worktreeId, executionHost])
+  }, [
+    pathname,
+    hostId,
+    worktreeId,
+    executionHost,
+    expectedPeerFingerprint,
+    environmentId,
+    sessionId
+  ])
   return null
 }
 
@@ -229,8 +255,8 @@ export default function RootLayout() {
       return
     }
     splashHiddenRef.current = true
-    await Promise.all([appearanceReady, languageReady])
-    // Let the language switch commit before revealing the first frame.
+    await Promise.all([appearanceReady, languageReady, launchPlaceReady()])
+    // Let the language switch and the reopened screen commit before revealing the first frame.
     await new Promise((resolve) => requestAnimationFrame(resolve))
     // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
     const splashHide = SplashScreen.hideAsync().catch(() => {})
@@ -246,6 +272,7 @@ export default function RootLayout() {
     <RpcClientProvider>
       <OrcaQueryProvider>
         <NotificationViewingTracker />
+        <LaunchPlaceRestore stored={storedLaunchPlace} />
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <NativeScreenErrorBoundary>
@@ -290,6 +317,9 @@ export default function RootLayout() {
                     <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
                     <Stack.Screen name="connection-log" options={{ headerShown: false }} />
                     <Stack.Screen name="about" options={{ headerShown: false }} />
+                    <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+                    <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
+                    <Stack.Screen name="account" options={{ headerShown: false }} />
                     {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
                     <Stack.Screen
                       name="h"
@@ -313,6 +343,8 @@ export default function RootLayout() {
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
           </NativeScreenErrorBoundary>
+          {/* Outside the boundary: it asks over the recovery screen a failed render leaves. */}
+          <MobileCrashReportPrompt />
         </View>
       </OrcaQueryProvider>
     </RpcClientProvider>

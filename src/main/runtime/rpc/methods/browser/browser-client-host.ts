@@ -1,6 +1,5 @@
 import { requireCommandResultIdentity } from './browser-client-host-command-result-identity'
 import { BROWSER_PAGE_INITIALIZATION_ACTION_METHODS } from './browser-page-initialization-action'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
@@ -98,7 +97,11 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         handle.disconnect()
         resolveDisconnected()
       }
-      const subscriptionId = `browser-client-host:${params.browserHostClientId}`
+      const subscriptionId = JSON.stringify([
+        'browser-client-host',
+        connectionId,
+        params.browserHostClientId
+      ])
       const initializationLifetime = new AbortController()
       const initializationSignal = signal
         ? AbortSignal.any([signal, initializationLifetime.signal])

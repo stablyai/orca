@@ -5,19 +5,9 @@ import {
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import type { OpenCodeUsageAttributedEvent, OpenCodeUsageParsedEvent } from './types'
+import { localDayFromTimestamp } from '../usage/reporting/usage-local-day'
 
 export type OpenCodeUsageWorktreeRef = UsageScanWorktreeRef
-
-function localDayFromTimestamp(timestamp: string): string | null {
-  const parsed = new Date(timestamp)
-  if (Number.isNaN(parsed.getTime())) {
-    return null
-  }
-  const year = parsed.getFullYear()
-  const month = String(parsed.getMonth() + 1).padStart(2, '0')
-  const day = String(parsed.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
 
 export async function attributeOpenCodeUsageEvent(
   event: OpenCodeUsageParsedEvent,

@@ -22,17 +22,6 @@ export function botToolSignInUnreadable(
 /** Why the last sign-in couldn't start, kept until the next one: "This app isn't supported yet" or "Can't reach". */
 export type BotToolSignInProblem = 'unsupported' | 'unreachable'
 
-/** What an address needs, from discovery (Add by URL). */
-export type BotToolAuthKind =
-  /** It answered MCP without a sign-in and names no authorization server. */
-  | 'none'
-  /** Orca signs in to it. */
-  | 'oauth'
-  /** It needs a sign-in Orca can't make yet (no dynamic registration). */
-  | 'unsupported'
-  /** No answer to decide on; try again. */
-  | 'unavailable'
-
 export type BotToolSignInFailure =
   | 'no-tool'
   | 'unsupported'

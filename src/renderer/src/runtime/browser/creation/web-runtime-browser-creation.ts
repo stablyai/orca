@@ -72,7 +72,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     assertCurrentNavigationRequest(args)
     if (context.frameDrawn && !context.hostSupportsKnownPageId) {
       // Frames name the tab by its page, so the host must take this desktop's id.
-      throw new Error('This host does not support browser panes.')
+      throw Object.assign(new Error('This host does not support browser panes.'), {
+        code: 'capability_unsupported'
+      })
     }
     stageWebRuntimeBrowserCreation(context)
     stagedPageId = context.staged?.pageId

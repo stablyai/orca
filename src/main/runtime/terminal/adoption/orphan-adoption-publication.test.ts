@@ -54,6 +54,7 @@ it('lists a saved pane whose live terminal no publisher shows once a client adop
   const runtime = new OrcaRuntimeService(
     withDurableRuntimeStore(
       partialRuntimeStore({
+        getProjectGroups: () => [],
         getFolderWorkspaces: () => [workspace],
         getFolderWorkspace: () => workspace,
         getWorkspaceSession: () => session,

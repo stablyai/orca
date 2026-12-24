@@ -1,3 +1,4 @@
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import type { TerminalSplitOptions } from '../../terminal/launch/terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -72,7 +73,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
             title
           })
         )
-        // The window draws the title from main's frame; a headless phone still reads its snapshot (L238).
+        // The window draws the title from main's frame; a headless phone still reads its snapshot.
         if (ok && !this.hasAuthoritativeWindow()) {
           this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
             title,
@@ -151,11 +152,16 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       import('../../../workspaces/creation/preparation/worktree-create-preparation'),
       import('../../../workspaces/execution-host/project-runtime-git-options')
     ])
+    const gitOptions = getWorktreeCreatePrefetchGitOptions(store, repo)
+    // Speculative: a client's composer opening is no act on the repo's WSL distro.
+    if (await blockedWslDistroForPath(repo.path, gitOptions.wslDistro)) {
+      return
+    }
     await prefetchWorktreeCreateBase({
       repo,
       baseBranch: args.baseBranch,
       runtime: this,
-      gitOptions: getWorktreeCreatePrefetchGitOptions(store, repo),
+      gitOptions,
       prepareCheckout: (base, beforeMaterialization) =>
         prepareWorktreeCreateForRepo(store, repo, base, beforeMaterialization)
     })

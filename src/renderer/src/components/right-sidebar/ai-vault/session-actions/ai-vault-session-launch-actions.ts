@@ -3,7 +3,7 @@ import {
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useContext, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -15,7 +15,7 @@ import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/histor
 import { useAppStore } from '@/store/index'
 import {
   dropDeletedRemoteResumeCwd,
-  prepareAiVaultSessionForResume,
+  prepareAiVaultSessionForCopy,
   prepareAiVaultSessionForTerminalResume
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { translate } from '@/i18n/i18n'
@@ -41,6 +41,9 @@ import type {
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
 import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
+
+type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
+  Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
 
 export function useAiVaultSessionLaunchActions({
   activeWorktree,
@@ -88,12 +91,21 @@ export function useAiVaultSessionLaunchActions({
       if (session.structuredSession) {
         return
       }
+      const isCurrent = beginAsyncClipboardCopy()
       let command: string
       try {
-        const preparedSession = await prepareAiVaultSessionForResume(session)
+        const preparedSession = await prepareAiVaultSessionForCopy(
+          session,
+          agentCmdOverrides?.[session.agent]
+        )
+        if (!isCurrent()) {
+          return
+        }
         command = buildResumeCommand(preparedSession, worktreeId)
       } catch (error) {
-        notifyAiVaultSessionPreparationFailure(error, session.agent)
+        if (isCurrent()) {
+          notifyAiVaultSessionPreparationFailure(error, session.agent)
+        }
         return
       }
       await copyClipboardText({
@@ -108,7 +120,7 @@ export function useAiVaultSessionLaunchActions({
         )
       })
     },
-    [buildResumeCommand]
+    [agentCmdOverrides, buildResumeCommand]
   )
 
   const pendingResumes = useRef(new Set<string>())
@@ -116,7 +128,7 @@ export function useAiVaultSessionLaunchActions({
     (
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
-      prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
+      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
       describeFailure: (message: string) => string = (message) => message
     ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
@@ -168,7 +180,13 @@ export function useAiVaultSessionLaunchActions({
         (worktreeId) =>
           prepareAiVaultSessionForTerminalResume(session)
             .then(dropDeletedRemoteResumeCwd)
-            .then((preparedSession) => buildResumeStartup(preparedSession, worktreeId)),
+            .then((preparedSession): AiVaultTerminalLaunchStartup => ({
+              ...buildResumeStartup(preparedSession, worktreeId),
+              aiVaultTitle: {
+                title: session.title,
+                ...(session.titleKind ? { kind: session.titleKind } : {})
+              }
+            })),
         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
       )
     },

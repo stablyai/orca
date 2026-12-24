@@ -1,13 +1,5 @@
-// Share one host client across screens; see docs/mobile-shared-client-per-host.md.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  type ReactNode
-} from 'react'
+// Share one host client across screens.
+import { useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import { subscribeConnectionRevivalTriggers } from '../../diagnostics/connection/connection-revival-triggers'
@@ -29,7 +21,6 @@ import {
 } from '../../diagnostics/connection/persisted-connection-log-store'
 import {
   createHostClientSelectors,
-  listHostClients,
   notifyAllHostListeners,
   notifyHostStateListeners,
   primeHostProfiles,
@@ -39,11 +30,13 @@ import {
 } from './host-client-context-state'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import type { RpcClientContextValue } from './rpc-client-context-contract'
+import {
+  RpcClientContext,
+  useOptionalRpcClientContext,
+  type RpcClientContextValue
+} from './rpc-client-context-contract'
 
 type StoreEntry = HostClientStoreEntry
-
-const Ctx = createContext<RpcClientContextValue | null>(null)
 
 function holdEntry(entry: StoreEntry, acquisitionCount: number): void {
   entry.refCount = acquisitionCount
@@ -202,7 +195,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const disconnectHostClient = useCallback(
     (hostId: string) => {
       userDisconnectedRef.current.add(hostId)
-      closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
+      manualDemandRef.current.delete(hostId)
+      closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: true })
     },
     [closeEntry]
   )
@@ -322,7 +316,15 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     []
   )
 
-  const getAllClients = useCallback(() => listHostClients(storeRef.current), [])
+  const getAllClients = useCallback(
+    () =>
+      Array.from(storeRef.current, ([hostId, entry]) => ({
+        hostId,
+        client: entry.client,
+        pairedPeerFingerprint: entry.pairedPeerFingerprint
+      })),
+    []
+  )
 
   const subscribeAllHosts = useCallback(
     (listener: () => void) => subscribeAllHostListener(allHostsListenersRef.current, listener),
@@ -380,6 +382,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       forgetHostClient,
       disconnectHostClient,
       ...selectors,
+      hasPendingAcquisition: (hostId) => pendingAcquisitionsRef.current.has(hostId),
       getKnownState: (hostId) =>
         userDisconnectedRef.current.has(hostId) ? 'disconnected' : selectors.getKnownState(hostId),
       subscribeHostState,
@@ -404,11 +407,13 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     ]
   )
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  return <RpcClientContext.Provider value={value}>{children}</RpcClientContext.Provider>
 }
 
+export { useOptionalRpcClientContext }
+
 export function useRpcClientContext(): RpcClientContextValue {
-  const ctx = useContext(Ctx)
+  const ctx = useContext(RpcClientContext)
   if (!ctx) {
     throw new Error('useHostClient must be used inside <RpcClientProvider>')
   }
