@@ -1,9 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { userInfo } from 'node:os'
 import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryModule
@@ -15,14 +14,16 @@ import {
 } from '../cli-capabilities/claude-cli-flag-support'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { claudeManagedSettingsDir, claudeManagedSettingsFile } from './claude-managed-settings-file'
+import {
+  claudeMacOsPolicyPlists,
+  MAX_CLAUDE_POLICY_BYTES,
+  readClaudeMacOsPolicyPlist,
+  readClaudeWindowsPolicyValues
+} from './claude-os-policy-settings'
 
-const MAX_POLICY_FILE_BYTES = 4 * 1024 * 1024
 const MAX_DROP_IN_FILES = 64
 const MAX_FILE_CACHE_ENTRIES = 64
 const LOOKUP_DEADLINE_MS = 1_500
-const MACOS_PLIST_DOMAIN = 'com.anthropic.claudecode.plist'
-const MACOS_PLUTIL_TIMEOUT_MS = 1_500
-const WINDOWS_POLICY_KEY = 'SOFTWARE\\Policies\\ClaudeCode'
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -49,46 +50,19 @@ export function parseClaudeSideloadPolicyObject(value: unknown): boolean {
 
 function parseClaudeSideloadPolicyJson(raw: string): boolean | undefined {
   try {
-    return parseClaudeSideloadPolicyValue(JSON.parse(raw))
+    return parseClaudeSideloadPolicyValue(parseJsonWithoutByteOrderMark(raw))
   } catch {
     return undefined
   }
 }
 
-async function readMacOsPlistFile(plistPath: string): Promise<boolean> {
-  try {
-    const info = await stat(plistPath)
-    if (!info.isFile() || info.size > MAX_POLICY_FILE_BYTES) {
-      return false
-    }
-    const result = await runProcess({
-      program: 'plutil',
-      args: ['-convert', 'json', '-o', '-', plistPath],
-      timeoutMs: MACOS_PLUTIL_TIMEOUT_MS,
-      maxOutputBytes: MAX_POLICY_FILE_BYTES
-    })
-    return (
-      result.code === 0 &&
-      !result.timedOut &&
-      !result.outputTruncated &&
-      parseClaudeSideloadPolicyJson(result.stdout) === true
-    )
-  } catch {
-    return false
-  }
-}
-
 async function readDefaultMacOsManagedPreferences(): Promise<boolean> {
-  const candidates = [`/Library/Managed Preferences/${MACOS_PLIST_DOMAIN}`]
-  try {
-    const username = userInfo().username
-    if (username) {
-      candidates.unshift(`/Library/Managed Preferences/${username}/${MACOS_PLIST_DOMAIN}`)
-    }
-  } catch {
-    // Ignore when OS user info is unavailable.
-  }
-  return anyTrue(candidates.map((candidate) => readMacOsPlistFile(candidate)))
+  return anyTrue(
+    claudeMacOsPolicyPlists().map(async (plistPath) => {
+      const json = await readClaudeMacOsPolicyPlist(plistPath)
+      return json !== null && parseClaudeSideloadPolicyJson(json) === true
+    })
+  )
 }
 
 function readWindowsRegistryPolicy(loadRegistry: () => WindowsNativeRegistryModule): boolean {
@@ -100,18 +74,11 @@ function readWindowsRegistryPolicy(loadRegistry: () => WindowsNativeRegistryModu
   }
   for (const root of [registry.HK.LM, registry.HK.CU]) {
     try {
-      const values = registry.getRegistryKey(root, WINDOWS_POLICY_KEY)
-      if (!values) {
-        continue
-      }
-      for (const [name, entry] of Object.entries(values)) {
-        if (
-          name.toLowerCase() === 'settings' &&
-          typeof entry?.value === 'string' &&
-          parseClaudeSideloadPolicyJson(entry.value) === true
-        ) {
-          return true
-        }
+      const refused = readClaudeWindowsPolicyValues(registry, root).some(
+        (value) => typeof value === 'string' && parseClaudeSideloadPolicyJson(value) === true
+      )
+      if (refused) {
+        return true
       }
     } catch {
       // Fail-safe on unreadable registry hive.
@@ -192,7 +159,7 @@ export function createClaudeSideloadPolicyReader(
     }
     try {
       const info = await stat(filePath)
-      if (!info.isFile() || info.size > MAX_POLICY_FILE_BYTES) {
+      if (!info.isFile() || info.size > MAX_CLAUDE_POLICY_BYTES) {
         fileCache.delete(filePath)
         return undefined
       }
