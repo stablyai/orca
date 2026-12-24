@@ -25,6 +25,7 @@ import {
 } from './jetbrains-windows-gui-launchers'
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
 import { showWindowsGuiExecutableWindow } from './windows-gui-executable'
+import { waitForEditorStart } from './external-editor-start'
 import {
   getCmdExePath,
   getSpawnArgsForWindows
@@ -296,30 +297,6 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
 }
 
 export async function launchExternalEditor(launchSpec: ExternalEditorLaunchSpec): Promise<void> {
-  const resolvedSpec = await showWindowsGuiExecutableWindow(launchSpec)
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = startExternalEditorProcess(resolvedSpec)
-    let settled = false
-    function cleanup(): void {
-      child.off('error', onError)
-      child.off('spawn', onSpawn)
-    }
-    function settle(callback: () => void): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      callback()
-    }
-    function onError(error: Error): void {
-      settle(() => rejectPromise(error))
-    }
-    function onSpawn(): void {
-      child.unref()
-      settle(resolvePromise)
-    }
-    child.once('error', onError)
-    child.once('spawn', onSpawn)
-  })
+  const child = startExternalEditorProcess(await showWindowsGuiExecutableWindow(launchSpec))
+  await waitForEditorStart(child, launchSpec.kind === 'shell' && process.platform !== 'win32')
 }
