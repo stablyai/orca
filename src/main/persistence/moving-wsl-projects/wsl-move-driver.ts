@@ -242,6 +242,8 @@ async function moveQuiesced(
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
+  // Before `blobs-transferred`, so a failed write resets without the host's answer.
+  deps.keepUnsavedEdits(staged)
   const transferred = advanceWslMove(deps, staged, 'blobs-transferred')
   deps.progress({
     distro,
@@ -255,7 +257,6 @@ async function moveQuiesced(
   running.commitRequested = true
   // The host publishes the moved projects at commit; an open window must not save its view of them.
   holdWslMoveWindowWritesForCommit()
-  deps.keepUnsavedEdits(transferred)
   deps.progress({ distro, step: 'switching', migrationId, phase: transferred.phase })
   const committed = await commitWslMove(deps, host, transferred, blobs.descriptors)
   return finish(deps, distro, committed.migrationId)

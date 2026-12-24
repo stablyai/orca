@@ -106,12 +106,12 @@ it('gives a clean or read-only record no text that belongs to another host', () 
 
 it("strands a paired server's unsaved file that no tab of its workspace shows", () => {
   const file = record({ dirtyDraftContent: 'moved', runtimeEnvironmentId: 'server' })
-  const hydrateWithTabs = (entityIds: string[]) =>
+  const hydrateWithTabs = (entityIds: string[], listedAs = WORKTREE) =>
     buildHydratedEditorSessionState(
       {
         ...session([file]),
         unifiedTabs: {
-          [WORKTREE]: entityIds.map((entityId, sortOrder) => ({
+          [listedAs]: entityIds.map((entityId, sortOrder) => ({
             id: entityId,
             entityId,
             groupId: 'g1',
@@ -131,4 +131,8 @@ it("strands a paired server's unsaved file that no tab of its workspace shows", 
   expect(texts(hydrateWithTabs([]))).toEqual({ tabs: [], stranded: ['moved'] })
   const owned = buildOwnedEditorFileId(file.filePath, WORKTREE, 'server')
   expect(texts(hydrateWithTabs([owned]))).toEqual({ tabs: ['moved'], stranded: [] })
+  const longerName = buildOwnedEditorFileId(`${file.filePath}x`, WORKTREE, 'server')
+  expect(texts(hydrateWithTabs([longerName]))).toEqual({ tabs: [], stranded: ['moved'] })
+  // The layout may list the workspace later: until then nothing says the file has no tab.
+  expect(texts(hydrateWithTabs([], 'repo::/other'))).toEqual({ tabs: ['moved'], stranded: [] })
 })

@@ -1,14 +1,15 @@
 // A window that already settled on the host reads its unsaved edits from the desktop overlay only.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
@@ -18,6 +19,7 @@ import {
   readKeptWslMoveUnsavedEdits,
   wslMoveUnsavedEdits
 } from './wsl-move-unsaved-edits'
+import { withWslMoveSeededViewState } from './wsl-move-seeded-view-state'
 
 const ENV = 'wsl:Ubuntu'
 const HOST = toRuntimeExecutionHostId(ENV)
@@ -38,6 +40,7 @@ const hostWorkspace = {
 
 let profileDir: string
 let committed: Set<string>
+let putBack: Set<string>
 /** The local session as it is now: typing goes on after the edits were kept. */
 let localFiles: PersistedOpenFile[]
 let reloadPending: boolean
@@ -69,7 +72,11 @@ async function launch(): Promise<RemoteServerPureClientPartitions> {
     getLiveWindowKeys: () => ['main'],
     readStoredSession: () => getDefaultWorkspaceSession(),
     readMovedDrafts: (id) =>
-      committed.has(id) ? wslMoveUnsavedEdits(localSession(), scope) : null,
+      putBack.has(id)
+        ? 'put-back'
+        : committed.has(id)
+          ? wslMoveUnsavedEdits(localSession(), scope)
+          : null,
     isMoveReloadPending: () => reloadPending
   })
   await partitions.ready()
@@ -82,16 +89,18 @@ async function launch(): Promise<RemoteServerPureClientPartitions> {
 function keepEdits(
   partitions: RemoteServerPureClientPartitions,
   migrationId: string,
-  files: PersistedOpenFile[]
+  files: PersistedOpenFile[],
+  repoId = 'app'
 ): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope and paths read only these.
   const cutover = {
     migrationId,
     destinationEnvironmentId: ENV,
+    rewrittenStores: [],
     manifest: {
-      source: { distro: 'Ubuntu', scopeRepoIds: ['app'], scopeFolderWorkspaceIds: [] },
+      source: { distro: 'Ubuntu', scopeRepoIds: [repoId], scopeFolderWorkspaceIds: [] },
       payload: {
-        repositories: [{ id: 'app', path: '/home/dev/app' }],
+        repositories: [{ id: repoId, path: `/home/dev/${repoId}` }],
         worktrees: [],
         folderWorkspaces: [],
         projectGroups: []
@@ -123,6 +132,7 @@ const read = (partitions: RemoteServerPureClientPartitions): unknown =>
 beforeEach(() => {
   profileDir = mkdtempSync(join(tmpdir(), 'wsl-move-edits-'))
   committed = new Set()
+  putBack = new Set()
   localFiles = []
   reloadPending = false
   open = []
@@ -196,6 +206,37 @@ it('replaces what an earlier move carried when the project was taken back and mo
   expect(read(partitions)).toEqual([[HOST_FILE, 'new']])
 })
 
+it("keeps an earlier move's edits that no window has read when another project moves", async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('first')])
+  committed.add('move-1')
+  keepEdits(partitions, 'move-2', [], 'other')
+  expect(read(partitions)).toEqual([[HOST_FILE, 'first']])
+})
+
+it('keeps the newest text, and every file, when the edits are kept again before a late rewrite', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('one'), draft('unlisted', `${UNC}\\b.txt`)])
+  keepEdits(partitions, 'move-1', [draft('one and more')])
+  localFiles = []
+  commit(partitions, 'move-1')
+  expect(read(partitions)).toEqual([
+    [HOST_FILE, 'one and more'],
+    ['/home/dev/app/b.txt', 'unlisted']
+  ])
+})
+
+it('leaves nothing of a move that was put back in the file', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('one')])
+  const overlayFile = join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+  expect(readFileSync(overlayFile, 'utf8')).toContain('move-1')
+  putBack.add('move-1')
+  expect(read(partitions)).toEqual([])
+  partitions.dispose()
+  await vi.waitFor(() => expect(readFileSync(overlayFile, 'utf8')).not.toContain('move-1'))
+})
+
 it('throws when the edits cannot reach the disk', async () => {
   const partitions = await launch()
   rmSync(profileDir, { recursive: true, force: true })
@@ -226,4 +267,30 @@ it('hands the edits over only once the host session is seeded: the windows save 
   expect(readNow()).toMatchObject({
     [HOST_ID]: [{ filePath: HOST_FILE, dirtyDraftContent: 'typed' }]
   })
+})
+
+it("seeds the host's own copy of a file with the texts of both spellings it was open under", () => {
+  const seeded = { filePath: HOST_FILE, relativePath: 'a.txt', worktreeId: HOST_ID }
+  const session = withWslMoveSeededViewState(
+    {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: { [HOST_ID]: [{ ...seeded, language: 'plaintext' }] }
+    },
+    {
+      openFilesByWorktree: {
+        [LOCAL_ID]: [draft('one')],
+        'app:://wsl.localhost/Ubuntu/home/dev/app': [draft('two')]
+      }
+    },
+    scope,
+    new Set([HOST_ID])
+  )
+  expect(session?.openFilesByWorktree?.[HOST_ID]).toMatchObject([
+    {
+      ...seeded,
+      runtimeEnvironmentId: ENV,
+      dirtyDraftContent: 'one',
+      strandedDrafts: [{ dirtyDraftContent: 'two' }]
+    }
+  ])
 })

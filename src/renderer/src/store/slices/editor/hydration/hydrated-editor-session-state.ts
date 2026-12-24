@@ -128,7 +128,7 @@ export function buildHydratedEditorSessionState(
     }
     const { restoredFiles, drafts } = restorableEditorFiles(
       files,
-      session.unifiedTabs && (session.unifiedTabs[worktreeId] ?? [])
+      session.unifiedTabs?.[worktreeId]
     )
     if (drafts.length > 0) {
       strandedEditorDrafts[worktreeId] = drafts

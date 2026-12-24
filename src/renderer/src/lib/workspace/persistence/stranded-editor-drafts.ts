@@ -8,9 +8,16 @@ import type { PersistedOpenFile } from '../../../../../shared/workspace-session/
 /** Saved drafts no tab restored (workspace gone while Orca was closed, or another text for an open file), by owner key; saves carry them until recovered. */
 export type StrandedEditorDrafts = Record<string, PersistedOpenFile[]>
 
+/** An editor tab names its file by the bare path or by an id whose last part is the path. */
+const isEditorEntityOfPath = (entityId: string, filePath: string): boolean =>
+  entityId === filePath ||
+  entityId.endsWith(`:${filePath}`) ||
+  entityId.endsWith(`:${encodeURIComponent(filePath)}`)
+
 /**
  * A paired server's layout names every tab, so an unsaved file of its own that no tab there shows
- * would stay open but hidden: its text is stranded instead, for recovery.
+ * would stay open but hidden: its text is stranded instead, for recovery. No `tabs`: the layout does
+ * not list the workspace yet, which says nothing about its files.
  */
 export function restorableEditorFiles(
   files: PersistedOpenFile[],
@@ -21,10 +28,7 @@ export function restorableEditorFiles(
     tabs !== undefined &&
     Boolean(file.runtimeEnvironmentId) &&
     holdsUnsavedText(file) &&
-    !tabs.some(
-      ({ entityId }) =>
-        entityId.endsWith(file.filePath) || entityId.includes(encodeURIComponent(file.filePath))
-    )
+    !tabs.some(({ entityId }) => isEditorEntityOfPath(entityId, file.filePath))
   return {
     restoredFiles: folded.filter((file) => !isHidden(file)),
     drafts: folded.flatMap((file) =>

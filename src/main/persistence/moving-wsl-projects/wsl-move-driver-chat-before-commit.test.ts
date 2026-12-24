@@ -10,6 +10,7 @@ const CUTOVER = {
   manifest: { source: { distro: 'Ubuntu' } }
 }
 const commitWslMove = vi.hoisted(() => vi.fn())
+const advanceWslMove = vi.hoisted(() => vi.fn())
 
 vi.mock('./execution/wsl-move-driver-plan', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -39,7 +40,7 @@ vi.mock('./execution/wsl-move-driver-transfer', () => ({
   collectWslMoveBlobs: async () => ({ descriptors: [] }),
   wslMoveCopyBytes: () => ({ snapshotBytes: 0, bytesTotal: 0 }),
   sendWslMoveBlobs: async () => {},
-  advanceWslMove: () => CUTOVER,
+  advanceWslMove,
   commitWslMove
 }))
 vi.mock('./cutover-recovery/wsl-move-reset', () => ({
@@ -96,5 +97,7 @@ it('puts the move back when the unsaved edits cannot be kept for the host', asyn
     outcome: 'reset',
     detail: 'disk full'
   })
+  // From `blobs-transferred` on, only the host could prove that nothing was committed.
+  expect(advanceWslMove).not.toHaveBeenCalled()
   expect(commitWslMove).not.toHaveBeenCalled()
 })

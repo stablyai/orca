@@ -13,7 +13,7 @@ import type {
 import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import type { Store } from '../../loading-store/store'
 import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
-import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { wslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite'
 import { WSL_MOVE_HOST_SESSION_SEED_STORE_ID } from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
@@ -49,6 +49,9 @@ export function wslMoveUnsavedEdits(
   return edits
 }
 
+const isHostSessionSeeded = ({ rewrittenStores }: Pick<WslMoveCutover, 'rewrittenStores'>) =>
+  rewrittenStores.includes(WSL_MOVE_HOST_SESSION_SEED_STORE_ID)
+
 function currentUnsavedEdits(
   profile: Pick<Store, 'getWorkspaceSession'>,
   scope: WslMoveRewriteScope,
@@ -60,13 +63,19 @@ function currentUnsavedEdits(
   })
 }
 
-/** Where a window on the host reads unsaved edits: the host's saved partition is read only once. */
+/**
+ * Where a window on the host reads unsaved edits: the host's saved partition is read only once. May
+ * run again before a late rewrite; once the host session is seeded the edits are the windows' own.
+ */
 export function keepWslMoveUnsavedEdits(
   profile: Pick<Store, 'getWorkspaceSession'>,
   overlay: Pick<RemoteServerDesktopOverlayStore, 'stageMovedDrafts'>,
   userDataPath: string,
   cutover: WslMoveCutover
 ): void {
+  if (isHostSessionSeeded(cutover)) {
+    return
+  }
   const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover))
   overlay.stageMovedDrafts(cutover.destinationEnvironmentId, {
     migrationId: cutover.migrationId,
@@ -77,18 +86,22 @@ export function keepWslMoveUnsavedEdits(
 
 /**
  * The kept edits as they are now: people may type on while the commit is out. Null until the host
- * session is seeded, since the windows save until that pass and reload after it.
+ * session is seeded, since the windows save until that pass and reload after it, and while the journal
+ * cannot be read; `put-back` once it no longer has the move.
  */
 export function readKeptWslMoveUnsavedEdits(
   profile: Pick<Store, 'getWorkspaceSession'>,
   userDataPath: string,
   migrationId: string
-): Record<string, PersistedOpenFile[]> | null {
+): Record<string, PersistedOpenFile[]> | null | 'put-back' {
   try {
-    const cutover = listWslMoveCutovers(userDataPath).find(
+    const cutover = scanWslMoveCutovers(userDataPath).find(
       (entry) => entry.migrationId === migrationId
     )
-    return cutover?.rewrittenStores.includes(WSL_MOVE_HOST_SESSION_SEED_STORE_ID)
+    if (!cutover) {
+      return 'put-back'
+    }
+    return isHostSessionSeeded(cutover)
       ? currentUnsavedEdits(
           profile,
           wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover)),

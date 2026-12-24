@@ -23,7 +23,6 @@ import {
 import {
   releaseStagedDrafts,
   stageMovedDrafts,
-  unstageMovedDrafts,
   type MovedDrafts
 } from './remote-server-moved-drafts'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
@@ -145,7 +144,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   /**
-   * On disk when this returns; throws, with nothing staged, when that failed. Synchronous: the move
+   * On disk when this returns; throws, with nothing newly staged, when that failed. Synchronous: the move
    * asks for its commit right after, with nothing awaited in between.
    */
   stageMovedDrafts(environmentId: string, moved: MovedDrafts): void {
@@ -155,7 +154,9 @@ export class RemoteServerDesktopOverlayStore {
       byWindow: {},
       tabSelection: {}
     }
-    stageMovedDrafts(entry, moved)
+    // An earlier move's edits no window has read yet; this one must not replace them.
+    releaseStagedDrafts(entry, this.moveHooks.readMovedDrafts ?? (() => null))
+    const takeBack = stageMovedDrafts(entry, moved)
     this.mergedCache.delete(environmentId)
     if (isOverlayEntryEmpty(entry)) {
       this.entries.delete(environmentId)
@@ -165,7 +166,7 @@ export class RemoteServerDesktopOverlayStore {
     try {
       this.file.flushOrThrow()
     } catch (error) {
-      unstageMovedDrafts(entry, moved.migrationId)
+      takeBack()
       throw error
     }
   }

@@ -14,13 +14,14 @@ import {
   isOverlayBucketEmpty,
   isStagedDraftsKey,
   STAGED_KEY_PREFIX,
-  type PersistedServerOverlay
+  type PersistedServerOverlay,
+  type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
 
 const MOVED_KEY_PREFIX = '__moved__:'
 
-/** A move's edits as they are now, by server workspace; null until its windows may read them. */
-export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | null
+/** A move's edits as they are now, by server workspace; null while its windows may not read them. */
+export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | null | 'put-back'
 
 export type MovedDrafts = {
   migrationId: string
@@ -32,11 +33,28 @@ export type MovedDrafts = {
 export const isMovedDraftsKey = (windowKey: string): boolean =>
   windowKey.startsWith(MOVED_KEY_PREFIX)
 
-export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDrafts): void {
+/**
+ * Lays newer texts over a move's staged ones. The further texts of a file stay, and so does an edit
+ * missing from the newer ones: a window that does not list a file says nothing about it.
+ */
+function withNewerDrafts(
+  staged: WindowOverlayBucket,
+  newer: MovedDrafts['drafts']
+): WindowOverlayBucket {
+  const drafts = { ...staged.drafts }
+  for (const [worktreeId, files] of Object.entries(newer)) {
+    for (const file of files) {
+      const tabKey = pureClientDraftTabKey(worktreeId, file.filePath)
+      drafts[tabKey] = withUnsavedTexts(file, drafts[tabKey]?.strandedDrafts ?? [])
+    }
+  }
+  return { ...staged, drafts }
+}
+
+/** Repeatable until the edits are handed over. Returns how to take this staging back. */
+export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDrafts): () => void {
   for (const [key, bucket] of Object.entries(entry.byWindow)) {
-    if (isStagedDraftsKey(key)) {
-      delete entry.byWindow[key]
-    } else if (isMovedDraftsKey(key)) {
+    if (isMovedDraftsKey(key)) {
       // The project was taken back since, so this computer's newer text replaces what it carried.
       for (const [tabKey, file] of Object.entries(bucket.drafts)) {
         if (moved.isMovedWorkspace(file.worktreeId)) {
@@ -48,23 +66,22 @@ export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDraf
       }
     }
   }
-  const staged = emptyOverlayBucket()
-  for (const [worktreeId, files] of Object.entries(moved.drafts)) {
-    for (const file of files) {
-      staged.drafts[pureClientDraftTabKey(worktreeId, file.filePath)] = file
+  const stagedKey = `${STAGED_KEY_PREFIX}${moved.migrationId}`
+  const before = entry.byWindow[stagedKey]
+  // Also with nothing unsaved yet: text typed while the commit is out is taken up on release.
+  entry.byWindow[stagedKey] = withNewerDrafts(before ?? emptyOverlayBucket(), moved.drafts)
+  return () => {
+    if (before) {
+      entry.byWindow[stagedKey] = before
+    } else {
+      delete entry.byWindow[stagedKey]
     }
   }
-  // Also with nothing unsaved yet: text typed while the commit is out is taken up on release.
-  entry.byWindow[`${STAGED_KEY_PREFIX}${moved.migrationId}`] = staged
-}
-
-export function unstageMovedDrafts(entry: PersistedServerOverlay, migrationId: string): void {
-  delete entry.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
 }
 
 /**
- * Hands a move's edits to the windows, once: a discarded edit has no copy to come back from. An edit
- * missing from the latest ones stays: a window that does not list a file says nothing about it.
+ * Hands a move's edits to the windows, once: a discarded edit has no copy to come back from. Those of
+ * a move that was put back go: this computer's own windows still hold them.
  */
 export function releaseStagedDrafts(
   entry: PersistedServerOverlay,
@@ -77,18 +94,12 @@ export function releaseStagedDrafts(
     if (!latest) {
       continue
     }
-    for (const [worktreeId, files] of Object.entries(latest)) {
-      for (const file of files) {
-        const tabKey = pureClientDraftTabKey(worktreeId, file.filePath)
-        // Typed on since: the newer text replaces the staged one, whose further texts stay.
-        bucket.drafts[tabKey] = withUnsavedTexts(file, bucket.drafts[tabKey]?.strandedDrafts ?? [])
-      }
-    }
     delete entry.byWindow[key]
-    if (!isOverlayBucketEmpty(bucket)) {
-      entry.byWindow[`${MOVED_KEY_PREFIX}${migrationId}`] = bucket
-    }
     changed = true
+    const released = latest === 'put-back' ? null : withNewerDrafts(bucket, latest)
+    if (released && !isOverlayBucketEmpty(released)) {
+      entry.byWindow[`${MOVED_KEY_PREFIX}${migrationId}`] = released
+    }
   }
   return changed
 }
