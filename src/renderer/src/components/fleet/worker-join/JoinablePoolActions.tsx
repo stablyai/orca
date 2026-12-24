@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronRight, Copy, Download, RotateCw, Terminal } from 'lucide-react'
@@ -43,7 +44,7 @@ export function JoinablePoolActions({
       .catch((error: unknown) =>
         toast.error(
           t('fleet.join.card.actionFailed', 'Could not finish: {{reason}}', {
-            reason: error instanceof Error ? error.message : String(error)
+            reason: errorMessage(error)
           })
         )
       )

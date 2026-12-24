@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { settleRemoteAttemptHere } from '../../../../../orchestration/db/remote-owned/remote-placements'
@@ -101,7 +102,7 @@ async function carryAttachment(
     )
     return `reviewer ${dispatchId} continues as ${dispatchIdOf(receipt) ?? 'a new Dispatch'} beside it, on a fresh snapshot.`
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     return `reviewer ${dispatchId} could not restart beside it (${reason}); restart it with: ${restart}`
   }
 }

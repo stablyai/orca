@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { hostPoolRecipes, type PoolRuntime } from './host-pool-recipe-port'
 import { getHostPool, listPoolMembers } from '../../db/hosts/host-pool-store'
 import type { HostPool } from '../../../../../shared/orchestration/hosts/host-pool-contract'
@@ -26,7 +27,7 @@ export function selectorPool(runtime: PoolRuntime, selector: HostSelector): Host
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 /** Members whose pods run now and so count against a budget (suspended ones hold only a volume). */

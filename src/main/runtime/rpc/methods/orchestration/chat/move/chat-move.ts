@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { RpcContext } from '../../../../core'
@@ -214,7 +215,7 @@ async function runChatMove(
     // A restore the target never answered may still have opened the chat there.
     const unknownOutcome = restoreSent && target !== null && restoreOutcomeUnknown(error)
     const failure = sealedThere ? withNextStep(error, params, target, unknownOutcome) : error
-    const message = failure instanceof Error ? failure.message : String(failure)
+    const message = errorMessage(failure)
     failTaskMove(db, taskId, move.generation, message, null)
     if (sealedThere && !unknownOutcome) {
       // The target answered, so the chat opened nowhere else: its host shows it again.
@@ -258,7 +259,7 @@ function withNextStep(
   if (!next) {
     return error
   }
-  const message = `${error instanceof Error ? error.message : String(error)} ${next}`
+  const message = `${errorMessage(error)} ${next}`
   return error instanceof OrchestrationError
     ? new OrchestrationError(error.code, message, error.data)
     : new Error(message)

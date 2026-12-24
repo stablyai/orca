@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { toast } from 'sonner'
@@ -75,7 +76,7 @@ function failure(error: unknown): { code: string | null; message: string } {
   if (error instanceof RuntimeRpcCallError) {
     return { code: error.code, message: error.message }
   }
-  return { code: null, message: error instanceof Error ? error.message : String(error) }
+  return { code: null, message: errorMessage(error) }
 }
 
 /** Join links, joined workers and joinable pools of one coordinator; owner-only calls. */

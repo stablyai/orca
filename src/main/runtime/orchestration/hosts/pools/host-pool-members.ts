@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { randomUUID } from 'node:crypto'
 import {
   deletePoolMember,
@@ -26,7 +27,7 @@ import { noteRoomFreed } from '../host-placement-wait'
 import { retireFleetHost } from '../fleet-host-retirement'
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function recipes(): HostPoolRecipePort {

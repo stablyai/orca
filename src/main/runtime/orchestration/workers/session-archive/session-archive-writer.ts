@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -104,7 +105,7 @@ async function packTurnSafely(input: WorkerTurnArchiveInput): Promise<WorkerTurn
   try {
     return await packTurn(input)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     try {
       noteArchiveTurnPacked(input.db, input.dispatchId, message)
     } catch {

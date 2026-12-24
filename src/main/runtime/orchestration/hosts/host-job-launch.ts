@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getStoredHost } from '../db/hosts/host-registry-store'
 import {
@@ -22,7 +23,7 @@ import { seedJobWorktree } from './host-job-seed'
 import { endJobSeed } from './host-job-seed-state'
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 /** The host's OS, asking it when the registry has no facts yet: sh is only assumed where known. */

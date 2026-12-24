@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Bot } from '../../../shared/bot-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -124,7 +125,7 @@ async function followFleetRun(
     try {
       next = await deps.start({ ...request, attempt: placement.attempt + 1 })
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       return {
         status: 'dispatch_failed',
         error: `${failure.error} ${reason}`,

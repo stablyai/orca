@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
@@ -155,7 +156,7 @@ export function runTransferHomeRequest(
       await commands.sendWorkerFiles(runtime, files, none)
     }
   })().catch((error: unknown) => {
-    const why = error instanceof Error ? error.message : String(error)
+    const why = errorMessage(error)
     db.insertMessage({
       from,
       to: `run:${runId}`,

@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { z } from 'zod'
 import { readRpcControlField } from '../../../../../../../shared/backend/backend-port-rpc-limits'
 import type { RpcContext } from '../../../../core'
@@ -262,7 +263,7 @@ async function runMove(
     const moveReceipt = { moved: true, from: params.dispatch, dispatchId: moved, to: params.to }
     return { ...moveReceipt, receipt, ...leftOnSource(sourceName(runtime, source), relayed) }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     failTaskMove(db, source.taskId, move.generation, message, null)
     releaseFailedMoveLease(leases, params.dispatch, operationId, at(), error, {
       kind,

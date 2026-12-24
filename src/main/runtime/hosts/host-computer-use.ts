@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { HostComputerUse } from '../../../shared/orchestration/hosts/host-fleet-role-contract'
 
 /** The host owner's opt-in: work its coordinator places here may drive this desktop. */
@@ -37,7 +38,7 @@ async function probeAvailability(): Promise<HostComputerUse> {
       ? { state: 'unavailable', reason: `${missing.join(' and ')} permission not granted` }
       : { state: 'ready', reason: null }
   } catch (error) {
-    return { state: 'unavailable', reason: error instanceof Error ? error.message : String(error) }
+    return { state: 'unavailable', reason: errorMessage(error) }
   }
 }
 

@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { toast } from 'sonner'
 import type { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -83,7 +84,7 @@ export async function runChatMove(args: {
   } catch (error) {
     toast.error(
       t('components.native-chat.move.failed', 'The chat was not moved: {{reason}}', {
-        reason: error instanceof Error ? error.message : String(error)
+        reason: errorMessage(error)
       }),
       { id: pending }
     )

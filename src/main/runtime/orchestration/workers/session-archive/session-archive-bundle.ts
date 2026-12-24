@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -162,7 +163,7 @@ export async function whyWorktreeCannotMove(
     }
     return null
   } catch (error) {
-    return `its worktree could not be archived (${error instanceof Error ? error.message : String(error)})`
+    return `its worktree could not be archived (${errorMessage(error)})`
   } finally {
     await rm(staging, { recursive: true, force: true })
   }

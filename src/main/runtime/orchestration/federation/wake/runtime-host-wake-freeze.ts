@@ -1,4 +1,4 @@
-import { getProviderForPty } from '../../../../ipc/pty/provider/registry'
+import { getProviderForPty } from '../../../../providers/pty/registry'
 import { restartHoldsForHome } from './restart-holds'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {

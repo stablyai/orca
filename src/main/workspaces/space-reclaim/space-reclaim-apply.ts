@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { lstat, realpath, rm } from 'node:fs/promises'
 import { isAbsolute, resolve, sep } from 'node:path'
 import type {
@@ -20,7 +21,7 @@ function failed(error: unknown): SpaceReclaimApplyResult {
   return {
     ok: false,
     reason: 'failed',
-    message: error instanceof Error ? error.message : String(error)
+    message: errorMessage(error)
   }
 }
 

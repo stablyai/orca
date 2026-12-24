@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { posix } from 'node:path'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
@@ -9,7 +10,7 @@ const CLONE_TIMEOUT_MS = 30 * 60_000
 const SHOW_TIMEOUT_MS = 10_000
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 /** A URL without user or password: the pod gets only the address, its git goes through the gateway. */

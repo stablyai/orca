@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { markChatMovedAway } from './chat-moved-away'
 import { mobileChatTabId } from '../../../../../session-tabs/chat/agent-session-tab-identity'
 import type { z } from 'zod'
@@ -112,7 +113,7 @@ async function describeNativeChat(
           reason: 'user'
         })
         .then((closed) => closed.refused && closed.refusalReason)
-        .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+        .catch((error: unknown) => errorMessage(error))
         .then((refusal) => {
           if (refusal) {
             console.warn('[chat-move] the moved chat kept its tab here', refusal)

@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkerTransfer } from '../../../../shared/orchestration/transfer/worker-transfer-contract'
@@ -23,9 +24,7 @@ export function FleetWorkerTransfers({
     let live = true
     actions.listTransfers(dispatchId).then(
       (transfers) => live && setState({ kind: 'list', transfers }),
-      (error: unknown) =>
-        live &&
-        setState({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+      (error: unknown) => live && setState({ kind: 'error', message: errorMessage(error) })
     )
     return () => {
       live = false

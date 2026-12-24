@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import { composeWorktreeId } from '../../../../../shared/worktree/id'
@@ -158,7 +159,7 @@ async function rebuildArchivedWorktree<Extra extends object>(
     const extra = await finish({ dir, cwd, manifest })
     return { worktreeId: created.worktree.id, cwd, branch, manifest, ...extra }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     // The archive still holds everything, so a worktree this try made goes again: a resend restores anew.
     const left = earlier
       ? created.worktree.id

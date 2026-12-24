@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
@@ -171,7 +172,7 @@ async function relayCarrier(
   try {
     await deliverTeammateMail(runtime, db, carrier)
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error)
+    const why = errorMessage(error)
     const code = error instanceof OrchestrationError ? error.code : 'delivery_failed'
     const told = await callRemoteOwnedServer(runtime, link, {
       method: 'orchestration.send',

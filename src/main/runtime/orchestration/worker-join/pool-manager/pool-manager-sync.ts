@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { readFile } from 'node:fs/promises'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
@@ -75,7 +76,7 @@ async function scopeOf(env: NodeJS.ProcessEnv, chart: PoolChartValues): Promise<
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 async function ignoreMissing(step: Promise<void>): Promise<void> {

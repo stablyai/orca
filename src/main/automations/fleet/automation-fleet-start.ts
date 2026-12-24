@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { WorkerStartParams } from '../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { startRemoteOwnedWorker } from '../../runtime/orchestration/federation/remote-owned/remote-owned-start'
@@ -66,7 +67,7 @@ export async function startFleetRun(
   try {
     slot = await takeFleetRunSlot(runtime, values, caller, requestId)
   } catch (error) {
-    throw new FleetRunNotPlacedError(error instanceof Error ? error.message : String(error))
+    throw new FleetRunNotPlacedError(errorMessage(error))
   }
   try {
     if (slot.environmentId === null) {

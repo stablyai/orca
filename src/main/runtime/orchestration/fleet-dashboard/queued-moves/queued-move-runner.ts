@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import {
@@ -121,7 +122,7 @@ export async function tryQueuedMove(
       unstartQueuedMove(db, move.dispatchId, move.requestedAt)
       return 'waiting'
     }
-    return fail(runtime, move, from, error instanceof Error ? error.message : String(error))
+    return fail(runtime, move, from, errorMessage(error))
   }
   clearQueuedMove(db, move.dispatchId, move.requestedAt)
   transientTries.delete(askKey(move))

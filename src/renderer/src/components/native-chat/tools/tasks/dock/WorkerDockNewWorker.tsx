@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { useContext, useEffect, useId, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -92,7 +93,7 @@ export function WorkerDockNewWorkerDialog({ onClose }: { onClose: () => void }) 
       },
       (value: unknown) => {
         setBusy(false)
-        setError(value instanceof Error ? value.message : String(value))
+        setError(errorMessage(value))
       }
     )
   }

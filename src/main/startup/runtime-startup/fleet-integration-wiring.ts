@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { wireWorkerJoin } from '../../runtime/orchestration/worker-join/worker-join-wiring'
 import { hostAccountIdentities } from '../../runtime/agent-session/environment/host-account-identities'
@@ -131,10 +132,7 @@ export function wireFleetPieces(
   // runner goes through the credential gateway once that is set.
   installGatewayClientMaterial(() => gatewayClientMaterial())
   void applyGatewayGitToHostProcess().catch((error: unknown) =>
-    console.warn(
-      '[credential-gateway] host forwarder not started:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[credential-gateway] host forwarder not started:', errorMessage(error))
   )
   // Machines that joined with a link dial in; this one may itself be such a worker.
   wireWorkerJoin(runtime)
@@ -142,10 +140,7 @@ export function wireFleetPieces(
   void startCredentialGatewayFromEnvironment(runtime)
     .then((stop) => stop && registerCleanup(stop))
     .catch((error: unknown) =>
-      console.warn(
-        '[credential-gateway] could not start:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[credential-gateway] could not start:', errorMessage(error))
     )
 }
 

@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { FLEET_SNAPSHOT_UNREADABLE } from './use-fleet-dashboard'
@@ -33,7 +34,7 @@ async function readAgents(target: RuntimeClientTarget): Promise<HostAgentsState>
       ? { kind: 'agents', agents }
       : { kind: 'error', message: FLEET_SNAPSHOT_UNREADABLE }
   } catch (error) {
-    return { kind: 'error', message: error instanceof Error ? error.message : String(error) }
+    return { kind: 'error', message: errorMessage(error) }
   }
 }
 

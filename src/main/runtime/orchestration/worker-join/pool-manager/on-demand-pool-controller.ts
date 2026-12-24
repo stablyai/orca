@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type {
   JoinablePool,
@@ -249,7 +250,7 @@ async function tickAll(runtime: ControllerRuntime): Promise<boolean> {
           counts: { busy: 0, idle: 0, starting: 0, max: onDemandSettings(pool).maxPods, queued: 0 }
         }),
         lastSyncAt: state.status?.lastSyncAt ?? null,
-        lastError: error instanceof Error ? error.message : String(error)
+        lastError: errorMessage(error)
       }
     } finally {
       state.running = false

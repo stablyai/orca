@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -227,7 +228,7 @@ export async function settleWorkspaceMoveHere(
     }
     return { removed: true, warning: null }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     return {
       removed: false,
       warning: `The workspace here was not removed (${reason}); remove it yourself.`

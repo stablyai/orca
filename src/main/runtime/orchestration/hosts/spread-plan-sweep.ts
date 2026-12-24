@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { listHostPools, listPoolMembers } from '../db/hosts/host-pool-store'
@@ -62,7 +63,7 @@ async function planPools(runtime: OrcaRuntimeService, notes: string[]): Promise<
       const headroom = await readPoolHeadroom(pool, POOL_HEADROOM_PLAN_MAX_AGE_MS).catch(
         (error: unknown) => {
           // Fail closed: a pool whose quota cannot be read does not grow in the plan.
-          growthBlocked = `pool ${pool.name}: quota not read (${error instanceof Error ? error.message : String(error)})`
+          growthBlocked = `pool ${pool.name}: quota not read (${errorMessage(error)})`
           notes.push(growthBlocked)
           return null
         }

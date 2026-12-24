@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -146,7 +147,7 @@ async function placementTargets(
     needs: 'resume'
   }).catch((error: unknown) => ({
     ok: false,
-    reason: error instanceof Error ? error.message : String(error)
+    reason: errorMessage(error)
   }))
   const parsed = PickedTargets.safeParse(answer)
   if (!parsed.success) {

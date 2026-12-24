@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { HostPool } from '../../../../shared/orchestration/hosts/host-pool-contract'
 import type { PoolHeadroom } from '../../../../shared/orchestration/hosts/host-pool-limits'
 import { POOL_HEADROOM_LIST_MAX_AGE_MS, readPoolHeadroom } from '../hosts/pools/host-pool-growth'
@@ -32,7 +33,7 @@ export function cachedPoolHeadroom(
         (headroom) => ({ headroom, error: null }),
         (error: unknown) => ({
           headroom: null,
-          error: error instanceof Error ? error.message : String(error)
+          error: errorMessage(error)
         })
       )
       .then((read) => {

@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { OrchestrationError } from '../../orchestration-error'
@@ -182,7 +183,7 @@ export async function listHostPoolStatus(
           (headroom) => ({ headroom, error: null }),
           (error: unknown) => ({
             headroom: null,
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         )
         return {

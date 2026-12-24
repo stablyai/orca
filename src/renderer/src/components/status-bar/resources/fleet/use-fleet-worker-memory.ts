@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useMemo, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
@@ -56,7 +57,7 @@ export function useFleetWorkerMemory(
       } catch (failure) {
         state = isMethodMissing(failure)
           ? { kind: 'old' }
-          : { kind: 'error', message: failure instanceof Error ? failure.message : String(failure) }
+          : { kind: 'error', message: errorMessage(failure) }
       }
       if (alive) {
         setRead({ for: asked, state })

@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { OrchestrationWorkerServer } from '../federation/environment-transport'
 import { countHostLoads } from '../db/hosts/host-load'
@@ -76,7 +77,7 @@ async function coordinatorFacts(runtime: HostRegistryRuntime): Promise<HostFacts
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 type Asked = { probeError: string | null; logins: HostLogin[] | null }

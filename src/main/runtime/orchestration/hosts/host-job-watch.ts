@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   getHostJob,
@@ -34,7 +35,7 @@ export type JobStep = 'settled' | 'ongoing' | 'failed'
 export type JobLaunch = (runtime: OrcaRuntimeService, job: StoredHostJob) => Promise<JobStep>
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function errorCode(error: unknown): string | null {

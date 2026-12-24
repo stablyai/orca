@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { toast } from 'sonner'
 import type { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -70,7 +71,7 @@ export async function runWorkspaceMove(args: {
   } catch (error) {
     toast.error(
       t('components.sidebar.hostMove.workspaceFailed', 'The workspace was not moved: {{reason}}', {
-        reason: error instanceof Error ? error.message : String(error)
+        reason: errorMessage(error)
       }),
       { id: pending }
     )

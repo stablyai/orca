@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -66,7 +67,7 @@ export async function scanSpaceReclaimOnHost(
           )
         }
   } catch (error) {
-    return { kind: 'error', message: error instanceof Error ? error.message : String(error) }
+    return { kind: 'error', message: errorMessage(error) }
   }
 }
 
@@ -94,7 +95,7 @@ export async function applySpaceReclaimOnHost(
     return {
       ok: false,
       reason: 'failed',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
 }

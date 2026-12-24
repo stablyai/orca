@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
 import { logSpaceReclaim } from '../../rpc/methods/workspace-space/space-reclaim-methods'
@@ -27,7 +28,7 @@ function failed(error: unknown): SpaceReclaimApplyResult {
   return {
     ok: false,
     reason: 'failed',
-    message: error instanceof Error ? error.message : String(error)
+    message: errorMessage(error)
   }
 }
 

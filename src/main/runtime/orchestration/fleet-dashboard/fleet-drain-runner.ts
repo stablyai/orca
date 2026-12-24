@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { listHostDrains, setDrainWorker } from '../db/hosts/host-drain-store'
 import { OrchestrationError } from '../orchestration-error'
@@ -80,7 +81,7 @@ async function moveOne(
       setDrainWorker(db, environmentId, dispatchId, 'waiting_for_turn', 'in a turn; asked again')
       return 'retry'
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     setDrainWorker(db, environmentId, dispatchId, 'failed', reason.slice(0, 240))
     return 'failed'
   }

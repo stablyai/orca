@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { listFleetEvents } from '../db/fleet/fleet-event-store'
 import { hasQueuedMoves } from '../db/fleet/queued-move-store'
@@ -31,7 +32,7 @@ import { rememberWorkerAccountsSnapshot } from '../worker-accounts/worker-accoun
 export const FLEET_SNAPSHOT_EVENTS = 50
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function leaseView(lease: FederationServerLease | undefined): FleetHost['lease'] {
