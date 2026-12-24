@@ -86,7 +86,7 @@ function isGeneratedTabTitleWhitespace(code: number): boolean {
   )
 }
 
-/** The first item's text when a prompt opens with a numbered list, otherwise the prompt unchanged. */
+/** The first non-empty item's text when a prompt opens with a numbered list, otherwise the prompt unchanged. */
 export function firstNumberedItemText(prompt: string): string {
   const marker = LEADING_LIST_NUMBER_RE.exec(prompt)
   if (!marker) {
@@ -94,8 +94,11 @@ export function firstNumberedItemText(prompt: string): string {
   }
   const item = prompt.slice(marker[0].length)
   // Status previews fold newlines to spaces, so only the next number shows where the item ends.
-  const next = new RegExp(String.raw`\s0?${Number(marker[1]) + 1}${LIST_NUMBER_END_SOURCE}`, 'u')
-  return item.split(next)[0]
+  const next = new RegExp(
+    String.raw`(?:^|\s)0?${Number(marker[1]) + 1}${LIST_NUMBER_END_SOURCE}`,
+    'u'
+  )
+  return item.split(next)[0].trim() || firstNumberedItemText(item)
 }
 
 export function deriveGeneratedTabTitle(prompt: string): string | null {

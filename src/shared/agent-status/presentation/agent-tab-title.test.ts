@@ -66,6 +66,7 @@ describe('deriveGeneratedTabTitle', () => {
     )
     expect(deriveGeneratedTabTitle('...fix auth timeout')).toBe('Fix auth timeout')
     expect(deriveGeneratedTabTitle('? why does login fail')).toBe('Why does login fail')
+    expect(deriveGeneratedTabTitle('1. https://example.com 2. Add a test')).toBe('Add a test')
     expect(deriveGeneratedTabTitle('https://example.com')).toBeNull()
   })
 
