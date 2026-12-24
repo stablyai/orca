@@ -235,7 +235,7 @@ export const ticketCommands: Command[] = [
       if ((await engine.actor()).kind !== 'person') {
         throw new EngineError(
           'forbidden',
-          'Approving needs the token of a computer with run agents off'
+          'Approving needs a person: this token belongs to a machine. A computer speaks for a person only while its run agents is off and its token was written again after the last agent run let go'
         )
       }
       const ticket = await findTicket(engine, ref)

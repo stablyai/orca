@@ -21,9 +21,18 @@ export async function awaitApproval(
   /** Whether something else decides about the step by now, whatever the approval says. */
   isSuperseded: () => Promise<boolean> = async () => false,
   waiting = waitingReason(step.name, step.kind === 'person' ? 'owner' : null)
-): Promise<Approval | 'abandoned' | 'superseded'> {
+): Promise<Approval | 'abandoned' | 'superseded' | 'parked'> {
   const { actor, ticket, claim } = run
   const approver = step.kind === 'person' ? 'owner' : null
+  // A person's gate waits for the owner, who can only decide with run agents off on this
+  // computer. While it holds the claim, the service cannot write this computer's person token.
+  const parksNow = async () => {
+    if (!approver || !actor.machineId) {
+      return false
+    }
+    const machines = await online(() => context.machines.list(actor))
+    return machines.find((machine) => machine.id === actor.machineId)?.runAgents === false
+  }
   const list = () => online(() => context.approvals.list(actor, ticket.id))
   const sameClaim = (approval: Approval) => resuming || approval.claimNumber === claim.claimNumber
   /** Asked before the ticket last went back or was reopened, it does not count. */
@@ -94,6 +103,10 @@ export async function awaitApproval(
       }
       if (await online(isSuperseded)) {
         return 'superseded'
+      }
+      // Parked: the run lets go of its claim, and picks the ticket up once the gate is decided.
+      if (ours && (await parksNow())) {
+        return 'parked'
       }
       await sleep(run.pollMs)
       approval = await again(approval)
