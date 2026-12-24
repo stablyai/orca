@@ -29,7 +29,6 @@ export function AccountSwitchRowItem({
   /** Secondary line, e.g. workspace or the ID that tells same-email accounts apart. */
   detail?: string | null
   active: boolean
-  /** Chat's pickers only. */
   paused?: boolean
   /** Usage: a fixed-width right column, or every limit on the account list's own columns. */
   children?: React.ReactNode
@@ -61,7 +60,12 @@ export function AccountSwitchRowItem({
         onFocus={(event) => {
           onFocus?.(event)
           if (paused) {
-            setKeyboardFocused(isKeyboardOrVirtualFocus())
+            const byKeyboard = isKeyboardOrVirtualFocus()
+            if (byKeyboard) {
+              // Why: Radix closes other tooltips on this event, but not when a controlled one opens.
+              document.dispatchEvent(new CustomEvent('tooltip.open'))
+            }
+            setKeyboardFocused(byKeyboard)
           }
         }}
         onBlur={(event) => {
@@ -78,7 +82,13 @@ export function AccountSwitchRowItem({
           className
         )}
       >
-        <div className={inUsageList ? USAGE_LIST_CELLS_CLASS : 'contents'}>
+        <div
+          className={
+            inUsageList
+              ? cn(USAGE_LIST_CELLS_CLASS, paused && '[&>*:nth-child(n+3)]:opacity-60')
+              : 'contents'
+          }
+        >
           <span className={cn('flex w-4 shrink-0 justify-center', paused && 'opacity-60')}>
             {active ? (
               <>

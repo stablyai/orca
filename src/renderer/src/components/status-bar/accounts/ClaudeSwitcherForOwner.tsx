@@ -317,10 +317,10 @@ export function ClaudeSwitcherForOwner({
       detail={formatDetailWithPlan(target.detail ?? target.hint, chatAction ? null : reading)}
       active={target.active}
       paused={
-        chatAction &&
         owner.wslHostDistro === null &&
         target.runtimeTarget.runtime === 'host' &&
-        ownerUsage.pausedAccounts?.claude?.has(target.id ?? '')
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.claude?.has(target.id)
       }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
