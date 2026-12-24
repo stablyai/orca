@@ -1,4 +1,4 @@
-// Layout-owner build: a main-owned pane's view attaches to the terminal main started; it never starts one.
+// A main-owned pane's view attaches to the terminal main started; it never starts one.
 import type { IpcMainInvokeEvent } from 'electron'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'

@@ -32195,7 +32195,9 @@
       "avdBootTimeout": "AVD «{{avdName}}» не завершил загрузку вовремя.",
       "avdExitedBeforeBoot": "AVD «{{avdName}}» остановился до завершения загрузки: {{detail}}",
       "scrcpyDownloadFailed": "Не удалось скачать сервер scrcpy: {{detail}}",
-      "scrcpyServerInvalid": "Скачанный сервер scrcpy оказался некорректным или неполным."
+      "scrcpyServerInvalid": "Скачанный сервер scrcpy оказался некорректным или неполным.",
+      "simulatorNotResponding": "Симулятор перестал отвечать (истекло время ожидания simctl {{command}}). Перезапустите симулятор и повторите попытку.",
+      "noAppForUrl": "На этом устройстве нет приложения, которое может открыть эту ссылку."
     },
     "pane": {
       "listDevicesFailed": "Не удалось получить список устройств эмулятора.",
@@ -32226,6 +32228,26 @@
       "keywordClipboard": "буфер обмена",
       "keywordCopy": "копировать",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Обновите Orca на {{host}}, чтобы использовать эту функцию.",
+      "updateOrca": "Перезапустите Orca, чтобы использовать эту функцию."
+    },
+    "actions": {
+      "more": "Другие действия",
+      "shake": "Встряхнуть",
+      "screenshot": "Сделать снимок экрана",
+      "openUrl": "Открыть URL…",
+      "shakeFailed": "Не удалось встряхнуть устройство.",
+      "screenshotFailed": "Не удалось сделать снимок экрана.",
+      "openUrlFailed": "Не удалось открыть ссылку."
+    },
+    "openUrl": {
+      "label": "Веб-ссылка или диплинк",
+      "submit": "Открыть",
+      "recent": "Недавние ссылки",
+      "clearRecent": "Очистить",
+      "invalid": "Введите полную ссылку без пробелов, например https://example.com или myapp://path."
     }
   },
   "ephemeralVm": {
