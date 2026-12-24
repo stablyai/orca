@@ -2,8 +2,10 @@ import type { BotTidyUpNote } from '../bots/bot-tidy-up'
 import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
-import type { NativeChatBotCardFields } from './bot-cards/native-chat-bot-card-fields'
-import type { NativeChatBotMessageCardFields } from './bot-cards/native-chat-bot-card-fields'
+import type {
+  NativeChatBotCardFields,
+  NativeChatBotMessageCardFields
+} from './bot-cards/native-chat-bot-card-fields'
 import type { AgentSessionForkedFromMark } from '../agent-session/conversation-naming/agent-session-fork-name'
 import type { AgentSessionHarnessSwitchRow } from '../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionProviderContextBoundary } from '../agent-session/conversation-context/agent-session-provider-context'
@@ -363,23 +365,6 @@ export function nativeChatSemanticRowId(message: NativeChatMessage): string {
   return message.role === 'reasoning' && message.id.endsWith(':reasoning')
     ? message.id.slice(0, -':reasoning'.length)
     : message.id
-}
-
-/** New hosts expose the cursor; older messages retain their reasoning/answer id convention. */
-export function nativeChatMessagesShareTranscriptRow(
-  first: NativeChatMessage,
-  second: NativeChatMessage
-): boolean {
-  if (typeof first.transcriptOffset === 'number' && typeof second.transcriptOffset === 'number') {
-    return first.transcriptOffset === second.transcriptOffset
-  }
-  // Messages decoded from one JSONL line share its source order.
-  return (
-    (first.transcriptOrder !== undefined && first.transcriptOrder === second.transcriptOrder) ||
-    (first.role === 'reasoning' &&
-      second.role === 'assistant' &&
-      nativeChatSemanticRowId(first) === second.id)
-  )
 }
 
 export const NATIVE_CHAT_TURN_LIFECYCLE_STATES = ['working', 'completed', 'interrupted'] as const

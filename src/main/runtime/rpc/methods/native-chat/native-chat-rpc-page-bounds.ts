@@ -1,5 +1,5 @@
+import { nativeChatMessagesShareTranscriptRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-row-identity'
 import {
-  nativeChatMessagesShareTranscriptRow,
   nativeChatSemanticRowId,
   type NativeChatMessage
 } from '../../../../../shared/native-chat/native-chat-types'

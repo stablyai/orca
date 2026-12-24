@@ -13,12 +13,12 @@ export function buildAskAnswerKeysForAgent(
   prompt: AskPrompt,
   selections: AskAnswerSelection[]
 ): AskAnswerKeyGroup[] {
-  switch (resolveNativeChatTranscriptAgent(agent)) {
-    case 'codex':
-      return buildCodexAskAnswerKeys(prompt, selections)
-    case 'muse':
-      return buildMuseAskAnswerKeys(prompt, selections)
-    default:
-      return buildAskAnswerKeys(prompt, selections)
+  const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
+  if (transcriptAgent === 'codex') {
+    return buildCodexAskAnswerKeys(prompt, selections)
   }
+  if (transcriptAgent === 'muse') {
+    return buildMuseAskAnswerKeys(prompt, selections)
+  }
+  return buildAskAnswerKeys(prompt, selections)
 }
