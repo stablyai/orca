@@ -48,7 +48,8 @@ export type AcpStructuredTurnsDeps = {
   agentName: string
   dialect?: AcpDialect
   compactCommand?: string
-  /** Compacts outside the prompt when the agent's ACP cannot; an abort stops it. */
+  /** Compacts without a `/compact` prompt: the agent's own session request, or a side-channel
+   *  helper when its ACP cannot compact at all. An abort stops a helper. */
   compactSession?: (signal: AbortSignal) => Promise<void>
   now: () => number
   /** The last prompt ended and nothing waits behind it. */

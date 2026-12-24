@@ -17,7 +17,7 @@ export type AcpSessionRuntimeOptions = {
   concurrentPrompts?: boolean
   clientInfo?: InitializeRequest['clientInfo']
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | '_meta'>
+  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | 'session' | '_meta'>
   peer?: AcpPeerOptions
   onPermission?: AcpPermissionHandler
   /** After abort, handlers still reply or throw (-32800); close ends unanswered requests. */

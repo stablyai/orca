@@ -3,6 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { KIRO_ACP_DIALECT } from '../acp/acp-dialects/kiro-dialect'
 import { KIRO_MODEL_LISTING_ARGS, parseKiroModelListing } from './kiro-model-listing'
+import { KIRO_COMPACT_REQUEST } from './kiro-session-compaction'
 import { deliverKiroInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
@@ -33,6 +34,10 @@ export const KIRO_LAUNCH_SPEC: AcpLaunchSpec = {
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.kiro.args],
   env: {},
   dialect: KIRO_ACP_DIALECT,
+  // V3 answers a `/compact` prompt as ordinary text, so compaction goes to its own session
+  // request, which takes no per-call instructions.
+  compaction: true,
+  compactRequest: KIRO_COMPACT_REQUEST,
   loginCommand: agentSessionSetupFor('kiro')?.loginCommand ?? [],
   // V3 reads settings, sessions and hooks from KIRO_HOME.
   account: directoryAccountBinding('KIRO_HOME', (homePath) => join(homePath, '.kiro')),

@@ -106,6 +106,10 @@ export const KIRO_ACP_DIALECT: AcpDialect = {
   reopenRefusedKeepSession: nonAuthServerError,
   skillDescription: (command) =>
     skillMetaSchema.safeParse(command).success ? command.description : null,
-  // Kiro runs user hooks only for ACP clients that opt in at initialize, as its own TUI does.
-  clientCapabilities: { _meta: { kiro: { hooks: { enabled: true, v2: true } } } }
+  // Kiro runs user hooks only for ACP clients that opt in at initialize, as its own TUI does, and
+  // reports compaction progress only to a client that declares it reads it.
+  clientCapabilities: {
+    session: { compaction: {} },
+    _meta: { kiro: { hooks: { enabled: true, v2: true } } }
+  }
 }
