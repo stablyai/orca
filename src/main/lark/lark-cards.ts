@@ -55,7 +55,7 @@ export function buildNoteCard(text: string | LarkCardText): LarkCard2 {
 export const larkPlainWords = (text: string): string =>
   text.replace(/<(?=[/a-z])/gi, '<\u2060').replace(/!(?=\[)/g, '!\u2060')
 
-const LARK_CARD_TITLE_MAX_BYTES = 256
+export const LARK_CARD_TITLE_MAX_BYTES = 256
 // A tag the size limit cut short: Lark refuses a card holding half an id.
 const CUT_TAG = /<at id=\w+>(?:<\/?\w*)?\u2026$|<(?:a|at(?: \w*(?:=\w*)?)?)?\u2026$/
 const LARK_CARD_OPTION_MAX_BYTES = 128
@@ -87,10 +87,19 @@ export function buildSettledStatusCard(input: {
   )
 }
 
+/** The card with its English words only. */
+function withoutTranslations(card: LarkCard2): LarkCard2 {
+  const plain: LarkCard2 = JSON.parse(
+    JSON.stringify(card, (key, value) => (key === 'i18n_content' ? undefined : value))
+  )
+  return plain
+}
+
+/** Shortens the body; when even that is too big, the translations go, so the buttons stay. */
 function fitCardBodyToLimit(
   text: string,
   make: (bodyText: string) => LarkCard2,
-  emptyFallback: string = ''
+  translated = true
 ): LarkCard2 {
   let card = make(text)
   if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
@@ -102,7 +111,12 @@ function fitCardBodyToLimit(
     budget = Math.floor(budget * 0.75)
     card = make(truncateUtf8(text, budget))
   }
-  return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make(emptyFallback)
+  if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
+    return card
+  }
+  return translated
+    ? fitCardBodyToLimit(text, (bodyText) => withoutTranslations(make(bodyText)), false)
+    : make('')
 }
 
 const clipTitle = (title: string | LarkCardText): LarkCardText =>

@@ -10,6 +10,7 @@ import {
   buildNoteCard,
   buildPromptCard,
   buildResolvedPromptCard,
+  LARK_CARD_TITLE_MAX_BYTES,
   larkPlainWords
 } from './lark-cards'
 import {
@@ -59,14 +60,18 @@ export async function postLarkPromptCard(
       '$1\\'
     )
     const note = larkCardText((words) =>
-      question ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
+      question.trim() ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
   }
   const title: string | LarkCardText =
     prompt.kind === 'approval'
-      ? larkCardText((words) => fillLarkWords(words.approve, { tool: prompt.tool }))
+      ? larkCardText(({ approve }) => {
+          // Some languages say "approve" after the tool, so a long tool is cut, not the title.
+          const room = LARK_CARD_TITLE_MAX_BYTES - Buffer.byteLength(approve)
+          return fillLarkWords(approve, { tool: truncateUtf8(prompt.tool, room) })
+        })
       : (prompt.header ?? larkCardText((words) => words.question))
   const body =
     prompt.kind === 'approval'

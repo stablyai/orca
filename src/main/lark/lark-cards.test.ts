@@ -10,6 +10,7 @@ import {
   prepareAnswerDelivery,
   serializedCardByteLength
 } from './lark-cards'
+import { larkCardText } from './lark-card-words'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 describe('Lark Card JSON 2.0 builder', () => {
@@ -409,6 +410,24 @@ describe('Lark Card JSON 2.0 builder', () => {
     const bodyEl = card.body.elements[0]
     expect(String(bodyEl?.content)).toContain('staging-us-west')
     expect(String(bodyEl?.content)).toContain('prod-eu-central')
+  })
+
+  it('drops the translations, not the buttons, when a card with them is too big', () => {
+    const card = buildPromptCard({
+      promptId: 'p',
+      kind: 'approval',
+      title: larkCardText((words) => words.approve),
+      body: 'pnpm build',
+      options: Array.from({ length: 30 }, (_, index) => ({
+        id: `${index}${'x'.repeat(560)}`,
+        label: 'Allow',
+        own: 'allow' as const
+      }))
+    })
+    expect(serializedCardByteLength(card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    expect(JSON.stringify(card)).not.toContain('i18n_content')
+    expect(card.body.elements.filter((el) => el.tag === 'button')).toHaveLength(30)
+    expect(card.body.elements[0]).toEqual({ tag: 'markdown', content: 'pnpm build' })
   })
 
   it("translates Orca's own lines and options, never the agent's in the same words", () => {

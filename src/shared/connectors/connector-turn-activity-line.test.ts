@@ -212,7 +212,8 @@ describe('connectorTurnActivityLine', () => {
     ['/Users/morgan', undefined, 'Using a tool'],
     ['API_KEY=sk-1234567890abcdef', undefined, 'Using a tool'],
     ['mcp__/Users/morgan/srv__run_check', undefined, 'Using srv (run check)'],
-    ['mcp__API_KEY=sk-1234567890abcdef__run', undefined, 'Using a tool']
+    ['mcp__API_KEY=sk-1234567890abcdef__run', undefined, 'Using a tool'],
+    ['constructor', 'demo.ts', 'Using constructor']
   ])(
     'shortens local paths and hides secrets in tool names (%s)',
     (toolName, toolInput, expected) => {

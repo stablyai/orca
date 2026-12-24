@@ -26,7 +26,8 @@ import {
   envelope,
   type ConversationChat,
   type ConversationChatHost,
-  currentChat
+  currentChat,
+  liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
@@ -90,6 +91,9 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
   return result || undefined
 }
 
+// Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
+const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
+
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
@@ -128,6 +132,10 @@ export function pendingChatPrompt(
         : {})
     }
   }
+  const agent = liveLinkAgent(
+    (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
+    link
+  )
   const summary = formatConnectorApprovalSummary(body, tool, {
     markdown: link.source !== 'telegram' && link.source !== 'imessage'
   })
@@ -138,7 +146,7 @@ export function pendingChatPrompt(
     ...(summary ? { summary } : {}),
     options: body.options.map((option) => {
       const { id, label, description } = option
-      const own = approvalJournalOwnOption(option)
+      const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
       return { id, label, ...(description ? { description } : {}), ...(own ? { own } : {}) }
     })
   }

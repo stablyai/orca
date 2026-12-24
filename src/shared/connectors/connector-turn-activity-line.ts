@@ -11,22 +11,22 @@ import { redactLocalPaths } from './slack-local-paths'
 
 // What a tool is doing, in words a thread's readers follow without knowing the tool. Keys are tool
 // names lowercased with separators dropped (read_file, ReadFile and Read.File are one).
-const TOOL_VERBS: Record<string, ConnectorOwnActivity['line']> = {
-  read: 'Reading',
-  readfile: 'Reading',
-  view: 'Reading',
-  viewimage: 'Looking at',
-  edit: 'Editing',
-  multiedit: 'Editing',
-  write: 'Writing',
-  writefile: 'Writing',
-  applypatch: 'Editing',
-  strreplace: 'Editing',
-  notebookedit: 'Editing',
-  ls: 'Listing',
-  list: 'Listing',
-  webfetch: 'Reading'
-}
+const TOOL_VERBS = new Map<string, ConnectorOwnActivity['line']>([
+  ['read', 'Reading'],
+  ['readfile', 'Reading'],
+  ['view', 'Reading'],
+  ['viewimage', 'Looking at'],
+  ['edit', 'Editing'],
+  ['multiedit', 'Editing'],
+  ['write', 'Writing'],
+  ['writefile', 'Writing'],
+  ['applypatch', 'Editing'],
+  ['strreplace', 'Editing'],
+  ['notebookedit', 'Editing'],
+  ['ls', 'Listing'],
+  ['list', 'Listing'],
+  ['webfetch', 'Reading']
+])
 
 // Steps whose input is somebody's words (a search, a helper's task): said without it. Same keys.
 const FIXED_LINES = new Map([
@@ -107,7 +107,7 @@ export function connectorTurnCommand(
   const key = toolKey(name)
   const showsCommand =
     isCommandToolName(name) ||
-    (TOOL_VERBS[key] !== undefined && describeToolInput(input) === command) ||
+    (TOOL_VERBS.has(key) && describeToolInput(input) === command) ||
     (!key.startsWith('mcp') && (name === command || !PLAIN_TOOL_NAME.test(name)))
   if (!command || !showsCommand) {
     return undefined
@@ -153,7 +153,7 @@ export function connectorTurnActivityLine(
       ? ownLine('Using', tool ? `${server} (${tool})` : server)
       : ownLine('Using a tool')
   }
-  const verb = TOOL_VERBS[key]
+  const verb = TOOL_VERBS.get(key)
   if (verb && detail) {
     return ownLine(verb, detail)
   }
