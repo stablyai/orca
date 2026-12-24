@@ -21,6 +21,12 @@ const call: AgentJournalItemBody = {
   input: { command: 'orca bot reply --react :+1:' },
   state: 'completed'
 }
+const read: AgentJournalItemBody = {
+  kind: 'tool-call',
+  name: 'Read',
+  input: { file_path: 'a.ts' },
+  state: 'completed'
+}
 const diff: AgentJournalItemBody = {
   kind: 'diff',
   path: 'a.ts',
@@ -269,7 +275,7 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ['after thinking', [say('Done'), boundary, said('reasoning', 'Hm.'), say('Done')], 'Done'],
     ['twice', [say('Done'), boundary, say('Done'), boundary, say('Done')], 'Done'],
     ['then work and NO_REPLY', [say('Done'), boundary, say('Done'), call, say('NO_REPLY')], 'Done'],
-    ['then work', [say('Done'), boundary, say('Done'), call], 'Done']
+    ['then a read', [say('Done'), boundary, say('Done'), read], 'Done']
   ])('says a reply repeated across a reply boundary once: %s', (_, bodies, reply) => {
     expect(botReply(bodies)).toEqual(answered(reply))
   })
