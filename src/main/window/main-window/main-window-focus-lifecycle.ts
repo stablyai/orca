@@ -20,7 +20,7 @@ const RUNTIME_FILE_POLL_MS = 500
 const RUNTIME_FILE_WAIT_MS = 10_000
 
 // Windows updates can briefly remove these files. Each new renderer then crashes before load.
-function startRuntimeFileProbe(): () => boolean {
+function startRuntimeFileProbe(): () => 'ready' | 'wait' | 'cancel' {
   const directory = dirname(process.execPath)
   const files = ['v8_context_snapshot.bin', 'ffmpeg.dll'].map((name) => ({
     path: join(directory, name),
@@ -42,15 +42,20 @@ function startRuntimeFileProbe(): () => boolean {
   }
   probe()
   return () => {
+    const missing = files.some((file) => file.missing)
+    // Only cancel the extra wait. Session end stays latched if the app survives shutdown.
+    if ((missing || waitedMs > 0) && isSystemSessionEnding()) {
+      return 'cancel'
+    }
     // Only a confirmed absence can defer recovery. A slow follow-up keeps that verdict until the cap.
-    if (waitedMs >= RUNTIME_FILE_WAIT_MS || !files.some((file) => file.missing)) {
-      return false
+    if (waitedMs >= RUNTIME_FILE_WAIT_MS || !missing) {
+      return 'ready'
     }
     waitedMs += RUNTIME_FILE_POLL_MS
     if (waitedMs < RUNTIME_FILE_WAIT_MS) {
       probe()
     }
-    return true
+    return 'wait'
   }
 }
 
@@ -143,11 +148,12 @@ export function installMainWindowFocusLifecycle(args: {
     const goneAt = Date.now()
     // Read commit at death; the next sampler tick would see memory the dead renderer released.
     const lowCommit = lowCommitOomGate.assess(details, goneAt)
-    const deferForRuntimeFiles =
+    const checkRuntimeFiles =
       process.platform === 'win32' &&
       app.isPackaged &&
       details.reason === 'crashed' &&
       details.exitCode >>> 0 === STATUS_BREAKPOINT &&
+      !isSystemSessionEnding() &&
       rendererRecoveryCircuitBreaker.recentRecoveryCount(goneAt) === 0
         ? startRuntimeFileProbe()
         : undefined
@@ -160,14 +166,17 @@ export function installMainWindowFocusLifecycle(args: {
             disposed ||
             recoveryEpoch !== epoch ||
             isWindowClosing() ||
-            isSystemSessionEnding() ||
             opts?.getIsQuitting?.() ||
             opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) === false ||
             mainWindow.isDestroyed()
           ) {
             return
           }
-          if (deferForRuntimeFiles?.()) {
+          const runtimeFiles = checkRuntimeFiles?.()
+          if (runtimeFiles === 'cancel') {
+            return
+          }
+          if (runtimeFiles === 'wait') {
             rendererRecoveryTimer = setTimeout(recover, RUNTIME_FILE_POLL_MS)
             return
           }
