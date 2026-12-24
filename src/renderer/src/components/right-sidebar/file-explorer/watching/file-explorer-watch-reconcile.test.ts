@@ -151,9 +151,10 @@ describe('structural purge roots', () => {
     expect(result.expanded()).toBe(expanded)
   })
 
-  it('invalidates retained mtimeMs on file update when refreshOnFileUpdate is disabled', () => {
+  it('invalidates retained mtimeMs and metadataRequested on file update when refreshOnFileUpdate is disabled', () => {
     const cache: Record<string, DirCache> = {
       '/r': {
+        metadataRequested: true,
         children: [
           {
             name: 'a.ts',
@@ -180,6 +181,7 @@ describe('structural purge roots', () => {
       { kind: 'update', absolutePath: '/r/a.ts', isDirectory: false }
     ])
     expect(result.refreshed()).toEqual([])
+    expect(result.cache()['/r'].metadataRequested).toBeUndefined()
     expect(result.cache()['/r'].children[0].mtimeMs).toBeUndefined()
     expect(result.cache()['/r'].children[1].mtimeMs).toBe(20)
   })

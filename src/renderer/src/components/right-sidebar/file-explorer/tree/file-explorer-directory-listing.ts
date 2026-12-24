@@ -38,6 +38,8 @@ export type FileExplorerDirectoryListing = {
   paged?: true
   /** Listed through a folder link that leads out of the project. */
   outsideProject?: true
+  /** Listed with includeMetadata: true. */
+  metadataRequested?: true
 }
 
 export function fileExplorerEntriesToTreeNodes(
@@ -188,11 +190,12 @@ export async function readFileExplorerDirectory(
     worktreePath,
     connectionId: route.connectionId
   }
+  const includeMetadata = isTimeSortBy(getFileExplorerSortOrder().by)
   const readOptions = {
     ...(useAppStore.getState().settings?.followSymlinkedDirectories
       ? { followSymlinks: true }
       : {}),
-    ...(isTimeSortBy(getFileExplorerSortOrder().by) ? { includeMetadata: true } : {}),
+    ...(includeMetadata ? { includeMetadata: true } : {}),
     ...(options.wakeWslDistro === undefined ? {} : { wakeWslDistro: options.wakeWslDistro })
   }
   if (!options.paged && !options.after) {
@@ -205,7 +208,8 @@ export async function readFileExplorerDirectory(
       return {
         entries: sortDirEntries(whole.entries),
         operationOwner,
-        ...(whole.escapesWorktree ? { outsideProject: true as const } : {})
+        ...(whole.escapesWorktree ? { outsideProject: true as const } : {}),
+        ...(includeMetadata ? { metadataRequested: true as const } : {})
       }
     } catch (error) {
       if (
@@ -236,6 +240,7 @@ export async function readFileExplorerDirectory(
     entries: sortDirEntries(entries),
     operationOwner,
     paged: true,
-    ...(hasMore && after ? { more: { after } } : {})
+    ...(hasMore && after ? { more: { after } } : {}),
+    ...(includeMetadata ? { metadataRequested: true as const } : {})
   }
 }

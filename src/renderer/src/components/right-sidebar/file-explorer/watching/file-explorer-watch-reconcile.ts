@@ -264,7 +264,8 @@ export function processFileExplorerFsPayload(
           })
           if (entryChanged) {
             changed = true
-            next[dirPath] = { ...entry, children }
+            const { metadataRequested: _staleMetadata, ...entryRest } = entry
+            next[dirPath] = { ...entryRest, children }
           }
         }
         return changed ? next : prev

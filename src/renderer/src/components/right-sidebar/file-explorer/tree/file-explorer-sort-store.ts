@@ -114,12 +114,6 @@ export function setFileExplorerSortOrder(next: FileExplorerSortOrder): void {
   emitChange()
 }
 
-export function resetFileExplorerSortOrderCacheForTests(): void {
-  cachedSortOrder = null
-  hasUnsavedSortOrder = false
-  lastObservedRawStorage = undefined
-}
-
 export function useFileExplorerSortOrder(): [
   FileExplorerSortOrder,
   (next: FileExplorerSortOrder) => void
@@ -182,7 +176,7 @@ export function useFileExplorerSortTimestampRefresh(
       }
       timestampedCountByDirRef.current.set(dirPath, timestampedCount)
 
-      if (timestampedCount === entry.children.length) {
+      if (entry.metadataRequested || timestampedCount === entry.children.length) {
         attemptedPathsRef.current.delete(dirPath)
       } else if (!attemptedPathsRef.current.has(dirPath)) {
         attemptedPathsRef.current.add(dirPath)

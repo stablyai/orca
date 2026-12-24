@@ -2,27 +2,25 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DirCache } from './file-explorer-types'
-import {
-  resetFileExplorerSortOrderCacheForTests,
-  setFileExplorerSortOrder,
-  useFileExplorerSortOrder,
-  useFileExplorerSortTimestampRefresh
-} from './file-explorer-sort-store'
+
+async function loadSortStore() {
+  return import('./file-explorer-sort-store')
+}
 
 describe('file-explorer-sort-store', () => {
   beforeEach(() => {
+    vi.resetModules()
     window.localStorage.clear()
-    resetFileExplorerSortOrderCacheForTests()
   })
 
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
     window.localStorage.clear()
-    resetFileExplorerSortOrderCacheForTests()
   })
 
-  it('preserves unsaved in-memory preferences across resubscribe when setItem fails', () => {
+  it('preserves unsaved in-memory preferences across resubscribe when setItem fails', async () => {
+    const { setFileExplorerSortOrder, useFileExplorerSortOrder } = await loadSortStore()
     window.localStorage.setItem(
       'orca.fileExplorer.sortOrder',
       JSON.stringify({ by: 'name', direction: 'asc', foldersFirst: true })
@@ -41,7 +39,8 @@ describe('file-explorer-sort-store', () => {
     second.unmount()
   })
 
-  it('avoids full refresh under Created sort when valid birthtimeMs is present and re-enables backfill after metadata-free refresh', () => {
+  it('avoids full refresh under Created sort when valid birthtimeMs is present and re-enables backfill after metadata-free refresh', async () => {
+    const { useFileExplorerSortTimestampRefresh } = await loadSortStore()
     const refreshTree = vi.fn().mockResolvedValue(undefined)
     const createdCache: Record<string, DirCache> = {
       '/r': {
@@ -177,6 +176,52 @@ describe('file-explorer-sort-store', () => {
     }
     rerender({ sortBy: 'modified', dirCache: singleInvalidatedCache })
     expect(refreshTree).toHaveBeenCalledTimes(3)
+    unmount()
+  })
+
+  it('skips full-tree refresh when newly expanded dirs already requested metadata on a host omitting timestamps', async () => {
+    const { useFileExplorerSortTimestampRefresh } = await loadSortStore()
+    const refreshTree = vi.fn().mockResolvedValue(undefined)
+    const rootOnly: Record<string, DirCache> = {
+      '/r': {
+        metadataRequested: true,
+        children: [
+          {
+            name: 'sub',
+            path: '/r/sub',
+            relativePath: 'sub',
+            isDirectory: true,
+            depth: 0
+          }
+        ]
+      }
+    }
+    const { rerender, unmount } = renderHook(
+      ({ dirCache }: { dirCache: Record<string, DirCache> }) =>
+        useFileExplorerSortTimestampRefresh('modified', '/r', dirCache, refreshTree),
+      { initialProps: { dirCache: rootOnly } }
+    )
+    expect(refreshTree).not.toHaveBeenCalled()
+
+    // Expanding another folder on the same host also sets metadataRequested: true -> no redundant refreshTree.
+    rerender({
+      dirCache: {
+        ...rootOnly,
+        '/r/sub': {
+          metadataRequested: true,
+          children: [
+            {
+              name: 'file.ts',
+              path: '/r/sub/file.ts',
+              relativePath: 'sub/file.ts',
+              isDirectory: false,
+              depth: 1
+            }
+          ]
+        }
+      }
+    })
+    expect(refreshTree).not.toHaveBeenCalled()
     unmount()
   })
 })

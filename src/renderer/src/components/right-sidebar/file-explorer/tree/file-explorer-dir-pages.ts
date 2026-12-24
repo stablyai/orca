@@ -41,7 +41,8 @@ export function fileExplorerListingToDirCache(
     operationOwner: listing.operationOwner,
     ...(listing.more ? { more: listing.more } : {}),
     ...(listing.paged ? { paged: true } : {}),
-    ...(listing.outsideProject ? { outsideProject: true } : {})
+    ...(listing.outsideProject ? { outsideProject: true } : {}),
+    ...(listing.metadataRequested ? { metadataRequested: true } : {})
   }
 }
 
@@ -53,7 +54,7 @@ export function appendFileExplorerDirPage(
   depth: number,
   worktreePath: string | null
 ): DirCache {
-  const { more: _listedMore, ...listed } = cache
+  const { more: _listedMore, metadataRequested: hadMetadataRequested, ...listed } = cache
   // A page from another host than the rows above it cannot extend them.
   if (JSON.stringify(cache.operationOwner) !== JSON.stringify(page.operationOwner)) {
     return listed
@@ -65,6 +66,7 @@ export function appendFileExplorerDirPage(
   return {
     ...listed,
     children: sortDirEntries([...cache.children, ...added]),
+    ...(hadMetadataRequested && page.metadataRequested ? { metadataRequested: true } : {}),
     ...(page.more ? { more: page.more } : {})
   }
 }

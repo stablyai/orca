@@ -89,14 +89,13 @@ function entryExtension(entry: SortableExplorerEntry): string {
 }
 
 function entryTimestamp(entry: SortableExplorerEntry, by: 'modified' | 'created'): number | null {
-  if (by === 'created') {
-    if (
-      typeof entry.birthtimeMs === 'number' &&
-      Number.isFinite(entry.birthtimeMs) &&
-      entry.birthtimeMs > 0
-    ) {
-      return entry.birthtimeMs
-    }
+  if (
+    by === 'created' &&
+    typeof entry.birthtimeMs === 'number' &&
+    Number.isFinite(entry.birthtimeMs) &&
+    entry.birthtimeMs > 0
+  ) {
+    return entry.birthtimeMs
   }
   if (typeof entry.mtimeMs === 'number' && Number.isFinite(entry.mtimeMs)) {
     return entry.mtimeMs
