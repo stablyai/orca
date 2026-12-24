@@ -93,7 +93,7 @@ export function ProviderDetailsMenu({
       ) : null}
       {children ??
         (provider ? (
-          <AccountUsageList readings={[provider]}>
+          <AccountUsageList readings={[provider]} display={usagePercentageDisplay}>
             <UnlistedAccountUsage limits={provider} showResetCredits />
           </AccountUsageList>
         ) : null)}

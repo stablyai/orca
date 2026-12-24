@@ -10,8 +10,7 @@ import { ProviderPanel } from '../usage/provider-usage-panel'
 import { UsageListContext, UsageListTimeContext } from '../usage/UsageLimitLines'
 import { UsageProviderRefreshContext } from '../usage/UsageRefreshButton'
 import { useResetCountdownClock } from '../usage/useResetCountdownClock'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 
 // A blocked limit counts down to its blocker's reset instead of its own.
@@ -26,15 +25,16 @@ function shownResets(p: ProviderRateLimits): (number | null | undefined)[] {
 export function AccountUsageList({
   readings,
   listed = true,
+  display,
   children
 }: {
   /** What the rows show, one entry per reading. */
   readings: readonly (ProviderRateLimits | null | undefined)[]
   /** False until the host lists its accounts. */
   listed?: boolean
+  display: UsagePercentageDisplay
   children: React.ReactNode
 }): React.JSX.Element {
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const now = useResetCountdownClock(
     readings
       .flatMap((p) => (p ? shownResets(p) : []))
@@ -62,7 +62,7 @@ export function AccountUsageList({
           className="@container relative max-h-[720px] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
         >
           {/* Too narrow for name and limits side by side: the limits move under the name. */}
-          <div className="grid grid-cols-[26px_minmax(112px,1fr)_minmax(0,max-content)_max-content] gap-x-2 *:col-span-full @max-[320px]:grid-cols-[26px_minmax(0,1fr)_max-content] @max-[240px]:grid-cols-[10px_minmax(0,1fr)_max-content] @max-[240px]:gap-x-1">
+          <div className="grid grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max-content] gap-x-2 *:col-span-full @max-[320px]:grid-cols-[26px_minmax(0,1fr)_max-content] @max-[240px]:grid-cols-[10px_minmax(0,1fr)_max-content] @max-[240px]:gap-x-1">
             {children}
           </div>
         </div>
@@ -132,7 +132,7 @@ export function UnlistedAccountUsage({
   }
   return (
     <div className="space-y-2 px-2.5 py-1 text-xs">
-      <div className="grid grid-cols-[minmax(0,1fr)_max-content] gap-x-2 *:col-span-full! [&_[data-usage-limits]_[data-usage-bar]]:w-2/3 **:data-usage-label:mr-auto">
+      <div className="grid grid-cols-[minmax(0,1fr)_max-content] gap-x-2 *:col-span-full! [&_[data-usage-limits]_[data-usage-bar]]:w-2/3 **:data-usage-label:mr-auto **:data-usage-label:text-left">
         <LiveAccountUsage {...usage} />
       </div>
       {footer}

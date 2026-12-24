@@ -10,6 +10,7 @@ import {
 import * as copy from './claude-reset-copy'
 import { useClaudeResetAction } from './use-claude-reset-action'
 import { canOfferReset } from '../usage/usage-row-actions'
+import { isOfferOfSlot } from './status-bar-runtime-targets'
 export type ClaudeResetSlotsArgs = {
   claude: ProviderRateLimits | null
   hostEnvironmentId: string | null
@@ -20,8 +21,8 @@ export type ClaudeResetSlotsArgs = {
   disabled: boolean
   isWsl: boolean
   needsSignIn: boolean
-  /** The offer is the active account's, the only one a reset spends. */
-  ownsOffer: boolean
+  /** The slot a reset is spent on. */
+  activeAccountId: string | null
   activeAccountLabel?: string
   resolveHostAccountLabel: (accountId: string | null) => string | undefined
 }
@@ -76,7 +77,11 @@ export function buildClaudeResetDialogProps(
 export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const eligible = !a.disabled && !a.isWsl && !a.needsSignIn && a.ownsOffer
+  const eligible =
+    !a.disabled &&
+    !a.isWsl &&
+    !a.needsSignIn &&
+    (!a.claude || isOfferOfSlot(a.claude, a.activeAccountId))
   const reset = useClaudeResetAction(
     a.claude,
     a.hostEnvironmentId,

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Each case is a state whose reading or action has no other place in the account popover.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -175,12 +175,8 @@ it('shows a Claude failure on the account it was tried for', async () => {
   expect(screen.queryByRole('menuitem', { name: /Sign in: / })).toBeNull()
 })
 
-it.each([
-  ['a', 1],
-  ['b', 0],
-  [undefined, 1]
-])('offers a Claude reset only for the current account (reading of %s)', async (id, offers) => {
-  const claude = reading('claude', 100, {
+function spentClaude(accountId?: string): ProviderRateLimits {
+  return reading('claude', 100, {
     planType: 'max_20x',
     rateLimitResetCredits: { availableCount: 1, nextExpiresAt: null },
     claudeResetGrants: {
@@ -195,8 +191,16 @@ it.each([
       ],
       exhausted: ['five_hour']
     },
-    usageMetadata: id ? { readingAccount: slot(id) } : undefined
+    usageMetadata: accountId ? { readingAccount: slot(accountId) } : undefined
   })
+}
+
+it.each([
+  ['a', 1],
+  ['b', 0],
+  [undefined, 1]
+])('offers a Claude reset only for the current account (reading of %s)', async (id, offers) => {
+  const claude = spentClaude(id)
   await openMenu(
     <ClaudeSwitcherMenu
       claude={claude}
@@ -210,6 +214,64 @@ it.each([
   await vi.waitFor(() =>
     expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
   )
+})
+
+it.each([
+  ['own', 1],
+  ['twin', 0],
+  ['newest', 0]
+])(
+  'shows one login saved three times once, with resets only for its own slot (%s)',
+  async (id, offers) => {
+    const claude = spentClaude(id)
+    const accounts = ['own', 'twin', 'newest'].map((name, index) => ({
+      ...stamp,
+      id: name,
+      updatedAt: index,
+      email: 'team@example.test',
+      organizationUuid: 'org',
+      authMethod: 'subscription-oauth' as const
+    }))
+    const cached = { accountId: 'newest', updatedAt: 1, isFetching: false }
+    await openMenu(
+      <ClaudeSwitcherMenu
+        claude={claude}
+        ownerUsage={pairedHost(
+          { claude: { accounts, activeAccountId: 'own' } },
+          { claude, inactiveClaudeAccounts: [{ ...cached, rateLimits: reading('claude', 12) }] }
+        )}
+      />
+    )
+    await act(async () => {})
+    expect(within(accountRow(/team@example/)).getByRole('img', percent(100))).toBeDefined()
+    expect(screen.getAllByRole('img', { name: /% used/ })).toHaveLength(1)
+    expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
+  }
+)
+
+it.each([
+  [undefined, 1],
+  ['b', 0]
+])('keeps an unnamed Claude reset when the host lists no accounts (%s)', async (id, offers) => {
+  const claude = spentClaude(id)
+  await openMenu(
+    <ClaudeSwitcherMenu
+      claude={claude}
+      ownerUsage={pairedHost({ claude: { accounts: [], activeAccountId: 'a' } }, { claude })}
+    />
+  )
+  await act(async () => {})
+  expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
+})
+
+it('leaves a Codex reading unnamed when the host lists no accounts', async () => {
+  const codex = reading('codex', 37, { usageMetadata: { readingAccount: slot('a') } })
+  const roster = { ...pairedCodex, accounts: [] }
+  await openMenu(
+    <CodexSwitcherMenu codex={codex} ownerUsage={pairedHost({ codex: roster }, { codex })} />
+  )
+  expect(screen.getAllByText('System default')).toHaveLength(1)
+  expect(screen.getByRole('img', percent(37)).closest('[role=menuitem]')).toBeNull()
 })
 
 it('shows the only limit a spare account has', async () => {

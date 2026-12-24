@@ -251,8 +251,7 @@ export function ClaudeSwitcherForOwner({
     disabled: Boolean(chatAction),
     isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
     needsSignIn: Boolean(live?.target?.needsSignIn),
-    // Why every target: a reading that names nobody stays the active account's while a host lists none.
-    ownsOffer: Boolean(claude && findLiveUsage(targets, claude).target?.active),
+    activeAccountId: accountState.activeAccountId,
     activeAccountLabel: rosterKnown ? activeTarget?.label : undefined,
     resolveHostAccountLabel: (id) => targets.find((target) => target.id === id)?.label
   })

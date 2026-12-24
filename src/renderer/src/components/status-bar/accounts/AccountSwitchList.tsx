@@ -8,17 +8,21 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AccountUsageList } from './AccountUsageList'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  normalizeUsagePercentageDisplay,
+  type UsagePercentageDisplay
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
 export function AccountSwitchList({
   heading,
+  display,
   children
 }: {
   heading: string
+  display: UsagePercentageDisplay
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   return (
     <div className="pb-1">
       <DropdownMenuLabel>
@@ -68,16 +72,18 @@ export function AccountSwitchSection({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   return (
     <>
       {readings ? (
-        <AccountUsageList readings={readings} listed={rosterKnown}>
+        <AccountUsageList readings={readings} display={display} listed={rosterKnown}>
           {unlisted}
           {rosterKnown ? children : null}
         </AccountUsageList>
       ) : rosterKnown && !onlyActiveAccount ? (
         <AccountSwitchList
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+          display={display}
         >
           {children}
         </AccountSwitchList>
