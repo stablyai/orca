@@ -162,7 +162,9 @@ export type ConnectorStartInput = Pick<
 
 export type ConversationStart = { conversation: ConversationKey; initial: Delivery }
 
-export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Delivery {
+export type Refused = Extract<Delivery, { outcome: 'refused' }>
+
+export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Refused {
   return { outcome: 'refused', reason, ...(failure ? { failure } : {}) }
 }
 
