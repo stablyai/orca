@@ -114,6 +114,16 @@ function addTicket(state, { title, body = '' }, more = {}) {
 
 const ACTIONS = {
   'tickets.history': (state, [ticketId]) => stepHistory(state, ticketId),
+  'tickets.comments': (_state, [ticketId]) =>
+    ticketId === 't104'
+      ? [
+          {
+            id: 'c1',
+            body: 'Which **staging key** should I use?',
+            createdAt: new Date().toISOString()
+          }
+        ]
+      : [],
   'autoStart.get': (state) => ({ enabled: state.autoStart }),
   'autoStart.set': (state, [enabled]) => {
     state.autoStart = enabled
@@ -154,7 +164,7 @@ const ACTIONS = {
 }
 
 // Every other action is a change that the live events announce.
-const READS = new Set(['tickets.history', 'autoStart.get'])
+const READS = new Set(['tickets.history', 'tickets.comments', 'autoStart.get'])
 
 function readSmokeEngineData(state) {
   const data = buildSmokeEngineData()

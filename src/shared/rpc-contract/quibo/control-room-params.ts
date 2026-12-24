@@ -119,6 +119,10 @@ export const QuiboGetTicketStepsParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboGetTicketCommentsParams = lazyZodSchema(() =>
+  z.object({ orgName: z.string().min(1), ticketId: z.string().min(1) })
+)
+
 export const QuiboGetAgentSecretSwitchParams = lazyZodSchema(() =>
   z.object({ orgName: z.string().min(1) })
 )
@@ -181,6 +185,7 @@ export type QuiboListOwnPullRequestsArgs = z.infer<typeof QuiboListOwnPullReques
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>
 export type QuiboStartEvaluationArgs = z.infer<typeof QuiboStartEvaluationParams>
 export type QuiboGetTicketStepsArgs = z.infer<typeof QuiboGetTicketStepsParams>
+export type QuiboGetTicketCommentsArgs = z.infer<typeof QuiboGetTicketCommentsParams>
 export type QuiboGetUsageArgs = z.infer<typeof QuiboGetUsageParams>
 
 const ticketRef = () => ({ orgName: z.string().min(1), ticketId: z.string().min(1) })

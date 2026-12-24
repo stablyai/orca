@@ -86,6 +86,7 @@ function PullRequests({
 export function QuiboTicketSummary({
   detail,
   steps,
+  messages,
   card,
   agents,
   onOpenTicket,
@@ -93,6 +94,7 @@ export function QuiboTicketSummary({
 }: {
   detail: QuiboDrawerTicket
   steps: QuiboTicketSteps | null
+  messages: React.ReactNode
   card: QuiboNotionCard | null
   agents: QuiboStandingAgents
   onOpenTicket: (ticket: QuiboSourcedTicket) => void
@@ -106,6 +108,7 @@ export function QuiboTicketSummary({
       />
       {detail.ticket ? (
         <>
+          {messages}
           <QuiboTicketAgents detail={detail} agents={agents} {...actions} />
           <PullRequests detail={detail} onOpenUrl={actions.onOpenUrl} />
           <QuiboLinkedTickets

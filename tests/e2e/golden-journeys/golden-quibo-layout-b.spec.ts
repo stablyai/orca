@@ -198,6 +198,9 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       ])
       await expect(drawer.locator('[aria-current="step"][data-stuck]')).toContainText('Build')
       await expect(drawer.locator('[data-ticket-stuck]')).toHaveText('Needs an owner decision')
+      await expect(drawer.getByRole('region', { name: 'Messages' })).toContainText(
+        'Which staging key should I use?'
+      )
       await page.keyboard.press('Escape')
       await expect(drawer).toBeHidden()
     })

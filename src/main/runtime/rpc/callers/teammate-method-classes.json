@@ -1275,6 +1275,7 @@
     "quibo.getRepeatedFailures",
     "quibo.getRunAgents",
     "quibo.getTicketChanges",
+    "quibo.getTicketComments",
     "quibo.getTicketDiagrams",
     "quibo.getTicketSteps",
     "quibo.getUsage",

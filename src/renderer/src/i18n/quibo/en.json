@@ -5408,7 +5408,10 @@
         "evaluation": "Evaluation",
         "noOutcome": "The engine has no result for this ticket yet.",
         "moreActions": "More actions",
-        "linkedTickets": "Linked tickets"
+        "linkedTickets": "Linked tickets",
+        "messages": "Messages",
+        "messagesNeedUpdate": "Update Quibo on this ticket’s computer to read its messages.",
+        "messagesUnread": "Could not read the messages right now."
       },
       "limits": {
         "read": "read {{age}}",

@@ -9,6 +9,7 @@ import {
   QuiboGetRepeatedFailuresParams,
   QuiboGetRunAgentsParams,
   QuiboGetTicketChangesParams,
+  QuiboGetTicketCommentsParams,
   QuiboGetTicketDiagramsParams,
   QuiboGetTicketStepsParams,
   QuiboGetUsageParams,
@@ -47,6 +48,7 @@ import {
   makeQuiboTicketDiagrams,
   postQuiboTicketDiagrams
 } from '../../../../quibo-control-room/ticket-changes/ticket-changes-service'
+import { getQuiboTicketComments } from '../../../../quibo-control-room/ticket-comments'
 import { getQuiboTicketSteps } from '../../../../quibo-control-room/ticket-steps'
 import { watchQuiboOrgChanges } from '../../../../quibo-control-room/watch-org-changes'
 import {
@@ -221,6 +223,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboGetTicketStepsParams,
     handler: async (params) => getQuiboTicketSteps(params)
+  }),
+  defineMethod({
+    name: 'quibo.getTicketComments',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboGetTicketCommentsParams,
+    handler: async (params) => getQuiboTicketComments(params)
   }),
   defineMethod({
     name: 'quibo.getTicketDiagrams',

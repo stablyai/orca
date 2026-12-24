@@ -20,6 +20,7 @@ import { drawerWidthStyle, QuiboTicketDrawerResizeHandle } from './QuiboTicketDr
 import type { QuiboStandingAgents } from './QuiboTicketAgents'
 import type { QuiboNotionCard } from './QuiboTicketDescription'
 import { QuiboMissingTicket } from './QuiboMissingTicket'
+import { QuiboTicketMessages } from './QuiboTicketMessages'
 import { QuiboTicketMore } from './QuiboTicketMore'
 import { QuiboTicketCosts, QuiboTicketEvaluationSection } from './QuiboTicketReports'
 import { QuiboTicketSection } from './QuiboTicketSection'
@@ -30,7 +31,7 @@ import { formatComputerName } from './QuiboTopBar'
 import { ticketName } from './quibo-external-ticket'
 import { useQuiboDrawerTicket } from './use-quibo-drawer-ticket'
 import type { QuiboSourcedTicket } from './quibo-work-items'
-import { useQuiboTicketSteps } from './use-quibo-ticket-steps'
+import { useQuiboTicketComments, useQuiboTicketSteps } from './use-quibo-ticket-steps'
 import type { QuiboPipelineData } from './use-quibo-pipeline-rows'
 import type { QuiboShellState } from './use-quibo-shell-state'
 import type { QuiboTicketDrawerState, QuiboTicketRef } from './use-quibo-ticket-drawer'
@@ -136,6 +137,7 @@ function OpenTicket({
   const card = useNotionCard(opened.ticket, state, notionOrganisationId, opened.reloads)
   const { ticket, lastTicket, row, computer } = detail
   const steps = useQuiboTicketSteps(ticket, computer?.snapshot?.syncedAt ?? null)
+  const messages = useQuiboTicketComments(ticket, computer?.snapshot?.syncedAt ?? null)
   const { expanded, full } = opened
 
   useEffect(() => {
@@ -235,6 +237,7 @@ function OpenTicket({
                 <QuiboTicketSummary
                   detail={detail}
                   steps={steps}
+                  messages={<QuiboTicketMessages messages={messages} all />}
                   card={card}
                   agents={agents}
                   onOpenTicket={openTicket}
@@ -337,6 +340,7 @@ function OpenTicket({
             <QuiboTicketSummary
               detail={detail}
               steps={steps}
+              messages={<QuiboTicketMessages messages={messages} all={expanded} />}
               card={card}
               agents={agents}
               onOpenTicket={openTicket}

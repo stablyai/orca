@@ -8,6 +8,7 @@ import type {
 import type { NotionTask } from '../../../../shared/notion/notion-tasks'
 import type { QuiboTicketSteps } from '../../../../shared/quibo/ticket-steps'
 import type { QuiboTicketChanges } from '../../../../shared/quibo/ticket-changes'
+import { ASKED } from './quibo-ticket-messages-sample'
 import {
   AGENT_STORE,
   AGENT_TICKETS,
@@ -221,6 +222,7 @@ function pipelineTicket(
       'quibo.getEvals': EVALS,
       'quibo.getTicketChanges': CHANGES,
       'quibo.getTicketSteps': stepsAt(place),
+      'quibo.getTicketComments': { status: 'ready', comments: [] },
       ...answers
     })
   }
@@ -251,6 +253,7 @@ export const stepsUnread = pipelineTicket('Retry failed payments', [], {
 export const needsApproval = pipelineTicket('Search by order number', [], { place: 4 })
 export const rejecting = pipelineTicket('Search by order number', ['Reject'], { place: 4 })
 export const needsOwner = pipelineTicket('Retry failed payments', [], { place: 1 })
+export const question = pipelineTicket('Retry failed payments', [], ASKED)
 export const open = pipelineTicket('Export invoices')
 const HELD: QuiboOrgSnapshot = {
   ...SEEDED,
