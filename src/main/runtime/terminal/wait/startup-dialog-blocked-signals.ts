@@ -20,6 +20,10 @@ const CLAUDE_STARTUP_MENU_HEADING_RE =
 // The multi-server .mcp.json select has its own key row.
 const CLAUDE_STARTUP_MENU_KEY_ROW_RE =
   /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*cancel|space\s*to\s*select\s*\u00B7\s*esc\s*to\s*reject\s*all/
+// Code Mode's heading is also its status banner, so its option row and own footer stand in (2.1.332).
+const CLAUDE_CODE_MODE_OPTION_RE = /yes,\s*turn\s*on\s*code\s*mode/g
+const CLAUDE_CODE_MODE_KEY_ROW_RE =
+  /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*start\s*without\s*it/
 
 function lastMatchIndex(text: string, row: RegExp): number {
   let index = -1
@@ -102,6 +106,10 @@ export function findStartupDialogBlockedSignals(normalized: string): BlockedText
     CLAUDE_STARTUP_MENU_KEY_ROW_RE.test(normalized.slice(claudeMenuIndex))
   ) {
     candidates.push({ reason: 'agent-startup-menu-prompt', index: claudeMenuIndex })
+  }
+  const codeModeIndex = lastMatchIndex(normalized, CLAUDE_CODE_MODE_OPTION_RE)
+  if (codeModeIndex !== -1 && CLAUDE_CODE_MODE_KEY_ROW_RE.test(normalized.slice(codeModeIndex))) {
+    candidates.push({ reason: 'agent-startup-menu-prompt', index: codeModeIndex })
   }
   return candidates
 }
