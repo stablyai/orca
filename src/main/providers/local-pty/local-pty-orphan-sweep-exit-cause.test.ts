@@ -59,8 +59,7 @@ it('does not call a reload orphan sweep a close someone asked for', async () => 
   await Promise.resolve()
   exit(1)
 
-  expect(cause).toBeDefined()
-  expect(cause?.kind).not.toBe('operator_close')
+  expect(cause).toEqual({ kind: 'exited', exitCode: 1 })
 })
 
 it('keeps a requested shutdown a close someone asked for', async () => {
