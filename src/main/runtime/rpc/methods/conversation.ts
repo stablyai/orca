@@ -30,7 +30,8 @@ export const CONVERSATION_METHODS = [
             { unlimited: true, includeAntigravityIdeSessions: true },
             signal
           ),
-        assertStructuredAccess
+        assertStructuredAccess,
+        () => runtime.ensureStructuredAgentSessionHost()
       )
     }
   }),

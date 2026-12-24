@@ -72,7 +72,8 @@ export function useConversationReferenceDrop({
       }
       event.preventDefault()
       event.stopPropagation()
-      event.dataTransfer.dropEffect = disabled || composing() ? 'none' : 'copy'
+      // A refused drag must still deliver a drop event so we can explain why.
+      event.dataTransfer.dropEffect = 'copy'
       setHover(!disabled && !composing())
     },
     onDragLeave: (event: DragEvent<HTMLDivElement>) => {
@@ -90,9 +91,6 @@ export function useConversationReferenceDrop({
       event.preventDefault()
       event.stopPropagation()
       setHover(false)
-      if (disabled || composing()) {
-        return
-      }
       const source = readConversationReferenceDrag(event.dataTransfer)
       if (source) {
         void addConversationReferenceToComposer(composer, source)

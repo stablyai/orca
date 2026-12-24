@@ -1,4 +1,7 @@
-import { createInterface } from 'node:readline'
+import {
+  consumeStreamingSessionLines,
+  readStreamingSessionFile
+} from '../../parsing/session-scanner-jsonl-reader'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -176,25 +179,21 @@ export function createCodebuddySessionResumeState(
 export async function parseCodebuddySessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
-    crlfDelay: Infinity
+  const state = createCodebuddySessionParseState(file, messages)
+  return readStreamingSessionFile({
+    stream: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal),
+    signal,
+    read: async (lines) => {
+      await consumeStreamingSessionLines({
+        lines,
+        onLine: (line) => consumeCodebuddySessionLine(state, line),
+        shouldStop: () => messages?.shouldStop?.(state.accumulator.sessionId) ?? false,
+        signal
+      })
+      return finalizeCodebuddySessionParseState(state, platform)
+    }
   })
-  return parseCodebuddySessionLines({ file, lines, platform, messages })
-}
-
-async function parseCodebuddySessionLines(args: {
-  file: FileWithMtime
-  lines: AsyncIterable<string> | Iterable<string>
-  platform: NodeJS.Platform
-  options?: ParserSessionOptions
-  messages?: TranscriptMessageSink
-}): Promise<AiVaultSession | null> {
-  const state = createCodebuddySessionParseState(args.file, args.messages)
-  for await (const line of args.lines) {
-    consumeCodebuddySessionLine(state, line)
-  }
-  return finalizeCodebuddySessionParseState(state, args.platform, args.options)
 }

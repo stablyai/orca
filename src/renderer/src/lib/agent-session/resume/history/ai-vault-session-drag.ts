@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import {
   isAiVaultAgent,
   type AiVaultAgent,
@@ -155,7 +156,7 @@ export function writeAiVaultSessionDragData(
           ...(payload.sessionFilePath ? { filePath: payload.sessionFilePath } : {}),
           codexHome: payload.codexHome
         },
-    title: payload.title.slice(0, 1024),
+    title: sliceAtCodeUnitLimit(payload.title, 1024),
     executionHostId: payload.sessionExecutionHostId ?? 'local'
   })
   let effectivePayload = payload

@@ -38,7 +38,8 @@ export function registerConversationReferenceHandlers(
     return createLocalConversationReference(
       request,
       () => listAiVaultSessions({ unlimited: true, includeAntigravityIdeSessions: true }),
-      assertStructuredSessionAccess
+      assertStructuredSessionAccess,
+      ensureHost
     )
   })
   ipc.handle('conversation:read', async (_event, input: unknown) => {

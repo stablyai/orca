@@ -15,6 +15,11 @@ import type {
   ConversationSource
 } from '../../shared/conversation-reference'
 import { parseConversationReferenceUri } from '../../shared/conversation-reference'
+import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import {
+  historyRowOfDeletedChat,
+  historyRowOwnershipLookup
+} from './structured-sessions/history-row-ownership-lookup'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { collectConversationReferencePage } from './conversation-reference-page'
 import {
@@ -50,10 +55,30 @@ async function resolveTranscript(
   return matches[0]!
 }
 
+async function assertTranscriptAccess(
+  source: Pick<AiVaultSession, 'agent' | 'sessionId'> & { filePath?: string },
+  assertAccess?: (sessionId: string) => void | Promise<void>,
+  ensureHost?: () => Promise<void>
+): Promise<void> {
+  await assertAccess?.(source.sessionId)
+  if (!getStructuredAgentSessionHost() && ensureHost) {
+    await ensurePersistedStructuredAgentSessionHostUnlessRefused(ensureHost)
+  }
+  if (historyRowOfDeletedChat()?.(source)) {
+    throw new Error('The source conversation is unavailable.')
+  }
+  // A provider's transcript ID can differ from the group member's Orca session ID.
+  const owner = historyRowOwnershipLookup()?.(source)
+  if (owner) {
+    await assertAccess?.(owner.sessionId)
+  }
+}
+
 export async function createLocalConversationReference(
   request: ConversationReferenceCreate,
   list: ListSessions,
-  assertStructuredSessionAccess?: (sessionId: string) => void | Promise<void>
+  assertStructuredSessionAccess?: (sessionId: string) => void | Promise<void>,
+  ensureHost?: () => Promise<void>
 ): Promise<ConversationReference> {
   const source = request.source
   if (source.kind === 'structured') {
@@ -65,6 +90,7 @@ export async function createLocalConversationReference(
     return saveConversationReference(request, record.provider)
   }
   const session = await resolveTranscript(source, list)
+  await assertTranscriptAccess(session, assertStructuredSessionAccess, ensureHost)
   return saveConversationReference(
     {
       ...request,
@@ -211,6 +237,7 @@ export async function readLocalConversationReference(
     return { reference, ...page.finish() }
   }
   const source = stored.source
+  await assertTranscriptAccess(source, assertStructuredSessionAccess, ensureHost)
   if (!source.filePath) {
     throw new Error('The reference has no saved source location. Attach it again.')
   }

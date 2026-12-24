@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import SyncDatabase from '../../../sqlite/sync-database'
+import {
+  historySession,
+  installChats
+} from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
 import { BotGroupStore } from '../../../bots/bot-group-store'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import { RpcDispatcher } from '../dispatcher'
@@ -330,81 +334,112 @@ describe('conversation reference RPC', () => {
     expect(host.revealSession).not.toHaveBeenCalled()
   })
 
-  it('registers a source, persists its identity, and serves paginated reads and session-only search', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-conversation-rpc-'))
-    roots.push(root)
-    installFakeAppEnvironment({ getPath: () => root })
-    const filePath = join(root, 'cursor-session.jsonl')
-    await writeFile(
-      filePath,
-      `${[
-        { role: 'user', content: 'opening request' },
-        { role: 'assistant', content: 'answer with needle' }
-      ]
-        .map((line) => JSON.stringify(line))
-        .join('\n')}\n`
-    )
-    const session = await parseAgentSessionFile(
-      {
-        agent: 'cursor',
-        codexHome: null,
-        file: { path: filePath, mtimeMs: 1, modifiedAt: new Date(1).toISOString() }
-      },
-      process.platform
-    )
-    expect(session).not.toBeNull()
-    const listAiVaultSessions = vi.fn(async () => ({
-      sessions: [session],
-      issues: [],
-      scannedAt: new Date(1).toISOString()
-    }))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These explicit methods only use the runtime envelope, source listing, and host installation members.
-    const runtime = {
-      getRuntimeId: () => 'fixture-runtime',
-      listAiVaultSessions,
-      ensureStructuredAgentSessionHost: async () => {}
-    } as unknown as OrcaRuntimeService
-    const dispatcher = new RpcDispatcher({ runtime, methods: CONVERSATION_METHODS })
-    const registered = await dispatcher.dispatch({
-      id: 'register',
-      authToken: 'test',
-      method: 'conversation.createReference',
-      params: {
-        source: { kind: 'transcript', agent: 'cursor', sessionId: 'cursor-session', filePath },
-        title: 'Cursor work'
+  it.each(['owner', 'mobile'] as const)(
+    'serves host-listed transcripts and search to %s callers',
+    async (kind) => {
+      const root = await mkdtemp(join(tmpdir(), 'orca-conversation-rpc-'))
+      roots.push(root)
+      installFakeAppEnvironment({ getPath: () => root })
+      const filePath = join(root, 'cursor-session.jsonl')
+      await writeFile(
+        filePath,
+        `${[
+          { role: 'user', content: 'opening request' },
+          { role: 'assistant', content: 'answer with needle' }
+        ]
+          .map((line) => JSON.stringify(line))
+          .join('\n')}\n`
+      )
+      const session = await parseAgentSessionFile(
+        {
+          agent: 'cursor',
+          codexHome: null,
+          file: { path: filePath, mtimeMs: 1, modifiedAt: new Date(1).toISOString() }
+        },
+        process.platform
+      )
+      expect(session).not.toBeNull()
+      const listAiVaultSessions = vi.fn(async () => ({
+        sessions: [session],
+        issues: [],
+        scannedAt: new Date(1).toISOString()
+      }))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These explicit methods only use the runtime envelope, source listing, and host installation members.
+      const runtime = {
+        getRuntimeId: () => 'fixture-runtime',
+        listAiVaultSessions,
+        ensureStructuredAgentSessionHost: async () => {}
+      } as unknown as OrcaRuntimeService
+      const dispatcher = new RpcDispatcher({ runtime, methods: CONVERSATION_METHODS })
+      const scope = {
+        callerScope: kind === 'mobile' ? { kind: 'mobile' as const } : { kind: 'owner' as const }
       }
-    })
-    expect(listAiVaultSessions).toHaveBeenCalledWith(
-      { unlimited: true, includeAntigravityIdeSessions: true },
-      undefined
-    )
-    expect(registered.ok).toBe(true)
-    if (!registered.ok) {
-      throw new Error(registered.error.message)
-    }
-    const reference = ConversationReferenceSchema.parse(registered.result)
-    expect(reference.uri).not.toContain(root)
-    const read = async (params: object) => {
-      const result = await dispatcher.dispatch({
-        id: 'read',
-        authToken: 'test',
-        method: 'conversation.read',
-        params: { reference: reference.uri, ...params }
-      })
-      if (!result.ok) {
-        throw new Error(result.error.message)
+      await expect(
+        dispatcher.dispatch(
+          {
+            id: 'wrong-file',
+            authToken: 'test',
+            method: 'conversation.createReference',
+            params: {
+              source: {
+                kind: 'transcript',
+                agent: 'cursor',
+                sessionId: 'cursor-session',
+                filePath: join(root, 'other.jsonl')
+              },
+              title: 'Unlisted file'
+            }
+          },
+          scope
+        )
+      ).resolves.toMatchObject({ ok: false })
+      const registered = await dispatcher.dispatch(
+        {
+          id: 'register',
+          authToken: 'test',
+          method: 'conversation.createReference',
+          params: {
+            source: { kind: 'transcript', agent: 'cursor', sessionId: 'cursor-session', filePath },
+            title: 'Cursor work'
+          }
+        },
+        scope
+      )
+      expect(listAiVaultSessions).toHaveBeenCalledWith(
+        { unlimited: true, includeAntigravityIdeSessions: true },
+        undefined
+      )
+      expect(registered.ok).toBe(true)
+      if (!registered.ok) {
+        throw new Error(registered.error.message)
       }
-      return ConversationReferencePageSchema.parse(result.result)
+      const reference = ConversationReferenceSchema.parse(registered.result)
+      expect(reference.uri).not.toContain(root)
+      const read = async (params: object) => {
+        const result = await dispatcher.dispatch(
+          {
+            id: 'read',
+            authToken: 'test',
+            method: 'conversation.read',
+            params: { reference: reference.uri, ...params }
+          },
+          scope
+        )
+        if (!result.ok) {
+          throw new Error(result.error.message)
+        }
+        return ConversationReferencePageSchema.parse(result.result)
+      }
+      const first = await read({ limit: 1 })
+      expect(first.messages.map((message) => message.text)).toEqual(['opening request'])
+      const second = await read({ cursor: first.nextCursor, limit: 1 })
+      expect(second.messages.map((message) => message.text)).toEqual(['answer with needle'])
+      expect(second.nextCursor).toBeNull()
+      expect((await read({ query: 'needle' })).messages.map((message) => message.text)).toEqual([
+        'answer with needle'
+      ])
     }
-    const first = await read({ limit: 1 })
-    expect(first.messages.map((message) => message.text)).toEqual(['opening request'])
-    const second = await read({ cursor: first.nextCursor, limit: 1 })
-    expect(second.messages.map((message) => message.text)).toEqual(['answer with needle'])
-    expect(second.nextCursor).toBeNull()
-    expect((await read({ query: 'needle' })).messages.map((message) => message.text)).toEqual([
-      'answer with needle'
-    ])
-  })
+  )
 
   it('rechecks structured bot-group membership on reference creation and read', async () => {
     await loadBotSubsystems()
@@ -476,8 +511,18 @@ describe('conversation reference RPC', () => {
       Object.assign(host, { journalReads })
       setStructuredAgentSessionHost(host)
       const ensureHost = vi.fn(async () => {})
+      const transcript = historySession({
+        agent: 'claude',
+        sessionId: 'provider-session-alpha-1',
+        filePath: join(root, 'provider-session-alpha-1.jsonl')
+      })
       const dispatcher = structuredDispatcher(
         {
+          listAiVaultSessions: async () => ({
+            sessions: [transcript],
+            issues: [],
+            scannedAt: new Date(1).toISOString()
+          }),
           getOrchestrationDb: () => ({ db }),
           ensureStructuredAgentSessionHost: ensureHost
         },
@@ -536,6 +581,30 @@ describe('conversation reference RPC', () => {
         ConversationReferencePageSchema.parse(activeRead.result).messages.map((m) => m.text)
       ).toEqual(['group journal content'])
 
+      installChats([activeRecord])
+      const createTranscript = () =>
+        dispatcher.dispatch(
+          {
+            id: 'register-provider-transcript',
+            authToken: 'test',
+            method: 'conversation.createReference',
+            params: {
+              source: {
+                kind: 'transcript',
+                agent: transcript.agent,
+                sessionId: transcript.sessionId,
+                filePath: transcript.filePath
+              },
+              title: 'Listed member transcript'
+            }
+          },
+          { callerScope: { kind: 'mobile' } }
+        )
+      const linked = await createTranscript()
+      if (!linked.ok) {
+        throw new Error(linked.error.message)
+      }
+      const saved = ConversationReferenceSchema.parse(linked.result)
       // Removing the bot from the group invalidates reads through the previously saved reference.
       store.put({
         ...group,
@@ -545,6 +614,24 @@ describe('conversation reference RPC', () => {
       })
       journalReads.mockClear()
       ensureHost.mockClear()
+      await expect(createTranscript()).resolves.toMatchObject({
+        ok: false,
+        error: { message: 'This bot is no longer a member of the group.' }
+      })
+      await expect(
+        dispatcher.dispatch(
+          {
+            id: 'read-removed-transcript',
+            authToken: 'test',
+            method: 'conversation.read',
+            params: { reference: saved.uri }
+          },
+          { callerScope: { kind: 'mobile' } }
+        )
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { message: 'This bot is no longer a member of the group.' }
+      })
       await expect(
         dispatcher.dispatch({
           id: 'read-after-removal',

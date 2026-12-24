@@ -163,6 +163,7 @@ export function spawnAiVaultServiceProcess(
 }
 
 let sharedClient: AiVaultScannerServiceClient | null = null
+let referenceClient: AiVaultScannerServiceClient | null = null
 let idleTimeoutMs: number | undefined
 
 /** Must run before the first request; the shared client reads it once. */
@@ -238,7 +239,14 @@ export function readConversationTranscriptInService(
   request: ConversationTranscriptRead,
   signal?: AbortSignal
 ): Promise<Omit<ConversationReferencePage, 'reference'>> {
-  return getSharedClient().request(
+  // Retiring a slow reference reader must never interrupt scans or flush an old parse cache.
+  referenceClient ??= new AiVaultScannerServiceClient({
+    processFactory: spawnAiVaultServiceProcess,
+    onStderr: scannerOptions.onStderr,
+    init: () => ({ sessionParseCache: null, sessionSearch: null }),
+    idleTimeoutMs
+  })
+  return referenceClient.request(
     { type: 'request', operation: 'conversationRead', request },
     signal
   )
@@ -287,9 +295,12 @@ export function invalidateAiVaultServiceCache(paths: string[]): Promise<void> {
 
 export function clearAiVaultServiceRestartCircuit(): void {
   sharedClient?.clearRestartCircuit()
+  referenceClient?.clearRestartCircuit()
 }
 
 export function resetAiVaultScannerServiceForTests(): void {
+  referenceClient?.dispose()
+  referenceClient = null
   sharedClient?.dispose()
   sharedClient = null
   idleTimeoutMs = undefined

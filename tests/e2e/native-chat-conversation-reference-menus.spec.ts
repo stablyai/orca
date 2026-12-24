@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect } from '@stablyai/playwright-test'
+import { expect, type Page } from '@stablyai/playwright-test'
+import { showActivePaneAsNativeChat } from './agents/session-fixtures/native-chat-view'
 import { test } from './desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
@@ -11,6 +12,101 @@ import {
 import { waitForActivePaneHookDescriptor } from './terminal/input/terminal-active-pane'
 import { waitForActiveTerminalManager } from './terminal/layout/terminal-pane-operations'
 import { claudeTranscriptLines } from './agents/session-fixtures/native-chat-transcript-fixture'
+
+const closedTitle = 'Closed reference history source'
+const closedAnswer = 'Only the archived source contains this sentence.'
+
+function seedClosedConversation(home: string): void {
+  const id = randomUUID()
+  const directory = join(home, '.claude', 'projects', '-reference-closed-e2e')
+  mkdirSync(directory, { recursive: true })
+  writeFileSync(
+    join(directory, `${id}.jsonl`),
+    claudeTranscriptLines({ sessionId: id, userText: closedTitle, assistantText: closedAnswer })
+  )
+}
+
+async function referenceClosedConversation(
+  orcaPage: Page,
+  existingPills: number,
+  capture?: (name: string, menuOpen?: boolean) => Promise<void>
+): Promise<void> {
+  const root = orcaPage.locator('[data-native-chat-root="true"]')
+  const input = root.getByRole('textbox').last()
+  const pills = root.locator('[data-native-chat-conversation-reference]')
+  const tabIds = () =>
+    orcaPage.evaluate(() =>
+      Object.values(window.__store?.getState().unifiedTabsByWorktree ?? {})
+        .flat()
+        .map((tab) => tab.id)
+    )
+  const initialTabs = await tabIds()
+  await expect(root.getByText(closedAnswer, { exact: true })).toHaveCount(0)
+  await orcaPage.evaluate(() => window.__store?.getState().showAiVaultSearch())
+  await orcaPage.getByRole('radio', { name: 'All', exact: true }).click()
+  await orcaPage.getByRole('textbox', { name: 'Search sessions', exact: true }).fill(closedTitle)
+  const row = orcaPage
+    .locator('[class~="group/session-row"]')
+    .filter({ hasText: closedTitle })
+    .first()
+  await expect(row).toBeVisible({ timeout: 30_000 })
+  await row.click({ button: 'right' })
+  await capture?.('04-right-reference-menu', true)
+  await expect(
+    orcaPage.getByRole('menuitem', { name: 'Copy conversation reference', exact: true })
+  ).toBeVisible()
+  await orcaPage.getByRole('menuitem', { name: 'Reference conversation', exact: true }).click()
+  await expect(pills).toHaveCount(existingPills + 1)
+  await capture?.('05-right-reference-inserted')
+  await row.getByTestId('ai-vault-session-more-actions').click()
+  await capture?.('06-right-overflow-reference-menu', true)
+  await orcaPage.getByRole('menuitem', { name: 'Reference conversation', exact: true }).click()
+  await expect(pills).toHaveCount(existingPills + 2)
+  await row
+    .getByText(closedTitle, { exact: true })
+    .dragTo(input, { sourcePosition: { x: 12, y: 8 } })
+  await expect(pills).toHaveCount(existingPills + 3)
+  await pills.filter({ hasText: closedTitle }).first().click()
+  await expect(orcaPage.getByRole('dialog')).toContainText(closedAnswer)
+  await orcaPage.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(root.getByText(closedAnswer, { exact: true })).toHaveCount(0)
+  await expect(input.locator('[data-native-chat-conversation-reference]')).toHaveCount(
+    existingPills + 3
+  )
+  expect(await tabIds()).toEqual(initialTabs)
+}
+
+test('references a closed conversation in a new empty chat without resuming it', async ({
+  orcaPage,
+  electronApp
+}) => {
+  test.setTimeout(180_000)
+  await orcaPage.emulateMedia({ reducedMotion: 'reduce' })
+  await waitForSessionReady(orcaPage)
+  await electronApp.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.setSize(1440, 960)
+    }
+  })
+  await waitForActiveWorktree(orcaPage)
+  await ensureTerminalVisible(orcaPage)
+  await waitForActiveTerminalManager(orcaPage, 30_000)
+  seedClosedConversation(await electronApp.evaluate(({ app }) => app.getPath('home')))
+  await orcaPage.evaluate(async () => {
+    const settings = await window.api.settings.set({ uiLanguage: 'en', theme: 'dark' })
+    window.__store?.setState({ settings })
+    await window.api.aiVault.listSessions({ executionHostScope: 'local', force: true })
+  })
+  await showActivePaneAsNativeChat(orcaPage, 'claude', 'New destination')
+  const input = orcaPage.locator('[data-native-chat-root="true"]').getByRole('textbox').last()
+  await expect(input).toHaveText('')
+  await referenceClosedConversation(orcaPage, 0)
+  expect(
+    await electronApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().every((window) => !window.isVisible() && !window.isFocused())
+    )
+  ).toBe(true)
+})
 
 test('real sidebar and history menus insert readable references without sending or resuming', async ({
   orcaPage,
@@ -31,6 +127,7 @@ test('real sidebar and history menus insert readable references without sending 
   const descriptor = await waitForActivePaneHookDescriptor(orcaPage)
   const [tabId] = descriptor.paneKey.split(':')
   const home = await electronApp.evaluate(({ app }) => app.getPath('home'))
+  seedClosedConversation(home)
   const sessionId = randomUUID()
   const sourceTitle = 'Reference menu source conversation'
   const sourceAnswer = 'The saved source answer is read from its real transcript file.'
@@ -115,30 +212,7 @@ test('real sidebar and history menus insert readable references without sending 
   await capture('03-left-reference-preview')
   await orcaPage.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
 
-  await orcaPage.evaluate(() => window.__store?.getState().showAiVaultSearch())
-  await orcaPage.getByRole('radio', { name: 'All', exact: true }).click()
-  await orcaPage.getByRole('textbox', { name: 'Search sessions', exact: true }).fill(sourceTitle)
-  const historyRow = orcaPage
-    .locator('[class~="group/session-row"]')
-    .filter({ hasText: sourceTitle })
-    .first()
-  await expect(historyRow).toBeVisible({ timeout: 30_000 })
-  await historyRow.click({ button: 'right' })
-  await expect(
-    orcaPage.getByRole('menuitem', { name: 'Copy conversation reference', exact: true })
-  ).toBeVisible()
-  await capture('04-right-reference-menu', true)
-  await orcaPage.getByRole('menuitem', { name: 'Reference conversation', exact: true }).click()
-  await expect(pills).toHaveCount(2)
-  await capture('05-right-reference-inserted')
-  await historyRow.getByTestId('ai-vault-session-more-actions').click()
-  await capture('06-right-overflow-reference-menu', true)
-  await orcaPage.getByRole('menuitem', { name: 'Reference conversation', exact: true }).click()
-  await expect(pills).toHaveCount(3)
-  await historyRow.getByText(sourceTitle, { exact: true }).dragTo(input, {
-    sourcePosition: { x: 12, y: 8 }
-  })
-  await expect(pills).toHaveCount(4)
+  await referenceClosedConversation(orcaPage, 1, capture)
   await expect(input).toContainText('Keep my existing draft.')
   expect(
     await orcaPage.evaluate(

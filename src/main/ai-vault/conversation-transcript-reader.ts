@@ -125,7 +125,14 @@ export async function readConversationTranscript(
         }
       },
       process.platform,
-      { active: true, push: page.push, reset: page.reset, shouldStop: page.done },
+      {
+        active: true,
+        push: page.push,
+        reset: page.reset,
+        // Forks can start with copied parent records. A full page alone cannot confirm the child.
+        shouldStop: (sessionId) =>
+          page.done() && (sessionId === undefined || sessionId === source.sessionId)
+      },
       signal
     )
   )

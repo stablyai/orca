@@ -3,6 +3,7 @@ import { collectLeafIds } from '../../../../../../shared/workspace-layout/termin
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { toast } from 'sonner'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 
 type TabLookup = Record<string, { id: string }[]>
@@ -77,7 +78,7 @@ export async function openResourceChat(
     )
     return !superseded
   } catch (error: unknown) {
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
     return true
   }
 }

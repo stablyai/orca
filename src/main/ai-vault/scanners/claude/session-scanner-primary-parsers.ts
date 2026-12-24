@@ -323,7 +323,7 @@ async function parseClaudeSessionLines(
   await consumeStreamingSessionLines({
     lines,
     onLine: (line) => consumeClaudeSessionLine(state, line),
-    shouldStop: messages?.shouldStop,
+    shouldStop: () => messages?.shouldStop?.(state.accumulator.sessionId) ?? false,
     signal: options?.signal
   })
   return finalizeClaudeSessionParseState(state, platform, options)

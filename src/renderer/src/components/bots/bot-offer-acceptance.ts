@@ -11,6 +11,7 @@ import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -112,7 +113,12 @@ function routeOptions(route: BotOfferRoute) {
   }
 }
 
-function offerRpc<T>(route: BotOfferRoute, method: string, params: unknown, background = false) {
+function offerRpc<T>(
+  route: BotOfferRoute,
+  method: RpcMethodName,
+  params: unknown,
+  background = false
+) {
   requireOfferRoute(route)
   return callBotRpc<T>(route, method, params, { ...routeOptions(route), background })
 }

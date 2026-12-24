@@ -92,9 +92,9 @@ export async function parseAgentSessionFile(
   }
   switch (candidate.agent) {
     case 'qoder':
-      return parseQoderSessionFile(candidate.file, platform, messages)
+      return parseQoderSessionFile(candidate.file, platform, messages, signal)
     case 'codebuddy':
-      return parseCodebuddySessionFile(candidate.file, platform, messages)
+      return parseCodebuddySessionFile(candidate.file, platform, messages, signal)
     case 'claude':
       return parseClaudeSessionFile(candidate.file, platform, messages, signal)
     case 'codex':

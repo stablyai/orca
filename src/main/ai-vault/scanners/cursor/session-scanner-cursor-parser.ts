@@ -1,7 +1,3 @@
-import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../../transcripts/remote-session-content-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   consumeStreamingSessionLines,
@@ -46,22 +42,6 @@ export async function parseCursorSessionFile(
     stream: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal),
     signal,
     read: (lines) => parseCursorSessionLines({ file, lines, platform, messages, signal })
-  })
-}
-
-export async function parseCursorSessionContent(
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  return parseCursorSessionLines({
-    file,
-    lines: remoteSessionContentLines(content, signal),
-    platform,
-    options,
-    signal
   })
 }
 

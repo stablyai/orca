@@ -112,6 +112,15 @@ export function addConversationReferenceToComposer(
   composer: ConversationReferenceComposer,
   source: ConversationReferenceCreate
 ): Promise<void> {
+  if (composer.disabled() || composer.composing()) {
+    toast.error(
+      translate(
+        'components.native-chat.conversationReference.composerUnavailable',
+        'The open chat cannot take a message right now.'
+      )
+    )
+    return Promise.resolve()
+  }
   const environmentId = composer.environmentId()
   if (refusesSourceHost(source, environmentId)) {
     reportDifferentHost()
@@ -222,15 +231,6 @@ export function referenceConversationInFocusedChat(
     return Promise.resolve()
   }
   const { composer } = focused
-  if (composer.disabled() || composer.composing()) {
-    toast.error(
-      translate(
-        'components.native-chat.conversationReference.composerUnavailable',
-        'The open chat cannot take a message right now.'
-      )
-    )
-    return Promise.resolve()
-  }
   return addConversationReferenceToComposer(composer, source)
 }
 

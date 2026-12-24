@@ -394,6 +394,40 @@ describe('cross-agent source conversation reads', () => {
     expect(output.join('')).toBe(largeText)
   })
 
+  it.each(['claude', 'qoder', 'codebuddy'] as const)(
+    'checks the %s child identity even when a page fills inside copied parent turns',
+    async (agent) => {
+      const input = await transcript('claude', [])
+      const { sessionId, filePath } = input.source
+      const records = ['first', 'second', 'child'].map((text, index) => {
+        const id = index === 2 ? sessionId : 'parent'
+        const role = index === 1 ? 'assistant' : 'user'
+        return agent === 'codebuddy'
+          ? { type: 'message', sessionId: id, role, content: text }
+          : { type: role, sessionId: id, uuid: `turn-${index}`, message: { role, content: text } }
+      })
+      await writeFile(filePath, `${records.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
+      const source = { ...input.source, agent }
+      const request = { ...input.request, limit: 1 }
+      const first = await readConversationTranscript({ ...input, source, request })
+      expect(first.messages.map((message) => message.text)).toEqual(['first'])
+      expect(first.nextCursor).not.toBeNull()
+      const rest = await readConversationTranscript({
+        ...input,
+        source,
+        request: { ...input.request, cursor: first.nextCursor! }
+      })
+      expect(rest.messages.map((message) => message.text)).toEqual(['second', 'child'])
+      await expect(
+        readConversationTranscript({
+          ...input,
+          source: { ...source, sessionId: 'different' },
+          request
+        })
+      ).rejects.toThrow('no longer matches')
+    }
+  )
+
   it('stops parsing a Claude transcript once the requested page is already full', async () => {
     const texts = Array.from({ length: 1000 }, (_, index) => `claude message ${index}`)
     const source = await transcript('claude', texts)

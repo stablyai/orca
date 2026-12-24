@@ -1,3 +1,4 @@
+import { Toaster } from 'sonner'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import React, { useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -106,6 +107,7 @@ useAppStore.setState({
 })
 
 function Fixture() {
+  const mode = new URLSearchParams(location.search).get('refusal')
   const input = useRef<NativeChatComposerInput | null>(null)
   const root = useRef<HTMLElement | null>(null)
   const composer = useRef<NativeChatComposerHandle | null>(null)
@@ -127,11 +129,12 @@ function Fixture() {
   const drop = useConversationReferenceDrop({
     scope: 'rendered-reference',
     input,
-    disabled: false,
-    composing: () => false
+    disabled: mode === 'disabled',
+    composing: () => mode === 'composing'
   })
   return (
     <TooltipProvider>
+      <Toaster />
       <main className="grid min-h-screen grid-cols-1 bg-background text-foreground lg:grid-cols-[256px_minmax(0,1fr)_288px]">
         <aside className="min-w-0 border-r border-border p-4">
           <AgentRowMenuTargetContext.Provider value={setTarget}>
@@ -211,7 +214,7 @@ function Fixture() {
             worktreeInfo={null}
             vaultScope="all"
             detailsExpanded={detailsExpanded}
-            resumeDisabled={false}
+            resumeDisabled={mode === 'outside'}
             onToggleDetails={() => setDetailsExpanded((value) => !value)}
             showJumpToWorktree={false}
             onResume={() => setResumed((count) => count + 1)}

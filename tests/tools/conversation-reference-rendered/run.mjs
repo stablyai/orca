@@ -71,6 +71,44 @@ try {
       JSON.stringify(await cdp.send('Accessibility.getFullAXTree'))
     )
   }
+  for (const mode of ['outside', 'disabled', 'composing']) {
+    const url = pathToFileURL(path.join(output, 'renderer/index.html'))
+    url.searchParams.set('refusal', mode)
+    await page.goto(url.href)
+    await input.fill('Unsent draft')
+    const row = historyRow.locator('[draggable="true"]').first()
+    if (mode === 'outside') {
+      await row.dragTo(page.getByTestId('source'))
+      await expect(
+        page.getByText('Drag into a message to reference this conversation')
+      ).toBeVisible()
+    } else {
+      // Simulate Chromium delivering a drop to the overlay while the editor is underneath.
+      await row.evaluate((element) => {
+        const dataTransfer = new DataTransfer()
+        const composer = document.querySelector('[data-conversation-reference-drop]')
+        const layer = document.querySelector('[data-ai-vault-session-drop-layer]')
+        const rect = composer.getBoundingClientRect()
+        const init = {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer,
+          clientX: rect.x + 10,
+          clientY: rect.y + 10
+        }
+        element.dispatchEvent(new DragEvent('dragstart', init))
+        layer.dispatchEvent(new DragEvent('drop', init))
+        element.dispatchEvent(new DragEvent('dragend', init))
+      })
+      await expect(page.getByText('The open chat cannot take a message right now.')).toBeVisible()
+    }
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(1)
+    await expect(input).toContainText('Unsent draft')
+    await expect(references).toHaveCount(0)
+    await expect(page.getByTestId('resumed')).toHaveText('0')
+    await expect(page.getByTestId('sent')).toBeEmpty()
+  }
+  await page.goto(pathToFileURL(path.join(output, 'renderer/index.html')).href)
   await input.fill('Keep the existing draft. ')
   await sourceRow.click({ button: 'right' })
   await expect(

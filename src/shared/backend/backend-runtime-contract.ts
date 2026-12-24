@@ -178,8 +178,6 @@ export const BackendRuntimeSubscribeParamsSchema = lazyZodSchema(() =>
     })
     .strip()
 )
-export type BackendRuntimeSubscribeParams = z.infer<typeof BackendRuntimeSubscribeParamsSchema>
-
 export const BackendRuntimeStreamEventParamsSchema = lazyZodSchema(() =>
   z
     .object({

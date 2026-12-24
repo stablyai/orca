@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ConversationReferenceCreate } from '../../../shared/conversation-reference'
 
@@ -15,7 +16,7 @@ export function aiVaultConversationReference(
           filePath: session.filePath,
           codexHome: session.codexHome
         },
-    title: title.slice(0, 1024),
+    title: sliceAtCodeUnitLimit(title, 1024),
     executionHostId: session.executionHostId
   }
 }

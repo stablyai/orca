@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest'
+import { readConversationReferenceDrag } from '../../../conversation-reference-drag'
 import {
   AI_VAULT_SESSION_DRAG_PAYLOAD_MAX_BYTES,
   AI_VAULT_SESSION_DRAG_TYPE,
@@ -16,6 +17,18 @@ const base = {
 } as const
 
 afterEach(clearAiVaultSessionDragData)
+
+it('keeps complete Unicode characters at the reference title limit without changing resume metadata', () => {
+  const transfer = new DataTransfer()
+  const prefix = 'a'.repeat(1023)
+  const title = `${prefix}😀`
+  writeAiVaultSessionDragData(transfer, { ...base, title })
+  expect(readConversationReferenceDrag(transfer)?.title).toBe(prefix)
+  expect(readAiVaultSessionDragData(transfer)?.title).toBe(title)
+  const exact = `${'b'.repeat(1022)}😀`
+  writeAiVaultSessionDragData(transfer, { ...base, title: `${exact}c` })
+  expect(readConversationReferenceDrag(transfer)?.title).toBe(exact)
+})
 
 it('round-trips provider title metadata, keeps legacy payloads, and rejects malformed fields', () => {
   const transfer = new DataTransfer()

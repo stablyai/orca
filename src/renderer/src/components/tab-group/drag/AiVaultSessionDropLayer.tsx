@@ -292,15 +292,31 @@ export default function AiVaultSessionDropLayer({
       if (event.dataTransfer && hasAiVaultSessionDragData(event.dataTransfer)) {
         markDragActive()
         updateTarget(event.dataTransfer, { x: event.clientX, y: event.clientY })
+      } else if (event.dataTransfer && hasConversationReferenceDragData(event.dataTransfer)) {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
       }
     }
 
     const handleWindowDrop = (event: DragEvent): void => {
-      if (!event.dataTransfer || !hasAiVaultSessionDragData(event.dataTransfer)) {
+      if (!event.dataTransfer) {
         return
       }
       if (forwardConversationReferenceDrop(event)) {
         clearDragState()
+        return
+      }
+      if (!hasAiVaultSessionDragData(event.dataTransfer)) {
+        if (hasConversationReferenceDragData(event.dataTransfer) && !event.defaultPrevented) {
+          event.preventDefault()
+          event.stopPropagation()
+          toast.error(
+            translate(
+              'components.native-chat.conversationReference.drag',
+              'Drag into a message to reference this conversation'
+            )
+          )
+        }
         return
       }
       // Electron sometimes accepts dragover on the overlay but skips React's

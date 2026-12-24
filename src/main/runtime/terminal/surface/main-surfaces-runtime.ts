@@ -1,4 +1,4 @@
-// Layout-owner builds: the runtime's main surfaces, which answer pane questions from main's layout
+// The runtime's main surfaces, which answer pane questions from main's layout
 // and write the session.tabs rows of the workspaces main owns.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -50,7 +50,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
   declare protected readonly paneStartStatuses: PaneStartStatuses
 
-  /** Layout-owner builds: the window's graph with main's own panes merged across all live windows. */
+  /** The window's graph with main's own panes merged across all live windows. */
   protected withMainSurfaces(
     windowId: number,
     graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,

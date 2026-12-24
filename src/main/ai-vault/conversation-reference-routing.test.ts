@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { runtimeEnvironmentRevisionFailure } from '../ipc/runtime-environments/requests/runtime-environment-revision-guard'
 import { forwardConversationReference } from './conversation-reference-routing'
 import { conversationReferenceUri } from '../../shared/conversation-reference'
 
@@ -55,6 +56,43 @@ describe('remote conversation references', () => {
         reference: conversationReferenceUri('12345678-1234-4234-8234-123456789abc')
       })
     ).rejects.toThrow('not available on this host')
+  })
+
+  it('keeps a legacy WSL reference bound to the pairing admitted before dispatch', async () => {
+    remote.findRelayable.mockResolvedValue({
+      environment: { id: 'source-host', createdAt: 41 },
+      reach: 'ready'
+    })
+    remote.call.mockImplementation(async (_path, _id, _method, _params, _timeout, revision) => {
+      const failure = runtimeEnvironmentRevisionFailure(
+        {
+          id: 'source-host',
+          name: 'New pairing',
+          createdAt: 42,
+          updatedAt: 42,
+          lastUsedAt: null,
+          runtimeId: 'replacement',
+          endpoints: [],
+          preferredEndpointId: 'test'
+        },
+        revision,
+        'conversation.read'
+      )
+      return (
+        failure ?? {
+          ok: true,
+          result: {
+            reference: { uri: reference, title: 'New pairing', agent: 'claude' },
+            messages: [],
+            nextCursor: null,
+            warnings: []
+          }
+        }
+      )
+    })
+    await expect(
+      forwardConversationReference('conversation.read', { reference }, { ownWslHostsOnly: true })
+    ).rejects.toThrow(/changed/i)
   })
 
   it('refuses unrelated paired servers for ownWslHostsOnly callers and allows own WSL hosts', async () => {

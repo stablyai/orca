@@ -22,7 +22,7 @@ export type TranscriptMessageSink = {
   drain?: () => Promise<void>
   reset?: () => void
   /** Return true once the consumer has everything it needs and parsing can stop early. */
-  shouldStop?: () => boolean
+  shouldStop?: (sessionId?: string) => boolean
   /** Discard the read for consumers while allowing a bounded preview to be returned. */
   markIncomplete?: () => void
 }

@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId
@@ -29,7 +30,10 @@ export function agentRowConversationReference(
   }
   const state = useAppStore.getState()
   const tab = structuredChatTabById(state.unifiedTabsByWorktree, row.tab.worktreeId, row.tab.id)
-  const label = (title || getAgentRowPrimaryText(row.entry) || row.agentType).slice(0, 1024)
+  const label = sliceAtCodeUnitLimit(
+    title || getAgentRowPrimaryText(row.entry) || row.agentType,
+    1024
+  )
   if (tab) {
     const owner = structuredAgentSessionOwnerForTab(state, tab)
     if (!owner) {

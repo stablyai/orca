@@ -36,7 +36,8 @@ export async function forwardConversationReference(
     if (relayable?.reach == null) {
       throw new Error('The referenced conversation is not available on this host.')
     }
-    expectedPairingRevision = relayable.environment.pairingRevision
+    expectedPairingRevision =
+      relayable.environment.pairingRevision ?? relayable.environment.createdAt
   }
   const { callRuntimeEnvironment } =
     await import('../ipc/runtime-environments/requests/runtime-environment-transport-routing')
