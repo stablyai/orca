@@ -25,11 +25,14 @@ vi.mock('./file-explorer-directory-listing', async (importOriginal) => ({
 }))
 
 import { useFileExplorerTree } from './useFileExplorerTree'
+import { createFileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
   FILE_EXPLORER_ROOT_FRESH_MS,
   FILE_EXPLORER_WAKE_WAIT_MS,
   fileExplorerStartingWslDistro,
-  isFileExplorerRootFreshOrWaking
+  fileExplorerWakeReadToAwait,
+  isFileExplorerRootFreshOrWaking,
+  trackFileExplorerWakeRead
 } from './file-explorer-wake-reads'
 
 const ROOT = '\\\\wsl.localhost\\orca-qa-g2\\home\\qa\\proj'
@@ -203,5 +206,55 @@ describe('a workspace-switch wake read of a stopped WSL distro', () => {
     })
     expect(hook.result.current.rootError).toContain('is not running')
     expect(hook.result.current.dirCache[ROOT].error).toContain('is not running')
+  })
+})
+
+describe('a timed-out wake read whose workspace is gone', () => {
+  it('reports superseded instead of read after the tracker resets', async () => {
+    vi.useFakeTimers()
+    const tracker = createFileExplorerDirLoadTracker()
+    trackFileExplorerWakeRead(tracker, ROOT, tracker.begin(ROOT))
+    const wait = fileExplorerWakeReadToAwait(tracker, ROOT, ROOT)
+    expect(wait).not.toBeNull()
+
+    tracker.reset()
+    await vi.advanceTimersByTimeAsync(FILE_EXPLORER_WAKE_WAIT_MS)
+
+    await expect(wait).resolves.toBe('superseded')
+  })
+
+  it('still reads after the bound in the same workspace', async () => {
+    vi.useFakeTimers()
+    const tracker = createFileExplorerDirLoadTracker()
+    trackFileExplorerWakeRead(tracker, ROOT, tracker.begin(ROOT))
+    const wait = fileExplorerWakeReadToAwait(tracker, ROOT, ROOT)
+
+    await vi.advanceTimersByTimeAsync(FILE_EXPLORER_WAKE_WAIT_MS)
+
+    await expect(wait).resolves.toBe('read')
+  })
+
+  it("does not let the stale read replace the next workspace's root error", async () => {
+    vi.useFakeTimers()
+    const hook = renderHook(() => useFileExplorerTree(ROOT, new Set<string>(), 'folder:g2'))
+    act(() => hook.result.current.resetAndLoad({ wakeWslDistro: true }))
+    // A background refresh of this workspace queues behind its wake read.
+    act(() => {
+      void hook.result.current.refreshTree()
+    })
+    expect(reads.pending.map((r) => r.wake)).toEqual([true])
+
+    // Switching workspaces resets the tracker and starts the next session's root read.
+    act(() => hook.result.current.resetAndLoad())
+    expect(reads.pending.map((r) => r.wake)).toEqual([true, false])
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FILE_EXPLORER_WAKE_WAIT_MS)
+    })
+    // The stale refresh must not start a read in the new session.
+    expect(reads.pending.map((r) => r.wake)).toEqual([true, false])
+
+    await act(async () => reads.pending[1].reject(STOPPED))
+    expect(hook.result.current.rootError).toContain('is not running')
   })
 })
