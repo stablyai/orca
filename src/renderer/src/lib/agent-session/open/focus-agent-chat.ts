@@ -101,8 +101,12 @@ async function openClosedAgentChat(
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    const openDeps = sessionOpenDeps(controller.signal)
+    // Leave deps.current unset so withChatOpenPickFence still guards same-workspace tab picks;
+    // options.current enforces the timeout abort signal alongside it.
+    const deps = openDeps ? { ...openDeps, current: undefined } : undefined
     const openPromise = activateAiVaultStructuredSession(session, {
-      deps: sessionOpenDeps(controller.signal),
+      deps,
       current: () => !controller.signal.aborted,
       retry: () => activateAiVaultStructuredSession(session)
     })

@@ -13,15 +13,21 @@ const MAX_FOCUS_DELEGATION_HOPS = 2
 
 type DelegatedWindowResolver = (windowKey: string, tabId: string) => BrowserWindow | null
 
+export type FocusAgentChatOptions = {
+  isStillAllowed?: () => boolean
+}
+
 /** Focuses a native chat tab in the window (and optionally scrolls to a message), following
  *  bounded owner-window delegation when ownership changed mid-flight, then raises only the
  *  window that confirmed selection. */
 export async function focusAgentChatInWindow(
   mainWindow: BrowserWindow | null,
   target: AgentChatFocusTarget,
-  resolveDelegatedWindow?: DelegatedWindowResolver
+  resolveDelegatedWindow?: DelegatedWindowResolver,
+  options?: FocusAgentChatOptions
 ): Promise<{ focused: boolean; scrolledToMessage: boolean }> {
-  if (!mainWindow) {
+  const isStillAllowed = options?.isStillAllowed
+  if (!mainWindow || isStillAllowed?.() === false) {
     return { focused: false, scrolledToMessage: false }
   }
   const deadline = Date.now() + AGENT_CHAT_FOCUS_TIMEOUT_MS
@@ -30,7 +36,7 @@ export async function focusAgentChatInWindow(
   let currentTarget: AgentChatFocusTarget = target
 
   for (let hop = 0; hop <= MAX_FOCUS_DELEGATION_HOPS && currentWindow; hop += 1) {
-    if (visited.has(currentWindow)) {
+    if (visited.has(currentWindow) || isStillAllowed?.() === false) {
       return { focused: false, scrolledToMessage: false }
     }
     visited.add(currentWindow)
@@ -46,6 +52,9 @@ export async function focusAgentChatInWindow(
       timeoutMs: remainingMs,
       timeoutError: 'agent_chat_focus_timeout'
     })
+    if (isStillAllowed?.() === false) {
+      return { focused: false, scrolledToMessage: false }
+    }
     if (reply.focused === true) {
       const confirmedWindow = currentWindow
       focusExistingMainWindow({
@@ -80,13 +89,14 @@ export function agentChatFocusWindowNotifier(targets: {
   resolveLiveWindow?: (windowKey: string) => BrowserWindow | null
 }) {
   return {
-    focusAgentChat: (target: AgentChatFocusTarget) =>
+    focusAgentChat: (target: AgentChatFocusTarget, options?: FocusAgentChatOptions) =>
       focusAgentChatInWindow(
         targets.resolveWindowForWorktreeTab(target.worktreeId, target.tabId),
         target,
         (windowKey, tabId) =>
           targets.resolveLiveWindow?.(windowKey) ??
-          targets.resolveWindowForWorktreeTab(target.worktreeId, tabId)
+          targets.resolveWindowForWorktreeTab(target.worktreeId, tabId),
+        options
       )
   }
 }

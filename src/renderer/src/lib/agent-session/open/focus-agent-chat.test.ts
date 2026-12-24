@@ -45,7 +45,13 @@ const mocks = vi.hoisted(() => {
     activateAndRevealWorkspace: vi.fn(() => true),
     activateStructuredAgentSessionTab: vi.fn(() => true),
     activateAiVaultStructuredSession: vi.fn<
-      (_session: unknown, options?: { deps?: { signal?: AbortSignal } }) => Promise<boolean>
+      (
+        session: { structuredSession: { workspaceId: string; sessionId: string } },
+        options?: {
+          deps?: { signal?: AbortSignal; current?: () => boolean }
+          current?: () => boolean
+        }
+      ) => Promise<boolean>
     >(async () => true),
     state
   }
@@ -82,6 +88,7 @@ vi.mock('@/store/index', () => ({
 }))
 
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { withChatOpenPickFence } from './chat-open-still-wanted'
 import { focusAgentChat } from './focus-agent-chat'
 
 function setActiveChatTab(
@@ -332,5 +339,49 @@ describe('focusAgentChat', () => {
     )
     await vi.advanceTimersByTimeAsync(500)
     await expect(remainingBudget).resolves.toEqual({ focused: true, scrolledToMessage: false })
+  })
+
+  it('preserves the same-workspace tab-pick fence alongside timeout abort during closed-session opens', async () => {
+    vi.useFakeTimers()
+    setActiveChatTab('wt-closed', 'tab-home', 'sess-home')
+    const inFlight = Promise.withResolvers<void>()
+    let receivedDepsCurrent: (() => boolean) | undefined
+    let fenceStillWanted: boolean | undefined
+    let timeoutCurrent: boolean | undefined
+
+    mocks.activateAiVaultStructuredSession.mockImplementationOnce(async (session, options) => {
+      receivedDepsCurrent = options?.deps?.current
+      const fenced = withChatOpenPickFence(options?.deps ?? {}, {
+        kind: 'history',
+        structuredSession: session.structuredSession
+      })
+      try {
+        await inFlight.promise
+        fenceStillWanted = fenced.deps.current?.()
+        timeoutCurrent = options?.current?.()
+        return options?.current?.() !== false && fenced.deps.current?.() !== false
+      } finally {
+        fenced.stop()
+      }
+    })
+
+    const pending = focusAgentChat({
+      worktreeId: 'wt-closed',
+      sessionId: 'sess-closed-pick',
+      tabId: 'agent-session:sess-closed-pick',
+      messageId: 'msg-pick',
+      timeoutMs: 2_000
+    })
+
+    // User switches to another tab in the same workspace while the closed chat is opening.
+    setActiveChatTab('wt-closed', 'tab-other', 'sess-other')
+    inFlight.resolve()
+
+    await expect(pending).resolves.toEqual({ focused: false, scrolledToMessage: false })
+    expect(receivedDepsCurrent).toBeUndefined()
+    expect(timeoutCurrent).toBe(true)
+    expect(fenceStillWanted).toBe(false)
+    expect(mocks.state.groupsByWorktree['wt-closed']?.[0]?.activeTabId).toBe('tab-other')
+    expect(useAgentChatMessageFocusTarget.getState().target).toBeNull()
   })
 })

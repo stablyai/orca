@@ -55,9 +55,12 @@ function createContext(options: {
   beforeStoreResolve?: () => Promise<void>
 }) {
   const store = createStore(options.records ?? [chatRecord(ROOT_ID)])
-  const focusAgentChat = vi.fn(
-    async () => options.focusResult ?? { focused: true, scrolledToMessage: false }
-  )
+  const focusAgentChat = vi.fn<
+    (
+      target: unknown,
+      focusOptions?: { isStillAllowed?: () => boolean }
+    ) => Promise<{ focused: boolean; scrolledToMessage: boolean }>
+  >(async () => options.focusResult ?? { focused: true, scrolledToMessage: false })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent.focus reads only openAgentSessionRecordStore, focusAgentChat, plugin.assertActive and clientKind.
   const ctx = {
     runtime: {
@@ -242,5 +245,31 @@ describe('agent.focus', () => {
     await expect(pending).rejects.toThrow('plugin_cancelled')
     expect(assertActive).toHaveBeenCalledOnce()
     expect(focusAgentChat).not.toHaveBeenCalled()
+  })
+
+  it('passes an isStillAllowed guard to focusAgentChat and throws when plugin cancels mid-focus', async () => {
+    let cancelled = false
+    const assertActive = vi.fn(() => {
+      if (cancelled) {
+        throw new Error('plugin_cancelled')
+      }
+    })
+    const { ctx, focusAgentChat } = createContext({ pluginAssertActive: assertActive })
+    let allowedBeforeCancel: boolean | undefined
+    let allowedAfterCancel: boolean | undefined
+    focusAgentChat.mockImplementationOnce(
+      async (_target: unknown, options?: { isStillAllowed?: () => boolean }) => {
+        allowedBeforeCancel = options?.isStillAllowed?.()
+        cancelled = true
+        allowedAfterCancel = options?.isStillAllowed?.()
+        return { focused: false, scrolledToMessage: false }
+      }
+    )
+
+    await expect(callAgentFocus({ id: ROOT_ID, navigation: 'host' }, ctx)).rejects.toThrow(
+      'plugin_cancelled'
+    )
+    expect(allowedBeforeCancel).toBe(true)
+    expect(allowedAfterCancel).toBe(false)
   })
 })

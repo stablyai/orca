@@ -189,13 +189,16 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
   }
 
   async focusAgentChat(
-    target: AgentChatFocusTarget
+    target: AgentChatFocusTarget,
+    options?: { isStillAllowed?: () => boolean }
   ): Promise<{ focused: boolean; scrolledToMessage: boolean }> {
     const notifier = this.notifier
     if (!notifier?.focusAgentChat) {
       return { focused: false, scrolledToMessage: false }
     }
-    const result = await notifier.focusAgentChat(target)
+    const result = options
+      ? await notifier.focusAgentChat(target, options)
+      : await notifier.focusAgentChat(target)
     if (this.notifier !== notifier) {
       return { focused: false, scrolledToMessage: false }
     }

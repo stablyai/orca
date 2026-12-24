@@ -206,4 +206,41 @@ describe('focusAgentChatInWindow', () => {
     await expect(latePending).resolves.toEqual({ focused: true, scrolledToMessage: false })
     expect(lateOwner.sent[0]?.timeoutMs).toBe(0)
   })
+
+  it('skips delegated hops and window raise when isStillAllowed turns false mid-flight', async () => {
+    let allowed = true
+    const initial = createFakeWindow(() => {
+      allowed = false
+      return {
+        focused: false,
+        scrolledToMessage: false,
+        delegateToWindowKey: 'tab-win-2'
+      }
+    })
+    const delegatedOwner = createFakeWindow(() => ({ focused: true, scrolledToMessage: true }))
+
+    const cancelledBeforeDelegation = await focusAgentChatInWindow(
+      initial.window,
+      { worktreeId: 'wt-1', sessionId: 'sess-1', tabId: 'agent-session:sess-1' },
+      (key) => (key === 'tab-win-2' ? delegatedOwner.window : null),
+      { isStillAllowed: () => allowed }
+    )
+    expect(cancelledBeforeDelegation).toEqual({ focused: false, scrolledToMessage: false })
+    expect(delegatedOwner.sent).toHaveLength(0)
+    expect(mocks.focusExistingMainWindow).not.toHaveBeenCalled()
+
+    allowed = true
+    const confirming = createFakeWindow(() => {
+      allowed = false
+      return { focused: true, scrolledToMessage: true }
+    })
+    const cancelledBeforeRaise = await focusAgentChatInWindow(
+      confirming.window,
+      { worktreeId: 'wt-1', sessionId: 'sess-1', tabId: 'agent-session:sess-1' },
+      undefined,
+      { isStillAllowed: () => allowed }
+    )
+    expect(cancelledBeforeRaise).toEqual({ focused: false, scrolledToMessage: false })
+    expect(mocks.focusExistingMainWindow).not.toHaveBeenCalled()
+  })
 })

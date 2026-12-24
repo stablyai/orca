@@ -62,13 +62,27 @@ export async function focusAgentConversation(
       scrolledToMessage: false
     }
   }
-  ctx.plugin?.assertActive?.()
-  const result = await ctx.runtime.focusAgentChat({
+  const assertPluginActive = ctx.plugin?.assertActive
+  assertPluginActive?.()
+  const target = {
     worktreeId,
     sessionId,
     tabId: chatTabId(sessionId),
     ...(request.messageId ? { messageId: request.messageId } : {})
-  })
+  }
+  const result = assertPluginActive
+    ? await ctx.runtime.focusAgentChat(target, {
+        isStillAllowed: () => {
+          try {
+            assertPluginActive()
+            return true
+          } catch {
+            return false
+          }
+        }
+      })
+    : await ctx.runtime.focusAgentChat(target)
+  assertPluginActive?.()
   return {
     orcaSessionId,
     sessionId,

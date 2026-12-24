@@ -170,7 +170,8 @@ export type RuntimeNotifier = {
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
   /** Focuses a native chat tab in the window and optionally scrolls to a message. */
   focusAgentChat?(
-    target: AgentChatFocusTarget
+    target: AgentChatFocusTarget,
+    options?: { isStillAllowed?: () => boolean }
   ): Promise<{ focused: boolean; scrolledToMessage: boolean }>
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
    *  worktree without showing that worktree. */

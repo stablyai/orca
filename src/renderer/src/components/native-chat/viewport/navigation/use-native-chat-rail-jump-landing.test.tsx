@@ -286,4 +286,47 @@ describe('useNativeChatRailJumpLanding', () => {
     expect(exhausted.onActivate).not.toHaveBeenCalled()
     expect(exhausted.release).toHaveBeenCalledExactlyOnceWith(null)
   })
+
+  it('skips highlight and settles false once when a requireDrawnMessage slot folds before the highlight frame', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    const { root, outer } = transcript()
+    const row = outer.get(0)!
+    row.dataset.nativeChatMessageId = 'collapsing'
+    const animate = vi.fn((_keyframes?: unknown, _options?: unknown) => ({
+      onfinish: null,
+      cancel: vi.fn()
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: happy-dom does not implement Web Animations API on Element.
+    row.animate = animate as unknown as HTMLElement['animate']
+
+    const drawnSlots = slotsOf(['collapsing'])
+    const first = drawnSlots[0]
+    if (first?.kind !== 'message') {
+      throw new Error('Expected message slot')
+    }
+    drawnSlots[0] = { ...first, drawsMessage: true }
+
+    const onSettled = vi.fn()
+    const landed = land(drawnSlots, 'collapsing', root, undefined, {
+      highlight: true,
+      requireDrawnMessage: true,
+      onSettled
+    })
+    expect(onSettled).not.toHaveBeenCalled()
+
+    // Before the highlight animation frame runs, the slot collapses into a status-only row.
+    act(() => {
+      landed.rerender([{ ...first, drawsMessage: false }])
+    })
+    act(() => {
+      vi.advanceTimersToNextFrame()
+    })
+
+    expect(animate).not.toHaveBeenCalled()
+    expect(landed.onActivate).not.toHaveBeenCalled()
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith(false)
+    expect(landed.release).toHaveBeenCalledExactlyOnceWith(null)
+    landed.unmount()
+    expect(onSettled).toHaveBeenCalledTimes(1)
+  })
 })
