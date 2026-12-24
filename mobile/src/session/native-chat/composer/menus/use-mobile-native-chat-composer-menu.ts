@@ -45,6 +45,8 @@ type MenuKind = 'skill' | 'command'
 // Keep a picked skill’s leading token atomic in both draft text and field rendering.
 export function useMobileNativeChatComposerMenu(input: {
   value: string
+  /** The draft's attached images, which its `[Image #N]` name. */
+  images?: readonly { id: string }[]
   onChangeText: (text: string) => void
   agent: string | null
   /** Undefined on a terminal-backed chat. */
@@ -81,7 +83,7 @@ export function useMobileNativeChatComposerMenu(input: {
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
     input
-  const field = useBotMentionField(value, !roomMentions)
+  const field = useBotMentionField(value, input.images)
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
@@ -325,7 +327,6 @@ export function useMobileNativeChatComposerMenu(input: {
     pendingSelection: field.pendingSelection,
     dictationAnchor: field.anchor,
     placeCaret,
-    dropImage: field.dropImage,
     onSelectionChange: field.onSelectionChange,
     resetCursor: field.resetCursor
   }

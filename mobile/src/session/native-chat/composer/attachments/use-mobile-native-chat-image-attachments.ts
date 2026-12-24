@@ -7,13 +7,12 @@ import {
   mobileNativeChatDraftDestination,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
-import { useCallback, useMemo } from 'react'
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { useCallback, useMemo, useRef } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
-import { setMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
+import { takeMobileNativeChatDraftImage } from '../drafts/mobile-native-chat-draft-store'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
 import {
@@ -143,18 +142,13 @@ export function useMobileNativeChatImageAttachments({
     onImagesUploaded: addMobileNativeChatDraftImages
   })
 
+  // Images riding a send that hasn't settled: the text stays as sent, or the draft won't clear.
+  const sendingIds = useRef<readonly string[]>([])
   const removeAttachment = useCallback(
     (id: string): void => {
-      const imageIds = readMobileNativeChatDraftInputs(scopeKey).images.map(({ id }) => id)
-      const keptIds = imageIds.filter((imageId) => imageId !== id)
-      if (!scopeKey || keptIds.length === imageIds.length) {
-        return
+      if (scopeKey) {
+        takeMobileNativeChatDraftImage(scopeKey, id, !sendingIds.current.includes(id))
       }
-      // The text's [Image #N] references follow the images that remain.
-      setMobileNativeChatDraftText(scopeKey, (text) =>
-        queuedEditTextForKeptImages(text, imageIds, keptIds)
-      )
-      removeMobileNativeChatDraftImages(scopeKey, [id])
     },
     [scopeKey]
   )
@@ -181,6 +175,7 @@ export function useMobileNativeChatImageAttachments({
         }
         const pendingImages = queued ? queued.images : attachments
         const sentImageIds = pendingImages.map((attachment) => attachment.id)
+        sendingIds.current = sentImageIds
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -315,6 +310,7 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
       } finally {
+        sendingIds.current = []
         if (operationTerminal) {
           releaseMobileNativeChatTerminalWrite(operationTerminal)
         }

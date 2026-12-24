@@ -1,7 +1,7 @@
 // The draft keeps each picked bot as the token the host reads; the native plain-text field shows it
 // as `@Name` and edits it as one unit, as the desktop's pill does. The page's field draws the token
 // as a pill itself, so there the field edits the draft as it is.
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   botMentionLabel,
   botMentionsAt
@@ -73,24 +73,43 @@ export function shownOffset(display: BotMentionDisplay, offset: number): number 
 
 type Selection = { start: number; end: number }
 
+type DraftImages = readonly { id: string }[]
+const NO_IMAGES: DraftImages = []
+
 /** The field's side of `value`: what it shows, its caret, and its edits and selection in the
- *  draft's terms. `numbersImages`: the draft names its images `[Image #N]`; a room's doesn't. */
-export function useBotMentionField(value: string, numbersImages = true) {
+ *  draft's terms. */
+export function useBotMentionField(value: string, images = NO_IMAGES) {
   const display = useMemo(() => botMentionDisplay(value), [value])
-  const [cursor, setCursor] = useState(0)
+  // Null until the field reports a selection.
+  const [caret, setCaret] = useState<number | null>(null)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
   // manual caret placement in React Native.
   const [pending, setPending] = useState<Selection | null>(null)
   // The field's last selection in the draft, which says where its next edit is.
   const selection = useRef<Selection>({ start: value.length, end: value.length })
   const place = useCallback((at: number) => {
-    setCursor(at)
+    setCaret(at)
     setPending({ start: at, end: at })
     selection.current = { start: at, end: at }
   }, [])
+  // A removed image takes its `[Image #N]` out of the draft; the caret stays on the words it was at.
+  const drawn = useRef({ value, images })
+  useLayoutEffect(() => {
+    const before = drawn.current
+    drawn.current = { value, images }
+    if (value === before.value || images.length >= before.images.length) {
+      return
+    }
+    const from = before.images.map(({ id }) => id)
+    const to = images.map(({ id }) => id)
+    if (queuedEditTextForKeptImages(before.value, from, to) === value) {
+      const ahead = before.value.slice(0, caret ?? before.value.length)
+      place(queuedEditTextForKeptImages(ahead, from, to).length)
+    }
+  }, [value, images, caret, place])
   return {
     display,
-    cursor,
+    cursor: caret ?? 0,
     place,
     edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current),
     pendingSelection: pending && {
@@ -103,24 +122,10 @@ export function useBotMentionField(value: string, numbersImages = true) {
         start: draftOffset(display, shown.start),
         end: draftOffset(display, shown.end)
       }
-      setCursor(selection.current.end)
+      setCaret(selection.current.end)
       setPending(null)
     },
-    resetCursor: () => setCursor(0),
-    /** `remove`, with the caret kept on its words as the image's `[Image #N]` leaves the draft. */
-    dropImage: (
-      images: readonly { id: string }[],
-      remove: ((id: string) => void) | undefined
-    ): ((id: string) => void) | undefined =>
-      remove &&
-      ((id) => {
-        const from = images.map((image) => image.id)
-        const to = from.filter((kept) => kept !== id)
-        if (numbersImages && queuedEditTextForKeptImages(value, from, to) !== value) {
-          place(queuedEditTextForKeptImages(value.slice(0, cursor), from, to).length)
-        }
-        remove(id)
-      }),
+    resetCursor: () => setCaret(null),
     /** The field's selection as a place in the draft, for dictation. */
     anchor: (event: MobileSelectionEvent): MobileDictationAnchor =>
       draftAnchor(display, value, readMobileDictationAnchor(event, display.text))
