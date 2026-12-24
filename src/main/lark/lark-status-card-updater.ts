@@ -61,7 +61,13 @@ export async function deliverLarkTurnReply(params: {
   stateStore: LarkStateStore
   appId: string
   target: LarkDeliveryTarget
-  fill: { outcome: string; answerDeliveryId: string; tookMs?: number; filledAt: number }
+  fill: {
+    outcome: string
+    answerDeliveryId: string
+    prose?: string
+    tookMs?: number
+    filledAt: number
+  }
   /** Null when the turn left nothing to say: only its card folds. */
   markdown: string | null
   replyInThreadDisabled: Set<string>
@@ -123,8 +129,14 @@ export async function deliverLarkTurnReply(params: {
   }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
   const written = { appId, botName: target.botName, requests: params.requests ?? [] }
+  const orcaWords = outcome !== 'answered' || !fill.prose?.trim()
   const sentId = await sendOwnLarkAnswer(written, () =>
-    deliverLarkAnswer(client, target, { ...answer, footerText }, { ...replyOpts, ...legacyInPlace })
+    deliverLarkAnswer(
+      client,
+      target,
+      { ...answer, footerText },
+      { ...replyOpts, ...legacyInPlace, orcaWords }
+    )
   )
   recordLarkSentReply(sentId, answer.plain)
 }

@@ -27,6 +27,8 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
+    /** Orca wrote the words, so there is no answer to read in Orca. */
+    orcaWords?: boolean
   }
 ): Promise<string | undefined> {
   const textOptions = { ...options, handlesTextRefusal: true }
@@ -80,11 +82,11 @@ export async function deliverLarkAnswer(
   if (quoted) {
     sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
   }
-  if (!sent) {
+  if (!sent && !options.orcaWords) {
     const line = `${botLarkServiceName(client)} refused this answer. Read it in Orca.`
     const lineOptions = { ...textOptions, updateStatusCard: undefined }
     await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
-  } else if (sent.fileKey) {
+  } else if (sent?.fileKey) {
     const content = { file_key: sent.fileKey }
     await deliverLarkMessage(client, target, 'file', content, partOptions('file'))
   }
