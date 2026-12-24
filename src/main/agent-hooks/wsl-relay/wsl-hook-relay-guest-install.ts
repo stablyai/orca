@@ -9,11 +9,9 @@ import type { installRemoteManagedAgentHooks } from '../installation/remote-mana
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
 import { REINSTALL_MIN_INTERVAL_MS, type WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
-import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import { openCodePluginSettingsKey } from '../installation/opencode-plugin-settings'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
-import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 
 type GuestInstallDeps = {
   installHooks: typeof installRemoteManagedAgentHooks
@@ -56,15 +54,14 @@ export async function runWslRelayGuestInstall(
   deps: GuestInstallDeps,
   state: GuestInstallState,
   mux: SshChannelMultiplexer,
-  guestHome: string,
-  onOutcome?: (outcome: WslHookInstallProps) => void
+  guestHome: string
 ): Promise<void> {
   if (state.installation) {
     return state.installation
   }
   // Publish ownership before an installer can re-enter the ensure path.
   const installation = Promise.resolve().then(() =>
-    installGuestHooksAndPlugins(deps, state, mux, guestHome, onOutcome)
+    installGuestHooksAndPlugins(deps, state, mux, guestHome)
   )
   state.installation = installation
   try {
@@ -80,8 +77,7 @@ async function installGuestHooksAndPlugins(
   deps: GuestInstallDeps,
   state: GuestInstallState,
   mux: SshChannelMultiplexer,
-  guestHome: string,
-  onOutcome?: (outcome: WslHookInstallProps) => void
+  guestHome: string
 ): Promise<void> {
   if (state.mux !== mux || mux.isDisposed()) {
     return
@@ -100,8 +96,7 @@ async function installGuestHooksAndPlugins(
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
     settings: deps.managedHookSettings(),
-    warn: deps.warn,
-    onOutcome
+    warn: deps.warn
   })
   // Record plugin overlays for PTY environments only while this relay still owns the state.
   const kinds = requestedKinds(state)
@@ -142,8 +137,7 @@ async function installGuestHooksAndPlugins(
 
 export async function maybeRerunWslRelayGuestInstall(
   deps: GuestInstallDeps,
-  state: GuestInstallState,
-  onOutcome?: (outcome: WslHookInstallProps) => void
+  state: GuestInstallState
 ): Promise<void> {
   let waited = false
   // Every settled pass can expose newer settings or another waiter's task.
@@ -169,7 +163,7 @@ export async function maybeRerunWslRelayGuestInstall(
         return
       }
       waited = true
-      await runWslRelayGuestInstall(deps, state, mux, guestHome, onOutcome)
+      await runWslRelayGuestInstall(deps, state, mux, guestHome)
     } catch (err) {
       const detail = errorMessage(err)
       deps.warn(`[agent-hooks] WSL hook reinstall for '${state.distro}' failed: ${detail}`)
@@ -181,8 +175,7 @@ export async function installWslRelayGuestFromHome(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
   mux: SshChannelMultiplexer,
-  instanceKey: string,
-  onOutcome?: (outcome: WslHookInstallProps) => void
+  instanceKey: string
 ): Promise<void> {
   const homeResult = (await mux.request(WSL_HOOK_FS_METHODS.home)) as {
     ok?: boolean
@@ -200,25 +193,5 @@ export async function installWslRelayGuestFromHome(
   }
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
-  await runWslRelayGuestInstall(deps, state, mux, homeResult.home, onOutcome)
-}
-
-export function reportWslHookInstallOnce(
-  reported: Set<string>,
-  distro: string,
-  outcome: WslHookInstallProps | WslHookInstallProps['reason'] | undefined,
-  report?: (outcome: WslHookInstallProps) => void
-): void {
-  const key = wslHookRelayStateKey(distro)
-  if (!key || !outcome || reported.has(key)) {
-    return
-  }
-  reported.add(key)
-  const payload =
-    typeof outcome === 'string'
-      ? ({ result: 'failed', reason: outcome, installed_count: 0, failed_count: 0 } as const)
-      : outcome
-  try {
-    report?.(payload)
-  } catch {}
+  await runWslRelayGuestInstall(deps, state, mux, homeResult.home)
 }

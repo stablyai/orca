@@ -34,8 +34,7 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'add_repo_nested_scan_result',
   'daemon_adopted',
   // Control group for the denied twin's rate; a tenth keeps rare folder classes readable.
-  'daemon_pty_cwd_readable',
-  'wsl_hook_install'
+  'daemon_pty_cwd_readable'
 ])
 
 // Diagnostic repeats add nothing after the first per reason in a session.

@@ -1,8 +1,7 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   installWslRelayGuestFromHome,
-  maybeRerunWslRelayGuestInstall,
-  reportWslHookInstallOnce
+  maybeRerunWslRelayGuestInstall
 } from './wsl-hook-relay-guest-install'
 import { buildWslRelaySpawnEnv, launchWslRelayWithInstall } from './wsl-hook-relay-launch'
 import {
@@ -35,14 +34,12 @@ import {
 } from './wsl-hook-relay-state-machine'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import { createWslRelayIdleStopForManager, type WslRelayIdleStop } from './wsl-hook-relay-idle-stop'
-import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 export class WslHookRelayManager {
   private deps: WslHookRelayManagerDeps
   private recovery: WslRelayRecovery
   private idle: WslRelayIdleStop
   private states = new Map<string, WslRelayDistroState>()
   private stoppedByHooksOff = new Map<string, string | undefined>()
-  private reportedHookDistros = new Set<string>()
   private defaultDistro: string | null = null
   private disposed = false
   private warnedBundleMissing = false
@@ -151,7 +148,7 @@ export class WslHookRelayManager {
         existing.lastInstallAt = 0
       }
       if (existing.phase === 'running') {
-        await maybeRerunWslRelayGuestInstall(this.deps, existing, (o) => this.reportHook(distro, o))
+        await maybeRerunWslRelayGuestInstall(this.deps, existing)
         return
       }
       if (existing.phase !== 'failed' || Date.now() < existing.cooldownUntil) {
@@ -170,7 +167,6 @@ export class WslHookRelayManager {
         this.warnedBundleMissing = true
         this.deps.warn('[agent-hooks] WSL hook relay bundle not found; run build:wsl-guest')
       }
-      this.reportHook(distro, 'bundle_missing')
       return
     }
     const instanceKey =
@@ -208,22 +204,20 @@ export class WslHookRelayManager {
         this.markFailed(
           state,
           `no node >= 18 found in distro '${state.distro}'; agent hooks stay degraded there`,
-          NO_NODE_COOLDOWN_MS,
-          'no_node'
+          { cooldownBaseMs: NO_NODE_COOLDOWN_MS }
         ),
-      onFailure: (m) => this.markFailed(state, m, FAILURE_COOLDOWN_BASE_MS, 'relay_start'),
+      onFailure: (message) =>
+        this.markFailed(state, message, {
+          cooldownBaseMs: FAILURE_COOLDOWN_BASE_MS
+        }),
       connect: (transport, child) => this.connect(state, transport, child, instanceKey)
     }).catch((err) => {
-      const reason =
-        this.disposed || state.phase === 'running'
-          ? undefined
-          : state.mux
-            ? 'connection_lost'
-            : 'relay_start'
       state.child?.kill()
       state.mux?.dispose()
       if (state.phase !== 'failed') {
-        this.markFailed(state, errorMessage(err), FAILURE_COOLDOWN_BASE_MS, reason)
+        this.markFailed(state, errorMessage(err), {
+          cooldownBaseMs: FAILURE_COOLDOWN_BASE_MS
+        })
       }
     })
     await state.startup
@@ -259,16 +253,12 @@ export class WslHookRelayManager {
         ) {
           state.failures = 0
         }
-        this.markFailed(
-          state,
-          `relay link for '${state.distro}' ${reason}; scheduling restart`,
-          wasRunning ? RUNNING_TEARDOWN_COOLDOWN_MS : FAILURE_COOLDOWN_BASE_MS,
-          wasRunning ? undefined : 'connection_lost'
-        )
+        this.markFailed(state, `relay link for '${state.distro}' ${reason}; scheduling restart`, {
+          cooldownBaseMs: wasRunning ? RUNNING_TEARDOWN_COOLDOWN_MS : FAILURE_COOLDOWN_BASE_MS
+        })
       }
     })
-    const report = (o: WslHookInstallProps) => this.reportHook(state.distro, o)
-    await installWslRelayGuestFromHome(this.deps, state, mux, instanceKey, report)
+    await installWslRelayGuestFromHome(this.deps, state, mux, instanceKey)
     if (state.phase === 'failed' || state.mux !== mux) {
       return
     }
@@ -276,22 +266,17 @@ export class WslHookRelayManager {
     state.connectedAt = Date.now()
     this.idle.update(state)
     this.recovery.scheduleOneShotReinstall(state, REINSTALL_ONE_SHOT_DELAY_MS, () => {
-      void maybeRerunWslRelayGuestInstall(this.deps, state, report)
+      void maybeRerunWslRelayGuestInstall(this.deps, state)
     })
     void mux.request(AGENT_HOOK_REQUEST_REPLAY_METHOD).catch(() => {})
-  }
-  private reportHook(d: string, o?: WslHookInstallProps | WslHookInstallProps['reason']): void {
-    reportWslHookInstallOnce(this.reportedHookDistros, d, o, this.deps.reportHookInstall)
   }
   /** Keep retrying failed relaunches while distro-running checks prevent unwanted VM starts. */
   private markFailed(
     state: WslRelayDistroState,
     message: string,
-    cooldownBaseMs: number,
-    reason?: WslHookInstallProps['reason']
+    options: { cooldownBaseMs: number }
   ): void {
-    this.reportHook(state.distro, reason)
-    markWslRelayFailed(state, message, { cooldownBaseMs }, this.deps, this.recovery)
+    markWslRelayFailed(state, message, options, this.deps, this.recovery)
   }
   private async resolveDefaultDistro(): Promise<string | null> {
     // Fresh each ensure (the source is cached): a user act's pinned default must win over an older one.

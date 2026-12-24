@@ -7,7 +7,6 @@ import { createGlobalSettingsFixture } from '../../shared/settings/global-settin
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AutomationRunsDailyProps } from '../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
-import type { SshChannelMultiplexer } from '../ssh/protocol/ssh-channel-multiplexer'
 import { openProfileStateDatabase } from '../persistence/profile-state/database/profile-state-database'
 import {
   AUTOMATION_RUNS_ARRAY,
@@ -29,8 +28,6 @@ import {
   readOrchestrationDailyOutcomes
 } from '../runtime/orchestration/db/telemetry/orchestration-outcomes-daily-read'
 import { setDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
-import { installWslGuestHooks } from '../agent-hooks/wsl-relay/wsl-hook-fs-adapter'
-import { WslHookRelayManager } from '../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import { telemetryEventSampleRate } from './event-sampling'
 import {
   createAutomationRunsDailyOutcomeReporter,
@@ -130,19 +127,9 @@ afterEach(() => {
 })
 
 describe('outcome telemetry invariants', () => {
-  it('rejects unknown properties and samples daily events in reporters rather than track()', () => {
-    expect(
-      eventSchemas.wsl_hook_install.safeParse({
-        result: 'failed',
-        reason: 'bundle_missing',
-        installed_count: 0,
-        failed_count: 0,
-        distro: 'Ubuntu'
-      }).success
-    ).toBe(false)
+  it('samples daily events in reporters rather than track()', () => {
     expect(telemetryEventSampleRate('orchestration_outcomes_daily', {}, 0, () => undefined)).toBe(1)
     expect(telemetryEventSampleRate('automation_runs_daily', {}, 0, () => undefined)).toBe(1)
-    expect(telemetryEventSampleRate('wsl_hook_install', {}, 0, () => undefined)).toBe(0.1)
   })
 
   it('classifies operator_close, worktree_create, malformed start_options, and excludes 23:45 mail regardless of prune time', async () => {
@@ -719,83 +706,5 @@ describe('outcome telemetry invariants', () => {
     await Promise.resolve()
     expect(stopDisk.store.updateSettingsAndFlush).not.toHaveBeenCalled()
     expect(clientMocks.track).not.toHaveBeenCalled()
-  })
-
-  it('reports installer_threw and rethrows, calls installHooks for empty remoteAgents, and isolates throwing reporters', async () => {
-    const makeMux = (agents: string[]): SshChannelMultiplexer => {
-      const stub = {
-        isDisposed: () => false,
-        request: vi.fn(async () => ({ agents, versions: { claude: 'claude 1.0.0' } }))
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installWslGuestHooks only calls request() and isDisposed().
-      return stub as unknown as SshChannelMultiplexer
-    }
-
-    const boom = new Error('sftp channel closed')
-    const outcomes: unknown[] = []
-    await expect(
-      installWslGuestHooks({
-        mux: makeMux(['claude']),
-        guestHome: '/home/u',
-        codexHomePath: null,
-        distro: 'Ubuntu',
-        settings: null,
-        warn: vi.fn(),
-        installCodex: async () => null,
-        installHooks: async () => {
-          throw boom
-        },
-        onOutcome: (o) => outcomes.push(o)
-      })
-    ).rejects.toBe(boom)
-    expect(outcomes).toEqual([
-      { result: 'failed', reason: 'installer_threw', installed_count: 0, failed_count: 0 }
-    ])
-
-    const seenAgents: unknown[] = []
-    await expect(
-      installWslGuestHooks({
-        mux: makeMux(['codex']),
-        guestHome: '/home/u',
-        codexHomePath: '/mnt/c/codex',
-        distro: 'Ubuntu',
-        settings: null,
-        warn: vi.fn(),
-        installCodex: async () => ({
-          agent: 'codex',
-          state: 'installed',
-          configPath: '',
-          managedHooksPresent: true,
-          detail: null
-        }),
-        installHooks: async (_sftp, _home, opts) => (seenAgents.push(opts?.agents), []),
-        onOutcome: () => {
-          throw new Error('telemetry boom')
-        }
-      })
-    ).resolves.toBeUndefined()
-    expect(seenAgents).toEqual([[]])
-
-    const emitted: unknown[] = []
-    const mgr = new WslHookRelayManager({
-      platform: () => 'win32',
-      remoteHooksEnabled: () => true,
-      managedHookSettings: () => null,
-      blockedForExec: async () => null,
-      hookCoordsEnv: () => ({ ORCA_AGENT_HOOK_PORT: '1234', ORCA_AGENT_HOOK_TOKEN: 'tok' }),
-      resolveBundle: () => null,
-      warn: vi.fn(),
-      reportHookInstall: (o) => {
-        emitted.push(o)
-        throw new Error('reporter boom')
-      }
-    })
-    await mgr.ensureForDistro('Ubuntu')
-    await mgr.ensureForDistro('ubuntu')
-    await mgr.ensureForDistro('Debian')
-    expect(emitted).toEqual([
-      { result: 'failed', reason: 'bundle_missing', installed_count: 0, failed_count: 0 },
-      { result: 'failed', reason: 'bundle_missing', installed_count: 0, failed_count: 0 }
-    ])
   })
 })
