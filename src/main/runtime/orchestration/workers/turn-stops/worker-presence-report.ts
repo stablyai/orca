@@ -256,6 +256,9 @@ function reconcileWorkerReport(
       recordPersistentWorkerPause(db, dispatchId, row.generation)
       clearPersistentWorkerIdle(db, dispatchId)
     })
+    // The pane already reads done, so an open dock needs telling that the rest is a pause.
+    db.workerDockSources.changedDispatch(dispatchId)
+    db.crewChanges.notify()
     return false
   }
   // Any other decided rest uses up the declaration, so no later turn can inherit it.

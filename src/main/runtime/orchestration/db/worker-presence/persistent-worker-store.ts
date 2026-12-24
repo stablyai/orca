@@ -63,6 +63,13 @@ export function isDeclaredIdleRest(
   )
 }
 
+/** SQL: the dispatch `id` names rests in an accepted pause. The declaration is spent by then. */
+export function persistentWorkerPausedSql(id: string): string {
+  return `EXISTS(SELECT 1 FROM persistent_worker_pauses p
+    JOIN worker_presence w ON w.dispatch_id = p.dispatch_id
+    WHERE p.dispatch_id = ${id} AND w.presence = 'resting' AND w.generation = p.generation)`
+}
+
 /** The rest, by presence generation, that was accepted as a pause. */
 export function recordPersistentWorkerPause(
   db: OrchestrationDb,

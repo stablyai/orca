@@ -24,6 +24,7 @@ import {
   readProviderFailureIdentities,
   readProviderFailureRows
 } from './worker-dock-provider-failures'
+import { persistentWorkerPausedSql } from '../db/worker-presence/persistent-worker-store'
 import { workerDockCurrentRowsSql, workerDockEligibleSql } from '../db/worker-dock-eligibility'
 import { readWorkerDockActivity, workerDockActivityRevision } from './worker-dock-activity'
 import {
@@ -53,7 +54,8 @@ const Metadata = lazyZodSchema(() =>
     changedAt: z.number().nullable(),
     ownerActionsAvailable: z.coerce.boolean(),
     hasModel: z.coerce.boolean(),
-    settlement: z.string().nullable()
+    settlement: z.string().nullable(),
+    paused: z.coerce.boolean()
   })
 )
 
@@ -152,14 +154,15 @@ function readWorkerDockOnce(
       .prepare(`SELECT ${identitySql} AS id, f.dispatch_id AS dispatchId,
       ${stateSql} AS state, f.changed_at AS changedAt, f.settlement, (f.model IS NOT NULL AND length(trim(f.model)) > 0) AS hasModel,
       NOT EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS ownerActionsAvailable,
-      f.state AS lifecycleState FROM ${candidates}`)
+      f.state AS lifecycleState, ${persistentWorkerPausedSql('f.dispatch_id')} AS paused
+      FROM ${candidates}`)
       .all(
         ...(current
           ? [source, source, now - WORKER_DOCK_UNKNOWN_MS, source, now - WORKER_DOCK_FAILURE_MS]
           : [source])
       )
       .flatMap((row) => {
-        const identity = Metadata.parse(row)
+        const { paused, ...identity } = Metadata.parse(row)
         const ready = row.lifecycleState === 'ready'
         const live = ready ? activity?.get(identity.dispatchId) : undefined
         if (current) {
@@ -182,7 +185,10 @@ function readWorkerDockOnce(
             nextExpiry = Math.min(nextExpiry ?? expires, expires)
           }
         }
-        return [live ? { ...identity, state: live.state, changedAt: live.changedAt } : identity]
+        const shown = live
+          ? { ...identity, state: live.state, changedAt: live.changedAt }
+          : identity
+        return [paused && shown.state === 'idle' ? { ...shown, paused: true as const } : shown]
       })
     const providerFailures = current ? null : readProviderFailureIdentities(db, source)
     if (providerFailures?.length) {

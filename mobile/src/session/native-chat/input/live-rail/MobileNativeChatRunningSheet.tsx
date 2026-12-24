@@ -24,6 +24,7 @@ import {
 import {
   liveRailPlanDone,
   liveRailWorkerFailed,
+  liveRailWorkerPaused,
   type LiveRailTask,
   type LiveRailWork,
   type LiveRailWorker
@@ -106,7 +107,16 @@ function RunningSheetContent(): React.JSX.Element {
   const t = useMobileTranslation()
   const say = mobileBackgroundTaskSay(t)
   const failed = work.workers.filter(liveRailWorkerFailed)
-  const workers = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
+  const open = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
+  const workers = open.filter((worker) => !liveRailWorkerPaused(worker))
+  const paused = open.filter(liveRailWorkerPaused)
+  const pausedOnly =
+    paused.length > 0 &&
+    !workers.length &&
+    !failed.length &&
+    !work.tasks.length &&
+    !work.unlisted &&
+    !work.plan?.tasks.length
   const taskRow = (task: LiveRailTask, depth: number): ReactNode[] => [
     <TaskRow
       key={task.row.id}
@@ -125,7 +135,14 @@ function RunningSheetContent(): React.JSX.Element {
   const plan = work.plan
   return (
     <>
-      <SheetHeader title={t('chat.liveRail.title', 'Running now')} onClose={onClose} />
+      <SheetHeader
+        title={
+          pausedOnly
+            ? t('chat.liveRail.workersSection', 'Workers')
+            : t('chat.liveRail.title', 'Running now')
+        }
+        onClose={onClose}
+      />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {failed.length ? (
           <>
@@ -171,6 +188,14 @@ function RunningSheetContent(): React.JSX.Element {
             <SectionHeader title={t('chat.liveRail.workersSection', 'Workers')} />
             <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
               {workers.map((worker) => workerRow(worker, false))}
+            </ListGroup>
+          </>
+        ) : null}
+        {paused.length ? (
+          <>
+            <SectionHeader first={pausedOnly} title={t('chat.liveRail.pausedSection', 'Paused')} />
+            <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
+              {paused.map((worker) => workerRow(worker, false))}
             </ListGroup>
           </>
         ) : null}
@@ -249,7 +274,11 @@ function WorkerRow({
       title={liveRailWorkerName(worker)}
       detail={liveRailWorkerDetail(t, worker)}
       detailTone={worker.question ? 'amber' : settled ? 'red' : null}
-      time={worker.startedAt && !settled ? <ElapsedTime startedAt={worker.startedAt} /> : null}
+      time={
+        worker.startedAt && !settled && !liveRailWorkerPaused(worker) ? (
+          <ElapsedTime startedAt={worker.startedAt} />
+        ) : null
+      }
       onPress={onOpenWorker && !worker.question ? () => onOpenWorker(dispatchId, name) : undefined}
       button={null}
     />

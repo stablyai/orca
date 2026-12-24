@@ -5420,7 +5420,10 @@
       "taskCount_one": "{{count}} task",
       "taskCount_other": "{{count}} tasks",
       "workerCount_one": "{{count}} worker",
-      "workerCount_other": "{{count}} workers"
+      "workerCount_other": "{{count}} workers",
+      "pausedSection": "Paused",
+      "paused": "Paused",
+      "pausedCount": "{{count}} paused"
     },
     "liveLine": {
       "waitingOnCommands_one": "Waiting on {{count}} command",

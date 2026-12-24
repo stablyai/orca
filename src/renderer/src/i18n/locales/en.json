@@ -25509,7 +25509,8 @@
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
         "untitledChat": "Untitled chat",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "paused": "Paused"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",

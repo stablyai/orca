@@ -5,10 +5,11 @@ import {
   workerDockActivityBadge
 } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import { mobileAgentChildRowName } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
-import type {
-  LiveRailPill,
-  LiveRailTask,
-  LiveRailWorker
+import {
+  liveRailWorkerPaused,
+  type LiveRailPill,
+  type LiveRailTask,
+  type LiveRailWorker
 } from './mobile-native-chat-live-rail-model'
 
 /** "6:30", or "1:02:03" past an hour: a running clock, read at a glance. */
@@ -58,6 +59,9 @@ export function liveRailWorkerDetail(t: Translate, worker: LiveRailWorker): stri
   const failed = worker.state === 'failed' || worker.state === 'unexpected'
   const reason = failed ? worker.reason?.trim() : null
   const badge = workerDockActivityBadge(worker)
+  if (liveRailWorkerPaused(worker)) {
+    return t('chat.liveRail.paused', 'Paused')
+  }
   return (
     reason ||
     (worker.state === 'running' ? worker.progressNote?.trim() : null) ||
@@ -133,6 +137,10 @@ export function liveRailPillWords(
             count,
             defaultValue_one: '{{count}} task'
           })
+    case 'paused':
+      return pill.worker
+        ? liveRailWorkerName(pill.worker)
+        : t('chat.liveRail.pausedCount', '{{count}} paused', { count })
     case 'workers':
       return pill.worker
         ? liveRailWorkerName(pill.worker)
