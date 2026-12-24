@@ -1,7 +1,7 @@
 // Perf contract (#46516): overlapping screen reads and replays duplicated requests or live mode scans.
 import { afterEach, expect, it, vi } from 'vitest'
 import type { HelloResponse } from '../../../daemon/protocol/daemon-hello-protocol'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import {
   serializeProviderBufferFromRuntimeController,
   supportsVisibleProjectionSnapshotFromRuntimeController

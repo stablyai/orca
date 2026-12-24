@@ -16,7 +16,8 @@ import {
 } from '../../git/refs/resolution/repo-branch-conflict'
 import { exactNameBranchConflict } from './worktree-create-exact-name'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { computeValidatedBranchName } from '../../ipc/worktrees/creation/worktree-branch-name'
+import { computeValidatedBranchName } from './worktree-branch-name'
+import { getWorktreeNameGitPlatform } from '../paths/worktree-name-sanitization'
 import {
   getSelectedReviewBranch,
   getSelectedReviewLookupHints,
@@ -37,7 +38,8 @@ export async function resolveCreateBranchName(
     return computeValidatedBranchName(
       sanitizedName,
       { ...settings, branchPrefix: settings.branchPrefix as BranchPrefixStrategy },
-      username
+      username,
+      getWorktreeNameGitPlatform(repoPath, gitOptions)
     )
   }
   if (branchNameOverride.startsWith('-')) {

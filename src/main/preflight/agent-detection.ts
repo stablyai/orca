@@ -11,12 +11,12 @@ import { getAzureDevOpsAuthStatus } from '../azure-devops/client'
 import { getBitbucketAuthStatus } from '../bitbucket/client'
 import { getGiteaAuthStatus } from '../gitea/client'
 import { _resetKnownHostsCache } from '../gitlab/projects/gitlab-known-host-probe'
-import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
+import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import {
   getPreflightWslTarget,
   isWindowsHostDefault,
   type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+} from './preflight-runtime-target'
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
 import {
   isGhAuthenticated,
@@ -27,10 +27,7 @@ import {
 export type { PreflightRuntimeContext }
 import { refreshAgentCommandSearchPath } from '../command-path/agent-detection-shell-path'
 import { isCliSelectionStale } from '../command-path/command-path-resolver'
-import {
-  findRunnableLocalCommand,
-  isCommandAvailable
-} from '../ipc/preflight/preflight-command-exec'
+import { findRunnableLocalCommand, isCommandAvailable } from './preflight-command-exec'
 import {
   _resetHostedCliOnlyCache,
   readNativeAbsentHostedClisFromDefaultDistro,
@@ -39,7 +36,7 @@ import {
 import {
   detectRemoteWindowsTerminalCapabilities,
   type RemoteWindowsTerminalCapabilities
-} from '../ipc/preflight/preflight-remote-windows-terminal-capabilities'
+} from './preflight-remote-windows-terminal-capabilities'
 import { invalidateWslGuestEnvironment } from '../wsl/execution/wsl-guest-environment'
 import { prunePreflightWslCache } from '../wsl/discovery/preflight-wsl-cache'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
@@ -123,6 +120,8 @@ export type RefreshAgentsResult = {
   /** Distinguish shell-hydrated PATH from the packaged seed for missing-agent triage. */
   pathSource: PathSource
   pathFailureReason: ShellHydrationFailureReason
+  /** Present on user-initiated refreshes: true when host-native model catalogs were expired. */
+  modelCatalogsExpired?: boolean
 }
 
 /** Refresh login-shell PATH so newly installed CLIs appear without restarting Orca. */

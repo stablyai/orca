@@ -24,6 +24,19 @@ function foldAlbum(album: TelegramMessage[]): TelegramMessage {
   }
 }
 
+/** The update with those items left out of its album; null when that leaves none. */
+export function withoutAlbumItems(
+  update: TelegramUpdate,
+  isLeftOut: (item: TelegramMessage) => boolean
+): TelegramUpdate | null {
+  const album = update.message?.album
+  const kept = album?.filter((item) => !isLeftOut(item))
+  if (!album || !kept || kept.length === album.length) {
+    return update
+  }
+  return kept.length > 0 ? { ...update, message: foldAlbum(kept) } : null
+}
+
 /**
  * Puts each album at its last item's place, under that item's update ID. Albums still arriving, and
  * later messages in their chat, are left out. `open` lists the update IDs of each album or left-out
