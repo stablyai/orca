@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ANDROID_GPU_MODES } from '../../emulator/emulator-boot-settings'
 import { EMULATOR_CAPTURE_CHUNK_BYTES } from '../../emulator/emulator-capture'
+import { EMULATOR_KEY_NAMES, normalizeEmulatorKeyName } from '../../emulator/emulator-key-name'
 import { parseEmulatorUrl } from '../../emulator/emulator-url'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -43,6 +44,17 @@ export const TypeParams = lazyZodSchema(() =>
     text: z.string(),
     // The pane's paste: one pasteboard insert that keeps newlines as text.
     paste: z.boolean().optional(),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
+export const KeyParams = lazyZodSchema(() =>
+  z.object({
+    key: z.string().refine((value) => normalizeEmulatorKeyName(value) !== null, {
+      message: `Unknown emulator key; expected one of: ${EMULATOR_KEY_NAMES.join(', ')}`
+    }),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()

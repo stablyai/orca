@@ -70,6 +70,21 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['text']
   },
   {
+    path: ['emulator', 'key'],
+    summary: 'Press a keyboard key (Backspace, Enter, Tab, Escape, Delete, arrows)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<key>' },
+    usage: 'orca emulator key <key> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['key'],
+    notes: [
+      'Supported keys: Backspace, Delete, Enter, Tab, Escape, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown (case-insensitive; aliases include Return, Esc, Del, Up, Down, Left, Right).',
+      'iOS sends a hardware keyboard event over the active stream, so it needs an attached session.',
+      'Android sends the key over the live stream when attached, or with adb shell input keyevent.',
+      'Success means the key was sent, not that the app acted on it. Check with `orca emulator ax`.'
+    ],
+    examples: ['orca emulator key Backspace --json']
+  },
+  {
     path: ['emulator', 'gesture'],
     summary: 'Send a multi-point gesture sequence',
     rootHelp: {

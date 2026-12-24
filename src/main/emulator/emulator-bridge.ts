@@ -1,4 +1,5 @@
 import { platform } from 'node:os'
+import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
@@ -177,6 +178,11 @@ export class EmulatorBridge {
   async type(text: string, opts?: EmulatorTargetOpts, paste = false): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
     await backend.type(device, text, paste)
+  }
+
+  async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
+    const { backend, device } = await this.resolveTarget(opts)
+    await backend.key(device, key)
   }
 
   async syncKeyboardLayout(opts?: EmulatorTargetOpts): Promise<boolean> {

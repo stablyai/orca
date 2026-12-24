@@ -1,6 +1,7 @@
 import type { AxOrientation } from '../serve-sim-ax-normalization'
 import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type {
   EmulatorBackendKind,
   EmulatorSessionInfo,
@@ -83,6 +84,7 @@ export type EmulatorBackend = {
   gesture(deviceId: string, points: EmulatorGesturePoint[], wsUrl: string | null): Promise<void>
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.
   type(deviceId: string, text: string, paste?: boolean): Promise<void>
+  key(deviceId: string, key: EmulatorKeyName): Promise<void>
   /** Points the device's hardware keyboard at the host's layout; true when physical keys now match it. */
   syncHardwareKeyboardLayout?(deviceId: string): Promise<boolean>
   restoreHardwareKeyboardLayout?(deviceId: string): Promise<void>
