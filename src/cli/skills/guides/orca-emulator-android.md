@@ -143,7 +143,8 @@ Orca reads it.
 - `--device` must be the exact serial of a running device, not an AVD name.
 - It needs a live stream (`attach` first) and US keyboard characters. Otherwise it fails and nothing
   is typed, because `adb shell input text` would put the text in process arguments.
-- One trailing newline is dropped; submit with `ORCA emulator key Enter`.
+- One trailing newline is dropped; submit with
+  `ORCA emulator key Enter --device <serial>`.
 - If typing fails partway, the error says part of the text may have been entered. Clear the field
   before you try again.
 

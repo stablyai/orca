@@ -135,7 +135,8 @@ password, or an environment variable that holds it, can expose it before Orca re
 - `--device` must be the exact UDID of a booted simulator, not a name.
 - Only US keyboard characters are accepted. Other text, or a simulator whose hardware keyboard is not
   U.S., fails with `emulator_unsupported` and nothing is typed.
-- One trailing newline is dropped; submit with `ORCA emulator key Enter`.
+- One trailing newline is dropped; submit with
+  `ORCA emulator key Enter --device <udid>`.
 - If typing fails partway, the error says part of the text may have been entered. Clear the field
   before you try again.
 
