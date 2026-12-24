@@ -45,7 +45,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     ...notShared('workspace'),
     params: TerminalCreateParams,
     handler: async (params, context) => {
-      const { runtime, pairedDeviceId, clientId, clientKind } = context
+      const { runtime, pairedDeviceId, clientId, clientKind, signal } = context
+      const colorClientKey = pairedDeviceId ?? clientId
       // Paired viewers create in the background; only caller-local session-tab navigation may select it, never the host renderer.
       const pairedViewer = clientKind !== undefined
       const focus = pairedViewer ? false : params.focus === true
@@ -122,7 +123,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
               ? {
                   terminalColorQueryReplies: params.terminalColorQueryReplies,
                   terminalViewAttributes: params.terminalViewAttributes,
-                  colorClientKey: pairedDeviceId ?? clientId
+                  ...(colorClientKey ? { colorClient: { key: colorClientKey, signal } } : {})
                 }
               : {}),
             // As terminal rename: the name is stored trimmed, a blank one means the automatic title.

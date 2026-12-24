@@ -65,7 +65,7 @@ describe('admitPairedCreateColors', () => {
       const lightSpawn = admitPairedCreateColors({
         terminalColorQueryReplies: lightColors,
         terminalViewAttributes: light,
-        colorClientKey: 'client-b'
+        colorClient: { key: 'client-b' }
       })
       expect(lightSpawn).toEqual({
         launcherColorQueryReplies: lightColors,
@@ -76,7 +76,7 @@ describe('admitPairedCreateColors', () => {
       const darkSpawn = admitPairedCreateColors({
         terminalColorQueryReplies: darkColors,
         terminalViewAttributes: dark,
-        colorClientKey: 'client-a'
+        colorClient: { key: 'client-a' }
       })
       expect(darkSpawn).toEqual({})
     }
@@ -101,7 +101,7 @@ describe('admitPairedCreateColors', () => {
       admitPairedCreateColors({
         terminalColorQueryReplies: darkColors,
         terminalViewAttributes: dark,
-        colorClientKey: 'client-a'
+        colorClient: { key: 'client-a' }
       })
     ).toEqual({})
     expect(getTerminalViewerColors()).toEqual(darkColors)
@@ -112,7 +112,7 @@ describe('admitPairedCreateColors', () => {
     expect(
       admitPairedCreateColors({
         terminalColorQueryReplies: lightColors,
-        colorClientKey: 'client-b'
+        colorClient: { key: 'client-b' }
       })
     ).toEqual({
       launcherColorQueryReplies: lightColors,
@@ -122,6 +122,42 @@ describe('admitPairedCreateColors', () => {
     // One that cannot be followed is not frozen on its launch theme.
     expect(admitPairedCreateColors({ terminalColorQueryReplies: lightColors })).toEqual({})
     expect(globalApplyCount).toBe(0)
+  })
+
+  it("keeps the client's pushed theme over an older create's colours and never re-adds a departed client", () => {
+    const dark = makeAttributes([230, 230, 230], [20, 20, 20], 'dark')
+    const light = makeAttributes([20, 20, 20], [245, 245, 245], 'light')
+    const darkColors = terminalViewColorQueryReplyColors(dark)
+    const lightColors = terminalViewColorQueryReplyColors(light)
+    const host = makeAttributes([255, 255, 255], [51, 102, 153], 'dark')
+    setPairedViewerColors(terminalViewColorQueryReplyColors(host))
+    setPairedViewAttributes(host)
+
+    // The client went light; a pane mounted while it was dark creates with its old colours.
+    setPairedClientTheme('client-a', lightColors, light)
+    expect(
+      admitPairedCreateColors({
+        terminalColorQueryReplies: darkColors,
+        terminalViewAttributes: dark,
+        colorClient: { key: 'client-a' }
+      })
+    ).toMatchObject({ launcherColorKey: 'client-a' })
+    expect(getPairedClientThemes()).toEqual({
+      'client-a': { colors: lightColors, attributes: light }
+    })
+
+    // A create still in flight when its client's connection closed neither pins nor re-adds the client.
+    forgetPairedClientTheme('client-a')
+    const closed = new AbortController()
+    closed.abort()
+    expect(
+      admitPairedCreateColors({
+        terminalColorQueryReplies: darkColors,
+        terminalViewAttributes: dark,
+        colorClient: { key: 'client-a', signal: closed.signal }
+      })
+    ).toEqual({})
+    expect(getPairedClientThemes()).toEqual({})
   })
 
   it("follows only the pinning client's own pushes and drops its theme when it leaves", () => {
@@ -138,7 +174,7 @@ describe('admitPairedCreateColors', () => {
       admitPairedCreateColors({
         terminalColorQueryReplies: lightColors,
         terminalViewAttributes: light,
-        colorClientKey: 'client-a'
+        colorClient: { key: 'client-a' }
       })
     ).toMatchObject({
       launcherColorKey: 'client-a'

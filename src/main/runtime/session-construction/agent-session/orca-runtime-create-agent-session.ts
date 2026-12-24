@@ -206,7 +206,9 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
           terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,
           terminalColorQueryReplies: request.terminalColorQueryReplies,
           terminalViewAttributes: request.terminalViewAttributes,
-          colorClientKey: caller.clientId,
+          ...(caller.clientId
+            ? { colorClient: { key: caller.clientId, signal: caller.signal } }
+            : {}),
           cwd: startupCwd,
           ...(request.trustWorktreeId ? { trustWorktreeId: request.trustWorktreeId } : {}),
           presentation: request.presentation ?? 'background',

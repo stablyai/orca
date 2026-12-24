@@ -2,6 +2,7 @@ import {
   getPtyOwnerHostColors,
   getPtyOwnerLauncherTheme,
   resolvePtyOwnerColorQueryColors,
+  sameThemeColors,
   type PtyOwnerLauncherTheme
 } from './pty-owner-color-query-colors'
 import type { PtyStartupIngressIntent } from './pty-startup-ingress-intent'
@@ -25,7 +26,9 @@ import {
 import {
   formatXColorRgbSpec,
   parseXColorSpec,
-  terminalColorSchemeReport
+  terminalColorSchemeReport,
+  terminalViewColorQueryReplyColors,
+  type TerminalViewAttributes
 } from '../../protocol/queries/terminal-view-attributes'
 
 const MAX_QUERY_CANDIDATE_CHARS = 64
@@ -88,10 +91,13 @@ export class PtyOwnerColorQueryReplies {
         const replies = this.suppressesReplies ? null : this.replies(query.slots)
         return !replies || (replies.length > 0 && deliverAll(replies, deliver)) ? '' : null
       }
-      case 'appearance':
-        return this.suppressesReplies || deliverAll(this.appearanceReplies(query.entries), deliver)
-          ? this.forwardedSets(query)
-          : null
+      case 'appearance': {
+        if (this.suppressesReplies) {
+          return this.forwardedSets(query)
+        }
+        const replies = this.appearanceReplies(query.entries)
+        return replies && deliverAll(replies, deliver) ? this.forwardedSets(query) : null
+      }
       case 'color-scheme':
         return deliverAll(this.colorSchemeReplies(), deliver) ? '' : null
       case 'kitty':
@@ -119,10 +125,14 @@ export class PtyOwnerColorQueryReplies {
   }
 
   /** Left to right, as xterm runs them: a SET earlier in the sequence shows in a later query's reply. Each slot
-   *  replies under its own OSC number; palette and cursor stay silent without the launcher's palette. */
-  private appearanceReplies(entries: readonly TerminalOscAppearanceEntry[]): readonly string[] {
-    const attributes = this.launcherTheme()?.attributes
-    return entries.flatMap((entry) => {
+   *  replies under its own OSC number; palette and cursor stay silent without a live launcher's palette, while a
+   *  lapsed pin's unanswerable query (null) passes on to the host-wide responders. */
+  private appearanceReplies(
+    entries: readonly TerminalOscAppearanceEntry[]
+  ): readonly string[] | null {
+    const { attributes, lapsed } = this.appearancePalette()
+    let unanswered = false
+    const replies = entries.flatMap((entry) => {
       if (entry.spec !== '?') {
         const target =
           entry.kind === 'palette' ? `4;${entry.index}` : SPECIAL_COLOR_IDENTS[entry.slot]
@@ -133,14 +143,30 @@ export class PtyOwnerColorQueryReplies {
       if (entry.kind === 'palette') {
         const rgb =
           this.overrides.resolvedPaletteColor(entry.index) ?? attributes?.ansi[entry.index]
+        unanswered ||= !rgb
         return rgb ? [`\x1b]4;${entry.index};${formatXColorRgbSpec(rgb)}\x1b\\`] : []
       }
       if (entry.slot === 'cursor') {
         const cursor = this.overrides.resolvedCursor() ?? attributes?.cursor
+        unanswered ||= !cursor
         return cursor ? [`\x1b]12;${formatXColorRgbSpec(cursor)}\x1b\\`] : []
       }
       return terminalOscColorQueryReplies(colors, [entry.slot === 'foreground' ? 10 : 11]) ?? []
     })
+    return lapsed && unanswered ? null : replies
+  }
+
+  /** A lapsed keyed pin keeps its launch palette only while it matches the colours now answered. */
+  private appearancePalette(): { attributes?: TerminalViewAttributes; lapsed: boolean } {
+    const intent = this.intent
+    const live = this.launcherTheme()
+    if (live || intent?.launcherKey === undefined) {
+      return { attributes: live?.attributes, lapsed: false }
+    }
+    const launch = intent.launcherAttributes
+    const matches =
+      launch && sameThemeColors(terminalViewColorQueryReplyColors(launch), this.themeColors())
+    return { attributes: matches ? launch : undefined, lapsed: true }
   }
 
   private currentColors(): TerminalOscColorQueryReplyColors {

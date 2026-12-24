@@ -139,6 +139,9 @@ export function setPairedClientThemesListener(
   pairedClientThemesListener = listener
 }
 
+/** The paired client behind a create; its request signal aborts when that client's connection closes. */
+export type PairedColorClient = { key: string; signal?: AbortSignal }
+
 /** Spawn args that pin a paired creator's theme to its new PTY, whose owner then answers every theme query with
  *  that creator's current theme. */
 export type PairedLauncherSpawnArgs = {
@@ -153,10 +156,11 @@ export function admitPairedCreateColors(create: {
   terminalColorQueryReplies?: unknown
   /** Unvalidated wire value: the creator's palette and cursor. */
   terminalViewAttributes?: unknown
-  colorClientKey?: string
+  colorClient?: PairedColorClient
 }): PairedLauncherSpawnArgs {
   const colors = normalizeColorQueryReplyColors(create.terminalColorQueryReplies)
-  const clientKey = create.colorClientKey
+  // A create that outlived its client's connection would re-add the theme its disconnect just forgot.
+  const clientKey = create.colorClient?.signal?.aborted ? undefined : create.colorClient?.key
   if (!colors) {
     return {}
   }
@@ -181,7 +185,10 @@ export function admitPairedCreateColors(create: {
   if (hostMatchesCreate || !clientKey) {
     return {}
   }
-  setPairedClientTheme(clientKey, colors, attributes)
+  // Pushes are authoritative: a create's colours can be older (taken at pane mount, or replayed).
+  if (!pairedClientThemes.has(clientKey)) {
+    setPairedClientTheme(clientKey, colors, attributes)
+  }
   return {
     launcherColorQueryReplies: colors,
     ...(attributes ? { launcherViewAttributes: attributes } : {}),

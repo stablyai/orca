@@ -17,6 +17,7 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import type { PairedColorClient } from '../view/terminal-view-attribute-store'
 
 export type TerminalCreateOptions = {
   command?: string
@@ -74,7 +75,7 @@ export type TerminalCreateOptions = {
   /** Unvalidated wire value: the creator's palette and cursor, pinned with its colours on a windowed host. */
   terminalViewAttributes?: unknown
   /** The paired client sending those colours; a pinned PTY follows that client's later theme pushes. */
-  colorClientKey?: string
+  colorClient?: PairedColorClient
   viewMode?: 'terminal' | 'chat'
   /** The tab group a background create joins; defaults to the first group. */
   targetGroupId?: string
