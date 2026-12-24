@@ -426,4 +426,16 @@ it('drops an outer Codex originator only for persistent bot chats and dispatches
   expect(withOrcaChatOriginator({ ...manual, botChat: true }).env).toEqual({ LANG: 'C' })
   const look = { ...manual, ephemeral: true as const, botChat: true as const }
   expect(withOrcaChatOriginator(look)).toBe(look)
+
+  const lowercaseWin = {
+    ...launch,
+    env: { codex_internal_originator_override: 'Codex Desktop', LANG: 'C' }
+  }
+  expect(withOrcaChatOriginator(lowercaseWin, 'win32').env).toEqual({ LANG: 'C' })
+  expect(withOrcaChatOriginator(lowercaseWin, 'linux').env).toEqual({
+    codex_internal_originator_override: 'Codex Desktop',
+    LANG: 'C'
+  })
+  const nonTargetedWin = { ...lowercaseWin, commandEnv: { ORCA_TERMINAL_HANDLE: 'term_a' } }
+  expect(withOrcaChatOriginator(nonTargetedWin, 'win32')).toBe(nonTargetedWin)
 })

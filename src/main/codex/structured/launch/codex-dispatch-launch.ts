@@ -38,8 +38,14 @@ export function withOrcaChatOriginator(
     } else if (home !== undefined) {
       env.CODEX_HOME = home
     }
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE') {
+        delete env[key]
+      }
+    }
+  } else {
+    delete env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE
   }
-  delete env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE
   return {
     ...launch,
     env,
