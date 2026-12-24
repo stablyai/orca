@@ -306,6 +306,50 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ).rejects.toThrow(/CLI_ENV_MUTATED second ORCA_PANE_KEY/)
   })
 
+  async function closeOneCliBundle(electronViteMode) {
+    const dir = makeTempOutMain()
+    const name = 'filesystem/macos-tree-clone'
+    mkdirSync(join(dir, 'filesystem'), { recursive: true })
+    // Import-time mutation is exactly what the production smoke must reject.
+    writeFileSync(join(dir, `${name}.js`), 'delete process.env.ORCA_PANE_KEY\n')
+    const previous = process.env.NODE_ENV_ELECTRON_VITE
+    process.env.NODE_ENV_ELECTRON_VITE = electronViteMode
+    try {
+      const plugin = createPlainNodeEntryGuardPlugin({ timeoutMs: 10_000, killGraceMs: 1_000 })
+      plugin.writeBundle.call(
+        { meta: { watchMode: false } },
+        { dir },
+        {
+          [`${name}.js`]: {
+            type: 'chunk',
+            fileName: `${name}.js`,
+            name,
+            isEntry: true,
+            moduleIds: [],
+            imports: [],
+            dynamicImports: [],
+            code: 'exports.ok = true\n'
+          }
+        }
+      )
+      await plugin.closeBundle.call({ meta: { watchMode: false } })
+    } finally {
+      if (previous === undefined) {
+        delete process.env.NODE_ENV_ELECTRON_VITE
+      } else {
+        process.env.NODE_ENV_ELECTRON_VITE = previous
+      }
+    }
+  }
+
+  it('skips the CLI environment smoke on an electron-vite dev build that is not watching', async () => {
+    await closeOneCliBundle('development')
+  })
+
+  it('keeps the CLI environment smoke on an electron-vite production build', async () => {
+    await expect(closeOneCliBundle('production')).rejects.toThrow(/CLI environment probes failed/)
+  })
+
   it('verifies every guarded entry in built out/main when present on disk', () => {
     const outMainDir = resolve('out/main')
     if (!existsSync(join(outMainDir, 'index.js'))) {
