@@ -5,6 +5,7 @@ import type * as TimersPromises from 'node:timers/promises'
 import type * as ProcessHost from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { setStagedBunAotHelperResolver } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
@@ -13,7 +14,7 @@ import {
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
 import * as macBundle from './macos-daemon-bundle'
-import * as preparation from './macos-daemon-bundle-preparation'
+import * as jitCopy from './macos-daemon-jit-copy'
 import * as launchJob from './macos-daemon-launch-job'
 import { pickStagedMacDaemonLabelSuffix, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { launchMacDaemonFromStableBundle } from './macos-stable-daemon-launch'
@@ -75,6 +76,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  setStagedBunAotHelperResolver(null)
 })
 
 describe('releasing a launchd label without a caller wait', () => {
@@ -194,25 +196,21 @@ describe('on macOS', () => {
 
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []
-      vi.spyOn(macBundle, 'isMacBunDaemonBundled').mockReturnValue(true)
-      vi.spyOn(preparation, 'findReadyBunDaemonBundle').mockResolvedValue({
+      setStagedBunAotHelperResolver(() => join(directory, 'host'))
+      vi.spyOn(jitCopy, 'claimReadyMacDaemonJitCopy').mockResolvedValue({
         runtime: 'bun-jit',
         directory,
         execPath: join(directory, 'host'),
         requiredPath: directory,
         entryArgs: ['bun-jit']
       })
-      vi.spyOn(macBundle, 'materializeMacDaemonBundle').mockImplementation(
-        async (_root, _signal, _entry, runtime = 'node') => {
-          return {
-            runtime,
-            directory,
-            execPath: join(directory, 'host'),
-            requiredPath: directory,
-            entryArgs: [runtime]
-          }
-        }
-      )
+      vi.spyOn(macBundle, 'materializeMacDaemonBundle').mockResolvedValue({
+        runtime: 'node',
+        directory,
+        execPath: join(directory, 'host'),
+        requiredPath: directory,
+        entryArgs: ['node']
+      })
       let killed = false
       const kill = vi.spyOn(process, 'kill').mockImplementation(() => (killed = true))
       let nodeOwner = { ...owner }

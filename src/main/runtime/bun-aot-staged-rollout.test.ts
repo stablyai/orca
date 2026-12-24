@@ -49,10 +49,22 @@ async function boot(options: {
   await mkdir(dirname(bundled), { recursive: true })
   await writeFile(bundled, 'runtime', { mode: 0o755 })
   await writeFile(`${bundled}.libsqlite3.dylib`, '')
-  const jitDaemon = runtime.daemonJitRuntimePathBeside(bundled)
+  const { describeMacDaemonCopy } =
+    await import('../daemon/executable-host/macos/macos-daemon-bundle')
+  const { recordMacDaemonJitReady } =
+    await import('../daemon/executable-host/macos/macos-daemon-jit-copy')
+  const macCopy = join(root, 'daemon-host/macos/terminal-host-0')
+  const isMac = process.platform === 'darwin'
+  const jitDaemon = isMac
+    ? describeMacDaemonCopy(macCopy, 'bun-jit').execPath
+    : runtime.daemonJitRuntimePathBeside(bundled)
+  await mkdir(dirname(jitDaemon), { recursive: true })
   await (options.jitDaemon
     ? writeFile(jitDaemon, 'runtime', { mode: 0o755 })
     : rm(jitDaemon, { force: true }))
+  if (isMac && options.jitDaemon) {
+    await recordMacDaemonJitReady(macCopy, APP_VERSION)
+  }
   const helperApp = join(root, 'Orca Computer Use.app')
   await mkdir(helperApp, { recursive: true })
   vi.stubEnv('ORCA_COMPUTER_MACOS_HELPER_APP_PATH', helperApp)

@@ -99,7 +99,7 @@ export function createOutOfProcessLauncher(
           startupTimeoutMs,
           spawnAdmission
         }
-        macLaunch.scheduleBunDaemonPreparation(launchParams.userDataPath, policy)
+        macLaunch.noteMacDaemonJitUse(policy)
         const guard = createLaunchGuard(leaseBase, getKnownOwner, onIncumbentReplaced, signal)
         const guardLive = (check?: boolean) => (check ? guard.assertNoLive() : undefined)
         const spawnDaemonProcess = async (

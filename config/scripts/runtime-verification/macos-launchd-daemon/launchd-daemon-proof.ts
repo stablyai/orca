@@ -3,10 +3,11 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
-import { findReadyBunDaemonBundle } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-preparation'
+import { claimReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
 import { measurePerformance } from './launchd-performance-proof'
+import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveOneStrike } from './launchd-one-strike-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
@@ -20,12 +21,13 @@ import {
 } from './macos-process-inspection'
 import {
   appPath,
-  jitPath,
   fallbacks,
   freshProfile,
+  INSTALLED_VERSION,
+  JIT_VERSION,
   launch,
   phase,
-  plantBrokenBunCopy,
+  plantBrokenJitCopy,
   prepareCopy,
   profile,
   proveIdentity,
@@ -37,6 +39,7 @@ import {
 
 async function lifecycle(): Promise<void> {
   freshProfile('lifecycle')
+  profile.version = INSTALLED_VERSION
   selectRuntime('node')
   const node = await launch()
   await proveIdentity(node.session, 'node')
@@ -53,7 +56,7 @@ async function lifecycle(): Promise<void> {
   adopted.session.release()
 
   await prepareCopy('bun-jit')
-  profile.version = '1.0.1'
+  profile.version = JIT_VERSION
   const upgraded = await launch()
   await proveIdentity(upgraded.session, 'bun-jit')
   await upgraded.session.openShell('kept')
@@ -114,13 +117,14 @@ async function lifecycle(): Promise<void> {
     'the Bun daemon hands its live terminal back to Node'
   )
   await stop(downgraded.session)
+  profile.version = JIT_VERSION
 }
 
 async function proveFailOpen(kind: 'exits' | 'hangs'): Promise<void> {
   freshProfile(`failopen-${kind}`)
   fallbacks.length = 0
   selectRuntime('bun-jit')
-  plantBrokenBunCopy(kind)
+  await plantBrokenJitCopy(kind)
   const { session, readyMs } = await launch()
   await proveIdentity(session, 'node')
   check(readyMs < 45_000, `Node answers ${readyMs} ms after a Bun daemon that ${kind}`)
@@ -158,30 +162,32 @@ async function measure(): Promise<void> {
   report.samples = samples
 }
 
-/** An app version's first two daemon starts, with the switch off or on, on the app's own schedule. */
+/** The first two daemon starts after an update, with the JIT helper fetched ahead or without it. */
 async function measureColdLaunch(runtime: Runtime): Promise<void> {
   freshProfile(`cold-${runtime}`)
+  const root = getMacDaemonBundleRoot(profile.userData)
+  const fetchStartedAt = performance.now()
+  if (runtime === 'bun-jit') {
+    await prepareCopy('bun-jit')
+  }
+  const fetchMs = Math.round(performance.now() - fetchStartedAt)
+  const lookupStartedAt = performance.now()
+  const isReady = Boolean(await claimReadyMacDaemonJitCopy(root, JIT_VERSION))
+  const lookupMs = Number((performance.now() - lookupStartedAt).toFixed(2))
+  check(isReady === (runtime === 'bun-jit'), 'only a fetched helper is ready')
   selectRuntime(runtime)
   const first = await launch()
-  check(runtimeOf(first.session.pid) === 'node', 'the first start of a version uses Node')
+  check(runtimeOf(first.session.pid) === runtime, `the first start uses ${runtime}`)
   const skewMs = startTimeSkewMs(
     first.session.pid,
     first.session.client.getDaemonIdentity()?.startedAtMs ?? 0
   )
   check(skewMs < START_TIME_TOLERANCE_MS, `it can be identified by its start time (${skewMs} ms)`)
-  const root = getMacDaemonBundleRoot(profile.userData)
-  const answeredAt = performance.now()
-  while (runtime === 'bun-jit' && !(await findReadyBunDaemonBundle(root))) {
-    check(performance.now() - answeredAt < 120_000, 'the Bun copy becomes ready by itself')
-    await delay(250)
-  }
-  const preparedAfterMs = Math.round(performance.now() - answeredAt)
   await stop(first.session)
   const second = await launch()
   check(runtimeOf(second.session.pid) === runtime, `the second start uses ${runtime}`)
   await stop(second.session)
-  const { readyMs: firstMs } = first
-  const cold = { runtime, firstMs, secondMs: second.readyMs, preparedAfterMs }
+  const cold = { runtime, firstMs: first.readyMs, secondMs: second.readyMs, lookupMs, fetchMs }
   report.cold = cold
   console.log(`[cold] ${JSON.stringify(cold)}`)
 }
@@ -203,10 +209,13 @@ async function main(): Promise<void> {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
     await measureColdLaunch('bun-jit')
+  } else if (phase === 'trust') {
+    await proveTrust()
+  } else if (phase === 'delivery') {
+    await proveDelivery()
   } else if (phase === 'performance') {
     await measurePerformance()
   } else {
-    check(existsSync(jitPath), 'the app ships the Bun runtime')
     await lifecycle()
     await proveFailOpen('exits')
     await proveFailOpen('hangs')

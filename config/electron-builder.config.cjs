@@ -24,7 +24,6 @@ const electronBuilderNativeRebuild = require('./scripts/desktop-distribution/run
 const {
   assertPackagedDaemonEntryExists,
   verifyPackagedDaemonEntryBoots,
-  verifyPackagedMacDaemonJitHostBoots,
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
@@ -38,10 +37,6 @@ const {
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
 } = require('./scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
-const {
-  buildMacDaemonJitHost,
-  verifyMacDaemonJitHost
-} = require('./scripts/macos/terminal-host-bundle/macos-daemon-jit-host-bundle.cjs')
 const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
@@ -749,11 +744,14 @@ module.exports = {
       platform: context.electronPlatformName,
       arch: packagedArch
     })
-    const bundledDaemonJitPath = stageBundledDaemonJitRuntime({
-      resourcesDir,
-      platform: context.electronPlatformName,
-      arch: packagedArch
-    })
+    // macOS fetches its own signed helper instead: daemon-jit-release-asset.mjs.
+    if (context.electronPlatformName !== 'darwin') {
+      stageBundledDaemonJitRuntime({
+        resourcesDir,
+        platform: context.electronPlatformName,
+        arch: packagedArch
+      })
+    }
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null
     if (context.electronPlatformName === 'linux') {
@@ -784,9 +782,6 @@ module.exports = {
         context.packager,
         resolve(__dirname, '../resources/build/entitlements.mac.plist')
       )
-    }
-    if (context.electronPlatformName === 'darwin' && bundledDaemonJitPath) {
-      await packageMacDaemonJitHost(join(resourcesDir, '..', '..'), bundledDaemonJitPath, context)
     }
     const isUnsignedLocalVersionOverride =
       Boolean(localBuildVersion) && !process.env.ORCA_WINDOWS_SIGNING_PROVIDER
@@ -1352,31 +1347,6 @@ async function packageMacTerminalHost(appPath, context) {
   })
   await verifyMacTerminalHost({
     appPath,
-    arch,
-    usageDescriptions: macUsageDescriptions,
-    expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
-  })
-}
-
-async function packageMacDaemonJitHost(appPath, runtimePath, context) {
-  const arch = macSliceArch(context.arch, 'macOS JIT terminal daemon')
-  const entitlementsPath = resolve(__dirname, '../resources/build/entitlements.mac.plist')
-  await buildMacDaemonJitHost({
-    appPath,
-    runtimePath,
-    iconPath: resolve(__dirname, '../resources/build/icon.icns'),
-    entitlementsPath,
-    usageDescriptions: macUsageDescriptions,
-    signCode: (path, { entitlements, identifier }) =>
-      signMacStandaloneHelper(path, 'daemon JIT host', context.packager, entitlements, identifier)
-  })
-  await verifyPackagedMacDaemonJitHostBoots(runtimePath, {
-    arch,
-    required: isMacRelease || process.env.CI === 'true'
-  })
-  verifyMacDaemonJitHost({
-    appPath,
-    runtimePath,
     arch,
     usageDescriptions: macUsageDescriptions,
     expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null

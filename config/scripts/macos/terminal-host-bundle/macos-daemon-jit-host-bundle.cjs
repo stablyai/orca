@@ -1,22 +1,18 @@
-// Gives the JIT terminal daemon Orca's own app identity, so launchd can run it like the Node helper.
-const { chmodSync, cpSync, existsSync, mkdirSync, renameSync, symlinkSync } = require('node:fs')
+// Gives the JIT terminal daemon the identity of a release's Node helper, so launchd can run either.
+const { chmodSync, cpSync, existsSync, mkdirSync, rmSync } = require('node:fs')
 const { spawnSync } = require('node:child_process')
-const { basename, dirname, join, relative } = require('node:path')
+const { dirname, join } = require('node:path')
 const {
   assertMacExecutableUuid
 } = require('../../desktop-distribution/macos/macos-executable-uuid.cjs')
 const {
   MAC_TERMINAL_HOST_NAME,
-  buildMacTerminalHostInfo,
-  findMacTerminalHostInfoProblems,
   findTerminalHostIdentityProblems,
   lipoArchsToNodeArchs,
   parseBuildVersionMinos,
-  placeTerminalHost,
   readCodesignDetails,
   readEntitlements,
   readPlist,
-  signTerminalHost,
   spawnChecked,
   writePlist
 } = require('./macos-terminal-host-bundle.cjs')
@@ -24,16 +20,14 @@ const {
 /** Signed proof of which helper this is: the app and the Node helper share its identifier and team. */
 const RUNTIME_INFO_KEY = 'OrcaAgentsRuntime'
 const RUNTIME_KIND = 'bun-jit'
+const APP_NAME = 'Orca'
 
-/** `runtimePath` is the public `runtime/bun-aot/orca-daemon-runtime`; the bundle beside it holds the only copy. */
-function macDaemonJitHostPaths(runtimePath) {
-  const bundle = join(dirname(runtimePath), `${MAC_TERMINAL_HOST_NAME}.app`)
+function macHelperPaths(bundle) {
   const contents = join(bundle, 'Contents')
-  const executable = join(contents, 'MacOS', MAC_TERMINAL_HOST_NAME)
   return {
     bundle,
     infoPlist: join(contents, 'Info.plist'),
-    executable,
+    executable: join(contents, 'MacOS', MAC_TERMINAL_HOST_NAME),
     processQueryBin: join(contents, 'MacOS', 'orca-process-query'),
     icon: join(contents, 'Resources', 'icon.icns'),
     terminalHostBin: join(contents, 'MacOS', 'orca-terminal-host')
@@ -50,57 +44,55 @@ function readMinimumOs(executable) {
   return minimumOs
 }
 
-/** Moves the staged runtime into a signed bundle and leaves a link at its public path. */
-async function buildMacDaemonJitHost({
-  appPath,
-  runtimePath,
-  iconPath,
-  entitlementsPath,
-  usageDescriptions,
-  signCode
-}) {
-  const paths = macDaemonJitHostPaths(runtimePath)
-  mkdirSync(dirname(paths.executable), { recursive: true })
-  mkdirSync(dirname(paths.icon), { recursive: true })
-  renameSync(runtimePath, paths.executable)
-  cpSync(iconPath, paths.icon)
-  cpSync(join(appPath, 'Contents', 'MacOS', 'orca-process-query'), paths.processQueryBin)
-  chmodSync(paths.processQueryBin, 0o755)
-  const appInfo = readPlist(join(appPath, 'Contents', 'Info.plist'))
-  const appId = appInfo.CFBundleIdentifier
-  placeTerminalHost(appPath, paths.terminalHostBin, appId)
-  writePlist(paths.infoPlist, {
-    ...buildMacTerminalHostInfo({
-      appInfo,
-      usageDescriptions,
-      minimumOs: readMinimumOs(paths.executable)
-    }),
+/** The Info.plist both helpers of a version share, apart from what names the runtime. */
+function expectedInfo(nodeHelper, executable) {
+  return {
+    ...readPlist(macHelperPaths(nodeHelper).infoPlist),
+    LSMinimumSystemVersion: readMinimumOs(executable),
     [RUNTIME_INFO_KEY]: RUNTIME_KIND
-  })
-  await signCode(paths.processQueryBin, {})
-  await signTerminalHost(paths.terminalHostBin, { appId, entitlementsPath, signCode })
-  await signCode(paths.bundle, { entitlements: entitlementsPath })
-  symlinkSync(relative(dirname(runtimePath), paths.executable), runtimePath)
-  return paths
+  }
 }
 
-/** Fails packaging on any layout, plist, architecture, UUID or signature drift. */
-function verifyMacDaemonJitHost({ appPath, runtimePath, arch, usageDescriptions, expectedTeamId }) {
-  const paths = macDaemonJitHostPaths(runtimePath)
+/** Takes the signed native helpers from `nodeHelper`, so only the runtime and the outer seal are new. */
+async function buildMacDaemonJitHost({
+  nodeHelper,
+  runtimePath,
+  bundle,
+  entitlementsPath,
+  signCode
+}) {
+  const source = macHelperPaths(nodeHelper)
+  const paths = macHelperPaths(bundle)
+  rmSync(bundle, { recursive: true, force: true })
+  mkdirSync(dirname(paths.executable), { recursive: true })
+  mkdirSync(dirname(paths.icon), { recursive: true })
+  cpSync(runtimePath, paths.executable)
+  chmodSync(paths.executable, 0o755)
+  for (const name of ['icon', 'processQueryBin', 'terminalHostBin']) {
+    cpSync(source[name], paths[name])
+  }
+  writePlist(paths.infoPlist, expectedInfo(nodeHelper, paths.executable))
+  await signCode(paths.bundle, { entitlements: entitlementsPath })
+}
+
+/** Fails on any difference from the Node helper that macOS could judge the terminal by. */
+function verifyMacDaemonJitHost({ nodeHelper, bundle, arch, expectedTeamId }) {
+  const paths = macHelperPaths(bundle)
   const missing = Object.values(paths).filter((path) => !existsSync(path))
   if (missing.length > 0) {
     throw new Error(`[macos-daemon-jit-host] missing ${missing.join(', ')}`)
   }
-  const appId = readPlist(join(appPath, 'Contents', 'Info.plist')).CFBundleIdentifier
-  const minimumOs = readMinimumOs(paths.executable)
+  const problems = []
   const info = readPlist(paths.infoPlist)
-  const problems = findMacTerminalHostInfoProblems(info, { appId, usageDescriptions, minimumOs })
-  if (info[RUNTIME_INFO_KEY] !== RUNTIME_KIND) {
-    problems.push(`${RUNTIME_INFO_KEY} is ${info[RUNTIME_INFO_KEY]}, expected ${RUNTIME_KIND}`)
+  const expected = expectedInfo(nodeHelper, paths.executable)
+  for (const key of new Set([...Object.keys(info), ...Object.keys(expected)])) {
+    if (info[key] !== expected[key]) {
+      problems.push(`${key} is ${info[key]}, expected ${expected[key]}`)
+    }
   }
   try {
     for (const binary of [paths.executable, paths.terminalHostBin]) {
-      assertMacExecutableUuid(binary, appId, basename(appPath, '.app'))
+      assertMacExecutableUuid(binary, info.CFBundleIdentifier, APP_NAME)
     }
   } catch (error) {
     problems.push(error.message)
@@ -111,18 +103,20 @@ function verifyMacDaemonJitHost({ appPath, runtimePath, arch, usageDescriptions,
       problems.push(`${binary} has architectures ${archs.join(',')}, expected ${arch}`)
     }
   }
-  const { identifier, teamId } = readCodesignDetails(paths.bundle)
-  if (identifier !== appId) {
-    problems.push(`signed identifier is ${identifier}, expected ${appId}`)
+  const [node, jit] = [nodeHelper, bundle].map((path) => ({
+    ...readCodesignDetails(path),
+    entitlements: Object.keys(readEntitlements(path)).sort().join(', ')
+  }))
+  for (const key of ['identifier', 'teamId', 'entitlements']) {
+    if (jit[key] !== node[key]) {
+      problems.push(`signed ${key} is ${jit[key]}, the Node helper has ${node[key]}`)
+    }
   }
-  if (expectedTeamId && teamId !== expectedTeamId) {
-    problems.push(`signed team is ${teamId}, expected ${expectedTeamId}`)
+  if (expectedTeamId && jit.teamId !== expectedTeamId) {
+    problems.push(`signed team is ${jit.teamId}, expected ${expectedTeamId}`)
   }
   problems.push(...findTerminalHostIdentityProblems(paths))
-  if (!readEntitlements(paths.bundle)['com.apple.security.cs.allow-jit']) {
-    problems.push('the signature lacks the allow-jit entitlement Bun needs')
-  }
-  const verified = spawnSync('/usr/bin/codesign', ['--verify', '--strict', paths.bundle], {
+  const verified = spawnSync('/usr/bin/codesign', ['--verify', '--strict', bundle], {
     encoding: 'utf8'
   })
   if (verified.status !== 0) {
@@ -131,11 +125,31 @@ function verifyMacDaemonJitHost({ appPath, runtimePath, arch, usageDescriptions,
   if (problems.length > 0) {
     throw new Error(`[macos-daemon-jit-host] ${problems.join('; ')}`)
   }
-  console.log(`[macos-daemon-jit-host] OK — ${paths.bundle} (${arch}, macOS ${minimumOs}+)`)
+  console.log(
+    `[macos-daemon-jit-host] OK - ${bundle} matches ${nodeHelper}: ${JSON.stringify(jit)}, ${arch}, macOS ${info.LSMinimumSystemVersion}+`
+  )
+}
+
+/** Only regular files and folders: the app refuses anything else. */
+function archiveMacDaemonJitHost(bundle, tarPath) {
+  spawnChecked('/usr/bin/tar', [
+    '--format',
+    'ustar',
+    '--no-xattrs',
+    '--no-mac-metadata',
+    '--no-acls',
+    '--no-fflags',
+    '-cf',
+    tarPath,
+    '-C',
+    dirname(bundle),
+    `${MAC_TERMINAL_HOST_NAME}.app`
+  ])
 }
 
 module.exports = {
+  archiveMacDaemonJitHost,
   buildMacDaemonJitHost,
-  macDaemonJitHostPaths,
+  macHelperPaths,
   verifyMacDaemonJitHost
 }

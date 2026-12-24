@@ -96,8 +96,22 @@ async function openAsItsOwnApp(app, args, reportPath, env) {
   )
   read('/usr/bin/plutil', ['-convert', 'xml1', job])
   read('/bin/launchctl', ['bootstrap', `gui/${process.getuid()}`, job])
-  for (let i = 0; i < 180 && !existsSync(reportPath); i++) {
+  const startedAt = performance.now()
+  const isRunning = () =>
+    / state = running|\tstate = running|xpcproxy/.test(
+      sh(`/bin/launchctl print ${service} || true`)
+    )
+  // Ends when the app does, so a slow runner is not mistaken for a stuck one.
+  while (!existsSync(reportPath) && isRunning() && performance.now() - startedAt < 600_000) {
     await delay(500)
+  }
+  const waited = `${Math.round((performance.now() - startedAt) / 1000)} s`
+  console.log(`[privacy] the app answered after ${waited}`)
+  if (!existsSync(reportPath)) {
+    console.log(sh(`/bin/launchctl print ${service} || true`))
+    console.log(
+      sh(`/usr/bin/sample $(/usr/bin/pgrep -f '${reportPath}' | head -1) 3 2>&1 | head -80 || true`)
+    )
   }
   sh(`sleep 1; /bin/launchctl bootout ${service} || true`)
   console.log(readFileSync(log, 'utf8'))

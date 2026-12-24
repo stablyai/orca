@@ -6,6 +6,8 @@ on:
       - 'config/bundled-bun-aot-runtime.cjs'
       - 'config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs'
       - 'config/scripts/desktop-build/build-daemon-jit-runtime.mjs'
+      - 'config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs'
+      - 'config/scripts/desktop-build/daemon-jit-release-asset.mjs'
       - 'config/scripts/desktop-build/mac-bun-compiler.mjs'
       - 'config/scripts/desktop-build/orca-daemon-runtime-bun-entry.ts'
       - 'config/scripts/desktop-build/orca-runtime-*.ts'
@@ -14,6 +16,7 @@ on:
       - 'config/scripts/macos/terminal-host-bundle/**'
       - 'config/scripts/runtime-verification/macos-launchd-daemon/**'
       - 'src/main/daemon/executable-host/macos/**'
+      - 'src/main/runtime/daemon-jit-*.ts'
       - '.github/actions/build-bun-aot-runtime-asset/action.yml'
       - '.github/workflows/bun-aot-macos-runtime.yml'
   workflow_dispatch:
@@ -69,8 +72,8 @@ jobs:
       - name: Build the JIT terminal daemon
         env:
           ORCAD_BUN_EXECUTABLE: ${{ runner.temp }}/orca-bun-aot-1.5.0/package/bin/bun
-        run: node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --out-dir "$RUNNER_TEMP/daemon-jit"
+        run: node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --app-version 1.0.1 --out-dir "$RUNNER_TEMP/daemon-jit"
       - name: Run the daemon under launchd on both runtimes
         env:
-          ORCA_BUNDLED_DAEMON_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
+          ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs ${{ inputs.phase }}

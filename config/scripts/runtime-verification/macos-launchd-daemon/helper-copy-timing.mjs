@@ -3,11 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Times what a first launch does with each helper: clone it, then verify the clone. */
-export function timeHelperCopies(appPath, scratch) {
-  const helpers = {
-    node: join(appPath, 'Contents/Helpers/Orca Agents.app'),
-    'bun-jit': join(appPath, 'Contents/Resources/runtime/bun-aot/Orca Agents.app')
-  }
+export function timeHelperCopies(helpers, scratch) {
   const timed = (program, args) => {
     const start = performance.now()
     const { status } = spawnSync(program, args)

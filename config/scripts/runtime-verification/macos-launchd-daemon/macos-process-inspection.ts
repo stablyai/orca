@@ -10,7 +10,7 @@ export function check(condition: unknown, message: string): asserts condition {
   if (!condition) {
     throw new Error(`FAILED: ${message}`)
   }
-  console.log(`[proof] ok: ${message}`)
+  console.log(`[proof +${(performance.now() / 1000).toFixed(1)}s] ok: ${message}`)
 }
 
 export function isAlive(pid: number): boolean {

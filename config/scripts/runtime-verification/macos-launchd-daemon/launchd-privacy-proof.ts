@@ -10,7 +10,7 @@ import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executabl
 import {
   freshProfile,
   launch,
-  plantBrokenBunCopy,
+  plantBrokenJitCopy,
   prepareCopy,
   profile,
   proveIdentity,
@@ -53,7 +53,7 @@ export async function recordPrivacy(state: 'node' | 'bun-jit' | 'fallback'): Pro
   const helpers: Record<string, string[]> = { before: registeredHelpers() }
   let firstRun: [Date, Date] | undefined
   if (state === 'fallback') {
-    plantBrokenBunCopy('exits')
+    await plantBrokenJitCopy('exits')
     helpers.firstRun = registeredHelpers()
   } else {
     const startedAt = new Date()

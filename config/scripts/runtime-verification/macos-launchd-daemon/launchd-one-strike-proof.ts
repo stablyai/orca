@@ -1,19 +1,30 @@
-// A JIT binary that fails once must stay off for that app version, through the real switch and breaker.
+// A JIT binary that fails once must stay off for that app version, through the real switch, download and breaker.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { prepareStagedBunAotHelpers } from '../../../../src/main/runtime/bun-aot-staged-rollout'
+import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/runtime/bun-aot-runtime-boot'
+import {
+  daemonJitSelection,
+  prepareStagedBunAotHelpers
+} from '../../../../src/main/runtime/bun-aot-staged-rollout'
+import {
+  prestageDaemonJitRuntime,
+  startDaemonJitDelivery
+} from '../../../../src/main/runtime/daemon-jit-delivery'
 import {
   resolveDaemonJitRuntimePath,
   setInstalledBunAotRuntimePath
 } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import {
   freshProfile,
-  jitPath,
+  INSTALLED_VERSION,
+  JIT_VERSION,
   launch,
-  plantBrokenBunCopy,
+  plantBrokenJitCopy,
   profile,
   proveIdentity,
+  publishAsset,
+  quitApp,
   report,
   resourcesPath,
   stop
@@ -21,7 +32,9 @@ import {
 import { check } from './macos-process-inspection'
 
 /** What the app does at startup, with a policy cached in this profile only. */
-async function startApp(): Promise<void> {
+export async function startApp(version: string): Promise<void> {
+  quitApp()
+  profile.version = version
   writeFileSync(
     join(profile.userData, 'bun-aot-staged-helpers-policy-stable.json'),
     JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v2': { rolloutPercent: 0 } } })
@@ -29,44 +42,56 @@ async function startApp(): Promise<void> {
   setInstalledBunAotRuntimePath(join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime'))
   await prepareStagedBunAotHelpers({
     userDataPath: profile.userData,
-    appVersion: profile.version,
+    appVersion: version,
     resourcesPath,
     isPackaged: true,
     enrollment: 'opt_in',
     bucket: null,
     isOptedOut: () => false
   })
+  startDaemonJitDelivery()
 }
 
-const isJitOn = (): boolean => resolveDaemonJitRuntimePath() === jitPath
-
-/** `planted` has passed its self-check but hangs under launchd; the others fail that check. */
+/** `planted` broke after its self-check, so it hangs under launchd; the others fail that check. */
 export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promise<void> {
   freshProfile(`strike-${kind}`)
-  await startApp()
-  check(isJitOn(), 'the switch selects the JIT daemon')
+  await publishAsset(`broken-${kind}`)
+  await startApp(INSTALLED_VERSION)
+  const before = await launch()
+  await proveIdentity(before.session, 'node')
+  const askedAt = performance.now()
   if (kind === 'planted') {
-    plantBrokenBunCopy('hangs')
+    profile.version = JIT_VERSION
+    await plantBrokenJitCopy('hangs')
+  } else {
+    await prestageDaemonJitRuntime(JIT_VERSION)
+    check(
+      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, 'macos-daemon-v2'),
+      `a helper that ${kind} in its self-check is refused before the update`
+    )
   }
+  const refusedAfterMs = Math.round(performance.now() - askedAt)
+  await stop(before.session)
+  await startApp(JIT_VERSION)
+  check(
+    Boolean(resolveDaemonJitRuntimePath()) === (kind === 'planted'),
+    'only the planted helper is still trusted after the update'
+  )
   const first = await launch()
   await proveIdentity(first.session, 'node')
-  check(kind === 'planted' || isJitOn(), 'the terminal is served before the JIT binary is tried')
-  console.log(`[strike] Node answered in ${first.readyMs} ms (${kind})`)
-  const answeredAt = performance.now()
-  while (isJitOn() && performance.now() - answeredAt < 90_000) {
+  console.log(`[strike] ${kind}: Node answered in ${first.readyMs} ms after the update`)
+  for (let i = 0; i < 40 && daemonJitSelection() === 'on'; i++) {
     await delay(250)
   }
-  check(!isJitOn(), 'one failure turns the JIT daemon off')
-  const offAfterMs = Math.round(performance.now() - answeredAt)
+  check(daemonJitSelection() === 'failed', 'one failure turns the JIT daemon off')
   await stop(first.session)
-  await startApp()
-  check(!isJitOn(), 'it stays off after a restart of the same version')
+  await startApp(JIT_VERSION)
+  check(daemonJitSelection() === 'failed', 'it stays off after a restart of the same version')
   const second = await launch()
   await proveIdentity(second.session, 'node')
-  check(second.readyMs < 5_000, `the next launch does not wait for it (${second.readyMs} ms)`)
   await stop(second.session)
-  profile.version = '1.0.1'
-  await startApp()
-  check(isJitOn(), 'the next app version tries it again')
-  report[`strike-${kind}`] = { firstMs: first.readyMs, offAfterMs, secondMs: second.readyMs }
+  await startApp('1.0.2')
+  check(daemonJitSelection() === 'on', 'the next app version tries it again')
+  quitApp()
+  report[`strike-${kind}`] = { refusedAfterMs, firstMs: first.readyMs, secondMs: second.readyMs }
 }

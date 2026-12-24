@@ -1,7 +1,6 @@
 // Proves the macOS launchd daemon on both runtimes with real launchd, codesign and TCC.
 // Builds a self-signed Orca.app stand-in from the real packaging code, so it needs no Apple identity.
 // CI only: it edits the runner's keychain and privacy database.
-import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
@@ -18,14 +17,14 @@ import {
 import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { build } from 'esbuild'
+import { packDaemonJitAsset } from '../../desktop-build/daemon-jit-release-asset.mjs'
+import { buildProofAssets } from './jit-proof-assets.mjs'
 import { timeHelperCopies } from './helper-copy-timing.mjs'
 import { provePrivacyAcrossUpdates } from './macos-privacy-states.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '../../../..')
-const { stageBundledDaemonJitRuntime } = require(join(root, 'config/bundled-bun-aot-runtime.cjs'))
 const terminalHost = require('../../macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
-const jitHost = require('../../macos/terminal-host-bundle/macos-daemon-jit-host-bundle.cjs')
 const {
   verifyPackagedMacDaemonJitHostBoots,
   verifyPackagedMacTerminalHostBoots
@@ -169,50 +168,23 @@ function copyPackages(names, target) {
   }
 }
 
-/** The same app, validly signed, whose JIT binary is faulty. */
-function withBrokenJit(kind) {
-  const directory = join(scratch, `broken-${kind}`)
-  mkdirSync(directory)
-  const app = join(directory, 'Orca.app')
-  run('/bin/cp', ['-cR', appPath, app])
-  const helper = join(app, 'Contents/Resources/runtime/bun-aot/Orca Agents.app')
-  const source = join(directory, 'broken.c')
-  writeFileSync(
-    source,
-    kind === 'exits'
-      ? 'int main(void) { return 1; }\n'
-      : '#include <signal.h>\n#include <unistd.h>\nint main(void) { signal(SIGTERM, SIG_IGN); for (;;) pause(); }\n'
+/** Node's share of the updater's zip, and the JIT helper's separate download. */
+function reportHelperSizes(nodeHelper, jitHelper, jitAsset) {
+  const diskKb = (path) => read('/usr/bin/du', ['-sk', path]).split('\t')[0]
+  const archive = join(scratch, 'size-node.zip')
+  run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', nodeHelper, archive])
+  console.log(
+    `[size] node disk=${diskKb(nodeHelper)}KB zip=${Math.round(statSync(archive).size / 1024)}KB`
   )
-  run('/usr/bin/cc', ['-o', join(helper, 'Contents/MacOS/Orca Agents'), source])
-  const sign = signerFor(identity)
-  sign(helper, { entitlements: entitlementsPath })
-  sign(app, { entitlements: entitlementsPath })
-  return app
+  console.log(
+    `[size] bun-jit disk=${diskKb(jitHelper)}KB asset=${Math.round(statSync(jitAsset).size / 1024)}KB`
+  )
+  rmSync(archive)
 }
 
-/** Download is the zip the updater fetches; the DMG compresses differently. */
-function reportHelperSizes(appPath, scratch) {
-  for (const [name, path] of [
-    ['node', 'Contents/Helpers/Orca Agents.app'],
-    ['bun-jit', 'Contents/Resources/runtime/bun-aot/Orca Agents.app']
-  ]) {
-    const bundle = join(appPath, path)
-    if (!existsSync(bundle)) {
-      continue
-    }
-    const archive = join(scratch, `size-${name}.zip`)
-    run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', bundle, archive])
-    const diskKb = read('/usr/bin/du', ['-sk', bundle]).split('\t')[0]
-    console.log(
-      `[size] ${name} disk=${diskKb}KB zip=${Math.round(statSync(archive).size / 1024)}KB`
-    )
-    rmSync(archive)
-  }
-}
-
-/** `released` ships only the Node helper, as the app does today. */
-async function assembleApp(scratch, identity, entitlementsPath, { released = false } = {}) {
-  const appPath = join(scratch, released ? 'released' : 'next', 'Orca.app')
+/** Both versions ship only the Node helper; the JIT one is a separate download. */
+async function assembleApp(scratch, identity, entitlementsPath, name) {
+  const appPath = join(scratch, name, 'Orca.app')
   const contents = join(appPath, 'Contents')
   const macos = join(contents, 'MacOS')
   const resources = join(contents, 'Resources')
@@ -264,22 +236,10 @@ async function assembleApp(scratch, identity, entitlementsPath, { released = fal
   await terminalHost.buildMacTerminalHost(common)
   await verifyPackagedMacTerminalHostBoots(appPath, { arch, required: true })
   await terminalHost.verifyMacTerminalHost(common)
-  if (!released) {
-    const runtimePath = stageBundledDaemonJitRuntime({
-      resourcesDir: resources,
-      platform: 'darwin',
-      arch
-    })
-    assert.ok(runtimePath, 'ORCA_BUNDLED_DAEMON_JIT_RUNTIME names the binary to prove')
-    await jitHost.buildMacDaemonJitHost({ ...common, runtimePath })
-    await verifyPackagedMacDaemonJitHostBoots(runtimePath, { arch, required: true })
-    jitHost.verifyMacDaemonJitHost({ ...common, runtimePath })
-  }
   signCode(join(macos, 'orca-process-query'))
   signCode(join(resources, 'bin', 'orca-terminal-host'))
   signCode(appPath, { entitlements: entitlementsPath })
   run('/usr/bin/codesign', ['--verify', '--deep', '--strict', appPath])
-  reportHelperSizes(appPath, scratch)
   return appPath
 }
 
@@ -300,7 +260,26 @@ run('/usr/bin/plutil', [
   'true',
   entitlementsPath
 ])
-const appPath = await assembleApp(scratch, identity, entitlementsPath)
+const appPath = await assembleApp(scratch, identity, entitlementsPath, 'next')
+const nodeHelper = join(appPath, 'Contents/Helpers/Orca Agents.app')
+const ranMarker = join(scratch, 'refused-code-ran')
+const { assets, jitHelper } = await buildProofAssets({
+  scratch,
+  nodeHelper,
+  runtimePath: process.env.ORCA_PROOF_JIT_RUNTIME,
+  version: '1.0.1',
+  entitlementsPath,
+  signCode: signerFor(identity),
+  ranMarker,
+  pack: packDaemonJitAsset
+})
+Object.assign(process.env, { ORCA_PROOF_ASSETS: assets, ORCA_PROOF_RAN_MARKER: ranMarker })
+await verifyPackagedMacDaemonJitHostBoots(jitHelper, { arch, required: true })
+reportHelperSizes(
+  nodeHelper,
+  jitHelper,
+  join(assets, 'good', `orca-daemon-runtime-darwin-${arch}.zst`)
+)
 const proof = join(scratch, 'proof.cjs')
 await build({
   entryPoints: [join(import.meta.dirname, 'launchd-daemon-proof.ts')],
@@ -311,10 +290,10 @@ await build({
   outfile: proof,
   logLevel: 'error'
 })
-const runPhase = (phase, app = appPath) =>
-  run(join(app, 'Contents', 'MacOS', 'Orca'), [
+const runPhase = (phase) =>
+  run(join(appPath, 'Contents', 'MacOS', 'Orca'), [
     proof,
-    app,
+    appPath,
     phase,
     join(process.env.RUNNER_TEMP, `launchd-proof-${phase}.json`)
   ])
@@ -327,13 +306,18 @@ function measureColdLaunches() {
   }
 }
 function proveBehavior() {
-  timeHelperCopies(appPath, scratch)
-  runPhase('lifecycle')
-  measureColdLaunches()
-  runPhase('strike-planted')
-  for (const kind of ['exits', 'hangs']) {
-    runPhase(`strike-${kind}`, withBrokenJit(kind))
+  timeHelperCopies({ node: nodeHelper, 'bun-jit': jitHelper }, scratch)
+  for (const phase of [
+    'trust',
+    'delivery',
+    'lifecycle',
+    'strike-planted',
+    'strike-exits',
+    'strike-hangs'
+  ]) {
+    runPhase(phase)
   }
+  measureColdLaunches()
 }
 if (process.argv[2] === 'performance') {
   runPhase('performance')
@@ -343,6 +327,6 @@ if (process.argv[2] === 'performance') {
   if (process.argv[2] !== 'privacy') {
     proveBehavior()
   }
-  const released = await assembleApp(scratch, identity, entitlementsPath, { released: true })
+  const released = await assembleApp(scratch, identity, entitlementsPath, 'released')
   await provePrivacyAcrossUpdates({ scratch, proof, released, next: appPath })
 }

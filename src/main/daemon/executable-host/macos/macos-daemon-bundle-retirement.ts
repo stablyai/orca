@@ -2,6 +2,8 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { macDaemonJitCopiesToKeep } from './macos-daemon-jit-copy'
 import { isMacDaemonCopyClaimed, MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
 
 const LSREGISTER =
@@ -57,6 +59,7 @@ async function collect(
   protectedDirs?: ReadonlySet<string>
 ): Promise<void> {
   const names = await readdir(root).catch(() => [])
+  const fetchedAhead = await macDaemonJitCopiesToKeep(root, getAppEnvironment().getVersion())
   for (const name of names) {
     if (prefix && !name.startsWith(prefix)) {
       continue
@@ -66,6 +69,7 @@ async function collect(
     if (
       directory !== current &&
       !protectedDirs?.has(directory) &&
+      !fetchedAhead.has(directory) &&
       !name.includes(`.staging-${process.pid}-`) &&
       !name.endsWith('.lock')
     ) {

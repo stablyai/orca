@@ -31,7 +31,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
-import { daemonJitInstallPath, isCheckedDaemonJitRuntime } from './daemon-jit-download'
+import { findReadyDaemonJitRuntime } from './daemon-jit-store'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
@@ -101,7 +101,8 @@ export function onStagedBunAotPolicyFetched(listener: (() => void) | null): void
 /** A bundled file came with the app; a downloaded one counts only while it is what was checked. */
 async function findDaemonJitRuntime(
   bundledPath: string | null,
-  installPath: string
+  userDataPath: string,
+  appVersion: string
 ): Promise<string | null> {
   const isBundled =
     bundledPath !== null &&
@@ -112,7 +113,7 @@ async function findDaemonJitRuntime(
   if (isBundled) {
     return bundledPath
   }
-  return (await isCheckedDaemonJitRuntime(installPath)) ? installPath : null
+  return findReadyDaemonJitRuntime(userDataPath, appVersion)
 }
 
 /** Runs before any helper launches, for installs the shared rollout already admits. */
@@ -141,8 +142,10 @@ export async function prepareStagedBunAotHelpers(options: {
       ? readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
       : null,
     findDaemonJitRuntime(
-      binaryPath ? daemonJitRuntimePathBeside(binaryPath) : null,
-      daemonJitInstallPath(userDataPath, appVersion)
+      // On macOS only the signed helper bundle keeps the app's privacy grants.
+      binaryPath && process.platform !== 'darwin' ? daemonJitRuntimePathBeside(binaryPath) : null,
+      userDataPath,
+      appVersion
     ),
     ...roles.map(async ({ helper, role }) => {
       const breaker = new BunAotCircuitBreaker({

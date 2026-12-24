@@ -577,11 +577,9 @@ module.exports = {
   macTerminalHostPaths,
   macTerminalHostSignIgnore,
   parseBuildVersionMinos,
-  placeTerminalHost,
   readCodesignDetails,
   readEntitlements,
   readPlist,
-  signTerminalHost,
   spawnChecked,
   verifyMacTerminalHost,
   writePlist

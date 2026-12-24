@@ -9,7 +9,7 @@ const {
   macTerminalHostPaths
 } = require('../../macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
 const {
-  macDaemonJitHostPaths
+  macHelperPaths
 } = require('../../macos/terminal-host-bundle/macos-daemon-jit-host-bundle.cjs')
 const {
   daemonProtocolVersion
@@ -311,8 +311,8 @@ async function verifyPackagedMacTerminalHostBoots(appPath, { arch, required }) {
   })
 }
 
-async function verifyPackagedMacDaemonJitHostBoots(runtimePath, { arch, required }) {
-  const paths = macDaemonJitHostPaths(runtimePath)
+async function verifyPackagedMacDaemonJitHostBoots(bundle, { arch, required }) {
+  const paths = macHelperPaths(bundle)
   await verifyClonedBundleServesPty({
     bundle: paths.bundle,
     executable: paths.executable,

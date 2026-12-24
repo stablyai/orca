@@ -2,12 +2,11 @@
 // Compile `orca-daemon-runtime`: only the terminal daemon, with bytecode and Bun's JIT. `--aot` binaries
 // have no JIT, which makes xterm's untyped parser 2-3x slower on heavy output.
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
-import { constants, zstdCompressSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
+import { packDaemonJitAsset } from './daemon-jit-release-asset.mjs'
 import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -82,18 +81,7 @@ if (identity !== `${appVersion} ${process.platform}-${process.arch}`) {
   throw new Error(`Built the wrong runtime: ${identity}`)
 }
 if (process.argv.includes('--release-asset')) {
-  const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
-  const name = `orca-daemon-runtime-${process.platform}-${process.arch}`
-  const unpacked = readFileSync(outFile)
-  const packed = zstdCompressSync(unpacked, {
-    params: { [constants.ZSTD_c_compressionLevel]: 19, [constants.ZSTD_c_checksumFlag]: 1 }
-  })
-  writeFileSync(join(outDir, `${name}.zst`), packed)
-  // The app checks the first line after the download and the second after unpacking.
-  writeFileSync(
-    join(outDir, `${name}.zst.sha256`),
-    `${sha256(packed)}  ${name}.zst\n${sha256(unpacked)}  ${name}\n`
-  )
+  packDaemonJitAsset(outFile, outDir)
 }
 console.log(
   `[build-daemon-jit] Built ${outFile} (${(statSync(outFile).size / 1024 / 1024).toFixed(1)}MB)`
