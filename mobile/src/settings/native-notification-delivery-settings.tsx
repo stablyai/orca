@@ -4,17 +4,25 @@ import { useFocusEffect } from 'expo-router'
 import { NotificationDeliverySection } from '../notifications/delivery-policy/NotificationDeliverySection'
 import {
   DEFAULT_NOTIFICATION_DELIVERY,
-  loadNotificationDeliveryPreferences,
+  readNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from '../notifications/delivery-policy/notification-delivery-preferences'
 import { setNotificationDeliveryPreferences } from '../notifications/push-registration'
+import { subscribeRemotePushRegistrations } from '../notifications/push-registration/remote-push-consent'
+import { readRemotePushHostRegistrations } from '../storage/preferences'
 import { useRemotePushCapableHosts } from '../notifications/push-registration/use-remote-push-capable-hosts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from './settings-screen-frame'
 import { ListGroup } from '../components/list/ListGroup'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
-export function NativeNotificationDeliverySettings({ enabled }: { enabled: boolean }) {
+export function NativeNotificationDeliverySettings({
+  enabled,
+  onLocalOnlyChange
+}: {
+  enabled: boolean
+  onLocalOnlyChange?: (localOnly: boolean) => void
+}) {
   const t = useMobileTranslation()
   const [delivery, setDelivery] = useState(DEFAULT_NOTIFICATION_DELIVERY)
   const [loaded, setLoaded] = useState(false)
@@ -23,13 +31,29 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
   const refreshRevision = useRef(0)
   const saveInProgress = useRef(false)
   const support = useRemotePushCapableHosts()
+  // Null while unknown: an unreadable list must not read as no desktop still registered for push.
+  const [remotePushHostCount, setRemotePushHostCount] = useState<number | null>(null)
+  const refreshRemotePushHosts = useCallback(async () => {
+    const records = await readRemotePushHostRegistrations().catch(() => null)
+    setRemotePushHostCount(
+      records && new Set([...records.registeredHostIds, ...records.pendingUnregisterHostIds]).size
+    )
+  }, [])
+  useEffect(() => {
+    onLocalOnlyChange?.(delivery.localOnly)
+  }, [delivery.localOnly, onLocalOnlyChange])
+  useEffect(() => {
+    void refreshRemotePushHosts()
+    return subscribeRemotePushRegistrations(() => void refreshRemotePushHosts())
+  }, [refreshRemotePushHosts])
   const refresh = useCallback(async () => {
     if (saveInProgress.current) {
       return
     }
     const revision = ++refreshRevision.current
     try {
-      const value = await loadNotificationDeliveryPreferences()
+      // Edits submit the whole record, so fallback defaults must never become editable.
+      const value = await readNotificationDeliveryPreferences()
       if (revision !== refreshRevision.current) {
         return
       }
@@ -72,6 +96,7 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
     try {
       await setNotificationDeliveryPreferences(value)
       setDelivery(value)
+      void refreshRemotePushHosts()
     } catch {
       setError(
         t(
@@ -86,13 +111,13 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
   }
   return (
     <>
-      {enabled ? (
-        <NotificationDeliverySection
-          value={delivery}
-          disabled={!loaded || saving}
-          onChange={(value) => void change(value)}
-        />
-      ) : null}
+      <NotificationDeliverySection
+        value={delivery}
+        remotePushHostCount={remotePushHostCount}
+        localOnlyRowOnly={!enabled}
+        disabled={!loaded || saving}
+        onChange={(value) => void change(value)}
+      />
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
       {enabled && support.resolved && !support.supported && support.outdatedHostIds.length > 0 ? (
         <ListGroup>

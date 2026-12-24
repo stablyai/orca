@@ -164,7 +164,8 @@
       "stepProgress": "{{total}} ステップ中 {{step}} ステップ目"
     },
     "notifications": {
-      "description": "アプリを閉じていても Agent の通知を受け取れます。Orca のプッシュ通知サービスと Apple または Google を通じて配信されます。"
+      "description": "アプリを閉じていても Agent の通知を受け取れます。Orca のプッシュ通知サービスと Apple または Google を通じて配信されます。",
+      "localOnlyDescription": "このアプリが Wi-Fi、VPN、またはリレー経由でコンピュータに接続している間、Agent の通知を受け取ります。"
     },
     "pair": {
       "backToHome": "ホームに戻る",
@@ -3541,7 +3542,12 @@
       "awayHint": "3 分間操作がないか、ロック中のとき",
       "needsMeHint": "承認リクエストと質問のみ",
       "notWhileViewing": "表示中のワークスペースは通知しない",
-      "sound": "通知音"
+      "sound": "通知音",
+      "localOnly": "ローカル通知のみ",
+      "localOnlyHint": "プッシュサービスなし。接続中のみ",
+      "localOnlyFooter": "通知は、このアプリが Wi-Fi、VPN、またはリレー経由でコンピューターに接続している間だけ届きます。Apple や Google のプッシュは使いません。",
+      "localOnlyPendingFooter": "プッシュ登録が残っているコンピューター: {{hosts}} 台。各コンピューターがこの電話に再接続するまで、またはこのアプリを最後に開いてから最大 7 日間は、Apple や Google のプッシュで通知が送られる可能性があります。",
+      "localOnlyUnknownFooter": "以前にプッシュ登録したコンピューターは、この電話に再接続するまで、またはこのアプリを最後に開いてから最大 7 日間、Apple や Google のプッシュで通知を送る可能性があります。"
     }
   },
   "onboarding": {
@@ -5146,7 +5152,8 @@
       "noToken": "この端末ではプッシュトークンを利用できません。",
       "registrationPending": "このデスクトップではプッシュ登録がまだ完了していません。しばらくしてからもう一度お試しください。",
       "liveFallbackScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。Orca が実行中で接続されている間は、リアルタイムのアラートを受信できます。",
-      "needsNewerOrca": "プッシュ通知には新しいバージョンが必要です。"
+      "needsNewerOrca": "プッシュ通知には新しいバージョンが必要です。",
+      "localOnly": "「ローカル通知のみ」がオンのため、通知はプッシュではなくライブ接続で届きます。"
     },
     "notificationSettingsScreen": {
       "description": "Agent が入力を必要とするときやタスクを完了したときに、このデバイスに通知が届きます。",

@@ -164,7 +164,8 @@
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {
-      "description": "即使關閉應用程式，仍可收到代理程式提醒。通知透過 Orca 的推播服務與 Apple 或 Google 傳送。"
+      "description": "即使關閉應用程式，仍可收到代理程式提醒。通知透過 Orca 的推播服務與 Apple 或 Google 傳送。",
+      "localOnlyDescription": "在此 App 透過 Wi-Fi、VPN 或中繼連線到你的電腦時，接收代理通知。"
     },
     "pair": {
       "backToHome": "返回首頁",
@@ -3625,7 +3626,12 @@
       "awayHint": "閒置 3 分鐘或已鎖定",
       "needsMeHint": "僅限權限要求和問題",
       "notWhileViewing": "不顯示所檢視工作區的通知",
-      "sound": "通知音效"
+      "sound": "通知音效",
+      "localOnly": "僅限本機通知",
+      "localOnlyHint": "不使用推播服務；僅在連線時",
+      "localOnlyFooter": "只有在此 App 透過 Wi-Fi、VPN 或中繼連線到你的電腦時，才會收到通知。不會經過 Apple 或 Google 推播。",
+      "localOnlyPendingFooter": "仍登記推播的電腦：{{hosts}} 台。每台電腦在重新連線到此手機前，或在你最後一次開啟此 App 後最多 7 天內，仍可能透過 Apple 或 Google 推播傳送通知。",
+      "localOnlyUnknownFooter": "先前登記推播的電腦，在重新連線到此手機前，或在你最後一次開啟此 App 後最多 7 天內，仍可能透過 Apple 或 Google 推播傳送通知。"
     }
   },
   "onboarding": {
@@ -5230,7 +5236,8 @@
       "noToken": "此手機上沒有可用的推播權杖。",
       "registrationPending": "此電腦的推播註冊尚未就緒。請稍後再試。",
       "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。",
-      "needsNewerOrca": "推播通知需要更新的版本。"
+      "needsNewerOrca": "推播通知需要更新的版本。",
+      "localOnly": "已開啟「僅限本機通知」，因此通知會透過即時連線傳送，而不是推播。"
     },
     "notificationSettingsScreen": {
       "description": "當代理程式需要你的回應或完成任務時，在此裝置上接收通知。",
