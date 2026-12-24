@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
@@ -16,6 +16,18 @@ import {
   resolveMobilePairedRedirectTarget,
   type MobileResolvedSessionHost
 } from './mobile-paired-server-redirect'
+
+const TEST_NOW = 1_700_000_000_000
+const REDIRECT_DEADLINE = TEST_NOW + 10_000
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(TEST_NOW)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 type MockHandler = (
   method: string,
@@ -101,7 +113,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
       client: orcaHaClient,
       source: DISPATCH_SOURCE,
       current: () => true,
-      deadline: Date.now() + 10_000,
+      deadline: REDIRECT_DEADLINE,
       hostContext: {
         hostId: 'host_mac',
         executionHost: 'runtime:env_orca_ha',
@@ -162,7 +174,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
       client: orcaHa.client,
       source: DISPATCH_SOURCE,
       current: () => true,
-      deadline: Date.now() + 10_000,
+      deadline: REDIRECT_DEADLINE,
       hostContext: {
         hostId: 'host_orca_ha',
         getAllClients: () => [
@@ -218,14 +230,14 @@ describe('openMobileStructuredSessionWithRedirect', () => {
           return { ok: true, result: { worktree: 'wt-ha', tabs: [] } }
         }
       }
-      throw new Error(`unexpected rpc ${execHost} ${method}`)
+      throw new Error(`unexpected rpc ${execHost ?? 'local'} ${method}`)
     })
 
     const outcome = await openMobileStructuredSessionWithRedirect({
       client: mac.client,
       source: DISPATCH_SOURCE,
       current: () => true,
-      deadline: Date.now() + 10_000,
+      deadline: REDIRECT_DEADLINE,
       hostContext: {
         hostId: 'host_mac',
         getAllClients: () => [{ hostId: 'host_mac', client: mac.client }]
@@ -306,7 +318,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
           return { ok: true, result: { worktree: 'wt-c', tabs: [] } }
         }
       }
-      throw new Error(`unexpected rpc ${execHost} ${method}`)
+      throw new Error(`unexpected rpc ${execHost ?? 'local'} ${method}`)
     })
 
     const orcaHaClient = serverRouteRpcClient(mac.client, 'runtime:env_orca_ha')
@@ -314,7 +326,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
       client: orcaHaClient,
       source: DISPATCH_SOURCE,
       current: () => true,
-      deadline: Date.now() + 10_000,
+      deadline: REDIRECT_DEADLINE,
       hostContext: {
         hostId: 'host_mac',
         executionHost: 'runtime:env_orca_ha',
@@ -360,7 +372,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
         ]
       },
       { kind: 'lookup', pairedServer: 'env_target', peerFingerprint: 'fp_target' },
-      { current: () => true, deadline: Date.now() + 10_000 }
+      { current: () => true, deadline: REDIRECT_DEADLINE }
     )
 
     expect(result).toMatchObject({ hostId: 'fallback', executionHost: 'runtime:env_target' })
@@ -401,7 +413,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
       client: orcaHa.client,
       source: DISPATCH_SOURCE,
       current: () => true,
-      deadline: Date.now() + 10_000,
+      deadline: REDIRECT_DEADLINE,
       hostContext: {
         hostId: 'host_orca_ha',
         getAllClients: () => [
@@ -469,7 +481,7 @@ describe('openBotItemWorker cross-host navigation', () => {
           return { ok: true, result: { worktree: 'wt-auk', tabs: [] } }
         }
       }
-      throw new Error(`unexpected rpc ${execHost} ${method}`)
+      throw new Error(`unexpected rpc ${execHost ?? 'local'} ${method}`)
     })
 
     const orcaHaClient = serverRouteRpcClient(mac.client, 'runtime:env_orca_ha')
