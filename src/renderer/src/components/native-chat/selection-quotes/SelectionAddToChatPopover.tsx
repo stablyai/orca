@@ -2,10 +2,13 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } 
 import { Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSelectionChangeFromCopyClamp } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { isSameSelection, readSelectionEnds } from './selection-ends'
+import { useAddSelectionToChatShortcut } from './use-add-selection-to-chat-shortcut'
 
 // Why: shown at once, a double-click's action would sit under the pointer and take the third click.
 const DOUBLE_CLICK_SETTLE_MS = 500
@@ -36,6 +39,7 @@ export function SelectionAddToChatPopover({
   const t = useTranslate()
   const [request, setRequest] = useState<QuoteRequest | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const virtualRef = useMemo(() => ({ current: request?.anchor ?? null }), [request])
   // Why: inline callbacks must not re-install the document listeners every render.
   const readLatestQuotable = useEffectEvent(readQuotable)
@@ -144,8 +148,13 @@ export function SelectionAddToChatPopover({
     }
   }, [enabled, rootRef])
 
+  const shortcut = useShortcutKeyComboDetails('chat.addSelectionToChat')[0]
+  const offering = request !== null
+  useAddSelectionToChatShortcut(offering, buttonRef)
+
+  const label = t('components.native-chat.addSelectionToChat', 'Add to chat')
   return (
-    <Popover open={request !== null} onOpenChange={(open) => !open && setRequest(null)}>
+    <Popover open={offering} onOpenChange={(open) => !open && setRequest(null)}>
       <PopoverAnchor virtualRef={virtualRef} />
       {request ? (
         <PopoverContent
@@ -164,8 +173,11 @@ export function SelectionAddToChatPopover({
         >
           <div className="p-0.5">
             <Button
+              ref={buttonRef}
               variant="ghost"
               size="xs"
+              // Keeps the key cap out of the button's name.
+              aria-label={label}
               onClick={(event) => {
                 // Taken or not (the composer may have locked since), the offer is spent.
                 setRequest(null)
@@ -173,7 +185,8 @@ export function SelectionAddToChatPopover({
               }}
             >
               <Quote />
-              {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+              {label}
+              {shortcut ? <ShortcutKeyCombo {...shortcut} size="compact" /> : null}
             </Button>
           </div>
         </PopoverContent>
