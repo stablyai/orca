@@ -10,7 +10,7 @@ import type { PersistedOpenFile } from '../../../../shared/workspace-session/wor
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
-import { keepWslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
+import { keepWslMoveUnsavedEdits, wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 
 const ENV = 'wsl:Ubuntu'
 const HOST = toRuntimeExecutionHostId(ENV)
@@ -31,6 +31,8 @@ const hostWorkspace = {
 
 let profileDir: string
 let committed: Set<string>
+/** The local session as it is now: typing goes on after the edits were kept. */
+let localFiles: PersistedOpenFile[]
 let reloadPending: boolean
 let open: RemoteServerPureClientPartitions[]
 
@@ -42,12 +44,25 @@ const draft = (dirtyDraftContent: string, filePath = `${UNC}\\a.txt`): Persisted
   dirtyDraftContent
 })
 
+const localSession = () => ({
+  ...getDefaultWorkspaceSession(),
+  openFilesByWorktree: { [LOCAL_ID]: localFiles }
+})
+
+const scope = {
+  inScope: (id: string) => id.startsWith('app::'),
+  worktreeId: () => HOST_ID,
+  path: (path: string) => `/home/dev/app/${path.split('\\').at(-1)}`,
+  destinationEnvironmentId: ENV
+}
+
 async function launch(): Promise<RemoteServerPureClientPartitions> {
   const partitions = new RemoteServerPureClientPartitions()
   partitions.initialize(profileDir, {
     getLiveWindowKeys: () => ['main'],
     readStoredSession: () => getDefaultWorkspaceSession(),
-    isMoveCommitted: (id) => committed.has(id),
+    readMovedDrafts: (id) =>
+      committed.has(id) ? wslMoveUnsavedEdits(localSession(), scope) : null,
     isMoveReloadPending: () => reloadPending
   })
   await partitions.ready()
@@ -76,9 +91,9 @@ function keepEdits(
       }
     }
   } as unknown as WslMoveCutover
-  const session = { ...getDefaultWorkspaceSession(), openFilesByWorktree: { [LOCAL_ID]: files } }
+  localFiles = files
   keepWslMoveUnsavedEdits(
-    { getWorkspaceSession: () => session },
+    { getWorkspaceSession: localSession },
     partitions.overlay,
     profileDir,
     cutover
@@ -101,6 +116,7 @@ const read = (partitions: RemoteServerPureClientPartitions): unknown =>
 beforeEach(() => {
   profileDir = mkdtempSync(join(tmpdir(), 'wsl-move-edits-'))
   committed = new Set()
+  localFiles = []
   reloadPending = false
   open = []
 })
@@ -118,6 +134,25 @@ it('shows every unsaved text of a moved file once the move committed, also after
   expect(read(after)).toEqual([])
   commit(after, 'move-1')
   expect(read(after)).toEqual([[HOST_FILE, 'one', 'two']])
+})
+
+it('takes up text typed after the edits were kept, and keeps one no window lists any more', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('one'), draft('unlisted', `${UNC}\\b.txt`)])
+  localFiles = [draft('typed on')]
+  commit(partitions, 'move-1')
+  expect(read(partitions)).toEqual([
+    [HOST_FILE, 'typed on'],
+    ['/home/dev/app/b.txt', 'unlisted']
+  ])
+})
+
+it('takes up the first text typed after a commit request, also after a crash', async () => {
+  keepEdits(await launch(), 'move-1', [])
+  localFiles = [draft('late')]
+  const after = await launch()
+  commit(after, 'move-1')
+  expect(read(after)).toEqual([[HOST_FILE, 'late']])
 })
 
 it('keeps the edits from the page that is about to reload, then lets the user discard them', async () => {

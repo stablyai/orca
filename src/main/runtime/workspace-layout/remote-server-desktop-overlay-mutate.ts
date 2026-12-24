@@ -19,6 +19,7 @@ import type {
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
+  isStagedDraftsKey,
   MIGRATED_WINDOW_KEY,
   sameOverlayDraft,
   sameOverlayMeta,
@@ -26,7 +27,7 @@ import {
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
-import { isMovedDraftsKey, isStagedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
+import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
   environmentId: string,

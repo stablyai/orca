@@ -265,20 +265,6 @@ const REMOVABLE_IN_FLIGHT_PHASES: ReadonlySet<WslMoveCutover['phase']> = new Set
 ])
 
 /** Retain unfinished fences after quiesce until resume or a cancel proves the destination empty. */
-/** False too while the journal cannot be read. */
-export function isWslMoveCommitted(userDataPath: string, migrationId: string): boolean {
-  try {
-    return listWslMoveCutovers(userDataPath).some(
-      (entry) =>
-        entry.migrationId === migrationId &&
-        WSL_MOVE_CUTOVER_PHASES.indexOf(entry.phase) >=
-          WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-    )
-  } catch {
-    return false
-  }
-}
-
 export function removeWslMoveCutover(userDataPath: string, migrationId: string): void {
   const all = scanWslMoveCutovers(userDataPath)
   const record = all.find((entry) => entry.migrationId === migrationId)

@@ -33,7 +33,7 @@ import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-envir
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
-import { isWslMoveCommitted } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { readKeptWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
 import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
@@ -174,7 +174,7 @@ export function initializeMainProcessRuntime(
     onHandBackToStore: (hostId, session) => {
       store.handBackDowngradedRuntimeSession(hostId, session)
     },
-    isMoveCommitted: (migrationId) => isWslMoveCommitted(userDataPath, migrationId),
+    readMovedDrafts: (migrationId) => readKeptWslMoveUnsavedEdits(store, userDataPath, migrationId),
     isMoveReloadPending: isWslMoveWindowWriteHeld,
     onFreezeChanged: (environmentId, frozen) => {
       for (const entry of fullAppWindows()) {

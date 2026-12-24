@@ -6,17 +6,16 @@ import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
 
 let moving = false
 let rerunRequested = false
-let unsubscribe: (() => void) | null = null
+let subscribed = false
 
-/** Moves drafts no tab could restore at startup into dirty untitled tabs of the active workspace, the common hot-exit pattern; failures stay stranded and retry when the active workspace, its host or a host connection changes. */
+/** From startup on, moves drafts no tab holds into dirty untitled tabs of the active workspace, the common hot-exit pattern; failures stay stranded and retry when the active workspace, its host, a host connection or the drafts change. */
 export function recoverStrandedEditorDrafts(): void {
-  if (Object.keys(useAppStore.getState().strandedEditorDrafts).length === 0) {
-    return
-  }
   void moveStrandedDrafts()
-  if (!unsubscribe) {
-    unsubscribe = useAppStore.subscribe((state, prev) => {
+  if (!subscribed) {
+    subscribed = true
+    useAppStore.subscribe((state, prev) => {
       if (
+        state.strandedEditorDrafts !== prev.strandedEditorDrafts ||
         state.activeWorktreeId !== prev.activeWorktreeId ||
         state.activeWorkspaceExecutionHostId !== prev.activeWorkspaceExecutionHostId ||
         state.sshConnectionStates !== prev.sshConnectionStates ||
@@ -34,7 +33,7 @@ async function moveStrandedDrafts(): Promise<void> {
     rerunRequested = true
     return
   }
-  if (!state.activeWorktreeId) {
+  if (!state.activeWorktreeId || Object.keys(state.strandedEditorDrafts).length === 0) {
     return
   }
   moving = true
@@ -66,11 +65,7 @@ async function moveStrandedDrafts(): Promise<void> {
   } finally {
     moving = false
   }
-  const after = useAppStore.getState()
-  if (Object.keys(after.strandedEditorDrafts).length === 0) {
-    unsubscribe?.()
-    unsubscribe = null
-  } else if (rerunRequested) {
+  if (rerunRequested) {
     // A switch or connection change during the move was dropped by the in-flight guard.
     void moveStrandedDrafts()
   }

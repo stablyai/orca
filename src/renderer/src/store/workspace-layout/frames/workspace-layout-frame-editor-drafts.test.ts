@@ -416,6 +416,41 @@ describe('layout-frame editor draft hydration across window moves', () => {
     }
   })
 
+  it('keeps the unsaved text of a paired-server file whose tab the server closed, not of a window that gave the workspace up', () => {
+    const typed = (): SimulatedWindow => {
+      const win = createWindow('main')
+      deliverOwnerTransfer(
+        null,
+        win,
+        buildMainSession([
+          { filePath: FILE_A, relativePath: 'server.ts' },
+          { filePath: FILE_B, relativePath: 'config.ts' }
+        ])
+      )
+      win.store.setState((state) => ({
+        openFiles: state.openFiles.map((file) => ({ ...file, runtimeEnvironmentId: 'env-1' }))
+      }))
+      win.store.getState().setEditorDraft(FILE_A, 'typed here')
+      win.store.getState().markFileDirty(FILE_A, true)
+      return win
+    }
+
+    const closedByServer = typed()
+    deliverRecordsUpdate(
+      closedByServer,
+      buildMainSession([{ filePath: FILE_B, relativePath: 'config.ts' }])
+    )
+    expect(closedByServer.store.getState().openFiles.map((file) => file.id)).toEqual([FILE_B])
+    expect(closedByServer.store.getState().strandedEditorDrafts[WS_KEY]).toMatchObject([
+      { filePath: FILE_A, dirtyDraftContent: 'typed here' }
+    ])
+
+    const gaveUp = typed()
+    deliverOwnerTransfer(gaveUp, createWindow('other'), buildMainSession([]))
+    expect(gaveUp.store.getState().openFiles).toEqual([])
+    expect(gaveUp.store.getState().strandedEditorDrafts).toEqual({})
+  })
+
   it('REVIEW-56106: editing a non-frame file creates no baseline entry and closing/pruning removes stale baselines', () => {
     const winA = createWindow('main')
     // Editing a file that never arrived from a layout frame must not create an orphan baseline entry.

@@ -1,5 +1,6 @@
 // Shared transport & ownership-port contracts for desktop main's remote layout client.
 
+import type { ReadMovedDrafts } from './remote-server-moved-drafts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -29,8 +30,7 @@ export type PureClientPartitionsHooks = {
   readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
   readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
   readonly onFreezeChanged?: (environmentId: string, frozen: boolean) => void
-  /** Whether a project move got its server's commit; false too while that cannot be read. */
-  readonly isMoveCommitted?: (migrationId: string) => boolean
+  readonly readMovedDrafts?: ReadMovedDrafts
   /** The main window still shows its page from before a move's commit. */
   readonly isMoveReloadPending?: () => boolean
 }

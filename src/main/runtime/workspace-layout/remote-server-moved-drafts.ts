@@ -4,17 +4,23 @@ import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlay
 } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
+import {
+  foldRepeatedEditorFile,
+  withUnsavedTexts
+} from '../../../shared/workspace-session/repeated-editor-files'
 import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
+  isStagedDraftsKey,
+  STAGED_KEY_PREFIX,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 
-// "_" sorts before every window key: builds that merge by key order let a window's own draft win.
-const STAGED_KEY_PREFIX = '__moving__:'
 const MOVED_KEY_PREFIX = '__moved__:'
+
+/** A move's edits as they are now, by server workspace; null until its windows may read them. */
+export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | null
 
 export type MovedDrafts = {
   migrationId: string
@@ -22,10 +28,6 @@ export type MovedDrafts = {
   drafts: NonNullable<PureClientDesktopOverlay['openFilesWithDrafts']>
   isMovedWorkspace: (worktreeId: string) => boolean
 }
-
-/** Staged edits belong to a move that may still be undone: no window reads or clears them. */
-export const isStagedDraftsKey = (windowKey: string): boolean =>
-  windowKey.startsWith(STAGED_KEY_PREFIX)
 
 export const isMovedDraftsKey = (windowKey: string): boolean =>
   windowKey.startsWith(MOVED_KEY_PREFIX)
@@ -52,28 +54,41 @@ export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDraf
       staged.drafts[pureClientDraftTabKey(worktreeId, file.filePath)] = file
     }
   }
-  if (!isOverlayBucketEmpty(staged)) {
-    entry.byWindow[`${STAGED_KEY_PREFIX}${moved.migrationId}`] = staged
-  }
+  // Also with nothing unsaved yet: text typed while the commit is out is taken up on release.
+  entry.byWindow[`${STAGED_KEY_PREFIX}${moved.migrationId}`] = staged
 }
 
 export function unstageMovedDrafts(entry: PersistedServerOverlay, migrationId: string): void {
   delete entry.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
 }
 
-/** Hands a committed move's edits to the windows, once: a discarded edit has no copy to come back from. */
+/**
+ * Hands a move's edits to the windows, once: a discarded edit has no copy to come back from. An edit
+ * missing from the latest ones stays: a window that does not list a file says nothing about it.
+ */
 export function releaseStagedDrafts(
   entry: PersistedServerOverlay,
-  isMoveCommitted: (migrationId: string) => boolean
+  readMovedDrafts: ReadMovedDrafts
 ): boolean {
   let changed = false
   for (const [key, bucket] of Object.entries(entry.byWindow)) {
     const migrationId = isStagedDraftsKey(key) ? key.slice(STAGED_KEY_PREFIX.length) : null
-    if (migrationId && isMoveCommitted(migrationId)) {
-      delete entry.byWindow[key]
-      entry.byWindow[`${MOVED_KEY_PREFIX}${migrationId}`] = bucket
-      changed = true
+    const latest = migrationId ? readMovedDrafts(migrationId) : null
+    if (!latest) {
+      continue
     }
+    for (const [worktreeId, files] of Object.entries(latest)) {
+      for (const file of files) {
+        const tabKey = pureClientDraftTabKey(worktreeId, file.filePath)
+        // Typed on since: the newer text replaces the staged one, whose further texts stay.
+        bucket.drafts[tabKey] = withUnsavedTexts(file, bucket.drafts[tabKey]?.strandedDrafts ?? [])
+      }
+    }
+    delete entry.byWindow[key]
+    if (!isOverlayBucketEmpty(bucket)) {
+      entry.byWindow[`${MOVED_KEY_PREFIX}${migrationId}`] = bucket
+    }
+    changed = true
   }
   return changed
 }

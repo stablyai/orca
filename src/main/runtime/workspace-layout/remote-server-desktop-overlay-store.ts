@@ -31,7 +31,7 @@ import { PerServerJsonFile } from './per-server-json-file'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
 
-type MoveHooks = Pick<PureClientPartitionsHooks, 'isMoveCommitted' | 'isMoveReloadPending'>
+type MoveHooks = Pick<PureClientPartitionsHooks, 'readMovedDrafts' | 'isMoveReloadPending'>
 
 export class RemoteServerDesktopOverlayStore {
   private moveHooks: MoveHooks = {}
@@ -176,8 +176,8 @@ export class RemoteServerDesktopOverlayStore {
       this.mergedCache.delete(environmentId)
       return null
     }
-    const { isMoveCommitted } = this.moveHooks
-    if (isMoveCommitted && releaseStagedDrafts(entry, isMoveCommitted)) {
+    const { readMovedDrafts } = this.moveHooks
+    if (readMovedDrafts && releaseStagedDrafts(entry, readMovedDrafts)) {
       this.mergedCache.delete(environmentId)
       this.file.markMutated(environmentId)
       this.file.scheduleSave()
