@@ -12,6 +12,7 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
@@ -50,7 +51,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
       return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.clearBackgroundCheckLaunchPending()
     if (
       !this.isMacStagingDeferredToInstall() &&
@@ -253,7 +254,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         await this.getAutoUpdater().downloadUpdate()
       } catch (err) {
         this.downloadInFlight = false
-        const message = err instanceof Error ? err.message : String(err)
+        const message = errorMessage(err)
         if (localBuildDownload) {
           this.sendLocalBuildErrorAndRestore(message)
         } else {

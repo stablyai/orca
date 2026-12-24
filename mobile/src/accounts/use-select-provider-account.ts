@@ -5,6 +5,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { requestProviderAccountSelect } from './provider-account-select'
 import type { ProviderKey } from './usage/usage-selectors'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 /** Switches the computer's Claude or Codex account; null picks the agent's own login. */
 export function useSelectProviderAccount(input: {
@@ -33,7 +34,7 @@ export function useSelectProviderAccount(input: {
         await refresh()
       } catch (e) {
         triggerError()
-        onNotice({ title, message: e instanceof Error ? e.message : String(e) })
+        onNotice({ title, message: errorMessage(e) })
       } finally {
         onBusyAccountId(null)
       }

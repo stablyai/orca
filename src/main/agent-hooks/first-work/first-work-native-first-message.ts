@@ -24,10 +24,6 @@ type PhysicalRead = {
 const physicalReads = new Map<string, PhysicalRead>()
 export const MAX_NATIVE_FIRST_MESSAGE_READS = 2
 
-export function resetNativeFirstMessageReads(): void {
-  physicalReads.clear()
-}
-
 /** Joins a draining read for the same incarnation before applying feature-wide capacity. */
 export function leaseNativeFirstMessageRead(
   incarnation: string,
@@ -59,7 +55,7 @@ export function leaseNativeFirstMessageRead(
 
 type Candidate = { prompt: string; submittedAt: number; sequence: number; sessionId: string }
 
-/** D4 order: submission time, then item sequence; session id only makes an exact tie deterministic. */
+/** Order: submission time, then item sequence; session id only makes an exact tie deterministic. */
 function precedes(left: Candidate, right: Candidate): boolean {
   if (left.submittedAt !== right.submittedAt) {
     return left.submittedAt < right.submittedAt
