@@ -224,6 +224,7 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     const freshLook = await resolve('look-around')
     expect(freshLook.launch.ephemeral).toBe(true)
     expect(freshLook.launch.readOnly).toBe('look-around')
+    expect(freshLook.launch.args.slice(-3)).toEqual(['-c', 'features.plugins=false', 'app-server'])
 
     const retryLook = await resolve('look-around', 'thr-ephemeral-1')
     expect(retryLook.launch.ephemeral).toBe(true)
@@ -232,6 +233,7 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     const normal = await resolve(null, 'thr-normal-1')
     expect(normal.launch.ephemeral).toBeUndefined()
     expect(normal.launch.supersedeIfUnsaved).toBeUndefined()
+    expect(normal.launch.args).not.toContain('features.plugins=false')
 
     const starts: Record<string, unknown>[] = []
     const stubConnection = (savedThreads: ReadonlySet<string>) => ({

@@ -2,10 +2,10 @@
 
 import type { AgentSessionFailureFact } from './agent-session-failure'
 import {
+  AGENT_SESSION_FAILURE_COPY,
   AGENT_STARTING,
   AGENT_STILL_WORKING,
   BACKGROUND_TASKS_RUNNING,
-  FREE_DISK_SPACE,
   QUIT_TERMINAL_AGENT,
   START_NEW_CHAT,
   TERMINAL_AGENT_HOLDS_CHAT,
@@ -44,7 +44,7 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   historyUnusable: 'Unable to load this chat.',
   historyUnavailable: "Orca couldn't open this chat's history right now.",
   diskFull: 'The disk on the computer running this chat is full.',
-  freeDiskSpace: FREE_DISK_SPACE,
+  freeDiskSpace: AGENT_SESSION_FAILURE_COPY.freeDiskSpace,
   savedInOtherFolder: 'This conversation was saved in another folder.',
   savedByNewerOrca: 'Chats were saved by a newer Orca.',
   updateOrcaToKeepUsing: 'Update Orca to keep using them.',

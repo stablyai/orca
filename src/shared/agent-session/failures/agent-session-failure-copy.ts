@@ -17,7 +17,6 @@ export const WAIT_FOR_BACKGROUND_TASKS = 'Wait for the background tasks to finis
 export const AGENT_STARTING = 'The agent is still starting.'
 export const WAIT_FOR_START = 'Wait for the agent to finish starting.'
 export const AGENT_STILL_WORKING = 'The agent is still working.'
-export const FREE_DISK_SPACE = 'Free up space on that disk, then try again.'
 
 /** Whole translatable pieces; the host fills agent (name or theAgent) and command (conversation command name) in English. */
 export const AGENT_SESSION_FAILURE_COPY = {
@@ -115,6 +114,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+  conversationHeldByOrcaServer:
+    "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
   claudeBackgroundSessionOwned:
     'Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.',
   conversationOpenInTerminal:
@@ -203,7 +204,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
   hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
-  freeDiskSpace: FREE_DISK_SPACE,
+  freeDiskSpace: 'Free up space on that disk, then try again.',
   hostStopped: '{{agent}} never finished starting, so Orca stopped it.',
   providerRateLimited: '{{agent}} is rate-limited and retrying.',
   providerRetrying: '{{agent}} hit a temporary problem and is retrying.',
