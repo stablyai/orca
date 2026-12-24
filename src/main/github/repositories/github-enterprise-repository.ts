@@ -106,6 +106,8 @@ function createGitHubHostAuthLookup(
     if (inFlight) {
       return inFlight
     }
+    // Only the host that started a read may publish its result beyond this request.
+    const reused = batch?.has(scope)
     const probe = (async () => {
       let inventory = inventories.get(scope)
       if (!inventory) {
@@ -117,19 +119,21 @@ function createGitHubHostAuthLookup(
         return undefined
       }
       const authenticatedHost = authenticatedHostFromInventory(host, result.hosts)
-      // A partial snapshot cannot establish absence for other remotes in the batch.
-      if (batch && !result.complete && !authenticatedHost) {
-        return undefined
-      }
       const entry: HostAuthCacheEntry = {
         authenticatedHost,
         inventoryComplete: result.complete,
         expiresAt: Date.now() + (authenticatedHost ? HOST_AUTH_TTL_MS : HOST_AUTH_MISS_TTL_MS)
       }
+      if (reused || (batch && !result.complete && !authenticatedHost)) {
+        return entry
+      }
       hostAuthCache.set(cacheKey, entry)
       pruneHostAuthCache(Date.now())
       return entry
     })()
+    if (reused) {
+      return probe
+    }
     hostAuthInFlight.set(cacheKey, probe)
     try {
       return await probe

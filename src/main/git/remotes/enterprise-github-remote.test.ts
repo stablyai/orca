@@ -19,7 +19,10 @@ vi.mock('../../ssh/config/ssh-g-config-resolution', () => ({
 }))
 
 import { getRemoteCommitUrl, getRemoteFileUrl } from './repo-remote-queries'
-import { _resetGitHubHostAuthCache } from '../../github/repositories/github-enterprise-repository'
+import {
+  _resetGitHubHostAuthCache,
+  getEnterpriseGitHubRepoSlugForRemoteUrl
+} from '../../github/repositories/github-enterprise-repository'
 import { _resetSshHostnameResolutionCache } from '../../github/repositories/github-ssh-host-alias-resolution'
 
 describe('Enterprise web links', () => {
@@ -111,6 +114,60 @@ describe('Enterprise web links', () => {
     await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
       `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
     )
+  })
+
+  it.each([true, false])(
+    'keeps reused decisions local when the new sign-in state is %s',
+    async (signedIn) => {
+      git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
+      git('remote', 'add', 'origin', 'git@work-github:Org/Repo.git')
+      git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+      const sha = git('rev-parse', 'HEAD').trim()
+      let active = !signedIn
+      ghExecFileAsyncMock.mockImplementation(async () => ({
+        stdout: active
+          ? 'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)'
+          : 'You are not logged into any GitHub hosts.',
+        stderr: ''
+      }))
+      resolveWithSshGMock.mockImplementation(async () => {
+        active = signedIn
+        return { hostname: 'github.example.com' }
+      })
+
+      const url = `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
+      await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(signedIn ? null : url)
+      await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(signedIn ? url : null)
+    }
+  )
+
+  it('preserves the verified repository probe result when it joins a partial file inventory', async () => {
+    const remote = 'https://other.example.com/Org/Other.git'
+    git('remote', 'add', 'origin', remote)
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    ghExecFileAsyncMock.mockImplementationOnce(async () => {
+      started.resolve()
+      await release.promise
+      throw Object.assign(new Error('partial inventory'), {
+        stderr:
+          'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)'
+      })
+    })
+
+    const file = getRemoteFileUrl(repoPath, 'file.ts', 1)
+    await started.promise
+    const probe = getEnterpriseGitHubRepoSlugForRemoteUrl(
+      repoPath,
+      remote,
+      null,
+      {},
+      { requireVerifiedSshProbe: true }
+    )
+    release.resolve()
+    await expect(file).resolves.toBeNull()
+    await expect(probe).resolves.toBeNull()
   })
 
   it('preserves the authenticated web port instead of the SSH transport port', async () => {
