@@ -1,15 +1,23 @@
-import { stripComments } from 'jsonc-parser'
+import { visit } from 'jsonc-parser'
 import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 /** Reads manifest.json and messages.json as Chrome does: comments are allowed, trailing commas are not. */
 export function parseBrowserExtensionJson(text: string): unknown {
-  // Spaces keep the positions in JSON.parse errors on the line the developer sees.
-  const stripped = stripComments(`${withoutByteOrderMark(text)}\n0`, ' ')
-  // An unclosed comment, which Chrome refuses, swallows the added 0.
-  if (!stripped.endsWith('0')) {
-    throw new Error('A comment is not closed')
-  }
-  return JSON.parse(stripped.slice(0, -1))
+  const source = withoutByteOrderMark(text)
+  const parts: string[] = []
+  let end = 0
+  visit(source, {
+    onComment: (offset, length) => {
+      const comment = source.slice(offset, offset + length)
+      if (comment.startsWith('/*') && (length < 4 || !comment.endsWith('*/'))) {
+        throw new Error('A comment is not closed')
+      }
+      // Not stripComments: it adds a character per comment, which moves the line JSON.parse reports.
+      parts.push(source.slice(end, offset), comment.replace(/[^\r\n]/g, ' '))
+      end = offset + length
+    }
+  })
+  return JSON.parse(parts.join('') + source.slice(end))
 }
 
 export function parseBrowserExtensionManifest(text: string): Record<string, unknown> {
