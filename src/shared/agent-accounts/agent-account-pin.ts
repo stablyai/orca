@@ -146,13 +146,13 @@ export function takeAgentAccountPinClears(
   }
 }
 
-/** True when a host answered a pin write without saving it, as an older one does. */
+/** True when a host answered a pin write without saving it: an older host, or no row at all. */
 export function agentAccountPinsDropped(
   sent: AgentAccountPinUpdates,
   saved: AgentAccountPins | null | undefined
 ): boolean {
   return REPO_AGENT_ACCOUNT_FIELDS.some(
-    (field) => sent[field] !== undefined && (saved?.[field] ?? null) !== sent[field]
+    (field) => sent[field] !== undefined && (!saved || (saved[field] ?? null) !== sent[field])
   )
 }
 
