@@ -106,6 +106,7 @@ export function translateHistoryTurn(
         ])
       }
     }
+    apply(translator.flushPendingAssistantText())
     assembler.flush()
     const created = overlay.created()
     const opener = created.find((item) => item.body.kind === 'message' && item.body.role === 'user')

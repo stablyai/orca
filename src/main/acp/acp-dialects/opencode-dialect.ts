@@ -202,6 +202,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   },
   // The ACP server validates the variant itself.
   chatModelSplitsVariant: true,
+  // OpenCode can forward a prefilled DeepSeek thought (opening <think> missing) as reply text.
+  splitPrefilledThink: true,
   childSessionStop: {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },

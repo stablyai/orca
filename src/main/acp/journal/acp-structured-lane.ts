@@ -90,6 +90,7 @@ export class AcpStructuredLane {
       dialect: deps.dialect,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
+      onBufferedAssistantText: () => this.agentTurn.restart(),
       numbersMessages: deps.requestGeneration !== undefined,
       ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {})
     })
@@ -129,9 +130,8 @@ export class AcpStructuredLane {
       source: 'provider',
       value: acpPromptTurnId(clientMessageId)
     })
-    return !this.failed && !this.disposed && this.openTurnId === turnId
-      ? this.assembler.openTurnIdentity
-      : null
+    const open = !this.failed && !this.disposed && this.openTurnId === turnId
+    return open ? this.assembler.openTurnIdentity : null
   }
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {
