@@ -143,16 +143,8 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   const editMenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.edit', 'Edit'),
     submenu: [
-      createAppMenuHistoryItem({
-        action: 'undo',
-        label: translateMain('menu.undo', 'Undo'),
-        isMac
-      }),
-      createAppMenuHistoryItem({
-        action: 'redo',
-        label: translateMain('menu.redo', 'Redo'),
-        isMac
-      }),
+      createAppMenuHistoryItem('undo', translateMain('menu.undo', 'Undo'), isMac),
+      createAppMenuHistoryItem('redo', translateMain('menu.redo', 'Redo'), isMac),
       { type: 'separator' },
       labeledAppMenuRole('cut', 'menu.cut', 'Cut'),
       createAppMenuSelectionItem({

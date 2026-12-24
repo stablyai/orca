@@ -15,11 +15,7 @@ vi.mock('electron', () => ({
 import { createAppMenuHistoryItem } from './app-menu-history-action'
 
 function click(action: 'undo' | 'redo', isMac: boolean): void {
-  const item = createAppMenuHistoryItem({
-    action,
-    label: action === 'undo' ? 'Undo' : 'Redo',
-    isMac
-  })
+  const item = createAppMenuHistoryItem(action, action === 'undo' ? 'Undo' : 'Redo', isMac)
   item.click?.(undefined as never, undefined, undefined as never)
 }
 
@@ -48,8 +44,8 @@ describe('Edit menu undo and redo', () => {
   })
 
   it('keeps Ctrl+Z and Ctrl+Y off the system accelerator so the page still receives them', () => {
-    const undo = createAppMenuHistoryItem({ action: 'undo', label: 'Undo', isMac: false })
-    const redo = createAppMenuHistoryItem({ action: 'redo', label: 'Redo', isMac: false })
+    const undo = createAppMenuHistoryItem('undo', 'Undo', false)
+    const redo = createAppMenuHistoryItem('redo', 'Redo', false)
 
     expect(undo.role).toBeUndefined()
     expect(undo.accelerator).toBe('CmdOrCtrl+Z')

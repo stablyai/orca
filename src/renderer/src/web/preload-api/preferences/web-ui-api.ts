@@ -5,6 +5,7 @@ import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
+import { performWebNativeSelectionAction } from './web-native-selection-action'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   readWebClipboardPasteContent,
@@ -195,23 +196,7 @@ export function createWebUiApi(): WebUiApi {
     performNativePaste: () => {
       document.execCommand?.('paste')
     },
-    performNativeSelectionAction: async (action) => {
-      try {
-        return (
-          document.execCommand?.(
-            action === 'copy'
-              ? 'copy'
-              : action === 'undo'
-                ? 'undo'
-                : action === 'redo'
-                  ? 'redo'
-                  : 'selectAll'
-          ) === true
-        )
-      } catch {
-        return false
-      }
-    },
+    performNativeSelectionAction: performWebNativeSelectionAction,
     onExportPdfRequested: () => noopUnsubscribe,
     onAppMenuPaste: () => noopUnsubscribe,
     onAppMenuSelectionAction: () => noopUnsubscribe,

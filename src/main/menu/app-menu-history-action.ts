@@ -45,15 +45,11 @@ export function dispatchAppMenuHistoryAction({
   }
 }
 
-export function createAppMenuHistoryItem({
-  action,
-  label,
-  isMac
-}: {
-  action: AppMenuHistoryAction
-  label: string
+export function createAppMenuHistoryItem(
+  action: AppMenuHistoryAction,
+  label: string,
   isMac: boolean
-}): Electron.MenuItemConstructorOptions {
+): Electron.MenuItemConstructorOptions {
   // Role undo/redo edits the DOM field. Monaco and the rich Markdown editor keep their own history, so the role has nothing to undo.
   // Non-macOS accelerators stay unregistered so Ctrl+Z/Ctrl+Y still reach a focused terminal or text control.
   return {
