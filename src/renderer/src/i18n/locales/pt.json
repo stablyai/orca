@@ -25435,8 +25435,6 @@
       },
       "transcriptLabel": "Conversa",
       "resumeInNewChat": {
-        "tooltipMove": "Move a conversa para um novo chat.",
-        "tooltipClose": "Se o agente ainda estiver em execução, este terminal será fechado.",
         "hostUpdateRequired": "Atualize o Orca neste host para continuar na interface de chat.",
         "notSavedYet": "O {{agent}} ainda não salvou esta conversa. Tente novamente depois que ele responder.",
         "exitUnconfirmed": "O {{agent}} está executando esta conversa em outro terminal. Saia dele lá ou feche esse terminal e tente novamente.",

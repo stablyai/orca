@@ -22950,8 +22950,6 @@
         "showTerminal": "Mostrar terminal"
       },
       "resumeInNewChat": {
-        "tooltipMove": "Mueve la conversación a un nuevo chat.",
-        "tooltipClose": "Si el agente sigue en ejecución, este terminal se cierra.",
         "hostUpdateRequired": "Actualiza Orca en este host para continuar en la interfaz de chat.",
         "exitUnconfirmedFromTerminal": "{{agent}} todavía está ejecutando esta conversación en esta terminal. Cierra {{agent}} aquí y luego abre esta conversación desde el historial de sesiones.",
         "notSavedYet": "{{agent}} aún no ha guardado esta conversación. Inténtalo de nuevo cuando responda.",

@@ -23990,8 +23990,6 @@
         "showTerminal": "顯示終端機"
       },
       "resumeInNewChat": {
-        "tooltipMove": "將對話移至新聊天。",
-        "tooltipClose": "如果代理程式仍在執行，此終端機會關閉。",
         "hostUpdateRequired": "請更新此主機上的 Orca，以便在聊天介面中繼續。",
         "exitUnconfirmedFromTerminal": "{{agent}} 仍在此終端機中執行此對話。請在這裡結束 {{agent}}，然後從工作階段歷史記錄開啟此對話。",
         "notSavedYet": "{{agent}} 尚未儲存此對話。請在它回覆後重試。",

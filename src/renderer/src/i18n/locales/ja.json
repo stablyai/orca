@@ -22674,8 +22674,6 @@
         "showTerminal": "ターミナルを表示"
       },
       "resumeInNewChat": {
-        "tooltipMove": "会話を新しいチャットに移動します。",
-        "tooltipClose": "Agent が実行中の場合、このターミナルは閉じます。",
         "hostUpdateRequired": "チャット UI で続けるには、このホストの Orca を更新してください。",
         "exitUnconfirmedFromTerminal": "{{agent}} はまだこのターミナルでこの会話を実行しています。ここで {{agent}} を終了してから、セッション履歴からこの会話を開いてください。",
         "notSavedYet": "{{agent}} はまだこの会話を保存していません。応答してから再度お試しください。",

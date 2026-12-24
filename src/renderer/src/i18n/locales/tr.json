@@ -23948,8 +23948,6 @@
         "showTerminal": "Terminali göster"
       },
       "resumeInNewChat": {
-        "tooltipMove": "Konuşmayı yeni bir sohbete taşır.",
-        "tooltipClose": "Ajan hâlâ çalışıyorsa bu terminal kapanır.",
         "hostUpdateRequired": "Sohbet arayüzünde devam etmek için bu sunucudaki Orca'yı güncelleyin.",
         "notSavedYet": "{{agent}} bu sohbeti henüz kaydetmedi. Yanıt verdikten sonra yeniden deneyin.",
         "exitUnconfirmed": "{{agent}} bu sohbeti başka bir terminalde yürütüyor. Oradan çıkın veya o terminali kapatın, ardından yeniden deneyin.",

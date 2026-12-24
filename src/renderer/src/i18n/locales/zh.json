@@ -22593,8 +22593,6 @@
         "showTerminal": "显示终端"
       },
       "resumeInNewChat": {
-        "tooltipMove": "将对话移至新聊天。",
-        "tooltipClose": "如果智能体仍在运行，此终端会关闭。",
         "hostUpdateRequired": "请更新此主机上的 Orca 以在聊天界面中继续",
         "notSavedYet": "{{agent}} 尚未保存此对话，请在它回复后重试",
         "exitUnconfirmed": "{{agent}} 正在另一个终端中运行此对话。请在那里退出它或关闭该终端，然后重试",
