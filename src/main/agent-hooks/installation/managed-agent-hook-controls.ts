@@ -36,6 +36,7 @@ import {
   errorStatus,
   managedAgentHookEvents,
   skippedStatus,
+  recordAgentHookRemovals,
   recordManagedAgentHookOutcomes
 } from './managed-agent-hook-status-report'
 
@@ -67,7 +68,8 @@ type RemoveOptions = Pick<InstallOptions, 'agents'> & {
   launchSettings?: NonNullable<ManagedHookSettings>
 }
 
-let managedWork = Promise.resolve()
+/** Settles once every hook change queued so far has finished. */
+export let managedWork = Promise.resolve()
 
 // Queue only the outer command. Cleanup must drain earlier writes even if one failed.
 export function serializeManagedAgentHookWork<T>(
@@ -235,10 +237,9 @@ export function removeManagedAgentHooks(
 
 async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStatus[]> {
   clearManagedAgentHookOutcomes(options.agents)
-  const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
-    if (allowed !== null && !allowed.has(agent)) {
+    if (options.agents && !options.agents.includes(agent)) {
       continue
     }
     try {
@@ -247,7 +248,7 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
       results.push(errorStatus(agent, error))
     }
   }
-  return results
+  return recordAgentHookRemovals(results)
 }
 
 export async function removeManagedAgentHooksAsync(

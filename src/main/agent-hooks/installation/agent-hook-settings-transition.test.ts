@@ -802,3 +802,36 @@ it('removes leftover hooks on repeated online master off', async () => {
     expect(kimiHookService.getStatus().state).toBe('not_installed')
   }
 })
+
+it('reads only the agents a switch-off failed on as still hooked, and nothing puts hooks back', async () => {
+  const store = installedKimiStore()
+  expect(await setAgentHookRow(store, { agents: ['gemini', 'cursor'], enabled: true })).toEqual([])
+  const file = geminiHookService.getStatus().configPath
+  const hooked = readFileSync(file, 'utf8')
+  writeFileSync(file, `${hooked} oops`)
+  const names = ['gemini', 'cursor', 'kimi']
+  const present = async () =>
+    (await readAgentHookRows(store, names)).flatMap((row) => (row.present ? [row.agent] : []))
+
+  // Read before the removal settles, as a window does when it hears about the saved choice.
+  const off = await saveAgentHookEdit(store, { agentStatusHooksEnabled: false })
+  expect(await present()).toEqual(['gemini'])
+  expect(await off.hookResult).toContainEqual(expect.objectContaining({ agent: 'gemini' }))
+  expect(readPersistedState().settings.agentStatusHooksEnabled).toBe(false)
+
+  const retry = { agents: ['gemini'], enabled: false, origin: 'master', retry: 'saved' }
+  expect(await setAgentHookRow(store, retry)).toMatchObject([{ agent: 'gemini' }])
+  expect(await setAgentHookRow(store, { agents: ['cursor'], enabled: true })).toEqual([])
+  expect(await present()).toEqual(['gemini', 'cursor'])
+
+  // A repaired file shows what it holds, and a restart never writes to it.
+  writeFileSync(file, hooked)
+  await reconcileStartupManagedAgentHooks({
+    getSettings: () => store.getSettings(),
+    isQuitting: () => false,
+    shouldHydrateShellPath: false
+  })
+  expect(readFileSync(file, 'utf8')).toBe(hooked)
+  expect(await setAgentHookRow(store, retry)).toEqual([])
+  expect(await present()).toEqual(['cursor'])
+})

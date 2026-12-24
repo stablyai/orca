@@ -135,11 +135,13 @@ export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
   before: NoticeSettings,
   after: NoticeSettings,
-  explicitlyEnabledHooks = false
+  setsMaster = false
 ): (statuses: readonly AgentHookInstallStatus[], send: Send) => Promise<boolean> {
   const toCli = before.agentDefaultSurface === 'chat' && after.agentDefaultSurface !== 'chat'
   const on = isAgentStatusHooksEnabled(after)
-  const master = on !== isAgentStatusHooksEnabled(before) && (explicitlyEnabledHooks || !on)
+  const wasOn = isAgentStatusHooksEnabled(before)
+  // Off again while already off repeats the removal, so its result counts too.
+  const master = on ? setsMaster && !wasOn : setsMaster || wasOn
   // A later surface or hooks edit supersedes this one, so an older result never looks current.
   const edit =
     before.agentDefaultSurface !== after.agentDefaultSurface || master ? ++globalEdits : 0
