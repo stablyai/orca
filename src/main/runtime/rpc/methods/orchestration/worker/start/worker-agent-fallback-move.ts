@@ -18,6 +18,7 @@ import { stopWorkerAndHelpers } from '../worker-stop'
 import { WORKER_AGENT_UNAVAILABLE } from './launch/worker-agent-host-preflight'
 import type { WorkerStartInput } from './worker-start-input'
 import { workerFallbackFields } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import { formatFallbackEntry } from '../../../../../../../shared/settings/fallback-agent-entry-spec'
 
 const TRIGGER_WORDS = {
@@ -91,7 +92,7 @@ export async function moveWorkerToFallbackAgent(
       failedReceipt = receipt
       break
     } catch (error) {
-      refusals.push(`${agent}: ${error instanceof Error ? error.message : String(error)}`)
+      refusals.push(`${agent}: ${errorMessage(error)}`)
       // Only a start that changed nothing leaves the Task free for the next agent.
       if (!startChangedNothing(error)) {
         break
