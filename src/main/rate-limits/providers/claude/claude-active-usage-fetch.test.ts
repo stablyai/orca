@@ -233,6 +233,11 @@ it('routes usage through agentDefaultEnv.claude over global and inherited proxie
     )
   ).toEqual([{ httpProxyUrl: 'http://127.0.0.1:8787', httpProxyBypassRules: 'localhost;.local' }])
 
+  // Scheme-less proxy values default to http://, matching getProxyUrlFromEnvironment.
+  expect(await routedProxies(withClaudeEnv({ HTTPS_PROXY: 'proxy.example:3128' }))).toEqual([
+    { httpProxyUrl: 'http://proxy.example:3128', httpProxyBypassRules: '' }
+  ])
+
   // HTTP_PROXY-only leaves global HTTPS_PROXY intact for https://api.anthropic.com (#77164).
   expect(await routedProxies(withClaudeEnv({ HTTP_PROXY: 'http://127.0.0.1:8787' }))).toEqual([])
 

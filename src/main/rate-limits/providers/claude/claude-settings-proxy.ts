@@ -8,6 +8,7 @@ import {
   buildLaunchProxyEnv,
   normalizeNoProxyRules,
   normalizeProxyUrl,
+  withDefaultHttpProxyScheme,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -66,11 +67,12 @@ function layerEnv(...layers: Env[]): Env {
 
 function resolveClaudeProxy(env: Env): NetworkProxySettings {
   const key = CLAUDE_PROXY_KEYS.find((name) => env[name])
+  const rawProxy = key ? env[key]?.trim() : ''
   const { no_proxy: lower, NO_PROXY: upper } = env
   // Claude joins both spellings when they differ and splits the list on commas and whitespace.
   const bypass = lower && upper && lower !== upper ? `${lower},${upper}` : lower || upper
   return {
-    httpProxyUrl: normalizeProxyUrl(key ? env[key] : '').value,
+    httpProxyUrl: rawProxy ? normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy)).value : '',
     httpProxyBypassRules: normalizeNoProxyRules(bypass)
   }
 }
