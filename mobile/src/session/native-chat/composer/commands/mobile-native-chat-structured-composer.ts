@@ -9,6 +9,8 @@ export type MobileNativeChatStructuredComposer = {
   onSlashMenuOpen?: () => void
   onSlashMenuDemand?: (open: boolean) => void
   onAttachFiles?: () => void
+  /** Opens the device camera; absent on web or where the chat takes no images. */
+  onTakePhoto?: () => void
   /** Set when the host keeps phone files, so a long paste becomes a "Pasted text" file. */
   onAttachPastedText?: (text: string) => void
   // An uploading attachment must hold Send.

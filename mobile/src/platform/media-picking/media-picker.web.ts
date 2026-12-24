@@ -67,6 +67,9 @@ async function pickImageItems(
   source: MobileImageSource,
   multiple: boolean
 ): Promise<readonly BridgeMediaItem[]> {
+  if (source === 'camera') {
+    throw new Error('Camera capture is not available in the web shell')
+  }
   try {
     return await verbs.pickMedia(source, multiple)
   } catch (error) {
