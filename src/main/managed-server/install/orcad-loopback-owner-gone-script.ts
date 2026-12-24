@@ -21,7 +21,7 @@ const OWNER_LOOK_SCRIPT =
   'for(const l of ls){const c=/^\\s*\\d+: [\\dA-F]+:([\\dA-F]{4}) [\\dA-F]+:([\\dA-F]{4}) ([\\dA-F]{2}) /i.exec(l);' +
   'if(!c)return no;if(parseInt(c[1],16)===p&&c[3]!=="06"){const w=l.trim().split(/\\s+/);return "H:"+w[9]+":"+w[7];}' +
   // 08 is CLOSE_WAIT: whatever accepted the connect has closed its end.
-  'own||=parseInt(c[2],16)===p&&(c[3]==="02"||(up&&(c[3]==="01"||c[3]==="08")));}}' +
+  'if(parseInt(c[2],16)===p&&(c[3]==="02"||(up&&(c[3]==="01"||c[3]==="08"))))own=true;}}' +
   'if(D(pt.dirname(m))!==D("/"))return "D:data";if(D(src)!==D("/"))return "D:slot";if(!own)return no;' +
   // Without PID 1 in the list, /proc hides other users' processes.
   'no="X:processes";const me=N("/proc/self"),ids=pids();if(!ids.includes("1"))return no;' +
@@ -45,7 +45,7 @@ export const LEFTOVER_OWNER_SCRIPT =
   // An unreadable process counts only when the socket's own user runs it.
   'function who(ino,uid){let hid=ino==="0";try{for(const i of pids()){const d="/proc/"+i;try{for(const n of fs.readdirSync(d+"/fd")){let k="";try{k=fs.readlinkSync(d+"/fd/"+n);}catch{continue;}' +
   'if(k==="socket:["+ino+"]"){if(srv(R(d+"/cmdline").split("\\0")))try{process.kill(Number(i),0);return "S:"+i;}catch{}return "here";}}}' +
-  'catch{try{hid||=uid===undefined||fs.statSync(d).uid===Number(uid);}catch{}}}}catch{hid=true;}return hid?"either":"other";}' +
+  'catch{try{if(uid===undefined||fs.statSync(d).uid===Number(uid))hid=true;}catch{}}}}catch{hid=true;}return hid?"either":"other";}' +
   'function settle(v,clear,h,p,up){if(v!=="UNKNOWN"&&v!=="BUSY")return v;if(!loop(h))return "HELD:X:unanswered";const k=look(p,up);if(k.startsWith("H:")){const [,ino,uid]=k.split(":"),o=who(ino,uid);return "HELD:"+(o.startsWith("S:")?o:"P:"+p+":"+o);}' +
   'if(v==="BUSY")return "HELD:P:"+p+":either";return k?"HELD:"+k:clear+"@"+p.toString(16).toUpperCase().padStart(4,"0");}' +
   'function sock(v){try{for(const l of R("/proc/net/unix").split("\\n")){const c=l.trim().split(/\\s+/);if(c.slice(7).join(" ")===s){const o=who(c[6]);if(o.startsWith("S:"))return "HELD:"+o;}}}catch{}' +

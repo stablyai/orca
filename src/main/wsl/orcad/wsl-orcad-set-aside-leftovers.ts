@@ -1,7 +1,7 @@
 /** The user's "Set aside old server files" connect: its launch flag, its refusals, and who is offered it. */
-import type { WslHostCopyParams } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
   wslHostStatusDetailText,
+  type WslHostCopyParams,
   type WslHostCodedText,
   type WslHostStatusDetailCode
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
