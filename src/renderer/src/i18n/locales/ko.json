@@ -35581,7 +35581,6 @@
     "showInstructions": "안내 보기",
     "updateAllCount_one": "모두 업데이트 ({{count}})",
     "updateAllCount_other": "모두 업데이트 ({{count}})",
-    "updateFailedFallback": "업데이트에 실패했습니다.",
     "machinesCount": "컴퓨터 {{count}}대",
     "retryFailedCount": "실패 항목 다시 시도 ({{count}})",
     "updateAllCount": "모두 업데이트 ({{count}})",
