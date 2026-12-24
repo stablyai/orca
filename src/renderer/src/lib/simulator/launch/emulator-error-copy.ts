@@ -81,7 +81,24 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
       : translate('emulator.errors.scrcpyDownloadFailed', EN.scrcpyDownloadFailed, { detail })
   },
   scrcpyServerInvalid: () =>
-    translate('emulator.errors.scrcpyServerInvalid', EN.scrcpyServerInvalid)
+    translate('emulator.errors.scrcpyServerInvalid', EN.scrcpyServerInvalid),
+  foldersUnsupported: () => translate('emulator.errors.foldersUnsupported', EN.foldersUnsupported),
+  uninstallableFile: (param) => {
+    const extension = param('extension')
+    return extension === null
+      ? null
+      : translate('emulator.errors.uninstallableFile', EN.uninstallableFile, { extension })
+  },
+  androidAppOnIos: () => translate('emulator.errors.androidAppOnIos', EN.androidAppOnIos),
+  iosAppOnAndroid: () => translate('emulator.errors.iosAppOnAndroid', EN.iosAppOnAndroid),
+  droppedFileMissing: () => translate('emulator.errors.droppedFileMissing', EN.droppedFileMissing),
+  noFilesStorage: () => translate('emulator.errors.noFilesStorage', EN.noFilesStorage),
+  mediaScanFailed: (param) => {
+    const name = param('name')
+    return name === null
+      ? null
+      : translate('emulator.errors.mediaScanFailed', EN.mediaScanFailed, { name })
+  }
 }
 
 function isEmulatorFailureCode(code: unknown): code is EmulatorFailureCode {
