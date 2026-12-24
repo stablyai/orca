@@ -2559,6 +2559,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock 圖示上的未讀數量",
+        "taskbarLabel": "工作列圖示上的未讀數量",
         "description": "計算有未讀活動的工作區數量。預設關閉。",
         "search": {
           "dock": "Dock",

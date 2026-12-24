@@ -1107,6 +1107,7 @@
       },
       "dockUnreadBadge": {
         "label": "Recuento de no leídos en el icono del Dock",
+        "taskbarLabel": "Recuento de no leídos en el icono de la barra de tareas",
         "description": "Cuenta los espacios de trabajo con actividad sin leer. Desactivado de forma predeterminada.",
         "search": {
           "dock": "dock",
