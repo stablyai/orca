@@ -42,15 +42,13 @@ afterEach(async () => {
   }
 })
 
-function addTurn(journal: TestJournal, turnId: string, completedAt: number) {
+function addTurn(journal: TestJournal, turnId: string, completedAt: number, open = false) {
   return journal.appendItem(
     { provider: 'legacy', agent: 'opencode2', sessionId: SESSION, recordId: `turn:${turnId}` },
     agentJournalTurnBody({
       turnId,
-      state: 'completed',
-      outcome: 'success',
       startedAt: completedAt - MIN,
-      completedAt
+      ...(open ? { state: 'running' } : { state: 'completed', outcome: 'success', completedAt })
     }),
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE, observedAt: completedAt }
   )
@@ -184,6 +182,12 @@ it('counts a kept shell’s quiet hour from the last turn, not from each reattac
   const third = await reattach(journal, 70, ['sh_1'])
   expect(third.expiresAt(109)).toBe(false)
   expect(third.expiresAt(110)).toBe(true)
+})
+
+it('keeps a shell whose turn has been open for over an hour', async () => {
+  const journal = await savedShell()
+  await addTurn(journal, 'turn-2', TURN_END + MIN, true)
+  expect((await reattach(journal, 90, ['sh_1'])).expiresAt(91)).toBe(false)
 })
 
 it('settles an expired shell’s own row when its exit arrives after another reattach', async () => {
