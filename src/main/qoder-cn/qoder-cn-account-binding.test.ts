@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { QODER_CN_LAUNCH_SPEC } from './qoder-cn-acp-launch-spec'
 
+const { account } = QODER_CN_LAUNCH_SPEC
+
 const originalConfigDir = process.env.QODERCN_CONFIG_DIR
 const originalCliHome = process.env.QODERCN_CLI_HOME
 
@@ -20,18 +22,11 @@ function restoreEnv(): void {
 }
 
 describe('QODER_CN_LAUNCH_SPEC.account', () => {
-  afterEach(() => {
-    restoreEnv()
-  })
+  afterEach(restoreEnv)
 
   it('honors QODERCN_CLI_HOME from launchEnv when QODERCN_CONFIG_DIR is unset', async () => {
     delete process.env.QODERCN_CONFIG_DIR
     delete process.env.QODERCN_CLI_HOME
-
-    const account = QODER_CN_LAUNCH_SPEC.account
-    if (!account) {
-      throw new Error('expected qoder-cn account binding')
-    }
 
     const cliHome = join(tmpdir(), 'qoder-cn-cli-home')
     const expectedPath = join(cliHome, '.qoder-cn')
@@ -52,11 +47,6 @@ describe('QODER_CN_LAUNCH_SPEC.account', () => {
     const cliHome = join(tmpdir(), 'qoder-cn-process-home')
     process.env.QODERCN_CLI_HOME = cliHome
 
-    const account = QODER_CN_LAUNCH_SPEC.account
-    if (!account) {
-      throw new Error('expected qoder-cn account binding')
-    }
-
     const resolved = await account.resolve({
       launchEnv: {},
       stateDirectory: join(tmpdir(), 'orca-state')
@@ -71,11 +61,6 @@ describe('QODER_CN_LAUNCH_SPEC.account', () => {
   it('prefers QODERCN_CONFIG_DIR and ignores non-absolute QODERCN_CLI_HOME', async () => {
     delete process.env.QODERCN_CONFIG_DIR
     delete process.env.QODERCN_CLI_HOME
-
-    const account = QODER_CN_LAUNCH_SPEC.account
-    if (!account) {
-      throw new Error('expected qoder-cn account binding')
-    }
 
     const explicitConfigDir = join(tmpdir(), 'qoder-cn-explicit-config')
     const cliHome = join(tmpdir(), 'qoder-cn-ignored-cli-home')
