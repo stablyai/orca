@@ -17,15 +17,20 @@ on:
       - '.github/actions/build-bun-aot-runtime-asset/action.yml'
       - '.github/workflows/bun-aot-macos-runtime.yml'
   workflow_dispatch:
+    inputs:
+      phase:
+        description: 'What to prove: behavior (default) or performance'
+        type: choice
+        options: [behavior, performance]
 permissions:
   contents: read
 concurrency:
-  group: bun-aot-macos-runtime-${{ github.event.pull_request.number || github.ref }}
+  group: bun-aot-macos-runtime-${{ inputs.phase }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.phase == 'performance' && 120 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -68,4 +73,4 @@ jobs:
       - name: Run the daemon under launchd on both runtimes
         env:
           ORCA_BUNDLED_DAEMON_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs ${{ inputs.phase }}

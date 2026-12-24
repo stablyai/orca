@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
+import { measurePerformance } from './launchd-performance-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -197,6 +198,8 @@ async function main(): Promise<void> {
     await recordPrivacy('bun-jit')
   } else if (phase === 'privacy-fallback') {
     await recordPrivacy('fallback')
+  } else if (phase === 'performance') {
+    await measurePerformance()
   } else {
     check(existsSync(jitPath), 'the app ships the Bun runtime')
     await lifecycle()

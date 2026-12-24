@@ -284,12 +284,18 @@ await build({
   outfile: proof,
   logLevel: 'error'
 })
-timeHelperCopies(appPath, scratch)
-run(join(appPath, 'Contents', 'MacOS', 'Orca'), [
-  proof,
-  appPath,
-  'lifecycle',
-  join(process.env.RUNNER_TEMP, 'launchd-proof-lifecycle.json')
-])
-const released = await assembleApp(scratch, identity, entitlementsPath, { released: true })
-await provePrivacyAcrossUpdates({ scratch, proof, released, next: appPath })
+const runPhase = (phase) =>
+  run(join(appPath, 'Contents', 'MacOS', 'Orca'), [
+    proof,
+    appPath,
+    phase,
+    join(process.env.RUNNER_TEMP, `launchd-proof-${phase}.json`)
+  ])
+if (process.argv[2] === 'performance') {
+  runPhase('performance')
+} else {
+  timeHelperCopies(appPath, scratch)
+  runPhase('lifecycle')
+  const released = await assembleApp(scratch, identity, entitlementsPath, { released: true })
+  await provePrivacyAcrossUpdates({ scratch, proof, released, next: appPath })
+}
