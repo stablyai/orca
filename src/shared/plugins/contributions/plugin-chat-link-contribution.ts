@@ -28,6 +28,8 @@ type PatternCost = { paths: number; length: number }
 class PatternRefused extends Error {}
 
 const ZERO_WIDTH_ESCAPES = new Set(['b', 'B'])
+/** Escapes longer than `\` + one character, by the character after `\`: `\xHH`, `\uHHHH`, `\cX`. */
+const FIXED_ESCAPE_LENGTH: Readonly<Record<string, number>> = { x: 4, u: 6, c: 3 }
 
 /**
  * Why bounded quantifiers only: with no `*`, `+` or `{m,}` the regex has a finite choice tree, so
@@ -60,7 +62,8 @@ function patternCost(source: string): PatternCost {
         refuse('must not use backreferences')
       }
       const braced = (next === 'p' || next === 'P' || next === 'u') && source[i + 2] === '{'
-      i = braced ? source.indexOf('}', i) + 1 : i + 2
+      // Why whole: `\x31` is one character; counting `3` and `1` as atoms would inflate the cost.
+      i = braced ? source.indexOf('}', i) + 1 : i + (FIXED_ESCAPE_LENGTH[next] ?? 2)
       return { paths: 1, length: ZERO_WIDTH_ESCAPES.has(next) ? 0 : 1 }
     }
     if (char === '(') {
