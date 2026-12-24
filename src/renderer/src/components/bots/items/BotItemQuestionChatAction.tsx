@@ -1,10 +1,12 @@
-import { useSyncExternalStore } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
-import { subscribeWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { questionHomeOwned } from './bot-question-destination'
 import type { Bot } from '../../../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { openBotChatTab } from '../bot-session-open'
@@ -27,10 +29,31 @@ export function BotItemQuestionChatAction({
   className: string
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+  const snapshot = useWindowOwnershipSnapshot()
+  const visible = useAppStoreFields(
+    [
+      'unifiedTabsByWorktree',
+      'repos',
+      'worktreesByRepo',
+      'detectedWorktreesByRepo',
+      'folderWorkspaces',
+      'projectGroups',
+      'runtimeEnvironments',
+      'runtimeEnvironmentCatalogHydrated',
+      'settings',
+      'restoredRuntimeHostIdByWorkspaceSessionKey',
+      'removedRuntimeEnvironmentIds',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId'
+    ],
+    (state) =>
+      !isBotGroupMemberSession(sessionId) &&
+      questionHomeOwned(state, workspaceId, bot.hostId, sessionId, snapshot)
+  )
   const owned = (): boolean =>
     !isBotGroupMemberSession(sessionId) &&
-    isBotHomeTabOwnedLocally({ ...bot, chatSessionId: sessionId })
-  const visible = useSyncExternalStore(subscribeWindowOwnershipSnapshot, owned, () => false)
+    questionHomeOwned(useAppStore.getState(), workspaceId, bot.hostId, sessionId)
   if (!visible) {
     return null
   }

@@ -38,6 +38,7 @@ import { openingPairedHostId, selectsOtherHost } from './structured-session-open
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { reportStructuredOpen } from './structured-open-outcome'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
   StructuredSessionOpenFeedback
@@ -75,6 +76,7 @@ export async function activateAiVaultStructuredSession(
     current?: () => boolean
     onSuperseded?: () => void
     skipTwin?: boolean
+    onOpened?: (result: Extract<StructuredSessionOpenResult, { kind: 'opened' }>) => void
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
@@ -128,7 +130,7 @@ export async function activateAiVaultStructuredSession(
       options?.onSuperseded?.()
     }
     // A failed or superseded open placed nothing, so its chat is not opened.
-    return result.kind === 'opened'
+    return reportStructuredOpen(result, options?.onOpened)
   } finally {
     intent.stop()
   }

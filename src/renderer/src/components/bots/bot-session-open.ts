@@ -114,7 +114,14 @@ export async function openBotChatTab(
   if (!question) {
     cancelBotItemQuestionOpen()
   }
-  const { current, owned: questionOwned, finish } = botQuestionOpen(bot, sessionId, question)
+  const {
+    current,
+    owned: questionOwned,
+    finish,
+    options: questionOptions,
+    twinOptions,
+    deps: questionDeps
+  } = botQuestionOpen(bot, sessionId, question)
   const retry = (): Promise<boolean> =>
     current()
       ? openBotChatTab(bot, sessionId, undefined, undefined, question)
@@ -150,24 +157,12 @@ export async function openBotChatTab(
       intent.stop()
       return true
     }
-    let destination: { workspaceId: string; hostId: typeof bot.hostId; tabId: string } | undefined
     if (
       !intent.moved() &&
-      focusOpenSessionInTwinRow(
-        folderWorkspaceKey(bot.folderWorkspaceId),
-        sessionId,
-        question
-          ? {
-              hostId: bot.hostId,
-              onFocused: (workspaceId, hostId, tabId) => {
-                destination = { workspaceId, hostId, tabId }
-              }
-            }
-          : undefined
-      )
+      focusOpenSessionInTwinRow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId, twinOptions)
     ) {
       intent.stop()
-      return finish(true, destination)
+      return finish(true)
     }
   }
   if (isBotGroupMemberSession(sessionId)) {
@@ -217,7 +212,12 @@ export async function openBotChatTab(
   return finish(
     await activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId } },
-      { retry, deps: sessionOpenDeps(signal), skipTwin: !!question },
+      {
+        retry,
+        deps: questionDeps(signal) ?? sessionOpenDeps(signal),
+        skipTwin: !!question,
+        ...questionOptions
+      },
       target
     )
   )

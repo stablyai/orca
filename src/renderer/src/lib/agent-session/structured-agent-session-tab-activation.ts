@@ -93,7 +93,16 @@ export function activateStructuredAgentSessionById(args: {
   worktreeId: string
   sessionId: string
   target?: RuntimeClientTarget
+  tabId?: string
 }): boolean {
+  if (args.tabId) {
+    return activateStructuredAgentSessionTab({
+      worktreeId: args.worktreeId,
+      tabId: args.tabId,
+      sessionId: args.sessionId,
+      target: args.target
+    })
+  }
   const tab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
     workspaceId: args.worktreeId,
     sessionId: args.sessionId,
