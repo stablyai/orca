@@ -1,4 +1,4 @@
-import { toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { toLinuxPath, toWindowsWslDrivePath } from '../../../../shared/file-access/wsl-paths'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 
 const DRIVE_PATH = /^([A-Za-z]):[/\\]/
@@ -25,7 +25,16 @@ export function buildWslPaneCdCommand(cwd: string | null, required = false): str
   const drive = DRIVE_PATH.exec(cwd)
   if (!drive) {
     const change = `cd ${quotePosixShell(cwd)}`
-    return required ? `{ ${change} || { ${failure}; }; }` : change
+    if (!required) {
+      return change
+    }
+    // Windows checked a /mnt/<letter> folder through its drive, so the distro must mount it there.
+    const aliasedLetter = toWindowsWslDrivePath(cwd)?.[0]
+    const mounted = aliasedLetter
+      ? `case "$(wslpath -u '${aliasedLetter}:\\' 2>/dev/null)" in ` +
+        `/mnt/${aliasedLetter.toLowerCase()}|/mnt/${aliasedLetter.toLowerCase()}/) ;; *) false ;; esac && `
+      : ''
+    return `{ ${mounted}${change} || { ${failure}; }; }`
   }
   const letter = drive[1].toLowerCase()
   const defaultPath = toLinuxPath(cwd)
