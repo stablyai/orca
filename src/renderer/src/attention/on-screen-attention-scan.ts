@@ -161,14 +161,18 @@ export function startOnScreenAttentionScan(
     lastUnreadAgentCompletionPanes = s.unreadAgentCompletionPanes
 
     // Why: tab-active only proxies "seen"; gate on window visible+focused so away-time transitions don't silently clear the bold signal.
-    const workspaceIds = isOrcaWindowForegroundFocused() ? onScreenWorkspaceIds(s) : []
+    const windowFocused = isOrcaWindowForegroundFocused()
+    const workspaceIds = windowFocused ? onScreenWorkspaceIds(s) : []
     // An editor, browser or empty workspace has no targets but still reads its flag on arrival.
     const targets = workspaceIds.length === 0 ? [] : resolveAutoAckTabTargets(s)
     env.viewReporter?.update(s, workspaceIds, targets)
     if (workspaceIds.length === 0) {
       lastReadScreenKey = null
-      lastShownTabIds = new Set()
-      lastFocusedTabIds = new Set()
+      // Switching apps leaves the window, not the tab: a mark on the open tab outlives it.
+      if (windowFocused) {
+        lastShownTabIds = new Set()
+        lastFocusedTabIds = new Set()
+      }
       return
     }
     const screenKey = [
