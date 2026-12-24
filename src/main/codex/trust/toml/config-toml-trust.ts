@@ -38,14 +38,13 @@ export type CodexEventLabel =
   | 'interrupt'
 
 export type CodexTrustEntry = {
-  /** Path on disk to the hooks.json that declares the hook (the "key_source"). */
   sourcePath: string
   eventLabel: CodexEventLabel
   /** 0-based index of the matcher group within the event array. */
   groupIndex: number
   /** 0-based index of the handler within the matcher group's `hooks` array. */
   handlerIndex: number
-  /** The exact `command` string written to hooks.json. */
+  /** The exact `command` string written to hooks.json; empty for commandless `mcp_tool` handlers. */
   command: string
   /** Seconds: Interrupt defaults to 1 and clamps to 1–3; other events default to 600, minimum 1. */
   timeoutSec?: number

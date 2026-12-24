@@ -28,7 +28,7 @@ describe('Windows native hook guard', () => {
     ]) {
       const hook = buildWindowsNativeHookGuard(exeIn(home), 'claude', ENV)
       expect(hook?.command).toBe('C:\\Windows\\System32\\cmd.exe')
-      expect(parseWindowsNativeHookGuard(hook!.command, hook!.args!)).toEqual({
+      expect(parseWindowsNativeHookGuard(hook!.command!, hook!.args!)).toEqual({
         exePath: exeIn(home),
         agent: 'claude'
       })

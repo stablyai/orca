@@ -53,6 +53,14 @@ export function normalizeCodexHookTimeoutSec(
 }
 
 export function computeCodexTrustedHash(entry: CodexTrustEntry): string {
+  // Empty-command mcp_tool handlers have no Orca-representable identity; Codex's verbatim hash is
+  // the only correct answer (#7110 pattern). Refusing to guess leaves the trust write untouched.
+  if (entry.command === '') {
+    if (entry.trustedHash === undefined) {
+      throw new Error('mcp_tool hook trust requires the hash recorded by Codex')
+    }
+    return entry.trustedHash
+  }
   const handler: Record<string, unknown> = {
     type: 'command',
     command: entry.command,

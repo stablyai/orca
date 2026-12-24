@@ -79,6 +79,13 @@ function resolveTrustedSystemHookState(
   trustEntries: ReadonlyMap<string, CodexHookTrustState>,
   trustedHashesByEvent: ReadonlyMap<CodexEventLabel, Map<string, boolean>>
 ): TrustedSystemHookSignatureState | null {
+  // Commandless mcp_tool hooks: Orca cannot recompute identity, so trust survives only as recorded.
+  if (entry.command === '') {
+    const recorded = trustEntries.get(computeTrustKey(entry))
+    return recorded?.trustedHash
+      ? { enabled: recorded.enabled !== false, trustedHash: recorded.trustedHash }
+      : null
+  }
   const expectedHash = computeTrustedHash(entry)
   const state = trustEntries.get(computeTrustKey(entry))
   if (state?.trustedHash === expectedHash) {

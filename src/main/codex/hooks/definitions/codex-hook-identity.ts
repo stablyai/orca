@@ -40,6 +40,11 @@ export function getCodexManagedScriptFileName(): string {
   return process.platform === 'win32' ? 'codex-hook.cmd' : 'codex-hook.sh'
 }
 
+/** Commandless `mcp_tool` handlers: Codex hashes them, so trust must carry the verbatim hash. */
+export function isCommandlessCodexHook(hook: HookCommandConfig): boolean {
+  return hook.type === 'mcp_tool' && typeof hook.command !== 'string'
+}
+
 export function createCodexHookTrustEntry(
   sourcePath: string,
   eventName: string,
@@ -49,7 +54,7 @@ export function createCodexHookTrustEntry(
   hook: HookCommandConfig
 ): CodexTrustEntry | null {
   const eventLabel = CODEX_HOOK_EVENT_LABEL[eventName]
-  if (!eventLabel || !hook.command) {
+  if (!eventLabel || (!hook.command && !isCommandlessCodexHook(hook))) {
     return null
   }
 
@@ -58,7 +63,7 @@ export function createCodexHookTrustEntry(
     eventLabel,
     groupIndex,
     handlerIndex,
-    command: hook.command,
+    command: hook.command ?? '',
     ...(typeof hook.timeout === 'number' ? { timeoutSec: hook.timeout } : {}),
     ...(typeof hook.async === 'boolean' ? { async: hook.async } : {}),
     ...(typeof definition.matcher === 'string' ? { matcher: definition.matcher } : {}),
@@ -68,6 +73,17 @@ export function createCodexHookTrustEntry(
 
 // Match content across homes despite position shifts from deduplication and prepended managed hooks.
 export function getCodexHookTrustSignature(entry: CodexTrustEntry): string {
+  // Commandless mcp_tool hooks: Codex hashes content Orca cannot rebuild, so identity stops at the empty command.
+  if (entry.command === '') {
+    return JSON.stringify({
+      eventLabel: entry.eventLabel,
+      mcpTool: true,
+      timeoutSec: normalizeCodexHookTimeoutSec(entry.eventLabel, entry.timeoutSec),
+      async: entry.async ?? false,
+      matcher: entry.matcher ?? null,
+      statusMessage: entry.statusMessage ?? null
+    })
+  }
   return JSON.stringify({
     eventLabel: entry.eventLabel,
     command: entry.command,

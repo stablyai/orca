@@ -18,12 +18,12 @@ describe('CLAUDE_MANAGED_HOOK_COMMAND_PATTERN', () => {
     ).command
 
     expect(encoded).toMatch(/^\S+powershell\.exe -NoProfile -EncodedCommand \S+$/)
-    expect(detects(encoded)).toBe(true)
+    expect(detects(encoded!)).toBe(true)
     expect(detects(getRemoteManagedEventCommand('Stop', posix))).toBe(true)
     expect(detects(getRemoteManagedEventCommand('PostCompact', posix))).toBe(true)
     expect(
       detects(
-        getWindowsManagedLifecycleHook('C:\\Users\\u\\.orca\\agent-hooks\\claude-hook.cmd').command
+        getWindowsManagedLifecycleHook('C:\\Users\\u\\.orca\\agent-hooks\\claude-hook.cmd').command!
       )
     ).toBe(true)
     expect(detects(`${wrapWindowsDirectCmdHookCommand(nativeExe)} claude`)).toBe(true)

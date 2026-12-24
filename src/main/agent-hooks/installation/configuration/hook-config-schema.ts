@@ -1,6 +1,7 @@
 export type HookCommandConfig = {
-  type: 'command'
-  command: string
+  // Codex also declares commandless `mcp_tool` handlers; identity comes from Codex's own hash.
+  type: 'command' | 'mcp_tool'
+  command?: string
   args?: string[]
   timeout?: number
   async?: boolean

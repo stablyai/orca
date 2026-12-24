@@ -94,6 +94,11 @@ export function removeStaleRuntimeHookTrustEntries(
       entry.trustedHash ?? computeTrustedHash(entry)
     ])
   )
+  const commandlessKeys = new Set(
+    expectedEntries
+      .filter((entry) => entry.command === '')
+      .map((entry) => normalizeHookTrustKeyForLookup(computeTrustKey(entry)))
+  )
   const canonicalRuntimeHooksPath = getCodexExplicitHomeHookSourcePath(runtimeHooksPath)
   const staleKeys: string[] = []
   for (const [key, state] of readHookTrustEntries(tomlPath)) {
@@ -101,7 +106,13 @@ export function removeStaleRuntimeHookTrustEntries(
     if (!parsed || !codexHookSourcePathsEqual(parsed.sourcePath, canonicalRuntimeHooksPath)) {
       continue
     }
-    const expectedHash = expectedHashes.get(normalizeHookTrustKeyForLookup(key))
+    const normalizedKey = normalizeHookTrustKeyForLookup(key)
+    // Codex's mcp_tool hashes are unavailable here and drift with upstream versions, so a
+    // verbatim comparison cannot prove staleness; keeping the approval can only ever over-trust.
+    if (commandlessKeys.has(normalizedKey) && state.trustedHash !== undefined) {
+      continue
+    }
+    const expectedHash = expectedHashes.get(normalizedKey)
     // Undefined hashes from conflicting tables must not match unexpected keys and survive cleanup.
     if (expectedHash !== undefined && expectedHash === state.trustedHash) {
       continue

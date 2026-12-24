@@ -30,7 +30,8 @@ import {
   CODEX_EVENT_NAME_BY_LABEL,
   createCodexHookTrustEntry,
   getCodexUserHookMirrorSignature,
-  getCodexManagedScriptFileName
+  getCodexManagedScriptFileName,
+  isCommandlessCodexHook
 } from '../../hooks/definitions/codex-hook-identity'
 
 // Promote runtime approvals before mirroring so users do not have to approve them on every launch.
@@ -211,7 +212,10 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
       ? definition.hooks[parsed.handlerIndex]
       : undefined
     // Keep managed-hook trust confined to the runtime home.
-    if (!definition || !hook?.command || isManagedCommand(hook.command)) {
+    if (!definition || !hook || isManagedCommand(hook.command)) {
+      continue
+    }
+    if (!hook.command && !isCommandlessCodexHook(hook)) {
       continue
     }
     const runtimeEntry = createCodexHookTrustEntry(

@@ -46,7 +46,7 @@ function findOrcaHandlers(
   return definitions.flatMap((definition, groupIndex) =>
     Array.isArray(definition.hooks)
       ? definition.hooks.flatMap((hook) =>
-          isOrcaCommand(hook.command)
+          isOrcaCommand(hook.command) && typeof hook.command === 'string'
             ? [{ groupIndex, hook, form: readCodexHookCommandForm(hook.command, command) }]
             : []
         )
