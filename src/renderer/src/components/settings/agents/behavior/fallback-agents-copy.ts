@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../../search/settings-search'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { searchKeywords } from '../../search/settings-search-keywords'
 
 /** The Agents pane section holding the shared fallback-agent list. */
 export const AGENT_FALLBACK_AGENTS_SECTION_ID = 'agents-fallback-agents'
@@ -33,12 +33,12 @@ export function getFallbackAgentsSearchEntry(): SettingsSearchEntry {
     targetSectionId: AGENT_FALLBACK_AGENTS_SECTION_ID,
     title: getFallbackAgentsTitle(),
     description: getFallbackAgentsDescription(),
-    keywords: [
-      ...translateSearchKeyword('settings.fallbackAgents.searchLimit', 'usage limit'),
-      ...translateSearchKeyword('settings.fallbackAgents.searchBackup', 'backup agent'),
-      ...translateSearchKeyword('settings.fallbackAgents.searchQuota', 'quota'),
-      ...translateSearchKeyword('settings.fallbackAgents.searchWorkers', 'workers'),
-      ...translateSearchKeyword('settings.fallbackAgents.searchBots', 'bots')
-    ]
+    keywords: searchKeywords([
+      ['settings.fallbackAgents.searchLimit', 'usage limit'],
+      ['settings.fallbackAgents.searchBackup', 'backup agent'],
+      ['settings.fallbackAgents.searchQuota', 'quota'],
+      ['settings.fallbackAgents.searchWorkers', 'workers'],
+      ['settings.fallbackAgents.searchBots', 'bots']
+    ])
   }
 }
