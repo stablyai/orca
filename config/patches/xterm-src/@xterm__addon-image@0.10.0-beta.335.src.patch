@@ -404,7 +404,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
  
    public get document(): Document | undefined {
 diff --git a/src/ImageStorage.ts b/src/ImageStorage.ts
-index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d172458f8 100644
+index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..f96def80b94dfcaa20890793ef86472e5156be97 100644
 --- a/src/ImageStorage.ts
 +++ b/src/ImageStorage.ts
 @@ -6,7 +6,7 @@
@@ -463,7 +463,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
    }
  
    /**
-@@ -155,6 +160,118 @@ export class ImageStorage implements IDisposable {
+@@ -155,6 +160,119 @@ export class ImageStorage implements IDisposable {
      }
    }
  
@@ -479,6 +479,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
 +
 +  /** Drop placed rows from the screen rows `start` up to, not including, `end`. */
 +  public clearPlacedRows(start: number, end: number): void {
++    if (!this._images.size) return;
 +    const buffer = this._terminal._core.buffer;
 +    for (let y = start; y < end; ++y) {
 +      const line = buffer.lines.get(buffer.ybase + y);
@@ -582,7 +583,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
    /**
     * Method to add an image to the storage.
     * @param img - The image to add (canvas or bitmap).
-@@ -197,10 +314,15 @@ export class ImageStorage implements IDisposable {
+@@ -197,10 +315,15 @@ export class ImageStorage implements IDisposable {
      this._terminal._core._inputHandler._dirtyRowTracker.markDirty(buffer.y);
      for (let row = 0; row < rows; ++row) {
        const line = buffer.lines.get(buffer.y + buffer.ybase)!;
@@ -601,7 +602,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
        }
        if (opts.scrolling) {
          if (row < rows - 1) this._terminal._core._inputHandler.lineFeed();
-@@ -226,7 +348,7 @@ export class ImageStorage implements IDisposable {
+@@ -226,7 +349,7 @@ export class ImageStorage implements IDisposable {
      // deleted images with zero tile count
      const zero = [];
      for (const [id, spec] of this._images.entries()) {
@@ -610,7 +611,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
          spec.marker?.dispose();
          zero.push(id);
        }
-@@ -244,6 +366,7 @@ export class ImageStorage implements IDisposable {
+@@ -244,6 +367,7 @@ export class ImageStorage implements IDisposable {
          this._delImg(imageId);
        }
      });
@@ -618,7 +619,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
  
      // since markers do not work on alternate for some reason,
      // we evict images here manually
-@@ -349,6 +472,7 @@ export class ImageStorage implements IDisposable {
+@@ -349,6 +473,7 @@ export class ImageStorage implements IDisposable {
      for (let row = start; row <= end; ++row) {
        const line = buffer.lines.get(row + buffer.ydisp);
        if (!line) return;
@@ -626,7 +627,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
        for (let col = 0; col < cols; ++col) {
          const e = line.getExtended(col)?.payload;
          if (e instanceof ImageTileInfo) {
-@@ -386,6 +510,12 @@ export class ImageStorage implements IDisposable {
+@@ -386,6 +511,12 @@ export class ImageStorage implements IDisposable {
            }
          }
        }
@@ -639,7 +640,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
      }
  
      // Sort by z-index so lower z draws first (higher z renders on top)
-@@ -403,6 +533,8 @@ export class ImageStorage implements IDisposable {
+@@ -403,6 +534,8 @@ export class ImageStorage implements IDisposable {
    }
  
    public viewportResize(metrics: { cols: number, rows: number }): void {
@@ -648,7 +649,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
      // exit early if we have nothing in storage
      if (!this._images.size) {
        this._viewportMetrics = metrics;
-@@ -468,8 +600,8 @@ export class ImageStorage implements IDisposable {
+@@ -468,8 +601,8 @@ export class ImageStorage implements IDisposable {
      const buffer = this._terminal._core.buffer;
      const line = buffer.lines.get(y);
      if (line) {
@@ -659,7 +660,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
          const orig = this._images.get(e.imageId)?.orig;
          if (window.ImageBitmap && orig instanceof ImageBitmap) {
            const canvas = ImageRenderer.createCanvas(window.document, orig.width, orig.height);
-@@ -488,8 +620,8 @@ export class ImageStorage implements IDisposable {
+@@ -488,8 +621,8 @@ export class ImageStorage implements IDisposable {
      const buffer = this._terminal._core.buffer;
      const line = buffer.lines.get(y);
      if (line) {
@@ -670,7 +671,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
          const spec = this._images.get(e.imageId);
          if (spec) {
            return this._renderer.extractTile(spec, e.tileId);
-@@ -558,6 +690,10 @@ export class ImageStorage implements IDisposable {
+@@ -558,6 +691,10 @@ export class ImageStorage implements IDisposable {
        if (!line) {
          continue;
        }
@@ -681,7 +682,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..fbb9df091f040d7ae6a8dca95b06d55d
        for (let x = 0; x < this._terminal.cols; ++x) {
          const payload = line.getExtended(x)?.payload;
          if (payload instanceof ImageTileInfo) {
-@@ -571,7 +707,7 @@ export class ImageStorage implements IDisposable {
+@@ -571,7 +708,7 @@ export class ImageStorage implements IDisposable {
      // deleted images with zero tile count
      const zero = [];
      for (const [id, spec] of this._images.entries()) {
