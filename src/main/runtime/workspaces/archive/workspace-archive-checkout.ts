@@ -36,7 +36,7 @@ import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-import { materializeWorktreeContentPaths } from '../creation/runtime-local-worktree-materialization'
+import { materializeWorktreeContentPaths } from '../../../workspaces/creation/worktree-content-paths'
 
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(
@@ -173,7 +173,7 @@ export async function recreateArchivedCheckout(
     }
     // Archive only took clean checkouts; anything else is a restore cut short before Git checked out.
     const { stdout } = await gitExecFileAsync(
-      ['status', '--porcelain'],
+      ['status', '--porcelain', '--untracked-files=normal', '--no-renames'],
       gitExecOptions(path, gitOptions)
     )
     if (stdout.trim()) {

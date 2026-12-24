@@ -8,6 +8,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { decodeClaudeTranscriptLine } from './transcript-line-decoders-claude'
+import { decodeMuseTurnLifecycle } from './transcript-turn-lifecycle-muse'
 import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import {
   claudeInterruptedMessageId,
@@ -30,6 +31,9 @@ export function nativeChatTurnLifecycleDecoderForAgent(
   }
   if (transcriptAgent === 'claude') {
     return decodeClaudeTurnLifecycle
+  }
+  if (transcriptAgent === 'muse') {
+    return decodeMuseTurnLifecycle
   }
   return null
 }
@@ -90,12 +94,12 @@ export function decodeClaudeTurnLifecycle(
     }
     const strippedMessage = asRecord(stripped.message)
     const stopReason = strippedMessage?.stop_reason
-    // Legacy rows may omit stop_reason; only complete prose without tool_use can supply that fallback.
+    // A tool_use row never ends a turn, even with a terminal stop_reason (Code Mode's virtual
+    // REPL rows); legacy rows may omit stop_reason, so complete prose supplies that fallback.
     const isTerminal =
-      isClaudeTerminalStopReason(stopReason) ||
-      (stopReason == null &&
-        assistantHasRenderableContent(strippedMessage) &&
-        !assistantHasToolUse(strippedMessage))
+      !assistantHasToolUse(strippedMessage) &&
+      (isClaudeTerminalStopReason(stopReason) ||
+        (stopReason == null && assistantHasRenderableContent(strippedMessage)))
     if (isTerminal) {
       return {
         state: 'completed',

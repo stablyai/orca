@@ -123,6 +123,7 @@ describe('teammate view host status, chat materialization, and device-scoped cha
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     clearRuntimeCompatibilityCache()
@@ -177,6 +178,8 @@ describe('teammate view host status, chat materialization, and device-scoped cha
     act(() => viewTeammateWorkspace(AGENT, 'acct-p', 'people-row'))
     await ensureRuntimeEnvironmentCompatible(VIEW)
 
+    // Keep the activation refresh and its scheduled retries inside this view's API fixture.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const opened = await act(() =>
       activateAiVaultStructuredSession(
         { structuredSession: { workspaceId: K, sessionId: 'new-chat-1' } },
@@ -184,6 +187,7 @@ describe('teammate view host status, chat materialization, and device-scoped cha
         { kind: 'environment', environmentId: VIEW }
       )
     )
+    await act(() => vi.dynamicImportSettled())
     expect(opened).toBe(true)
     expect(toastError).not.toHaveBeenCalled()
     expect(

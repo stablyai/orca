@@ -1,7 +1,9 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
+import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
-import type { BotItemDecision } from './bot-item-ask'
+import type { BotItemDescriptionFields } from './bot-item-description-snippet'
+import type { BotItemQuestion } from './bot-item-question-view'
 import type { BotChatPerson } from './bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
@@ -27,9 +29,8 @@ export function botItemPickerStatuses(waiting: boolean): readonly BotItemStatus[
   return waiting ? BOT_ITEM_STATUSES : BOT_ITEM_STATUSES.filter((status) => status !== 'waiting')
 }
 
-export function isOpenBotItemStatus(status: BotItemStatus): boolean {
-  return BOT_ITEM_OPEN_STATUSES.includes(status)
-}
+export const isOpenBotItemStatus = (status: BotItemStatus): boolean =>
+  BOT_ITEM_OPEN_STATUSES.includes(status)
 
 /** Refused writes, by code: an item that isn't there, a closed item's fields, a field write from a bot
  *  that doesn't own it, a file a newer Orca changed, and a snooze from a view the bot has since changed. */
@@ -155,6 +156,8 @@ export type BotItemLinkView =
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
       neverStarted?: true
       host: string | null
+      /** The paired server's id on the bot's host; never derived from its display name. */
+      hostEnvironmentId?: string
       /** Activity read from orchestration's own records, never copied onto the item. */
       startedAt: number | null
       settledAt: number | null
@@ -177,6 +180,8 @@ export type BotItemLinkView =
       active: boolean
       /** Its triggers while it exists, for its label; absent from older hosts. */
       on?: AutomationLabelTrigger[]
+      /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
+      wakesAt?: number
     }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
@@ -275,14 +280,13 @@ export type BotItemEvent = {
   at: number
 }
 
-export type BotItem = {
+export type BotItem = BotItemDescriptionFields & {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
   /** Who is assigned to act on this item: the owning bot (default) or the human owner. Absent from older hosts. */
   assignee?: BotItemAssignee
   title: string
-  description: string | null
   doneMeans: string | null
   status: BotItemStatus
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
@@ -291,12 +295,14 @@ export type BotItem = {
   /** The teammates it is for, on the owner's list; absent for the owner's own and from older hosts. */
   people?: BotChatPerson[]
   /** Needs you: the agent's comment asking the owner. `gist`: its body's first line; `decisions`: its
-   *  question lines (`--ask`) and their quick replies (`--option`). */
-  question: { eventId: string; text: string; gist?: string; decisions?: BotItemDecision[] } | null
+   *  question lines (`--ask`) and their quick replies (`--option`); `images`: attached images (absent on older hosts). */
+  question: BotItemQuestion | null
   /** The ask waiting on the owner, which can be older than `question` when a later question left it
    *  open, and can outlast the Needs you another ask's answer ended; the item's view reads back to it.
    *  Absent from older hosts and from lists. */
   waitingAsk?: string
+  /** Only in the item's own view, while its newest comment is unanswered. Older hosts omit it. */
+  commentMail?: BotItemCommentMail
   closeNote: string | null
   /** Waiting: what it waits on, and when that was set. */
   wait: { text: string; at: number } | null
@@ -314,9 +320,7 @@ export type BotItem = {
 }
 
 /** How the Items list and item view show an item's number: `#35`. */
-export function formatBotItemNumber(number: number): string {
-  return `#${number}`
-}
+export const formatBotItemNumber = (number: number): string => `#${number}`
 
 export function botItemEventId(id: number): string {
   return `e${id}`
@@ -359,7 +363,6 @@ export function parseGitHubPrRefOrLink(raw: string): string | null {
   return match ? `${match[1]}/${match[2]}#${match[3]}` : null
 }
 
-export const BOT_ITEM_STALE_DAY_CHOICES = [3, 5, 7, 14] as const
 export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
 
 export const BOT_ITEM_DAY_MS = 24 * 60 * 60_000

@@ -16,7 +16,7 @@ export async function mcpCallerWorkspace(
   if (given.outside) {
     return null
   }
-  const named = given.workspace?.trim() || process.env.ORCA_WORKSPACE_ID?.trim()
+  const named = given.workspace ?? process.env.ORCA_WORKSPACE_ID?.trim()
   if (named) {
     return named
   }

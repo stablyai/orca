@@ -1,4 +1,5 @@
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { botRequestIdsOf } from './bot-turn-window'
 import { readNewestBotActingTurn } from './bot-acting-turn-read'
@@ -12,15 +13,38 @@ export async function botRequestsTurnAnswered(
   reads: Pick<JournalSqlReads, 'turnAttribution' | 'operationWindow'>,
   turnId: string,
   isBotRequest: (messageId: string) => boolean,
-  { reportFallback }: { reportFallback: boolean }
+  {
+    reportFallback,
+    parentRequestOf
+  }: {
+    reportFallback: boolean
+    /** Parent request answered by a child whose reply or notice woke this turn, so intervening
+     *  request turns never strand it. */
+    parentRequestOf?: (messageId: string) => string | null
+  }
 ): Promise<string[]> {
   const { messages } = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
   if (!messages?.length) {
     return []
   }
-  const requests = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
-  if (requests.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
-    return requests
+  const direct = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
+  const wokenParents =
+    reportFallback && parentRequestOf
+      ? messages.flatMap((item) =>
+          botRequestIdsOf(item.body, (id) => !isBotRequest(id)).flatMap((messageId) => {
+            const parentId = parentRequestOf(messageId)
+            return parentId && isBotRequest(parentId) ? [parentId] : []
+          })
+        )
+      : []
+  // Only a direct incoming request preempts the acting-turn fallback; a mail-only child wake must
+  // still carry any deferred acting handoff from the prior turn alongside the woken parent.
+  if (
+    direct.length > 0 ||
+    !reportFallback ||
+    messages.some((item) => !isAgentMail(item.body) && !isUsageLimitContinueOpener(item.body))
+  ) {
+    return [...new Set([...direct, ...wokenParents])]
   }
   // Only which requests it took matters here, not whom they act for.
   const acting = await readNewestBotActingTurn(
@@ -33,8 +57,15 @@ export async function botRequestsTurnAnswered(
     },
     turnId
   )
-  return acting.requestIds
+  return [...new Set([...wokenParents, ...acting.requestIds])]
 }
 
 const isAgentMail = (body: AgentJournalItemBody): boolean =>
   body.kind === 'message' && body.from !== undefined
+
+const isUsageLimitContinueOpener = (body: AgentJournalItemBody): boolean =>
+  body.kind === 'message' &&
+  body.role === 'user' &&
+  body.blocks.length === 1 &&
+  body.blocks[0].type === 'text' &&
+  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE

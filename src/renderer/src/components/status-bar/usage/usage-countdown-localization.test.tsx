@@ -12,7 +12,8 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ZcodeUsageWindowView } from '../../settings/accounts/usage/zcode-plan-usage-windows'
 import { StatusBarUsageFormatSetting } from '../../settings/appearance/StatusBarUsageFormatSetting'
-import { formatResetCreditExpiry, ProviderPanel } from './provider-usage-panel'
+import { formatResetCreditExpiry } from './provider-usage-labels'
+import { ProviderPanel } from './provider-usage-panel'
 import {
   formatCompactResetDuration,
   formatRateLimitWindowChipLabel
@@ -174,6 +175,6 @@ it('localizes the default caller and headline return values without changing dur
   )
 
   await selectLanguage('de')
-  expect(formatRateLimitWindowChipLabel(weekly, NOW)).toBe('2d 9h')
-  expect(formatCompactResetDuration(1, translate)).toBe('0m')
+  expect(formatRateLimitWindowChipLabel(weekly, NOW)).toBe('2 Tg. 9 Std.')
+  expect(formatCompactResetDuration(1, translate)).toBe('0 Min.')
 })

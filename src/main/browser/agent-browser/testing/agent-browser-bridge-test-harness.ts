@@ -32,15 +32,18 @@ export function mockBrowserManager(
     },
     getWorktreeIdForTab: (tabId: string) => worktrees.get(tabId),
     getPopupPages: () => [],
+    isListedServerPopupPage: () => false,
+    hasListedServerPopupPages: () => false,
+    closePopupPage: async () => false,
     getGuestWebContentsId: vi.fn(() => null),
     getSessionProfileIdForTab: vi.fn(() => null),
     getBrowserPageLoadError: vi.fn(() => null),
+    getBrowserPageHttpStatus: vi.fn(() => null),
     getInFlightNavigationUrl: () => null,
     getBrowserPageCertificateFailure: vi.fn(() => null),
     unregisterGuest: vi.fn(),
     holdPaintForCapture: () => () => {},
     holdGuestActive: () => () => {},
-    showAgentViewportInPane: () => {},
     beginAgentCommand: () => ({
       agent: false,
       run: (execute: () => Promise<unknown>) => execute(),
@@ -133,7 +136,7 @@ export function overrideBridgeWebContentsLookup(
     configurable: true,
     enumerable: true,
     writable: true,
-    value: function (id: number) {
+    value(id: number) {
       const target: unknown = webContentsFromIdMock(id)
       return target &&
         typeof target === 'object' &&

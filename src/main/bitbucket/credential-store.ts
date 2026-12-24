@@ -116,13 +116,6 @@ export function getStoredBitbucketCredentialError(): string | null {
   return credentialError
 }
 
-// Without force, read memory only; forced decryption can throw CredentialDecryptionError.
-export async function loadStoredBitbucketSecret(
-  options: { force?: boolean } = {}
-): Promise<BitbucketStoredSecret | null> {
-  return inCredentialFileOrder(`${getSecretPath()}.mutation`, () => loadSecret(options))
-}
-
 export async function loadStoredBitbucketCredential(options: { force?: boolean } = {}): Promise<{
   secret: BitbucketStoredSecret | null
   metadata: BitbucketStoredMetadata | null
@@ -145,7 +138,7 @@ async function loadSecret(options: { force?: boolean }): Promise<BitbucketStored
     return null
   }
   try {
-    const token = readStoredCredentialToken('Bitbucket', await readFile(path))
+    const token = await readStoredCredentialToken('Bitbucket', await readFile(path))
     if (!token) {
       return null
     }
@@ -225,12 +218,4 @@ export async function clearStoredBitbucketCredential(): Promise<void> {
       credentialError = null
     }
   })
-}
-
-/** @internal - tests need a clean in-memory cache between cases. */
-export function _resetBitbucketCredentialCache(): void {
-  cachedMetadata = null
-  metadataLoadedFromDisk = false
-  cachedSecret = null
-  credentialError = null
 }

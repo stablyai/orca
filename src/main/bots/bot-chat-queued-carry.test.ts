@@ -16,6 +16,7 @@ import {
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
+import { structuredAgentSessionCompactBody } from '../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { botChatSessions } from './bot-chat-session'
@@ -103,8 +104,8 @@ describe('replacing a chat carries its unsent queued messages', () => {
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
-        setHome: async (_id, of, sessionId) => {
-          bot = { ...bot, ...withBotHome(bot, of, sessionId) }
+        setHome: async (_id, of, home) => {
+          bot = { ...bot, ...withBotHome(bot, of, home) }
           return bot
         }
       },
@@ -122,6 +123,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
         )
         return { stopped: true }
       },
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     await current.workingSend()
@@ -257,6 +259,18 @@ describe('replacing a chat carries its unsent queued messages', () => {
 
   it('drops the mode when the new chat runs an agent without one', async () => {
     expect((await sendsPlanCard('claude', NO_STRUCTURED_AGENTS))?.interactionMode).toBeUndefined()
+  })
+
+  it('leaves a queued conversation command in the old chat instead of moving it', async () => {
+    const { chats } = await setup()
+    const { queuedMessages } = (await rig!.host.conversation(HOST_TEST_SESSION)).journal
+    await queuedMessages.insert({
+      messageId: 'compact',
+      body: structuredAgentSessionCompactBody('focus on tests')
+    })
+    const next = await chats.reset('bot-1', 'owner')
+    expect((await received(next)).map(textOf)).not.toContain('/compact focus on tests')
+    expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toContain('/compact focus on tests')
   })
 
   it('keeps them in the old chat when the new chat cannot be made', async () => {

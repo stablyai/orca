@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { openComposioPage, saveComposioKey } from '../composio/composio-client'
 import { useComposioKey, type ComposioKeyScope } from '../composio/composio-key-client'
 import { BotAppLogo } from './BotAppRow'
@@ -93,6 +93,9 @@ export function ComposioAccountStep({
         className={FORM_BODY}
         onSubmit={(event) => {
           event.preventDefault()
+          if (!trimmed && !busy) {
+            setError(t('forms.required', 'This field is required.'))
+          }
           if (!trimmed || busy) {
             return
           }
@@ -156,7 +159,10 @@ export function ComposioAccountStep({
           value={key}
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
-          onChange={(event) => setKey(event.target.value)}
+          onChange={(event) => {
+            setError(null)
+            setKey(event.target.value)
+          }}
         />
         {replacing?.permission ? (
           <p className="mt-1.5 text-xs text-muted-foreground">
@@ -187,7 +193,7 @@ export function ComposioAccountStep({
               )}
         </p>
         <div className="mt-5 flex justify-end">
-          <Button type="submit" size="sm" disabled={busy || !trimmed}>
+          <Button type="submit" size="sm" disabled={busy}>
             {busy
               ? t('bots.composio.key.checking', 'Checking…')
               : replacing

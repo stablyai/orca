@@ -1,8 +1,8 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubCommentResult } from '../../../../../shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
@@ -17,8 +17,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createConversationCommentActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'addPRConversationComment'> => ({
   addPRConversationComment: async (repoPath, prNumber, body, options) => {
     try {
@@ -94,7 +94,7 @@ export const createConversationCommentActions = (
       inflightCommentsRequests.get(cacheKey)?.postedComments.push(result.comment)
       return result
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: readIpcErrorDetail(err) ?? String(err) }
     }
   }
 })

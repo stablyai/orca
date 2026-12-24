@@ -61,32 +61,32 @@ function configureBrowserSessionUserAgentPolicy(sess: Session, installExceptions
 export function forgetBrowserSessionPartitionConfiguration(partition: string): void {
   configuredPartitions.delete(partition)
 }
+
+export function isBrowserSessionPartitionConfigured(partition: string): boolean {
+  return configuredPartitions.has(partition)
+}
+
 export type BrowserPartitionPermissionPolicy = 'browser' | 'deny'
 
-// Keep async so initialization errors reach callers through the returned promise.
-export async function installBrowserSessionPartitionPolicies(
+export type BrowserSessionPartitionPolicyOptions = BrowserSessionPermissionOptions & {
+  downloads?: BrowserPartitionDownloadPolicy
+  permissions?: BrowserPartitionPermissionPolicy
+  applyAppWideProxy?: boolean
+  userAgentExceptions?: boolean
+  /** False for a session that blocks all network itself, so no certificate exception can apply. */
+  certificateRequestGuard?: boolean
+}
+
+/** Installs mandatory synchronous partition policies (UA, cert guard, permissions, downloads); throws synchronously on failure. */
+export function installBrowserSessionPartitionPoliciesSync(
   profile: BrowserSessionProfile,
-  options: BrowserSessionPermissionOptions & {
-    downloads?: BrowserPartitionDownloadPolicy
-    permissions?: BrowserPartitionPermissionPolicy
-    applyAppWideProxy?: boolean
-    userAgentExceptions?: boolean
-    /** False for a session that blocks all network itself, so no certificate exception can apply. */
-    certificateRequestGuard?: boolean
-  } = {}
-): Promise<void> {
+  options: Omit<BrowserSessionPartitionPolicyOptions, 'applyAppWideProxy'> = {}
+): Session {
   const { partition } = profile
   const sess = session.fromPartition(partition)
   configureBrowserSessionUserAgentPolicy(sess, options.userAgentExceptions !== false)
-  // Route partitions own a SOCKS policy that the app proxy must not overwrite.
-  const proxyReady = (
-    options.applyAppWideProxy === false ? Promise.resolve() : applyProxyToBrowserSession(sess)
-  ).catch((error: unknown) => {
-    clearProxySessionCredentials(sess)
-    throw error
-  })
   if (configuredPartitions.has(partition)) {
-    return proxyReady
+    return sess
   }
 
   if (options.certificateRequestGuard !== false) {
@@ -121,13 +121,23 @@ export async function installBrowserSessionPartitionPolicies(
       : handleRestrictedFileSystemAccess
   )
   configuredPartitions.add(partition)
-  return proxyReady
+  return sess
 }
 
-export function restoreBrowserSessionPartitionPolicies(profile: BrowserSessionProfile): void {
-  void installBrowserSessionPartitionPolicies(profile).catch(() => {
-    console.warn('[proxy] Failed to apply proxy to browser partition', profile.partition)
+// Keep async so initialization errors reach callers through the returned promise.
+export async function installBrowserSessionPartitionPolicies(
+  profile: BrowserSessionProfile,
+  options: BrowserSessionPartitionPolicyOptions = {}
+): Promise<void> {
+  const sess = installBrowserSessionPartitionPoliciesSync(profile, options)
+  // Route partitions own a SOCKS policy that the app proxy must not overwrite.
+  const proxyReady = (
+    options.applyAppWideProxy === false ? Promise.resolve() : applyProxyToBrowserSession(sess)
+  ).catch((error: unknown) => {
+    clearProxySessionCredentials(sess)
+    throw error
   })
+  return proxyReady
 }
 
 export function clearBrowserSessionPartitionPolicies(partition: string, sess: Session): void {

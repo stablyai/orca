@@ -5,10 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { createOrcaI18n, type OrcaI18n } from '../../../../shared/i18n/orca-i18n-instance'
 import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
-import {
-  formatKimiSessionExpired,
-  getProviderUsageErrorMessage
-} from '../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { getProviderUsageErrorMessage } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
 import { fetchKimiRateLimits } from './kimi-fetcher'
 
 const fetchMock = vi.hoisted(() => vi.fn())
@@ -77,7 +75,7 @@ describe('Kimi expired-session shared usage copy', () => {
     ],
     ['wsl', null, 'Kimi session expired — run kimi in the default WSL distro, then retry usage.']
   ] as const)(
-    '%s %s: getProviderUsageErrorMessage and formatKimiSessionExpired keep the location',
+    '%s %s: getProviderUsageErrorMessage and formatRateLimitUserFacingError keep the location',
     async (runtime, wslDistro, english) => {
       const home: KimiHomeResolution = { runtime, wslDistro, path: kimiHome }
       const result = await fetchKimiRateLimits({ home })
@@ -90,10 +88,10 @@ describe('Kimi expired-session shared usage copy', () => {
       const zh = await translatorFor(readCatalog('en'), 'zh')
       for (const t of [fallbackOnly, en]) {
         expect(getProviderUsageErrorMessage(result, t)).toBe(english)
-        expect(formatKimiSessionExpired(result, t)).toBe(english)
+        expect(formatRateLimitUserFacingError(result.error, t)).toBe(english)
       }
       const localized = getProviderUsageErrorMessage(result, zh)
-      expect(localized).toBe(formatKimiSessionExpired(result, zh))
+      expect(localized).toBe(formatRateLimitUserFacingError(result.error, zh))
       expect(localized).not.toMatch(/running Orca|inside WSL|default distro|retry usage/)
       if (wslDistro) {
         expect(localized).toContain(wslDistro)
@@ -107,19 +105,23 @@ describe('Kimi expired-session shared usage copy', () => {
       'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
     const unknown = 'Kimi session expired — run kimi somewhere else, then retry usage.'
     const delegated = { failureKind: 'delegated-refresh-required' }
-    expect(
-      getProviderUsageErrorMessage(
-        { provider: 'kimi', error: unknown, usageMetadata: delegated },
-        t
-      )
-    ).toBe(generic)
-    expect(formatKimiSessionExpired({ provider: 'kimi', error: unknown }, t)).toBeNull()
-    expect(
-      formatKimiSessionExpired(
-        { provider: 'kimi', error: 'Kimi usage request failed (HTTP 500)' },
-        t
-      )
-    ).toBeNull()
+    for (const error of [unknown, 'Kimi usage request failed (HTTP 500)']) {
+      expect(
+        getProviderUsageErrorMessage({ provider: 'kimi', error, usageMetadata: delegated }, t)
+      ).toBe(generic)
+    }
     expect(formatRateLimitUserFacingError(unknown, t)).toBe(unknown)
+  })
+
+  it('ignores blank KIMI_CODE_BASE_URL/KIMI_CODE_OAUTH_HOST overrides when resolving credentials', () => {
+    expect(
+      resolveKimiCodeRuntimeAuth(
+        '[providers."managed:kimi-code"]\nbase_url = "https://api.kimi.com/coding/v1/"\n',
+        { KIMI_CODE_BASE_URL: '   ', KIMI_CODE_OAUTH_HOST: '' }
+      )
+    ).toEqual({
+      tokenName: 'kimi-code',
+      usageUrl: 'https://api.kimi.com/coding/v1/usages'
+    })
   })
 })

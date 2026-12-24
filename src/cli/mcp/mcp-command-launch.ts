@@ -32,6 +32,8 @@ const LAUNCHER_ENV = new Set([
   'ORCA_NODE_REPL_EXTERNAL_MODULE',
   'ORCA_CLI_HANDOFF',
   'ORCA_CLI_ELECTRON_EXECUTABLE',
+  'ORCA_CLI_APP_ROOT',
+  'ORCA_APP_RESOURCES_PATH',
   'ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER',
   'ORCA_MCP_STDIO_TARGET'
 ])
@@ -156,11 +158,11 @@ export function prepareMcpCommandLaunch(
   }
 }
 
-/** Runs a command MCP server; when `normalizeArrayItems` is set, pipes stdio to add missing array `items`. */
+/** Runs a command MCP server; when `normalizeForAntigravity` is set, pipes stdio to normalize `tools/list`. */
 export async function runMcpCommandBridge(
   connection: McpCommandLaunchInput,
   cwd: string,
-  options: { normalizeArrayItems?: boolean; preserveUserDataPath?: boolean } = {}
+  options: { normalizeForAntigravity?: boolean; preserveUserDataPath?: boolean } = {}
 ): Promise<number> {
   let launch: ReturnType<typeof prepareMcpCommandLaunch>
   try {
@@ -172,9 +174,9 @@ export async function runMcpCommandBridge(
     process.stderr.write(`orca mcp connect: couldn't start ${connection.command}: ${message}\n`)
     return 1
   }
-  const normalize = options.normalizeArrayItems === true
+  const normalize = options.normalizeForAntigravity === true
   const attachBridge = normalize
-    ? (await import('./mcp-stdio-array-items-bridge.js')).attachStdioArrayItemsBridge
+    ? (await import('./mcp-stdio-antigravity-bridge.js')).attachStdioAntigravityBridge
     : null
   const child = spawnProcess({
     program: launch.program,
