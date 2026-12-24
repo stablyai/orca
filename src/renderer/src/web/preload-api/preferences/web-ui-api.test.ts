@@ -153,6 +153,17 @@ it('saves the quota window locally without breaking a mixed write to an older ho
   expect(hostWidth).toBe(320)
 })
 
+it('settles a browser-only choice while the host is unreachable, but still reports lost host writes', async () => {
+  callRuntimeResult.mockRejectedValue(new Error('offline'))
+  const ui = createWebUiApi()
+
+  await ui.setWithAck?.({ usageQuotaWindow: 'weekly' })
+
+  expect(await createWebUiApi().get()).toMatchObject({ usageQuotaWindow: 'weekly' })
+  await expect(ui.setWithAck?.({ sidebarWidth: 320 })).rejects.toThrow('offline')
+  await expect(ui.setWithAck?.({ explorerDisplayRootByWorktree: { a: '/b' } })).rejects.toThrow()
+})
+
 it("reports a paired browser tab's focus changes as window activity", async () => {
   const ui = createWebUiApi()
   const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
