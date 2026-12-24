@@ -235,9 +235,6 @@ export class LazyRuntimeRepositoryForkBackfill {
   }
 
   async run(): Promise<void> {
-    if (this.stopped) {
-      return
-    }
     const missing = (this.getStore()?.getRepos() ?? []).filter(
       (repo) => repo.upstream === undefined
     )
@@ -248,11 +245,7 @@ export class LazyRuntimeRepositoryForkBackfill {
     if (this.stopped || !repos.some(canProbeRepositoryMetadata)) {
       return
     }
-    const instance = await this.load()
-    if (this.stopped) {
-      return
-    }
-    await instance.enqueue(repos)
+    await (await this.load()).enqueue(repos)
   }
 
   async resolve(
@@ -261,10 +254,6 @@ export class LazyRuntimeRepositoryForkBackfill {
     if (this.stopped) {
       return false
     }
-    const instance = await this.load()
-    if (this.stopped) {
-      return false
-    }
-    return instance.resolve(...args)
+    return (await this.load()).resolve(...args)
   }
 }

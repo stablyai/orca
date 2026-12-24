@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type * as LocalAgentCliPresence from '../../agent-hooks/installation/local-agent-cli-presence'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import {
   closeTestStores,
@@ -12,7 +14,8 @@ import {
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { attachOrcadRuntimeServices } from './orcad-runtime-attachments'
 
-const { probeRepoUpstream } = vi.hoisted(() => ({
+const { hydrateAgentCliShellPath, probeRepoUpstream } = vi.hoisted(() => ({
+  hydrateAgentCliShellPath: vi.fn<() => Promise<void>>(async () => undefined),
   probeRepoUpstream: vi.fn<
     (
       repoPath: string,
@@ -26,6 +29,13 @@ const { probeRepoUpstream } = vi.hoisted(() => ({
   >()
 }))
 
+vi.mock('../../agent-hooks/installation/local-agent-cli-presence', async (importOriginal) => {
+  const actual = await importOriginal<typeof LocalAgentCliPresence>()
+  return {
+    ...actual,
+    hydrateAgentCliShellPath
+  }
+})
 vi.mock('../../github/client/fetch/repo-slug-upstream', () => ({ probeRepoUpstream }))
 
 const cleanups: BackendServiceCleanup[] = []
@@ -38,16 +48,25 @@ afterEach(async () => {
   }
   await Promise.allSettled(stores.splice(0).map((store) => store.flushFinalOrThrowAsync()))
   closeTestStores()
+  vi.restoreAllMocks()
+  hydrateAgentCliShellPath.mockReset()
+  hydrateAgentCliShellPath.mockResolvedValue(undefined)
   probeRepoUpstream.mockReset()
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-async function createHeadlessHost(repos: ReturnType<typeof makeRepo>[]) {
+async function createHeadlessHost(
+  repos: ReturnType<typeof makeRepo>[],
+  options?: { packaged?: boolean }
+) {
   const userDataPath = await mkdtemp(join(tmpdir(), 'orcad-fork-backfill-'))
   tempDirs.push(userDataPath)
   testState.dir = userDataPath
   const store = createStore()
   stores.push(store)
+  if (options?.packaged) {
+    vi.spyOn(getAppEnvironment(), 'isPackaged').mockReturnValue(true)
+  }
   for (const repo of repos) {
     store.addRepo(repo)
   }
@@ -127,5 +146,38 @@ describe('headless orcad fork upstream backfill', () => {
     expect(store.getRepo('repo-1')?.upstream).toBeUndefined()
     expect(store.getRepo('repo-2')?.upstream).toBeUndefined()
     expect(events).not.toContain('reposChanged')
+  })
+
+  it('waits for login-shell PATH hydration before starting backfill on a packaged host', async () => {
+    const pathHydration = Promise.withResolvers<void>()
+    let pathReady = false
+    hydrateAgentCliShellPath.mockImplementation(() =>
+      pathHydration.promise.then(() => {
+        pathReady = true
+      })
+    )
+    probeRepoUpstream.mockImplementation(async () =>
+      pathReady
+        ? {
+            upstream: { owner: 'upstream-org', repo: 'app' },
+            origin: { owner: 'fork-user', repo: 'app' }
+          }
+        : { upstream: undefined, origin: null }
+    )
+
+    const repo = makeRepo({ id: 'repo-1', path: '/srv/fork-app', kind: 'git' })
+    const { store } = await createHeadlessHost([repo], { packaged: true })
+
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(probeRepoUpstream).not.toHaveBeenCalled()
+
+    pathHydration.resolve()
+    await vi.waitFor(() => {
+      expect(store.getRepo('repo-1')?.upstream).toEqual({
+        owner: 'upstream-org',
+        repo: 'app'
+      })
+    })
   })
 })

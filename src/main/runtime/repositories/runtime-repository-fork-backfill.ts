@@ -57,18 +57,12 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   run(): Promise<void> {
-    if (this.stopped) {
-      return Promise.resolve()
-    }
     return this.enqueue(
       (this.getStore()?.getRepos() ?? []).filter((repo) => repo.upstream === undefined)
     )
   }
 
   async enqueue(repos: readonly Repo[]): Promise<void> {
-    if (this.stopped) {
-      return
-    }
     const batch: Promise<boolean>[] = []
     const availability = new GhExecutableAbsenceBatch()
     try {
@@ -224,9 +218,6 @@ export class RuntimeRepositoryForkBackfill {
   }
 
   private async probe(job: MetadataJob): Promise<boolean> {
-    if (this.stopped) {
-      return false
-    }
     const { store, repo } = job
     let current = this.current(store, repo)
     if (!current) {
@@ -234,9 +225,6 @@ export class RuntimeRepositoryForkBackfill {
     }
     // Unprobed, not proved empty: a later run probes it once its distro runs.
     if (wslGitDistroForPath(repo.path) && (await blockedWslGitForPath(repo.path))) {
-      return false
-    }
-    if (this.stopped) {
       return false
     }
     current = this.current(store, repo)
