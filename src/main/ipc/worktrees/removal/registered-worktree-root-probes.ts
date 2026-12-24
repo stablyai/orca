@@ -2,14 +2,16 @@ import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import type { RegisteredWorktreeRootStore as RootStore } from './registered-worktree-root-store'
 import { getWorktreeMirrorDistroForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listRepoWorktreeGraph } from '../../../workspaces/catalog/repo-worktrees'
-import { listWslMovedProjectWorktreePaths } from '../../../workspaces/catalog/wsl-moved-project-worktrees'
-import { isWslMoveRepoHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import {
+  isWslMovedGitProject,
+  listWslMovedProjectWorktreePaths,
+  WslMovedProjectCatalogError
+} from '../../../workspaces/catalog/wsl-moved-project-worktrees'
 import { isTrueEmptyWorktreeListing } from '../../../git/worktrees/catalog/worktree-listing'
 import { WorktreeCatalogUnavailableError } from '../../../../shared/worktree/catalog/worktree-catalog-availability'
 import {
@@ -24,14 +26,14 @@ const AUTHORIZED_ROOTS_REBUILD_CONCURRENCY = 8
  * `wslDistro` names the Git that listed the roots; undefined is host Git. `deferred`: the repo was
  * not listed for a reason that can pass (its distro is stopped, or the Git scan failed), so `roots`
  * proves nothing; its owner keeps its last roots and stays dirty for a later rebuild.
- * `recorded`: a moved project's roots, from saved records; a rebuild asks Git again if it returns.
+ * `saved`: a moved project's roots, from saved records instead of Git.
  */
 type ListedRoots = {
   roots: Set<string>
   listingFailed: boolean
   wslDistro: string | undefined
   deferred?: true
-  recorded?: true
+  saved?: true
 }
 
 /** List through project-runtime Git so WSL/host path spellings match catalog/removal; repair-pending runtimes retain host listing. */
@@ -52,11 +54,14 @@ export async function listWorktreeRootsWithConcurrency(
           const wslDistro = getWorktreeMirrorDistroForRuntime(runtimes.get(repo.id))
           const repoPath = repo.path
           const roots = new Set([resolve(repoPath)])
-          if (isWslMoveRepoHostOwned(repo) && !isFolderRepo(repo)) {
+          const savedRoots = (): ListedRoots => {
             for (const path of listWslMovedProjectWorktreePaths(store, repo)) {
               roots.add(resolve(path))
             }
-            results[index] = { roots, listingFailed: true, wslDistro, recorded: true }
+            return { roots, listingFailed: true, wslDistro, saved: true }
+          }
+          if (isWslMovedGitProject(repo)) {
+            results[index] = savedRoots()
             continue
           }
           // Any authorization miss rebuilds; listing a stopped distro's repo would boot it (E9).
@@ -79,6 +84,11 @@ export async function listWorktreeRootsWithConcurrency(
               roots.add(resolve(worktree.path))
             }
           } catch (error) {
+            // The move committed after the check above.
+            if (error instanceof WslMovedProjectCatalogError) {
+              results[index] = savedRoots()
+              continue
+            }
             // A missing path or confirmed non-repo is a complete listing with no worktrees.
             listingFailed = !(await isTrueEmptyWorktreeListing(repoPath, error))
             // An unreachable host can never be listed from this process; retrying would not help.

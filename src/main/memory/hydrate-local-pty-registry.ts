@@ -11,7 +11,7 @@ import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-sessi
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
-import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
@@ -140,7 +140,14 @@ async function hydrateLocalPtyRegistry(
       async (repo) => {
         throwIfSignalAborted(signal)
         if (isWslMoveRepoHostOwned(repo)) {
-          return { repo, paths: listWslMovedProjectWorktreePaths(store, repo) }
+          // Saved records can name one checkout twice, such as under wsl$ and wsl.localhost.
+          const paths = new Map(
+            listWslMovedProjectWorktreePaths(store, repo).map((path) => [
+              worktreeIdentityKey(composeWorktreeId(repo.id, path)),
+              path
+            ])
+          )
+          return { repo, paths: [...paths.values()] }
         }
         const worktrees = await waitForPromiseWithSignal(
           listLocalRepoWorktreeGraphStrict(repo, {

@@ -8,6 +8,8 @@ export type RegisteredOwner = {
   listed: Set<string> | null
   /** The WSL distro whose Git produced `listed`; undefined is host Git. */
   listedWslDistro: string | undefined
+  /** `listed` came from a moved project's saved records, not Git. */
+  listedFromSaved: boolean
   recovered: Set<string>
   aliases: Set<string>
   revision: number
@@ -19,6 +21,7 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
     repoId,
     listed: null,
     listedWslDistro: undefined,
+    listedFromSaved: false,
     recovered: new Set(),
     aliases: new Set(),
     revision,
@@ -30,7 +33,6 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
  * Record a rebuild's listing; returns whether it recorded new roots. A deferred listing (stopped distro,
  * failed Git scan) keeps the last roots but marks the owner dirty, even when a full rebuild relisted
  * a clean owner, so the next authorization miss lists it again instead of revoking its worktrees.
- * A moved project's recorded roots apply, but its owner stays dirty too, so Git lists it if it returns.
  */
 export function applyOwnerListing(
   owner: RegisteredOwner,
@@ -39,24 +41,16 @@ export function applyOwnerListing(
     wslDistro: string | undefined
     recovered: Set<string>
     deferred?: true
-    recorded?: true
+    saved?: true
   }
 ): boolean {
   if (listing.deferred) {
     owner.dirty = true
     return false
   }
-  if (listing.recorded) {
-    const unchanged =
-      owner.listed?.size === listing.roots.size &&
-      [...listing.roots].every((root) => owner.listed?.has(root))
-    owner.listed = listing.roots
-    owner.listedWslDistro = listing.wslDistro
-    owner.dirty = true
-    return !unchanged
-  }
   owner.listed = listing.roots
   owner.listedWslDistro = listing.wslDistro
+  owner.listedFromSaved = listing.saved === true
   owner.dirty = false
   owner.recovered = listing.recovered
   return true

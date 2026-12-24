@@ -1,13 +1,34 @@
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type * as WorktreeListReader from '../../../git/worktrees/catalog/worktree-list-reader'
+import type * as WslUncAccessGate from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { RegisteredWorktreeRootStore } from './registered-worktree-root-store'
 
-const mocks = vi.hoisted(() => ({ readGraph: vi.fn() }))
+const mocks = vi.hoisted(
+  (): { readGraph: Mock; duringDistroCheck: (() => Promise<void>) | null } => ({
+    readGraph: vi.fn(),
+    duringDistroCheck: null
+  })
+)
+vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
+  const actual = await importOriginal<typeof WslUncAccessGate>()
+  return {
+    ...actual,
+    wslDistroForPath: (...args: Parameters<typeof actual.wslDistroForPath>) =>
+      mocks.duringDistroCheck ? 'Ubuntu' : actual.wslDistroForPath(...args),
+    blockedWslDistroForPath: async (...args: Parameters<typeof actual.blockedWslDistroForPath>) => {
+      if (!mocks.duringDistroCheck) {
+        return actual.blockedWslDistroForPath(...args)
+      }
+      await mocks.duringDistroCheck()
+      return null
+    }
+  }
+})
 // Fake only the Git subprocess so the real lenient/strict listing layers decide what a failure means.
 vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOriginal) => ({
   ...(await importOriginal<typeof WorktreeListReader>()),
@@ -18,6 +39,7 @@ import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover
 import {
   invalidateAuthorizedRootsCache,
   rebuildAuthorizedRootsCache,
+  registerCreatedWorktreeRoot,
   resolveRegisteredWorktreePath
 } from './registered-worktree-roots-cache'
 
@@ -27,6 +49,25 @@ let worktreePath: string
 
 function row(path: string, isMainWorktree: boolean): GitWorktreeInfo {
   return { path, head: 'abc', branch: 'refs/heads/main', isBare: false, isMainWorktree }
+}
+
+function moveRepo(): ReturnType<typeof seedRecordedWslMove> {
+  return seedRecordedWslMove({
+    kind: 'repo',
+    id: repo.id,
+    displayName: repo.displayName,
+    path: repo.path,
+    distro: 'Ubuntu'
+  })
+}
+
+function fixtureWithSavedWorkspace(path: string): RegisteredWorktreeRootStore {
+  return {
+    ...fixture(),
+    getAllWorktreeMeta: () => ({
+      [`${repo.id}::${path}`]: { ...worktreeMeta('chat'), hostId: 'local' as const }
+    })
+  }
 }
 
 function fixture(): RegisteredWorktreeRootStore {
@@ -51,6 +92,7 @@ beforeEach(() => {
   mkdirSync(repo.path)
   mkdirSync(worktreePath)
   mocks.readGraph.mockReset()
+  mocks.duringDistroCheck = null
   invalidateAuthorizedRootsCache()
 })
 
@@ -96,20 +138,9 @@ describe('authorized worktree roots when the Git listing fails', () => {
   it('recognises a moved project by its saved workspaces, and by Git again once it comes back', async () => {
     const chatWorktreePath = join(tempDir, 'saved-chat-workspace')
     mkdirSync(chatWorktreePath)
-    const store = {
-      ...fixture(),
-      getAllWorktreeMeta: () => ({
-        [`${repo.id}::${chatWorktreePath}`]: { ...worktreeMeta('chat'), hostId: 'local' as const }
-      })
-    }
+    const store = fixtureWithSavedWorkspace(chatWorktreePath)
     mocks.readGraph.mockResolvedValue([row(repo.path, true), row(worktreePath, false)])
-    const move = await seedRecordedWslMove({
-      kind: 'repo',
-      id: repo.id,
-      displayName: repo.displayName,
-      path: repo.path,
-      distro: 'Ubuntu'
-    })
+    const move = await moveRepo()
     try {
       await expect(resolveRegisteredWorktreePath(chatWorktreePath, store)).resolves.toBe(
         chatWorktreePath
@@ -121,6 +152,44 @@ describe('authorized worktree roots when the Git listing fails', () => {
       move.cleanup()
     }
     await expect(resolveRegisteredWorktreePath(worktreePath, store)).resolves.toBe(worktreePath)
+  })
+
+  it('uses the saved workspaces when the move commits while the distro is being checked', async () => {
+    const chatWorktreePath = join(tempDir, 'saved-chat-workspace')
+    mkdirSync(chatWorktreePath)
+    const store = fixtureWithSavedWorkspace(chatWorktreePath)
+    mocks.readGraph.mockResolvedValue([row(repo.path, true), row(worktreePath, false)])
+    let undoMove = (): void => {}
+    mocks.duringDistroCheck = async () => {
+      undoMove = (await moveRepo()).cleanup
+    }
+    try {
+      await expect(resolveRegisteredWorktreePath(chatWorktreePath, store)).resolves.toBe(
+        chatWorktreePath
+      )
+    } finally {
+      mocks.duringDistroCheck = null
+      undoMove()
+    }
+    await expect(resolveRegisteredWorktreePath(worktreePath, store)).resolves.toBe(worktreePath)
+  })
+
+  it('does not list an ordinary project again for each unknown path beside a moved one', async () => {
+    const ordinary: Repo = { ...repo, id: 'ordinary', path: join(tempDir, 'ordinary') }
+    const store = { ...fixture(), getRepos: () => [repo, ordinary] }
+    mocks.readGraph.mockResolvedValue([row(ordinary.path, true)])
+    const move = await moveRepo()
+    try {
+      // A created worktree that Git doesn't list yet is checked by every rebuild.
+      registerCreatedWorktreeRoot(store, ordinary, worktreePath)
+      const denied = 'Access denied: unknown repository or worktree path'
+      await expect(resolveRegisteredWorktreePath(join(tempDir, 'a'), store)).rejects.toThrow(denied)
+      mocks.readGraph.mockClear()
+      await expect(resolveRegisteredWorktreePath(join(tempDir, 'b'), store)).rejects.toThrow(denied)
+      expect(mocks.readGraph).not.toHaveBeenCalled()
+    } finally {
+      move.cleanup()
+    }
   })
 
   it('treats a confirmed non-repo as a complete listing and does not rescan on every miss', async () => {
