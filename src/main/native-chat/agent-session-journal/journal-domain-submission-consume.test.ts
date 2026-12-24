@@ -54,6 +54,22 @@ it.each([1, 70])('holds a corrupt card %i places past a waiting pick', (gap) => 
   }
 })
 
+const AUTOMATION_RUN = {
+  runId: 'run-1',
+  automation: {
+    id: 'automation-1',
+    name: 'Morning check',
+    enabled: true,
+    nextRunAt: 0,
+    updatedAt: 0,
+    dtstart: 0,
+    rrule: '',
+    workspaceId: null
+  },
+  trigger: 'scheduled',
+  instructionsLength: 17
+}
+
 it('keeps a delayed steer out of a replacement turn and releases it when idle', () => {
   const db = new Database(':memory:')
   try {
@@ -218,7 +234,7 @@ it('selects queued user cards at a model-step boundary in order and holds mail o
   }
 })
 
-it('keeps queued tasks and non-automation unattended turns as queue barriers at model-step boundaries without stalling mail', () => {
+it('keeps queued tasks and unattended/automation turns as queue barriers at model-step boundaries without stalling mail', () => {
   const db = new Database(':memory:')
   try {
     migrateJournalDomainSchema(db)
@@ -276,6 +292,21 @@ it('keeps queued tasks and non-automation unattended turns as queue barriers at 
           unattended: true,
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Reused run' }] }
         }
+      },
+      {
+        name: 'automation-run',
+        payload: {
+          holdReason: null,
+          deliveryMode: 'queue',
+          unattended: false,
+          body: {
+            kind: 'message',
+            role: 'user',
+            origin: 'automation-run',
+            automationRun: AUTOMATION_RUN,
+            blocks: [{ type: 'text', text: 'Scheduled bot run' }]
+          }
+        }
       }
     ]
 
@@ -327,7 +358,7 @@ it('keeps queued tasks and non-automation unattended turns as queue barriers at 
   }
 })
 
-it('drains queued chat automation-run cards at model-step boundaries in order and keeps later mail behind them', () => {
+it('drains queued turn-sharing automation runs at model-step boundaries in order and keeps later mail behind them', () => {
   const db = new Database(':memory:')
   try {
     migrateJournalDomainSchema(db)
@@ -380,6 +411,7 @@ it('drains queued chat automation-run cards at model-step boundaries in order an
             kind: 'message',
             role: 'user',
             origin: 'automation-run',
+            automationRun: { ...AUTOMATION_RUN, sharesTurn: true },
             blocks: [{ type: 'text', text: 'Scheduled bot run' }]
           }
         })
@@ -474,6 +506,7 @@ it('drains queued chat automation-run cards at model-step boundaries in order an
           kind: 'message',
           role: 'user',
           origin: 'automation-run',
+          automationRun: { ...AUTOMATION_RUN, sharesTurn: true },
           from: taskSource,
           blocks: [{ type: 'text', text: 'Task-attributed automation' }]
         }

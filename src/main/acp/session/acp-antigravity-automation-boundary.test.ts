@@ -49,6 +49,7 @@ function automationBody(automationId: string, runId: string, text: string) {
         workspaceId: null
       },
       trigger: 'scheduled' as const,
+      sharesTurn: true as const,
       instructionsLength: text.length
     },
     blocks: [{ type: 'text' as const, text }]
