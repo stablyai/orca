@@ -205,13 +205,14 @@ export class BrowserClientDownloadRelay {
       )
       return { workspaceRelativePath, hostLabel: this.options.hostLabel }
     } catch (error) {
+      if (error instanceof HandoffPending) {
+        throw error
+      }
       const canceled =
         transfer.canceled &&
         (hasRuntimeRpcErrorCode(error, 'browser_client_download_transfer_aborted') ||
           hasRuntimeRpcErrorCode(error, 'browser_client_download_transfer_settled'))
-      if (!(error instanceof HandoffPending)) {
-        await this.abort(page, transfer)
-      }
+      await this.abort(page, transfer)
       throw canceled ? new BrowserClientDownloadCanceled('Canceled.', { cause: error }) : error
     } finally {
       await this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
