@@ -20,8 +20,12 @@ export function ComposerAdvancedBranchRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [focused, setFocused] = useState(false)
-  // Why: a Jira URL can link in the background while a branch is being typed; that branch still applies.
-  const keptForJira = sourceKind === 'jira' && (focused || Boolean(value))
+  const [shownForJira, setShownForJira] = useState(false)
+  // Why: a Jira URL can link while a branch is being typed; hiding the row on blur would then shift the dialog under the next click.
+  const keptForJira = sourceKind === 'jira' && (shownForJira || focused || Boolean(value))
+  if (shownForJira !== keptForJira) {
+    setShownForJira(keptForJira)
+  }
   if (sourceKind && sourceKind !== 'branch' && !keptForJira) {
     return null
   }

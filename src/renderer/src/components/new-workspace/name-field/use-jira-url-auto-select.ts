@@ -20,7 +20,11 @@ export function useCompletedNameValue(value: string, onValueChange: (value: stri
 
 function getFocusBesidesInput(inputRef: RefObject<HTMLInputElement | null>): Element | null {
   const active = document.activeElement
-  return active !== null && active !== document.body && active !== inputRef.current ? active : null
+  if (active === null || active === document.body || active === inputRef.current) {
+    return null
+  }
+  // Why: pressing a result row focuses its portaled list first; the click must still count as the user's pick.
+  return active.closest('[data-workspace-source-suggestions]') ? null : active
 }
 
 /** Links a resolved Jira URL once it is complete, or once focus leaves the name field. */
@@ -52,7 +56,12 @@ export function useJiraUrlAutoSelect({
     if (!boundSourceContext || row?.kind !== 'jira' || autoSelectedValueRef.current !== null) {
       return
     }
+    let pressed = false
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined
     const selectWhenComplete = (): void => {
+      if (pressed) {
+        return
+      }
       const otherFocus = getFocusBesidesInput(localInputRef)
       const leftField = otherFocus !== null && !fieldRef.current?.contains(otherFocus)
       if (autoSelectedValueRef.current !== null || (completedValue !== trimmed && !leftField)) {
@@ -62,9 +71,29 @@ export function useJiraUrlAutoSelect({
       focusToKeepOnAutoSelectRef.current = otherFocus
       handleSelect(row, { automatic: true })
     }
+    const handlePress = (): void => {
+      clearTimeout(releaseTimer)
+      pressed = true
+    }
+    // Why: linking changes the dialog's height, so mid-press it would move the pressed control and lose the click.
+    const handleRelease = (): void => {
+      clearTimeout(releaseTimer)
+      releaseTimer = setTimeout(() => {
+        pressed = false
+        selectWhenComplete()
+      })
+    }
     selectWhenComplete()
-    document.addEventListener('focusin', selectWhenComplete)
-    return () => document.removeEventListener('focusin', selectWhenComplete)
+    const listeners = new AbortController()
+    const { signal } = listeners
+    document.addEventListener('focusin', selectWhenComplete, { signal })
+    document.addEventListener('pointerdown', handlePress, { capture: true, signal })
+    document.addEventListener('pointerup', handleRelease, { capture: true, signal })
+    document.addEventListener('pointercancel', handleRelease, { capture: true, signal })
+    return () => {
+      listeners.abort()
+      clearTimeout(releaseTimer)
+    }
   }, [
     boundSourceContext,
     completedValue,
