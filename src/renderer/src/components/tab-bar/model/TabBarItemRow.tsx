@@ -37,8 +37,7 @@ import {
   botSharePersonName,
   isOwnBotHome
 } from '../../../../../shared/bots/bot-home-of'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
@@ -129,7 +128,7 @@ function TabBarItemRow({
     bot && teammateOf && teammateOf !== 'owner'
       ? botSharePersonName(bot, teammateOf.accountId)
       : null
-  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const sharedBot = useIsSharedBotHost(bot?.hostId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const preWork = useStructuredChatTabPreWorkPresentation(
@@ -291,7 +290,7 @@ function TabBarItemRow({
         }
         identityDetail={
           isBotChat
-            ? sharedHost !== null || bot?.shareViewer
+            ? sharedBot || bot?.shareViewer
               ? t(
                   'bots.tabs.teammateHomeDetail',
                   'Home: your main chat with this agent. Your requests and its replies to you land here.'
