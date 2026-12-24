@@ -153,10 +153,10 @@ it('reuses the listing during watcher downtime and reconciles on recovery', asyn
     await resync(true)
   }
   expect(listings).toBe(1)
-  // The skipped polls owe one listing even if no later poll or recovery event arrives.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(300_000)
+    await vi.advanceTimersByTimeAsync(240000)
   })
+  await resync(true)
   expect(listings).toBe(2)
   await resync(false)
   expect(listings).toBe(3)

@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect } from 'react'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
   normalizeRuntimePathForComparison,
@@ -10,7 +10,7 @@ import { MARKDOWN_DOCUMENT_LIST_JOIN_WINDOW_MS } from './markdown-document-list-
 
 const DOCUMENT_WATCH_DEBOUNCE_MS = 125
 // While a watch is down, main polls every 10 s to protect open files; link suggestions can wait longer for a full scan.
-const PAUSED_WATCH_RELIST_MS = 5 * 60_000
+export const PAUSED_WATCH_RELIST_MS = 5 * 60_000
 const isNeverListed = (): boolean => false
 
 // Remounted panes must bypass scans older than the latest observed change because unmount cancels their predecessor’s follow-up.
@@ -75,7 +75,7 @@ export function useMarkdownDocumentWatchRefresh({
   runtimeEnvironmentId,
   refresh,
   isListed,
-  lastListingAtRef
+  canSkipPausedWatchPoll
 }: {
   enabled: boolean
   worktreePath: string | null
@@ -83,8 +83,8 @@ export function useMarkdownDocumentWatchRefresh({
   refresh: (requireFresh: boolean, freshAfter: number) => Promise<void>
   /** Whether the settled list holds this root-relative path; false while a listing is in flight. */
   isListed: (relativePath: string) => boolean
-  /** When the current file's latest listing started; null before its first. */
-  lastListingAtRef: RefObject<number | null>
+  /** Whether a catch-up poll sent while the watch is still down may be dropped. */
+  canSkipPausedWatchPoll: () => boolean
 }): void {
   const owner = runtimeEnvironmentId?.trim() || null
 
@@ -93,7 +93,6 @@ export function useMarkdownDocumentWatchRefresh({
       return
     }
     let timer: ReturnType<typeof setTimeout> | undefined
-    let pausedTimer: ReturnType<typeof setTimeout> | undefined
     let latestChangeAt = 0
     let scanSeq = 0
     let activeScan: number | null = null
@@ -117,8 +116,6 @@ export function useMarkdownDocumentWatchRefresh({
       if (timer !== undefined) {
         return
       }
-      clearTimeout(pausedTimer)
-      pausedTimer = undefined
       timer = setTimeout(() => {
         timer = undefined
         const scan = ++scanSeq
@@ -138,13 +135,6 @@ export function useMarkdownDocumentWatchRefresh({
         })
       }, DOCUMENT_WATCH_DEBOUNCE_MS)
     }
-    const requestScan = (): void => {
-      if (activeScan !== null) {
-        changedDuringScan = true
-        return
-      }
-      scheduleScan()
-    }
     const handleChange = (event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void => {
       const { payload, runtimeEnvironmentId: eventOwner } = event.detail
       // Why: once a scan is armed or running, a recreate after a delete must still advance freshAfter.
@@ -154,21 +144,22 @@ export function useMarkdownDocumentWatchRefresh({
       }
       latestChangeAt = performance.now()
       latestMembershipChangeAt.set(membershipChangeKey(owner, worktreePath), latestChangeAt)
-      const relistAt = (lastListingAtRef.current ?? -Infinity) + PAUSED_WATCH_RELIST_MS
-      if (payload.watchStillDown && latestChangeAt < relistAt) {
-        // Deferred, not dropped: polls can stop without a recovery event when another subscriber restores the watch.
-        pausedTimer ??= setTimeout(requestScan, relistAt - latestChangeAt)
+      // After the timestamps, so a later foreground listing never joins a scan older than this poll.
+      if (payload.watchStillDown && canSkipPausedWatchPoll()) {
         return
       }
-      requestScan()
+      if (activeScan !== null) {
+        changedDuringScan = true
+        return
+      }
+      scheduleScan()
     }
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     return () => {
       disposed = true
       clearTimeout(timer)
-      clearTimeout(pausedTimer)
       clearTimeout(scanWatchdog)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     }
-  }, [enabled, owner, worktreePath, refresh, isListed, lastListingAtRef])
+  }, [enabled, owner, worktreePath, refresh, isListed, canSkipPausedWatchPoll])
 }
