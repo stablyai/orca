@@ -10,6 +10,8 @@ export function localDiskSftp(options?: {
   failWriteForPath?: (path: string) => Error | null
   failHardlinkError?: Error
   uidForPath?: (path: string) => number
+  /** What a relative path resolves against, as on a real server. */
+  home?: string
 }): SFTPWrapper {
   const methods = [
     'readFile',
@@ -26,6 +28,9 @@ export function localDiskSftp(options?: {
   const forward =
     (name: (typeof methods)[number] | 'ext_openssh_hardlink', call: (...args: unknown[]) => void) =>
     (...args: unknown[]): void => {
+      if (options?.home && args[0] === '.') {
+        args[0] = options.home
+      }
       if (name === 'writeFile' && typeof args[0] === 'string') {
         options?.onBeforeWrite?.(args[0])
         const failure = options?.failWriteForPath?.(args[0])

@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -21,7 +22,7 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
   let target: string
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'orca-linked-remote-config-'))
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-linked-remote-config-')))
     link = join(root, 'claude', 'settings.json')
     target = join(root, 'dotfiles', 'settings.json')
     mkdirSync(join(root, 'claude'))
@@ -37,7 +38,9 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
     writeFileSync(target, 'old', { mode: 0o640 })
 
     expect(
-      await writeTextFileRemoteAtomic(localDiskSftp(), link, 'new', { computedFrom: 'old' })
+      await writeTextFileRemoteAtomic(localDiskSftp({ home: root }), link, 'new', {
+        computedFrom: 'old'
+      })
     ).toBe(true)
 
     expect(lstatSync(link).isSymbolicLink()).toBe(true)
@@ -48,15 +51,16 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
   })
 
   it('refuses a dangling link instead of replacing it', async () => {
-    await expect(writeTextFileRemoteAtomic(localDiskSftp(), link, 'new')).rejects.toThrow(
-      'links to a file that does not exist'
-    )
+    await expect(
+      writeTextFileRemoteAtomic(localDiskSftp({ home: root }), link, 'new')
+    ).rejects.toThrow('is a link that does not lead to a file')
     expect(lstatSync(link).isSymbolicLink()).toBe(true)
   })
 
   it('still installs over a link whose target is read-only', async () => {
     writeFileSync(target, 'old')
     const sftp = localDiskSftp({
+      home: root,
       failWriteForPath: (path) =>
         path.includes('dotfiles')
           ? Object.assign(new Error('Permission denied'), { code: 3 })
@@ -72,6 +76,7 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
   it('still installs over a link whose target accepts a temp file but refuses the rename', async () => {
     writeFileSync(target, 'old')
     const sftp = localDiskSftp({
+      home: root,
       onBeforePublish: (_src, dst) => {
         if (dst.includes('dotfiles')) {
           throw Object.assign(new Error('Failure'), { code: 4 })
@@ -88,7 +93,10 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
 
   it("never takes over another user's linked file", async () => {
     writeFileSync(target, 'old')
-    const sftp = localDiskSftp({ uidForPath: (path) => (path.endsWith('.tmp') ? 0 : 1001) })
+    const sftp = localDiskSftp({
+      home: root,
+      uidForPath: (path) => (path.endsWith('.tmp') ? 0 : 1001)
+    })
 
     await writeTextFileRemoteAtomic(sftp, link, 'new')
 

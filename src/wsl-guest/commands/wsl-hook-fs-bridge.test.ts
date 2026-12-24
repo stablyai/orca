@@ -43,7 +43,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
   }
 
   beforeEach(() => {
-    home = mkdtempSync(posix.join(tmpdir(), 'wsl-fs-home-'))
+    home = realpathSync(mkdtempSync(posix.join(tmpdir(), 'wsl-fs-home-')))
     handlers = new Map<string, MethodHandler>()
     // Registration needs only onRequest; capture handlers without starting a real dispatcher.
     const dispatcher = {
@@ -104,30 +104,30 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     expect(statSync(dir).isDirectory()).toBe(true)
   })
 
-  it('writes through a link to a file outside home without opening the rest of its folder', async () => {
-    const outside = realpathSync(mkdtempSync(posix.join(tmpdir(), 'wsl-fs-dotfiles-')))
+  it('writes through a link that stays in home, and leaves a file Windows may share alone', async () => {
+    const outside = realpathSync(mkdtempSync(posix.join(tmpdir(), 'wsl-fs-windows-home-')))
     try {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter only calls request.
       const sftp = createWslHookSftpAdapter({
         request: (method: string, params: Record<string, unknown>) => call(method, params)
       } as unknown as SshChannelMultiplexer)
-      const target = posix.join(outside, 'settings.json')
-      const link = posix.join(home, 'settings.json')
-      writeFileSync(target, 'old')
-      symlinkSync(target, link)
+      const dotfile = posix.join(home, 'dotfile.json')
+      const windowsFile = posix.join(outside, 'settings.json')
+      const dotfileLink = posix.join(home, 'linked-dotfile.json')
+      const windowsLink = posix.join(home, 'linked-windows.json')
+      writeFileSync(dotfile, 'old')
+      writeFileSync(windowsFile, 'windows hooks')
+      symlinkSync(dotfile, dotfileLink)
+      symlinkSync(windowsFile, windowsLink)
 
-      await writeTextFileRemoteAtomic(sftp, link, 'new')
+      await writeTextFileRemoteAtomic(sftp, dotfileLink, 'wsl hooks')
+      await writeTextFileRemoteAtomic(sftp, windowsLink, 'wsl hooks')
 
-      expect(lstatSync(link).isSymbolicLink()).toBe(true)
-      expect(readFileSync(target, 'utf8')).toBe('new')
+      expect(lstatSync(dotfileLink).isSymbolicLink()).toBe(true)
+      expect(readFileSync(dotfile, 'utf8')).toBe('wsl hooks')
+      expect(readFileSync(windowsLink, 'utf8')).toBe('wsl hooks')
+      expect(readFileSync(windowsFile, 'utf8')).toBe('windows hooks')
       expect(readdirSync(outside)).toEqual(['settings.json'])
-      for (const name of ['other.json', '.settings.json.evil', '.settings.json.1/../x']) {
-        const refused = await call(WSL_HOOK_FS_METHODS.writeFile, {
-          path: `${outside}/${name}`,
-          content: 'x'
-        })
-        expect(refused).toMatchObject({ ok: false, errno: 'EACCES' })
-      }
     } finally {
       rmSync(outside, { recursive: true, force: true })
     }

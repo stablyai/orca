@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { SFTPWrapper } from 'ssh2'
 import {
   DEFAULT_REMOTE_CONFIG_MODE,
@@ -19,7 +20,6 @@ import {
   realpath,
   stat
 } from './hook-sftp-operations'
-import { remoteStagingPath } from '../../../../shared/agent-hook-listener/transport/remote-staging-path'
 
 export async function readTextFileRemote(
   sftp: SFTPWrapper,
@@ -50,7 +50,10 @@ export async function listRemoteDirectory(
   }
 }
 
-/** The file a write must land in: a linked config's target, so a dotfiles link survives the write. */
+/**
+ * The file a write must land in: a linked config's target, so a dotfiles link survives the write.
+ * Targets outside home may be shared with Windows or another host, whose hooks this write would strip.
+ */
 async function resolveLinkedFileRemote(sftp: SFTPWrapper, remotePath: string): Promise<string> {
   if (!(await isSymlink(sftp, remotePath))) {
     return remotePath
@@ -59,11 +62,13 @@ async function resolveLinkedFileRemote(sftp: SFTPWrapper, remotePath: string): P
     await stat(sftp, remotePath)
   } catch (err) {
     if (isNoEntryError(err)) {
-      throw new Error(`${remotePath} links to a file that does not exist`)
+      throw new Error(`${remotePath} is a link that does not lead to a file`)
     }
     throw err
   }
-  return await realpath(sftp, remotePath)
+  // SFTP resolves relative paths from the user's home.
+  const [target, home] = await Promise.all([realpath(sftp, remotePath), realpath(sftp, '.')])
+  return target.startsWith(`${home}/`) ? target : remotePath
 }
 
 /** A linked target this user cannot replace without harm; the link itself still can be. */
@@ -106,7 +111,7 @@ export async function writeTextFileRemoteAtomic(
       if (!(err instanceof LinkedTargetNotReplaceableError) && !isWriteRefusedError(err)) {
         throw err
       }
-      // Replacing the link is the only way left to install (Nix store, bind-mounted file, other owner).
+      // Replacing the link is the only way left to install (bind-mounted file, other owner).
     }
   }
   return await replaceTextFile(sftp, remotePath, remotePath, content, mode, options)
@@ -121,7 +126,7 @@ async function replaceTextFile(
   mode: number,
   options?: { computedFrom: string | null }
 ): Promise<boolean> {
-  const tmp = remoteStagingPath(target)
+  const tmp = `${dirnamePosix(target)}/.${Date.now()}-${randomUUID()}.tmp`
   try {
     await writeFile(sftp, tmp, content, mode)
     // Not chown: SFTP follows links, so root could be tricked into giving away another file.
