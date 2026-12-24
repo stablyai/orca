@@ -115,8 +115,7 @@ async function paneConnects(streams: number): Promise<void> {
   bridge.emitSnapshot(streamId, 'prompt$ ')
 }
 
-/** The host goes down and the pane's stream with it; its own retries run and are refused. */
-async function hostGoesDown(host: 'idle' | 'stopped'): Promise<void> {
+async function listHost(host: 'idle' | 'stopped'): Promise<void> {
   const { noteRelayedWslHostsListed } =
     await import('../../../src/main/ipc/runtime-environments/relayed-wsl/relayed-wsl-host-idle-marks')
   noteRelayedWslHostsListed('server', [
@@ -130,6 +129,11 @@ async function hostGoesDown(host: 'idle' | 'stopped'): Promise<void> {
       ...(host === 'idle' ? { idle: true } : {})
     }
   ])
+}
+
+/** The host goes down and the pane's stream with it; its own retries run and are refused. */
+async function hostGoesDown(host: 'idle' | 'stopped'): Promise<void> {
+  await listHost(host)
   machine.host = host
   machine.requests = []
   callbacks?.onClose?.()
@@ -138,7 +142,7 @@ async function hostGoesDown(host: 'idle' | 'stopped'): Promise<void> {
   expect(machine.host).toBe(host)
 }
 
-async function openPane(onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void) {
+async function createPane() {
   const { replaceRuntimeEnvironmentRevisions } =
     await import('../../../src/renderer/src/runtime/rpc/environment-revisions/runtime-environment-revision')
   replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1, pairingRevision: 7 }])
@@ -150,10 +154,22 @@ async function openPane(onRecoveryStateChange?: (state: PtyTransportRecoveryStat
     leafId: 'pane:1'
   })
   onTestFinished(() => transport.destroy?.())
+  return transport
+}
+
+function attachPane(
+  transport: Awaited<ReturnType<typeof createPane>>,
+  onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void
+): void {
   transport.attach({
     existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl),
     callbacks: { onRecoveryStateChange }
   })
+}
+
+async function openPane(onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void) {
+  const transport = await createPane()
+  attachPane(transport, onRecoveryStateChange)
   await paneConnects(1)
   await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
   // What the pane's Reconnect button does.
@@ -224,4 +240,25 @@ it('stops retrying and says how to pair again once the computer revoked access',
   expect(states.at(-1)?.failure).toBe(
     'This server revoked access for this computer. Re-pair with a new pairing link from the server to reconnect.'
   )
+})
+
+it('reopens a pane first opened while access was revoked, without starting its host', async () => {
+  const states: PtyTransportRecoveryState[] = []
+  machine.snapshot = { verification: 'blocked', blockedReason: 'access-revoked' }
+  const transport = await createPane()
+  attachPane(transport, (state) => states.push(state))
+  await vi.waitFor(() => expect(states.at(-1)?.phase).toBe('disconnected'), 5_000)
+  expect(states.at(-1)?.failure).toContain('This server revoked access for this computer.')
+
+  machine.snapshot = connected
+  await listHost('idle')
+  machine.host = 'idle'
+  // What the pane's own return does once the computer accepts this client again.
+  expect(transport.retryRecovery?.()).toBe(true)
+  await vi.waitFor(() => expect(machine.requests.length).toBeGreaterThan(2), 5_000)
+  expect(machine.host).toBe('idle')
+
+  machine.host = 'running'
+  await paneConnects(1)
+  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
 })

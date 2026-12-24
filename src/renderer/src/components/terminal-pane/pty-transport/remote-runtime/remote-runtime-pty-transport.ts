@@ -1,5 +1,4 @@
 import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
-import { isRelayedPairingRefusal } from '../../../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
@@ -83,6 +82,7 @@ import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import {
+  isPairingRefusedError,
   RuntimeRpcCallError,
   unwrapRuntimeRpcResult
 } from '../../../../runtime/rpc/calls/runtime-rpc-result'
@@ -184,11 +184,6 @@ type RetiredHostSurface = { retiredHandle: string; ptyId: string; incarnationId?
 
 /** What a call says of who asked, for a relayed WSL host; empty for any other host. */
 type RelayedCallTags = { wake?: true; personAsked?: true; background?: true }
-
-/** Only pairing again helps, never a retry. */
-function isPairingRefusedError(error: unknown): error is RuntimeRpcCallError {
-  return error instanceof RuntimeRpcCallError && isRelayedPairingRefusal(error.response.error)
-}
 
 type PersistedHostPaneResolution =
   | { kind: 'resolved'; terminal: RuntimeTerminalResolvePane }
@@ -1310,6 +1305,15 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
+  /** Nothing retries until the user pairs again; the parked replay lets that, or Reconnect, reopen it. */
+  function stopConnectOnPairingRefusal(): void {
+    connecting = false
+    setAwaitingSshSignIn(false)
+    recovery.markDisconnected()
+    scheduleConnectRetryAfterRecoverableFailure()
+    emitRecoveryState()
+  }
+
   async function resolveHostSessionPane(
     hostTabId: string
   ): Promise<RuntimeTerminalResolvePane | null> {
@@ -1317,9 +1321,13 @@ export function createRemoteRuntimePtyTransport(
       return null
     }
     try {
-      const resolved = await callRuntime<{ terminal: RuntimeTerminalResolvePane }>(
+      const resolved = await callRuntimeForEnvironment<{ terminal: RuntimeTerminalResolvePane }>(
+        currentRuntimeEnvironmentId,
         'terminal.resolvePane',
-        { paneKey: `${hostTabId}:${leafId}`, worktreeId }
+        { paneKey: `${hostTabId}:${leafId}`, worktreeId },
+        undefined,
+        undefined,
+        true
       )
       // Why: wire data; an answer without a pane must read as unresolved, not throw past this catch.
       return resolved.terminal ?? null
@@ -1506,7 +1514,9 @@ export function createRemoteRuntimePtyTransport(
     params?: unknown,
     timeoutMs = 15_000,
     // The first open is the user's; once it fails, every repeat is the pane's own until they ask again.
-    tags = relayedCallTags(recovery.currentPhase !== 'idle')
+    tags = relayedCallTags(recovery.currentPhase !== 'idle'),
+    // Its refusal must not end an attempt the host's other answers let go on.
+    optionalRead = false
   ): Promise<TResult> {
     const recoveryEpoch = recovery.currentEpoch
     const response = await window.api.runtimeEnvironments.call({
@@ -1527,7 +1537,7 @@ export function createRemoteRuntimePtyTransport(
     } catch (error) {
       if (isPairingRefusedError(error)) {
         stopReason = error.message
-      } else if (tags.wake) {
+      } else if (tags.wake && !optionalRead) {
         noteUserWakeFailure(error, recoveryEpoch)
       }
       // Why await: the caller's retry must read the new revision, not race the catalog re-read.
@@ -3306,6 +3316,10 @@ export function createRemoteRuntimePtyTransport(
             if (!runtimeTerminalErrorMessage(error).includes(ownerChanged)) {
               recovery.markDisconnected()
             }
+            // The pane's card gives the reason; an error over it would outlive pairing again.
+            if (isPairingRefusedError(error)) {
+              return
+            }
             // Central error routing preserves stale/gone/SSH-expired lifecycle handling; direct surfacing would bypass recovery.
             handleRemoteTerminalError(error)
           }
@@ -3811,6 +3825,10 @@ export function createRemoteRuntimePtyTransport(
         return
       }
       clearPendingViewportClaim()
+      if (isPairingRefusedError(error)) {
+        stopConnectOnPairingRefusal()
+        return
+      }
       if (!connected && isRetryableUnboundAttachError(error)) {
         // No handle means resubscribe cannot own retry; replay attach instead of latching connecting with nothing armed (#18495).
         connecting = false
@@ -4363,7 +4381,9 @@ export function createRemoteRuntimePtyTransport(
           return await reconcilePaneOwner(options, connectLifecycleEpoch)
         }
         const deferral = readTerminalSpawnDeferral(error)
-        if (deferral) {
+        if (isPairingRefusedError(error)) {
+          stopConnectOnPairingRefusal()
+        } else if (deferral) {
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
           replayLaunch = undefined
           recovery.cancel()

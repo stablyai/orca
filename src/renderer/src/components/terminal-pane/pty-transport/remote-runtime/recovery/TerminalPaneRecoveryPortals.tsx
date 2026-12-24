@@ -14,6 +14,7 @@ import {
   usePublishRemoteServerNoticeShowing,
   useRemoteServerNoticeClaim
 } from '../../recovery/server-outage/remote-server-notice-claims'
+import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
@@ -126,10 +127,11 @@ export function TerminalPaneRecoveryPortals({
     setTerminalError((current) => (current === null ? null : strip(current)))
     setTerminalErrorsByPaneId((current) => mapPaneTerminalErrors(current, strip))
   }, [ownerWslDistro, setTerminalError, setTerminalErrorsByPaneId])
+  const relayedPairing = useRelayedHostPairing(ownerEnvironmentId)
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
-    ownerWslHost?.state,
-    refusingUntilReady,
+    ownerWslHost?.state ?? relayedPairing.state,
+    refusingUntilReady || relayedPairing.refused,
     paneTransportsRef,
     clearHostRefusalErrors
   )
