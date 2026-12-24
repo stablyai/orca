@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type RefObject,
   type WheelEvent
 } from 'react'
 import {
@@ -13,6 +14,7 @@ import {
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
   type EmulatorDeviceVisualOrientation,
+  type EmulatorStreamOrientation,
   type StreamSize
 } from './emulator-device-frame-layout'
 import {
@@ -47,6 +49,7 @@ type EmulatorDeviceFrameProps = {
   loading: boolean
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
+  reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
   /** False when backgrounded; parks the stream with the pane's visibility. */
   isActive: boolean
   onTap: (x: number, y: number) => void
@@ -71,6 +74,7 @@ export function EmulatorDeviceFrame({
   loading,
   isLive,
   visualOrientation,
+  reportedOrientationRef,
   isActive,
   onTap,
   onGesture,
@@ -96,7 +100,12 @@ export function EmulatorDeviceFrame({
   const scrcpyDeviceId = previewUrl?.endsWith('/stream.scrcpy')
     ? (deviceId ?? null)
     : scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
+  const controlStream = useEmulatorControlStream(
+    wsUrl,
+    canInteract,
+    scrcpyDeviceId,
+    reportedOrientationRef
+  )
   const { connected, reportedOrientation, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
     () =>
