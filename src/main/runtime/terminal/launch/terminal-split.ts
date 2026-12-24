@@ -1,4 +1,4 @@
-import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { TerminalSplitOptions } from './terminal-split-surface'
