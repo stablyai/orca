@@ -35,7 +35,6 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
-import { homeBotFolders } from '../bots/home-bot-folders'
 import { useHomeBotsOrder } from '../bots/home-bots-sort-mode'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
@@ -124,7 +123,7 @@ export function MobileHomeBotsTab(props: {
         ]
       : [])
   ]
-  // Home has no manual order, so Reorder… stays on the computer's page.
+  // Home only shows a computer's manual order; Reorder… stays on that computer's page.
   const header = (
     <MobileHomeTabHeader
       title={title}
@@ -156,14 +155,13 @@ export function MobileHomeBotsTab(props: {
       {newGroup.sheets}
     </>
   )
-  const { rows, sortMode, setSortMode } = useHomeBotsOrder(data.bots)
-  const listedRows = useWhileActive(rows, props.active)
-  const folderSource = useWhileActive(data.bots.folderSource, props.active)
+  const activeBots = useWhileActive(data.bots, props.active)
+  const { rows: listedRows, folders, sortMode, setSortMode } = useHomeBotsOrder(activeBots)
+  const rows = listedRows
   const activeAsks = useWhileActive(data.needsYou.asks, props.active)
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
-  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]

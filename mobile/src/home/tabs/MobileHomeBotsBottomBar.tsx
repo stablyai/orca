@@ -82,9 +82,12 @@ export function MobileHomeBotsBottomBar(props: {
       <BottomDrawer visible={showSort} onClose={() => setShowSort(false)}>
         <SheetHeader
           title={t('home.bots.sort.label', 'Sort bots')}
-          trailing={{ label: t('home.bots.sort.done', 'Done'), onPress: () => setShowSort(false) }}
+          trailing={{
+            label: t('agents.filterSheet.done', 'Done'),
+            onPress: () => setShowSort(false)
+          }}
         />
-        <SectionHeader title={t('home.bots.sort.by', 'Sort by')} first />
+        <SectionHeader title={t('agentHistory.filterSheet.sortBy', 'Sort by')} first />
         <ListGroup>
           {HOME_BOTS_SORT_MODES.map((mode) => (
             <ListRow

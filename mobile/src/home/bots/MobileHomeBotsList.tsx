@@ -92,6 +92,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
             ...folder,
             keys: source?.keys ?? [],
             hostLabel,
+            pairedHostId: source?.pairedHostId ?? '',
             rows: members,
             // Two desktops' folders with one name say whose each is.
             title:

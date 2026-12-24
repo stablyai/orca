@@ -31,6 +31,7 @@ vi.mock('../../../../src/shared/bots/bot-folder-mirror', async (importOriginal) 
   return { ...actual, arrangeByFolders: arrangeByFoldersSpy }
 })
 
+vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({ BottomDrawer: () => null }))
 vi.mock('../feed-ask-rows', async (importOriginal) => {
   const actual = await importOriginal<typeof FeedAskRows>()
   feedAskRowsSpy.mockImplementation(actual.feedAskRows)

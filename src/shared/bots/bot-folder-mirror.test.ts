@@ -52,7 +52,8 @@ it("sends glyph, emoji, letters and colour, and turns a picture into its name's 
       folder('d', 'Design Team', picture),
       folder('e', 'デザイン', picture),
       folder('f', '🎉 !!', picture)
-    ]
+    ],
+    loose: []
   })
   expect(sent.folders.map(({ name, icon, color }) => [name, icon, color])).toEqual([
     ['Work', { type: 'lucide', name: 'Flask' }, '#aabbcc'],
@@ -85,4 +86,14 @@ it('drops a picture or a bad field from a copy it reads, and keeps the folder', 
     ['Odd', { type: 'lucide', name: 'constructor' }, '#ffffff']
   ])
   expect(read.folders.every((entry) => entry.keys.length === 1)).toBe(true)
+})
+
+it('sends the desktop root order, and a phone reads a wrong one as none', () => {
+  const sent = botFolderMirrorOf({
+    folders: [folder('a', 'Work'), folder('b', 'Fun')],
+    loose: ['local/x', 'folder:b', 'local/y']
+  })
+  expect(sent.root).toEqual(['folder:a', 'local/x', 'folder:b', 'local/y'])
+  expect(normalizeBotFolderMirror(JSON.parse(JSON.stringify(sent))).root).toEqual(sent.root)
+  expect(normalizeBotFolderMirror({ folders: [], root: 'local/x' }).root).toBeUndefined()
 })

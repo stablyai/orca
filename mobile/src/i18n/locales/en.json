@@ -1071,9 +1071,7 @@
       "sort": {
         "computer": "Same as computer",
         "activeLabel": "Sort bots, {{mode}}",
-        "label": "Sort bots",
-        "done": "Done",
-        "by": "Sort by"
+        "label": "Sort bots"
       }
     },
     "computers": {

@@ -46,7 +46,7 @@ export type HomeBots = {
   activityByHost: ReadonlyMap<string, Readonly<Record<string, number>>>
   /** Earliest timestamp `> input.now` at which any row could change solely from time passing. */
   nextTimeChangeAt: number
-  /** Each answering computer's own Bot options sort, by computer key; absent from an older one. */
+  /** Each answering paired computer's own Bot options sort, by its paired host id. */
   sortByByComputer: Readonly<Record<string, BotSidebarSortBy>>
 }
 
@@ -219,8 +219,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       continue
     }
     listable = true
-    if (answer.view) {
-      sortByByComputer[entry.key] = answer.view.sortBy
+    if (isOwnEntry(entry)) {
+      sortByByComputer[pairedHostId] = answer.view.sortBy
     }
     const place: Place = {
       placeKey: placeKey(entry),
