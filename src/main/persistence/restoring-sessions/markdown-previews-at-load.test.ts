@@ -11,7 +11,8 @@ import { Store } from '../loading-store/store'
 
 const APP = 'repo-a::/w/app'
 const BROKEN = 'repo-a::/w/broken'
-const RENAMED = 'repo-a::/w/new'
+const TASK = 'repo-a::/t/web'
+const COMPANION = 'repo-b::/t/api'
 
 const savedTab = (worktreeId: string, id: string, entityId: string, label = ''): Tab => ({
   id,
@@ -26,13 +27,26 @@ const savedTab = (worktreeId: string, id: string, entityId: string, label = ''):
   createdAt: 1
 })
 
+const previewOf = (
+  worktreeId: string,
+  filePath: string,
+  relativePath: string,
+  file: { worktreeId?: string; runtimeEnvironmentId?: null } = {}
+) => ({
+  view: {
+    mode: 'markdown-preview',
+    markdownPreviewSourceFileId: `editor:${encodeURIComponent(worktreeId)}:local:${encodeURIComponent(filePath)}`
+  },
+  file: { filePath, relativePath, language: 'markdown', ...file }
+})
+
 it('loads a profile’s markdown previews on their own documents, past a workspace it cannot read', () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-previews-at-load-'))
   try {
     // A lone surrogate, which no id can encode.
     const broken = [savedTab(BROKEN, 'bad', 'markdown-preview::/w/broken/\ud800.md')]
-    const oldId = 'markdown-preview::editor:repo-a%3A%3A%2Fw%2Fold:this-computer:%2Fetc%2Fn.md'
-    const newId = 'markdown-preview::editor:repo-a%3A%3A%2Fw%2Fnew:this-computer:%2Fetc%2Fn.md'
+    const companionId =
+      'markdown-preview::editor:repo-b%3A%3A%2Ft%2Fapi:this-computer:%2Ft%2Fapi%2FREADME.md'
     const store = new Store({
       dataFile: join(dir, 'data.json'),
       serializedState: JSON.stringify({
@@ -47,6 +61,7 @@ it('loads a profile’s markdown previews on their own documents, past a workspa
             kind: 'git'
           }
         ],
+        worktreeMeta: { [COMPANION]: { hostId: 'local' } },
         workspaceSession: {
           ...getDefaultWorkspaceSession(),
           unifiedTabs: {
@@ -57,7 +72,11 @@ it('loads a profile’s markdown previews on their own documents, past a workspa
               savedTab(APP, 'source', '/w/app/b.md'),
               savedTab(APP, 'relative', 'markdown-preview::docs/a.md')
             ],
-            [RENAMED]: [savedTab(RENAMED, 'renamed', oldId)]
+            [TASK]: [
+              savedTab(TASK, 'companion', companionId, 'README.md (preview)'),
+              savedTab(TASK, 'bare', 'markdown-preview::/t/api/B.md', 'B.md (preview)'),
+              savedTab(TASK, 'unknown', 'markdown-preview::/t/gone/C.md', 'C.md (preview)')
+            ]
           },
           openFilesByWorktree: {
             [APP]: [
@@ -68,8 +87,7 @@ it('loads a profile’s markdown previews on their own documents, past a workspa
                 language: 'markdown'
               }
             ]
-          },
-          activeFileIdByWorktree: { [RENAMED]: oldId }
+          }
         }
       })
     })
@@ -88,29 +106,26 @@ it('loads a profile’s markdown previews on their own documents, past a workspa
           }
         }
       },
-      [RENAMED]: {
+      [TASK]: {
         views: {
-          renamed: {
-            view: {
-              mode: 'markdown-preview',
-              markdownPreviewSourceFileId: 'editor:repo-a%3A%3A%2Fw%2Fnew:local:%2Fetc%2Fn.md'
-            },
-            file: {
-              filePath: '/etc/n.md',
-              relativePath: '/etc/n.md',
-              language: 'markdown',
-              runtimeEnvironmentId: null
-            }
-          }
+          companion: previewOf(COMPANION, '/t/api/README.md', 'README.md', {
+            worktreeId: COMPANION,
+            runtimeEnvironmentId: null
+          }),
+          bare: previewOf(COMPANION, '/t/api/B.md', 'B.md', { worktreeId: COMPANION }),
+          // Its owner is unknown: `C.md` would name this workspace's own file.
+          unknown: previewOf(TASK, '/t/gone/C.md', '/t/gone/C.md')
         }
       }
     })
     const session = store.getWorkspaceSession('local')
     expect(session.unifiedTabs![BROKEN]).toEqual(broken)
     expect(session.unifiedTabs![APP]![0]!.entityId).toBe(`markdown-preview::${ownedId}`)
-    // A new workspace at the old path must not find its own id on the renamed one's preview.
-    expect(session.unifiedTabs![RENAMED]![0]!.entityId).toBe(newId)
-    expect(session.activeFileIdByWorktree).toEqual({ [RENAMED]: newId })
+    expect(session.unifiedTabs![TASK]!.map((tab) => tab.entityId)).toEqual([
+      companionId,
+      'markdown-preview::editor:repo-b%3A%3A%2Ft%2Fapi:local:%2Ft%2Fapi%2FB.md',
+      'markdown-preview::editor:repo-a%3A%3A%2Ft%2Fweb:local:%2Ft%2Fgone%2FC.md'
+    ])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -37,7 +37,8 @@ function restored(
         ]
       }
     },
-    hostId
+    hostId,
+    { rootOf: () => undefined, idAt: () => undefined }
   )
   return {
     entityId: session.unifiedTabs![worktreeId]![0]!.entityId,

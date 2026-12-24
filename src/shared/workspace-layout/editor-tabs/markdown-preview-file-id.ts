@@ -71,6 +71,24 @@ function previewHost(key: string): PreviewHost {
     : { runtimeEnvironmentId: key }
 }
 
+const ownerPrefix = (worktreeId: string): string =>
+  `${MARKDOWN_PREVIEW_ID_PREFIX}editor:${encodeURIComponent(worktreeId)}:`
+
+export function isMarkdownPreviewOwnedBy(fileId: string, worktreeId: string): boolean {
+  return fileId.startsWith(ownerPrefix(worktreeId))
+}
+
+/** The id once `oldWorktreeId` is known as `newWorktreeId`; any other owner's id stays as it is. */
+export function moveMarkdownPreviewOwner(
+  fileId: string,
+  oldWorktreeId: string,
+  newWorktreeId: string
+): string {
+  return isMarkdownPreviewFileId(fileId) && isMarkdownPreviewOwnedBy(fileId, oldWorktreeId)
+    ? `${ownerPrefix(newWorktreeId)}${fileId.slice(ownerPrefix(oldWorktreeId).length)}`
+    : fileId
+}
+
 /** The document a preview's id names; null for a bare path, which older builds saved. */
 export function parseMarkdownPreviewFileId(
   fileId: string

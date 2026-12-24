@@ -40,7 +40,8 @@ function storeWithRestoredPreview() {
       ...getDefaultWorkspaceSession(),
       unifiedTabs: { [LOCAL]: [savedTab(LOCAL, `markdown-preview::${PATH}`)] }
     },
-    'local'
+    'local',
+    { rootOf: () => '/home/me/app', idAt: () => undefined }
   )
   const tab = session.unifiedTabs![LOCAL]![0]!
   const store = createTestStore()
@@ -144,6 +145,19 @@ it('opens a preview under an id that names its workspace, host and path', () => 
   })
   expect(store.getState().openFiles.map((file) => file.id)).toEqual([
     'markdown-preview::editor:ssh-repo%3A%3A%2Fhome%2Fme%2Fapp:this-computer:%2Fhome%2Fme%2Fapp%2FREADME.md'
+  ])
+})
+
+it('keeps a renamed workspace’s preview apart from a new workspace at the old path', () => {
+  const store = createTestStore()
+  const file = { filePath: PATH, relativePath: 'README.md', language: 'markdown' }
+  const open = () => store.getState().openMarkdownPreview({ ...file, worktreeId: LOCAL })
+  open()
+  store.getState().migrateWorktreeIdentity(LOCAL, 'local-repo::/home/me/renamed')
+  open()
+  expect(store.getState().openFiles.map(({ worktreeId }) => worktreeId)).toEqual([
+    'local-repo::/home/me/renamed',
+    LOCAL
   ])
 })
 
