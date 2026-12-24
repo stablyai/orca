@@ -2,8 +2,11 @@ import type React from 'react'
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { useAppStore } from '@/store'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function ProjectGroupMoveTargetName({
@@ -22,7 +25,9 @@ export function ProjectGroupMoveTargetName({
 }
 
 function ProjectGroupHostLabel({ hostId }: { hostId: ExecutionHostId }): React.JSX.Element {
-  const label = useAppStore((state) => selectExecutionHostDisplayLabel(state, hostId))
+  const label = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    selectExecutionHostDisplayLabel(state, hostId)
+  )
   const isWslHost = useWslHostDistro(hostId) !== null
   return (
     <span className="ml-auto flex min-w-0 max-w-48 items-center gap-1 pl-2 text-xs text-muted-foreground">
