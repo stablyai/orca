@@ -18,7 +18,10 @@ import {
   useNativeChatOpenSubagent
 } from './native-chat-open-subagent'
 import { NativeChatComposerTrayProvider } from '../composer/tray/NativeChatComposerTrayStack'
-import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
+import {
+  NativeChatInSubagentSheet,
+  NativeChatWaitingAgent
+} from './native-chat-subagent-sheet-context'
 import { trapNativeChatSubagentSheetTab } from './native-chat-subagent-sheet-tab'
 
 export type NativeChatSubagentSheetHostValue = {
@@ -167,7 +170,7 @@ export function NativeChatSubagentSheetLayer({
       <NativeChatComposerTrayProvider>
         {/* Contents keeps the pane's flex layout; inert still reaches every descendant. */}
         <div className="contents" inert={shown}>
-          {children}
+          <NativeChatWaitingAgent value={waiting}>{children}</NativeChatWaitingAgent>
         </div>
         <div ref={setElement} className="contents" />
       </NativeChatComposerTrayProvider>

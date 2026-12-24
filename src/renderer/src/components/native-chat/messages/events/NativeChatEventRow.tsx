@@ -40,13 +40,11 @@ export type NativeChatEventBadge =
 export function NativeChatEventIcon({
   children,
   badge,
-  badgeClassName,
-  staticWorkingBadge = false
+  badgeClassName
 }: {
   children: React.ReactNode
   badge?: NativeChatEventBadge | null
   badgeClassName?: string
-  staticWorkingBadge?: boolean
 }): React.JSX.Element {
   return (
     <span className="relative flex size-3.5 items-center justify-center">
@@ -61,11 +59,7 @@ export function NativeChatEventIcon({
           )}
         >
           {badge === 'running' || badge === 'working' ? (
-            staticWorkingBadge ? (
-              <span className="size-1.5 rounded-full bg-agent-working" />
-            ) : (
-              <AgentWorkingSpinner size={7} />
-            )
+            <AgentWorkingSpinner size={7} />
           ) : badge === 'failed' ? (
             <span className="flex size-2 items-center justify-center rounded-full bg-destructive text-chat-pane">
               <X className="size-1.5" strokeWidth={4} aria-hidden />
@@ -95,6 +89,8 @@ export function NativeChatEventDetails({
   clamp,
   findActive,
   rows,
+  flush = false,
+  footer,
   children
 }: {
   id: string
@@ -103,6 +99,10 @@ export function NativeChatEventDetails({
   findActive: boolean
   /** Details that are rows themselves: indented without the fill, whose color would show behind their controls. */
   rows: boolean
+  /** Lines up with the surrounding text, under a row that has no icon. */
+  flush?: boolean
+  /** Under the details, never cut with them. */
+  footer?: React.ReactNode
   children: React.ReactNode
 }) {
   const t = useTranslate()
@@ -122,7 +122,7 @@ export function NativeChatEventDetails({
   }, [children, full, rows])
   if (rows) {
     return (
-      <div id={id} className="mt-1 ml-5">
+      <div id={id} className={cn(!flush && 'mt-1 ml-5')}>
         {children}
       </div>
     )
@@ -130,7 +130,10 @@ export function NativeChatEventDetails({
   return (
     <div
       id={id}
-      className="mt-0.5 mb-1 ml-5 rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 pb-2 dark:bg-foreground/[0.045]"
+      className={cn(
+        'mt-0.5 mb-1 rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 pb-2 dark:bg-foreground/[0.045]',
+        !flush && 'ml-5'
+      )}
     >
       <div
         ref={body}
@@ -155,6 +158,7 @@ export function NativeChatEventDetails({
             : t('components.native-chat.eventRow.showMore', 'Show more')}
         </button>
       ) : null}
+      {footer}
     </div>
   )
 }
@@ -202,9 +206,6 @@ export function NativeChatEventRow({
   onOpenChange,
   buttonRef,
   clampDetails = true,
-  detailsAreRows = false,
-  chevronInline = false,
-  staticWorkingBadge = false,
   onOpen,
   hoverFill = true,
   className
@@ -212,8 +213,6 @@ export function NativeChatEventRow({
   icon: React.ReactNode
   /** Its state on the mark; screen readers hear it with the row's words. */
   badge?: NativeChatEventBadge | null
-  /** Render a static amber dot instead of a spinner for running/working badges. */
-  staticWorkingBadge?: boolean
   /** The row's words; may hold links and chips. */
   children: React.ReactNode
   /** The words as plain text: the row button's name, with the time. */
@@ -231,9 +230,6 @@ export function NativeChatEventRow({
   buttonRef?: Ref<HTMLButtonElement>
   /** Reports cut at about four lines; a short list of links shows whole. */
   clampDetails?: boolean
-  detailsAreRows?: boolean
-  /** The chevron follows the words, always shown, as a summary row's only control. */
-  chevronInline?: boolean
   /** Makes the full row a navigation button with an aligned trailing ↗ when there are no details. */
   onOpen?: () => void
   /** False keeps a clickable row from filling on hover; focus ring and click stay. */
@@ -257,10 +253,9 @@ export function NativeChatEventRow({
   const hasTime = timestamp !== undefined && timestamp !== null
   // Find searches drawn text: while it has a query, folded details are drawn so it can reach them.
   const shown = open || findActive
-  const hasRightSlot = (toggles && !chevronInline) || (!toggles && onOpen !== undefined)
   const hasAction = action !== undefined && action !== null && action !== false
   const hasOverlay = hasAction || hasTime
-  const inlineHoverTime = hasRightSlot && !hasAction && hasTime
+  const inlineHoverTime = clickable && !hasAction && hasTime
   return (
     <div className={className}>
       <div
@@ -300,16 +295,13 @@ export function NativeChatEventRow({
               'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
           )}
         >
-          <NativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
-            {icon}
-          </NativeChatEventIcon>
+          <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>
         </span>
         {/* Always one line: its parts sit side by side and the ones that can shrink (chips, names)
             cut short with an ellipsis; clipping only sideways keeps chip focus rings whole. */}
         <span
           className={cn(
-            'relative flex min-w-0 items-center gap-x-1 overflow-x-clip whitespace-nowrap [&>*]:min-w-0 [&>*]:overflow-x-clip [&>*]:text-ellipsis',
-            !(toggles && chevronInline) && 'grow basis-0',
+            'relative flex min-w-0 grow basis-0 items-center gap-x-1 overflow-x-clip whitespace-nowrap [&>*]:min-w-0 [&>*]:overflow-x-clip [&>*]:text-ellipsis',
             clickable &&
               'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
           )}
@@ -318,13 +310,6 @@ export function NativeChatEventRow({
           {state && !clickable ? <span className="sr-only">{state}, </span> : null}
           {rowParts(children)}
         </span>
-        {toggles && chevronInline ? (
-          <NativeChatTimelineRightSlot
-            kind="chevron"
-            open={shown}
-            className="ms-0 -ml-0.5 size-3.5"
-          />
-        ) : null}
         {/* Hover-only action and timestamp overlay: takes 0px at rest and never shifts the right slot. */}
         {hasOverlay ? (
           <span
@@ -338,7 +323,7 @@ export function NativeChatEventRow({
                   )
                 : cn(
                     'ml-auto can-hover:absolute can-hover:inset-y-0 can-hover:bg-chat-pane can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-[""]',
-                    hasRightSlot ? 'can-hover:right-7' : 'can-hover:right-1.5',
+                    clickable ? 'can-hover:right-7' : 'can-hover:right-1.5',
                     clickable
                       ? cn('pointer-events-none', !shown && REVEAL_OPACITY)
                       : !shown && NATIVE_CHAT_EVENT_ROW_REVEAL
@@ -364,7 +349,7 @@ export function NativeChatEventRow({
             ) : null}
           </span>
         ) : null}
-        {hasRightSlot ? (
+        {clickable ? (
           <NativeChatTimelineRightSlot
             kind={toggles ? 'chevron' : 'open'}
             open={shown}
@@ -378,7 +363,7 @@ export function NativeChatEventRow({
           id={detailsId}
           clamp={clampDetails}
           findActive={findActive}
-          rows={detailsAreRows}
+          rows={false}
         >
           {details}
         </NativeChatEventDetails>
