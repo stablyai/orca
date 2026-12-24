@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { History, SlidersHorizontal } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -17,11 +17,13 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SettingsEmptyRow, SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { useNow } from '../hooks/use-now'
 import { createMobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
-import { spacing } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
+import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
 // On an automation's page its name would repeat on every row, so the status leads there.
 const AutomationRunRow = memo(function AutomationRunRow(props: {
@@ -31,6 +33,7 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const t = useMobileTranslation()
+  const runStyles = useThemedStyles(runStylesSheet)
   const { run, time } = props
   const status = automationRunStatusLabel(run.status, t)
   const trigger =
@@ -39,18 +42,28 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
       : run.trigger === 'event'
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
+  const summary = props.ownPage ? trigger : `${status} · ${trigger}`
+  const precheck = automationRunPrecheckSkipText(run, t)
+  const label = t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
+    title: run.title,
+    status,
+    date: time
+  })
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
-      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
+      subtitle={summary}
       subtitleLines={1}
+      detail={
+        precheck ? (
+          <Text style={runStyles.precheck} numberOfLines={1}>
+            {precheck}
+          </Text>
+        ) : undefined
+      }
       value={time}
       navigates
-      accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
-        title: run.title,
-        status,
-        date: time
-      })}
+      accessibilityLabel={precheck ? `${label}, ${precheck}` : label}
       onPress={() => props.onSelect(run)}
     />
   )
@@ -322,3 +335,7 @@ function AutomationRunsFilterSheet(props: {
 }
 
 const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })
+
+const runStylesSheet = themedStyleSheet((colors) => ({
+  precheck: { ...type.rowSubtitle, color: colors.textSecondary }
+}))
