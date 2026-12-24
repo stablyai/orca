@@ -208,6 +208,7 @@ function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTr
         link.lastFailure !== 'abandoned') ||
       link.status === 'circuit_broken',
     at: link.at,
+    startedAt: link.startedAt,
     ...(settled && !link.completedAtKnown ? { undated: true as const } : {}),
     worktreeId: link.worktreeId,
     ...(link.title ? { title: link.title } : {}),
@@ -215,7 +216,8 @@ function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTr
     ...(link.workerHostEnvironmentId ? { hostEnvironmentId: link.workerHostEnvironmentId } : {}),
     ...(link.serverAgent ? { agent: link.serverAgent } : {}),
     ...(link.reassigned ? { reassigned: true as const } : {}),
-    ...(link.assigneeOrcaSessionId ? { workerSessionId: link.assigneeOrcaSessionId } : {})
+    ...(link.assigneeOrcaSessionId ? { workerSessionId: link.assigneeOrcaSessionId } : {}),
+    ...(link.assigneePaneKey ? { workerPaneKey: link.assigneePaneKey } : {})
   }
 }
 
