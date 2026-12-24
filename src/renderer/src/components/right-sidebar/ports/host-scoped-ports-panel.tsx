@@ -84,6 +84,8 @@ export function HostScopedPortsPanel({
     return installWindowVisibilityInterval({
       // A panel left open is no use of an idle WSL host.
       run: () => void refresh({ background: true }),
+      // Opening it is, and may start the host.
+      runOnVisible: () => void refresh(),
       slowWhileUnfocused: true,
       intervalMs: HOST_SCOPED_PORT_SCAN_INTERVAL_MS
     })
