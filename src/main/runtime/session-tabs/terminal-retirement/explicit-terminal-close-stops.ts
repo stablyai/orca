@@ -28,10 +28,6 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     hostFence?: WorktreePtyHostFence
   ): Set<string>
   protected abstract getTerminalHandlesForPtyId(ptyId: string): string[]
-  protected abstract getRecordedTerminalSleepHandles(
-    ptyIds: Iterable<string>,
-    terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
-  ): string[]
   protected abstract commitWorktreeTerminalSleepPtys(args: {
     worktreeId: string
     generation: number

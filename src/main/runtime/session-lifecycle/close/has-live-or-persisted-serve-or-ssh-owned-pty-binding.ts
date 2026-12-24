@@ -1,4 +1,3 @@
-import type { OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobileTerminals as RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/chat/structured-session-tab-close'
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as SessionGraphAuthority } from '../../session-graph/session-graph-authority'
 import type { OrcaRuntimeWithWaitForMobileTerminalSurface as MobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
@@ -10,10 +9,6 @@ import { SSH_PANE_RECOVERY_GRACE_MS } from '../../terminal/recovery/ssh-pane-rec
 import { terminalIsOfTab } from './closed-tab-terminal'
 
 export abstract class OrcaRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding extends OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs {
-  protected abstract setPairedRendererSessionOwnership(
-    ...args: Parameters<RendererTerminalRescue['setPairedRendererSessionOwnership']>
-  ): ReturnType<RendererTerminalRescue['setPairedRendererSessionOwnership']>
-
   protected abstract republishMobileSessionTabsSnapshot(
     ...args: Parameters<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
   ): ReturnType<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
@@ -147,7 +142,7 @@ export abstract class OrcaRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding
           terminalIsOfTab(this.paneOfPty(pty).tabId, parentTabId)
         ) {
           pty.runtimeSessionOwned = false
-          this.setPairedRendererSessionOwnership(pty.ptyId, false)
+          this.pairedRendererTerminals.setOwned(pty.ptyId, false)
         }
       }
     }
