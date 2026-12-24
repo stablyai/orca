@@ -18,7 +18,7 @@ export const AGENT_CLI_PRODUCT_NAMES: Record<AgentCliUpdateAgent, string> = {
   'mimo-code': 'MiMo Code',
   'qwen-code': 'Qwen Code',
   devin: 'Devin CLI',
-  codebuddy: 'CodeBuddy Code',
+  codebuddy: 'WorkBuddy Code',
   antigravity: 'Antigravity CLI',
   dsh: 'DeepSeek Harness'
 }

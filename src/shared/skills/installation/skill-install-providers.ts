@@ -84,7 +84,7 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   },
   {
     id: 'codebuddy',
-    displayName: 'CodeBuddy',
+    displayName: 'WorkBuddy Code',
     globalSegments: ['.codebuddy', 'skills'],
     workspaceSegments: ['.codebuddy', 'skills'],
     homeEnv: 'CODEBUDDY_CONFIG_DIR'

@@ -26,7 +26,7 @@ export const CODEBUDDY_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
 export const codebuddyHookService = new ClaudeHookService({
   agent: 'codebuddy',
   source: 'codebuddy',
-  displayName: 'CodeBuddy',
+  displayName: 'WorkBuddy Code',
   settings: {
     configDirName: '.codebuddy',
     scriptBaseName: 'codebuddy-hook',

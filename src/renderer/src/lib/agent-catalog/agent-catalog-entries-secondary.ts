@@ -144,9 +144,10 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
     },
     {
       id: 'codebuddy',
-      label: translate('auto.lib.agent.catalog.codebuddy_label', 'CodeBuddy'),
+      label: translate('auto.lib.agent.catalog.codebuddy_label', 'WorkBuddy Code'),
       cmd: 'codebuddy',
-      homepageUrl: 'https://www.codebuddy.ai/cli'
+      searchAliases: ['codebuddy code', 'work buddy', 'tencent', 'cbc'],
+      homepageUrl: 'https://workbuddy.cn/cli'
     },
     {
       id: 'jcode',
