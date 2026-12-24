@@ -258,7 +258,7 @@ export function createAgentStatusEventApplicator(
     }
     if (options?.batch) {
       if (!options.batch.transaction.apply(update)) {
-        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator (F4).
+        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator.
         if (data.ownerWindowClosed === true && resolvedPayload.state === 'working') {
           options.batch.notificationEffects.push(applyPostCommitNotification)
           return 'applied'

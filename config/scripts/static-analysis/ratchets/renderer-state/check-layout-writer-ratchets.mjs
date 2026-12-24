@@ -16,7 +16,7 @@ import {
 // Ratchet layout writers downward: main Store/session-partition writes and renderer layout/selection keys/spreads.
 // Exclude existing-entry content updates; shorthand counts only in store writes, and deleted symbols stay compiler-owned.
 
-// Partition fields of the saved workspace session (census class 1).
+// Partition fields of the saved workspace session.
 const SESSION_PARTITION_FIELDS = [
   'tabsByWorktree',
   'terminalLayoutsByTabId',
@@ -39,7 +39,7 @@ const SESSION_PARTITION_FIELDS = [
   'browserUrlHistory'
 ]
 const SESSION_FIELDS = ['workspaceSession', 'workspaceSessionsByHostId']
-// Tab and pane-layout fields edited in place inside a partition (census class 1, third search).
+// Tab and pane-layout fields edited in place inside a partition.
 const SESSION_TAB_FIELDS = [
   'ptyId',
   'ptyIdsByLeafId',
@@ -49,7 +49,7 @@ const SESSION_TAB_FIELDS = [
   'activeLeafId'
 ]
 
-// Window layout fields of acceptance 1 and the per-view selection fields (census class 2).
+// Window layout fields and the per-view selection fields.
 const RENDERER_LAYOUT_FIELDS = new Set([
   'tabsByWorktree',
   'terminalLayoutsByTabId',

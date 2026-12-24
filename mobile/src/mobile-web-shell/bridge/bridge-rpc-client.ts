@@ -13,7 +13,6 @@ import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-req
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import {
-  BRIDGE_MAX_SUBSCRIPTIONS,
   bridgePendingRequestCap,
   isBridgeFrameWithinCap,
   utf8ByteLength
@@ -176,7 +175,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     try {
       readInboundFrame(json)
     } catch (error) {
-      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying (ruling 34 addendum).
+      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying.
       report({ kind: 'inbound-listener-threw', error })
     }
   }
@@ -228,12 +227,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     subscribeOptions?: Parameters<RpcClient['subscribe']>[3]
   ): () => void {
     requireSession()
-    if (closed) {
+    if (closed || subscriptions.refuseIfFull(onData)) {
       return () => undefined
-    }
-    // Subscribe returns only cleanup, so local refusal throws; asynchronous shell refusal instead reports through the stream diagnostic.
-    if (subscriptions.size >= BRIDGE_MAX_SUBSCRIPTIONS) {
-      throw new BridgeClientCapExceededError(`over ${BRIDGE_MAX_SUBSCRIPTIONS} subscriptions`)
     }
     const { onBinaryFrame, envelope: fields } = subscribeOptions ?? {}
     const envelope = readBridgeRpcEnvelope(fields, hasGrant)

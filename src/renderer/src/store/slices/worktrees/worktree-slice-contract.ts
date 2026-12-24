@@ -127,7 +127,7 @@ export type WorktreeSlice = {
   worktreeActivityStamps: ActivityStamps
   /** Live folder activity stamps, apart so a folder stamp leaves worktree-only readers alone. */
   folderActivityStamps: ActivityStamps
-  /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then (design §4.4). Session-only. */
+  /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then. Session-only. */
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
   startupWorktreeRefreshCompleted: boolean
@@ -277,7 +277,7 @@ export type WorktreeSlice = {
     link: TerminalGitHubPRLink,
     context?: WorkspaceReferenceObservationContext
   ) => void
-  bumpWorktreeActivity: (worktreeId: string) => void
+  bumpWorktreeActivity: (worktreeId: string, at?: number) => void
   /** User-activation-only recency stamp; ignore non-increasing timestamps. */
   markWorktreeVisited: (
     worktreeId: string,
@@ -295,7 +295,7 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
-      /** Set when main already resolved and delivered this activation to the owning window (F7). */
+      /** Set when main already resolved and delivered this activation to the owning window. */
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
@@ -324,7 +324,7 @@ export type WorktreeSlice = {
     worktreeId: string,
     executionHostId?: ExecutionHostId
   ) => Worktree | DetectedWorktree | undefined
-  /** Purge worktree/terminal maps on server deletion and once at hydration (design §4.4). */
+  /** Purge worktree/terminal maps on server deletion and once at hydration. */
   purgeWorktreeTerminalState: (worktreeTargets: WorktreePurgeTargets) => void
   /** Retire removed-runtime catalog/worktree/tab/PTY/browser/editor state only from saved-list removal diff. Serving-local runtime stamps never saved here must survive; empty/unmatched diff is inert (#8881). */
   purgeStaleRuntimeHostState: (removedEnvironmentIds: Iterable<string>) => void

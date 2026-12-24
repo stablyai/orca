@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => {
   const storeState = {
     repos: [],
     worktreesByRepo: {},
+    getKnownWorktreeById: () => undefined,
+    sleepingAgentSessionsByPaneKey: {},
     folderWorkspaces: [],
     projectGroups: [],
     tabsByWorktree: {},

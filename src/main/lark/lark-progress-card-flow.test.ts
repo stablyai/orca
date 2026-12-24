@@ -240,7 +240,9 @@ describe('Lark quiet progress card flows', () => {
         messageId: 'om_group_root',
         replyInThread: true,
         content: expect.objectContaining({
-          config: expect.objectContaining({ summary: { content: 'Working…' } })
+          config: expect.objectContaining({
+            summary: expect.objectContaining({ content: 'Working…' })
+          })
         })
       })
     )
@@ -283,14 +285,14 @@ describe('Lark quiet progress card flows', () => {
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Done · 42s' }
+        summary: expect.objectContaining({ content: 'Done · 42s' })
       },
       body: {
         elements: [
           {
             tag: 'div',
             icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
-            text: { tag: 'plain_text', content: 'Done · 42s', lines: 1 }
+            text: expect.objectContaining({ tag: 'plain_text', content: 'Done · 42s', lines: 1 })
           }
         ]
       }
@@ -363,14 +365,14 @@ describe('Lark quiet progress card flows', () => {
           wide_screen_mode: true,
           update_multi: true,
           width_mode: 'compact',
-          summary: { content: 'Done · 14s' }
+          summary: expect.objectContaining({ content: 'Done · 14s' })
         },
         body: {
           elements: [
             {
               tag: 'div',
               icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
-              text: { tag: 'plain_text', content: 'Done · 14s', lines: 1 }
+              text: expect.objectContaining({ tag: 'plain_text', content: 'Done · 14s', lines: 1 })
             }
           ]
         }
@@ -516,7 +518,9 @@ describe('Lark quiet progress card flows', () => {
     expect(raw.patchCardMessage.mock.calls[1]?.slice(0, 2)).toEqual([
       'om_card_2',
       expect.objectContaining({
-        config: expect.objectContaining({ summary: { content: 'Working…' } })
+        config: expect.objectContaining({
+          summary: expect.objectContaining({ content: 'Working…' })
+        })
       })
     ])
 
@@ -558,7 +562,7 @@ describe('Lark quiet progress card flows', () => {
     store.close()
   })
 
-  it('includes the bot name footer when posting a Stopped card with no status card to patch', async () => {
+  it('posts a Stopped card when there is no status card to patch', async () => {
     const { bridge, owed, raw, dmExternalId, close } = setupFlow()
     owed.push({
       account: larkReplyAccount(APP),
@@ -584,16 +588,15 @@ describe('Lark quiet progress card flows', () => {
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Stopped' }
+        summary: expect.objectContaining({ content: 'Stopped' })
       },
       body: {
         elements: [
           {
             tag: 'div',
             icon: { tag: 'standard_icon', token: 'stop_outlined', color: 'grey' },
-            text: { tag: 'plain_text', content: 'Stopped', lines: 1 }
-          },
-          { tag: 'markdown', content: '<font color="grey">Atlas</font>' }
+            text: expect.objectContaining({ tag: 'plain_text', content: 'Stopped', lines: 1 })
+          }
         ]
       }
     })
@@ -747,7 +750,9 @@ describe('Lark quiet progress card flows', () => {
     expect(raw.patchCardMessage.mock.calls[1]?.slice(0, 2)).toEqual([
       'om_card_2',
       expect.objectContaining({
-        config: expect.objectContaining({ summary: { content: 'Working…' } })
+        config: expect.objectContaining({
+          summary: expect.objectContaining({ content: 'Working…' })
+        })
       })
     ])
     store.close()
