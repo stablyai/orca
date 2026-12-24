@@ -98,6 +98,8 @@ export type NativeChatHostSetup = {
   unresolvedFailureRows?: ReadonlySet<string>
   /** The composer's notice shows Sign in, so transcript rows only say what wasn't sent. */
   signInInComposer?: boolean
+  /** Signs in Claude's own login while `signIn` targets a saved account; null where no terminal can. */
+  systemSignIn?: NativeChatSignIn | null
   /** The saved account this chat's sign-in targets, when known. */
   signInAccountLabel?: string
   /** On a failed turn's row, the selection when that turn ran on another account: a person's next message uses it. */
@@ -142,7 +144,7 @@ function useNativeChatSignIn(
   terminal: NativeChatHostCommandTerminal | null,
   accountId: string | null,
   signInFailureRows: number
-): NativeChatSignIn | null {
+): Pick<NativeChatHostSetup, 'signIn' | 'systemSignIn'> {
   const managedProvider = input.agent === 'codex' ? 'codex' : 'claude'
   const managed = useManagedAccountSignIn(
     managedProvider,
@@ -187,7 +189,8 @@ function useNativeChatSignIn(
       : undefined
   )
   const signInOptions = {
-    account: input.account,
+    // The saved account signs in by itself, leaving the terminal to rows that ran on the system login.
+    account: accountId ? 'system' : input.account,
     remote: input.target.kind !== 'local',
     shell,
     commandOverride,
@@ -197,7 +200,9 @@ function useNativeChatSignIn(
   const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
-  return accountId ? managed : (antigravity ?? viaTerminal)
+  return accountId
+    ? { signIn: managed, ...(input.agent === 'claude' ? { systemSignIn: viaTerminal } : {}) }
+    : { signIn: antigravity ?? viaTerminal }
 }
 
 function useNativeChatInstall(
@@ -285,7 +290,12 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   const signInFailureRows = input.startFailures.filter((fact) =>
     isNativeChatSignInFailureKind(fact.kind)
   ).length
-  const signIn = useNativeChatSignIn(input, terminal, accountId, signInFailureRows)
+  const { signIn, systemSignIn } = useNativeChatSignIn(
+    input,
+    terminal,
+    accountId,
+    signInFailureRows
+  )
   const { agent, sessionId, failure } = input
   const local = input.target.kind === 'local'
   const savedAccountChat = useMemo<NativeChatHostSetup['savedAccountChat']>(
@@ -309,6 +319,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   return useMemo(
     () => ({
       signIn,
+      ...(systemSignIn === undefined ? {} : { systemSignIn }),
       install,
       update,
       host: input.target,
@@ -320,6 +331,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     }),
     [
       signIn,
+      systemSignIn,
       install,
       update,
       input.target,

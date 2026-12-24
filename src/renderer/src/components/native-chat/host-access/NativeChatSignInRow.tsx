@@ -8,6 +8,7 @@ import type { AgentSessionAccountKind } from '../../../../../shared/agent-sessio
 import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-session-failure-words-text'
 import {
   isNativeChatFailureRowResolved,
+  NativeChatHostSetupContext,
   useNativeChatHostSetupView
 } from './native-chat-host-setup'
 import {
@@ -111,14 +112,20 @@ export function NativeChatTranscriptSignInNotice({
   const setup = useNativeChatFailedTurnSetup(chatSetup, {
     rowId,
     account,
-    skip: settled || sent
+    settled,
+    sent
   })
   const plain = settled || setup === undefined
   const view = plain
     ? null
     : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, account, setup }, t)
   if (!plain && !view) {
-    return fallback(false)
+    // Its button reads the setup from context, so it too acts on this row's account.
+    return (
+      <NativeChatHostSetupContext value={setup ?? null}>
+        {fallback(false)}
+      </NativeChatHostSetupContext>
+    )
   }
   return (
     <div className={cn('min-w-0 space-y-2', className)}>

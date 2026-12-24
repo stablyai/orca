@@ -43,18 +43,26 @@ function useFailedTurnAccountId(
  *  ran on rather than the selected one; undefined until the host says which. */
 export function useNativeChatFailedTurnSetup(
   setup: NativeChatHostSetup | null,
-  row: { rowId: string | undefined; account: AgentSessionAccountKind | undefined; skip: boolean }
+  row: {
+    rowId: string | undefined
+    account: AgentSessionAccountKind | undefined
+    /** The row offers no Sign in, so its account doesn't matter. */
+    settled: boolean
+    /** The row reports a message that never reached a turn. */
+    sent: boolean
+  }
 ): NativeChatHostSetup | null | undefined {
   const t = useTranslate()
+  const saved = row.settled ? undefined : setup?.savedAccountChat
   // A failed start has no turn to ask about; it was tried on the selection.
   const chat =
-    !row.skip &&
+    !row.sent &&
     row.account !== 'system' &&
     row.rowId !== undefined &&
     !isStructuredAgentSessionStartFailureRow(row.rowId)
-      ? setup?.savedAccountChat
+      ? saved
       : undefined
-  const agent = chat?.agent ?? 'claude'
+  const agent = saved?.agent ?? 'claude'
   const recordedId = useFailedTurnAccountId(chat?.sessionId, chat && row.rowId)
   const accountId = useAppStoreKey('settings', (settings) =>
     launchedManagedSignInAccountId(settings, agent, recordedId ?? null)
@@ -69,6 +77,17 @@ export function useNativeChatFailedTurnSetup(
     activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, selectedId)
   )
   const signIn = useManagedAccountSignIn(agent, accountId, chat?.failure, chat?.failureRows ?? 0)
+  const systemLabel = t('accounts.claude.systemDefault', 'System default')
+  // Claude only: a Codex terminal keeps the selected account's home, so its login can't be the system one.
+  if (setup && saved?.agent === 'claude' && row.account === 'system' && selectedId) {
+    return {
+      ...setup,
+      signIn: setup.systemSignIn === undefined ? setup.signIn : setup.systemSignIn,
+      signInAccountLabel: systemLabel,
+      nextAccountLabel: selectedLabel,
+      switchedToSignInAccount: false
+    }
+  }
   if (!setup || !chat) {
     return setup
   }
@@ -85,9 +104,7 @@ export function useNativeChatFailedTurnSetup(
     ...(accountId === selectedId
       ? {}
       : {
-          nextAccountLabel: selectedId
-            ? selectedLabel
-            : t('accounts.claude.systemDefault', 'System default'),
+          nextAccountLabel: selectedId ? selectedLabel : systemLabel,
           switchedToSignInAccount: false
         })
   }
