@@ -36943,9 +36943,5 @@
     "noticeSettingsLink": "Configurações › Agentes",
     "turnOff": "Desativar",
     "gotIt": "Entendi"
-  },
-  "resetUndo": {
-    "message": "{{setting}}: valor padrão restaurado",
-    "undo": "Desfazer"
   }
 }

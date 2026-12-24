@@ -36266,9 +36266,5 @@
     "noticeSettingsLink": "설정 › 에이전트",
     "turnOff": "끄기",
     "gotIt": "확인"
-  },
-  "resetUndo": {
-    "message": "{{setting}} 기본값으로 재설정됨",
-    "undo": "실행 취소"
   }
 }

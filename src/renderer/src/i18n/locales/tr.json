@@ -36283,9 +36283,5 @@
     "noticeSettingsLink": "Ayarlar › Ajanlar",
     "turnOff": "Kapat",
     "gotIt": "Anladım"
-  },
-  "resetUndo": {
-    "message": "{{setting}} varsayılana sıfırlandı",
-    "undo": "Geri al"
   }
 }
