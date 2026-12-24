@@ -7,6 +7,7 @@ import type {
   SettingsFileState,
   SettingsFileStatus
 } from '../../shared/settings/settings-file/settings-file-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
 import { editSettingsFile, parseSettingsFile } from './settings-file-document'
 import {
@@ -292,7 +293,7 @@ export class SettingsFileService {
       // The changes stay pending in the profile and are retried.
       this.status = {
         ...this.status,
-        writeError: error instanceof Error ? error.message : String(error)
+        writeError: errorMessage(error)
       }
     }
   }
