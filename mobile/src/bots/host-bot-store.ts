@@ -9,6 +9,7 @@ import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { PhoneBot } from './host-bots-operations'
 import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import type { HostBotsEntry, PendingHostBotRead } from './host-bot-store-types'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 export type { PendingHostBotRead } from './host-bot-store-types'
 
@@ -21,25 +22,16 @@ const entries = new Map<string, HostBotsEntry>()
 const botHostKeys = new WeakMap<object, string>()
 const indexForBots = createSameHostBotIndexCache<PhoneBot>()
 const byIdForBots = new WeakMap<readonly PhoneBot[], ReadonlyMap<string, PhoneBot>>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const botsListeners = new Set<(changedKey?: string) => void>()
 const statusListeners = new Set<(changedKey?: string) => void>()
-
-function notify(): void {
-  listeners.forEach((listener) => listener())
-}
 
 let botsVersion = 0
 
 function notifyBots(changedKey?: string): void {
   botsVersion += 1
-  notify()
+  listeners.notify()
   botsListeners.forEach((listener) => listener(changedKey))
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 const once = (fn: () => void) => {
@@ -230,7 +222,7 @@ export function publishHostBotStatuses(
     return
   }
   entries.set(key, { ...entry, statusByBotId })
-  notify()
+  listeners.notify()
   statusListeners.forEach((listener) => listener(key))
 }
 
@@ -244,7 +236,7 @@ export function publishHostBotOthersWork(
     return
   }
   entries.set(key, { ...entry, othersWork })
-  notify()
+  listeners.notify()
 }
 
 /** A host's bots as last read, for a handler that needs them once rather than on each change. */
@@ -279,7 +271,7 @@ export function readHostBotById(key: string, botId: string): PhoneBot | null {
 
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
-    useWatchSub(key, subscribe),
+    useWatchSub(key, listeners.subscribe),
     () => (key ? (entries.get(key) ?? null) : null),
     () => null
   )
@@ -298,7 +290,7 @@ function botById(botId: string): PhoneBot | null {
 /** A bot by id from whichever host listed it; null until a list holding it has been read. */
 export function useHostBotById(botId: string): PhoneBot | null {
   return useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => botById(botId),
     () => null
   )
@@ -318,7 +310,7 @@ function botsListing(botId: string): readonly PhoneBot[] {
 /** Every bot on the computer that lists this one; empty until a list holding it has been read. */
 export function useHostBotsListing(botId: string): readonly PhoneBot[] {
   return useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => botsListing(botId),
     () => NO_BOTS
   )

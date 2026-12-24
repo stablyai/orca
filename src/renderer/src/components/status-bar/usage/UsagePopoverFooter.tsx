@@ -1,6 +1,7 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function UsagePopoverFooter({
@@ -32,6 +33,7 @@ export function UsagePopoverFooter({
         {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
         <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuItem>
+      <DropdownMenuLateItemsFocus />
     </>
   )
 }

@@ -13,6 +13,16 @@ export function isPassphraseError(err: Error): boolean {
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
+// Matches the whole message: a forwarding denial can end the same way but prints other lines first.
+// OpenSSH before 9.5 adds the kex line.
+const CLOSED_PROXY_PROBE =
+  /^System SSH probe failed \(exit 255\)\. stderr: (?:kex_exchange_identification: Connection closed by remote host\r?\n)?Connection closed by UNKNOWN port 65535$/
+
+/** The ProxyCommand ended before the server answered, so no control master is at fault. */
+export function isClosedProxyProbeError(err: unknown): boolean {
+  return err instanceof Error && CLOSED_PROXY_PROBE.test(err.message)
+}
+
 function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
 }
@@ -55,7 +65,8 @@ export function isTransientError(err: Error): boolean {
   if (err.message.includes('ECONNRESET')) {
     return true
   }
-  return false
+  // After a prompt the server may have refused the login, and a retry would ask the user again.
+  return isClosedProxyProbeError(err) && !('promptedUser' in err)
 }
 
 const SYSTEM_SSH_FALLBACK_ERROR_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH'])

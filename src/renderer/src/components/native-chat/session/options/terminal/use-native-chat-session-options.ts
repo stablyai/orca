@@ -2,7 +2,10 @@ import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
-import { expiresAgentModelListing } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  expiresAgentModelListing,
+  scopesListedModelsByWorkspace
+} from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   takeNativeChatStatusReport,
   type NativeChatStatusReportMemory
@@ -16,6 +19,7 @@ import {
 import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import {
   ensureNativeChatModelEnrichment,
+  nativeChatModelListKey,
   readNativeChatEnrichedModels,
   subscribeNativeChatEnrichedModels
 } from '../catalog/native-chat-session-option-enrichment'
@@ -57,17 +61,20 @@ export function useNativeChatSessionOptions(args: {
     () => resolveNativeChatModelDiscoveryContext(terminalTabId),
     [terminalTabId]
   )
+  const modelListKey = discoveryContext
+    ? nativeChatModelListKey(agent, discoveryContext.hostKey, discoveryContext.runtime.worktreeId)
+    : null
   const usesHostCatalog = discoveryContext
     ? usesLocalHostModelCatalog(agent, discoveryContext.runtime, discoveryContext.hostKey)
     : false
   const requestEnrichment = useCallback(
     (refreshOnDemand: boolean) => {
-      if (!discoveryContext) {
+      if (!discoveryContext || modelListKey === null) {
         return
       }
       ensureNativeChatModelEnrichment({
         agent,
-        hostKey: discoveryContext.hostKey,
+        hostKey: modelListKey,
         usesHostCatalog,
         refreshOnDemand,
         discover: (callbacks) =>
@@ -79,7 +86,7 @@ export function useNativeChatSessionOptions(args: {
           )
       })
     },
-    [agent, discoveryContext, usesHostCatalog]
+    [agent, discoveryContext, modelListKey, usesHostCatalog]
   )
   const surface = useMemo(() => {
     // Chat attaches after startup is queued, so a draft picker could no longer change its command.
@@ -87,11 +94,11 @@ export function useNativeChatSessionOptions(args: {
       return null
     }
     const scopeKey = targetPtyId ?? terminalTabId
-    const discoveredModels = discoveryContext
-      ? readNativeChatEnrichedModels(agent, discoveryContext.hostKey)
-      : null
+    const discoveredModels =
+      modelListKey === null ? null : readNativeChatEnrichedModels(agent, modelListKey)
     const demandModelCatalog =
-      discoveryContext && usesHostCatalog && expiresAgentModelListing(agent)
+      discoveryContext &&
+      ((usesHostCatalog && expiresAgentModelListing(agent)) || scopesListedModelsByWorkspace(agent))
         ? () => requestEnrichment(true)
         : undefined
     return createNativeChatPtySessionOptions({
@@ -112,6 +119,7 @@ export function useNativeChatSessionOptions(args: {
     canSwitchOmpModel,
     dispatchCommand,
     discoveryContext,
+    modelListKey,
     onAgentPicker,
     requestEnrichment,
     targetPtyId,
@@ -120,7 +128,7 @@ export function useNativeChatSessionOptions(args: {
   ])
 
   useEffect(() => {
-    if (!surface || !reportedModel || !targetPtyId) {
+    if (!surface || (!reportedModel && !reportedEffort) || !targetPtyId) {
       return
     }
     const catalog = getAgentSessionOptionCatalog(agent)
@@ -128,7 +136,7 @@ export function useNativeChatSessionOptions(args: {
       return
     }
     const models =
-      (discoveryContext ? readNativeChatEnrichedModels(agent, discoveryContext.hostKey) : null) ??
+      (modelListKey === null ? null : readNativeChatEnrichedModels(agent, modelListKey)) ??
       catalog.models
     const currentModelDescriptor = surface.getSnapshot().find((row) => row.id === 'model')
     const selectedModelId =
@@ -154,7 +162,7 @@ export function useNativeChatSessionOptions(args: {
   }, [
     agent,
     discoveredModelsRevision,
-    discoveryContext,
+    modelListKey,
     reportedEffort,
     reportedModel,
     reportingSessionId,
@@ -163,20 +171,16 @@ export function useNativeChatSessionOptions(args: {
   ])
 
   useEffect(() => {
-    if (!surface || !discoveryContext) {
+    if (!surface || modelListKey === null) {
       return
     }
-    const unsubscribe = subscribeNativeChatEnrichedModels(
-      agent,
-      discoveryContext.hostKey,
-      (models) => {
-        surface.replaceModels(models)
-        setDiscoveredModelsRevision((revision) => revision + 1)
-      }
-    )
+    const unsubscribe = subscribeNativeChatEnrichedModels(agent, modelListKey, (models) => {
+      surface.replaceModels(models)
+      setDiscoveredModelsRevision((revision) => revision + 1)
+    })
     requestEnrichment(false)
     return unsubscribe
-  }, [agent, discoveryContext, requestEnrichment, surface])
+  }, [agent, modelListKey, requestEnrichment, surface])
 
   const snapshot = useSyncExternalStore(
     surface?.subscribe ?? subscribeEmpty,
