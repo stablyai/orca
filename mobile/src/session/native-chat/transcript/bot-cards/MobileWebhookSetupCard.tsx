@@ -91,13 +91,19 @@ export function MobileWebhookSetupCard({
     let current = true
     let live = false
     let replied = false
+    let asked = 0
     const read = (): void => {
+      // Only the newest answer counts.
+      const ticket = ++asked
       void webhookCardRead
         .request(client, { hookId })
         .then((reply) => webhookCardRead.interpret(reply))
         .then(
           (answer) => {
             replied = true
+            if (ticket !== asked) {
+              return
+            }
             live = answer.state === 'live'
             if (current) {
               setReadFailed(false)

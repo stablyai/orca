@@ -114,11 +114,17 @@ export function MobileBotWebhookCard({
     }
     let live = true
     let hookLive = false
-    const readHook = (): void =>
+    let asked = 0
+    const readHook = (): void => {
+      // Only the newest answer counts.
+      const ticket = ++asked
       void webhookCardRead
         .request(client, { hookId: directive.hookId })
         .then((response) => {
           const hook = webhookCardRead.interpret(response)
+          if (ticket !== asked) {
+            return
+          }
           hookLive = hook.state === 'live'
           if (live) {
             setRead({
@@ -135,6 +141,7 @@ export function MobileBotWebhookCard({
         .catch(
           () => live && setRead((now) => (now.status === 'ready' ? now : { status: 'failed' }))
         )
+    }
     // Listed from the start: a hook that is gone isn't asked for on every tick.
     const stop = startHostBotRefresh({
       client,
@@ -317,7 +324,7 @@ export function MobileWebhookReadyCard({
             leading={mark(NOTIFICATION_MARK, colors.textMuted)}
             title={name}
             preview={said ? `${status} · ${said}` : status}
-            wraps={said !== null}
+            wraps={said !== null || Boolean(problem)}
             warning={problem?.text}
             action={{ label: copyLabel, onPress: onCopy, disabled: copy === 'busy' || waiting }}
             onPress={onOpen}
