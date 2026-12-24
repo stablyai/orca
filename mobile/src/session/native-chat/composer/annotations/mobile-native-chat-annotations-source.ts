@@ -23,7 +23,7 @@ export function returnTargetSelectionInFlightSend(
   destination: MobileNativeChatDraftDestination,
   send: MobileNativeChatInFlightSend
 ): boolean {
-  if (!send.targetSelection && !send.targetUnavailable) {
+  if (!send.targetSelection && !send.targetUnavailable && !send.alternate && !send.goal) {
     return false
   }
   const text =

@@ -3,10 +3,20 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { returnMobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-draft-store'
+import { mobileNativeChatDraftDestination } from '../drafts/mobile-native-chat-draft-inputs'
+import {
+  readMobileNativeChatDraftText,
+  returnMobileNativeChatInFlightSend
+} from '../drafts/mobile-native-chat-draft-store'
 import { loadMobileNativeChatDrafts } from '../drafts/mobile-native-chat-draft-persistence'
 import { parseSavedDrafts } from '../drafts/mobile-native-chat-saved-drafts'
+import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import { readMobileNativeChatOfflineSends } from './mobile-native-chat-offline-sends'
+import {
+  beginMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSend,
+  retireMobileNativeChatInFlightSends
+} from './mobile-native-chat-in-flight-sends'
 import {
   useMobileNativeChatOfflineQueue,
   type MobileNativeChatOfflineQueue
@@ -56,6 +66,28 @@ async function seedQueue(worktreeId: string, texts: string[], inFlight: unknown[
     `orca:terminalDrafts:host:${worktreeId}`,
     JSON.stringify({ chatDrafts: { [TAB]: { ...draft, queued: texts.map(queuedSend) } } })
   )
+}
+
+/** The saved copy of a 'review' send Orca closed on, forgotten here as a restart forgets it. */
+function cutOffMidSend(worktreeId: string, intent: MobileNativeChatSendIntent) {
+  const scope = `host\0${worktreeId}\0${TAB}`
+  const id = beginMobileNativeChatInFlightSend(
+    {
+      draftKey: scope,
+      draftDestination: mobileNativeChatDraftDestination(scope),
+      draftEditGeneration: 0,
+      pendingKey: null,
+      normalizedText: 'review',
+      boundary: { afterMessageId: null, afterMessageTimestamp: null },
+      sentAt: 0
+    },
+    'structured',
+    'review',
+    { intent }
+  )!
+  const { send } = readMobileNativeChatInFlightSend(id)!
+  retireMobileNativeChatInFlightSends(scope)
+  return send
 }
 
 async function storedQueue(worktreeId: string): Promise<string[]> {
@@ -132,7 +164,9 @@ describe('restoring the offline queue after a restart', () => {
     await act(async () => {
       await loading
     })
-    act(() => returnMobileNativeChatInFlightSend(inFlightKey('host\0in-flight\0tab', MID_SEND)))
+    act(() => {
+      returnMobileNativeChatInFlightSend(inFlightKey('host\0in-flight\0tab', MID_SEND))
+    })
 
     expect(queued('in-flight')).toEqual([
       ['mid-send', 'failed'],
@@ -140,6 +174,39 @@ describe('restoring the offline queue after a restart', () => {
       ['then', 'closed'],
       ['second', undefined]
     ])
+  })
+
+  it.each([{ alternate: true }, { goal: true }] as const)(
+    'returns a queued send cut off mid-send to the queue as %o',
+    async (mode) => {
+      const worktreeId = `in-flight-${Object.keys(mode)[0]}`
+      const id = `queued-${worktreeId}`
+      const saved = cutOffMidSend(worktreeId, { ...mode, queued: { ...queuedSend('review'), id } })
+      await seedQueue(worktreeId, ['later'], [saved])
+      await loadMobileNativeChatDrafts('host', worktreeId)
+
+      expect(
+        returnMobileNativeChatInFlightSend(inFlightKey(`host\0${worktreeId}\0${TAB}`, saved))
+      ).toBe(false)
+
+      expect(readMobileNativeChatOfflineSends(`host\0${worktreeId}\0${TAB}`)).toMatchObject([
+        { text: 'review', paused: 'failed', ...mode },
+        { text: 'later', paused: 'closed' }
+      ])
+    }
+  )
+
+  it('returns a composer send cut off mid-send to the box, not the queue', async () => {
+    const saved = cutOffMidSend('composer', { alternate: true })
+    await seedQueue('composer', ['later'], [saved])
+    await loadMobileNativeChatDrafts('host', 'composer')
+
+    expect(returnMobileNativeChatInFlightSend(inFlightKey(`host\0composer\0${TAB}`, saved))).toBe(
+      true
+    )
+
+    expect(readMobileNativeChatDraftText(`host\0composer\0${TAB}`)).toBe('review')
+    expect(queued('composer')).toEqual([['later', 'closed']])
   })
 
   it('restores a saved message ahead of a later one when the load lands first', async () => {

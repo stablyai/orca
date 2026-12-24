@@ -1,3 +1,4 @@
+import { parseBody, storedDraft } from './mobile-native-chat-stored-body'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -33,6 +34,9 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
+  // Set only for a queued send, so either one sends it back to the queue.
+  alternate?: true
+  goal?: true
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
@@ -100,22 +104,13 @@ const parseFile = (file: Record<string, unknown>): MobileNativeChatSavedFile | n
     ? { name: file.name, mime: file.mime, byteLength: file.byteLength, path: file.path }
     : null
 
-// Legacy saves predate the privacy bit and contain block quotes in the rendered body.
-function historyPolicy(value: Record<string, unknown>, text: string) {
-  if (typeof value.omitFromHistory === 'boolean') {
-    return { omitFromHistory: value.omitFromHistory }
+function parseSendMode(
+  send: Record<string, unknown>
+): Pick<MobileNativeChatSavedQueuedSend, 'alternate' | 'goal'> {
+  return {
+    ...(send.alternate === true ? { alternate: true } : {}),
+    ...(send.goal === true ? { goal: true } : {})
   }
-  return /^> [^\n]*\n(?:>[^\n]*\n)*\n\S/m.test(text) ? { omitFromHistory: true } : {}
-}
-
-function parseBody(value: Record<string, unknown>) {
-  if (typeof value.privateSuffix === 'string') {
-    const prefix = typeof value.text === 'string' ? value.text : ''
-    return { text: prefix + value.privateSuffix, omitFromHistory: true }
-  }
-  return typeof value.text === 'string'
-    ? { text: value.text, ...historyPolicy(value, value.text) }
-    : null
 }
 
 function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightSend | null {
@@ -149,6 +144,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...parseSendMode(send),
     ...(targetSelection ? { targetSelection } : {})
   }
 }
@@ -189,8 +185,7 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
       ? { targetUnavailable: true }
       : {}),
     ...(typeof send.sessionId === 'string' ? { sessionId: send.sessionId } : {}),
-    ...(send.alternate === true ? { alternate: true } : {}),
-    ...(send.goal === true ? { goal: true } : {}),
+    ...parseSendMode(send),
     skills: parseList(send.skills, parseSkill),
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
     images: parseList(send.images, parseImage),
@@ -276,24 +271,6 @@ export function buildMobileNativeChatSavedDraft(input: {
   return isSavedDraftKept(draft) ? draft : null
 }
 
-// Older clients resubmit 'text' to shared history. Only expose separately captured composer prose.
-function storedDraft(draft: MobileNativeChatSavedDraft) {
-  return {
-    ...draft,
-    ...(draft.omitFromHistory ? { text: '', privateSuffix: draft.text } : {}),
-    inFlight: draft.inFlight.map(({ legacyText, ...send }) => {
-      if (!send.omitFromHistory) {
-        return send
-      }
-      const text = legacyText && send.text.startsWith(legacyText) ? legacyText : undefined
-      return { ...send, text, privateSuffix: send.text.slice(text?.length ?? 0) }
-    }),
-    queued: draft.queued?.map((send) =>
-      send.omitFromHistory ? { ...send, text: undefined, privateSuffix: send.text } : send
-    )
-  }
-}
-
 export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>): unknown {
   return drafts.size === 0
     ? null
@@ -304,8 +281,10 @@ export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSav
 export function fitSavedDrafts<Encoded>(
   value: unknown,
   encode: (value: unknown) => Encoded,
-  fits: (encoded: Encoded) => boolean
+  fits: (encoded: Encoded) => boolean,
+  omittedText: Set<string>
 ): Encoded {
+  omittedText.clear()
   const drafts = parseSavedDrafts(value)
   const whole = encode(savedDraftsValue(drafts))
   if (drafts.size === 0 || fits(whole)) {
@@ -316,6 +295,9 @@ export function fitSavedDrafts<Encoded>(
     kept.set(tabId, draft)
     if (!fits(encode(savedDraftsValue(kept)))) {
       kept.delete(tabId)
+      if (draft.text) {
+        omittedText.add(tabId)
+      }
     }
   }
   return encode(savedDraftsValue(kept))

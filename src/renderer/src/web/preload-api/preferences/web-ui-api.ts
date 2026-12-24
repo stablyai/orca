@@ -197,7 +197,7 @@ export function createWebUiApi(): WebUiApi {
     },
     performNativeSelectionAction: async (action) => {
       try {
-        return document.execCommand?.(action === 'copy' ? 'copy' : 'selectAll') === true
+        return document.execCommand?.(action === 'select-all' ? 'selectAll' : action) === true
       } catch {
         return false
       }
@@ -287,6 +287,7 @@ export function createWebUiApi(): WebUiApi {
     onSplitTerminal: () => noopUnsubscribe,
     onRenameTerminal: () => noopUnsubscribe,
     onSetPaneTitle: () => noopUnsubscribe,
+    onDismissWorkspaceOverlays: () => noopUnsubscribe,
     onFocusTerminal: () => noopUnsubscribe,
     onFocusEditorTab: () => noopUnsubscribe,
     onCloseSessionTab: () => noopUnsubscribe,

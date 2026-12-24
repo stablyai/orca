@@ -21,6 +21,8 @@ export type MobileNativeChatSendOrigin = {
   omitFromHistory?: boolean
   draftDestination: MobileNativeChatDraftDestination
   draftEditGeneration: number
+  /** The draft it was typed in, when that answers a question: the chat's own message otherwise. */
+  draftQuestion?: string | null
   pendingKey: string | null
   normalizedText: string
   boundary: Pick<

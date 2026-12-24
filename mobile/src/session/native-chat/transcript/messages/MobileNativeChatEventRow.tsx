@@ -33,11 +33,14 @@ export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'fail
 export function MobileNativeChatEventIcon({
   children,
   badge,
-  staticWorkingBadge = false
+  staticWorkingBadge = false,
+  top = false
 }: {
   children: ReactNode
   badge?: MobileNativeChatEventBadge | null
   staticWorkingBadge?: boolean
+  /** At the top right, where a count badge holds the bottom. */
+  top?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -45,7 +48,11 @@ export function MobileNativeChatEventIcon({
     <View style={styles.mark}>
       {children}
       {badge ? (
-        <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
+        <View
+          style={[styles.badge, top && styles.badgeTop]}
+          testID={`event-badge-${badge}`}
+          aria-hidden
+        >
           {badge === 'running' || badge === 'working' ? (
             staticWorkingBadge ? (
               <View style={styles.workingDot} />
@@ -97,7 +104,8 @@ export function MobileNativeChatEventRow({
   subtitle,
   testID
 }: {
-  icon: ReactNode
+  /** None starts the words at the row's edge; the row then says its state in `value`. */
+  icon?: ReactNode
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
   /** Render a static amber dot instead of a spinner for running/working badges. */
@@ -187,16 +195,18 @@ export function MobileNativeChatEventRow({
           </Pressable>
         ) : null}
         {/* A row with no button says its state on its mark, read just before its words. */}
-        <View
-          pointerEvents="none"
-          accessible={!toggles && state !== null}
-          accessibilityLabel={!toggles && state ? state : undefined}
-          style={[styles.icon, styles.glyphSlot, line]}
-        >
-          <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
-            {icon}
-          </MobileNativeChatEventIcon>
-        </View>
+        {icon === undefined ? null : (
+          <View
+            pointerEvents="none"
+            accessible={!toggles && state !== null}
+            accessibilityLabel={!toggles && state ? state : undefined}
+            style={[styles.icon, styles.glyphSlot, line]}
+          >
+            <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+              {icon}
+            </MobileNativeChatEventIcon>
+          </View>
+        )}
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
           <Text
@@ -317,6 +327,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     backgroundColor: colors.chatCanvas
   },
+  badgeTop: { bottom: undefined, top: -4 },
   idle: {
     width: BADGE_SPINNER_SIZE,
     height: BADGE_SPINNER_SIZE,

@@ -68,6 +68,29 @@ describe('ACP compaction context usage', () => {
     expect(used).toEqual([expect.objectContaining({ kind: 'estimate' }), 'end'])
   })
 
+  it('keeps the previous usage when agy answers /compact as a normal prompt', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect: ANTIGRAVITY_ACP_DIALECT })
+    lane.openPrompt('compact-1', 4, 'compact:1')
+    const events = [
+      ...lane.notification('session/update', usage(195000), 5),
+      ...lane.notification('session/update', reply('What should I compact?'), 5),
+      ...lane.promptResult('compact-1', { stopReason: 'end_turn' }, 6)
+    ]
+    expect(events.some((event) => event.type === 'context.usage')).toBe(false)
+    expect(events).toMatchObject([
+      { type: 'item.close', body: { failure: { kind: 'compactionUnconfirmed' } } },
+      { type: 'turn.end', outcome: 'failure' }
+    ])
+  })
+
+  it("does not read agy's retry notice as an answer to /compact", () => {
+    const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect: ANTIGRAVITY_ACP_DIALECT })
+    expect(compact(lane, [reply('\n\u26a0 Model produced invalid output.\n')])).toEqual([
+      { kind: 'unknown', capturedAt: 6 },
+      'end'
+    ])
+  })
+
   it('drops agy pre-compaction summarization usage on success and preserves usage on failure or stop', () => {
     for (const dialect of [ANTIGRAVITY_ACP_DIALECT, ANTIGRAVITY_AGY_ORCA_HOME_DIALECT]) {
       const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect })

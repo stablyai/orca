@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto'
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
+import { resolveBunAotRolloutPlatform } from './bun-aot-rollout-platform'
 import {
   BunAotDownloadError,
   bunAotCliEnabledMarkerPath,
   createBunAotCliMarkerSync,
-  downloadAndVerifyBunAotBinary
+  downloadAndVerifyBunAotBinary,
+  bunAotRuntimeInstallPath,
+  resolveAvailableBunAotBinary
 } from './bun-aot-runtime-download'
 
 const PAYLOAD = Buffer.from('#!/bin/sh\necho ok\n')
@@ -110,6 +113,7 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
         await downloadAndVerifyBunAotBinary({
           url,
           installPath,
+          platform: 'linux',
           signal: new AbortController().signal,
           onProgress: () => {},
           onVerifying: () => {}
@@ -138,6 +142,7 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
       await downloadAndVerifyBunAotBinary({
         url,
         installPath,
+        platform: 'linux',
         signal: controller.signal,
         onProgress: () => {},
         onVerifying: () => controller.abort()
@@ -164,6 +169,7 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     const result = await downloadAndVerifyBunAotBinary({
       url,
       installPath,
+      platform: 'linux',
       signal: new AbortController().signal,
       onProgress: () => {},
       onVerifying: () => {}
@@ -220,6 +226,7 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     const result = await downloadAndVerifyBunAotBinary({
       url,
       installPath,
+      platform: 'linux',
       signal: new AbortController().signal,
       onProgress: () => {},
       onVerifying: () => {},
@@ -254,6 +261,7 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
       await downloadAndVerifyBunAotBinary({
         url,
         installPath,
+        platform: 'linux',
         signal: new AbortController().signal,
         onProgress: () => {},
         onVerifying: () => {},
@@ -291,4 +299,48 @@ it('does not write the CLI marker for an update queued before the runtime was sw
   } finally {
     await rm(userDataPath, { recursive: true, force: true })
   }
+})
+
+describe('resolveBunAotRolloutPlatform', () => {
+  it('ramps macOS versions whose own SQLite cannot read chats separately', () => {
+    expect(resolveBunAotRolloutPlatform('darwin', '22.6.0')).toBe('darwin-pre-14.6')
+    expect(resolveBunAotRolloutPlatform('darwin', '23.1.0')).toBe('darwin-pre-14.6')
+    expect(resolveBunAotRolloutPlatform('darwin', '23.6.0')).toBe('darwin')
+    expect(resolveBunAotRolloutPlatform('darwin', '24.0.0')).toBe('darwin')
+    expect(resolveBunAotRolloutPlatform('linux', '5.15.0-91-generic')).toBe('linux')
+  })
+})
+
+describe('macOS runtime SQLite library', () => {
+  it('never uses or installs a macOS runtime without its library', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'bun-aot-sqlite-'))
+    const installPath = bunAotRuntimeInstallPath(dir, '1.2.3', 'darwin')
+    const { server, url } = await startFixtureServer((res) => res.end(PAYLOAD_SHA256))
+    try {
+      // The fixture serves only the binary, as releases before the library did.
+      await expect(
+        downloadAndVerifyBunAotBinary({
+          url,
+          installPath,
+          platform: 'darwin',
+          signal: new AbortController().signal,
+          retryDelayMs: 1,
+          onProgress: () => {},
+          onVerifying: () => {}
+        })
+      ).rejects.toMatchObject({ code: 'http_error', httpStatus: 404 })
+      expect(await exists(installPath)).toBe(false)
+
+      await writeFile(installPath, PAYLOAD, { mode: 0o755 })
+      const find = (platform: 'darwin' | 'linux') =>
+        resolveAvailableBunAotBinary({ userDataPath: dir, appVersion: '1.2.3', platform })
+      expect(await find('darwin')).toBeNull()
+      expect(await find('linux')).toEqual({ path: installPath, bundled: false })
+      await writeFile(`${installPath}.libsqlite3.dylib`, 'library')
+      expect(await find('darwin')).toEqual({ path: installPath, bundled: false })
+    } finally {
+      server.close()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })

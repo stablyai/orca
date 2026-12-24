@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -14,6 +14,7 @@ import type {
   MobileNativeChatInFlightSend,
   MobileNativeChatSavedQueuedSend
 } from '../drafts/mobile-native-chat-saved-drafts'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 /** A message sent while the desktop was out: it waits on the phone and never sat in the composer. */
 export type MobileNativeChatOfflineSend = {
@@ -40,7 +41,7 @@ export type MobileNativeChatOfflineSend = {
 
 const NO_SENDS: readonly MobileNativeChatOfflineSend[] = []
 const queues = new Map<string, readonly MobileNativeChatOfflineSend[]>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let nextSeq = 0
 
 function write(
@@ -60,7 +61,7 @@ function write(
   } else {
     queues.set(scope, next)
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
   // Saved with the tab's chat draft, so a message queued before a kill comes back.
   if (persist) {
     saveMobileNativeChatDraft(scope, 'immediate')
@@ -117,10 +118,12 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
     targetSelection,
     sessionId,
     omitFromHistory,
-    targetUnavailable
+    targetUnavailable,
+    alternate,
+    goal
   }: MobileNativeChatInFlightSend
 ): boolean {
-  if (!targetSelection && !targetUnavailable) {
+  if (!targetSelection && !targetUnavailable && !alternate && !goal) {
     return false
   }
   if (active) {
@@ -136,7 +139,9 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       skillOrigin: null,
       images: restoredImages(images),
       files: restoredFiles(files),
-      targetSelection
+      ...(targetSelection ? { targetSelection } : {}),
+      ...(alternate ? { alternate } : {}),
+      ...(goal ? { goal } : {})
     })
   }
   return true
@@ -280,11 +285,5 @@ export function resumeMobileNativeChatOfflineSends(scope: string): void {
 export function useMobileNativeChatOfflineSends(
   scope: string | null
 ): readonly MobileNativeChatOfflineSend[] {
-  const subscribe = useCallback((listener: () => void) => {
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-    }
-  }, [])
-  return useSyncExternalStore(subscribe, () => readMobileNativeChatOfflineSends(scope))
+  return useSyncExternalStore(listeners.subscribe, () => readMobileNativeChatOfflineSends(scope))
 }

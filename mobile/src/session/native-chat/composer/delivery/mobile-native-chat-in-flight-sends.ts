@@ -22,6 +22,7 @@ import type {
   MobileNativeChatSavedImage
 } from '../drafts/mobile-native-chat-saved-drafts'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
 // the rest came back with the page and wait for their chat to open.
@@ -35,23 +36,16 @@ type InFlightEntry = {
 const inFlightSends = new Map<string, InFlightEntry>()
 // Bumped when saved sends become claimable (a load brought them back or a hold let go).
 let savedInFlightVersion = 0
-const savedInFlightListeners = new Set<() => void>()
-
-function subscribeSavedInFlight(listener: () => void): () => void {
-  savedInFlightListeners.add(listener)
-  return () => {
-    savedInFlightListeners.delete(listener)
-  }
-}
+const savedInFlightListeners = createListenerSet()
 
 function notifyClaimable(): void {
   savedInFlightVersion += 1
-  savedInFlightListeners.forEach((listener) => listener())
+  savedInFlightListeners.notify()
 }
 
 export function useMobileNativeChatSavedInFlightVersion(): number {
   const read = (): number => savedInFlightVersion
-  return useSyncExternalStore(subscribeSavedInFlight, read, read)
+  return useSyncExternalStore(savedInFlightListeners.subscribe, read, read)
 }
 
 /** Saves the send with the clear that emptied the box, so a kill mid-send cannot lose it. */
@@ -82,7 +76,9 @@ export function beginMobileNativeChatInFlightSend(
   if (inFlightSends.has(key)) {
     return null
   }
-  const targetSelection = queued?.targetSelection ?? extra.intent?.targetSelection
+  const targetSelection = extra.intent?.targetSelection ?? queued?.targetSelection
+  // A composer send goes back to the box, which can't hold a mode; only a queued one keeps its own.
+  const queuedMode = kind === 'structured' && queued ? extra.intent : undefined
   const carriedAnnotations = queued ? undefined : extra.intent?.annotations
   inFlightSends.set(key, {
     scope,
@@ -112,6 +108,8 @@ export function beginMobileNativeChatInFlightSend(
       ),
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
       ...(extra.command ? { command: true } : {}),
+      ...(queuedMode?.alternate ? { alternate: true } : {}),
+      ...(queuedMode?.goal ? { goal: true } : {}),
       normalizedText: origin.normalizedText,
       baselineTailMessageId: origin.boundary.afterMessageId ?? null,
       ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {}),

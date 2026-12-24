@@ -155,7 +155,8 @@ function expectListeners(pi: AgentStatusExtensionHarness) {
 async function previousManagedSource(): Promise<string> {
   // Pin the pre-roster generator so the compatibility case survives main advancing.
   const revision = '9bf6206475df72871b7ee478628e2d6dba042bc1'
-  if (spawnSync('git', ['cat-file', '-e', revision]).status !== 0) {
+  // CI's blobless clone would otherwise download the whole commit history here.
+  if (spawnSync('git', ['--no-lazy-fetch', 'cat-file', '-e', revision]).status !== 0) {
     // Shallow checkouts still exercise a managed owner unaware of the fallback.
     return getPiAgentStatusExtensionSource().replace(
       /^ +(?:delete )?lifecycleState\.(?:shutdownOwner|detachFallback).*$/gm,

@@ -113,7 +113,7 @@ it('keeps a recovered private body out of legacy drafts and queues across anothe
   const first = await boot(store)
   await first.loaded
   const body = '> private excerpt\n\ncomment'
-  first.drafts.setMobileNativeChatDraftText(scope, body, true)
+  first.drafts.setMobileNativeChatDraftText(scope, body, 'set', null, true)
   first.offline.queueMobileNativeChatOfflineSend(scope, {
     text: body,
     omitFromHistory: true,

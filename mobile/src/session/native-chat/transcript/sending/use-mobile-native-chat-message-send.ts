@@ -16,10 +16,7 @@ import { classifyMobileNativeChatSend } from '../../composer/delivery/mobile-nat
 import { readMobileNativeChatSkillOrigin } from '../../composer/drafts/mobile-native-chat-draft-store'
 import * as draftAnnotations from '../../composer/annotations/mobile-native-chat-draft-annotations'
 import { nativeChatSendTextOwner } from './mobile-native-chat-send-text-owner'
-import {
-  beginMobileNativeChatInFlightSend,
-  settleMobileNativeChatInFlightSend
-} from '../../composer/delivery/mobile-native-chat-in-flight-sends'
+import * as inFlight from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 import {
   acquireMobileNativeChatTerminalWrite,
   releaseMobileNativeChatTerminalWrite
@@ -124,7 +121,9 @@ export function useMobileNativeChatMessageSend(args: {
       const restoreComposer = draftAnnotations.bindSendDraftRestore(restoreRejectedDraft, intent)
       // A picked skill leading the draft is chat, as on desktop; read it before the clear forgets it.
       const owner = nativeChatSendTextOwner(intent, syncComposer ? restoreComposer : null)
-      const skillOrigin = owner.skillOrigin ?? readMobileNativeChatSkillOrigin(origin.draftKey)
+      const skillOrigin =
+        owner.skillOrigin ??
+        readMobileNativeChatSkillOrigin(origin.draftKey, origin.draftQuestion ?? null)
       // Clear optimistically before slow/lost acknowledgements; only definite rejection restores the draft.
       if (syncComposer) {
         clearDraftForSend(origin, composerDraftText)
@@ -133,7 +132,7 @@ export function useMobileNativeChatMessageSend(args: {
       const classification = classifyMobileNativeChatSend(agent, text, skillOrigin)
       // Saved in the same write as the clear, so a kill before the outcome cannot lose the text.
       const inFlightId = owner.owned
-        ? beginMobileNativeChatInFlightSend(origin, 'terminal', draftText, {
+        ? inFlight.beginMobileNativeChatInFlightSend(origin, 'terminal', draftText, {
             command: classification !== 'chat',
             intent
           })
@@ -163,7 +162,7 @@ export function useMobileNativeChatMessageSend(args: {
           if (syncComposer) {
             restoreComposer(origin, composerDraftText)
           }
-          settleMobileNativeChatInFlightSend(inFlightId)
+          inFlight.settleMobileNativeChatInFlightSend(inFlightId)
           onSendError(sendCopy.messageNotSentText())
           return finish('rejected')
         }
@@ -211,7 +210,7 @@ export function useMobileNativeChatMessageSend(args: {
           )
         } else {
           owner.giveBack(origin, composerDraftText, { preserveConversationCommands: true })
-          settleMobileNativeChatInFlightSend(inFlightId, 'kept')
+          inFlight.settleMobileNativeChatInFlightSend(inFlightId, 'kept')
           onSendError(sendCopy.unconfirmedSendMessage())
         }
         return finish('unknown')
@@ -220,11 +219,11 @@ export function useMobileNativeChatMessageSend(args: {
         if (syncComposer) {
           restoreComposer(origin, composerDraftText)
         }
-        settleMobileNativeChatInFlightSend(inFlightId, 'kept')
+        inFlight.settleMobileNativeChatInFlightSend(inFlightId, 'kept')
         onSendError(sendCopy.messageNotSentText())
         return finish('rejected')
       }
-      settleMobileNativeChatInFlightSend(inFlightId, 'sent')
+      inFlight.settleMobileNativeChatInFlightSend(inFlightId, 'sent')
       if (classification === 'chat') {
         acceptSend(origin, text, images)
       } else if (recordControlSend) {

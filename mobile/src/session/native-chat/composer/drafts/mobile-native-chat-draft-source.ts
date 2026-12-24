@@ -1,0 +1,98 @@
+// What a chat's unsent draft saves to disk, and how a saved one comes back.
+import {
+  mobileNativeChatDraftInputScopes,
+  readMobileNativeChatDraftInputs,
+  updateMobileNativeChatDraftInputs
+} from './mobile-native-chat-draft-inputs'
+import {
+  mobileNativeChatMessageScopes,
+  notifyMobileNativeChatDrafts as notifyDrafts,
+  readMobileNativeChatDraft,
+  readMobileNativeChatDraftSkills,
+  typedMobileNativeChatDraft as userDraft,
+  writeMobileNativeChatDraft,
+  writeMobileNativeChatDraftSkills
+} from './mobile-native-chat-draft-table'
+import {
+  readMobileNativeChatInFlightSendsByScope,
+  registerSavedMobileNativeChatInFlightSends,
+  restoredFiles,
+  restoredImages,
+  savedMobileNativeChatFiles
+} from '../delivery/mobile-native-chat-in-flight-sends'
+import {
+  mobileNativeChatOfflineSendScopes,
+  restoreMobileNativeChatOfflineSends,
+  savedMobileNativeChatOfflineSends
+} from '../delivery/mobile-native-chat-offline-sends'
+import { setMobileNativeChatDraftSource } from './mobile-native-chat-draft-persistence'
+import {
+  buildMobileNativeChatSavedDraft,
+  type MobileNativeChatSavedDraft
+} from './mobile-native-chat-saved-drafts'
+
+setMobileNativeChatDraftSource({
+  saved: () => {
+    const saved = new Map<string, MobileNativeChatSavedDraft>()
+    const inFlightByScope = readMobileNativeChatInFlightSendsByScope()
+    const scopes = [
+      ...mobileNativeChatMessageScopes(),
+      ...mobileNativeChatDraftInputScopes(),
+      ...inFlightByScope.keys(),
+      ...mobileNativeChatOfflineSendScopes()
+    ]
+    for (const scope of new Set(scopes)) {
+      const inFlight = inFlightByScope.get(scope) ?? []
+      const inputs = readMobileNativeChatDraftInputs(scope)
+      const current = userDraft(readMobileNativeChatDraft(scope, null))
+      const text = current?.text ?? ''
+      const draft = buildMobileNativeChatSavedDraft({
+        text,
+        omitFromHistory: current?.omitFromHistory,
+        skills: readMobileNativeChatDraftSkills(scope, null),
+        skillOrigin: current?.skillOrigin,
+        images: inputs.images,
+        files: savedMobileNativeChatFiles(inputs.files),
+        inFlight,
+        queued: savedMobileNativeChatOfflineSends(scope, inFlight),
+        targetSelection: inputs.targetSelection
+      })
+      if (draft) {
+        saved.set(scope, draft)
+      }
+    }
+    return saved
+  },
+  restore: (scope, saved) => {
+    registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
+    restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
+    const current = readMobileNativeChatDraft(scope, null)
+    const inputs = readMobileNativeChatDraftInputs(scope)
+    if (saved.targetSelection && !inputs.targetSelection && !inputs.targetSelectionTouched) {
+      updateMobileNativeChatDraftInputs(scope, (held) => ({
+        ...held,
+        targetSelection: saved.targetSelection
+      }))
+    }
+    // Any write before the load finished, a clear or send included, outranks the saved draft; only untouched prefill yields.
+    if (userDraft(current) || inputs.images.length > 0 || inputs.files.length > 0) {
+      return
+    }
+    updateMobileNativeChatDraftInputs(scope, (held) => ({
+      ...held,
+      images: restoredImages(saved.images),
+      files: restoredFiles(saved.files)
+    }))
+    writeMobileNativeChatDraftSkills(scope, null, saved.skills)
+    if (saved.text !== '') {
+      const restored = {
+        text: saved.text,
+        editGeneration: (current?.editGeneration ?? 0) + 1,
+        omitFromHistory: saved.omitFromHistory,
+        skillOrigin: saved.skillOrigin
+      }
+      writeMobileNativeChatDraft(scope, restored, null)
+      notifyDrafts()
+    }
+  }
+})

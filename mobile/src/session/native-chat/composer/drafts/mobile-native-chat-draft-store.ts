@@ -12,40 +12,35 @@ import {
   updateMobileNativeChatDraftInputs,
   type MobileNativeChatDraftDestination
 } from './mobile-native-chat-draft-inputs'
+import {
+  dropMobileNativeChatDrafts,
+  notifyMobileNativeChatDrafts as notifyDrafts,
+  readMobileNativeChatBoxQuestion,
+  readMobileNativeChatDraft,
+  readMobileNativeChatDraftSkills,
+  subscribeMobileNativeChatDrafts as subscribe,
+  typedMobileNativeChatDraft as userDraft,
+  writeMobileNativeChatDraft,
+  writeMobileNativeChatDraftSkills,
+  type MobileNativeChatDraftQuestion
+} from './mobile-native-chat-draft-table'
+import './mobile-native-chat-draft-source'
 import * as draftAnnotations from '../annotations/mobile-native-chat-draft-annotations'
 import { returnTargetSelectionInFlightSend } from '../annotations/mobile-native-chat-annotations-source'
 import type { MobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import {
   readMobileNativeChatInFlightSend,
-  registerSavedMobileNativeChatInFlightSends,
   retireMobileNativeChatInFlightSends,
   restoredImages,
   restoredFiles,
   settleMobileNativeChatInFlightSend
 } from '../delivery/mobile-native-chat-in-flight-sends'
-import {
-  dropMobileNativeChatOfflineSends,
-  restoreMobileNativeChatOfflineSends
-} from '../delivery/mobile-native-chat-offline-sends'
+import { dropMobileNativeChatOfflineSends } from '../delivery/mobile-native-chat-offline-sends'
 import {
   closeSavedMobileNativeChatDraft,
   retainSavedMobileNativeChatDrafts,
-  saveMobileNativeChatDraft,
-  setMobileNativeChatDraftSource
+  saveMobileNativeChatDraft
 } from './mobile-native-chat-draft-persistence'
-import { snapshotChatDrafts } from './mobile-native-chat-draft-snapshot'
-
-// Text and its edit revision outlive the screen while its tab remains open.
-// Picks behave like desktop chips: user edits drop skills the text stops naming and an origin that stops leading.
-type Draft = {
-  text: string
-  editGeneration: number
-  omitFromHistory?: boolean
-  skillOrigin?: string
-}
-
-const drafts = new Map<string, Draft>()
-const listeners = new Set<() => void>()
 
 // Seeded launch-context text per scope; null marks a permanent decline so a
 // cleared composer never resurrects the prefill, even after leaving the screen.
@@ -59,14 +54,17 @@ export function recordMobileNativeChatSkillPick(
   skill: { token: string; path?: string },
   atCommandPosition = true
 ): void {
-  const current = drafts.get(draftKey) ?? { text: '', editGeneration: 0 }
+  const current = readMobileNativeChatDraft(draftKey) ?? { text: '', editGeneration: 0 }
   const name = skill.token.slice(1)
   // A pick replaces whatever file its token named before, like re-picking a desktop chip.
   updateMobileNativeChatDraftInputs(draftKey, (inputs) => {
     const kept = inputs.skills.filter((held) => held.name !== name)
     return { ...inputs, skills: skill.path ? [...kept, { name, path: skill.path }] : kept }
   })
-  drafts.set(draftKey, atCommandPosition ? { ...current, skillOrigin: skill.token } : current)
+  writeMobileNativeChatDraft(
+    draftKey,
+    atCommandPosition ? { ...current, skillOrigin: skill.token } : current
+  )
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }
 
@@ -77,42 +75,49 @@ export function restoreMobileNativeChatPickedSkills(
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   const draftKey = destination.scope
-  if (!destination.active || !drafts.has(draftKey) || skills.length === 0) {
+  if (!destination.active || !readMobileNativeChatDraft(draftKey, null) || skills.length === 0) {
     return
   }
-  const paths = new Set(readMobileNativeChatDraftInputs(draftKey).skills.map((skill) => skill.path))
-  updateMobileNativeChatDraftInputs(draftKey, (current) => ({
-    ...current,
-    skills: [...current.skills, ...skills.filter((skill) => !paths.has(skill.path))]
-  }))
+  const own = readMobileNativeChatDraftSkills(draftKey, null)
+  const paths = new Set(own.map((skill) => skill.path))
+  writeMobileNativeChatDraftSkills(draftKey, null, [
+    ...own,
+    ...skills.filter((skill) => !paths.has(skill.path))
+  ])
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }
 
 /** A later pick of Orca's same-named command row decides the send, as on desktop. */
 export function forgetMobileNativeChatSkillOrigin(draftKey: string, token: string): void {
-  const current = drafts.get(draftKey)
+  const current = readMobileNativeChatDraft(draftKey)
   if (current?.skillOrigin !== token) {
     return
   }
-  drafts.set(draftKey, { ...current, skillOrigin: undefined })
+  writeMobileNativeChatDraft(draftKey, { ...current, skillOrigin: undefined })
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }
 
-export function readMobileNativeChatSkillOrigin(draftKey: string): string | null {
-  return drafts.get(draftKey)?.skillOrigin ?? null
+export function readMobileNativeChatSkillOrigin(
+  draftKey: string,
+  question?: MobileNativeChatDraftQuestion
+): string | null {
+  return readMobileNativeChatDraft(draftKey, question)?.skillOrigin ?? null
 }
+
 export function readMobileNativeChatPickedSkills(draftKey: string): AgentJournalSkillRef[] {
   return [...readMobileNativeChatDraftInputs(draftKey).skills]
 }
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
+
+export function privateDraft(scope: string | null): boolean {
+  return !!scope && readMobileNativeChatDraft(scope)?.omitFromHistory === true
 }
 
-function writeDraft(
+export function setMobileNativeChatDraftText(
   target: string | MobileNativeChatDraftDestination,
   update: SetStateAction<string>,
-  userEdit: boolean,
+  kind: 'edit' | 'set' | 'seed' | 'launch' = 'set',
+  // Typing is the box's; anything else, a refused send included, is the chat's own message.
+  question?: MobileNativeChatDraftQuestion,
   privateText = false
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
@@ -120,110 +125,119 @@ function writeDraft(
     return
   }
   const draftKey = destination.scope
-  const current = drafts.get(draftKey)
+  const inBox = readMobileNativeChatBoxQuestion(draftKey)
+  const owner = question === undefined ? (kind === 'edit' ? inBox : null) : question
+  const current = readMobileNativeChatDraft(draftKey, owner)
   const text = current?.text ?? ''
+  // Transcript history can settle after the user has already typed the same text.
+  if (kind === 'launch' && userDraft(current)?.text) {
+    return
+  }
   const next = typeof update === 'function' ? update(text) : update
-  if (next === text && !userEdit && !privateText) {
+  const omitFromHistory = !!next && (privateText || current?.omitFromHistory)
+  const privacyChanged = !!omitFromHistory !== !!current?.omitFromHistory
+  if (next === text && kind !== 'edit' && !privacyChanged) {
     return
   }
   // Send clears and restores are not edits, so a rejected draft keeps its picks.
-  if (userEdit) {
+  if (kind === 'edit' && owner === inBox) {
     pruneMobileNativeChatDraftSkills(draftKey, next)
   }
   const origin = current?.skillOrigin
-  const skillOrigin = userEdit && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
-  drafts.set(draftKey, {
+  // An adopted prompt can return after an undo or a rejected send.
+  const parked = current?.prefill && mobileNativeChatLaunchDraftSeeds.get(draftKey)
+  const prefill = next === text || parked ? current?.prefill : undefined
+  const written = {
     text: next,
-    omitFromHistory: !!next && (privateText || current?.omitFromHistory),
+    omitFromHistory,
+    prefill: kind === 'launch' ? next : prefill,
     editGeneration: (current?.editGeneration ?? 0) + 1,
-    skillOrigin
-  })
-  if (next === text) {
-    return
+    skillOrigin: kind === 'edit' && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
   }
-  saveMobileNativeChatDraft(draftKey, next === '' ? 'immediate' : 'deferred')
-  notifyDrafts()
+  writeMobileNativeChatDraft(draftKey, written, owner)
+  if (next !== text || privacyChanged) {
+    // An answer isn't saved, and must not count as an edit to the chat's words still loading.
+    if (owner === null) {
+      const edited = kind === 'edit' || kind === 'set'
+      saveMobileNativeChatDraft(draftKey, next === '' ? 'immediate' : 'deferred', edited)
+    }
+    notifyDrafts()
+  }
 }
 
-export function setMobileNativeChatDraftText(
-  draftKey: string | MobileNativeChatDraftDestination,
+export function editMobileNativeChatDraft(
+  draftKey: string,
   update: SetStateAction<string>,
-  privateText = false
+  question?: MobileNativeChatDraftQuestion
 ): void {
-  writeDraft(draftKey, update, false, privateText)
+  setMobileNativeChatDraftText(draftKey, update, 'edit', question)
 }
-export function editMobileNativeChatDraft(draftKey: string, update: SetStateAction<string>): void {
-  writeDraft(draftKey, update, true)
-}
-export function privateDraft(scope: string | null): boolean {
-  return !!scope && drafts.get(scope)?.omitFromHistory === true
-}
+
 export function readMobileNativeChatDraftText(draftKey: string): string {
-  return drafts.get(draftKey)?.text ?? ''
+  return readMobileNativeChatDraft(draftKey)?.text ?? ''
 }
+
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
-  return drafts.get(draftKey)?.editGeneration ?? 0
+  return readMobileNativeChatDraft(draftKey)?.editGeneration ?? 0
 }
 
 export function clearMobileNativeChatDraftForSend(
   target: string | MobileNativeChatDraftDestination,
   editGeneration: number,
-  text: string
+  text: string,
+  question: MobileNativeChatDraftQuestion = null
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   if (!destination.active) {
     return
   }
-  const draftKey = destination.scope
-  const current = drafts.get(draftKey)
+  const current = readMobileNativeChatDraft(destination.scope, question)
   if ((current?.editGeneration ?? 0) === editGeneration && (current?.text ?? '') === text) {
-    setMobileNativeChatDraftText(destination, '')
+    setMobileNativeChatDraftText(destination, '', 'set', question)
   }
 }
 
 function retireTabText(scope: string): boolean {
-  const changed = drafts.delete(scope)
+  const text = userDraft(readMobileNativeChatDraft(scope, null))?.text
+  const changed = dropMobileNativeChatDrafts(scope)
   mobileNativeChatLaunchDraftSeeds.delete(scope)
+  draftAnnotations.retireMobileNativeChatAnnotationTracking(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
-  draftAnnotations.retireMobileNativeChatAnnotationTracking(scope)
+  if (text) {
+    saveMobileNativeChatDraft(scope, 'immediate', true)
+  }
   return changed
 }
 
-/** Puts an unconfirmed saved send back in its box, chips included, then forgets it. */
-export function returnMobileNativeChatInFlightSend(id: string): void {
+/** Puts an unconfirmed saved send back, chips included, then forgets it; true when it went to the box, not the queue. */
+export function returnMobileNativeChatInFlightSend(id: string): boolean {
   const entry = readMobileNativeChatInFlightSend(id)
   if (!entry) {
-    return
+    return false
   }
-  const destination = mobileNativeChatDraftDestination(entry.scope)
   const { send } = entry
+  const { skills, images, files, command } = send
+  const destination = mobileNativeChatDraftDestination(entry.scope)
   if (returnTargetSelectionInFlightSend(entry.scope, destination, send)) {
-    // The paused card now owns these inputs. Retire only the original chip IDs and note revisions.
-    return settleMobileNativeChatInFlightSend(id, 'queued')
+    settleMobileNativeChatInFlightSend(id, 'queued')
+    return false
   }
   setMobileNativeChatDraftText(
     destination,
     (current) =>
       appendReturnedDraftText(current, draftAnnotations.returnedInFlightComposerText(send), {
-        preserveConversationCommands: send.command
+        preserveConversationCommands: command
       }),
+    'set',
+    null,
     send.omitFromHistory
   )
   draftAnnotations.restoreMobileNativeChatDraftAnnotations(destination, send.annotations ?? [])
-  restoreMobileNativeChatPickedSkills(destination, send.skills)
-  returnMobileNativeChatDraftAttachments(
-    destination,
-    restoredImages(send.images),
-    restoredFiles(send.files)
-  )
+  restoreMobileNativeChatPickedSkills(destination, skills)
+  returnMobileNativeChatDraftAttachments(destination, restoredImages(images), restoredFiles(files))
   settleMobileNativeChatInFlightSend(id)
-}
-
-function notifyDrafts(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  return true
 }
 
 export function closeMobileNativeChatTabDraft(scope: string): void {
@@ -249,60 +263,19 @@ export function pruneMobileNativeChatTabDrafts(
   }
 }
 
-// Launch-seed text is prefill, not the user's draft, so it is never saved (desktop's unsavedText rule).
-function userText(scope: string): string {
-  const text = drafts.get(scope)?.text ?? ''
-  return text === mobileNativeChatLaunchDraftSeeds.get(scope)?.text ? '' : text
+export function useMobileNativeChatDraft(draftKey: string | null): string {
+  const read = (): string => (draftKey ? readMobileNativeChatDraftText(draftKey) : '')
+  return useSyncExternalStore(subscribe, read, read)
 }
 
-setMobileNativeChatDraftSource({
-  saved: () => snapshotChatDrafts(drafts, userText),
-  restore: (scope, saved) => {
-    registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
-    restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
-    const current = drafts.get(scope)
-    const inputs = readMobileNativeChatDraftInputs(scope)
-    if (saved.targetSelection && !inputs.targetSelection && !inputs.targetSelectionTouched) {
-      updateMobileNativeChatDraftInputs(
-        scope,
-        (held) => ({ ...held, targetSelection: saved.targetSelection }),
-        'none'
-      )
-    }
-    const seed = mobileNativeChatLaunchDraftSeeds.get(scope)?.text
-    if ((current && current.text !== seed) || inputs.images.length + inputs.files.length > 0) {
-      return
-    }
-    updateMobileNativeChatDraftInputs(
-      scope,
-      (held) => ({
-        ...held,
-        skills: saved.skills,
-        images: restoredImages(saved.images),
-        files: restoredFiles(saved.files)
-      }),
-      'none'
-    )
-    if (saved.text !== '') {
-      const editGeneration = (current?.editGeneration ?? 0) + 1
-      drafts.set(scope, {
-        text: saved.text,
-        editGeneration,
-        skillOrigin: saved.skillOrigin,
-        omitFromHistory: saved.omitFromHistory
-      })
-      notifyDrafts()
-    }
-  }
-})
-
-export function useMobileNativeChatDraft(draftKey: string | null): string {
-  const read = (): string => (draftKey ? (drafts.get(draftKey)?.text ?? '') : '')
+export function useMobileNativeChatBoxQuestion(draftKey: string): MobileNativeChatDraftQuestion {
+  const read = (): MobileNativeChatDraftQuestion => readMobileNativeChatBoxQuestion(draftKey)
   return useSyncExternalStore(subscribe, read, read)
 }
 
 export function useMobileNativeChatDraftHasText(draftKey: string | null): boolean {
-  const read = (): boolean => (draftKey ? /\S/.test(drafts.get(draftKey)?.text ?? '') : false)
+  const read = (): boolean =>
+    draftKey ? /\S/.test(readMobileNativeChatDraftText(draftKey)) : false
   return useSyncExternalStore(subscribe, read, read)
 }
 

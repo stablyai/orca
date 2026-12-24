@@ -7,9 +7,9 @@ import {
   lookupGitHubWorkItemForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { lookupSmartGitHubSubmitItem } from '@/lib/work-items/github/smart-github-submit'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
 import { resolveSmartWorkspaceGithubDirectLink } from './smart-workspace-github-direct-link'
+import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>
@@ -22,7 +22,7 @@ export function useSmartWorkspaceGithubSearch({
   foundation: Foundation
   sourceQueryWithinLimit: boolean
   shouldQueryGithub: boolean
-}): void {
+}) {
   const {
     debouncedQuery,
     disabled,
@@ -49,9 +49,35 @@ export function useSmartWorkspaceGithubSearch({
     [debouncedQuery, sourceQueryWithinLimit]
   )
 
+  const searchScope = useMemo(
+    () =>
+      !disabled && shouldQueryGithub
+        ? {
+            debouncedQuery,
+            repoBackedSearchTargets,
+            selectedRepo,
+            githubSourceContext,
+            repos,
+            crossRepoSwitchTarget
+          }
+        : null,
+    [
+      disabled,
+      shouldQueryGithub,
+      debouncedQuery,
+      repoBackedSearchTargets,
+      selectedRepo,
+      githubSourceContext,
+      repos,
+      crossRepoSwitchTarget
+    ]
+  )
+  const { failed, setFailed, retry, takeRetry } = useSourceSearchRecovery(searchScope)
+
   // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes (E9).
   const settledLinkQueryRef = useRef<string | null>(null)
   useEffect(() => {
+    setFailed(false)
     // Typing anything else ends it, so pasting the same link again is a new act.
     if (settledLinkQueryRef.current !== debouncedQuery.trim()) {
       settledLinkQueryRef.current = null
@@ -67,6 +93,7 @@ export function useSmartWorkspaceGithubSearch({
     if (debouncedQuery.trim() === '') {
       setGithubItems([])
     }
+    const retrying = takeRetry()
     const directNumber = normalizedGhQuery.directNumber
     const directLink = parsedGhLink
     if (directLink !== null && handledCrossRepoUrlRef.current !== debouncedQuery.trim()) {
@@ -82,7 +109,7 @@ export function useSmartWorkspaceGithubSearch({
         repoSlugCache: repoSlugCacheRef.current,
         handledCrossRepoUrlRef,
         query: linkQuery,
-        wake: settledLinkQueryRef.current !== linkQuery
+        wake: retrying || settledLinkQueryRef.current !== linkQuery
       })
         .then((result) => {
           if (stale) {
@@ -95,6 +122,7 @@ export function useSmartWorkspaceGithubSearch({
         })
         .catch(() => {
           if (!stale) {
+            setFailed(true)
             setGithubItems([])
           }
         })
@@ -122,31 +150,34 @@ export function useSmartWorkspaceGithubSearch({
               type: directLink.type
             }
           : { kind: 'hash-number' as const, number: directNumber }
-      const request = Promise.all(
+      const request = Promise.allSettled(
         repoBackedSearchTargets.map((target) =>
           lookupSmartGitHubSubmitItem({
             repoPath: target.repo.path,
             repoId: target.repo.id,
             sourceContext: target.githubSourceContext,
             intent,
+            wakeWslDistro: retrying,
             workItem: lookupGitHubWorkItemForSource,
             workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
-          }).catch(() => null)
+          })
         )
-      ).then((items) =>
-        items
-          .filter((item): item is GitHubWorkItem => item !== null)
-          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-          .slice(0, RESULT_LIMIT)
       )
       void request
         .then((items) => {
           if (!stale) {
-            setGithubItems(items)
+            setFailed(items.some((item) => item.status === 'rejected'))
+            setGithubItems(
+              items
+                .flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
+                .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+                .slice(0, RESULT_LIMIT)
+            )
           }
         })
         .catch(() => {
           if (!stale) {
+            setFailed(true)
             setGithubItems([])
           }
         })
@@ -170,6 +201,13 @@ export function useSmartWorkspaceGithubSearch({
         read,
         controller.signal
       )
+    let partial = false
+    const searchOptions = {
+      ...(retrying ? { force: true, noCache: true, wakeWslDistro: true } : {}),
+      onPartial: () => {
+        partial = true
+      }
+    }
     if (repoBackedSearchTargets.length === 1) {
       const target = repoBackedSearchTargets[0]
       const cached = getCachedWorkItems(
@@ -187,16 +225,19 @@ export function useSmartWorkspaceGithubSearch({
       }
       void readCurrent(() =>
         fetchWorkItems(target.repo.id, target.repo.path, RESULT_LIMIT, query, {
+          ...searchOptions,
           sourceContext: target.githubSourceContext
         })
       )
         .then((items) => {
           if (!stale && items) {
+            setFailed(partial)
             setGithubItems(items.slice(0, RESULT_LIMIT))
           }
         })
         .catch(() => {
           if (!stale) {
+            setFailed(true)
             setGithubItems([])
           }
         })
@@ -217,16 +258,19 @@ export function useSmartWorkspaceGithubSearch({
           })),
           RESULT_LIMIT,
           RESULT_LIMIT,
-          query
+          query,
+          searchOptions
         )
       )
         .then((result) => {
           if (!stale && result) {
+            setFailed(partial || (result.requestFailureCount ?? result.failedCount) > 0)
             setGithubItems(result.items)
           }
         })
         .catch(() => {
           if (!stale) {
+            setFailed(true)
             setGithubItems([])
           }
         })
@@ -256,8 +300,11 @@ export function useSmartWorkspaceGithubSearch({
     shouldQueryGithub,
     handledCrossRepoUrlRef,
     repoSlugCacheRef,
+    takeRetry,
+    setFailed,
     setCrossRepoPrompt,
     setGithubItems,
     setGithubLoading
   ])
+  return { failed, retry }
 }

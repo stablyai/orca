@@ -3,6 +3,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../../sr
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { useSettledMobileNativeChatInputLock } from '../field/use-mobile-native-chat-input-lease'
+import { readMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-table'
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
@@ -13,7 +14,8 @@ import {
   privateDraft,
   readMobileNativeChatPickedSkills,
   readMobileNativeChatSkillOrigin,
-  setMobileNativeChatDraftText
+  readMobileNativeChatDraftEditGeneration,
+  clearMobileNativeChatDraftForSend
 } from '../drafts/mobile-native-chat-draft-store'
 import { recordTerminalInputHistory } from '../../../../terminal/history/terminal-input-history'
 import {
@@ -203,7 +205,12 @@ export function useMobileNativeChatOfflineQueue(args: {
           }),
           submittedNotes.length > 0 ? 'both' : 'draft'
         )
-        setMobileNativeChatDraftText(scope, (current) => (current === submittedText ? '' : current))
+        clearMobileNativeChatDraftForSend(
+          scope,
+          readMobileNativeChatDraftEditGeneration(scope),
+          submittedText,
+          readMobileNativeChatBoxQuestion(scope)
+        )
       }
       // Terminal History is shared across workspaces. Keep annotated messages in their chat.
       if (!omitFromHistory) {

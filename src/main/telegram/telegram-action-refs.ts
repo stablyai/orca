@@ -172,7 +172,7 @@ export function mapTelegramActionError(
 
 export type TelegramActionHost = Pick<
   TelegramHostService,
-  'getClient' | 'getCredential' | 'stateStore'
+  'getClient' | 'getCredential' | 'stateStore' | 'recentContext'
 >
 
 const isTelegramHost = (v: unknown): v is TelegramActionHost =>
@@ -180,7 +180,8 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   v !== null &&
   'getClient' in v &&
   'getCredential' in v &&
-  'stateStore' in v
+  'stateStore' in v &&
+  'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
   resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
@@ -229,6 +230,7 @@ export async function sendTelegramActionPost(
   }
   const destThread = dest.kind === 'message' ? dest.threadId : undefined
   try {
+    // No signal: aborting a request already sent can't unsend it, and would lose its reply chain below.
     const sent = await entry.client.sendMessageWithHtmlFallback({
       chatId: dest.chatId,
       html,
@@ -236,8 +238,7 @@ export async function sendTelegramActionPost(
       messageThreadId: destThread,
       replyToMessageId: dest.kind === 'message' ? dest.messageId : undefined,
       explicitReply: dest.kind === 'message',
-      disableWebPagePreview: true,
-      signal: context.signal
+      disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
     if (dest.kind === 'message' && threadId === undefined) {

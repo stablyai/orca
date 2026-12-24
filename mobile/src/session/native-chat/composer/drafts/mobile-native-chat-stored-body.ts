@@ -1,0 +1,37 @@
+import type { MobileNativeChatSavedDraft } from './mobile-native-chat-saved-drafts'
+
+// Legacy saves predate the privacy bit and contain block quotes in the rendered body.
+function historyPolicy(value: Record<string, unknown>, text: string) {
+  if (typeof value.omitFromHistory === 'boolean') {
+    return { omitFromHistory: value.omitFromHistory }
+  }
+  return /^> [^\n]*\n(?:>[^\n]*\n)*\n\S/m.test(text) ? { omitFromHistory: true } : {}
+}
+
+export function parseBody(value: Record<string, unknown>) {
+  if (typeof value.privateSuffix === 'string') {
+    const prefix = typeof value.text === 'string' ? value.text : ''
+    return { text: prefix + value.privateSuffix, omitFromHistory: true }
+  }
+  return typeof value.text === 'string'
+    ? { text: value.text, ...historyPolicy(value, value.text) }
+    : null
+}
+
+// Older clients resubmit 'text' to shared history. Only expose separately captured composer prose.
+export function storedDraft(draft: MobileNativeChatSavedDraft) {
+  return {
+    ...draft,
+    ...(draft.omitFromHistory ? { text: '', privateSuffix: draft.text } : {}),
+    inFlight: draft.inFlight.map(({ legacyText, ...send }) => {
+      if (!send.omitFromHistory) {
+        return send
+      }
+      const text = legacyText && send.text.startsWith(legacyText) ? legacyText : undefined
+      return { ...send, text, privateSuffix: send.text.slice(text?.length ?? 0) }
+    }),
+    queued: draft.queued?.map((send) =>
+      send.omitFromHistory ? { ...send, text: undefined, privateSuffix: send.text } : send
+    )
+  }
+}
