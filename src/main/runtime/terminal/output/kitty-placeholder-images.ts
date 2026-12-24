@@ -3,11 +3,13 @@ import type {
   TerminalKittyFileRequest,
   TerminalKittyFileResult
 } from '../../../../shared/terminal/images/terminal-kitty-file'
+import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '../../../../shared/terminal/images/terminal-inline-images-settings'
 
 const MAX_TERMINAL_CHARS = 8 * 1024 * 1024
 const MAX_TOTAL_CHARS = 32 * 1024 * 1024
 /** The image addon's own caps, so nothing is kept that a rebuilt view would refuse. */
 const MAX_TERMINAL_IMAGES = 256
+const MAX_REPLAY_PIXELS = (INLINE_IMAGE_STORAGE_LIMIT_MB * 1_000_000) / 4
 const MAX_CONTROL_CHARS = 512
 /** Whole base64 groups, small enough that xterm can yield between writes. */
 const REPLAY_PAYLOAD_CHARS = 64 * 1024
@@ -64,6 +66,24 @@ function controlFor(command: KittyCommand, keys: readonly string[]): string {
 
 function fileKey(path: string, offset: number, length: number | undefined): string {
   return JSON.stringify([path, offset, length ?? null])
+}
+
+/** Pixels the addon keeps for one placement, which holds only its source rectangle. */
+function placedPixels(image: RetainedImage, placement: KittyCommand): number {
+  const number = (command: KittyCommand, key: string): number => Number(command.get(key) ?? 0)
+  let width = number(image.command, 's')
+  let height = number(image.command, 'v')
+  if (image.command.get('f') === '100') {
+    const header = Buffer.from(image.payload.slice(0, 32), 'base64')
+    if (image.command.get('o') === 'z' || header.length < 24) {
+      return MAX_REPLAY_PIXELS
+    }
+    width = header.readUInt32BE(16)
+    height = header.readUInt32BE(20)
+  }
+  const placedWidth = Math.min(number(placement, 'w') || width, width - number(placement, 'x'))
+  const placedHeight = Math.min(number(placement, 'h') || height, height - number(placement, 'y'))
+  return Math.max(0, placedWidth) * Math.max(0, placedHeight)
 }
 
 /**
@@ -137,10 +157,23 @@ export class KittyPlaceholderImages {
     }
   }
 
-  /** Commands that rebuild every placed image, without replies. */
-  replayCommands(): string[] {
-    return [...this.images.values()].flatMap((image) => {
-      if (image.placements.size === 0 || image.unreadFile !== undefined) {
+  /**
+   * Commands that rebuild the named images, without replies: the newest the addon has room for.
+   * `ids` are the low 24 bits, all a cell's colour holds; a diacritic carries the rest.
+   */
+  replayCommands(ids: ReadonlySet<number>): string[] {
+    let freePixels = MAX_REPLAY_PIXELS
+    const newestFirst = [...this.images.values()].toReversed().flatMap((image) => {
+      if (!ids.has(Number(image.command.get('i')) & 0xffffff) || image.unreadFile !== undefined) {
+        return []
+      }
+      const placements = [...image.placements.values()].filter((placement) => {
+        const pixels = placedPixels(image, parseCommand(placement))
+        const fits = pixels <= freePixels
+        freePixels -= fits ? pixels : 0
+        return fits
+      })
+      if (placements.length === 0) {
         return []
       }
       const { payload } = image
@@ -152,11 +185,13 @@ export class KittyPlaceholderImages {
           `\x1b_G${control}q=2,m=${end < payload.length ? 1 : 0};${payload.slice(start, end)}\x1b\\`
         )
       }
-      for (const placement of image.placements.values()) {
+      for (const placement of placements) {
         commands.push(`\x1b_Ga=p,U=1,q=2,${placement}\x1b\\`)
       }
-      return commands
+      return [commands]
     })
+    // The addon evicts in arrival order, so the newest must arrive last.
+    return newestFirst.toReversed().flat()
   }
 
   dispose(): void {

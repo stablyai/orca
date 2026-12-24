@@ -140,8 +140,8 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   }
 
   /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
-  readPlaceholderImageCommands(ptyId: string): string[] {
-    return this.headlessTerminals.get(ptyId)?.placeholderImages.replayCommands() ?? []
+  readPlaceholderImageCommands(ptyId: string, imageIds: ReadonlySet<number>): string[] {
+    return this.headlessTerminals.get(ptyId)?.placeholderImages.replayCommands(imageIds) ?? []
   }
 
   // An exited PTY's held model answers only while no live PTY has taken its id.
