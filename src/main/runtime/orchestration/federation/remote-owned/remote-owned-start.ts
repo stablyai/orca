@@ -91,7 +91,6 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     ...options
   } = params

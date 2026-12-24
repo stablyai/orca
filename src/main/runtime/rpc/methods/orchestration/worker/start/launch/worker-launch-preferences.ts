@@ -2,8 +2,7 @@ import { z } from 'zod'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
-  isStructuredOnlyWorkerLaunchPreferences,
-  structuredOnlyModelLaunchRefusal
+  terminalLaunchPreferencesRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
@@ -30,11 +29,7 @@ export function createWorkerLaunchReceipt(args: {
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
-  const selection = {
-    agent: args.agent,
-    model: args.model ?? null,
-    effort: args.effort ?? null
-  }
+  const selection = { agent: args.agent, model: args.model ?? null, effort: args.effort ?? null }
   return { requested: selection, effective: { ...selection } }
 }
 
@@ -119,12 +114,14 @@ export function settleWorkerLaunchPreferencesForMode(
   if (
     !agent ||
     mode === 'structured' ||
-    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }
   }
-  const message = structuredOnlyModelLaunchRefusal(agent)
+  const message = terminalLaunchPreferencesRefusal(agent)
+  if (!message) {
+    return { launch, warning }
+  }
   if (!inheritedLaunchPreferences) {
     throw new OrchestrationError('capability_unsupported', message)
   }
@@ -204,6 +201,9 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
+    /** The surface the receiving host will open; checked for explicit choices, while inherited
+     *  choices are settled by the receiver for the mode it actually launches. */
+    surface?: AgentLaunchSurface
   }
   createsWorktree: boolean
   capabilities?: readonly string[]
@@ -218,20 +218,22 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   let { model, effort } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
-  if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
+  if (
+    (model || effort) &&
+    tuiAgent &&
+    !params.inheritedLaunchPreferences &&
+    (tuiAgent !== 'opencode' || createsWorktree)
+  ) {
+    // Inherited preferences are validated and settled by the destination for the mode it launches.
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
+      surface: params.surface,
       model,
       effort
     })
     if ('refusal' in checked) {
-      if (!params.inheritedLaunchPreferences) {
-        throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
-      }
-      warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
-      model = undefined
-      effort = undefined
+      throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
     }
   }
   if (
