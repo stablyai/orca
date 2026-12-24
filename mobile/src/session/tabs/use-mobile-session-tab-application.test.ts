@@ -256,7 +256,7 @@ describe('a newly created terminal the host has not listed yet', () => {
     'is released when it never appears (falls back to $fallback, handle $handle)',
     async ({ stale, fallback, handle }) => {
       const harness = mountCreateAndApplyHarness(
-        createReplies(terminalTab('tab-ghost', handle, true))
+        createReplies(terminalTab('tab-ghost', handle, true), ['pty-1'])
       )
       act(() => void harness.model.applySessionTabs(snapshot(1, stale)))
       await act(async () => {
@@ -267,11 +267,45 @@ describe('a newly created terminal the host has not listed yet', () => {
         expect(harness.state.activeSessionTabId).toBe('tab-ghost')
       }
       act(() => void harness.model.applySessionTabs(snapshot(6, stale)))
+      await act(async () => {
+        await harness.model.fetchTerminals()
+      })
+      // An empty strip keeps the stream for one snapshot after the pick clears.
+      for (const version of [7, 8]) {
+        act(() => void harness.model.applySessionTabs(snapshot(version, stale)))
+      }
       expect(harness.state.activeSessionTabId).toBe(fallback)
       expect(harness.selectedSessionTabIdRef.current).toBe(fallback)
       expect(harness.state.activeHandle).toBeNull()
       expect(harness.state.sessionTabs).toEqual(stale)
       expect(harness.pendingSelectionRef.current).toBeNull()
+    }
+  )
+
+  it.each([{ stale: [chatTab('chat-1', true)] }, { stale: [] }])(
+    'keeps its live stream past the snapshot budget (stale tabs $stale.length)',
+    async ({ stale }) => {
+      const harness = mountCreateAndApplyHarness(
+        createReplies(terminalTab('tab-3', 'pty-3', true), ['pty-1', 'pty-3'])
+      )
+      act(() => void harness.model.applySessionTabs(snapshot(1, stale)))
+      await act(async () => {
+        await harness.model.handleCreateTerminal()
+      })
+      for (let version = 2; version <= 7; version += 1) {
+        await act(async () => {
+          await harness.model.fetchTerminals()
+        })
+        act(() => void harness.model.applySessionTabs(snapshot(version, stale)))
+        expect(harness.state.activeHandle).toBe('pty-3')
+      }
+      act(
+        () =>
+          void harness.model.applySessionTabs(snapshot(8, [terminalTab('tab-3', 'pty-3', true)]))
+      )
+      expect(harness.state.activeSessionTabId).toBe('tab-3')
+      expect(harness.state.activeHandle).toBe('pty-3')
+      expect(harness.unsubscribeTerminal).not.toHaveBeenCalledWith('pty-3')
     }
   )
 

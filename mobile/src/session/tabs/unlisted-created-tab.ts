@@ -58,7 +58,8 @@ export function keepUnlistedCreatedTab(
   }
   const snapshotsLeft = unlisted.snapshotsLeft - 1
   if (snapshotsLeft === 0) {
-    return { selection: null, tabs }
+    // The host's terminal inventory decides how long a handle stays selected.
+    return { selection: selection.kind === 'terminal' ? listed : null, tabs }
   }
   return {
     selection: { ...selection, unlisted: { ...unlisted, snapshotsLeft } },

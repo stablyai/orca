@@ -95,8 +95,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         followsHost ? null : pendingSelectionRef.current,
         keepChatsHostCannotRead(result, sessionTabsRef.current)
       )
+      const keptTab = unlistedCreatedTab(kept.selection)
       if (!followsHost) {
-        if (pendingSelectionRef.current && !kept.selection) {
+        if (unlistedCreatedTab(pendingSelectionRef.current) && !keptTab) {
           selectedSessionTabIdRef.current = null
         }
         pendingSelectionRef.current = kept.selection
@@ -170,7 +171,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       if (nextTabs.length === 0 && hostSnapshotAffirmsWorktreeContents(result)) {
         dropExitedTerminalPick(s, s.terminalRowHandlesRef.current)
       }
-      const terminalRows = followTerminalRows(s.terminalRowHandlesRef.current, nextTabs)
+      const terminalRows = followTerminalRows(
+        s.terminalRowHandlesRef.current,
+        nextTabs.filter((tab) => tab.id !== keptTab?.id)
+      )
       s.terminalRowHandlesRef.current = terminalRows.handles
       rememberClosingTerminalHandles(s.closingTerminalTabsRef.current, terminalRows.handles)
       if (terminalRows.replaced.size > 0) {
@@ -258,7 +262,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           clearPendingTerminalSelection(s)
         }
       }
-      if (unlistedCreatedTab(kept.selection)) {
+      if (keptTab) {
         // The strip shows this tab, but no host snapshot has confirmed it.
         pendingSelectionRef.current = kept.selection
       }
