@@ -20,22 +20,8 @@ export type InflightLinearIssueRequest = LinearIssueRequest<LinearIssue | null>
 export type InflightLinearListRequest = LinearIssueRequest<LinearIssue[]>
 export type InflightLinearPlainListRequest = LinearIssueRequest<LinearCollectionResult<LinearIssue>>
 
-export type InflightLinearCollectionRequest<T> = {
-  promise: Promise<LinearCollectionResult<T>>
-  generation: number
-  contextKey: string
-  mutationGeneration: number
-}
-
-export type InflightLinearDetailRequest<T> = {
+export type InflightLinearRead<T> = {
   promise: Promise<T>
-  contextKey: string
-  mutationGeneration: number
-}
-
-export type InflightLinearTeamRequest = {
-  promise: Promise<LinearTeam[]>
-  generation: number
   contextKey: string
   mutationGeneration: number
 }
@@ -50,19 +36,22 @@ export const linearRequestState = {
   issueRequests: new Map<string, InflightLinearIssueRequest>(),
   searchRequests: new Map<string, InflightLinearListRequest>(),
   listRequests: new Map<string, InflightLinearPlainListRequest>(),
-  teamRequests: new Map<string, InflightLinearTeamRequest>(),
-  projectRequests: new Map<string, InflightLinearCollectionRequest<LinearProjectSummary>>(),
-  projectDetailRequests: new Map<string, InflightLinearDetailRequest<LinearProjectDetail | null>>(),
-  projectIssueRequests: new Map<string, InflightLinearPlainListRequest>(),
-  customViewRequests: new Map<string, InflightLinearCollectionRequest<LinearCustomViewSummary>>(),
-  customViewDetailRequests: new Map<
+  teamRequests: new Map<string, InflightLinearRead<LinearTeam[]>>(),
+  projectRequests: new Map<
     string,
-    InflightLinearDetailRequest<LinearCustomViewSummary | null>
+    InflightLinearRead<LinearCollectionResult<LinearProjectSummary>>
   >(),
+  projectDetailRequests: new Map<string, InflightLinearRead<LinearProjectDetail | null>>(),
+  projectIssueRequests: new Map<string, InflightLinearPlainListRequest>(),
+  customViewRequests: new Map<
+    string,
+    InflightLinearRead<LinearCollectionResult<LinearCustomViewSummary>>
+  >(),
+  customViewDetailRequests: new Map<string, InflightLinearRead<LinearCustomViewSummary | null>>(),
   customViewIssueRequests: new Map<string, InflightLinearPlainListRequest>(),
   customViewProjectRequests: new Map<
     string,
-    InflightLinearCollectionRequest<LinearProjectSummary>
+    InflightLinearRead<LinearCollectionResult<LinearProjectSummary>>
   >(),
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null initializes this existing mutable slot; widening to its declared request union admits only typed requests or null.
   inflightStatusRequest: null as InflightLinearStatusRequest | null,

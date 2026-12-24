@@ -6,7 +6,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
 
-// Discover CI ratchets by filename; local lint keeps its separate explicit check list.
+// CI, `pnpm lint` and check:changed all discover ratchets here, by filename.
 const RATCHET_SCRIPT = /^check-.+-ratchets?\.mjs$/
 const RUN_ELSEWHERE = new Set([
   // Needs the PR diff base; the cross-version-wire job runs it.
@@ -16,22 +16,32 @@ const RUN_ELSEWHERE = new Set([
   // ast-grep-gates.mjs checks it from the ast-grep lint scan instead of scanning again.
   'check-flaky-test-pattern-ratchet.mjs'
 ])
-const MAIN_BLOCKING_RATCHETS = new Set([
+/** run-main-blocking-ratchets.mjs checks these together over one shared import graph. */
+export const MAIN_BLOCKING_RATCHETS = new Set([
   'check-main-blocking-api-ratchet.mjs',
   'check-main-blocking-helper-ratchet.mjs',
   'check-main-sync-fs-ratchet.mjs'
 ])
 
-export function listRatchetScripts(scriptsDir) {
+function discoverRatchetScripts(scriptsDir) {
   return readdirSync(scriptsDir, { recursive: true })
-    .filter(
-      (name) => RATCHET_SCRIPT.test(path.basename(name)) && !RUN_ELSEWHERE.has(path.basename(name))
-    )
+    .filter((name) => RATCHET_SCRIPT.test(path.basename(name)))
     .sort((a, b) => {
       const left = path.basename(a)
       const right = path.basename(b)
       return left < right ? -1 : left > right ? 1 : 0
     })
+}
+
+export function listRatchetScripts(scriptsDir) {
+  return discoverRatchetScripts(scriptsDir).filter(
+    (name) => !RUN_ELSEWHERE.has(path.basename(name))
+  )
+}
+
+/** `max-lines` for `check-max-lines-ratchet.mjs`, `max-lines-ratchet` or `max-lines`. */
+function ratchetName(script) {
+  return path.basename(script, '.mjs').replace(/^check[-:]|-ratchets?$/g, '')
 }
 
 const MAIN_BLOCKING_RUNNER = path.join(
@@ -44,7 +54,8 @@ const HEAVY_RATCHETS = new Set([
   'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-legacy-relay-fence-ratchet.mjs'
 ])
-const BUN_PREFERRED_RATCHETS = new Set([
+export const BUN_PREFERRED_RATCHETS = new Set([
+  ...MAIN_BLOCKING_RATCHETS,
   path.basename(MAIN_BLOCKING_RUNNER),
   'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-legacy-relay-fence-ratchet.mjs',
@@ -76,12 +87,12 @@ function resolveBunRuntime(root) {
   )
 }
 
-function runRatchet(scriptsDir, name, root, bunRuntime) {
+function runRatchet(scriptsDir, name, args, root, bunRuntime) {
   return new Promise((resolve) => {
     let output = ''
     const runtime =
       bunRuntime && BUN_PREFERRED_RATCHETS.has(path.basename(name)) ? bunRuntime : process.execPath
-    const child = spawn(runtime, [path.join(scriptsDir, name)], { cwd: root })
+    const child = spawn(runtime, [path.join(scriptsDir, name), ...args], { cwd: root })
     child.stdout.on('data', (chunk) => (output += chunk))
     child.stderr.on('data', (chunk) => (output += chunk))
     child.on('error', (error) =>
@@ -91,38 +102,91 @@ function runRatchet(scriptsDir, name, root, bunRuntime) {
   })
 }
 
-async function main(root) {
+function selectRatchets(scriptsDir, names) {
+  if (names.length === 0) {
+    const separate = listRatchetScripts(scriptsDir).filter(
+      (name) => !MAIN_BLOCKING_RATCHETS.has(path.basename(name))
+    )
+    const isHeavy = (name) => HEAVY_RATCHETS.has(path.basename(name))
+    // Schedule the heaviest ratchets first so they do not become late stragglers.
+    return [
+      MAIN_BLOCKING_RUNNER,
+      ...separate.filter(isHeavy),
+      ...separate.filter((name) => !isHeavy(name))
+    ]
+  }
+  const discovered = discoverRatchetScripts(scriptsDir)
+  return names.map((requested) => {
+    const found = discovered.find((name) => ratchetName(name) === ratchetName(requested))
+    if (!found) {
+      throw new Error(
+        `Unknown ratchet ${requested}. Known: ${discovered.map(ratchetName).join(', ')}.`
+      )
+    }
+    return found
+  })
+}
+
+function parseArgs(argv) {
+  const options = { names: [], args: [], workers: Math.max(2, availableParallelism()) }
+  for (const argument of argv) {
+    if (argument === '--') {
+      continue
+    }
+    if (argument === '--prune') {
+      options.args = [argument]
+    } else if (/^--max-?workers=[1-9]\d*$/i.test(argument)) {
+      options.workers = Number(argument.split('=')[1])
+    } else if (argument.startsWith('-')) {
+      throw new Error(`Unknown option ${argument}. Use [name...] --prune or --maxWorkers=<n>.`)
+    } else {
+      options.names.push(argument)
+    }
+  }
+  if (options.args.length > 0 && options.names.length === 0) {
+    throw new Error('--prune needs a ratchet name.')
+  }
+  return options
+}
+
+// Whole per-script blocks, so concurrent ratchets never interleave their lines.
+function printResult({ name, output }) {
+  process.stdout.write(`\n▶ ${name}\n${output}`)
+}
+
+async function main(root, argv) {
+  const { names, args, workers } = parseArgs(argv)
   const scriptsDir = path.join(root, 'config', 'scripts')
+  const pending = selectRatchets(scriptsDir, names)
   const bunRuntime = resolveBunRuntime(root)
-  const discovered = listRatchetScripts(scriptsDir).filter(
-    (name) => !MAIN_BLOCKING_RATCHETS.has(path.basename(name))
-  )
-  // Schedule the heaviest ratchets first so they do not become late stragglers.
-  const pending = [
-    MAIN_BLOCKING_RUNNER,
-    ...discovered.filter((name) => HEAVY_RATCHETS.has(path.basename(name))),
-    ...discovered.filter((name) => !HEAVY_RATCHETS.has(path.basename(name)))
-  ]
   const failed = []
   await Promise.all(
-    Array.from({ length: Math.max(2, availableParallelism()) }, async () => {
+    Array.from({ length: workers }, async () => {
       while (pending.length > 0) {
-        const result = await runRatchet(scriptsDir, pending.shift(), root, bunRuntime)
-        // Whole per-script blocks, so concurrent ratchets never interleave their lines.
-        process.stdout.write(`\n▶ ${result.name}\n${result.output}`)
-        if (!result.ok) {
-          failed.push(result.name)
+        const result = await runRatchet(scriptsDir, pending.shift(), args, root, bunRuntime)
+        if (result.ok) {
+          printResult(result)
+        } else {
+          failed.push(result)
         }
       }
     })
   )
   if (failed.length > 0) {
-    console.error(`\nFailed ratchets: ${failed.sort().join(', ')}`)
+    // Last, so passing ratchets do not bury them.
+    failed.forEach(printResult)
+    const failedNames = failed.map((result) => result.name).sort()
+    console.error(`\nFailed ratchets: ${failedNames.join(', ')}`)
     return 1
   }
   return 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await main(process.cwd())
+  try {
+    process.exitCode = await main(process.cwd(), process.argv.slice(2))
+  } catch (error) {
+    console.error(`check:ratchets: ${error.message ?? error}`)
+    process.exitCode = 1
+  }
 }
