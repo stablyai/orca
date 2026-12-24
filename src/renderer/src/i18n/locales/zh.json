@@ -26926,7 +26926,28 @@
         "installLockWaitHolderGone": "此发行版中的另一个 Orca 安装已停止。Orca 将在几秒内接管",
         "restartGaveUp_one": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
         "installLockWait_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后接管。",
-        "installLockWaitGivesUp_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后停止等待。"
+        "installLockWaitGivesUp_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后停止等待。",
+        "setAsideServerRunning": "{{distro}} 中仍有一个 Orca 服务器在运行（进程 {{pid}}）。请关闭其他所有连接到 {{distro}} 的 Orca。如果服务器仍在运行，请在 {{distro}} 中使用 `kill {{pid}}` 将其停止。这也会结束其打开的终端和代理。然后重试。",
+        "setAsidePortHere": "{{distro}} 中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
+        "setAsidePortOtherDistro": "另一个 WSL 发行版中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
+        "setAsidePortInUse": "{{distro}} 或另一个 WSL 发行版中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
+        "setAsideHolderUnproven": "Orca 无法确认上一个使用此数据的服务器已停止。请关闭其他所有连接到 {{distro}} 的 Orca，然后重试。",
+        "setAsideOtherDisk": "{{distro}} 的 Orca 数据位于另一个发行版可能正在使用的单独磁盘上。请将 {{folder}} 移动到该发行版自己的磁盘，然后重试。",
+        "setAsideNoNetworkList": "Orca 无法检查 {{distro}}：无法读取其网络连接。未做任何更改。如果问题仍然存在，请尝试在 Windows 中运行 `wsl --shutdown`，然后重新连接。这也会停止所有其他发行版和 Docker Desktop。",
+        "setAsideNoProcessList": "Orca 无法检查 {{distro}}：无法读取其正在运行的程序。未做任何更改。如果问题仍然存在，请尝试在 Windows 中运行 `wsl --shutdown`，然后重新连接。这也会停止所有其他发行版和 Docker Desktop。",
+        "setAsideContainer": "Orca 无法检查 {{distro}}：Orca 也在其中的容器里运行。未做任何更改。请在容器中将其关闭，然后重试。",
+        "setAsideUnanswered": "Orca 无法检查 {{distro}}：之前的服务器没有给出明确的响应。未做任何更改。请在其他所有连接到 {{distro}} 的位置关闭 Orca，然后重试。如果问题仍然存在，请在 Windows 中运行 `wsl --shutdown`，然后重新连接。这也会停止所有其他发行版和 Docker Desktop。",
+        "setAsideMoveFailed": "Orca 无法检查 {{distro}}：无法移动旧文件。未做任何更改。请确认其磁盘未满且不是只读，然后重试。",
+        "setAsideUnfinished": "Orca 无法检查 {{distro}}：检查期间发生了变化。未做任何更改。请重试。"
+      },
+      "setAside": {
+        "button": "将旧服务器文件移到一旁…",
+        "accessibleLabel": "将 {{distro}} 中的旧服务器文件移到一旁…",
+        "needed": "Orca 无法确定 {{distro}} 中之前的服务器是否已停止。",
+        "title": "将旧服务器文件移到一旁？",
+        "description": "Orca 无法确定 {{distro}} 中之前的服务器是否已停止。如果已停止，Orca 会将该服务器遗留的文件移到一旁并连接。不会删除任何内容，也不会停止任何正在运行的内容。",
+        "cancel": "取消",
+        "action": "移到一旁并连接"
       }
     },
     "agentSummary": {
@@ -33721,6 +33742,7 @@
       "manualSortSwitchDescription": "使用“手动”排序时，bot 会留在你拖放的位置。",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingBotsAria": "隐藏没有运行中任务、没有待你处理事项、也没有未读内容的 bots",
+      "workerDisplay": "工作者显示选项",
       "hideSleepingWorkers": "隐藏休眠的工作者",
       "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
       "hideShared": "隐藏共享智能体",
