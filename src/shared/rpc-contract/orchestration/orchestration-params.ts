@@ -80,6 +80,8 @@ export const CheckParams = lazyZodSchema(() =>
       compatibilityQuestionAck: OptionalString,
       compatibilityCliCommand: z.enum(['orca', 'orca-ide', 'orca-dev']).optional(),
       run: OptionalString,
+      /** The worker Dispatch to read when the caller also coordinates a helper Run. */
+      dispatch: OptionalString,
       wait: OptionalBoolean,
       timeoutMs: OptionalFiniteNumber
     })
@@ -94,6 +96,12 @@ export const CheckParams = lazyZodSchema(() =>
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'Choose at most one message read mode: --unread, --peek, or --all.'
+        })
+      }
+      if (params.dispatch && params.run) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Choose either --dispatch or --run.'
         })
       }
     })
@@ -118,6 +126,7 @@ export const InboxParams = lazyZodSchema(() =>
       terminal: OptionalString,
       // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
       run: OptionalString,
+      pendingQuestions: OptionalBoolean,
       page: z
         .object({
           size: z
@@ -133,6 +142,9 @@ export const InboxParams = lazyZodSchema(() =>
     })
     .refine((params) => params.page === undefined || params.limit === undefined, {
       message: 'Use --page-size instead of --limit for paginated inbox history.'
+    })
+    .refine((params) => !params.page || !params.pendingQuestions, {
+      message: 'Use --pending-questions without --cursor or --page-size.'
     })
 )
 

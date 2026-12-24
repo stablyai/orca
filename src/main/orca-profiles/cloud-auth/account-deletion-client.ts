@@ -8,6 +8,7 @@ import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { OrcaCloudRequestError } from './profile-cloud-client'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const ACCOUNT_DELETION_PATH = '/v1/desktop/account/deletion'
 const ACCOUNT_DELETION_PREVIEW_TIMEOUT_MS = 30_000
@@ -27,10 +28,6 @@ export class AccountDeletionRequestError extends OrcaCloudRequestError {
     super(statusCode, errorCode)
     this.name = 'AccountDeletionRequestError'
   }
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function accountDeletionUrl(config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>): string {

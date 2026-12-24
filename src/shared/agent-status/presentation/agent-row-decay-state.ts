@@ -10,7 +10,7 @@ export type AgentRowState = AgentStatusState | 'idle' | 'unverifiable'
 
 type DecayInput = Pick<AgentStatusEntry, 'state' | 'restoredUnconfirmed'>
 
-/** Silence proves no completion: live-PTY rows become unverifiable, absent-PTY rows idle. Restored seeds predate this process and have no silence duration to report (ssh-execution-boundary.md). */
+/** Silence proves no completion: live-PTY rows become unverifiable, absent-PTY rows idle. Restored seeds predate this process and have no silence duration to report (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function resolveDecayedAgentRowState(
   entry: DecayInput,
   hasLivePty: boolean
@@ -46,7 +46,7 @@ export function agentRowStateDecaysAfter(
 }
 
 /** Coarse `34m` / `2h` / `3d` duration, floored so it never overstates the gap. */
-export function formatCompactDuration(deltaMs: number): string {
+function formatCompactDuration(deltaMs: number): string {
   const minutes = Math.max(0, Math.floor(deltaMs / 60_000))
   if (minutes < 60) {
     return `${minutes}m`

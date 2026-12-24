@@ -249,11 +249,13 @@ async function applySetOption(
   const record = ctx.getRecord()
   if (id === 'model' && previousModelId !== value) {
     record.model = undefined
-    if (ctx.mode === 'live' && typeof value === 'string') {
-      // Model switches can reset destination effort and toggles; a report during dispatch is newer.
-      if (record.valuesByModel[value] === destinationBeforeDispatch) {
-        delete record.valuesByModel[value]
-      }
+    // Model switches can reset destination effort and toggles; a report during dispatch is newer.
+    if (
+      ctx.mode === 'live' &&
+      typeof value === 'string' &&
+      record.valuesByModel[value] === destinationBeforeDispatch
+    ) {
+      delete record.valuesByModel[value]
     }
   }
 
@@ -267,11 +269,13 @@ async function applySetOption(
     return finish(ctx, { modelId: previousModelId, optionId: id, value, skipPersist: true })
   }
 
-  if (ctx.mode === 'live' && id !== 'model') {
-    // Newer model/option records supersede this dispatch; never persist its value under the new model.
-    if (supersededDuringDispatch(record, trackedModelBeforeDispatch, id, trackedBeforeDispatch)) {
-      return finish(ctx, { modelId: previousModelId, optionId: id, value, skipPersist: true })
-    }
+  // Newer model/option records supersede this dispatch; never persist its value under the new model.
+  if (
+    ctx.mode === 'live' &&
+    id !== 'model' &&
+    supersededDuringDispatch(record, trackedModelBeforeDispatch, id, trackedBeforeDispatch)
+  ) {
+    return finish(ctx, { modelId: previousModelId, optionId: id, value, skipPersist: true })
   }
 
   if (id === 'model' && previousModelId === value && typeof value === 'string') {

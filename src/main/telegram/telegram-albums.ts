@@ -1,0 +1,72 @@
+// Telegram sends each album item as its own update; this folds them back into one message.
+import type { TelegramMessage, TelegramUpdate } from './telegram-api-types'
+
+/**
+ * Rests on Telegram's server: asked again from the same offset within 500 ms, it returns one update
+ * however many wait. Any shorter and an album looks whole after its first item, and the rest are split off.
+ */
+export const ALBUM_POLL_MS = 600
+
+/** How many items each album still arriving had; one more poll without a new item makes it whole. */
+export type TelegramAlbumWaits = Map<string, number>
+
+const albumKey = (msg: TelegramMessage | undefined): string | null =>
+  msg?.media_group_id ? `${msg.chat.id}:${msg.media_group_id}` : null
+
+function foldAlbum(album: TelegramMessage[]): TelegramMessage {
+  const captions = album.flatMap((m) => m.caption?.trim() || [])
+  const reply = album.find((m) => m.reply_to_message)?.reply_to_message
+  return {
+    ...album[0]!,
+    ...(captions.length > 0 ? { caption: captions.join('\n') } : {}),
+    ...(reply ? { reply_to_message: reply } : {}),
+    album
+  }
+}
+
+/**
+ * Puts each album at its last item's place, under that item's update ID. Albums still arriving, and
+ * later messages in their chat, are left out. `open` lists the update IDs of each album or left-out
+ * message: the saved offset must not pass them until that update is handled.
+ */
+export function foldTelegramAlbums(
+  updates: readonly TelegramUpdate[],
+  before: TelegramAlbumWaits
+): { ready: TelegramUpdate[]; open: Map<number, number[]>; waits: TelegramAlbumWaits } {
+  const items = new Map<string, TelegramUpdate[]>()
+  for (const update of updates) {
+    const key = albumKey(update.message)
+    if (key) {
+      items.set(key, [...(items.get(key) ?? []), update])
+    }
+  }
+  const ready: TelegramUpdate[] = []
+  const open = new Map<number, number[]>()
+  const waits: TelegramAlbumWaits = new Map()
+  const waitingChats = new Set<number>()
+  for (const update of updates) {
+    const key = albumKey(update.message)
+    const album = key ? items.get(key)! : [update]
+    if (album.at(-1) !== update) {
+      continue
+    }
+    const chatId = update.message?.chat.id
+    if (key && chatId !== undefined && before.get(key) !== album.length) {
+      waits.set(key, album.length)
+      waitingChats.add(chatId)
+    }
+    const held = chatId !== undefined && waitingChats.has(chatId)
+    if (key || held) {
+      open.set(
+        update.update_id,
+        album.map((u) => u.update_id)
+      )
+    }
+    if (!held) {
+      ready.push(
+        key ? { ...update, message: foldAlbum(album.flatMap((u) => u.message ?? [])) } : update
+      )
+    }
+  }
+  return { ready, open, waits }
+}

@@ -1,3 +1,4 @@
+import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -25,6 +26,8 @@ export type AgentCliUpdateRun =
       output: string
       /** What Orca ran; absent when nothing ran. */
       command?: string
+      /** The release it aimed for; absent when unread or the host predates it. */
+      latestVersion?: string
       finishedAt: number
     }
 
@@ -80,6 +83,7 @@ export function agentCliUpdateRunAfter(
     phase: 'failed',
     output: result.output,
     ...(result.command ? { command: result.command } : {}),
+    ...(result.latestVersion ? { latestVersion: result.latestVersion } : {}),
     finishedAt
   }
 }
@@ -144,6 +148,17 @@ export function agentCliUpdateHostRows(host: AgentCliUpdateHost): AgentCliUpdate
     update: host.updates.find((update) => update.agent === agent) ?? null,
     run: host.runs[agent] ?? null
   }))
+}
+
+/** `row` as an offer: a failure to reach an older release says nothing about the one offered now. */
+export function agentCliUpdateOfferedRow<Row extends AgentCliUpdateHostRow>(row: Row): Row {
+  const { update, run } = row
+  return update &&
+    run?.phase === 'failed' &&
+    run.latestVersion !== undefined &&
+    compareAppVersions(update.latestVersion, run.latestVersion) > 0
+    ? { ...row, run: null }
+    : row
 }
 
 export function agentCliUpdateBusy(row: Pick<AgentCliUpdateHostRow, 'run'>): boolean {

@@ -2,6 +2,7 @@
 
 import { ownRetainedString } from '../../../text/own-retained-string'
 import { classifyTerminalEscapeIntroducer } from './terminal-escape-introducer'
+import { shouldDetachTerminalTail } from './terminal-mode-scan-tail'
 
 // Mirror xterm’s VT500 states; C0 controls except ESC/CAN/SUB execute without aborting the sequence.
 type ScanState =
@@ -318,11 +319,9 @@ export function advancePartialEscapeTailWithState(
   }
   const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk)
   if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
-    // Budget 100× per retained tail across three trackers, including their object overhead.
-    if (result.tail.length >= 15 && chunk.length >= 300 * (result.tail.length + 80)) {
-      return { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix }
-    }
-    return result
+    return shouldDetachTerminalTail(chunk, result.tail)
+      ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix }
+      : result
   }
   return {
     tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,
