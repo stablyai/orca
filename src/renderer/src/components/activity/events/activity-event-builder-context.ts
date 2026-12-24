@@ -1,4 +1,3 @@
-import '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -24,7 +23,12 @@ import { standaloneActivityWorktree } from './activity-standalone-worktree'
 import type { Translate } from '@/i18n/use-translate'
 
 export type ActivityTabContext = { worktreeId: string; tab: TerminalTab }
-export type ActivityEventOwner = { worktree: Worktree; repo: Repo | null; knownWorktree: boolean }
+export type ActivityEventOwner = {
+  worktree: Worktree
+  repo: Repo | null
+  knownWorktree: boolean
+  missingWorktree?: boolean
+}
 export type ActivityTabHostIndex = Map<string, Map<string, ExecutionHostId | null>>
 
 // Key derived tab context by original native tab and saved name so unchanged pane builds retain identity.
@@ -295,6 +299,10 @@ export function resolveActivityEventOwner(
   const owner: ActivityEventOwner = {
     worktree,
     repo: repo ?? args.repoMap.get(worktree.repoId) ?? null,
+    missingWorktree:
+      !resolvedWorktree &&
+      executionHostId !== undefined &&
+      args.confirmsWorktreeAbsence?.(context.worktreeId, executionHostId),
     knownWorktree: Boolean(
       resolvedWorktree || mappedWorktree || args.tabsByWorktree[context.worktreeId]
     )

@@ -350,6 +350,13 @@ jobs:
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
+      # Save the key before Swift fills .build so cache cleanup can reuse it.
+      - name: Resolve macOS native helper cache key
+        id: macos-helper-key
+        env:
+          CACHE_KEY: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+        run: echo "key=$CACHE_KEY" >> "$GITHUB_OUTPUT"
+
       - name: Cache macOS native helpers
         id: macos-native-helpers
         uses: actions/cache@v5
@@ -362,7 +369,7 @@ jobs:
             native/process-footprint-macos/.build/release
             native/socket-owner-macos/.build/release
             native/worktree-cow-clone/.build
-          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+          key: ${{ steps.macos-helper-key.outputs.key }}
 
       # Hash the native sources before Swift writes debug output. verify:computer-native still runs swift test.
       - name: Compile Swift provider tests during dependency installation
@@ -370,7 +377,13 @@ jobs:
         if: hashFiles('native/computer-use-macos/Package.swift') != ''
         background: true
         continue-on-error: true
-        run: swift build --build-tests --package-path native/computer-use-macos
+        run: |
+          # Match the checked-out verifier so older releases can reuse this build too.
+          args=(--build-tests --package-path native/computer-use-macos)
+          if grep -Fq -- '--disable-index-store' config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs 2>/dev/null; then
+            args+=(--disable-index-store)
+          fi
+          swift build "${args[@]}"
 
       # Older refs keep their original install and target selection.
       - name: Install dependencies
@@ -428,6 +441,17 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
           # Leave build identity unset: telemetry accepts only official stable/rc, so branch artifacts stay silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
+
+      # The first packaged Mac addon needs host Node headers. Its real build still handles a miss.
+      - name: Prepare macOS addon headers
+        id: mac-addon-headers
+        background: true
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          if [ -f node_modules/node-gyp/bin/node-gyp.js ]; then
+            node node_modules/node-gyp/bin/node-gyp.js install --ensure
+          fi
 
       # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
@@ -490,7 +514,7 @@ jobs:
 
       - wait: mac-rust
 
-      - wait: bun-aot
+      - wait: [bun-aot, mac-addon-headers]
 
       - name: Verify bundled Bun AOT runtime asset ready
         if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}

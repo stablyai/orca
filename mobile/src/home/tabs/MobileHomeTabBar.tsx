@@ -19,8 +19,6 @@ import { HOME_TAB_ICONS, MoreIcon, type HomeTabIconProps } from './home-tab-icon
 import { HOME_BAR_SLOTS, type HomeDestinationId } from './home-tab-order'
 import { HOME_EASE_OUT, type HomeBarItemId, type HomeTabId } from './home-tabs'
 
-export const HOME_TAB_BAR_HEIGHT = 52
-
 export type HomeTabBadges = Partial<Record<HomeBarItemId, number>>
 
 export function useHomeTabLabels(): Record<HomeBarItemId, string> {

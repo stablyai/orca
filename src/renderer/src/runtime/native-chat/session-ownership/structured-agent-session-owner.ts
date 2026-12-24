@@ -140,10 +140,13 @@ export function sameStructuredAgentSessionOwnerInputs(
 }
 
 /** Inputs to the legacy workspace-owner resolver, compared before scanning chat tabs. */
-export function structuredAgentSessionOwnerInputs(state: WorktreeRuntimeOwnerState): unknown[] {
+export function structuredAgentSessionOwnerInputs(
+  state: WorktreeRuntimeOwnerState,
+  worktreeOwners: unknown = selectWorktreesByRepo(state)
+): unknown[] {
   return [
     state.repos,
-    selectWorktreesByRepo(state),
+    worktreeOwners,
     selectDetectedWorktreesByRepo(state),
     selectFolderWorkspaces(state),
     state.projectGroups,

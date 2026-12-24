@@ -2,8 +2,10 @@ import { isAbsolute, resolve } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
+  computeWorkspaceRoot,
   computeWorkspaceRootWithin,
-  getWorktreePathSettings
+  getWorktreePathSettings,
+  workspaceRootMirrorsIntoWsl
 } from '../../worktrees/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
 import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
@@ -27,15 +29,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
 import { getLocalTaskFolderRoots } from './local-task-folder-roots'
 
-type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
-  Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
-
 function filterLocalRepos(repos: readonly Repo[]): Repo[] {
   return repos.filter((repo) => !hasRemoteFilesystemOwner(repo))
-}
-
-export function getLocalRepos(store: RuntimeStore) {
-  return filterLocalRepos(store.getRepos())
 }
 
 function isRemoteOnlyFolderScope(
@@ -78,9 +73,7 @@ function hasRemoteFolderWorkspaceOwner(
 }
 
 function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): string[] {
-  const scopeStore = store as FolderScopeStore
-  // Narrow RuntimeStore doubles may omit additive folder-scope methods.
-  const projectGroups = scopeStore.getProjectGroups?.() ?? []
+  const projectGroups = store.getProjectGroups()
   const childGroupIndex = buildProjectGroupChildIndex(projectGroups)
   const roots: string[] = []
   for (const group of projectGroups) {
@@ -97,7 +90,7 @@ function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): 
       roots.push(resolve(group.parentPath))
     }
   }
-  for (const workspace of scopeStore.getFolderWorkspaces?.() ?? []) {
+  for (const workspace of store.getFolderWorkspaces?.() ?? []) {
     if (
       !isRemoteOnlyFolderScope(
         workspace.folderPath,
@@ -147,7 +140,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
   const repos = store.getRepos()
   const localRepos = filterLocalRepos(repos)
   const localRepoIds = new Set(localRepos.map((repo) => repo.id))
-  const localProjectMemberRoots = (store.getProjects?.() ?? []).flatMap((project) =>
+  const localProjectMemberRoots = store.getProjects().flatMap((project) =>
     (project.members ?? [])
       .filter((member) => {
         if (!member.sourcePath || !isAbsolute(member.sourcePath)) {
@@ -209,6 +202,16 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
         )
       )
       roots.push(...workspaceRoots.map((root) => resolve(root)))
+      // Creation places on Windows while the bridge is offline, which can latch mid-run.
+      for (const repo of localRepos) {
+        const plain = getWorktreePathSettings(repo, settings)
+        if (
+          getWorktreeMirrorDistroForRuntime(projectRuntimeByRepoId.get(repo.id)) &&
+          !workspaceRootMirrorsIntoWsl(repo.path, plain)
+        ) {
+          roots.push(resolve(computeWorkspaceRoot(repo.path, plain)))
+        }
+      }
     }
   }
   const frozenRoots = Object.freeze(roots)

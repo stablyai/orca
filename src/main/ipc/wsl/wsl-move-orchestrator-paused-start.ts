@@ -25,10 +25,10 @@ export async function runWslMoveNotingPause<D extends Sleeps>(
       ...deps,
       quiesce: {
         ...deps.quiesce,
-        sleepWorkspaces: (workspaceIds) => {
+        sleepWorkspaces: (workspaceIds, pausedIds) => {
           // Marked before the call, so a sleep that throws midway still counts.
           paused = true
-          return deps.quiesce.sleepWorkspaces(workspaceIds)
+          return deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
         }
       }
     })

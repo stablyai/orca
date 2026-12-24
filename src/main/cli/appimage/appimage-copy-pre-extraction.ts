@@ -20,11 +20,11 @@ import {
 } from './appimage-extracted-root'
 import { pruneAppImageExtractedRoots } from './appimage-extraction-pruning'
 import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-lease'
+import { APPIMAGE_COPY_DAEMON_WAIT_MS, rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { probeAppImageCache } from './appimage-serve-preparation'
 
-/** How long a daemon launch waits for this launch's copy before falling back to the mount. */
-export const APPIMAGE_COPY_DAEMON_WAIT_MS = 8_000
+export { APPIMAGE_COPY_DAEMON_WAIT_MS }
 // Why `nice` alone: without an explicit I/O class, Linux derives a best-effort I/O priority from it.
 const NICE_PROGRAM_PATHS = ['/usr/bin/nice', '/bin/nice'] as const
 // electron-updater keeps a custom AppImage name unless it carries a version (AppImageUpdater.doInstall).
@@ -84,13 +84,15 @@ export function startAppImageCopyPreExtraction(
   }
   if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
     descriptor.close()
-    void pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
+    void rememberRunningAppImageCopy(root.rootPath).then(() =>
+      pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
+    )
     return null
   }
   currentCopy = preExtract(boundOptions, 'this AppImage').finally(() => descriptor.close())
-  // A daemon waiting on the copy must not also wait for pruning.
-  void currentCopy.then(async (ready) => {
-    if (ready) {
+  // The lease and pruning need the same lock. Keep slow cleanup off the launch path.
+  void rememberRunningAppImageCopy(root.rootPath, currentCopy).then(async () => {
+    if (await currentCopy) {
       await pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
     }
   })

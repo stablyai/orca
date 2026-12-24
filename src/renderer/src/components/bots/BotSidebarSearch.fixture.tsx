@@ -11,7 +11,7 @@ import SidebarNav from '../sidebar/chrome/SidebarNav'
 import SidebarHeader from '../sidebar/chrome/SidebarHeader'
 import SidebarToolbar from '../sidebar/chrome/SidebarToolbar'
 import { SidebarBotsSection } from './SidebarBotsSection'
-import { setBotPurpose } from './bot-purpose-cache'
+import { setBotPurpose } from './create/bot-purpose-cache'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useRef } from 'react'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -188,7 +188,7 @@ export const noChildren = defineFixture({
   render: () => <Sidebar />
 })
 
-/** The field just opened: the list shows as it was, with no drag handles. */
+/** An empty search keeps the normal list draggable. */
 export const openEmpty = defineFixture({ width: 300, ...searching('') })
 
 function localizedSearch(locale: SupportedUiLocale, width = 252) {

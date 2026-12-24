@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formatDateRange, getDailySegments, getDailyTotal } from './share-card-utils'
+import { formatDateRange, getDailySegments, getTotalTokens } from './share-card-utils'
 
 describe('formatDateRange', () => {
   afterEach(() => {
@@ -34,8 +34,8 @@ describe('getDailySegments', () => {
 
     for (const day of [codexDay, claudeDay]) {
       const stacked = getDailySegments(day).reduce((sum, segment) => sum + segment.value, 0)
-      expect(stacked).toBe(getDailyTotal(day))
+      expect(stacked).toBe(getTotalTokens(day))
     }
-    expect(getDailyTotal(codexDay)).toBe(1_200)
+    expect(getTotalTokens(codexDay)).toBe(1_200)
   })
 })
