@@ -1,4 +1,4 @@
-// Share Windows/guest relay paths, methods and exit codes (docs/agent-status-over-wsl.md, STA-1515).
+// Share Windows/guest relay paths, methods and exit codes (STA-1515).
 
 /** Guest-side install dir for the relay bundle, relative to `$HOME`. */
 export const WSL_HOOK_RELAY_DIR = '.orca-wsl/hook-relay'

@@ -1,15 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import '../../persistence/profile-state/documents/profile-state-documents'
-import {
-  hashProfileStatePayload as hashProfileStateJson,
-  isRecord
-} from '../../persistence/profile-state/documents/profile-state-document-validation'
+import { hashProfileStatePayload as hashProfileStateJson } from '../../persistence/profile-state/documents/profile-state-document-validation'
 import { getOrcaProfileMoveIntentDirectory } from '../profile-storage-paths'
 import {
   validateProfileProjectDomainChanges,
   type ProfileProjectDomainChanges
 } from './profile-project-domain-changes'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const PROFILE_MOVE_INTENT_VERSION = 1
 const INTENT_FILE_PATTERN = /^[0-9a-f-]{36}\.json$/
@@ -79,7 +77,7 @@ function readProfileProjectMoveIntent(path: string): ProfileProjectMoveIntent {
       `Profile move intent is unreadable: ${path}: ${error instanceof Error ? error.message : String(error)}`
     )
   }
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new Error(`Profile move intent is malformed: ${path}`)
   }
   validateProfileProjectMoveIntent(parsed)
@@ -126,7 +124,7 @@ function validateMoveIdentity(
   value: unknown
 ): asserts value is ProfileProjectMoveIdentity & Record<string, unknown> {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'string' ||
     !/^[0-9a-f-]{36}$/.test(value.id) ||
     typeof value.sourceProfileId !== 'string' ||

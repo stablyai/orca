@@ -95,7 +95,7 @@ export function useStartBotGroupThread(
   setError: (error: string) => void
 ) {
   const [startingThread, setStartingThread] = useState(false)
-  const startThread = async () => {
+  const startThread = useCallback(async () => {
     if (startingThread) {
       return
     }
@@ -108,6 +108,6 @@ export function useStartBotGroupThread(
     } finally {
       setStartingThread(false)
     }
-  }
+  }, [client, groupId, openRoom, setError, startingThread])
   return { startThread, startingThread }
 }
