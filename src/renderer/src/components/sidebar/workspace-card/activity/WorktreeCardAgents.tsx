@@ -1,6 +1,6 @@
 import type { BranchContext } from './worktree-agent-branch-context'
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -25,7 +25,7 @@ import {
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
-import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow as AgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {
@@ -59,8 +59,6 @@ export default React.memo(function WorktreeCardAgents({
     />
   ) : null
 })
-
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 function WorktreeCardAgentsGate({
   worktreeId,
@@ -126,7 +124,7 @@ function WorktreeCardAgentsBody({
   const t = useTranslate()
   const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
-  const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = getAppStoreState()
+  const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = appStoreActions
   const targets = useWorktreeAgentSendTargets(worktreeId)
   const onSend = useCallback(
     (key: string) => {
@@ -136,7 +134,7 @@ function WorktreeCardAgentsBody({
   )
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
-  const now = useNow(30_000)
+  const now = useNow(30_000, !compact)
   const context = useMemo(
     () => ({
       worktreeId,
@@ -291,7 +289,6 @@ const AgentBranch = React.memo(function AgentBranch({
   const common = {
     agent: row,
     showModel: context.showAgentModels,
-    now: context.now,
     isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),
     onActivate: context.onActivate,
     childAgentCount: hasChildren ? children.keys.length : undefined,
@@ -328,6 +325,7 @@ const AgentBranch = React.memo(function AgentBranch({
       ) : (
         <DashboardAgentRow
           {...common}
+          now={context.now}
           onDismiss={context.onDismiss}
           stateDotSize="sm"
           hideExpand

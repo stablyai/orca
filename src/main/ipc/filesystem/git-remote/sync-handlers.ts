@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 
 import type { GitPushTarget } from '../../../../shared/worktree/types'
@@ -27,7 +26,7 @@ import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-
 
 export function registerGitRemoteSyncHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
 
@@ -116,18 +115,26 @@ export function registerGitRemoteSyncHandlers(
         worktreePath: string
         connectionId?: string
         expectedUpstream: GitForkSyncExpectedUpstream
+        background?: boolean
       }
     ): Promise<GitForkSyncResult> => {
       const expectedUpstream = validateGitForkSyncExpectedUpstream(args.expectedUpstream, {
         required: true
       })
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro (E9).
+      if (args.background === true) {
+        await assertWslUncPathRunning(args.worktreePath)
+      }
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
       )
+      if (args.background === true) {
+        await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
+      }
       const syncGitOptions = {
         ...gitOptions,
         admissionTier: 'interactive' as const

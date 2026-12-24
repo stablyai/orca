@@ -30,11 +30,59 @@ it('places every row once in phone order despite stale or conflicting folder cla
       { id: 'a', name: 'Work', folded: false, rows: ['local/d', 'runtime:other/c'] }
     ]
   })
-  const layout = {
-    folders: [{ id: 'a', name: 'Work', folded: false, keys: ['local/d'], icon: 'folder' }],
-    loose: ['local/e']
-  }
-  const sent = botFolderMirrorOf(layout)
-  expect(sent).toEqual({ folders: [{ id: 'a', name: 'Work', folded: false, keys: ['local/d'] }] })
-  expect(normalizeBotFolderMirror(sent)).toEqual(sent)
+})
+
+const picture = { type: 'image', source: 'upload', src: 'data:image/png;base64,AAAA' } as const
+const folder = (id: string, name: string, icon?: unknown, color?: string) => ({
+  id,
+  name,
+  folded: false,
+  keys: [`local/${id}`],
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the writer must also survive malformed stored icons.
+  icon: icon as never,
+  color
+})
+
+it("sends glyph, emoji, letters and colour, and turns a picture into its name's letters", () => {
+  const sent = botFolderMirrorOf({
+    folders: [
+      folder('a', 'Work', 'Flask', '#ABC'),
+      folder('b', 'Fun', { type: 'emoji', emoji: '🎉' }),
+      folder('c', 'Mine', { type: 'letters', text: 'ab' }, '#123456'),
+      folder('d', 'Design Team', picture),
+      folder('e', 'デザイン', picture),
+      folder('f', '🎉 !!', picture)
+    ]
+  })
+  expect(sent.folders.map(({ name, icon, color }) => [name, icon, color])).toEqual([
+    ['Work', { type: 'lucide', name: 'Flask' }, '#aabbcc'],
+    ['Fun', { type: 'emoji', emoji: '🎉' }, undefined],
+    ['Mine', { type: 'letters', text: 'ab' }, '#123456'],
+    ['Design Team', { type: 'letters', text: 'DE' }, undefined],
+    ['デザイン', { type: 'letters', text: 'デザ' }, undefined],
+    ['🎉 !!', undefined, undefined]
+  ])
+  expect(JSON.stringify(sent)).not.toContain('data:')
+  // Host, phone and saved copy read it the same way.
+  expect(normalizeBotFolderMirror(JSON.parse(JSON.stringify(sent)))).toEqual(sent)
+})
+
+it('drops a picture or a bad field from a copy it reads, and keeps the folder', () => {
+  const read = normalizeBotFolderMirror({
+    folders: [
+      folder('a', 'Picture', picture),
+      folder('b', 'Long', { type: 'emoji', emoji: 'x'.repeat(100_000) }, `#${'1'.repeat(100_000)}`),
+      folder('c', 'Glyph', 'N'.repeat(41), 'blue'),
+      folder('d', 'Wrong', { type: 'letters', text: 7 }, 'red'),
+      folder('e', 'Odd', 'constructor', '#fff')
+    ]
+  })
+  expect(read.folders.map(({ name, icon, color }) => [name, icon, color])).toEqual([
+    ['Picture', undefined, undefined],
+    ['Long', undefined, undefined],
+    ['Glyph', undefined, undefined],
+    ['Wrong', undefined, undefined],
+    ['Odd', { type: 'lucide', name: 'constructor' }, '#ffffff']
+  ])
+  expect(read.folders.every((entry) => entry.keys.length === 1)).toBe(true)
 })

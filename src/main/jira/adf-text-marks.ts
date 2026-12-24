@@ -33,10 +33,14 @@ function httpSpans(value: string): HttpLinkSpan[] {
   for (const [pieceIndex, piece] of splitAtProseUrlTerminators(value).entries()) {
     if (pieceIndex % 2 === 0) {
       for (const match of piece.matchAll(BARE_HTTP)) {
-        const start = offset + match.index
-        const span = httpCandidateNormalizer.normalize(value, start, start + match[0].length)
+        // Piece starts are confirmed boundaries; predecessor checks still apply inside each piece.
+        const span = httpCandidateNormalizer.normalize(
+          piece,
+          match.index,
+          match.index + match[0].length
+        )
         if (span) {
-          spans.push(span)
+          spans.push({ ...span, start: offset + span.start, end: offset + span.end })
         }
       }
     }
@@ -71,6 +75,15 @@ function proseNodes(value: string): PhrasingContent[] {
     result.push({ type: 'text', value: value.slice(offset) })
   }
   return result
+}
+
+function smartLinkNodes(url: string): PhrasingContent[] {
+  const nodes = proseNodes(url)
+  // Jira supplies the whole destination, including punctuation that would end a URL in prose.
+  if (nodes.length > 1 && /^https?:\/\//i.test(url)) {
+    return [{ type: 'link', url, children: [{ type: 'text', value: url }] }]
+  }
+  return nodes
 }
 
 function appendWrapped(
@@ -231,8 +244,15 @@ export function adfInlineNodes(
       }
     } else {
       const attrs = adfRecord(node.attrs)
-      const text = adfString(attrs.text) || adfString(attrs.shortName) || adfString(attrs.url)
-      result.push(...(text ? proseNodes(text) : adfInlineNodes(node.content, renderMedia, inTable)))
+      const text = adfString(attrs.text) || adfString(attrs.shortName)
+      const url = adfString(attrs.url)
+      if (text) {
+        result.push(...proseNodes(text))
+      } else if (url) {
+        result.push(...smartLinkNodes(url))
+      } else {
+        result.push(...adfInlineNodes(node.content, renderMedia, inTable))
+      }
     }
   }
   return normalizedStyles(result)

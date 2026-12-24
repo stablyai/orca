@@ -1,9 +1,5 @@
-import { BrowserWindow } from 'electron'
-import { isWindowlessLaunch } from '../../../window/activation/foreground-activation-policy'
-import {
-  isMainWindowVisible,
-  onMainWindowBecameVisible
-} from '../../../window/visibility/main-window-visibility'
+import { anyWindowVisible } from '../../../host/full-window-broadcast-port'
+import { onMainWindowBecameVisible } from '../../../window/visibility/main-window-visibility'
 
 // Why 10 s: a cooldown lasts 5 to 60 min, and each resync only re-reads what the renderer shows.
 const CRASH_FUSE_RESYNC_INTERVAL_MS = 10_000
@@ -18,9 +14,7 @@ let timer: ReturnType<typeof setTimeout> | null = null
 let stopWaitingForShow: (() => void) | null = null
 
 function shouldResyncNow(): boolean {
-  const windows = BrowserWindow.getAllWindows()
-  // A windowless launch never shows, so it has no show signal to wait for.
-  return windows.length === 0 || windows.some(isMainWindowVisible) || isWindowlessLaunch()
+  return anyWindowVisible()
 }
 
 function runNextBatch(): void {

@@ -2,6 +2,8 @@ import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
+import { isPairedRemoteClientDevice } from './pairing/device-entry'
+import { hasPersistedPairedRemoteClients } from './pairing/device-registry-file-read'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
@@ -15,10 +17,22 @@ import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
+  type OrcaRuntimeRpcServerOptions,
   type PairingIdentityInitialization
 } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
+  constructor(options: OrcaRuntimeRpcServerOptions) {
+    super(options)
+    this.runtime.setHasPairedRemoteClients?.(() =>
+      this.deviceRegistry
+        ? this.deviceRegistry.listDevices({ fresh: true }).some(isPairedRemoteClientDevice)
+        : this.enableWebSocket && !this.pairingInitializationFailure
+          ? hasPersistedPairedRemoteClients(this.userDataPath)
+          : false
+    )
+  }
+
   /** A channel closes like its stream's own socket would: its stream cleanups, then its handlers. */
   protected readonly binaryChannels = new RuntimeBinaryChannels((connectionId) => {
     this.runtime.cleanupSubscriptionsForConnection(connectionId)
@@ -66,61 +80,6 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     if (!routed) {
       this.binaryMessageRouter.dispatch(connectionId, bytes)
     }
-  }
-
-  protected registerWebSocketDispatchAbort(ws: WebSocket): {
-    signal: AbortSignal
-    dispose: () => void
-  } {
-    const abortController = new AbortController()
-    if (ws.readyState !== ws.OPEN) {
-      abortController.abort()
-      return { signal: abortController.signal, dispose: () => {} }
-    }
-
-    let state = this.wsDispatchAbortStates.get(ws)
-    if (!state) {
-      state = {
-        controllers: new Set(),
-        abortOnClose: () => this.abortWebSocketDispatches(ws)
-      }
-      this.wsDispatchAbortStates.set(ws, state)
-      // Why: many streaming RPCs share one WebSocket; one socket-level abort fan-out avoids MaxListenersExceededWarning.
-      ws.on('close', state.abortOnClose)
-      ws.on('error', state.abortOnClose)
-    }
-    state.controllers.add(abortController)
-
-    return {
-      signal: abortController.signal,
-      dispose: () => {
-        const current = this.wsDispatchAbortStates.get(ws)
-        if (!current) {
-          return
-        }
-        current.controllers.delete(abortController)
-        if (current.controllers.size > 0) {
-          return
-        }
-        this.wsDispatchAbortStates.delete(ws)
-        ws.off('close', current.abortOnClose)
-        ws.off('error', current.abortOnClose)
-      }
-    }
-  }
-
-  protected abortWebSocketDispatches(ws: WebSocket): void {
-    const state = this.wsDispatchAbortStates.get(ws)
-    if (!state) {
-      return
-    }
-    this.wsDispatchAbortStates.delete(ws)
-    ws.off('close', state.abortOnClose)
-    ws.off('error', state.abortOnClose)
-    for (const controller of state.controllers) {
-      controller.abort()
-    }
-    state.controllers.clear()
   }
 
   /** Reads the pairing identity and serves it (or its failure) from here on. */
@@ -186,7 +145,10 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       botShareDevices: new BotShareDeviceStore(
         this.userDataPath,
         // Off, no teammate's device signs in or acts; its row stays stored.
-        (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant)
+        (device) =>
+          teamSharingOn() &&
+          botSharedWithAccount(this.runtime.bots.list(), device) &&
+          !this.runtime.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
       ),
       e2eeKeypair
     }

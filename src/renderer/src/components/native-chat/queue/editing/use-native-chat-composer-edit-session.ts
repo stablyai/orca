@@ -28,6 +28,10 @@ import { registerDictationComposerTarget } from '../../../dictation/dictation-in
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
 import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
+import {
+  textAfterPickedCommand,
+  type NativeChatComposerInput
+} from '../../composer/editor/native-chat-composer-input'
 import type { NativeChatComposerSendIntent } from '../../composer/submit/native-chat-composer-send-intent'
 import type {
   NativeChatComposerProps,
@@ -62,7 +66,9 @@ export function useNativeChatComposerEditSession({
   agent: AgentType
   structuredTransport: NativeChatStructuredComposerTransport | undefined
   sendStructured: (text: string) => void
-  ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0]
+  ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0] & {
+    textareaRef: RefObject<NativeChatComposerInput | null>
+  }
   setNotice: (text: string) => void
   disabled: boolean
   sendHeld: boolean
@@ -191,16 +197,23 @@ export function useNativeChatComposerEditSession({
     [completeItem, refuseEditCommand]
   )
 
+  const { textareaRef } = ptyCommandRouting
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
     (
       command: Parameters<typeof dispatchPtyPickerCommand>[0],
       options?: Parameters<typeof dispatchPtyPickerCommand>[1]
-    ) =>
-      structuredTransport
-        ? sendStructured(`/${command.name}`)
-        : dispatchPtyPickerCommand(command, options),
-    [structuredTransport, sendStructured, dispatchPtyPickerCommand]
+    ) => {
+      // A send clears the whole draft, so with text past the command Enter completes it, as Tab does.
+      if (textAfterPickedCommand(textareaRef.current, command).trim()) {
+        completeItem(command)
+      } else if (structuredTransport) {
+        sendStructured(`/${command.name}`)
+      } else {
+        dispatchPtyPickerCommand(command, options)
+      }
+    },
+    [textareaRef, completeItem, structuredTransport, sendStructured, dispatchPtyPickerCommand]
   )
   // The mouse buttons dispatch the catalog's clear/compact exactly as Enter on a pick does, but must prove the terminal line empty first.
   const runConversationCommand = useCallback(

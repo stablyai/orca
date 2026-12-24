@@ -146,7 +146,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
         .mockImplementation(() => {})
       const spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        launcher: async ({ onIncumbentReplaced, knownOwner }) => {
           const preserved = await prepareDaemonReplacement({
             runtimeDir: dir,
             socketPath,
@@ -181,7 +181,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       }
     }
 
-    // 5) Round 45 (1): Idle wait sees a new nonce on a REUSED PID before pidPath vanishes ->
+    // 5) Idle wait sees a new nonce on a REUSED PID before pidPath vanishes ->
     //    returns 'replaced' and reports B via onLiveOwner.
     const expectedA = { pid: 9_530, startedAtMs: 1_000, launchNonce: 'r45-old-A' }
     const reusedPidB = { pid: 9_530, startedAtMs: 2_000, launchNonce: 'r45-reused-B' }
@@ -211,7 +211,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       probe5.mockRestore()
     }
 
-    // 6) Round 45 (4): waitForTargetProcessExit short-circuits on the first proven ESRCH
+    // 6) waitForTargetProcessExit short-circuits on the first proven ESRCH
     //    even if a subsequent probe would see PID reuse.
     let kill6Calls = 0
     const kill6 = vi.spyOn(process, 'kill').mockImplementation(() => {
@@ -227,7 +227,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       kill6.mockRestore()
     }
 
-    // 7) Round 45 (2): beginDaemonAdoption and holdDaemonAdoptionLease retain authenticated
+    // 7) beginDaemonAdoption and holdDaemonAdoptionLease retain authenticated
     //    control owner B when the stream socket fails right after control hello.
     const streamFailB = { pid: 9_550, startedAtMs: 2_500, launchNonce: 'r45-stream-fail-B' }
     const childExpected = { pid: 9_551, startedAtMs: 3_000, launchNonce: 'r45-child-expected' }
@@ -283,7 +283,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       ).rejects.toThrow()
       expect(leaseObserved2).toEqual([expect.objectContaining(streamFailB)])
 
-      // 8) Round 46 (1, 2, 3): Disconnected client reused by holdDaemonAdoptionLease,
+      // 8) Disconnected client reused by holdDaemonAdoptionLease,
       //    reconcileDaemonPidOwnership authenticating canonical B on mismatch with A,
       //    and getAliveDaemonSessionCount failing on stream all report live B.
       const disconnectedClient = new DaemonClient({ socketPath, tokenPath })
@@ -337,7 +337,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
 
-    // 9) Round 46 (4): waitForShutdownExitOrTakeover caches first proven ESRCH across
+    // 9) waitForShutdownExitOrTakeover caches first proven ESRCH across
     //    connected -> ESRCH -> missing with unrelated PID reuse (exits immediately, no 5s timeout).
     const r46TargetA = { pid: 9_560, startedAtMs: 1_000, launchNonce: 'r46-target-A' }
     await rm(pidPath, { force: true })
@@ -369,7 +369,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       kill9.mockRestore()
     }
 
-    // 10) Round 47 (2, 4): checkDaemonHealth hello-then-close reports B; waitForShutdownExitOrTakeover carries
+    // 10) checkDaemonHealth hello-then-close reports B; waitForShutdownExitOrTakeover carries
     //     ESRCH exit proof from isDaemonProcessConfirmedExited across PID reuse when pidPath has live B.
     const r47HealthB = { pid: 9_570, startedAtMs: 2_000, launchNonce: 'r47-health-B' }
     await rm(socketPath, { force: true })
@@ -426,7 +426,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       probe10b.mockRestore()
     }
 
-    // 11) Round 48 (2, 3): pid: 0 is rejected by health hello and PID repair; ESRCH in first PID-file read
+    // 11) pid: 0 is rejected by health hello and PID repair; ESRCH in first PID-file read
     //     carries into targetExited across unrelated PID reuse on [A, B].
     const r48IncA = { pid: 9_580, startedAtMs: 1_000, launchNonce: 'r48-inc-A' }
     const r48AdoptedB = { pid: 9_581, startedAtMs: 2_000, launchNonce: 'r48-adopted-B' }
@@ -470,6 +470,76 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
     } finally {
       kill11.mockRestore()
       probe11.mockRestore()
+    }
+
+    // 12) Intentional stale_bundle replacement where the idle daemon begins self-retirement right
+    //     after client disconnect (pidPath unlinked, control hello caught mid-shutdown, socket now
+    //     proven dead): prepareDaemonReplacement falls through cleanly instead of throwing
+    //     DaemonEndpointOwnershipError (respawn_refused) and attributes stale_bundle (no died_respawn).
+    const staleOld = { pid: 9_590, startedAtMs: 1_000, launchNonce: 'stale-self-retire-old' }
+    const freshNew = { pid: 9_591, startedAtMs: 2_000, launchNonce: 'stale-self-retire-new' }
+    await rm(pidPath, { force: true })
+    await rm(socketPath, { force: true })
+    const kill12 = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+    })
+    const probe12 = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    const health12 = vi.spyOn(daemonHealth, 'checkDaemonHealth').mockResolvedValue('unreachable')
+    const sessions12 = vi.spyOn(launchPaths, 'getAliveDaemonSessionCount').mockResolvedValue(null)
+    const trackRetired12 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    const trackRefused12 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRespawnRefused')
+      .mockImplementation(() => {})
+    const trackReplaced12 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonReplaced')
+      .mockImplementation(() => {})
+    const spawner12 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async ({ replaceReason, onIncumbentReplaced, knownOwner }) => {
+        const preserved = await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: replaceReason ?? null,
+          initialOwner: null,
+          knownOwner,
+          adoptionIdentity: staleOld,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+          },
+          launchNonce: freshNew.launchNonce,
+          onIncumbentReplaced
+        })
+        return (
+          preserved ?? {
+            launchNonce: freshNew.launchNonce,
+            observedIdentity: freshNew,
+            shutdown: async () => {}
+          }
+        )
+      }
+    })
+    try {
+      noteDaemonIncarnationObservedLive(spawner12, staleOld)
+      const respawn12 = createCurrentDaemonRespawnHandler(spawner12, () => staleOld)
+      await expect(respawn12('stale_bundle')).resolves.toBeUndefined()
+      expect(trackRefused12).not.toHaveBeenCalled()
+      expect(trackRetired12).not.toHaveBeenCalled()
+      expect(trackReplaced12).toHaveBeenCalledWith('stale_bundle', 0)
+    } finally {
+      kill12.mockRestore()
+      probe12.mockRestore()
+      health12.mockRestore()
+      sessions12.mockRestore()
+      trackRetired12.mockRestore()
+      trackRefused12.mockRestore()
+      trackReplaced12.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

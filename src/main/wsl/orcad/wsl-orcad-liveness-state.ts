@@ -26,7 +26,7 @@ export type WslOrcadLivenessDependencies = {
     'ensure' | 'get' | 'publish' | 'close' | 'retireListener'
   >
   /**
-   * A settled read for `distro`: never a list probed while it may still be stopping (E9). With
+   * A settled read for `distro`: never a list probed while it may still be stopping. With
    * `exitedAt`, also only a probe started once that exit's settle window has passed.
    */
   readRunning: (target: {
@@ -46,12 +46,12 @@ export type WslOrcadLivenessDependencies = {
   wasIdleStopped?: (distro: string) => boolean
   /** A WSL project or terminal the user can see is open on this distro. */
   hasUserVisibleWork: (distro: string) => boolean | Promise<boolean>
-  /** E9: recovery reconnects only into a distro confirmed running right before it spawns. */
+  /** Recovery reconnects only into a distro confirmed running right before it spawns. */
   requireRunning?: (distro: string) => Promise<boolean>
   /** Throws when a background sequence on `distro` heard, or now proves, a stop (recovery's arm). */
   assertStillRunning?: (distro: string) => Promise<void>
   deferUntilRunning: (distro: string, key: string, task: () => unknown) => (() => void) | void
-  /** C3's `ensureHeld`; called only while the distro is confirmed running, so it never boots. */
+  /** The distro holder's `ensureHeld`; called only while the distro is confirmed running, so it never boots. */
   ensureHolder?: (distro: string) => Promise<unknown>
   subscribePower?: (listener: SystemPowerLifecycleListener) => () => void
   monotonicNow?: () => number
@@ -197,7 +197,7 @@ export function deferSupervisedUntilRunning(
 
 /**
  * A confirmed stop: publish it once (holder and watch exit together), retire the listener, and
- * stay down, even with visible work, until the user or a running distro (E9).
+ * stay down, even with visible work, until the user or a running distro.
  */
 export async function retireStoppedSupervised(
   entry: Supervised,

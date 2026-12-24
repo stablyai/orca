@@ -1,22 +1,21 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
+import { larkCardMarkdown } from './lark-answer-markdown'
+import { larkCardText, larkTurnTime } from './lark-card-words'
 import {
   LARK_CARD_MAX_BYTES,
-  buildStepsPanel,
   escapeCardHtml,
-  fitStepsToCardLimit,
-  formatCardSummary,
   formatSettledStatusTitle,
   makeCard,
   markdownSummaryPreview,
   serializedCardByteLength,
   truncateUtf8,
   type LarkCard2,
-  type LarkCardStep,
   type LarkSettledStatusKind
 } from './lark-progress-cards'
 
 export {
   LARK_CARD_MAX_BYTES,
+  LARK_WORKING_STATUS_TEXT,
   buildStatusCard,
   serializedCardByteLength,
   type LarkCard2,
@@ -34,17 +33,23 @@ export type LarkAnswerDelivery =
   | { mode: 'card'; card: LarkCard2 }
   | { mode: 'file_upload'; summaryCard: LarkCard2; fileName: string; fileBytes: Buffer }
 
-function footerElement(text: string): Record<string, unknown> {
-  return { tag: 'markdown', content: `<font color="grey">${escapeCardHtml(text)}</font>` }
-}
+const greyText = (text: string): string => `<font color="grey">${escapeCardHtml(text)}</font>`
 
 /** Compact Card JSON 2.0 grey subtext note (Lark has no unboxed context line). */
 export function buildNoteCard(text: string): LarkCard2 {
-  return makeCard([footerElement(text)], undefined, text)
+  return makeCard([{ tag: 'markdown', content: greyText(text) }], undefined, text)
 }
 
+/**
+ * What an agent or a tool wrote, as plain words: a tag in it would notify people, and an image or an
+ * unknown id makes Lark refuse the whole card. An invisible joiner, since an escape shows inside code.
+ */
+export const larkPlainWords = (text: string): string =>
+  text.replace(/<(?=[/a-z])/gi, '<\u2060').replace(/!(?=\[)/g, '!\u2060')
+
 const LARK_CARD_TITLE_MAX_BYTES = 256
-const LARK_CARD_FOOTER_MAX_BYTES = 256
+// A tag the size limit cut short: Lark refuses a card holding half an id.
+const CUT_TAG = /<at id=\w+>(?:<\/?\w*)?\u2026$|<(?:a|at(?: \w*(?:=\w*)?)?)?\u2026$/
 const LARK_CARD_OPTION_MAX_BYTES = 128
 
 const SETTLED_STATUS_ICONS: Record<LarkSettledStatusKind, { token: string; color: string }> = {
@@ -53,41 +58,25 @@ const SETTLED_STATUS_ICONS: Record<LarkSettledStatusKind, { token: string; color
   stopped: { token: 'stop_outlined', color: 'grey' }
 }
 
-/** Compact folded status card replacing the live Thinking/Stop card at turn end without the answer text. */
+/** Compact 1-line settled status card replacing the live Working/Stop card at turn end. */
 export function buildSettledStatusCard(input: {
   kind: LarkSettledStatusKind
-  steps?: readonly LarkCardStep[]
-  totalSteps?: number
-  totalStepsCapped?: boolean
   tookMs?: number
-  footerText?: string
 }): LarkCard2 {
-  const steps = input.steps?.filter((step) => step.title.trim().length > 0) ?? []
-  const title = formatSettledStatusTitle({
-    kind: input.kind,
-    stepsCount: steps.length,
-    totalSteps: input.totalSteps,
-    totalStepsCapped: input.totalStepsCapped,
-    tookMs: input.tookMs
-  })
-  const summary = formatCardSummary(title)
-  const footerText = input.footerText
-    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
-    : undefined
-  const footer = footerText ? [footerElement(footerText)] : []
+  const title = formatSettledStatusTitle(input)
   const icon = SETTLED_STATUS_ICONS[input.kind]
-  const make = (visibleSteps: readonly LarkCardStep[]): LarkCard2 => {
-    const primary: Record<string, unknown> =
-      visibleSteps.length > 0
-        ? buildStepsPanel({ title, steps: visibleSteps, expanded: false })
-        : {
-            tag: 'div',
-            icon: { tag: 'standard_icon', token: icon.token, color: icon.color },
-            text: { tag: 'plain_text', content: title, lines: 1 }
-          }
-    return makeCard([primary, ...footer], undefined, summary, 'compact')
-  }
-  return fitStepsToCardLimit(steps, make)
+  return makeCard(
+    [
+      {
+        tag: 'div',
+        icon: { tag: 'standard_icon', token: icon.token, color: icon.color },
+        text: { tag: 'plain_text', ...title, lines: 1 }
+      }
+    ],
+    undefined,
+    title,
+    'compact'
+  )
 }
 
 function fitCardBodyToLimit(
@@ -110,16 +99,13 @@ function fitCardBodyToLimit(
 
 export function buildPromptCard(input: {
   promptId: string
+  externalId?: string
   kind: 'approval' | 'question'
   title: string
   body: string
   options: readonly LarkCardButtonOption[]
-  footerText?: string
 }): LarkCard2 {
   const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
-  const footerText = input.footerText
-    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
-    : undefined
   const rawClippedLabels = input.options.map((option) =>
     truncateUtf8(option.label, LARK_CARD_OPTION_MAX_BYTES)
   )
@@ -131,7 +117,7 @@ export function buildPromptCard(input: {
         truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
       )
     : rawClippedLabels
-  const fullBody = hasClippedCollision
+  const written = hasClippedCollision
     ? [
         input.body.trim(),
         input.options
@@ -141,6 +127,7 @@ export function buildPromptCard(input: {
         .filter(Boolean)
         .join('\n\n')
     : input.body
+  const fullBody = larkPlainWords(written)
 
   const make = (bodyText: string): LarkCard2 => {
     const elements: Record<string, unknown>[] = bodyText.trim()
@@ -154,14 +141,16 @@ export function buildPromptCard(input: {
         behaviors: [
           {
             type: 'callback',
-            value: { action: 'answer', promptId: input.promptId, optionId: option.id }
+            value: {
+              action: 'answer',
+              promptId: input.promptId,
+              optionId: option.id,
+              ...(input.externalId ? { externalId: input.externalId } : {})
+            }
           }
         ]
       })
     })
-    if (footerText) {
-      elements.push(footerElement(footerText))
-    }
     return makeCard(elements, {
       title: { tag: 'plain_text', content: title },
       template: input.kind === 'approval' ? 'orange' : 'blue'
@@ -173,63 +162,61 @@ export function buildPromptCard(input: {
 export function buildResolvedPromptCard(input: {
   title: string
   resolutionText: string
-  footerText?: string
 }): LarkCard2 {
   const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
-  const footerText = input.footerText
-    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
-    : undefined
   const make = (resolutionText: string): LarkCard2 =>
-    makeCard(
-      [
-        { tag: 'markdown', content: resolutionText },
-        ...(footerText ? [footerElement(footerText)] : [])
-      ],
-      {
-        title: { tag: 'plain_text', content: title },
-        template: 'grey'
-      }
-    )
+    makeCard([{ tag: 'markdown', content: resolutionText }], {
+      title: { tag: 'plain_text', content: title },
+      template: 'grey'
+    })
   return fitCardBodyToLimit(input.resolutionText, make, 'Answered.')
 }
 
-export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard2 {
-  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content: input.markdown }]
-  if (input.footerText) {
-    elements.push(footerElement(input.footerText))
+/** `plain`: the same words without card tags, for the chat list; `file`: those for an attached file. */
+type LarkAnswerInput = {
+  markdown: string
+  message?: string
+  plain?: string
+  file?: string
+  /** Shown under the answer. */
+  tookMs?: number
+  /** The chat list's words for an answer that has none. */
+  botName?: string
+}
+
+export async function buildAnswerCard(input: LarkAnswerInput): Promise<LarkCard2> {
+  const content = await larkCardMarkdown(input.markdown, input.message)
+  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content }]
+  const { tookMs } = input
+  if (tookMs !== undefined) {
+    const line = larkCardText((words) =>
+      greyText(words.took.replace('{{time}}', larkTurnTime(words, tookMs)))
+    )
+    elements.push({ tag: 'markdown', ...line })
   }
-  return makeCard(elements, undefined, markdownSummaryPreview(input.markdown, input.footerText))
+  const summary = markdownSummaryPreview(input.plain ?? input.markdown, input.botName)
+  return makeCard(elements, undefined, summary)
 }
 
 /** Returns a single Card JSON 2.0 when <=24 KB, else a preview card plus a `reply.md` upload. */
-export function prepareAnswerDelivery(input: {
-  markdown: string
-  footerText?: string
-}): LarkAnswerDelivery {
-  const fullCard = buildAnswerCard(input)
+export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<LarkAnswerDelivery> {
+  const fullCard = await buildAnswerCard(input)
   if (serializedCardByteLength(fullCard) <= LARK_CARD_MAX_BYTES) {
     return { mode: 'card', card: fullCard }
   }
+  const plain = input.plain ?? input.markdown
   const notice = '\n\n*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
-  let summaryCard = buildAnswerCard({
-    markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
-    footerText: input.footerText
-  })
+  const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…') + notice
+  let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
   while (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES && budget > 256) {
     budget = Math.floor(budget * 0.75)
-    summaryCard = buildAnswerCard({
-      markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
-      footerText: input.footerText
-    })
-  }
-  if (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES) {
-    summaryCard = buildAnswerCard({ markdown: `${truncateUtf8(input.markdown, budget)}${notice}` })
+    summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
   }
   return {
     mode: 'file_upload',
     summaryCard,
     fileName: 'reply.md',
-    fileBytes: Buffer.from(input.markdown, 'utf-8')
+    fileBytes: Buffer.from(input.file ?? plain, 'utf-8')
   }
 }

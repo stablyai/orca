@@ -71,6 +71,20 @@ function utf16BomEncoding(bytes: Buffer): 'utf16le' | 'utf16be' | undefined {
   return undefined
 }
 
+// UTF-16 can also be valid UTF-8, but in most alphabets its high bytes are controls that UTF-8 text rarely holds.
+// Tabs and line breaks prove nothing, so ASCII with a stray NUL stays binary.
+function hasUtf16HighBytes(bytes: Buffer, encoding: 'utf16le' | 'utf16be'): boolean {
+  const end = Math.min(bytes.length, ENCODING_SAMPLE_BYTES)
+  let controls = 0
+  for (let index = encoding === 'utf16le' ? 1 : 0; index < end; index += 2) {
+    const high = bytes[index]
+    if (high < 0x09 || (high > 0x0d && high < 0x20)) {
+      controls++
+    }
+  }
+  return controls > end / 4
+}
+
 export async function decodeGitDiffUtf16Text(
   bytes: Buffer,
   fileEncoding: GitDiffEncodingOptions['fileEncoding'],
@@ -85,7 +99,7 @@ export async function decodeGitDiffUtf16Text(
     mayContainUtf16 &&
     !beginsWith(bytes, UTF8_BOM) &&
     !beginsWith(bytes, UTF32_LE_BOM) &&
-    !isUtf8(bytes)
+    (!isUtf8(bytes) || hasUtf16HighBytes(bytes, explicit))
       ? explicit
       : undefined)
   if (!encoding || bytes.length % 2 !== 0) {

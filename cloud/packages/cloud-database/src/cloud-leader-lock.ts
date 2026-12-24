@@ -11,7 +11,7 @@ const LEADER_POLL_MS = 5_000
 const LEADER_CHECK_MS = 15_000
 
 export type Leadership = {
-  // Settles when the lock may be gone: its connection failed or a check didn't come back.
+  // Settles when the lock may be gone: its connection failed, or a check or transaction timed out.
   lost: Promise<void>
   // On the lock's own connection, so a leader that lost its lock can't commit anything.
   transaction: CloudDatabase['transaction']
@@ -77,21 +77,25 @@ export async function acquireLeadership(input: {
 function holdLeadership(client: pg.Client, checkMs: number): Leadership {
   const { promise: lost, resolve: markLost } = Promise.withResolvers<void>()
   let released = false
+  let ended = false
   let timer: NodeJS.Timeout | undefined
+  // Leadership ends here first; Postgres frees the lock only once it sees the connection close.
   const end = (): void => {
+    if (ended) {
+      return
+    }
+    ended = true
     clearTimeout(timer)
+    if (!released) {
+      console.warn(JSON.stringify({ event: 'orca_leader_lock_lost' }))
+    }
     markLost()
     void client.end().catch(() => undefined)
   }
   // One check at a time: the next is scheduled only after the last came back.
   const check = (): void => {
     timer = setTimeout(() => {
-      client.query('SELECT 1').then(check, () => {
-        if (!released) {
-          console.warn(JSON.stringify({ event: 'orca_leader_lock_lost' }))
-        }
-        end()
-      })
+      client.query('SELECT 1').then(check, end)
     }, checkMs)
   }
   check()
@@ -99,7 +103,7 @@ function holdLeadership(client: pg.Client, checkMs: number): Leadership {
   client.on('end', end)
   return {
     lost,
-    transaction: (operation) => runClientTransaction(client, operation),
+    transaction: (operation) => runClientTransaction(client, operation, end),
     release: async () => {
       released = true
       clearTimeout(timer)

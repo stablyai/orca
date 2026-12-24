@@ -18,6 +18,7 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | terminal / tab / pane / window | 終端機 / 分頁 / 窗格 / 視窗         |
 | file / folder / directory      | 檔案 / 資料夾 / 目錄                |
 | settings / default / profile   | 設定 / 預設 / 設定檔                |
+| preset (not default)           | 預設集                              |
 | server / network / host        | 伺服器 / 網路 / 主機                |
 | remote / local                 | 遠端 / 本機                         |
 | program / software / process   | 程式 / 軟體 / 行程                  |
@@ -33,20 +34,27 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | review / diff / stash          | 審查 / 差異 / 儲藏                  |
 | sidebar / browser / preview    | 側邊欄 / 瀏覽器 / 預覽              |
 | usage / quota / dictation      | 用量 / 配額 / 聽寫                  |
+| credits / remaining usage      | 額度；已用掉的 usage 用「用量」     |
 | shortcut / prompt / context    | 快速鍵 / 提示詞 / 上下文            |
 | access token / model tokens    | 權杖 / token                        |
 | credential / notification      | 憑證 / 通知                         |
+| signing secret (webhooks)      | 簽名金鑰                            |
 | thread / schedule / emulator   | 討論串 / 排程 / 模擬器              |
 | comment / daemon               | 留言 / 常駐程式                     |
+| hook                           | 鉤子                                |
+| sleep (computer / workspace)   | 睡眠 / 休眠（含代理程式、終端機）   |
 | identity / open (verb)         | 身分 / 開啟                         |
 | collapse / fold (code, diff)   | 收合 / 摺疊                         |
 | reset / VM                     | 重設 / 虛擬機器                     |
 | environment recipe             | 環境範本                            |
+| action recipe (Source Control) | 動作範本                            |
+| Home Chat                      | 主聊天                              |
 | Full Disk Access (macOS)       | 完全取用磁碟                        |
 | shared link                    | 共用連結                            |
 | read-only / timeout / header   | 唯讀 / 逾時 / 標頭                  |
 | generate / sample / DM         | 產生 / 範例 / 私訊                  |
 | connector / push with lease    | 連接器 / 使用 lease 推送            |
+| bot / Bots (Orca feature)      | bot / Bots，不用機器人              |
 
 ## Style
 
