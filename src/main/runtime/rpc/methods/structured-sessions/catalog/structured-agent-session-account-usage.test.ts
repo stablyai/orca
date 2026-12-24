@@ -27,7 +27,8 @@ const route = vi.hoisted(() => ({
   inherited: '',
   realFetch: false,
   whileResolving: () => {},
-  whileReadingCredentials: () => {}
+  whileReadingCredentials: () => {},
+  whileSendingUsage: () => {}
 }))
 const login = vi.hoisted((): { email: string | null } => ({ email: 'old@example.test' }))
 const vaultStat = vi.hoisted(() =>
@@ -418,16 +419,42 @@ it.each([
     }
   }
 )
-async function sendsAroundStop(moment: 'whileResolving' | 'whileReadingCredentials') {
+it.each([
+  ['answer', 200, { status: 'ok', session: { usedPercent: 12 } }],
+  ['failure', 500, { status: 'error' }]
+] as const)(
+  'keeps the usage %s of a chat read when usage is turned off after its request went out',
+  async (_name, usageStatus, rateLimits) => {
+    const dir = await mkdtemp(join(tmpdir(), 'usage-stop-'))
+    try {
+      route.home = dir
+      route.system = true
+      await writeFile(join(dir, '.claude.json'), '{}')
+      const { result, stopped } = await sendsAroundStop('whileSendingUsage', usageStatus)
+      expect(stopped.usage).toBe(1)
+      expect(result).toMatchObject({ status: 'ok', rateLimits })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
+async function sendsAroundStop(
+  moment: 'whileResolving' | 'whileReadingCredentials' | 'whileSendingUsage',
+  usageStatus = 200
+) {
   const sends = { usage: 0, profile: 0 }
   setMainHttpClient({
     fetch: async (url) => {
       const isProfile = url.includes('/api/oauth/profile')
       sends[isProfile ? 'profile' : 'usage'] += 1
+      if (!isProfile) {
+        route.whileSendingUsage()
+      }
       return Response.json(
         isProfile
           ? { organization: { organization_type: 'claude_pro' } }
-          : { five_hour: { utilization: 12 } }
+          : { five_hour: { utilization: 12 } },
+        { status: isProfile ? 200 : usageStatus }
       )
     },
     proxySession: () => null
