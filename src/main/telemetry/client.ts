@@ -202,7 +202,8 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
 
   // Cap floods before expensive live consent reads, including opted-out renderers.
-  const withinBudget = !sampledOut && consumeBurstToken(name)
+  const withinBudget =
+    !sampledOut && (name === 'remote_outcome_observed' || consumeBurstToken(name))
   if (!withinBudget && milestoneDay === null) {
     return false
   }

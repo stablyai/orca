@@ -124,9 +124,10 @@ export const SSH_HOST_SERVER_TRANSPORT_VALUES = [
   'unknown'
 ] as const
 
-const winShell = {
-  windows_shell_evidence: z.enum(['mingw_msys', 'powershell_fallback', 'unknown']).optional()
-}
+const WINDOWS_SHELL_EVIDENCE_VALUES = ['mingw_msys', 'powershell_fallback', 'unknown'] as const
+const createWinShell = () => ({
+  windows_shell_evidence: z.enum(WINDOWS_SHELL_EVIDENCE_VALUES).optional()
+})
 
 export const sshHostServerDecidedSchema = lazyZodSchema(() =>
   z
@@ -138,7 +139,7 @@ export const sshHostServerDecidedSchema = lazyZodSchema(() =>
       // True when a recorded "orcad can't run here" sent the host to the relay without a try.
       recorded: z.boolean(),
       ...createHostFields(),
-      ...winShell,
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()
@@ -152,7 +153,7 @@ export const sshHostServerConversionSchema = lazyZodSchema(() =>
       refusal: z.enum(SSH_HOST_SERVER_REFUSAL_VALUES),
       failure_code: z.enum(['none', ...SSH_HOST_SERVER_FAILURE_VALUES]),
       ...createHostFields(),
-      ...winShell,
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()
@@ -166,7 +167,7 @@ export const sshHostServerDeployFailedSchema = lazyZodSchema(() =>
       failure: z.enum(['deferred', 'error']),
       failure_code: z.enum(SSH_HOST_SERVER_FAILURE_VALUES),
       ...createHostFields(),
-      ...winShell,
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()

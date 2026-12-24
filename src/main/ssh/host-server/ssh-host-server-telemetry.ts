@@ -64,8 +64,9 @@ export function trackSshHostServerEvent(
 ): void {
   try {
     const early = 'earlyHost' in event && event.earlyHost
-    if (!facts && early) {
-      facts = { ...early, libc: early.os === 'linux' ? 'unknown' : 'none' }
+    if (early) {
+      const cached = facts?.os === early.os && facts.arch === early.arch ? facts.libc : null
+      facts = { ...early, libc: cached ?? (early.os === 'linux' ? 'unknown' : 'none') }
     }
     const host = hostProps(facts)
     const shell =

@@ -1,4 +1,5 @@
 import type { AttachmentInsertion } from '../../composer/editor/native-chat-composer-input'
+import { hasNativeChatPendingAttachment } from '../chips/native-chat-pending-attachment-scopes'
 import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
@@ -44,6 +45,7 @@ export type NativeChatPendingAttachmentChips = {
     connectionId?: string | null,
     options?: NativeChatPendingAttachmentOptions
   ) => boolean
+  has?: (id: string) => boolean
   /** Removes the chip; false when the user already removed it, so its file must not attach. */
   drop: (id: string) => boolean
   /** Persist @path references in the draft through IME composition and remounts. */
@@ -245,8 +247,10 @@ async function attachNativeChatUploadedPaths(args: {
     references.push({ id: chipId, path: outcome.path })
   }
   // Insertions clear notices, so report failures afterward.
+  const has = args.chips.has ?? hasNativeChatPendingAttachment
+  const retained = args.onRemote && references.filter(({ id }) => has(id))
   if (references.length > 0 && args.chips.attachReferences(references, args.options)) {
-    references.forEach(() => args.onRemote?.('ok'))
+    retained?.forEach(() => args.onRemote?.('ok'))
   }
   if (notAttached.length > 0) {
     const [first] = notAttached

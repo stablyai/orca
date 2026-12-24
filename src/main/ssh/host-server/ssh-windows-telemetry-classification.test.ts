@@ -15,10 +15,14 @@ import {
 } from '../../managed-server/install/orcad-remote-windows-node'
 import { detectRemoteHostPlatform } from '../remote-host/ssh-remote-platform-detection'
 import { getRemoteHostPlatform } from '../remote-host/ssh-remote-platform'
-import { knownSshHostPlatform } from '../remote-host/ssh-host-platform-memo'
+import { track } from '../../telemetry/client'
+import { trackSshHostServerEvent } from './ssh-host-server-telemetry'
+import * as memo from '../remote-host/ssh-host-platform-memo'
 import { resolveOrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
+
+vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 
 function fakeChannel(stdout: string, exitCode = 0): RemoteCommandChannel {
   const raw = Object.assign(new EventEmitter(), {
@@ -63,6 +67,11 @@ describe('Windows SSH telemetry classification and shell evidence', () => {
     )
 
     expect(hostServerFailureCode(new ReleaseMismatchError('x'))).toBe('node_download_blocked')
+    const abort = Object.assign(new Error('aborted'), {
+      name: 'AbortError',
+      sshChannelCloseConfirmed: false
+    })
+    expect(hostServerFailureCode(abort)).toBe('cancelled')
     let node = markSshSessionStartFailure(new Error('failure'))
     let reads = 0
     for (let depth = 1; depth <= 5; depth++) {
@@ -163,28 +172,34 @@ describe('Windows SSH telemetry classification and shell evidence', () => {
     )
     expect(ps?.windowsShellEvidence).toBe('powershell_fallback')
 
-    for (let i = 0; i < 20; i++) {
-      const id = `failed-${i}`
+    memo.rememberSshHostPlatform('retry', mingw!, null)
+    memo.clearSshHostPlatformWindowsShellEvidence('retry')
+    for (const id of ['fresh', 'retry']) {
       const target = { id, label: 'win', host: 'test', port: 22, username: 'user' }
       const error = new Error('home')
       const conn = fakeTransport(() => {
         throw error
       })
-      const failure = resolveOrcadRemoteContext(target, conn, undefined, mingw!)
+      const failure = resolveOrcadRemoteContext(target, conn, undefined, ps!)
       await expect(failure).rejects.toBe(error)
-      expect(knownSshHostPlatform(id)).toBeNull()
       const trace = startHostServerDecisionTrace()
       trace.path = 'deploy'
-      const events: unknown[] = []
       reportHostServerSetupError(
-        (_, event) => events.push(event),
+        (_, event) => trackSshHostServerEvent(event, memo.knownSshHostPlatform(id)),
         target,
         trace,
         new Error('wrapped', { cause: error })
       )
-      expect(events).toMatchObject([
-        { earlyHost: { os: 'win32', windowsShellEvidence: 'mingw_msys' } }
-      ])
+      expect(track).toHaveBeenCalledWith(
+        'ssh_host_server_deploy_failed',
+        expect.objectContaining({
+          windows_shell_evidence: 'powershell_fallback',
+          host_libc: 'none'
+        })
+      )
+      vi.mocked(track).mockClear()
     }
+    expect(memo.knownSshHostPlatform('fresh')).toBeNull()
+    expect(memo.knownSshHostPlatform('retry')).toEqual({ os: 'win32', arch: 'x64', libc: 'none' })
   })
 })

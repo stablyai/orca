@@ -9,7 +9,6 @@ import {
   type RemoteOutcomeHostCounterKey as HostKey
 } from '../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
-import { consumeBurstToken } from './burst-cap'
 import { isBeforeSharingResumed, resolveConsent } from './consent'
 
 type Emit = (name: 'remote_outcomes_daily', row: EventProps<'remote_outcomes_daily'>) => boolean
@@ -64,7 +63,6 @@ export function recordRemoteOutcome(key: Key): boolean {
   return Boolean(
     bound &&
     inCohort(bound.getId()) &&
-    consumeBurstToken('remote_outcome_observed') &&
     resolveConsent(bound.store.getSettings()).effective === 'enabled' &&
     rollUpRemoteOutcome(key)
   )

@@ -95,6 +95,7 @@ describe('remote-outcome-rollup', () => {
   it('intercepts raw observations and sends only UTC rollover and exit summaries', async () => {
     const client = await start()
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01'))
+    const burst = vi.spyOn(await import('./burst-cap'), 'consumeBurstToken')
     for (let i = 0; i < 2; i++) {
       expect(client.track('remote_outcome_observed', { key: 'browser_ok' })).toBe(true)
     }
@@ -104,6 +105,7 @@ describe('remote-outcome-rollup', () => {
     now.mockReturnValue(Date.parse('2026-01-02'))
     expect(recordRemoteOutcome('host_ok')).toBe(true)
     await client.shutdownTelemetry()
+    expect(burst.mock.calls.flat()).toEqual(['remote_outcomes_daily', 'remote_outcomes_daily'])
     expect(sent).toMatchObject([
       { event: 'remote_outcomes_daily', properties: { usage_day: '2026-01-01', browser_ok: 2 } },
       { event: 'remote_outcomes_daily', properties: { usage_day: '2026-01-02', host_ok: 1 } }

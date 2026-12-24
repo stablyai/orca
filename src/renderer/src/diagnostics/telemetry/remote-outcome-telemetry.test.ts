@@ -83,6 +83,10 @@ describe('remote-outcome-telemetry', () => {
     await obs.transport.updateManaged!('env-1')
     await obs.watch(Promise.resolve(entry({ phase: 'updated' })), () => true)
     expect(tracked).toEqual([])
+    const missing = { code: 'method_not_found', message: 'Unknown method: x' }
+    expect(classifyRemoteServerUpdateErrorReason(missing, 'available', false)).toBe(
+      'status_unavailable'
+    )
     for (const msg of ['remote_update_policy_blocked', 'constructor', 123]) {
       const err = Object.assign(new Error('failure'), { message: msg })
       expect(classifyRemoteServerUpdateErrorReason(err, 'available', false)).toBe('other')
@@ -141,6 +145,7 @@ describe('remote-outcome-telemetry', () => {
     // Stalled retry request records upload_retry_stalled.
     stagedUploadTelemetry.begin('req-3', 'failed')
     stagedUploadTelemetry.stalled(true, { status: 'uploading', requestId: 'req-3' })
+    stagedUploadTelemetry.stalled(true, { status: 'failed' })
     stagedUploadTelemetry.stalled(false, { status: 'uploading', requestId: 'req-3' })
     stagedUploadTelemetry.end('req-3')
 

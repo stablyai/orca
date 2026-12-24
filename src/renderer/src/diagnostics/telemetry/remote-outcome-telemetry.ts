@@ -13,6 +13,12 @@ import type {
 } from '../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import { track } from './telemetry'
 
+function readCode(e: unknown) {
+  try {
+    return e && typeof e === 'object' && 'code' in e ? e.code : undefined
+  } catch {}
+  return undefined
+}
 const SENTINELS: Record<string, Reason> = {
   method_not_found: 'status_unavailable',
   remote_update_status_unavailable: 'status_unavailable',
@@ -46,11 +52,11 @@ export function classifyRemoteServerUpdateErrorReason(e: unknown, p: Phase, mgd:
     if (e instanceof RemoteServerUpdaterStatusError && e.status.failurePhase) {
       return e.status.failurePhase === 'download' ? 'download_failed' : 'install_failed'
     }
-    const msg = e instanceof Error ? e.message : ''
-    if (
-      typeof msg === 'string' &&
-      (msg.startsWith('remote_update_') || msg === 'method_not_found')
-    ) {
+    if (readCode(e) === 'method_not_found') {
+      return 'status_unavailable'
+    }
+    const msg = e instanceof Error && typeof e.message === 'string' ? e.message : ''
+    if (msg.startsWith('remote_update_') || msg === 'method_not_found') {
       return Object.hasOwn(SENTINELS, msg) ? SENTINELS[msg] : 'other'
     }
   } catch {}
@@ -115,12 +121,7 @@ export function createRemoteBrowserRecoveryTracker(record: (key: CounterKey) => 
     onDrop: () => void ((recId ??= liveId), (liveId = null)),
     onPageMissing: () => settle('browser_page_missing'),
     onStopped: (e: unknown) => {
-      let c: unknown
-      try {
-        if (e && typeof e === 'object' && 'code' in e) {
-          c = e.code
-        }
-      } catch {}
+      const c = readCode(e)
       const u = c === 'remote_browser_stream_unsupported' || c === 'capability_unsupported'
       settle(
         c === 'forbidden' ? 'browser_refused' : u ? 'browser_unsupported' : 'browser_unavailable'
@@ -172,12 +173,8 @@ export const stagedUploadTelemetry = {
     }
   },
   stalled: (active: boolean, prev?: { status: string; requestId?: string }) => {
-    if (active) {
-      const retry =
-        prev?.status === 'uploading' && prev.requestId
-          ? (stagedRetryById.get(prev.requestId) ?? false)
-          : prev?.status === 'failed'
-      recordRemoteUploadOutcome(retry, 'stalled')
+    if (active && prev?.status === 'uploading' && prev.requestId) {
+      recordRemoteUploadOutcome(stagedRetryById.get(prev.requestId) ?? false, 'stalled')
     }
   }
 }
