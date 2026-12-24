@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import remarkGfm from 'remark-gfm'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import type {
   AgentMessageSource,
   OrchestrationMailMessage
 } from '../../journal/agent-session-message-source'
 import { agentMessageTranscriptText } from './agent-message-display-text'
 import { foldedMailCard } from './folded-mail-card'
+import { WORKER_REPORT_PATH_FENCE } from './mail-payload-display-text'
 import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
 
 const FROM = 'term_scout'
@@ -15,12 +19,13 @@ const AGENT_REQUEST =
 function banner(
   id: string,
   payload: string,
-  type = 'question'
+  type = 'question',
+  body = 'Please answer.'
 ): { text: string; mail: OrchestrationMailMessage } {
   const text = [
     `──── From: ${FROM.toUpperCase()} (${FROM}) (${type}) ────`,
     'Subject: Where is the guide',
-    'Please answer.',
+    body,
     `[Payload: ${payload}]`,
     `[Reply: orca orchestration reply --id ${id} --body '...']`,
     '─'.repeat(60)
@@ -37,21 +42,21 @@ function banner(
       from: FROM,
       content: {
         subject: range('Where is the guide'),
-        body: range('Please answer.'),
+        body: range(body),
         payload: range(payload)
       }
     }
   }
 }
 
-function single(payload: string, type?: string): string | undefined {
-  const { text, mail } = banner('msg_aaaaaaaaaaaa', payload, type)
+function single(payload: string, type?: string, body?: string): string | undefined {
+  const { text, mail } = banner('msg_aaaaaaaaaaaa', payload, type, body)
   return orchestrationMailDisplayText(text, mail, false)
 }
 
-function folded(payload: string, type?: string): string {
-  const first = banner('msg_aaaaaaaaaaaa', payload, type)
-  const second = banner('msg_bbbbbbbbbbbb', payload, type)
+function folded(payload: string, type?: string, body?: string): string {
+  const first = banner('msg_aaaaaaaaaaaa', payload, type, body)
+  const second = banner('msg_bbbbbbbbbbbb', payload, type, body)
   const prefix = '[Orca: 2 messages, oldest first.]\n\n'
   const offset = prefix.length + first.text.length + 2
   const shiftBy = (
@@ -87,6 +92,29 @@ function folded(payload: string, type?: string): string {
 }
 
 const fenced = (payload: string): string => `\`\`\`\n${payload}\n\`\`\``
+
+function parsedCodeBlocks(markdown: string): { lang: string | null; value: string }[] {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown)
+  const blocks: { lang: string | null; value: string }[] = []
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== 'object') {
+      return
+    }
+    if ('type' in node && node.type === 'code') {
+      const lang = 'lang' in node && typeof node.lang === 'string' ? node.lang : null
+      const value = 'value' in node && typeof node.value === 'string' ? node.value : ''
+      blocks.push({ lang, value })
+      return
+    }
+    if ('children' in node && Array.isArray(node.children)) {
+      for (const child of node.children) {
+        visit(child)
+      }
+    }
+  }
+  visit(tree)
+  return blocks
+}
 
 describe('mail payload on a message card', () => {
   it('hides only the instructions Orca sends the receiving agent, in stored mail too', () => {
@@ -132,6 +160,30 @@ describe('mail payload on a message card', () => {
     expect(single(payload)).toBe(
       ['Where is the guide', '', 'Please answer.', '', '````', payload, '````'].join('\n')
     )
+  })
+
+  it('keeps the report-path block separate when the worker body leaves a code fence unclosed', () => {
+    const path = '/tmp/worker/report.md'
+    const details = { dispatchId: 'ctx_1', outcome: 'succeeded' }
+    const payload = JSON.stringify({ ...details, reportPath: path })
+    const bodies = [
+      'Output:\n```ts\nconst x = 1',
+      'Nested:\n````md\n```ts\nconst x = 1',
+      'Tilde:\n~~~\nraw line',
+      '- item\n  ```ts\n  const x = 1\n\nafter list'
+    ]
+    for (const body of bodies) {
+      const foldedMarkdown = folded(payload, 'worker_done', body)
+      const singleMarkdown = single(payload, 'worker_done', body)!
+      expect(parsedCodeBlocks(foldedMarkdown)).toContainEqual({
+        lang: WORKER_REPORT_PATH_FENCE,
+        value: path
+      })
+      expect(parsedCodeBlocks(singleMarkdown)).toContainEqual({
+        lang: WORKER_REPORT_PATH_FENCE,
+        value: path
+      })
+    }
   })
 
   it('keeps the original raw payload when JSON re-serialization would be lossy', () => {

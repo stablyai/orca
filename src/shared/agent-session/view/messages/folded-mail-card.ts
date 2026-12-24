@@ -12,7 +12,7 @@ import { UNNAMED_SENDER } from '../../../orchestration/mailbox/sender-address-na
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import { createMailSenderLookup, mailSenderKey } from './mail-message-sender'
 import { agentMessageSavedKind } from './agent-message-presentation'
-import { mailPayloadDisplayText } from './mail-payload-display-text'
+import { joinMailBodyAndPayload, mailPayloadDisplayText } from './mail-payload-display-text'
 import { orchestrationMailType } from './orchestration-mail-display-text'
 
 export const FOLDED_MAIL_ICON_LIMIT = 5
@@ -130,23 +130,17 @@ function extractMailItemFields(
   const rawSubject = sliceRange(text, member.content.subject, limit, shortened)
   const subject = rawSubject ? collapseRepeatedReplyPrefixes(rawSubject).trim() : ''
   const type = rawSubject !== null ? orchestrationMailType(text, member.content.subject[0]) : null
-  const bodyParts: string[] = []
   const rawBody = sliceRange(text, member.content.body, limit, shortened)
-  if (rawBody?.trim()) {
-    bodyParts.push(rawBody)
-  }
+  const body = rawBody?.trim() ? rawBody : ''
   const rawPayload = sliceRange(text, member.content.payload, limit, shortened)
   const completePayload = member.content.payload !== undefined && member.content.payload[1] <= limit
   const payload = rawPayload?.trim()
     ? mailPayloadDisplayText(rawPayload, type === 'worker_done' && completePayload)
     : null
-  if (payload) {
-    bodyParts.push(payload)
-  }
   return {
     type,
     subject,
-    body: bodyParts.join('\n\n')
+    body: payload ? joinMailBodyAndPayload(body, payload) : body
   }
 }
 

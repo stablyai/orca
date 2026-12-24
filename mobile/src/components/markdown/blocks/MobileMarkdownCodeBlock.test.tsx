@@ -2,8 +2,11 @@
 import { act } from 'react'
 import { create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentMessageSource } from '../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import { foldedMailCard } from '../../../../../src/shared/agent-session/view/messages/folded-mail-card'
 import { WORKER_REPORT_PATH_FENCE } from '../../../../../src/shared/agent-session/view/messages/mail-payload-display-text'
 import { highlightMobileCode } from '../../../files/session-documents/mobile-file-syntax'
+import { parseMobileMarkdownTree } from '../parsing/mobile-markdown-tree'
 import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 
 const copyButtonProps: Array<{ text: string; accessibilityLabel: string }> = []
@@ -94,5 +97,71 @@ describe('MobileMarkdownCodeBlock', () => {
     expect(texts).toContain('ts')
     expect(highlightMobileCode).toHaveBeenCalledWith(snippet, 'ts')
     expect(copyButtonProps).toEqual([{ text: snippet, accessibilityLabel: 'Copy code' }])
+  })
+
+  it('parses and renders the report-path block with its Path copy action after an unclosed body fence', () => {
+    const path = '/tmp/worker/report.md'
+    const payload = JSON.stringify({ dispatchId: 'ctx_1', outcome: 'succeeded', reportPath: path })
+    const body = 'Log output:\n```ts\nconst x = 1'
+    const makeBanner = (id: string) => {
+      const text = [
+        '──── From: TERM_SCOUT (term_scout) (worker_done) ────',
+        'Subject: Done',
+        body,
+        `[Payload: ${payload}]`,
+        `[Reply: orca orchestration reply --id ${id} --body '...']`,
+        '─'.repeat(60)
+      ].join('\n')
+      const range = (value: string): readonly [number, number] => {
+        const start = text.indexOf(value)
+        return [start, start + value.length]
+      }
+      return {
+        text,
+        mail: {
+          messageId: id,
+          runId: 'run_1',
+          from: 'term_scout',
+          content: { subject: range('Done'), body: range(body), payload: range(payload) }
+        }
+      }
+    }
+    const first = makeBanner('msg_aaaaaaaaaaaa')
+    const second = makeBanner('msg_bbbbbbbbbbbb')
+    const prefix = '[Orca: 2 messages, oldest first.]\n\n'
+    const shift = (by: number, mail: (typeof first)['mail']) => ({
+      ...mail,
+      content: {
+        subject: [mail.content.subject[0] + by, mail.content.subject[1] + by] as const,
+        body: [mail.content.body[0] + by, mail.content.body[1] + by] as const,
+        payload: [mail.content.payload[0] + by, mail.content.payload[1] + by] as const
+      }
+    })
+    const from: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'orca_session_id:11111111-1111-4111-8111-111111111111',
+        dispatchId: null,
+        messages: [
+          shift(prefix.length, first.mail),
+          shift(prefix.length + first.text.length + 2, second.mail)
+        ]
+      }
+    }
+    const fullText = `${prefix}${first.text}\n\n${second.text}`
+    const itemBody = foldedMailCard([{ type: 'text', text: fullText }], from)!.items[1]!.body
+    const parsed = parseMobileMarkdownTree(itemBody, false)
+    const reportNode = parsed.children.find(
+      (node) => node.type === 'code' && node.lang === WORKER_REPORT_PATH_FENCE
+    )
+    expect(reportNode?.type).toBe('code')
+    if (!reportNode || reportNode.type !== 'code') {
+      return
+    }
+    const tree = renderBlock(`${reportNode.value}\n`, reportNode.lang ?? undefined)
+    expect(textContents(tree)).toContain('Path')
+    expect(copyButtonProps).toEqual([{ text: path, accessibilityLabel: 'Copy path' }])
   })
 })
