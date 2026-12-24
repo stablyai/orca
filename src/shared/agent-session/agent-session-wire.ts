@@ -3,7 +3,7 @@ import type { AgentSessionForkNaming } from './conversation-naming/agent-session
 import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
 import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
-import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
+import type { AgentSessionUsageLimitStatusFields } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionCurrentWorkFields } from './requests/agent-session-current-work-wire'
 import type {
   AgentSessionBackgroundTask,
@@ -212,8 +212,7 @@ export type AgentSessionSubscribeEvent =
 export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
-export type AgentSessionStatusSummary = {
-  usageLimitContinue?: AgentSessionUsageLimitContinue
+export type AgentSessionStatusSummary = AgentSessionUsageLimitStatusFields & {
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string
   workspaceId: string

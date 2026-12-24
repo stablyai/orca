@@ -28,6 +28,8 @@ export function structuredStatusSummariesEqual(
     a.startingMcpServers?.join('\n') === b.startingMcpServers?.join('\n') &&
     a.restartResume?.phase === b.restartResume?.phase &&
     a.usageLimitSwitch?.turnItemId === b.usageLimitSwitch?.turnItemId &&
+    a.usageLimitSwitchReason?.turnItemId === b.usageLimitSwitchReason?.turnItemId &&
+    a.usageLimitSwitchReason?.reason === b.usageLimitSwitchReason?.reason &&
     a.rewindBlockedReason === b.rewindBlockedReason &&
     // State clocks affect ranking; undated idle/live-child rows also use publication time as evidence.
     a.statusStartedAt === b.statusStartedAt &&
@@ -105,6 +107,7 @@ export function permissionReportOnly(
         ...previous,
         runtimePermission: summary.runtimePermission,
         usageLimitSwitch: summary.usageLimitSwitch,
+        usageLimitSwitchReason: summary.usageLimitSwitchReason,
         steering: summary.steering
       },
       summary

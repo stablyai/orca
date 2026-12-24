@@ -71,6 +71,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   constructor(private readonly deps: UsageLimitSweepDeps) {
     this.limitReached =
       deps.accountSwitch?.limits ?? new limitTelemetry.AutomaticSwitchLimitReachedDeduper()
+    // A loaded chat republishes; an unloaded one reads its reason when it next publishes.
+    this.limitReached.onShownReasonChange = (id) => void (deps.sessions.has(id) && deps.publish(id))
     this.startedAt = deps.now()
     this.reset = new NativeChatResetContinueTracker(deps.now, deps.host)
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
@@ -274,6 +276,10 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
     this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false
+
+  /** Why Orca left this cut on its account, while that still holds. */
+  switchReason = (id: string, cut: { turnItemId: string }) =>
+    this.limitReached.shownReason(id, cut.turnItemId, this.deps.now())
 
   awaitLimitSwitch = (id: string, turnItemId: string): Promise<AccountSwitchVerdict | null> =>
     this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)

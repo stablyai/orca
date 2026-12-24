@@ -12,6 +12,10 @@ import type {
   AutomaticSwitchStop
 } from '../providers/accounts/automatic-switch-adapter'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import {
+  shownUsageLimitSwitchReason,
+  type AgentSessionUsageLimitSwitchReason
+} from '../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import type {
   AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchReason,
@@ -57,17 +61,40 @@ type Limit = {
   last?: AutomaticAccountSwitchAttemptProps['previous']
   outcome?: AutomaticAccountSwitchAttemptProps['outcome']
   movedHop?: number
+  /** The reason clients were last told, so a change publishes once. */
+  shown?: AgentSessionUsageLimitSwitchReason
 } & (
   | { surface: 'chat'; switchingOn: () => boolean }
   | { surface: 'terminal'; automaticSwitchingEnabled: boolean }
 )
-const DEFAULT_MAX_DEDUPED_LIMIT_KEYS = 512
+// Why 2048: a limit evicted while its chat still waits is reported, and published, again.
+const DEFAULT_MAX_DEDUPED_LIMIT_KEYS = 2048
+
+function shownReasonOf(limit: Limit, now: number): AgentSessionUsageLimitSwitchReason | undefined {
+  return limit.surface === 'chat' && limit.switchingOn() && now < (limit.resetAt ?? Infinity)
+    ? shownUsageLimitSwitchReason(limit.last)
+    : undefined
+}
 
 /** Bounded FIFO deduper so each (run, limit event) emits at most once without unbounded growth. */
 export class AutomaticSwitchLimitReachedDeduper {
   private readonly seen = new Map<string, Limit>()
 
+  /** Told when the reason a chat shows for staying on its account changes or ends. */
+  onShownReasonChange?: (sessionId: string) => void
+
   constructor(private readonly maxEntries = DEFAULT_MAX_DEDUPED_LIMIT_KEYS) {}
+
+  /** Why this chat's cut stayed on its account: gone once the limit resets, the chat moves, a
+   *  newer decision names nothing, or switching is off. */
+  shownReason(
+    id: string,
+    turnItemId: string,
+    now: number
+  ): AgentSessionUsageLimitSwitchReason | undefined {
+    const limit = this.seen.get(`chat:${id}:${turnItemId}`)
+    return limit && shownReasonOf(limit, now)
+  }
 
   emitOnce(key: string, args: Limit): void {
     const prior = this.seen.get(key)
@@ -110,8 +137,27 @@ export class AutomaticSwitchLimitReachedDeduper {
     threw = false
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
-    const provider = toAutomaticSwitchTelemetryProvider(limit?.provider)
-    if (!limit || !provider || now >= (limit.resetAt ?? Infinity)) {
+    if (limit) {
+      this.decide(limit, cut, now, decision, hop, skip, threw)
+      const shown = shownReasonOf(limit, now)
+      if (shown !== limit.shown) {
+        limit.shown = shown
+        this.onShownReasonChange?.(id)
+      }
+    }
+  }
+
+  private decide(
+    limit: Limit,
+    cut: HostUsageLimitCut,
+    now: number,
+    decision: AutomaticAccountSwitchReason | 'moved',
+    hop: number,
+    skip: Pick<AutomaticAccountSwitchSkip, 'reason'> | undefined,
+    threw: boolean
+  ): void {
+    const provider = toAutomaticSwitchTelemetryProvider(limit.provider)
+    if (!provider || now >= (limit.resetAt ?? Infinity)) {
       return
     }
     const previous = limit.last

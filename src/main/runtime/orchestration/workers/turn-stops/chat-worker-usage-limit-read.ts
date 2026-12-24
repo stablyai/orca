@@ -1,3 +1,4 @@
+import { usageLimitSwitchReasonSentence } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** A chat worker's usage-limit stop as Orca's automatic continue sees it. */
@@ -37,6 +38,14 @@ export async function awaitChatWorkerLimitSwitch(
   } catch {
     return null
   }
+}
+
+/** Why Orca left the chat on its account, as the one sentence its row gives. */
+export function readChatWorkerSwitchReason(sessionId: string, turnItemId: string): string {
+  const reason = getStructuredAgentSessionHost()?.usageLimitContinue?.switchReason(sessionId, {
+    turnItemId
+  })
+  return reason ? ` ${usageLimitSwitchReasonSentence(reason)}` : ''
 }
 
 /** Awaits any automatic account switch first; returns 'moved' when another account took over. */

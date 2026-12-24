@@ -27,6 +27,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   compacting?: (sessionId: string) => boolean
   readUsageLimitContinue?: StructuredAgentSessionStatusFeedDeps['readUsageLimitContinue']
   switchHoldsEnd?: StructuredAgentSessionStatusFeedDeps['switchHoldsEnd']
+  usageLimitSwitchReason?: StructuredAgentSessionStatusFeedDeps['usageLimitSwitchReason']
   now: () => number
   currentWork: StructuredAgentSessionSubagentRowsDeps['currentWork']
   deps: () => {
@@ -86,6 +87,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     compacting: args.compacting,
     readUsageLimitContinue: args.readUsageLimitContinue,
     switchHoldsEnd: args.switchHoldsEnd,
+    usageLimitSwitchReason: args.usageLimitSwitchReason,
     runningPermissionMode: (sessionId) => args.deps().adapter?.runningPermissionMode?.(sessionId),
     onPublished: args.onPublished,
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),

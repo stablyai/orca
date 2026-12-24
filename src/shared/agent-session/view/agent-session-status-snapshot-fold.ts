@@ -78,6 +78,7 @@ function revokedLiveSummary(summary: AgentSessionStatusSummary): AgentSessionSta
     !summary.compacting &&
     !summary.restartResume &&
     !summary.usageLimitSwitch &&
+    !summary.usageLimitSwitchReason &&
     !summary.steering &&
     summary.runtimePermission === null
   ) {
@@ -91,6 +92,7 @@ function revokedLiveSummary(summary: AgentSessionStatusSummary): AgentSessionSta
     compacting: _compacting,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
+    usageLimitSwitchReason: _usageLimitSwitchReason,
     steering: _steering,
     ...retained
   } = summary

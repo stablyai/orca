@@ -450,3 +450,101 @@ it.each([true, false])(
     expect(attempts(tracked).map((c) => c.reason)).toEqual(['not_eligible'])
   }
 )
+
+/** Each change of the reason clients are told for the chat, and how many statuses carried them. */
+function shownReasons(rig: Awaited<ReturnType<typeof createCodexSwitchRig>>) {
+  const told: (string | undefined)[] = [undefined]
+  const seen = { told, statuses: 0 }
+  rig.host.subscribeStatus({
+    id: 'row',
+    emit: (event) => {
+      if (event.type !== 'status' || event.session.sessionId !== SESSION) {
+        return
+      }
+      seen.statuses += 1
+      const reason = event.session.usageLimitSwitchReason?.reason
+      if (reason !== told.at(-1)) {
+        told.push(reason)
+      }
+    }
+  })
+  return seen
+}
+
+it('tells clients once why a chat stayed, through 30 retries, until it moves', async () => {
+  spyTrack()
+  let now = NOW
+  let switchCalls = 0
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    switchFn: async ({ cuts, stop }) => {
+      switchCalls += 1
+      return switchCalls <= 30 ? stop?.('timeout') : { ...cuts[0]!, movedTo: 'B' }
+    }
+  })
+  const seen = shownReasons(rig)
+  await rig.limitChat(48 * 3_600_000)
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(rig.host.readStatusSummary(SESSION)?.usageLimitSwitchReason).toEqual({
+      turnItemId: turn,
+      reason: 'failed'
+    })
+  })
+  const statuses = seen.statuses
+  for (let target = 2; target <= 30; target++) {
+    now += 301_000
+    await eventually(async () => {
+      await rig.host.usageLimitContinue.tick()
+      expect(switchCalls).toBe(target)
+    })
+  }
+  expect(seen.statuses).toBe(statuses)
+  now += 301_000
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(seen.told).toEqual([undefined, 'failed', undefined])
+  })
+  expect(rig.host.readStatusSummary(SESSION)?.usageLimitSwitchReason).toBeUndefined()
+})
+
+it('withdraws the reason while switching is off and once the limit resets', async () => {
+  spyTrack()
+  let now = NOW
+  let switchingOn = true
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    switchingOn: () => switchingOn,
+    autoContinue: () => false,
+    switchFn: async ({ cuts }) => ({ reasons: [{ cut: cuts[0]!, reason: 'no-other-account' }] })
+  })
+  const seen = shownReasons(rig)
+  const shown = () => rig.host.readStatusSummary(SESSION)?.usageLimitSwitchReason?.reason
+  await rig.limitChat(600_000)
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(shown()).toBe('no-other-account')
+  })
+  switchingOn = false
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(shown()).toBeUndefined()
+  })
+  switchingOn = true
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(shown()).toBe('no-other-account')
+  })
+  now = NOW + 601_000
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(shown()).toBeUndefined()
+  })
+  expect(seen.told).toEqual([
+    undefined,
+    'no-other-account',
+    undefined,
+    'no-other-account',
+    undefined
+  ])
+})

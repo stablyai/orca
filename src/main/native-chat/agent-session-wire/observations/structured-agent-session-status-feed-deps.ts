@@ -19,6 +19,7 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionStatusObserverOptions } from './structured-agent-session-status-observation'
 import type { StructuredAgentSessionStatusSink } from './structured-agent-session-status-ownership'
+import type { AgentSessionUsageLimitSwitchReason } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import { structuredSummaryConversationNaming } from './structured-agent-session-status-summary'
 
 export type StatusFeedSession = {
@@ -59,6 +60,11 @@ export type StructuredAgentSessionStatusFeedDeps = {
   /** True while automatic account switching holds a usage-limit end (pending or moved). */
   /** `quiet`: held like `pending`, with no switch to announce (moved already, or no other account). */
   switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => AccountSwitchHold
+  /** Why Orca left this cut on its account, while that still holds. */
+  usageLimitSwitchReason?: (
+    id: string,
+    cut: { turnItemId: string }
+  ) => AgentSessionUsageLimitSwitchReason | undefined
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number
