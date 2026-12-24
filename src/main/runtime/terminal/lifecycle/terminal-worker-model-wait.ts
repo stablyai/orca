@@ -1,5 +1,4 @@
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import type { WorkerTurnStopReportDeps } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
 import {
   claudeCompactingOnScreen,
@@ -18,7 +17,8 @@ import {
 } from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import {
   workerTurnStopDispatchId,
-  type WorkerTurnStopDispatch
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
 } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 
 // Claude draws a streaming reply a line at a time: a slow stream (rig: about 3 tokens a second)
