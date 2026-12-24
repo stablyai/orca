@@ -1,8 +1,18 @@
 import React from 'react'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { repoOwnsWorktreeHost } from '@/store/repos/repo-host-identity'
+import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+
+function useLineProject(shown: boolean, worktree: Worktree): Repo | undefined {
+  return useAppStoreKeyWhen(
+    shown,
+    'repos',
+    (repos) => findRepoOfWorktree(repos, worktree),
+    undefined
+  )
+}
 
 /** A one-line card's project badge, when Bot options show it. */
 export function WorktreeCardLineProject({
@@ -11,14 +21,7 @@ export function WorktreeCardLineProject({
   worktree: Worktree
 }): React.JSX.Element | null {
   const shown = useAppStoreKey('botSidebarView', (view) => view.workerDisplay.projectBadge)
-  // Several computers may register one project id; only the worker's own computer names its badge.
-  const repo = useAppStoreKeyWhen(
-    shown,
-    'repos',
-    (repos) =>
-      repos.find((each) => each.id === worktree.repoId && repoOwnsWorktreeHost(each, worktree)),
-    undefined
-  )
+  const repo = useLineProject(shown, worktree)
   if (!repo) {
     return null
   }
@@ -31,6 +34,31 @@ export function WorktreeCardLineProject({
       className="inline-flex shrink-0"
     >
       <RepoMark repo={repo} />
+    </span>
+  )
+}
+
+/** The project's name under the card's title, when Bot options show it. */
+export function WorktreeCardLineProjectName({
+  worktree
+}: {
+  worktree: Worktree
+}): React.JSX.Element | null {
+  const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
+  const repo = useLineProject(display.projectName, worktree)
+  if (!repo) {
+    return null
+  }
+  return (
+    <span className="-mt-1 flex min-w-0 gap-1.5 pb-1 text-2xs text-muted-foreground">
+      {/* As wide as the marks before the title, so the name starts under it. */}
+      {display.projectBadge ? <span className="w-4 shrink-0" /> : null}
+      {display.agentIcon ? <span className="w-3.5 shrink-0" /> : null}
+      <span className="hidden w-4 shrink-0 group-has-[[data-ssh-target-label]]/worktree-card:block" />
+      <span className="hidden w-3 shrink-0 group-has-[[data-runtime-host-mark]]/worktree-card:block" />
+      <span data-worktree-card-line-project-name="" className="min-w-0 truncate">
+        {repo.displayName}
+      </span>
     </span>
   )
 }

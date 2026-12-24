@@ -4,7 +4,7 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
@@ -20,7 +20,8 @@ import {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
-import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRowControls'
+import { BotWorkerPaging } from './BotWorkerPaging'
+import { botChatTrailingText, useBotChatPress } from './BotChatRowControls'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
@@ -314,7 +315,6 @@ function BotSidebarChat({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
-  const { projectBadge, agentIcon } = useAppStoreKey('botSidebarView', (v) => v.workerDisplay)
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useBotChatLabel(chat, title)
@@ -402,25 +402,22 @@ function BotSidebarChat({
             {...workerLines}
             onOpen={onOpen}
           />
-          <BotChatPaging
-            more={
-              paging
-                ? [
-                    {
-                      label: botSidebarWorkerPagingLabel(t, paging),
-                      onClick: () => onStep(steps + 1)
-                    }
-                  ]
-                : []
-            }
-            onFewer={steps > 0 ? () => onStep(0) : null}
-            // Starts under the names, which the badge and logo before them move.
-            className={cn(
-              'pr-2 pb-1',
-              agentIcon ? 'pl-8.75' : 'pl-3.75',
-              projectBadge && (agentIcon ? 'pl-14.25' : 'pl-9.25')
-            )}
-          />
+          {paging || steps > 0 ? (
+            <BotWorkerPaging
+              lines={lines}
+              more={
+                paging
+                  ? [
+                      {
+                        label: botSidebarWorkerPagingLabel(t, paging),
+                        onClick: () => onStep(steps + 1)
+                      }
+                    ]
+                  : []
+              }
+              onFewer={steps > 0 ? () => onStep(0) : null}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>

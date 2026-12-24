@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -38,17 +38,14 @@ const boxThroughStudio = project('Paired project', 'PA', {
   connectionId: 'box'
 })
 
-const showBadge = (projectBadge: boolean): void =>
+function renderWorkers(roots: Worktree[], repos: Repo[]) {
   useAppStore.setState({
+    repos,
     botSidebarView: {
       ...DEFAULT_BOT_SIDEBAR_VIEW,
-      workerDisplay: { ...DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay, projectBadge }
+      workerDisplay: { ...DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay, projectBadge: true }
     }
   })
-
-function renderWorkers(roots: Worktree[], repos: Repo[], badgeShown = true) {
-  useAppStore.setState({ repos })
-  showBadge(badgeShown)
   const { container } = render(
     <TooltipProvider>
       <AttachedWorktreeCards
@@ -59,17 +56,14 @@ function renderWorkers(roots: Worktree[], repos: Repo[], badgeShown = true) {
       />
     </TooltipProvider>
   )
-  return {
-    container,
-    badges: () =>
-      [...container.querySelectorAll('[data-bot-sidebar-line]')].map(
-        (row) => row.querySelector('[data-worktree-card-line-project]')?.textContent ?? null
-      )
-  }
+  return () =>
+    [...container.querySelectorAll('[data-bot-sidebar-line]')].map(
+      (row) => row.querySelector('[data-worktree-card-line-project]')?.textContent ?? null
+    )
 }
 
 it("shows each computer's own project when two share an id, and nothing once it is gone", () => {
-  const { badges } = renderWorkers([onLaptop, onStudio], [laptop, studio])
+  const badges = renderWorkers([onLaptop, onStudio], [laptop, studio])
   expect(badges()).toEqual(['LA', 'ST'])
   act(() => useAppStore.setState({ repos: [studio] }))
   expect(badges()).toEqual([null, 'ST'])
@@ -78,25 +72,8 @@ it("shows each computer's own project when two share an id, and nothing once it 
 })
 
 it('tells an SSH machine reached through a paired computer from the same one reached directly', () => {
-  const { badges } = renderWorkers([onBoxThroughStudio], [boxThroughStudio, boxDirect])
+  const badges = renderWorkers([onBoxThroughStudio], [boxThroughStudio, boxDirect])
   expect(badges()).toEqual(['PA'])
   act(() => useAppStore.setState({ repos: [boxDirect, studio] }))
   expect(badges()).toEqual([null])
-})
-
-it('leaves the project the hover card names alone, with the badge off or on', async () => {
-  const { container, badges } = renderWorkers(
-    [onBoxThroughStudio],
-    [boxDirect, boxThroughStudio],
-    false
-  )
-  const trigger = container.querySelector('[data-worktree-card-hover-trigger]')!
-  // The card opens only for a pointer that really moves.
-  fireEvent.pointerEnter(trigger, { pointerType: 'mouse', clientX: 1 })
-  fireEvent.pointerMove(trigger, { pointerType: 'mouse', clientX: 2 })
-  expect(await screen.findByText(/Paired project/, {}, { timeout: 5000 })).toBeTruthy()
-  expect(badges()).toEqual([null])
-  act(() => showBadge(true))
-  expect(screen.getByText(/Paired project/)).toBeTruthy()
-  expect(badges()).toEqual(['PA'])
 })

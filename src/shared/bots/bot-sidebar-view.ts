@@ -39,7 +39,13 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hideSharedBots: false,
   hidePoppedOutBots: false,
   hideSleepingWorkers: false,
-  workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true }
+  workerDisplay: {
+    projectBadge: false,
+    projectName: false,
+    agentIcon: true,
+    timestamp: true,
+    status: true
+  }
 }
 
 function normalizeWorkerDisplay(value: unknown): WorkerRowDisplay {
@@ -47,6 +53,7 @@ function normalizeWorkerDisplay(value: unknown): WorkerRowDisplay {
     typeof value === 'object' && value !== null ? value : {}
   return {
     projectBadge: saved.projectBadge === true,
+    projectName: saved.projectName === true,
     agentIcon: saved.agentIcon !== false,
     timestamp: saved.timestamp !== false,
     status: saved.status !== false

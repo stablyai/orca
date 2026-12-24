@@ -77,7 +77,13 @@ describe('Bot options saved and relayed values', () => {
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false,
-      workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true }
+      workerDisplay: {
+        projectBadge: false,
+        projectName: false,
+        agentIcon: true,
+        timestamp: true,
+        status: true
+      }
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
@@ -93,7 +99,13 @@ describe('Bot options saved and relayed values', () => {
     )
     const chosen = {
       ...DEFAULT_BOT_SIDEBAR_VIEW,
-      workerDisplay: { projectBadge: true, agentIcon: false, timestamp: false, status: false }
+      workerDisplay: {
+        projectBadge: true,
+        projectName: true,
+        agentIcon: false,
+        timestamp: false,
+        status: false
+      }
     }
     expect(normalizeBotSidebarView(BotSidebarViewParam.parse(chosen))).toEqual(chosen)
     expect(countActiveBotSidebarFilters(chosen)).toBe(0)

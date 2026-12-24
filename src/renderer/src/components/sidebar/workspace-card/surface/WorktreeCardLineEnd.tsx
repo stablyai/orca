@@ -56,14 +56,54 @@ export function WorktreeCardLineEnd({
   if (card.windowMarkerOwnerKey && !mark) {
     return null
   }
-  const hasState = Boolean(mark || (status.vmState && status.showStatus) || status.offline)
-  const stateHidden = hasState && !display.status
+  const state =
+    mark && label ? (
+      <span
+        id={markId}
+        role="img"
+        aria-label={label}
+        title={label}
+        data-worktree-card-slot={mark}
+        className={CARD_TIME_SLOT_CLASS_NAME}
+      >
+        {mark === 'monitoring' ? (
+          <Activity
+            className="size-3 text-agent-working-text"
+            strokeWidth={2.4}
+            aria-hidden="true"
+          />
+        ) : (
+          <BotRowMarkGlyph mark={mark === 'page-prompt' ? 'permission' : mark} />
+        )}
+      </span>
+    ) : status.vmState && status.showStatus ? (
+      <WorktreeCardVmStateBadge
+        state={status.vmState}
+        failure={status.vmFailure}
+        className="size-3.5 p-0"
+      />
+    ) : status.offline ? (
+      <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
+    ) : null
+  const shownState = display.status ? state : null
+  const hiddenState = state && !shownState ? <span className="sr-only">{state}</span> : null
   // Empty, the slot keeps marks and the fold arrow lined up.
   const time =
     !card.windowMarkerOwnerKey && (display.timestamp || display.status || fold) ? (
       <LiveTitleTime exceptions={status.exceptions} at={display.timestamp ? status.at : null} />
     ) : null
-  const slotClassName = cn('inline-flex', fold && 'row-end-active:opacity-0')
+  const shown = shownState ?? time
+  if (!shown) {
+    return (
+      <>
+        {hiddenState}
+        {card.showDeleteQuickAction && !card.windowMarkerOwnerKey ? (
+          // Room for the delete button, on the same hover and focus that show it.
+          <span className="hidden w-5.5 group-focus-within/worktree-card:block group-hover/worktree-card:block" />
+        ) : null}
+      </>
+    )
+  }
   return (
     <span className="relative flex h-5 shrink-0 items-center gap-1.5 not-can-hover:pr-7">
       {showCount ? (
@@ -74,39 +114,8 @@ export function WorktreeCardLineEnd({
           </span>
         </span>
       ) : null}
-      <span className={stateHidden ? 'sr-only' : slotClassName}>
-        {mark && label ? (
-          <span
-            id={markId}
-            role="img"
-            aria-label={label}
-            title={label}
-            data-worktree-card-slot={mark}
-            className={CARD_TIME_SLOT_CLASS_NAME}
-          >
-            {mark === 'monitoring' ? (
-              <Activity
-                className="size-3 text-agent-working-text"
-                strokeWidth={2.4}
-                aria-hidden="true"
-              />
-            ) : (
-              <BotRowMarkGlyph mark={mark === 'page-prompt' ? 'permission' : mark} />
-            )}
-          </span>
-        ) : status.vmState && status.showStatus ? (
-          <WorktreeCardVmStateBadge
-            state={status.vmState}
-            failure={status.vmFailure}
-            className="size-3.5 p-0"
-          />
-        ) : status.offline ? (
-          <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-        ) : (
-          time
-        )}
-      </span>
-      {stateHidden && time ? <span className={slotClassName}>{time}</span> : null}
+      {hiddenState}
+      <span className={cn('inline-flex', fold && 'row-end-active:opacity-0')}>{shown}</span>
       {fold ? (
         <span className="absolute right-0 flex can-hover:opacity-0 row-end-active:opacity-100">
           <BotRowChevron

@@ -13,6 +13,7 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
     workerDisplay: z
       .object({
         projectBadge: z.boolean(),
+        projectName: z.boolean(),
         agentIcon: z.boolean(),
         timestamp: z.boolean(),
         status: z.boolean()

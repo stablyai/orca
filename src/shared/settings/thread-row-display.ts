@@ -12,5 +12,5 @@ export type ThreadRowDisplay = typeof DEFAULT_THREAD_ROW_DISPLAY
 /** What an assistant's worker rows show, in the Threads list's terms. */
 export type WorkerRowDisplay = Pick<
   ThreadRowDisplay,
-  'projectBadge' | 'agentIcon' | 'timestamp' | 'status'
+  'projectBadge' | 'projectName' | 'agentIcon' | 'timestamp' | 'status'
 >

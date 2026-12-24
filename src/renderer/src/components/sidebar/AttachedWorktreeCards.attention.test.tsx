@@ -65,3 +65,41 @@ it('shows a waiting agent on a one-line card even when agent lists are set to st
   expect(mark.closest('.sr-only')).not.toBeNull()
   expect(screen.queryByText(/^\d+m$/)).not.toBeNull()
 })
+
+it('shows a disconnected worker’s time once its status is hidden', () => {
+  const seed: WorkspaceSeed = {
+    id: 'worker',
+    name: 'Worker',
+    agents: [],
+    lastActivityMinutesAgo: 7
+  }
+  const worktree = { ...makeWorktree(seed, Date.now()), hostId: 'ssh:box' as const }
+  seedWorkspaces([seed], Date.now())
+  useAppStore.setState({
+    repos: [{ ...FIXTURE_REPO, connectionId: 'box' }],
+    worktreesByRepo: { [FIXTURE_REPO.id]: [worktree] },
+    botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW
+  })
+  render(
+    <TooltipProvider>
+      <AttachedWorktreeCards
+        roots={[worktree]}
+        lineageChildrenByParentIdentity={new Map()}
+        compactLine
+        lineOwnerHostId="local"
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getByText('offline').closest('.sr-only')).toBeNull()
+  expect(screen.queryByText('7m')).toBeNull()
+  act(() =>
+    useAppStore.setState({
+      botSidebarView: {
+        ...DEFAULT_BOT_SIDEBAR_VIEW,
+        workerDisplay: { ...DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay, status: false }
+      }
+    })
+  )
+  expect(screen.getByText('offline').closest('.sr-only')).not.toBeNull()
+  expect(screen.queryByText('7m')).not.toBeNull()
+})
