@@ -1309,64 +1309,29 @@
         "openMemory": "Hafızayı aç"
       },
       "google": {
-        "ended": "Bu Google kurulumu sona erdi.",
         "receipt": {
-          "change": "Değiştir",
-          "dismissed": "✓ Kapatıldı",
-          "imported": "✓ Ekibinizin dosyasını eklediniz",
-          "chose": "✓ Seçiminiz: {{what}}",
-          "signedInAs": "✓ {{email}} hesabıyla oturum açıldı",
-          "signedIn": "✓ Oturum açıldı",
-          "done": "✓ Tamamlandı",
-          "takeOver": "✓ {{bot}} buradan devralır",
-          "stopped": "Kurulum durduruldu"
+          "change": "Değiştir"
         },
-        "heading": "Google’a bağlan",
         "path": {
           "title": "Kurulumu nasıl yapalım?",
-          "why": "Kendi Google uygulamanızı oluşturursunuz; oturum bilgileriniz bilgisayarınızda kalır.",
           "doIt": "Benim için yap",
           "guideHere": "Burada bana yol göster",
           "guideBrowser": "Tarayıcımda bana yol göster",
-          "doItNote": "{{bot}} adımları uygular",
-          "guideHereNote": "Orca içinden siz tıklarsınız",
-          "guideBrowserNote": "Tarayıcınızda siz tıklarsınız"
+          "doItNote": "{{bot}} adımları uygular"
         },
-        "notNow": "Şimdi değil",
         "progress": {
           "heading": "Google bağlantısı kuruluyor",
-          "done": "Tamam",
-          "waiting": "Sizi bekliyor",
-          "working": "Çalışıyor",
-          "stopped": "Durduruldu",
-          "doneCount": "{{count}} adım tamamlandı",
-          "more": "+ {{count}} adım daha"
-        },
-        "account": {
-          "title": "Hangi Google hesabını kullanmalıyım?",
-          "personal": "Kişisel hesap",
-          "work": "İş hesabı",
-          "note": "Her Google Cloud sayfası seçtiğiniz hesapla açılır."
-        },
-        "services": {
-          "title": "Hangi Google hizmetlerini kullanmalıyım?",
-          "note": "Bunlardan herhangi biriyle kişileri adlarına göre bulabilirim. Daha sonra başka hizmetler ekleyebilirsiniz."
+          "waiting": "Sizi bekliyor"
         },
         "continue": "Devam et",
         "connect": {
-          "titleAccount": "{{email}} hesabını bağlamak için oturum açın",
-          "title": "Bağlanmak için oturum açın",
-          "onComputer": "Bilgisayarınızdaki Orca’da Google hesabınızla oturum açın.",
           "signIn": "Google’da oturum aç"
         },
-        "movedDown": "Devamı aşağıda.",
         "connected": {
-          "heading": "Google bağlandı",
-          "canUse": "{{bot}}, {{services}} hizmetlerini kullanabilir."
+          "heading": "Google bağlandı"
         },
         "copied": "Kopyalandı. Google yöneticinize gönderin.",
         "action": {
-          "onComputer": "“{{action}}” işlemi için bilgisayarınızdaki Orca’yı kullanın.",
           "makeNewKey": "Yeni anahtar oluştur",
           "importKey": "Anahtar dosyasını içe aktar",
           "allow": "{{services}} için izin ver",
@@ -1383,9 +1348,6 @@
         "otherAccount": "Hesap değiştir",
         "letMe": "Bu işlemi ben yapayım",
         "step": {
-          "headingCount": "Sıra sizde · {{total}} adımdan {{n}}. adım",
-          "watching": "Sayfa izleniyor",
-          "onComputer": "Bu işlemi bilgisayarınızda Google Cloud üzerinden yapın.",
           "account": "Google’da oturum aç",
           "project": "Proje oluştur",
           "apis": "{{services}} hizmetlerini etkinleştirin",
@@ -1396,14 +1358,10 @@
           "connect": "Bağlan ve denetle"
         },
         "done": "Tamam",
-        "takeOver": "Buradan devral",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Takvim",
-          "files": "Drive, Dokümanlar ve E-Tablolar",
-          "gmailDescription": "E-postaları arar ve okur, taslak yazar, siz istediğinizde gönderir",
-          "calendarDescription": "Etkinlikleri görüntüler, oluşturur ve başka bir zamana taşır",
-          "filesDescription": "Dosyaları bulur, okur ve düzenler"
+          "files": "Drive, Dokümanlar ve E-Tablolar"
         },
         "notes": {
           "project": {
@@ -1413,15 +1371,6 @@
           "apis": {
             "project": "Üstte seçili projenin az önce oluşturduğunuz proje olduğunu doğrulayın.",
             "enable": "Önce <b>Next</b>, ardından <b>Enable</b> düğmesine tıklayın."
-          },
-          "branding": {
-            "start": "<b>Get started</b> düğmesine tıklayın.",
-            "name": "Uygulama adı olarak <b>Orca</b>, destek e-postası olarak kendi e-posta adresinizi girin.",
-            "external": "Audience: <b>External</b>.",
-            "internal": "Audience: <b>Internal</b>.",
-            "either": "Audience olarak Gmail hesabı için <b>External</b>, iş hesabı için <b>Internal</b> seçin.",
-            "contact": "İletişim e-postası olarak kendi e-posta adresinizi girin.",
-            "agree": "<b>I agree to the Google API Services: User Data Policy</b> kutusunu işaretleyin, ardından <b>Create</b> düğmesine tıklayın."
           },
           "links": {
             "domain": "<b>App domain</b> bölümüne ana sayfa ve gizlilik politikası bağlantılarını yapıştırın.",
@@ -1441,7 +1390,6 @@
         "blocker": {
           "stoppedWhy": "Kurulum durduruldu: {{reason}}",
           "stopped": "Kurulum durduruldu.",
-          "paused": "Kurulum {{step}} adımında duraklatıldı. Şu ana kadarki işlemler kaydedildi.",
           "yourTurn": "Sıra sizde: {{step}}.",
           "noKey": "Orca’nın önce uygulama anahtarına ihtiyacı var.",
           "keyGone": "Uygulama anahtarı artık çalışmıyor: Google Cloud’dan kaldırılmış.",
@@ -1453,7 +1401,6 @@
           "adminBlocked": "Şirketinizin Google yöneticisi şu hizmetleri engelledi: {{services}}.",
           "checkFailed": "Orca şu hizmetleri kontrol edemedi: {{services}}."
         },
-        "ownerStep": "3 adımdan {{step}}. adım",
         "adminRequest": "Lütfen Admin console’da (Security › API controls › Manage third-party app access) bu Google uygulamasını Trusted olarak işaretleyin: {{clientId}}"
       },
       "importDone": {
@@ -2349,6 +2296,8 @@
         "showMoreFiles": "{{count}} tane daha göster"
       },
       "connectorAsker": {
+        "captionPlace": "{{place}} aracılığıyla",
+        "caption": "{{name}} · {{place}} aracılığıyla",
         "directMessage": "{{source}} özel mesajı",
         "groupMessage": "{{source}} grup mesajı",
         "you": "Siz",
@@ -2362,6 +2311,10 @@
         "via": "{{name}} · {{bot}} aracılığıyla"
       },
       "slackMirror": {
+        "copyText": "Metni kopyala",
+        "reasonEmpty": "Gönderilecek içerik yoktu.",
+        "reasonTooLong": "Mesaj Slack için çok uzun.",
+        "reasonFile": "Bir dosya Slack için çok büyük.",
         "switch": "Bu sohbeti Slack’te paylaş",
         "delete": "Slack’ten sil",
         "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",
