@@ -147,6 +147,19 @@ describe('automatic naming of a hand-off chat', () => {
     }
   })
 
+  it('seeds a hand-off from a bot Home as a continued chat, not a second Home', async () => {
+    // Usage-limit and manual hand-offs build the same prompt; a padded or CRLF title reads the same.
+    const prompts = [
+      handOff({ sourceTitle: 'Home' }),
+      handOff({ sourceTitle: '  Home  ' }, true),
+      handOff({ sourceTitle: 'Home' }).replaceAll('\n', '\r\n')
+    ]
+    for (const prompt of prompts) {
+      expect((await autoName(prompt)).name).toBe('Continued chat')
+    }
+    expect((await autoName(handOff({ sourceTitle: 'Fix CI' }))).name).toBe('Fix CI')
+  })
+
   it('seeds any other first message from its own words', async () => {
     expect((await autoName('Plan the release')).name).toBe('Plan the release')
     const lookalike = handOff({ sourceTitle: 'Not a hand-off' }).replace('\n', '\nextra\n')
