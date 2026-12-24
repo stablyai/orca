@@ -40,7 +40,7 @@ export function installFatalSignalListenerGuard(target: EventEmitter = process):
     Object.defineProperty(target, method, {
       configurable: true,
       writable: true,
-      value: function (
+      value(
         this: EventEmitter,
         event: string | symbol,
         listener: (...args: unknown[]) => void

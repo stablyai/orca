@@ -5,6 +5,7 @@ import type { DiskTable } from './workspace-layout-disk-fields'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf } from '../workspace-layout-model'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type LayoutLoadChange = {
   /** A disk-field table name (workspace-layout-disk-fields.ts). */
@@ -132,14 +133,10 @@ export function diskRecords(session: WorkspaceSessionState): DiskRecords {
   return records
 }
 
-function isJsonRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 /** JSON with object keys sorted, so key order is not a change. */
 export function stableJson(value: unknown): string {
   return JSON.stringify(value, (_key, inner: unknown) => {
-    if (!isJsonRecord(inner)) {
+    if (!isPlainRecord(inner)) {
       return inner
     }
     const keys = Object.keys(inner)
@@ -174,7 +171,7 @@ export function sameJson(left: unknown, right: unknown): boolean {
     }
     return true
   }
-  if (!isJsonRecord(left) || !isJsonRecord(right)) {
+  if (!isPlainRecord(left) || !isPlainRecord(right)) {
     return false
   }
   let leftCount = 0
@@ -209,7 +206,7 @@ export function sameJsonExcluding(
   if (left === right) {
     return true
   }
-  if (!isJsonRecord(left) || !isJsonRecord(right)) {
+  if (!isPlainRecord(left) || !isPlainRecord(right)) {
     return false
   }
   let leftCount = 0

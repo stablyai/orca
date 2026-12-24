@@ -5,6 +5,7 @@ import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { addWslHostDistro } from '../sidebar/host-admission/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '../sidebar/host-admission/wsl/wsl-host-failure-text'
 import { runWslDistroAsHost } from '../sidebar/project-admission/host-selection/wsl-host-offer-actions'
@@ -68,9 +69,6 @@ export async function moveWslBridgeDistro(
     }
     openWslMoveDialogFor(distro, only)
   } catch (error) {
-    toastMoveFailed(
-      distro,
-      shortWslFailureReason(error instanceof Error ? error.message : String(error))
-    )
+    toastMoveFailed(distro, shortWslFailureReason(errorMessage(error)))
   }
 }
