@@ -35,7 +35,7 @@ it("puts a Claude resume's own folder on the claude invocation, after a cd to it
   expect(resumed!.launchCommand).toBe(
     "cd '/work/app' && CLAUDE_CONFIG_DIR='/home/me/.claude-a' claude '--resume' 's-1'"
   )
-  expect(resumed!.env).toEqual({ DISABLE_AUTOUPDATER: '1' })
+  expect(resumed!.env).toEqual({ DISABLE_AUTOUPDATER: '1', FORCE_AUTOUPDATE_PLUGINS: '1' })
 })
 
 it.each([
