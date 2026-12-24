@@ -14,7 +14,7 @@ function descriptions(agent: string, reported?: { name: string; description?: st
     agent,
     structured: {
       reported: reported?.map((entry) => ({ ...entry, kind: 'command' as const })),
-      conversationCommands: ['clear', 'compact'],
+      conversationCommands: agent === 'omp' ? ['clear', 'new'] : ['clear', 'compact'],
       mcpPanel: true
     },
     interactionModeSupported: true,
@@ -40,6 +40,14 @@ describe('structured slash descriptions on the phone', () => {
   it('localizes /new in a Codex chat', () => {
     expect(descriptions('codex').get('new')).toBe(
       '«components.native-chat.slashCommandDescriptions.newChat»'
+    )
+  })
+
+  it('distinguishes starting an OMP session from resetting its context', () => {
+    const rows = descriptions('omp', [])
+    expect(rows.get('new')).toBe('«components.native-chat.slashCommandDescriptions.newSession»')
+    expect(rows.get('clear')).toBe(
+      '«components.native-chat.slashCommandDescriptions.clearSessionContext»'
     )
   })
 

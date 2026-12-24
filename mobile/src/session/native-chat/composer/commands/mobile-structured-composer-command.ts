@@ -146,7 +146,7 @@ export async function dispatchMobileStructuredCommand(input: {
         }
       }
       input.pending.current = true
-      const restoreClear = command === 'clear' ? input.onClearSent?.() : undefined
+      const restoreClear = command !== 'compact' ? input.onClearSent?.() : undefined
       let accepted = false
       try {
         const result =

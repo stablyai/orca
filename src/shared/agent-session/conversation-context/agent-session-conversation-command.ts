@@ -2,7 +2,7 @@ import type { AgentSessionFailureFact } from '../failures/agent-session-failure'
 import type { AgentSessionFailureSentence } from '../failures/agent-session-failure-words'
 import type { AgentSessionQueuedSendReceipt } from '../agent-session-wire'
 
-export type AgentSessionConversationCommand = 'clear' | 'compact'
+export type AgentSessionConversationCommand = 'clear' | 'compact' | 'new'
 
 /** What the user typed and what a text-driven agent receives; `command` is the agent's own name for it. */
 export function agentSessionCompactCommandText(
@@ -58,7 +58,7 @@ export type AgentSessionConversationCommandRecord = AgentSessionConversationComm
 export function isAgentSessionConversationCommand(
   value: unknown
 ): value is AgentSessionConversationCommand {
-  return value === 'clear' || value === 'compact'
+  return value === 'clear' || value === 'compact' || value === 'new'
 }
 
 export function isAgentSessionConversationCommandResult(

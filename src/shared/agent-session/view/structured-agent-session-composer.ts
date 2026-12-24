@@ -79,6 +79,7 @@ function commandParts(text: string, agent?: AgentType) {
   const argument = match[2]?.trim() ?? ''
   // Other commands take one line; a longer message that starts with their name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
+    !(agent === 'omp' && name === 'new') &&
     !CONVERSATION_COMMANDS.some((entry) => entry.name === name)
     ? null
     : { name, typed, argument }
@@ -115,6 +116,7 @@ export function isStructuredAgentSessionComposerCommand(
 ): boolean {
   const command = commandParts(text, agent)
   return Boolean(
+    (agent === 'omp' && command?.name === 'new') ||
     (command && structuredRecognizedCommands().some((entry) => entry.name === command.name)) ||
     (agentSessionInteractionCommand(agent ?? '', text) !== null &&
       snapshot.some((entry) => entry.id === 'interactionMode'))
@@ -149,6 +151,9 @@ export function prepareStructuredAgentSessionComposerCommand(
   _reported?: readonly AgentSessionSlashCommand[]
 ): (text: string) => boolean {
   const names = new Set(structuredRecognizedCommands().map((entry) => entry.name))
+  if (agent === 'omp') {
+    names.add('new')
+  }
   return (text) => {
     const command = commandParts(text, agent)
     return command !== null && names.has(command.name)
@@ -190,7 +195,11 @@ export function structuredAgentSessionCommandChangesConversation(
     const change = command.argument ? structuredAgentSessionGoalChange(command.argument) : null
     return change?.kind === 'set' || (change?.kind === 'status' && change.status === 'active')
   }
-  return command?.name === 'clear' || command?.name === 'compact'
+  return (
+    command?.name === 'clear' ||
+    command?.name === 'compact' ||
+    (agent === 'omp' && command?.name === 'new')
+  )
 }
 
 /** `/goal` with nothing after it: an entrance to goal mode, not an objective. */
@@ -264,7 +273,7 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   ) {
     return { handled: false, accepted: false, error: null }
   }
-  if (command.name === 'clear' || command.name === 'compact') {
+  if (command.name === 'clear' || command.name === 'compact' || command.name === 'new') {
     if (isAgentOwnedCompact(command.typed, controller)) {
       return { handled: false, accepted: false, error: null }
     }

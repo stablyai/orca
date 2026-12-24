@@ -30,6 +30,7 @@ import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
+import { OmpStructuredSessionAdapter } from '../../../omp/omp-structured-session-adapter'
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
 import {
@@ -215,7 +216,8 @@ function createAcpAdapter(
     })
     const part =
       spec.agent === 'cursor' ? withCursorAcpWorkspaceTrust(rawPart, deps.workspaceTrust) : rawPart
-    return new AcpStructuredSessionAdapter({
+    const Adapter = spec.agent === 'omp' ? OmpStructuredSessionAdapter : AcpStructuredSessionAdapter
+    return new Adapter({
       spec,
       textTaskLaunch: {
         resolveEnvironment: sources.resolveBaseEnvironment,

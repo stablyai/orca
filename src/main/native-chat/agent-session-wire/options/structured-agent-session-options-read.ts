@@ -290,7 +290,11 @@ export async function readStructuredAgentSessionOptions(
             supported: false,
             reason: 'unsupported'
           }),
-    conversationCommands: capabilities?.compact ? ['clear', 'compact'] : ['clear'],
+    conversationCommands: [
+      'clear',
+      ...(capabilities?.compact ? (['compact'] as const) : []),
+      ...(agent === 'omp' ? (['new'] as const) : [])
+    ],
     ...(capabilities?.compact && capabilities.compactInstructions
       ? { compactInstructions: true }
       : {}),

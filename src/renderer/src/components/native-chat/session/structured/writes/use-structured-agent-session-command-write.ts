@@ -95,7 +95,7 @@ export function useStructuredAgentSessionCommandWrite(
           'agentSession.conversationCommand',
           agentSessionConversationCommandFields(command, { instructions, delivery })
         )
-      if (command !== 'clear') {
+      if (command === 'compact') {
         return send()
       }
       const release = holdStructuredAgentSessionSends(sessionId)

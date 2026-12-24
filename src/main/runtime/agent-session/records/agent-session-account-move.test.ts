@@ -82,6 +82,7 @@ it('commits moves only against the released proof and carries them across reatta
       () => ({
         sessionId,
         fence: 2,
+        retainProviderHandle: false,
         now: NOW,
         command: {
           ...operation,
