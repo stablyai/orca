@@ -265,7 +265,7 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
     return live
   }
 
-  protected liveTranscriptSource(
+  private liveTranscriptSource(
     id: string,
     authority: number
   ): TerminalAgentTranscriptSource | null {

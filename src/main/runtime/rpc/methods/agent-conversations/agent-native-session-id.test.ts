@@ -203,6 +203,24 @@ describe('agent.show native session ids', () => {
     }
   )
 
+  it("never takes the id of an exited agent's resume-only row, which has no place", async () => {
+    sleptAgentLinkedTo(CLAUDE_SESSION)
+    vi.spyOn(
+      fake<{ liveTranscriptSource: () => unknown }>(agentHookServer),
+      'liveTranscriptSource'
+    ).mockReturnValue({ providerSession: { key: 'session_id', id: CLAUDE_SESSION } })
+
+    const shown = await dispatch<AgentShowResult>(
+      runtimeWithSleptPane({ origin: 'quit' }),
+      'agent.show',
+      {
+        id: `orca_session_id:${TERMINAL_AGENT}`
+      }
+    )
+
+    expect(shown).toMatchObject({ kind: 'terminal', places: [], nativeSessionId: null })
+  })
+
   it("never takes the id of a saved record its persisted provider key doesn't name", async () => {
     sleptAgentLinkedTo('77777777-7777-4777-8777-777777777777')
 

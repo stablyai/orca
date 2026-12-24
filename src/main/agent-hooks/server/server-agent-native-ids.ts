@@ -9,18 +9,16 @@ type SleepingAgentSighting = Pick<
 >
 
 export abstract class AgentHookServerAgentNativeIds extends AgentHookServerAgentIdentities {
-  /** Terminal agent `id`'s provider session id: a live row of its persisted provider key, else the
-   *  saved sleeping record of that complete key. Metadata only, so unlike a transcript read it
-   *  also answers for a WSL key; null when nothing names it now or the store cannot answer. */
+  /** Terminal agent `id`'s provider session id from the saved sleeping record of its complete
+   *  persisted provider key. Metadata only, so unlike a transcript read it also answers for a WSL
+   *  key; null when no record names it or the store cannot answer. Live rows are left out: an open
+   *  pane already names the id through its place, and a resume-only row of an exited agent has no
+   *  place, so it must not supply one. */
   async terminalAgentProviderSessionId(
     id: string,
     readSleeping: () => Readonly<Record<string, SleepingAgentSighting>>
   ): Promise<string | null> {
     const authority = this.agentIdentities.authority()
-    const live = this.liveTranscriptSource(id, authority)
-    if (live) {
-      return live.providerSession.id
-    }
     const linked = await this.agentIdentities.providerKeyOf(id)
     if (
       authority !== this.agentIdentities.generation ||
