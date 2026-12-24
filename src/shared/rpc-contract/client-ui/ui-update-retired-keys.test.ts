@@ -11,3 +11,13 @@ describe('ui.set from a client of the reverted Group by Host build', () => {
     })
   })
 })
+
+describe('ui.set statusBarItems forward compatibility', () => {
+  it('keeps known status bar items when a newer viewer sends an unknown item id', () => {
+    expect(UiUpdate.parse({ statusBarItems: ['claude', 'future-provider', 'ports'] })).toEqual({
+      statusBarItems: ['claude', 'ports']
+    })
+    expect(UiUpdate.parse({ statusBarItems: [] })).toEqual({ statusBarItems: [] })
+    expect(UiUpdate.parse({ statusBarItems: ['future-provider'] })).toEqual({})
+  })
+})

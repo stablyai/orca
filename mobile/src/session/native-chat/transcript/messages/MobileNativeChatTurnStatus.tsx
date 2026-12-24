@@ -1,20 +1,29 @@
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
-import { nativeChatElapsedSeconds } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import { Activity, ChevronRight } from 'lucide-react-native'
+import {
+  formatNativeChatDuration,
+  nativeChatElapsedSeconds
+} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import {
+  mobileNativeChatTurnSummaryWords,
+  type MobileNativeChatTurnSummary
+} from '../turn-state/mobile-native-chat-turn-summary'
 import {
   formatMobileNativeChatTurnStatusLabel,
   nativeChatTurnStatusCopy
 } from './native-chat-turn-status-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
+import { useWorkingShimmer } from '../../../../components/motion/use-working-motion'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useNow } from '../../../../hooks/use-now'
+import { useSharedNowSnapshot } from '../../../../hooks/use-now'
 import {
   chatMetaType,
   chatRowType,
@@ -26,12 +35,20 @@ import {
   TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 
-// Stop ticking settled turns so old transcripts retain no timers.
-function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
-  // Preserves the pre-stamp epoch for the frame before the turn's startedAt lands.
-  const [mountedAt] = useState(() => Date.now())
-  const now = useNow(1_000, counting)
-  return counting ? nativeChatElapsedSeconds(startedAt, mountedAt, now) : 0
+const UNFINISHED: ReadonlySet<string> = new Set(['failure', 'cancellation', 'superseded'])
+
+function WorkingTime({
+  startedAt,
+  mountedAt
+}: {
+  startedAt: number | null
+  mountedAt: number
+}): string {
+  const t = useMobileTranslation()
+  const elapsedSeconds = useSharedNowSnapshot(1_000, (now) =>
+    nativeChatElapsedSeconds(startedAt, mountedAt, now)
+  )
+  return formatMobileNativeChatTurnStatusLabel({ elapsedSeconds }, t)
 }
 
 export function MobileNativeChatTurnStatus({
@@ -43,7 +60,8 @@ export function MobileNativeChatTurnStatus({
   fontScale = 1,
   onToggleExpanded,
   trailing,
-  live = false
+  live = false,
+  summary
 }: {
   pendingLabel?: string
   startedAt: number | null
@@ -56,16 +74,43 @@ export function MobileNativeChatTurnStatus({
   trailing?: React.ReactNode
   /** The live line under it would only say "Working…" or "Waiting for <agent>…", so it is not drawn: the row spins in its place. */
   live?: boolean
+  /** What the turn did: a settled turn that succeeded says this, with its time at the row's end. */
+  summary?: MobileNativeChatTurnSummary
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
-  const settled = workedSeconds != null || Boolean(pendingLabel)
-  const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
-  const label =
+  const waitingOnYou = useContext(MobileNativeChatWaitingOnYouContext) && workedSeconds == null
+  const waitingLabel = waitingOnYou ? t('chat.turnStatus.waitingForYou', 'Waiting for you') : null
+  const settled = workedSeconds != null || Boolean(pendingLabel ?? waitingLabel)
+  // The fallback starts at mount, even if the turn first appears as a pending request.
+  const [mountedAt] = useState(() => Date.now())
+  // A failed or stopped turn keeps saying so; one that went through says what it did.
+  const said =
+    summary &&
+    (summary.clauses.length > 0 || summary.failed > 0 || summary.workers > 0) &&
+    workedSeconds != null &&
+    !UNFINISHED.has(verdict ?? '')
+      ? mobileNativeChatTurnSummaryWords(summary, t)
+      : null
+  // A chat's settled line says how long the turn took, as ChatGPT's "Thought for 12s"; its steps are a
+  // tap away and its files sit in the card under the reply. A room, which names who spoke, keeps its steps.
+  const inline = !bot?.showName
+  const words =
     pendingLabel ??
-    formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
+    waitingLabel ??
+    (inline ? null : said?.words) ??
+    (workedSeconds == null
+      ? null
+      : formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds: 0, verdict }, t))
+  const durationWords =
+    !inline && said && workedSeconds != null ? formatNativeChatDuration(workedSeconds, t) : null
+  const duration = durationWords ? (
+    <Text style={[styles.value, chatMetaType(fontScale)]} numberOfLines={1}>
+      {durationWords}
+    </Text>
+  ) : null
   const nameScale =
     fontScale !== 1
       ? scaledType(
@@ -75,37 +120,53 @@ export function MobileNativeChatTurnStatus({
         )
       : null
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
+  // A live turn's words shimmer like its live line's; a settled one's rest.
+  const shimmer = useWorkingShimmer(live && !settled, colors.textMuted, colors.textPrimary)
+  // The failure never truncates away: the summary's words shrink before it does.
+  const failure = said?.failed ? (
+    <Text
+      style={[styles.failed, bot?.showName && !words && styles.labelBesideName, labelScale]}
+      numberOfLines={1}
+    >
+      {words ? ` · ${said.failed}` : said.failed}
+    </Text>
+  ) : null
   const spinner =
     live && !settled ? (
-      <LoadingSpinner size={scaledTranscriptGlyphSize(fontScale, 14)} color={colors.textMuted} />
+      <MobileNativeChatBreathing active>
+        <Activity
+          size={scaledTranscriptGlyphSize(fontScale, 14)}
+          color={colors.textMuted}
+          strokeWidth={2}
+        />
+      </MobileNativeChatBreathing>
     ) : null
 
-  const identity = bot ? (
+  // A settled chat line is words alone, on the prose's edge; the live one keeps its spinner in the glyph slot.
+  const identity = bot?.showName ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
   ) : spinner ? (
     <View style={styles.identity}>{spinner}</View>
-  ) : // With no face and nothing spinning, an empty slot would indent the words off the prose edge.
-  null
+  ) : null
 
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [
-          styles.row,
-          styles.hit,
-          workedSeconds != null && (expanded ? styles.workedOpen : styles.worked),
-          pressed && styles.pressed
-        ]}
+        style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={
-          bot
-            ? `${bot.name}, ${label}, ${nativeChatTurnStatusCopy(t).toggleDetails}`
-            : nativeChatTurnStatusCopy(t).toggleDetails
-        }
+        accessibilityLabel={[
+          bot?.name,
+          words || null,
+          said?.failed,
+          durationWords,
+          nativeChatTurnStatusCopy(t).toggleDetails
+        ]
+          .filter(Boolean)
+          .join(', ')}
       >
         {identity}
         {bot?.showName ? (
@@ -113,13 +174,17 @@ export function MobileNativeChatTurnStatus({
             {bot.name}
           </Text>
         ) : null}
-        <Text
-          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-        <View style={expanded ? styles.caretOpen : undefined}>
+        {words ? (
+          <Text
+            style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+            numberOfLines={1}
+          >
+            {words}
+          </Text>
+        ) : null}
+        {failure}
+        {duration}
+        <View style={[!inline && !duration && styles.rowEnd, expanded && styles.caretOpen]}>
           <ChevronRight
             size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
             color={colors.textMuted}
@@ -130,28 +195,34 @@ export function MobileNativeChatTurnStatus({
     )
   }
 
+  const label = words ?? <WorkingTime startedAt={startedAt} mountedAt={mountedAt} />
   return (
-    <View style={[styles.row, styles.apart, workedSeconds != null && styles.worked]}>
+    <View style={styles.row}>
       {identity}
-      {bot ? spinner : null}
+      {bot?.showName ? spinner : null}
       {bot?.showName ? (
         <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}
         </Text>
       ) : null}
-      <Text
-        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
+      {label ? (
+        <Text
+          ref={shimmer.ref}
+          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale, shimmer.style]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      ) : null}
+      {failure}
+      {duration}
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
   )
 }
 
-// One 32 pt turn line on the prose edge. A bot's 20 pt face or the live spinner fills the glyph slot, so
-// the words sit on the event lines' text column; with neither, they start on the prose edge like a reply.
+// One 32 pt turn line. A bot's face, the live spinner or nothing fills the glyph slot, so the words always
+// sit on the event lines' text column. The list sets the space around it.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
@@ -160,14 +231,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: spacing.xxl,
     paddingHorizontal: layout.screenInset
   },
-  // The 32 pt line inside a 44 pt target; the rows around it pad their own 8 pt part gap.
+  // The 32 pt line inside a 44 pt target.
   hit: turnLineHit,
-  // Set apart from the message above it, live or settled.
-  apart: { paddingTop: spacing.sm },
-  // Collapsed, the reply comes next: 16 pt before it. Open, its own rows follow as one tight block, the way
-  // the activity rows under it stack.
-  worked: { paddingTop: spacing.sm, paddingBottom: spacing.lg, marginVertical: 0 },
-  workedOpen: { paddingTop: spacing.sm },
   // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
     width: TRANSCRIPT_GLYPH_SLOT,
@@ -197,6 +262,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trailing: {
     marginLeft: 'auto'
   },
+  // A room's turn time at the row's end, as tool rows hold theirs.
+  value: {
+    marginLeft: 'auto',
+    flexShrink: 0,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums']
+  },
+  failed: {
+    color: colors.statusRed,
+    flexShrink: 0
+  },
+  // With no time beside it, the chevron still holds the row's end.
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   }

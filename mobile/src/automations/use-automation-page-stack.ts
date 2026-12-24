@@ -58,6 +58,9 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
       runPager.forget()
     })
   }
+  // The open actions stay stable across renders, so the compiler can reuse run selection handlers.
+  const openFromList = pager.open
+  const openFromDetail = runPager.open
   function openRun(run: MobileAutomationRun, scope: AutomationRunScope) {
     if (view.current !== 'list') {
       return
@@ -66,7 +69,7 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     view.current = 'run-over-list'
     setOpenedRun({ run, scope })
     setListCovered(true)
-    pager.open('run')
+    openFromList('run')
   }
   function detailVisit(): number | null {
     return view.current === 'detail' ? version.current : null
@@ -83,7 +86,7 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     view.current = 'run-over-detail'
     setOpenedRun({ run, scope })
     setDetailCovered(true)
-    runPager.open('run')
+    openFromDetail('run')
     return true
   }
   function closeRun() {

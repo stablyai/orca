@@ -40,6 +40,9 @@ async function runPs(pid: number): Promise<string> {
     maxOutputBytes: PROCESS_TABLE_MAX_BYTES,
     callerRunsPs: true
   })
+  if (inProcess?.stalled) {
+    throw new Error('PTY foreground group is unavailable')
+  }
   const result =
     inProcess && !inProcess.timedOut
       ? inProcess
