@@ -44,6 +44,7 @@ Structured chats launch the agent with the **Command** and **Arguments** saved f
 Under **Settings → Agents**, choose **Manual**, **Auto**, or **Yolo** for new Claude and Codex terminal and structured-chat sessions. **Auto** lets supported agents approve routine actions themselves; use **Other agents** to choose Manual or Yolo for agents without Auto support. An existing chat keeps its own mode when you change the default or switch models.
 
 - If Codex automatic review denies an action, chat explains the denial and offers **Approve once** for that action.
+- In a Claude chat, **Full access** also approves requests that come from your own `ask` rules and from hooks that answer `ask`. A hook that answers `deny` still blocks the action. If an `ask` rule or hook guards something important, use **Approve for me** or another mode, where Claude's request still comes to you.
 - In a Codex chat running in **Ask** mode, Orca keeps workspace access read-only until Codex requests an edit. Approve that request to let the edit proceed, or start the chat in **Approve for me** or **Full access** when that is appropriate for the work. A permission choice affects the next turn; work already running keeps the permission it started with.
 
 ### Restart resume and deleting chats

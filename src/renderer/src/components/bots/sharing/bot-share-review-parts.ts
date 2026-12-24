@@ -3,7 +3,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
-import { BOT_CONNECTORS } from '../bot-connectors'
+import { BOT_CONNECTORS } from '../connectors/bot-connectors'
 import type { BotSharePage } from './bot-share-pages'
 
 export type BotShareReviewList =
