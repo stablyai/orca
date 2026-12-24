@@ -21,7 +21,12 @@ const bridge = createRemoteRuntimeTransportMocks({
 beforeEach(bridge.resetRemoteRuntimeTransport)
 afterEach(() => vi.unstubAllGlobals())
 
-async function createPane(environmentId = wsl, hydrated = true, tabId = 'tab-1') {
+async function createPane(
+  environmentId = wsl,
+  hydrated = true,
+  tabId = 'tab-1',
+  trustWorktreeId?: string
+) {
   const { replaceRuntimeEnvironmentRevisions: publish, runtimeEnvironmentLifetime } =
     await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
@@ -29,7 +34,8 @@ async function createPane(environmentId = wsl, hydrated = true, tabId = 'tab-1')
   const transport = createRemoteRuntimePtyTransport(environmentId, {
     worktreeId: 'wt-1',
     tabId,
-    leafId: 'pane:1'
+    leafId: 'pane:1',
+    trustWorktreeId
   })
   const replaceParent = () => publish([host], { retired: [host.id], sameHost: [] })
   return {
@@ -90,11 +96,13 @@ it.each([
   ['web-terminal-host-tab-1', 'connect'],
   ['tab-1', 'connect'],
   ['web-terminal-host-tab-1', 'attach'],
-  ['tab-1', 'attach']
+  ['tab-1', 'attach'],
+  // Asks what the host supports before it creates, through a probe that isn't marked automatic.
+  ['tab-1', 'connect', 'wt-1']
 ] as const)(
-  'lets a failed first open (%s, %s) wake an idle-stopped host only when the user asks again',
-  async (tabId, entry) => {
-    const { transport } = await createPane(wsl, true, tabId)
+  'lets a failed first open (%s, %s, %s) wake an idle-stopped host only when the user asks again',
+  async (tabId, entry, trustWorktreeId?: string) => {
+    const { transport } = await createPane(wsl, true, tabId, trustWorktreeId)
     onTestFinished(() => transport.destroy?.())
     const wakes: boolean[] = []
     bridge.runtimeCall.mockImplementation(async ({ background }) => {
@@ -106,7 +114,7 @@ it.each([
     } else {
       void transport.connect({ url: '', callbacks: {} })
     }
-    await vi.waitFor(() => expect(wakes).toContain(false), 5_000)
+    await vi.waitFor(() => expect(wakes.filter((wake) => !wake).length).toBeGreaterThan(1), 5_000)
     expect(wakes[0]).toBe(true)
     expect(wakes.lastIndexOf(true)).toBeLessThan(wakes.indexOf(false))
 
