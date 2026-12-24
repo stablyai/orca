@@ -68,8 +68,7 @@ import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-j
 
 /** Single-writer records/operation ledger in the host chat-journal database. */
 
-export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
-  AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
+export const AGENT_SESSION_LEASE_TTL_MS = 180_000
 
 export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
@@ -178,6 +177,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
 
   /** Records whose lease may be held: what renewal and restart reconciliation visit. */
+  hasUnreconciledLease = (): boolean => this.transactions.leaseHolders.hasUnreconciled()
+
   listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
 
   /** Replaced runtimes captured at load; absent for sessions this runtime created. */

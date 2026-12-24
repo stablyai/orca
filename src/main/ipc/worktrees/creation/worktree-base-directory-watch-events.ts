@@ -44,7 +44,7 @@ export function isLiveNativeGitCommonWatchRepo(repoId: string): boolean {
     watch !== undefined &&
     !watch.disposed &&
     watch.subscription.isNativeLive?.() === true &&
-    !watch.mainWindow.isDestroyed()
+    hasLiveFullWindowOrFallback(watch.mainWindow)
   )
 }
 

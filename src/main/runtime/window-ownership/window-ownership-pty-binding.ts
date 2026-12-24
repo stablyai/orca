@@ -4,6 +4,10 @@ import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import {
+  settleHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import { ownerOfTab, ptyTabResolver } from './window-group-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -66,6 +70,24 @@ export function unbindWindowPty(
   state.tabByPty.delete(ptyId)
   state.holderByPty.delete(ptyId)
   ports.ptys.clearPtyHolder(ptyId)
+}
+
+export function deliverLateHeldPtyInput(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  ownerOfPty: (ptyId: string) => string | undefined,
+  ptyId: string,
+  segments: readonly MainHeldPtyInputSegment[],
+  allowed: ReadonlySet<WorkspaceIdentity>
+): void {
+  const ws = state.workspaceByPty.get(ptyId)
+  const ok =
+    ws !== undefined &&
+    allowed.has(ws) &&
+    ports.ptys.movePtyToWindow(ptyId, ownerOfPty(ptyId) ?? MAIN_WINDOW_KEY, segments)
+  if (!ok) {
+    settleHeldPtyInput(segments, false)
+  }
 }
 
 export function syncWindowPtyHolders(

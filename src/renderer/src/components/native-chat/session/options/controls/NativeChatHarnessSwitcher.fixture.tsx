@@ -128,9 +128,11 @@ const surface: SessionOptionsSurface = {
 }
 
 function SwitcherFrame({
-  harnessSwitch
+  harnessSwitch,
+  closed
 }: {
   harnessSwitch: NativeChatHarnessSwitchControl
+  closed?: boolean
 }): React.JSX.Element {
   return (
     <div className="native-chat-appearance flex min-h-[340px] flex-col justify-end bg-chat-pane p-4">
@@ -140,7 +142,7 @@ function SwitcherFrame({
           snapshot={claudeSnapshot}
           isWorking={Boolean(harnessSwitch.pendingSwitch)}
           harnessSwitch={harnessSwitch}
-          defaultOpen
+          defaultOpen={!closed}
         />
       </div>
     </div>
@@ -181,4 +183,34 @@ export const pendingNextTurn = defineFixture({
       }}
     />
   )
+})
+
+const cliStage: NativeChatHarnessSwitchControl = {
+  activeAgent: 'claude',
+  pendingSwitch: { agent: 'codex', model: 'gpt-6.2-sol', changedVia: 'cli' },
+  pickedTargetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } },
+  targetModelLabel: 'GPT-6.2-Sol',
+  selectedAgent: 'codex',
+  switching: false,
+  entries: sampleEntries,
+  switchTo: noopSwitch
+}
+
+/** A stage made from the command line: its model label and where it came from, with Cancel. */
+export const pendingFromCli = defineFixture({
+  width: 460,
+  render: () => <SwitcherFrame harnessSwitch={cliStage} />
+})
+
+/** The same stage on the closed pill, with its tooltip. */
+export const pendingFromCliPill = defineFixture({
+  width: 460,
+  interact: async () => {
+    const trigger = document.querySelector('[aria-haspopup="dialog"]')
+    for (const type of ['pointerenter', 'pointermove']) {
+      trigger?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }))
+    }
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  },
+  render: () => <SwitcherFrame harnessSwitch={cliStage} closed />
 })

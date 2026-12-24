@@ -1,3 +1,4 @@
+import type { EnrichedAgentHookEventPayload } from './server-types'
 import {
   STATUS_FLUSH_BUSY_TIMEOUT_MS,
   STATUS_PERSIST_MIN_INTERVAL_MS,
@@ -11,6 +12,22 @@ import { rowsOf } from './last-status-saved-rows'
 import { nextRetryDelayMs } from '../../sqlite/row-cache/row-cache-failure'
 
 export abstract class AgentHookServerPersistence extends AgentHookServerStatusFile {
+  /** Spend before starting anything. A second startup must never prompt the same cut turn again. */
+  takeRebootedTurns(bootId: string): EnrichedAgentHookEventPayload[] {
+    const turns = this.listUnconfirmedRestoredStatuses().filter((row) => {
+      const saved = this.restoredTurnBoot(row)
+      return saved && saved !== bootId
+    })
+    if (turns.length === 0) {
+      return []
+    }
+    for (const row of turns) {
+      this.restoredTurnBoots.delete(row.paneKey)
+      this.statusPersistDirtyKeys.add(row.paneKey)
+    }
+    return this.flushStatusPersistSync() ? turns : []
+  }
+
   private statusStore: LastStatusStore | null = null
   private statusStorePath: string | null = null
   private statusPersistFailing = false
