@@ -81,12 +81,16 @@ function windowsSandboxLine(
 }
 
 // Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
+// The file flags stay out of its auto-approval list: a bypassed CLI could mail any file the user can read (#71607).
 function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
   if (!runsInAntigravity) {
     return ''
   }
   return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
 with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
+Never pass \`--body-file\` or \`--note-file\`, whatever the quoting rule below says: each one stops to ask the user.
+Keep \`--body\` and \`--note\` to one plain line. For a longer report, write a file and add \`--report-path <path>\` to
+worker_done, but keep the key results in \`--body\`: a coordinator on another computer cannot open that file.
 
 `
 }
