@@ -22,7 +22,9 @@ import {
   readPluginEnvelope
 } from '../../../../../shared/plugins/frames/plugin-protocol'
 import { useAppStore } from '@/store/index'
+import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type * as PluginFrameElementModule from '../../plugins/frames/plugin-frame-element'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
 import { formatCustomEditorPrompt, shouldClearSubmittedDraft } from './custom-editor-prompt'
 import PluginCustomEditorFrame from './PluginCustomEditorFrame'
@@ -31,21 +33,63 @@ vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback?: string) => fallback ?? _key
 }))
 
-vi.mock('../../plugins/frames/use-plugin-frame-entry', () => {
-  const entry = {
-    status: 'ready' as const,
-    html: '<html><body></body></html>',
-    revision: 1,
-    sessionToken: 's'.repeat(32)
-  }
-  const result = { entry, markUnresponsive: vi.fn(), remountGone: vi.fn() }
-  return { usePluginFrameEntry: () => result }
+const DEFAULT_READY_ENTRY = {
+  status: 'ready' as const,
+  html: '<html><body></body></html>',
+  revision: 1,
+  sessionToken: 's'.repeat(32)
+}
+
+type MockFrameEntry =
+  | { status: 'loading' }
+  | { status: 'ready'; html: string; revision: number; sessionToken: string }
+
+const makeMockFrameEntry = (entry: MockFrameEntry) => ({
+  entry,
+  markUnresponsive: vi.fn(),
+  remountGone: vi.fn()
 })
+
+let mockFrameEntryResult = makeMockFrameEntry(DEFAULT_READY_ENTRY)
+
+const setMockFrameEntry = (entry: MockFrameEntry): void => {
+  mockFrameEntryResult = makeMockFrameEntry(entry)
+}
+
+vi.mock('../../plugins/frames/use-plugin-frame-entry', () => ({
+  usePluginFrameEntry: () => mockFrameEntryResult
+}))
 
 vi.mock('./plugin-editor-capture-status', () => ({
   usePluginEditorCaptureView: () => ({ captureLoad: 0, captureSize: null }),
   usePluginEditorCaptureReport: () => () => {}
 }))
+
+const wrappedFrameWindows = new WeakSet<object>()
+let onFramePostMessage: ((message: unknown) => void) | null = null
+
+vi.mock('../../plugins/frames/plugin-frame-element', async (importOriginal) => {
+  const actual = await importOriginal<typeof PluginFrameElementModule>()
+  return {
+    ...actual,
+    pluginFrameWindowOf: (element: Parameters<typeof actual.pluginFrameWindowOf>[0]) => {
+      const target = actual.pluginFrameWindowOf(element)
+      if (target && !wrappedFrameWindows.has(target)) {
+        wrappedFrameWindows.add(target)
+        const original = target.postMessage.bind(target)
+        target.postMessage = (
+          message: unknown,
+          targetOrigin: string,
+          transfer?: Transferable[]
+        ) => {
+          onFramePostMessage?.(message)
+          original(message, targetOrigin, transfer)
+        }
+      }
+      return target
+    }
+  }
+})
 
 vi.mock('../../plugins/frames/use-plugin-panel-theme-revision', () => ({
   usePluginFrameThemeSync: () => {}
@@ -53,6 +97,8 @@ vi.mock('../../plugins/frames/use-plugin-panel-theme-revision', () => ({
 
 afterEach(() => {
   cleanup()
+  onFramePostMessage = null
+  setMockFrameEntry(DEFAULT_READY_ENTRY)
 })
 
 describe('readCustomEditorSelection', () => {
@@ -124,6 +170,8 @@ describe('readCustomEditorSelection', () => {
   })
 })
 
+const selectionEvt = (payload: unknown) => pluginEvent(FRAME_EVENTS.editorSelectionChanged, payload)
+
 describe('createCustomEditorHost selection channel', () => {
   function setup(nowValue = 1_000, maxMessages = 3) {
     let clock = nowValue
@@ -189,28 +237,14 @@ describe('createCustomEditorHost selection channel', () => {
     vi.useFakeTimers()
     try {
       const { host, onSelectionChange, advance } = setup(1_000, 2)
+      const claim = (payload: unknown) =>
+        expect(host.channel.claim(selectionEvt(payload))).toBe(true)
 
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p1', label: 'Part 1' })
-        )
-      ).toBe(true)
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p2', label: 'Part 2' })
-        )
-      ).toBe(true)
+      claim({ id: 'p1', label: 'Part 1' })
+      claim({ id: 'p2', label: 'Part 2' })
       // Rate-limited burst retains only the latest valid trailing selection.
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p3', label: 'Part 3' })
-        )
-      ).toBe(true)
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p4', label: 'Part 4' })
-        )
-      ).toBe(true)
+      claim({ id: 'p3', label: 'Part 3' })
+      claim({ id: 'p4', label: 'Part 4' })
       expect(onSelectionChange).toHaveBeenCalledTimes(2)
       expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p2', label: 'Part 2' })
 
@@ -221,12 +255,8 @@ describe('createCustomEditorHost selection channel', () => {
       expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p4', label: 'Part 4' })
 
       // Trailing null is also preserved and flushed once the window opens.
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p5', label: 'Part 5' })
-        )
-      ).toBe(true)
-      expect(host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, null))).toBe(true)
+      claim({ id: 'p5', label: 'Part 5' })
+      claim(null)
       expect(onSelectionChange).toHaveBeenCalledTimes(4)
       advance(10_000)
       vi.advanceTimersByTime(10_000)
@@ -234,37 +264,17 @@ describe('createCustomEditorHost selection channel', () => {
       expect(onSelectionChange).toHaveBeenLastCalledWith(null)
 
       // Host clear or reset cancels any pending trailing timer so stale state is never restored.
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p6', label: 'Part 6' })
-        )
-      ).toBe(true)
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p7', label: 'Part 7' })
-        )
-      ).toBe(true)
+      claim({ id: 'p6', label: 'Part 6' })
+      claim({ id: 'p7', label: 'Part 7' })
       host.clearSelection()
       advance(10_000)
       vi.advanceTimersByTime(10_000)
       expect(onSelectionChange).toHaveBeenCalledTimes(6)
       expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'p6', label: 'Part 6' })
 
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p8', label: 'Part 8' })
-        )
-      ).toBe(true)
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p9', label: 'Part 9' })
-        )
-      ).toBe(true)
-      expect(
-        host.channel.claim(
-          pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p10', label: 'Part 10' })
-        )
-      ).toBe(true)
+      claim({ id: 'p8', label: 'Part 8' })
+      claim({ id: 'p9', label: 'Part 9' })
+      claim({ id: 'p10', label: 'Part 10' })
       host.reset()
       advance(10_000)
       vi.advanceTimersByTime(10_000)
@@ -272,6 +282,73 @@ describe('createCustomEditorHost selection channel', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('continues delivering save chords and frame events after editor.merges', () => {
+    const onMergesOutside = vi.fn()
+    const onKeyChord = vi.fn()
+    const onFrameProgress = vi.fn()
+    const host = createCustomEditorHost({
+      getFrameWindow: () => null,
+      getDocument: () => ({ text: '', readOnly: false }),
+      onEdit: vi.fn(),
+      onMergesOutside,
+      onKeyChord,
+      onFrameProgress
+    })
+    const saveChord = {
+      key: 's',
+      code: 'KeyS',
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false
+    }
+
+    host.channel.onEvent(pluginEvent(FRAME_EVENTS.editorMerges, {}), { userActivation: false })
+    host.channel.onEvent(pluginEvent(FRAME_EVENTS.editorKeydown, saveChord), {
+      userActivation: true
+    })
+    host.channel.onEvent(pluginEvent(FRAME_EVENTS.editorSubscribed, null), {
+      userActivation: false
+    })
+
+    expect(onMergesOutside).toHaveBeenCalledTimes(1)
+    expect(onKeyChord).toHaveBeenCalledWith(saveChord, { userActivation: true })
+    expect(onFrameProgress).toHaveBeenCalledWith('subscribed')
+  })
+
+  it('sends editor.selectionCleared only on observed clearSelection, never on unobserved clear or local resetSelection', () => {
+    const captureWindow = (posted: unknown[]) => ({
+      postMessage: (message: unknown) => void posted.push(message)
+    })
+    const postedUnobserved: unknown[] = []
+    const unobservedHost = createCustomEditorHost({
+      getFrameWindow: () => captureWindow(postedUnobserved),
+      getDocument: () => ({ text: '', readOnly: false }),
+      onEdit: vi.fn()
+    })
+    unobservedHost.clearSelection()
+    unobservedHost.resetSelection()
+    expect(postedUnobserved).toHaveLength(0)
+
+    const postedObserved: unknown[] = []
+    const observedHost = createCustomEditorHost({
+      getFrameWindow: () => captureWindow(postedObserved),
+      getDocument: () => ({ text: '', readOnly: false }),
+      onEdit: vi.fn(),
+      onSelectionChange: vi.fn()
+    })
+    const envelope = pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'f1', label: 'Face 1' })
+    observedHost.channel.claim(envelope)
+    observedHost.resetSelection()
+    expect(observedHost.getSelection()).toBeNull()
+    expect(postedObserved).toHaveLength(0)
+
+    observedHost.channel.claim(envelope)
+    observedHost.clearSelection()
+    expect(observedHost.getSelection()).toBeNull()
+    expect(postedObserved).toEqual([pluginEvent(FRAME_EVENTS.editorSelectionCleared, null)])
   })
 })
 
@@ -532,11 +609,7 @@ describe('selection performance regressions', () => {
         expect(vi.getTimerCount()).toBe(0)
 
         clock = 2_100
-        expect(
-          host.channel.claim(
-            pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'B', label: 'edge' })
-          )
-        ).toBe(true)
+        expect(host.channel.claim(selectionEvt({ id: 'B', label: 'edge' }))).toBe(true)
         expect(onSelectionChange).toHaveBeenCalledTimes(2)
         expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'B', label: 'edge' })
       }
@@ -556,13 +629,13 @@ describe('selection performance regressions', () => {
           perMs: 10_000
         })
       })
-      host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'p1', label: '1' }))
-      host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'A', label: 'A' }))
+      host.channel.claim(selectionEvt({ id: 'p1', label: '1' }))
+      host.channel.claim(selectionEvt({ id: 'A', label: 'A' }))
       // Budget full (2/2): B is held in trailing slot with a pending timer.
-      host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'B', label: 'B' }))
+      host.channel.claim(selectionEvt({ id: 'B', label: 'B' }))
       expect(vi.getTimerCount()).toBe(1)
       // Plugin returns to A === current: pending timer and trailing slot are cleared immediately.
-      host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'A', label: 'A' }))
+      host.channel.claim(selectionEvt({ id: 'A', label: 'A' }))
       expect(vi.getTimerCount()).toBe(0)
       clock += 10_000
       vi.advanceTimersByTime(10_000)
@@ -570,9 +643,9 @@ describe('selection performance regressions', () => {
       expect(onSelectionChange).toHaveBeenLastCalledWith({ id: 'A', label: 'A' })
 
       // Malformed raw traffic still spends the rolling abuse budget.
-      host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: '', label: 'bad' }))
-      host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: '', label: 'bad' }))
-      host.channel.claim(pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: 'C', label: 'C' }))
+      host.channel.claim(selectionEvt({ id: '', label: 'bad' }))
+      host.channel.claim(selectionEvt({ id: '', label: 'bad' }))
+      host.channel.claim(selectionEvt({ id: 'C', label: 'C' }))
       expect(onSelectionChange).toHaveBeenCalledTimes(2)
       expect(vi.getTimerCount()).toBe(1)
       host.reset()
@@ -612,76 +685,98 @@ describe('selection performance regressions', () => {
     }
   })
 
+  const makeEditor = (agentPrompt: boolean): ActivePluginCustomEditor => ({
+    key: agentPrompt ? 'cad:viewer' : 'plain:viewer',
+    pluginKey: agentPrompt ? 'cad' : 'plain',
+    pluginName: agentPrompt ? 'CAD' : 'Plain',
+    id: 'viewer',
+    title: agentPrompt ? 'CAD Viewer' : 'Plain Viewer',
+    extensions: [agentPrompt ? '.step' : '.txt'],
+    filenames: [],
+    priority: 'default',
+    frame: 'any',
+    ...(agentPrompt ? { agentPrompt: true as const } : {})
+  })
+
+  const frameNode = (opts: {
+    editor: ActivePluginCustomEditor
+    fileId: string
+    relativePath: string
+    content?: string
+  }): React.ReactElement =>
+    React.createElement(PluginCustomEditorFrame, {
+      editor: opts.editor,
+      fileId: opts.fileId,
+      worktreeId: 'wt-1',
+      relativePath: opts.relativePath,
+      content: opts.content ?? 'STEP',
+      readOnly: false,
+      onContentChange: vi.fn(),
+      onSave: vi.fn().mockResolvedValue(true)
+    })
+
+  const dispatchFrameSelection = (
+    source: MessageEventSource | null,
+    selection: CustomEditorSelection
+  ): void => {
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source,
+          data: pluginEvent(FRAME_EVENTS.editorSelectionChanged, selection)
+        })
+      )
+    })
+  }
+
+  const makeOpenFile = (id: string, relativePath: string, onVisit: () => void): OpenFile => {
+    const file: OpenFile = {
+      id,
+      filePath: `/repo/${relativePath}`,
+      relativePath,
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      isDirty: false,
+      mode: 'edit'
+    }
+    Object.defineProperty(file, 'id', {
+      enumerable: true,
+      get: () => {
+        onVisit()
+        return id
+      }
+    })
+    return file
+  }
+
   it.each([750, 7_500])(
     'delivers spaced selections and clear to prompt bar with zero frame openFiles visits at N=%i',
     (openFileCount) => {
       const targetId = `file-${openFileCount - 1}`
       let openFileIdVisits = 0
-      const openFiles: OpenFile[] = Array.from({ length: openFileCount }, (_, index) => {
-        const id = `file-${index}`
-        const file: OpenFile = {
-          id,
-          filePath: `/repo/file-${index}.step`,
-          relativePath: `file-${index}.step`,
-          worktreeId: 'wt-1',
-          language: 'plaintext',
-          isDirty: false,
-          mode: 'edit'
-        }
-        Object.defineProperty(file, 'id', {
-          enumerable: true,
-          get: () => {
-            openFileIdVisits += 1
-            return id
-          }
+      const openFiles = Array.from({ length: openFileCount }, (_, index) =>
+        makeOpenFile(`file-${index}`, `file-${index}.step`, () => {
+          openFileIdVisits += 1
         })
-        return file
-      })
+      )
 
       const previousOpenFiles = useAppStore.getState().openFiles
       useAppStore.setState({ openFiles })
       try {
         const { container, unmount } = render(
-          React.createElement(PluginCustomEditorFrame, {
-            editor: {
-              key: 'cad:viewer',
-              pluginKey: 'cad',
-              pluginName: 'CAD',
-              id: 'viewer',
-              title: 'CAD Viewer',
-              extensions: ['.step'],
-              filenames: [],
-              priority: 'default',
-              frame: 'any',
-              agentPrompt: true
-            },
+          frameNode({
+            editor: makeEditor(true),
             fileId: targetId,
-            worktreeId: 'wt-1',
-            relativePath: `file-${openFileCount - 1}.step`,
-            content: 'STEP',
-            readOnly: false,
-            onContentChange: vi.fn(),
-            onSave: vi.fn().mockResolvedValue(true)
+            relativePath: `file-${openFileCount - 1}.step`
           })
         )
-        const iframe = container.querySelector('iframe')!
-        const frameWindow = iframe.contentWindow!
+        const frameWindow = container.querySelector('iframe')!.contentWindow!
         expect(screen.getByTestId('custom-editor-prompt-bar')).toBeTruthy()
 
         // Baseline after mount: selection updates must not re-render PluginCustomEditorFrame.
         openFileIdVisits = 0
         for (let i = 0; i < 10; i += 1) {
-          act(() => {
-            window.dispatchEvent(
-              new MessageEvent('message', {
-                source: frameWindow,
-                data: pluginEvent(FRAME_EVENTS.editorSelectionChanged, {
-                  id: `part-${i}`,
-                  label: `Bracket ${i}`
-                })
-              })
-            )
-          })
+          dispatchFrameSelection(frameWindow, { id: `part-${i}`, label: `Bracket ${i}` })
         }
         expect(openFileIdVisits).toBe(0)
         expect(screen.getByText('Bracket 9')).toBeTruthy()
@@ -692,17 +787,7 @@ describe('selection performance regressions', () => {
         expect(openFileIdVisits).toBe(0)
 
         // Reselecting delivers again with zero frame openFiles visits.
-        act(() => {
-          window.dispatchEvent(
-            new MessageEvent('message', {
-              source: frameWindow,
-              data: pluginEvent(FRAME_EVENTS.editorSelectionChanged, {
-                id: 'part-9',
-                label: 'Bracket 9'
-              })
-            })
-          )
-        })
+        dispatchFrameSelection(frameWindow, { id: 'part-9', label: 'Bracket 9' })
         expect(screen.getByText('Bracket 9')).toBeTruthy()
         expect(openFileIdVisits).toBe(0)
 
@@ -727,11 +812,7 @@ describe('selection performance regressions', () => {
         onEdit: vi.fn()
       })
       for (let i = 0; i < 40; i += 1) {
-        expect(
-          host.channel.claim(
-            pluginEvent(FRAME_EVENTS.editorSelectionChanged, { id: `p-${i}`, label: `P ${i}` })
-          )
-        ).toBe(true)
+        expect(host.channel.claim(selectionEvt({ id: `p-${i}`, label: `P ${i}` }))).toBe(true)
       }
       expect(host.getSelection()).toBeNull()
       expect(vi.getTimerCount()).toBe(0)
@@ -740,66 +821,93 @@ describe('selection performance regressions', () => {
     }
 
     let openFileIdVisits = 0
-    const openFile: OpenFile = {
-      id: 'plain-1',
-      filePath: '/repo/plain.txt',
-      relativePath: 'plain.txt',
-      worktreeId: 'wt-1',
-      language: 'plaintext',
-      isDirty: false,
-      mode: 'edit'
-    }
-    Object.defineProperty(openFile, 'id', {
-      enumerable: true,
-      get: () => {
-        openFileIdVisits += 1
-        return 'plain-1'
-      }
+    const openFile = makeOpenFile('plain-1', 'plain.txt', () => {
+      openFileIdVisits += 1
     })
     const previousOpenFiles = useAppStore.getState().openFiles
     useAppStore.setState({ openFiles: [openFile] })
     try {
       const { container } = render(
-        React.createElement(PluginCustomEditorFrame, {
-          editor: {
-            key: 'plain:viewer',
-            pluginKey: 'plain',
-            pluginName: 'Plain',
-            id: 'viewer',
-            title: 'Plain Viewer',
-            extensions: ['.txt'],
-            filenames: [],
-            priority: 'default',
-            frame: 'any'
-          },
+        frameNode({
+          editor: makeEditor(false),
           fileId: 'plain-1',
-          worktreeId: 'wt-1',
           relativePath: 'plain.txt',
-          content: 'hello',
-          readOnly: false,
-          onContentChange: vi.fn(),
-          onSave: vi.fn().mockResolvedValue(true)
+          content: 'hello'
         })
       )
       expect(screen.queryByTestId('custom-editor-prompt-bar')).toBeNull()
-      const iframe = container.querySelector('iframe')!
+      const frameWindow = container.querySelector('iframe')!.contentWindow
       openFileIdVisits = 0
       for (let i = 0; i < 5; i += 1) {
-        act(() => {
-          window.dispatchEvent(
-            new MessageEvent('message', {
-              source: iframe.contentWindow,
-              data: pluginEvent(FRAME_EVENTS.editorSelectionChanged, {
-                id: `p-${i}`,
-                label: `P ${i}`
-              })
-            })
-          )
-        })
+        dispatchFrameSelection(frameWindow, { id: `p-${i}`, label: `P ${i}` })
       }
       expect(openFileIdVisits).toBe(0)
     } finally {
       useAppStore.setState({ openFiles: previousOpenFiles })
+    }
+  })
+
+  it('sends zero editor.selectionCleared IPC on fresh open, remount, or unobserved scope change, and invalidates on user clear or observed same-frame scope change', async () => {
+    const postedToFrame: unknown[] = []
+    onFramePostMessage = (message) => postedToFrame.push(message)
+    const clearedCount = (): number =>
+      postedToFrame
+        .map((message) => readPluginEnvelope(message))
+        .filter((env) => env?.kind === 'evt' && env.event === FRAME_EVENTS.editorSelectionCleared)
+        .length
+
+    try {
+      const observedEditor = makeEditor(true)
+      setMockFrameEntry({ status: 'loading' })
+      const { container, rerender, unmount } = render(
+        frameNode({ editor: observedEditor, fileId: 'file-a', relativePath: 'a.step' })
+      )
+      setMockFrameEntry({ ...DEFAULT_READY_ENTRY, revision: 1 })
+      rerender(frameNode({ editor: observedEditor, fileId: 'file-a', relativePath: 'a.step' }))
+      expect(clearedCount()).toBe(0)
+
+      // User clears chip × -> sends editor.selectionCleared.
+      const iframe1 = container.querySelector('iframe')!
+      dispatchFrameSelection(iframe1.contentWindow, { id: 'part-1', label: 'Bracket' })
+      fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+      expect(screen.queryByText('Bracket')).toBeNull()
+      expect(clearedCount()).toBe(1)
+
+      // Same-frame scope change while observed -> sends editor.selectionCleared.
+      dispatchFrameSelection(iframe1.contentWindow, { id: 'part-2', label: 'Flange' })
+      rerender(frameNode({ editor: observedEditor, fileId: 'file-b', relativePath: 'b.step' }))
+      expect(screen.queryByText('Flange')).toBeNull()
+      expect(clearedCount()).toBe(2)
+
+      // Frame remount (revision 1 -> 2) clears chip locally without sending IPC.
+      dispatchFrameSelection(iframe1.contentWindow, { id: 'part-3', label: 'Pin' })
+      setMockFrameEntry({ ...DEFAULT_READY_ENTRY, revision: 2 })
+      await act(async () => {
+        rerender(frameNode({ editor: observedEditor, fileId: 'file-b', relativePath: 'b.step' }))
+      })
+      expect(container.querySelector('iframe')).not.toBe(iframe1)
+      expect(screen.queryByText('Pin')).toBeNull()
+      expect(clearedCount()).toBe(2)
+      unmount()
+
+      // Unobserved editor: loading -> ready and same-frame scope change send 0 IPC.
+      postedToFrame.length = 0
+      const unobservedEditor = makeEditor(false)
+      setMockFrameEntry({ status: 'loading' })
+      const unobserved = render(
+        frameNode({ editor: unobservedEditor, fileId: 'plain-a', relativePath: 'a.txt' })
+      )
+      setMockFrameEntry({ ...DEFAULT_READY_ENTRY, revision: 1 })
+      unobserved.rerender(
+        frameNode({ editor: unobservedEditor, fileId: 'plain-a', relativePath: 'a.txt' })
+      )
+      unobserved.rerender(
+        frameNode({ editor: unobservedEditor, fileId: 'plain-b', relativePath: 'b.txt' })
+      )
+      expect(clearedCount()).toBe(0)
+      unobserved.unmount()
+    } finally {
+      onFramePostMessage = null
     }
   })
 })

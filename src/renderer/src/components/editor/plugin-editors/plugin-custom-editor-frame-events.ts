@@ -65,6 +65,7 @@ export function createCustomEditorSelectionChannel(
   const maxBytes = budget.maxBytes ?? CUSTOM_EDITOR_SELECTION_MAX_BYTES
   const listeners = new Set<() => void>()
   let current: CustomEditorSelection | null = null
+  let frameHasSelection = false
   let hasTrailing = false
   let trailing: CustomEditorSelection | null = null
   let trailingTimer: ReturnType<typeof setTimeout> | null = null
@@ -152,6 +153,7 @@ export function createCustomEditorSelectionChannel(
         budget.admit(timestamp, bytes)
         return true
       }
+      frameHasSelection = true
       if (sameCustomEditorSelection(parsed.selection, current)) {
         if (hasTrailing) {
           cancelTrailing()
@@ -173,15 +175,20 @@ export function createCustomEditorSelectionChannel(
       return true
     },
     clear() {
+      const shouldInvalidateFrame = hasObserver() || frameHasSelection
       cancelTrailing()
+      frameHasSelection = false
       if (current !== null) {
         current = null
         notifyListeners()
       }
-      onClear?.()
+      if (shouldInvalidateFrame) {
+        onClear?.()
+      }
     },
     reset() {
       cancelTrailing()
+      frameHasSelection = false
       if (current !== null) {
         current = null
         options.onSelectionChange?.(null)

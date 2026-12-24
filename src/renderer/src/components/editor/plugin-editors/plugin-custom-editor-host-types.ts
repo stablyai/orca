@@ -61,8 +61,10 @@ export type CustomEditorHost = {
   getSelection: () => CustomEditorSelection | null
   /** Subscribes a prompt consumer to selection updates without re-rendering the frame host. */
   subscribeSelection: (listener: () => void) => () => void
-  /** Clears the host's cached selection so re-selecting the same item notifies again. */
+  /** Clears the host's cached selection and invalidates the live frame's selection cache. */
   clearSelection: () => void
+  /** Clears only the host's selection state locally (used on fresh frame mount/remount). */
+  resetSelection: () => void
   /** Sends a disk change to a frame whose session merges it into the unsaved edits, and resolves
    *  with the merged text once the session's merged edit is in the buffer; null when the frame
    *  cannot or does not within the flush deadline, so the caller keeps the banner. */

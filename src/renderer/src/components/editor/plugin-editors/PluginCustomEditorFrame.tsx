@@ -61,6 +61,33 @@ function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.El
   )
 }
 
+function useSyncCustomEditorSelectionScope(
+  host: ReturnType<typeof createCustomEditorHost>,
+  frameKey: string | null,
+  documentScopeKey: string
+): void {
+  const previousRef = useRef({ frameKey, documentScopeKey, host })
+  useLayoutEffect(() => {
+    const previous = previousRef.current
+    if (
+      previous.host === host &&
+      previous.frameKey === frameKey &&
+      previous.documentScopeKey === documentScopeKey
+    ) {
+      return
+    }
+    previousRef.current = { frameKey, documentScopeKey, host }
+    if (previous.host !== host || previous.frameKey !== frameKey) {
+      // Fresh frame mount/remount or teardown: reset host selection locally without IPC.
+      host.resetSelection()
+      return
+    }
+    if (frameKey !== null) {
+      host.clearSelection()
+    }
+  }, [frameKey, documentScopeKey, host])
+}
+
 /** A plugin's sandboxed editor for the open file. It only exchanges the document with this tab. */
 export default function PluginCustomEditorFrame({
   editor,
@@ -165,7 +192,7 @@ export default function PluginCustomEditorFrame({
   const { captureLoad, captureSize } = usePluginEditorCaptureView(fileId)
   const frameKey =
     entry.status === 'ready' ? `${editor.key}:${entry.revision}:${captureLoad}` : null
-  const selectionScopeKey = `${fileId ?? ''}\u0000${relativePath ?? ''}\u0000${editor.key}\u0000${frameKey ?? ''}`
+  const documentScopeKey = `${fileId ?? ''}\u0000${relativePath ?? ''}\u0000${editor.key}`
   const guest = usablePluginFrameGuest(entry.status === 'ready' ? entry.guest : undefined)
   const entryHtml = entry.status === 'ready' && !guest ? entry.html : null
   // Why memoized: a new srcdoc reloads the frame; theme changes arrive as messages instead.
@@ -216,13 +243,7 @@ export default function PluginCustomEditorFrame({
     }
   }, [frameKey, host])
 
-  const previousSelectionScopeRef = useRef(selectionScopeKey)
-  useLayoutEffect(() => {
-    if (previousSelectionScopeRef.current !== selectionScopeKey) {
-      previousSelectionScopeRef.current = selectionScopeKey
-      host.clearSelection()
-    }
-  }, [selectionScopeKey, host])
+  useSyncCustomEditorSelectionScope(host, frameKey, documentScopeKey)
 
   useEffect(() => {
     host.syncDocument()
@@ -328,7 +349,7 @@ export default function PluginCustomEditorFrame({
       />
       {editor.agentPrompt && worktreeId !== undefined && relativePath !== undefined ? (
         <CustomEditorPromptBar
-          key={`${fileId ?? ''}\u0000${relativePath}\u0000${editor.key}`}
+          key={documentScopeKey}
           worktreeId={worktreeId}
           relativePath={relativePath}
           selectionStore={host}

@@ -176,9 +176,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
     const edit = message?.kind === 'req' ? readCustomEditorEdit(message.params) : null
     const error = edit ? applyEdit(edit) : pluginError('invalid_params', 'malformed editor edit')
     answer(pluginRequestId(data), error)
-    for (const id of supersededIds.splice(0)) {
-      answer(id, error)
-    }
+    supersededIds.splice(0).forEach((id) => answer(id, error))
   }
 
   const applyHeldEdit = (): void => {
@@ -223,9 +221,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
   }
 
   const settleFlushes = (): void => {
-    for (const settle of pendingFlushes.values()) {
-      settle(true)
-    }
+    pendingFlushes.forEach((settle) => settle(true))
     pendingFlushes.clear()
   }
 
@@ -260,7 +256,8 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       },
       onEvent(event, context) {
         // Every event is handled; announcing merge support only adds the capability.
-        mergesOutside ||= handleCustomEditorFrameEvent(event, context, options)
+        const merges = handleCustomEditorFrameEvent(event, context, options)
+        mergesOutside = mergesOutside || merges
       },
       onResponse(response) {
         pendingFlushes.get(response.id)?.(response.error === undefined)
@@ -311,6 +308,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
     getSelection: selectionChannel.getSnapshot,
     subscribeSelection: selectionChannel.subscribe,
     clearSelection: selectionChannel.clear,
+    resetSelection: selectionChannel.reset,
     reset() {
       // Why apply, not drop: a view switch unmounts the frame, and a held edit is the newest content.
       if (heldEdit !== null) {
