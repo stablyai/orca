@@ -13,7 +13,9 @@ import {
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
+import { scanClassChainGrowth } from './class-chain-growth.mjs'
 import { scanFunctionGrowth } from './function-length-growth.mjs'
+import { scanUpwardImportGrowth } from './upward-import-growth.mjs'
 import {
   JS_PLUGINS_CONFIG,
   JS_PLUGIN_DISABLE_PATTERN,
@@ -491,6 +493,8 @@ export function main(
         baseSources,
         runOxlintScan
       }),
+    'upward imports': () => scanUpwardImportGrowth({ root, comparisonBase, changes }),
+    'class chains': () => scanClassChainGrowth({ root, comparisonBase, changes }),
     'casting SAFETY: rationale': () => findCastingDirectivesMissingSafety(root, rangesByFile)
   }
   for (const [label, scan] of Object.entries(otherScans)) {

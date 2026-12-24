@@ -1,8 +1,7 @@
-import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { isRegularFile } from '../../git/pr-diff-base/changed-sources.mjs'
+import { isRegularFile, wasInFileBefore } from '../../git/pr-diff-base/changed-sources.mjs'
 
 const CONFIG_PATH = 'config/oxlint-function-length.json'
 const CAP = 200
@@ -108,14 +107,6 @@ export function findGrownFunctions(before, now) {
   })
 }
 
-/** Whether this file held exactly this function before, as after a revert. */
-function isRestored(root, comparisonBase, { filename, text }) {
-  const args = ['log', '-1', '--format=%h', `-S${text}`, comparisonBase, '--', filename]
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true })
-  // A shallow clone, or a function too long for the command line, finds nothing.
-  return result.status === 0 && result.stdout.trim() !== ''
-}
-
 /** Lengths at the change's base come from linting a scratch copy of its base sources. */
 export function scanFunctionGrowth({ root, comparisonBase, files, baseSources, runOxlintScan }) {
   const scan = (paths, directory) =>
@@ -148,7 +139,7 @@ export function scanFunctionGrowth({ root, comparisonBase, files, baseSources, r
       scan
     )
     return findGrownFunctions(before, now)
-      .filter((fn) => !isRestored(root, comparisonBase, fn))
+      .filter(({ filename, text }) => !wasInFileBefore(root, comparisonBase, filename, text))
       .map(({ filename, line, name, lines, was }) => ({
         filename,
         code: 'function-length',

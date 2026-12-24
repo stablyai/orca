@@ -43,7 +43,6 @@ Each list is `config/<list>-baseline.txt`.
 
 | List                                                                  | Keeps down                                                                                                | Script                                                                         |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `class-chain-depth`                                                   | classes in one `extends` chain in main or shared, above 3                                                 | [script](ratchets/architecture/check-class-chain-depth-ratchet.mjs)            |
 | `daemon-blocking-call`                                                | blocking calls in the terminal daemon, PTY and orcad code                                                 | [script](ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs)    |
 | `direct-link-open`                                                    | web links that skip the user's link setting                                                               | [script](ratchets/renderer-state/check-direct-link-open-ratchet.mjs)           |
 | `flaky-test-pattern`                                                  | sleeps, wall-clock reads and other flaky-test patterns (checked by `lint:ast-grep-gates`)                 | [script](ratchets/test-quality/check-flaky-test-pattern-ratchet.mjs)           |
@@ -63,9 +62,7 @@ Each list is `config/<list>-baseline.txt`.
 | `raw-tab-list-read`                                                   | reads that mix one person's tabs with another's; each row needs a why                                     | [script](ratchets/runtime-lifecycle/check-raw-tab-list-read-ratchet.mjs)       |
 | `react-compiler-bailout`                                              | components React Compiler skips; `--update` rewrites it after a compiler bump                             | [script](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs)      |
 | `recurring-timer`                                                     | `setInterval` calls                                                                                       | [script](ratchets/runtime-lifecycle/check-recurring-timer-ratchet.mjs)         |
-| `renderer-upward-import`                                              | renderer `lib`, `store`, `hooks` and `runtime` imports of `components/`                                   | [script](ratchets/architecture/check-upward-import-ratchet.mjs)                |
 | `repo-host-read`                                                      | host lookups through a repo row's legacy `connectionId`                                                   | [script](ratchets/renderer-state/check-repo-host-read-ratchet.mjs)             |
-| `runtime-ipc-import`                                                  | `src/main/runtime` imports of `src/main/ipc`                                                              | [script](ratchets/architecture/check-upward-import-ratchet.mjs)                |
 | `unproven-pty-retirement`                                             | terminals dropped without proof that they exited                                                          | [script](ratchets/runtime-lifecycle/check-unproven-pty-retirement-ratchet.mjs) |
 | `vague-module-name`                                                   | files named helpers, utils or misc                                                                        | [script](ratchets/source-budget/check-vague-module-name-ratchet.mjs)           |
 | `whole-hot-map-selector`                                              | components that re-render on every change to a fleet-wide map                                             | [script](ratchets/renderer-state/check-whole-hot-map-selector-ratchet.mjs)     |
@@ -80,3 +77,16 @@ Not a ratchet, so it has no list. The changed-code check
 ([script](../preflight/changed-checks/function-length-growth.mjs)) compares the change with its base and
 fails when a function over 200 code lines is new or grew by more than 25. Splitting, shrinking, renaming
 or moving one passes. Tests, fixtures and generated files are skipped.
+
+## Class chains and upward imports
+
+Also part of the changed-code check, with no list. A change fails when it
+
+- makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
+  in `src/main` and `src/shared`;
+- adds more imports into a layer above than it removes ([script](../preflight/changed-checks/upward-import-growth.mjs)):
+  renderer `lib/`, `store/`, `hooks/` or `runtime/` importing `components/`, or `src/main/runtime` importing
+  `src/main/ipc`.
+
+If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
+above the import.

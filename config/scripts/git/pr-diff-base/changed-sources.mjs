@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { lstatSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import process from 'node:process'
 import { runProcessSync } from '@orca/process-host'
 import { resolvePullRequestDiffBase } from './git-pull-request-diff-base.mjs'
@@ -77,7 +78,7 @@ export function listChangedFiles(root, comparisonBase) {
 }
 
 /**
- * Changed files with their text at the base, so a check can count something before and after.
+ * Changed files with their text now (`source`) and at the base (`baseSource`), so a check can count something before and after.
  * `includePath` applies to each side. For a whole-tree count at the base, take the current sources,
  * drop every `file` and add every `basePath` with its `baseSource`.
  */
@@ -93,7 +94,23 @@ export function readChangedSources(root, comparisonBase, includePath) {
       changes.flatMap(({ basePath }) => basePath ?? [])
     ).map(({ file, source }) => [file, source])
   )
-  return changes.map((change) => ({ ...change, baseSource: sources.get(change.basePath) ?? null }))
+  return changes.map(({ file, basePath }) => {
+    const current = file && path.join(root, file)
+    return {
+      file,
+      basePath,
+      source: current && isRegularFile(current) ? readFileSync(current, 'utf8') : null,
+      baseSource: sources.get(basePath) ?? null
+    }
+  })
+}
+
+/** Whether this file held exactly this text before the change, so putting it back is a revert. */
+export function wasInFileBefore(root, comparisonBase, file, text) {
+  const args = ['log', '-1', '--format=%h', `-S${text}`, comparisonBase, '--', file]
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true })
+  // A shallow clone, or a text too long for the command line, finds nothing.
+  return result.status === 0 && result.stdout.trim() !== ''
 }
 
 function readBaseSourceBatch(root, comparisonBase, files) {
