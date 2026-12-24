@@ -11,7 +11,7 @@ import { inCallerTabGroup } from './caller-pane-placement'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from './terminal-create-deduplication'
 import { type PaneStartArgsOf, spawnInAdmittedPane } from './runtime-pane-admission'
-import type { TerminalCreateOptions } from './terminal-create-options'
+import { resolveTerminalCreateCwd, type TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   admitPairedCreateColors,
@@ -66,7 +66,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       const saved = this.getWorkspaceSessionForWorktree(list)
       const launchOpts = inCallerTabGroup(saved, list, heldTerminalCreate({ id: list }, agentOpts))
       const launchTitleAt = { sequence: this.nextTitleObservationSequence(), epochMs: Date.now() }
-      let cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, launchOpts.cwd) ?? workspace.path
+      let cwd = resolveTerminalCreateCwd(workspace.path, launchOpts)
       // The window's latest published active group is where its reveal places the tab.
       const groupId =
         launchOpts.targetGroupId ??

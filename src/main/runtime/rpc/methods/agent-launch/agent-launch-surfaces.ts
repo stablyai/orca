@@ -164,6 +164,7 @@ export function agentLaunchSurfaceFactory(
       startupDraft,
       agentArgs,
       cwd,
+      automationStartDir,
       launchSource,
       paneKey,
       options,
@@ -205,6 +206,7 @@ export function agentLaunchSurfaceFactory(
           : {}),
         ...(agentArgs !== undefined ? { agentArgs } : {}),
         ...(cwd ? { cwd } : {}),
+        ...(automationStartDir ? { automationStartDir } : {}),
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
         ...(sessionOptions ? { sessionOptions } : {}),

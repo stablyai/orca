@@ -175,6 +175,7 @@ export class RuntimeAutomationController {
           workspaceMode: target.workspaceMode,
           workspaceId: target.workspaceId,
           baseBranch: input.baseBranch,
+          startDir: input.startDir,
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
           reuseSession: input.reuseSession,
@@ -324,12 +325,9 @@ export class RuntimeAutomationController {
     expectedOwner: AutomationOwnerPrecondition | undefined,
     operation: AutomationOwnerFenceOperation
   ): void {
-    if (!this.store?.assertAutomationOwnerFence) {
-      if (expectedOwner) {
-        throw new Error('runtime_unavailable')
-      }
-      return
+    if (expectedOwner && !this.store?.assertAutomationOwnerFence) {
+      throw new Error('runtime_unavailable')
     }
-    this.store.assertAutomationOwnerFence({ id, expectedOwner, operation })
+    this.store?.assertAutomationOwnerFence?.({ id, expectedOwner, operation })
   }
 }

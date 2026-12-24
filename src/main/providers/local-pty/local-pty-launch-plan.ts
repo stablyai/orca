@@ -177,7 +177,9 @@ function createWindowsLocalPtyLaunchPlan(
       cwd,
       defaultCwd,
       seed.launchWslContext,
-      args.command
+      args.command,
+      undefined,
+      args.requireWslCwd
     )
     return finalizeLocalPtyLaunchPlan(seed, {
       shellPath,
@@ -239,7 +241,15 @@ export function createLocalPtyLaunchPlan(
   }
   if (wslInfo) {
     const shellPath = 'wsl.exe'
-    const resolved = resolveWindowsShellLaunchArgs(shellPath, cwd, defaultCwd)
+    const resolved = resolveWindowsShellLaunchArgs(
+      shellPath,
+      cwd,
+      defaultCwd,
+      undefined,
+      undefined,
+      undefined,
+      args.requireWslCwd
+    )
     return finalizeLocalPtyLaunchPlan(seed, {
       shellPath,
       shellArgs: resolved.shellArgs,

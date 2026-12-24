@@ -28,8 +28,7 @@ import {
   agentLaunchRepairRefusal,
   PROJECT_RUNTIME_REPAIR_REQUIRED_CODE
 } from '../../../../shared/execution-host/project-runtime-repair-message'
-import type { TerminalCreateOptions } from './terminal-create-options'
-import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import { resolveTerminalCreateCwd, type TerminalCreateOptions } from './terminal-create-options'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
@@ -167,7 +166,7 @@ export function resolveLocalLaunchRuntime(
   }
   // Where the process runs: a `\\wsl$` cwd first, then a WSL shell, as the spawn decides it.
   const wsl = resolveWslSessionContext({
-    cwd: resolveTerminalStartupCwd(workspace.path, launch.cwd) ?? workspace.path,
+    cwd: resolveTerminalCreateCwd(workspace.path, launch),
     shellOverride: fact.pty.shellOverride,
     terminalWindowsWslDistro: fact.pty.terminalWindowsWslDistro
   })

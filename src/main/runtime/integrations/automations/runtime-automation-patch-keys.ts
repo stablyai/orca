@@ -9,6 +9,7 @@ export const RUNTIME_AUTOMATION_PATCH_KEYS = [
   'runContext',
   'sourceContext',
   'baseBranch',
+  'startDir',
   'setupDecision',
   'setupTrustHash',
   'reuseSession',

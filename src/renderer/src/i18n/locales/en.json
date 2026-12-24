@@ -21824,7 +21824,8 @@
           "occurrencesWithLatestCount_one": "{{count}} time, most recently {{date}}"
         },
         "capabilityProbe": {
-          "createIdempotencyUpdateRequired": "Moving automations to this host requires a newer Orca server. Update the HUB and try again."
+          "createIdempotencyUpdateRequired": "Moving automations to this host requires a newer Orca server. Update the HUB and try again.",
+          "startDirUpdateRequired": "This automation starts in a subfolder. Update Orca on that host to move it there."
         },
         "editDraft": {
           "unsupportedSchedule": "This automation has an unsupported saved schedule. Pick a supported schedule before saving changes."

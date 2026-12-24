@@ -133,6 +133,7 @@ export type RuntimePtySpawnArgs = {
   /** The grid is a default nothing measured; the pane must not save it. */
   startGridUnmeasured?: true
   cwd?: string
+  automationStartDir?: string
   command?: string
   launchAgent?: TuiAgent
   trustWorktreeId?: string

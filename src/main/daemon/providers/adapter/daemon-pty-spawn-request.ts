@@ -31,6 +31,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
+import { assertDaemonEnforcesWslCwd } from './daemon-wsl-cwd-support'
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -155,6 +156,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             context.opts.terminalWindowsPowerShellImplementation,
           env: context.opts.env
         })
+    await assertDaemonEnforcesWslCwd(this.client, context, shellRequest?.shellOverride)
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
@@ -184,6 +186,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
+        ...(!context.attachOnly && opts.requireWslCwd ? { requireWslCwd: true as const } : {}),
         terminalWindowsWslDistro: context.attachOnly
           ? undefined
           : (context.wslDistro ?? opts.terminalWindowsWslDistro),

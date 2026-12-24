@@ -8,7 +8,8 @@ import {
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
-  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY
+  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+  AUTOMATION_START_DIR_RUNTIME_CAPABILITY
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
@@ -152,6 +153,25 @@ export async function assertAutomationCreateIdempotencySupported(
       'auto.components.automations.capabilityProbe.createIdempotencyUpdateRequired',
       'Moving automations to this host requires a newer Orca server. Update the HUB and try again.'
     )
+  )
+}
+
+/** Older hosts strip the field and would run at the workspace root. */
+export async function assertAutomationStartDirSupported(
+  authority: AutomationAuthorityRef,
+  startDir: string | null | undefined
+): Promise<void> {
+  if (!startDir) {
+    return
+  }
+  await assertAuthorityCapability(
+    authority,
+    AUTOMATION_START_DIR_RUNTIME_CAPABILITY,
+    translate(
+      'auto.components.automations.capabilityProbe.startDirUpdateRequired',
+      'This automation starts in a subfolder. Update Orca on that host to move it there.'
+    ),
+    { cacheConfirmation: false }
   )
 }
 

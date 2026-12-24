@@ -14,6 +14,9 @@ import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-a
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
+export type HostAgentLaunchParams = AgentLaunchParams &
+  Pick<AgentLaunchIntent, 'automationStartDir'>
+
 type ResolvedAgentLaunchIntent = Omit<AgentLaunchIntent, 'sessionOptions'> & {
   sessionOptions?: Readonly<NonNullable<AgentLaunchParams['sessionOptions']>>
 }
@@ -37,7 +40,7 @@ async function agentLaunchTarget(
 }
 
 async function agentLaunchIntent(
-  params: AgentLaunchParams,
+  params: HostAgentLaunchParams,
   runtime: OrcaRuntimeService,
   /** The pane of a tab already shown for this launch; the spawn must land in it. */
   publishedPaneKey: string | undefined
@@ -53,6 +56,7 @@ async function agentLaunchIntent(
     // `null` means "no arguments" and must survive; only absence falls back to the settings default.
     ...(params.agentArgs !== undefined ? { agentArgs: params.agentArgs } : {}),
     ...(params.cwd ? { cwd: params.cwd } : {}),
+    ...(params.automationStartDir ? { automationStartDir: params.automationStartDir } : {}),
     ...(params.launchSource ? { launchSource: params.launchSource } : {}),
     ...(paneKey ? { paneKey } : {}),
     ...(params.sessionId ? { sessionId: params.sessionId } : {}),
@@ -92,7 +96,7 @@ async function validateReusedTerminal(
 
 /** Resolve and validate before creation so a throw proves failed rather than unknown in the ledger. */
 export async function resolveUnlaunchedIntent(
-  params: AgentLaunchParams,
+  params: HostAgentLaunchParams,
   runtime: OrcaRuntimeService,
   early: EarlyAgentLaunchTab | null,
   modeOptions: { terminalOnly?: boolean; callerRendersStructured?: boolean } = {}

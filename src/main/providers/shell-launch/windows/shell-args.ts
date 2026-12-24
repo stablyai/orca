@@ -108,10 +108,10 @@ function getPowerShellEncodedCommand(
   }
 }
 
-function buildWslShellArgs(cwd: string | null, distro?: string): string[] {
+function buildWslShellArgs(cwd: string | null, distro?: string, requireWslCwd = false): string[] {
   ensureShellReadyWrappersAt()
   const setupCommand = [
-    buildWslPaneCdCommand(cwd),
+    buildWslPaneCdCommand(cwd, requireWslCwd),
     'export PATH="$HOME/.local/bin:$PATH"',
     // Before any user startup file: the PTY owner binds this guest root to its live terminal.
     WSL_GUEST_ROOT_MARKER_COMMAND,
@@ -128,7 +128,8 @@ export function resolveWindowsShellLaunchArgs(
   defaultCwd: string,
   wslContext?: WindowsShellWslContext,
   startupCommand?: string,
-  codexLaunchPreflightCommand?: string
+  codexLaunchPreflightCommand?: string,
+  requireWslCwd = false
 ): WindowsShellLaunchArgs {
   const shellBasename = pathWin32.basename(shellPath).toLowerCase()
   const nativeCwd = msysDrivePathToWindows(cwd)
@@ -173,14 +174,14 @@ export function resolveWindowsShellLaunchArgs(
     const wslInfo = parseWslPath(cwd)
     if (wslInfo) {
       return {
-        shellArgs: buildWslShellArgs(wslInfo.linuxPath, wslInfo.distro),
+        shellArgs: buildWslShellArgs(wslInfo.linuxPath, wslInfo.distro, requireWslCwd),
         effectiveCwd: defaultCwd,
         validationCwd: cwd
       }
     }
     if (wslContext?.treatPosixCwdAsWsl && cwd.startsWith('/')) {
       return {
-        shellArgs: buildWslShellArgs(cwd, wslContext.distro),
+        shellArgs: buildWslShellArgs(cwd, wslContext.distro, requireWslCwd),
         effectiveCwd: defaultCwd,
         validationCwd: toWindowsWslPath(cwd, wslContext.distro)
       }
@@ -189,7 +190,8 @@ export function resolveWindowsShellLaunchArgs(
     return {
       shellArgs: buildWslShellArgs(
         driveMatch ? `${driveMatch[1]}:\\${driveMatch[2]}` : null,
-        wslContext?.distro
+        wslContext?.distro,
+        requireWslCwd
       ),
       effectiveCwd: defaultCwd,
       validationCwd: nativeCwd

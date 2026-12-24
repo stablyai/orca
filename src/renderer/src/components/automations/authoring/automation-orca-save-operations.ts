@@ -181,6 +181,7 @@ export async function moveAutomationToDestination(
         ...input,
         timezoneExplicit: source.timezoneExplicit,
         rrule: withoutIgnoredRruleParts(input.rrule),
+        ...(source.startDir ? { startDir: source.startDir } : {}),
         creationKey
       },
       target.destination

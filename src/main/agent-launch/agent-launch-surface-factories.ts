@@ -50,6 +50,7 @@ export type AgentLaunchSurfaceFactory = {
     /** Replaces the settings default for this launch only; `null` means no arguments at all. */
     agentArgs?: string | null
     cwd?: string
+    automationStartDir?: string
     launchSource?: string
     /** Caller-minted pane; reject with AgentLaunchPaneAlreadyLiveError if live. */
     paneKey?: string
@@ -185,6 +186,7 @@ export function terminalLaunchInputs(intent: AgentLaunchIntent) {
     // `null` is a value the caller meant, so this tests for absence rather than falsiness.
     ...(intent.agentArgs !== undefined ? { agentArgs: intent.agentArgs } : {}),
     ...(intent.cwd ? { cwd: intent.cwd } : {}),
+    ...(intent.automationStartDir ? { automationStartDir: intent.automationStartDir } : {}),
     ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
     ...(intent.paneKey ? { paneKey: intent.paneKey } : {}),
     ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {})

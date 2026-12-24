@@ -29,6 +29,7 @@ export type CreateOrAttachOptions = {
   attachOnly?: boolean
   shellOverride?: string
   terminalShellArgs?: string[]
+  requireWslCwd?: true
   terminalWindowsWslDistro?: string | null
   terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
   shellReadySupported?: boolean

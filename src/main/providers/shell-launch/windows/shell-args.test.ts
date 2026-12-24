@@ -43,15 +43,21 @@ describe('resolveWindowsShellLaunchArgs', () => {
   )
 
   // Runs the pane's real `cd` step in /bin/sh against a stub `wslpath`; returns where it lands.
-  function startPaneIn(dir: string, wslpathScript: string | null): string {
+  function startPaneIn(dir: string, wslpathScript: string | null, requireWslCwd = false): string {
     mkdirSync(join(dir, 'bin'))
     if (wslpathScript !== null) {
       writeFileSync(join(dir, 'bin', 'wslpath'), `#!/bin/sh\n${wslpathScript}\n`)
       chmodSync(join(dir, 'bin', 'wslpath'), 0o755)
     }
-    const { shellArgs } = resolveWindowsShellLaunchArgs('wsl.exe', 'C:\\src\\app', 'C:\\', {
-      distro: 'Ubuntu'
-    })
+    const { shellArgs } = resolveWindowsShellLaunchArgs(
+      'wsl.exe',
+      'C:\\src\\app',
+      'C:\\',
+      { distro: 'Ubuntu' },
+      undefined,
+      undefined,
+      requireWslCwd
+    )
     const setup = shellArgs.at(-1)!
     const cdStep = setup.slice(0, setup.indexOf(' && export PATH='))
     return execFileSync('/bin/sh', ['-c', `${cdStep} && pwd`], {
@@ -93,4 +99,17 @@ describe('resolveWindowsShellLaunchArgs', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses an automation cwd missing in the WSL guest',
+    () => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-automation-cwd-')))
+      try {
+        mkdirSync(join(dir, 'home'))
+        expect(() => startPaneIn(dir, 'exit 1', true)).toThrow()
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
 })

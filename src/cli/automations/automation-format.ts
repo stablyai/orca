@@ -209,6 +209,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
       : []),
     `workspaceId: ${automation.workspaceId ?? 'null'}`,
     `baseBranch: ${automation.baseBranch ?? 'null'}`,
+    ...(automation.startDir ? [`startDir: ${automation.startDir}`] : []),
     `reuseSession: ${automation.reuseSession}`,
     `target: ${automation.executionTargetType}:${automation.executionTargetId}`,
     ...(result.owner ? [`host: ${formatOwnerSelector(result.owner.selector)}`] : []),

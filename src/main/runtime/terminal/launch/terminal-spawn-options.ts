@@ -59,6 +59,7 @@ export function terminalSpawnOptions({
 }) {
   return {
     ...spawnShellInputs(launchOpts),
+    ...(launchOpts.automationStartDir ? { automationStartDir: launchOpts.automationStartDir } : {}),
     ...(terminalColorQueryReplies ? { terminalColorQueryReplies } : {}),
     ...launcherSpawnArgs,
     terminalKittyKeyboardProtocol: launchOpts.terminalKittyKeyboardProtocol,

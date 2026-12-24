@@ -10,12 +10,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('keeps a named time zone when an automation moves to another host', async () => {
+it('keeps a named time zone and start folder when an automation moves to another host', async () => {
   const source = makeAutomation({
     timezone: 'Asia/Tokyo',
     timezoneExplicit: true,
     rrule: '0 9 * * *',
-    dtstart: NOW
+    dtstart: NOW,
+    startDir: 'packages/app'
   })
   let createParams: unknown
   const call = async (request: { method: string; params: unknown }) => {
@@ -57,5 +58,9 @@ it('keeps a named time zone when an automation moves to another host', async () 
     { name, prompt, agentId, projectId, workspaceMode, timezone, rrule, dtstart }
   )
 
-  expect(createParams).toMatchObject({ timezone: 'Asia/Tokyo', timezoneExplicit: true })
+  expect(createParams).toMatchObject({
+    timezone: 'Asia/Tokyo',
+    timezoneExplicit: true,
+    startDir: 'packages/app'
+  })
 })

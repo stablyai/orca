@@ -215,6 +215,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       agent: TuiAgent
       prompt: string
       title?: string
+      cwd?: string
+      automationStartDir?: string
       agentArgs?: string | null
       sessionOptions?: Readonly<Record<string, SessionOptionValue>>
       extraAgentArgs?: string
@@ -260,6 +262,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         startupPromptCarry: 'force-line',
         startupPromptDelivery: 'auto-submit',
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
+        ...(opts.cwd ? { cwd: opts.cwd } : {}),
+        ...(opts.automationStartDir ? { automationStartDir: opts.automationStartDir } : {}),
         title: opts.title,
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.signal ? { signal: opts.signal } : {}),
