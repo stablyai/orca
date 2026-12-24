@@ -185,7 +185,8 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
-  const goneUpstreamName = liveUpstream ? undefined : trackedUpstreamName
+  // An unborn branch has no branch.ab either, whether or not its upstream exists.
+  const goneUpstreamName = liveUpstream || head === '(initial)' ? undefined : trackedUpstreamName
   let isOwnedPushTarget = false
   let isTargetedPushTarget = false
   if (

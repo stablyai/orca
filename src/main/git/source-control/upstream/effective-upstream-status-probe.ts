@@ -4,6 +4,7 @@ import {
   getGitUpstreamStatusForUpstreamName,
   getNoGitUpstreamStatus
 } from '../../../../shared/git/remotes/git-effective-upstream'
+import { tracksOwnBranchOutsideOrigin } from '../../../../shared/git/remotes/git-branch-tracked-remote'
 import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
 import { createGitConfigSnapshotRunner } from '../../../../shared/git/commands/git-config-snapshot-runner'
 
@@ -134,10 +135,10 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
       resolvedUpstreamNameCache.delete(cacheKey)
     }
   }
-  // A gone upstream that status alone answers reads push config only; following origin/<branch> would make Pull merge another remote's branch.
+  // A gone upstream that status alone answers needs only the push config, not a walk over other refs.
   const result =
     goneUpstreamName !== undefined && !upstreamNeedsEffectiveProbe(branchName, goneUpstreamName)
-      ? await probeGoneUpstreamPushTarget(worktreePath, branchName, options)
+      ? await probeGoneUpstream(worktreePath, branchName, goneUpstreamName, options)
       : await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
   // A Fetch during the probe bumps the generation; its refs may resolve a different name.
   if (
@@ -175,15 +176,22 @@ async function probeEffectiveUpstreamStatus(
   return { status, canCacheNoUpstream: probedSameNameOriginRef }
 }
 
-// Status saw the tracked ref missing and no other ref is followed; only the branch push config is left to read.
-async function probeGoneUpstreamPushTarget(
+// Status saw the tracked ref missing; unless it was only the base, no other ref is followed and push config is left to read.
+async function probeGoneUpstream(
   worktreePath: string,
   branchName: string,
+  goneUpstreamName: string,
   options: GitRuntimeOptions
 ): Promise<EffectiveUpstreamProbeResult> {
   const runGit = createGitConfigSnapshotRunner((args) =>
     gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
   )
+  if (
+    goneUpstreamName !== `origin/${branchName}` &&
+    !(await tracksOwnBranchOutsideOrigin(runGit, branchName))
+  ) {
+    return probeEffectiveUpstreamStatus(worktreePath, branchName, options)
+  }
   return {
     status: await getNoGitUpstreamStatus(runGit, branchName),
     canCacheNoUpstream: true
