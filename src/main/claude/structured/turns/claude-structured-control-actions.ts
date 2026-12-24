@@ -18,6 +18,8 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import { CLAUDE_STOP_GRACE_MS } from './claude-request-end-wait'
 
 const INTERRUPT_CANCEL_QUEUED_CAPABILITY = 'interrupt_cancel_queued_v1'
+/** Claude names the turns a schedule starts. */
+const WAKEUP_SOURCE_CAPABILITY = 'lifecycle_wakeup_source_v1'
 
 export function supportsClaudeQueuedInterruptCancellation(session: ClaudeSession): boolean {
   return session.capabilities.includes(INTERRUPT_CANCEL_QUEUED_CAPABILITY)
@@ -209,8 +211,11 @@ export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSe
           supportsStopAll: true,
           // Why: without atomic queued cancellation a failed withdrawal could still run after Stop,
           // and a kept agent launched without per-task stops ends its tasks on interrupt anyway.
+          // A live schedule has no Stop of its own, so only ending the agent stops it.
           turnStopSparesTasks:
             supportsClaudeQueuedInterruptCancellation(session) &&
+            session.capabilities.includes(WAKEUP_SOURCE_CAPABILITY) &&
+            !session.schedules.any &&
             keptClaudeAgentRelay(session.connection)?.sparesTasks !== false
         }
       : undefined
