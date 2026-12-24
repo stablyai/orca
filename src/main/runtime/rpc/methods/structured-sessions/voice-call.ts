@@ -69,7 +69,7 @@ export class VoiceCall {
       }
       this.chat = chat
       this.turns = voiceChatTurns(ctx, chat)
-      const woken = await chat.host.wake(chat.sessionId)
+      const woken = await chat.host.entry.wake(chat.sessionId)
       if (!woken.ok) {
         throw new Error('Codex could not start in this chat.')
       }

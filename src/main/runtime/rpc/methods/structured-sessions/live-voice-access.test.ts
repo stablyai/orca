@@ -28,7 +28,7 @@ function setup() {
     return { stop: () => {} }
   })
   const host = {
-    wake: async () => ({ ok: true }),
+    entry: { wake: async () => ({ ok: true }) },
     currentWork: async () => undefined,
     deps: { adapter: { startVoice } }
   }
@@ -103,7 +103,10 @@ test('stopping a call that is still opening settles its start and never wakes th
   expect(await started).toMatchObject({ ok: false })
   const wake = vi.fn(async () => ({ ok: true }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `wake` could be reached.
-  opening.resolve({ host: { wake }, sessionId: 'voice' } as unknown as voiceChat.VoiceChat)
+  opening.resolve({
+    host: { entry: { wake } },
+    sessionId: 'voice'
+  } as unknown as voiceChat.VoiceChat)
   await new Promise((resolve) => setImmediate(resolve))
   expect(wake).not.toHaveBeenCalled()
 })

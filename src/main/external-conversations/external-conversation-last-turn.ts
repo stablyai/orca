@@ -7,7 +7,7 @@ import type {
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { ConversationChat } from './external-conversation-chat'
-import { conversationOwnsTurn } from './external-conversation-chat-turns'
+import { conversationOwnsTurn } from './external-conversation-turn-state'
 import { opensConversationReport } from './external-conversation-turn-opener'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'

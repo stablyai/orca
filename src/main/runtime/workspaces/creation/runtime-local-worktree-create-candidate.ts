@@ -14,6 +14,7 @@ import { exactNameTakenError } from '../../../workspaces/creation/worktree-creat
 import {
   getBranchNameOverrideCandidate,
   getGeneratedWorktreeCreateCandidate,
+  getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
@@ -131,9 +132,21 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       args.pathClaim.claim(worktreePath)
     )
   }
-  for (let suffix = 1, attempts = 0; attempts < WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS; suffix += 1) {
+  const maxAttempts =
+    shouldRetireGeneratedName || selectedReuseBranchName || args.request.branchNameOverride
+      ? WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+      : WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS * 2
+  for (let suffix = 1, attempts = 0; attempts < maxAttempts; suffix += 1) {
     if (exactName && suffix > 1) {
       throw exactNameTakenError(args.request.name)
+    }
+    if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
+      suffix = await getSuffixAfterHighestTakenBranch(
+        args.repo.path,
+        branchName,
+        suffix - 1,
+        args.localWorktreeGitOptions
+      )
     }
     effectiveSanitizedName = shouldRetireGeneratedName
       ? getGeneratedWorktreeCreateCandidate(

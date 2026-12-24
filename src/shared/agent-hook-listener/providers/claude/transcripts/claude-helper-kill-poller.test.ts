@@ -109,3 +109,42 @@ it('keeps a restored agent working when a restart replays its earlier turn-limit
   expect(published).toHaveLength(0)
   poller.clearAll()
 })
+
+/** Shape captured from Claude Code 2.1.358. Stopping an idle session's shell from /tasks fires no
+ *  hook; only its transcript records the end. A notice without a status is not an end. */
+function shellNotice(taskId: string, status?: string): string {
+  return `${JSON.stringify({
+    type: 'queue-operation',
+    operation: 'enqueue',
+    timestamp: '2026-12-07T10:19:09.000Z',
+    sessionId: SESSION,
+    content: `<task-notification>\n<task-id>${taskId}</task-id>\n${status ? `<status>${status}</status>\n` : ''}<summary>Background command</summary>\n</task-notification>`
+  })}\n`
+}
+
+it('settles an idle pane only once every background shell has its own terminal notice', async () => {
+  const { transcriptPath, published, poller, send } = createHarness()
+  const shell = (id: string) => ({ id, type: 'shell', status: 'running', command: `run ${id}` })
+  const stop = { hook_event_name: 'Stop', background_tasks: [shell('bone'), shell('btwo')] }
+  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'launch it' })
+  send('2026-12-07T10:19:07.000Z', stop)
+  appendFileSync(transcriptPath, shellNotice('bone') + shellNotice('bother', 'completed'))
+  await poller.poll('pane')
+  expect(published).toHaveLength(0)
+
+  appendFileSync(transcriptPath, shellNotice('bone', 'killed'))
+  await poller.poll('pane')
+  expect(published).toHaveLength(1)
+  expect(published[0].payload).toMatchObject({ state: 'working', backgroundCommands: ['run btwo'] })
+
+  // A Stop hook that was already in flight still lists the shell whose notice was read.
+  send('2026-12-07T10:19:10.000Z', stop)
+  appendFileSync(transcriptPath, shellNotice('btwo', 'failed'))
+  await poller.poll('pane')
+  expect(published).toHaveLength(2)
+  expect(published[1]).toMatchObject({
+    claudeRunningNonAgentTask: false,
+    payload: { state: 'done' }
+  })
+  poller.clearAll()
+})

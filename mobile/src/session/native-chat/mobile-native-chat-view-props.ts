@@ -1,3 +1,5 @@
+import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
+import type { ComposerTrayProps } from './composer/menus/use-mobile-native-chat-composer-tray'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
@@ -106,3 +108,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     liveVoiceControls?: ReactNode
     keyboardInset?: number
   }
+
+export type MobileNativeChatViewAllProps = ComposerTrayProps &
+  MobileNativeChatMicProps &
+  MobileNativeChatViewProps
