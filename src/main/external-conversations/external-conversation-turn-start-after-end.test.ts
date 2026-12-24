@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { chatPaneKey } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
+import { settleReadTurnEnd } from './external-conversation-origin-turn-end'
 import { TurnDates } from './external-conversation-turn-dates'
+import { TurnEndSettler } from './external-conversation-turn-state'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { ConversationEvent } from './external-conversation-events'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -85,6 +87,7 @@ function endedTurn(
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => (opener ? openerItem(opener) : null),
+    asyncQuestionOpener: () => null,
     keepAdoptedTurn: () => {},
     turnStartedAt: () => null
   })
@@ -296,4 +299,154 @@ it('keeps turn dates only for chats still linked when a watch starts', () => {
   dates.retain(new Set(['kept']))
   expect(dates.isEnded('kept', 1)).toBe(true)
   expect(dates.isEnded('gone', 1)).toBe(false)
+})
+
+it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle observe, and adopted leave-line order', async () => {
+  const settled: string[] = []
+  let row: Row = { state: 'working', stateStartedAt: SENT }
+  let throwKeep = false
+  const [noop, nil, yes, no] = [() => {}, () => null, () => true, () => false]
+  let currentLink = link
+  const chats = new ChatTurns({
+    setTimer: () => ({ cancel: noop }),
+    now: () => ENDED,
+    workerActivities: async () => null,
+    linkedFor: () => ({
+      link: throwKeep ? { ...currentLink, adoptedTurn: { itemId: 'op-1', at: SENT } } : currentLink,
+      workspace: { worktreeId: 'wt', sshHostId: null }
+    }),
+    emit: noop,
+    readHookRow: () => statusRow(row),
+    pendingPrompt: nil,
+    chatTurnOrigin: () => 'local',
+    chatTurnDelivered: no,
+    chatTurnDelivery: () => undefined,
+    chatTurnWaiting: no,
+    runningTurnReported: yes,
+    workLinks: async () => [],
+    promptsAudience: yes,
+    turnOpener: () => openerItem('report-1'),
+    asyncQuestionOpener: nil,
+    keepAdoptedTurn: () => {
+      if (throwKeep) {
+        throw new Error('sync keep failure')
+      }
+    },
+    turnStartedAt: nil,
+    turnEndSettled: (id) => settled.push(id)
+  })
+  const endWith = (readTurn: () => Promise<EndedChatTurn>, at = ENDED) =>
+    chats.news({ kind: 'turn-ended', sessionId, outcome: 'success', readTurn, at })
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+
+  let resolveTurn!: (turn: EndedChatTurn) => void
+  row = { state: 'done', stateStartedAt: ENDED }
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)))
+  expect([chats.turnOf(paneKey), chats.turnBusy(paneKey), settled]).toEqual([null, true, []])
+  chats.clear()
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  resolveTurn({ lastAssistantMessage: 'Worker finished.' })
+  await tick()
+  expect([chats.turnBusy(paneKey), settled]).toEqual([false, [link.externalId]])
+
+  // Leaving working without an open turn still wakes turnEndSettled once turnBusy is false.
+  row = { state: 'working', stateStartedAt: SENT }
+  chats.observe(paneKey)
+  row = { state: 'done', stateStartedAt: ENDED + 50 }
+  chats.observe(paneKey)
+  expect(settled).toEqual([link.externalId, link.externalId])
+
+  row = { state: 'working', stateStartedAt: ENDED + 100 }
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  row = { state: 'done', stateStartedAt: ENDED + 200 }
+  chats.news({ kind: 'closed', sessionId })
+  expect([chats.turnBusy(paneKey), settled.length]).toEqual([false, 3])
+
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)), ENDED + 250)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  chats.reset()
+  expect(chats.turnBusy(paneKey)).toBe(false)
+  resolveTurn({ lastAssistantMessage: 'Old account.' })
+  await tick()
+  expect(settled.length).toBe(3)
+
+  throwKeep = true
+  expect(() => endWith(async () => ({}), ENDED + 300)).toThrow('sync keep failure')
+  expect(chats.turnBusy(paneKey)).toBe(false)
+  throwKeep = false
+
+  let rejectTurn!: (error: Error) => void
+  const warn = vi.spyOn(console, 'warn').mockImplementation(noop)
+  endWith(() => new Promise<EndedChatTurn>((_r, rej) => void (rejectTurn = rej)), ENDED + 350)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  rejectTurn(new Error('journal failed'))
+  await tick()
+  expect([chats.turnBusy(paneKey), warn.mock.calls.length > 0]).toEqual([false, true])
+  warn.mockRestore()
+
+  // Relinking pane from thread A to thread B mid-settle notifies both threads when settle finishes.
+  settled.length = 0
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)), ENDED + 400)
+  const linkB: ExternalConversationLink = { ...link, externalId: 'T0TEAM:C0CHANNEL:2.0:U0BOT' }
+  currentLink = linkB
+  resolveTurn({ lastAssistantMessage: 'Finished for A.' })
+  await tick()
+  expect(settled).toEqual([link.externalId, linkB.externalId])
+  currentLink = link
+
+  const settler = new TurnEndSettler()
+  let doneCalls = 0
+  const a = settler.begin(paneKey, () => void (doneCalls += 1))
+  const b = settler.begin(paneKey, () => void (doneCalls += 1))
+  a.finish()
+  a.finish()
+  expect([settler.has(paneKey), doneCalls]).toEqual([true, 1])
+  b.finish()
+  expect([settler.has(paneKey), doneCalls]).toEqual([false, 2])
+
+  const order: string[] = []
+  let finishWorkers!: () => void
+  const settledAdopted = settleReadTurnEnd({
+    end: {
+      ended: {
+        kind: 'turn-ended',
+        conversation: { source: 'telegram', externalId: 'chat-1' },
+        worktreeId: 'wt',
+        paneKey,
+        turnId: null,
+        stopReason: 'success',
+        at: ENDED
+      },
+      news: {
+        kind: 'turn-ended',
+        sessionId,
+        outcome: 'success',
+        readTurn: async () => ({ opener: openerItem('adopted-op') }),
+        at: ENDED
+      },
+      agent: 'claude',
+      emit: () => order.push('emit'),
+      turnFor: () => ({}),
+      workersChecked: () => new Promise<void>((r) => void (finishWorkers = r)),
+      current: yes,
+      leave: { owed: false, settle: () => order.push('leave') }
+    },
+    linked: { link, workspace: { worktreeId: 'wt', sshHostId: null } },
+    origin: 'local',
+    paneKey,
+    heard: false,
+    persistedAdopted: { itemId: 'adopted-op', at: SENT },
+    mirrored: null,
+    links: async () => [],
+    emitEndedTurn: async () => {},
+    deps: { linkedFor: nil, promptsAudience: yes }
+  })
+  await new Promise((r) => setImmediate(r))
+  expect(order).toEqual(['leave'])
+  finishWorkers()
+  await settledAdopted
+  expect(order).toEqual(['leave', 'emit'])
 })

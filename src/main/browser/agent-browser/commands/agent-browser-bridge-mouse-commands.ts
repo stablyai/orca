@@ -13,6 +13,7 @@ import {
   runWithoutExpectedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { isCrossSiteFrameUnderPointer } from '../../cdp/input/cross-site-frame-pointer-route'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -23,6 +24,7 @@ import { assertFinitePointerValues, cdpPointerStateFor } from '../../cdp/input/c
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
+import { setBrowserGuestHttpAuthCredentials } from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
 import {
   armViewerClipboardCapture,
   beginActiveViewerClipboardCapture,
@@ -68,6 +70,10 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           if (radius !== undefined) {
             releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
           }
+          // The page can't see into a cross-site frame, so its tap retargeting would take the frame's tap.
+          const tapsFrame =
+            radius !== undefined &&
+            (await isCrossSiteFrameUnderPointer(wc, sendGuestCdpCommand.bind(null, wc), { x, y }))
           // Hit testing can activate an element; recheck access and held buttons before touching the page.
           assertRemoteCliBrowserAccess(target.webContentsId)
           assertExpectedPageUrlForStep()
@@ -89,7 +95,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             clipboard = beginActiveViewerClipboardCapture(wc, clip)
           }
           const point =
-            cdpButton === 'left'
+            cdpButton === 'left' && !tapsFrame
               ? // DOM activation drops modifiers; let CDP dispatch modifier clicks.
                 await resolveMobileTouchClickPoint(wc.debugger, x, y, radius, cdpModifiers === 0)
               : { x, y, adjusted: false, handled: false }
@@ -283,12 +289,6 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     })
   }
 
-  async setOffline(state?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
-      this.execAgentBrowser(sessionName, state ? ['set', 'offline', state] : ['set', 'offline'])
-    )
-  }
-
   async setHeaders(
     headersJson: string,
     worktreeId?: string,
@@ -305,8 +305,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
-      this.execAgentBrowser(sessionName, ['set', 'credentials', user, pass])
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_session, target) =>
+      setBrowserGuestHttpAuthCredentials(this.requireTargetWebContents(target), user, pass)
     )
   }
 

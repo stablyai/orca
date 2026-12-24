@@ -40,6 +40,7 @@ import type {
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
@@ -59,6 +60,7 @@ import { ConversationTabDescription } from './conversation-tab-description'
 import { ConversationTabActivity } from './conversation-tab-activity'
 import { ConversationTabPRSidebar } from './conversation-tab-pr-sidebar'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function ConversationTab({
   item,
@@ -66,6 +68,7 @@ export function ConversationTab({
   repoId,
   sourceContext,
   body,
+  bodyUnavailable = false,
   bodyImageUrls,
   comments,
   timelineItems,
@@ -89,6 +92,7 @@ export function ConversationTab({
   repoId: string | null
   sourceContext?: TaskSourceContext | null
   body: string
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   timelineItems?: GitHubIssueTimelineItem[]
@@ -108,6 +112,7 @@ export function ConversationTab({
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useStatusAnnouncement()
   const authorLabel = item.author ?? t('auto.components.GitHubItemDialog.773ff70035', 'unknown')
   const [replyingTo, setReplyingTo] = useState<number | null>(null)
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
@@ -130,6 +135,9 @@ export function ConversationTab({
     () => getIssueConversationEntries(comments, resolvedTimelineItems),
     [comments, resolvedTimelineItems]
   )
+  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
+  const issueActivityUnread =
+    item.type === 'issue' && bodyUnavailable && issueConversationEntries.length === 0
   const replyTargetComments = getCommentReplyTargetCandidates(item.type, comments, visibleComments)
   const resolvedReplyingTo = resolveCommentReplyTarget(replyingTo, replyTargetComments)
 
@@ -174,22 +182,17 @@ export function ConversationTab({
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(
-        translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.')
-      )
+      announce(translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.GitHubItemDialog.58c73cb0d8',
-              'Failed to update description.'
-            )
+        readIpcErrorDetail(err) ??
+          translate('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
       )
     } finally {
       setBodySaving(false)
     }
   }, [
+    announce,
     bodyChanged,
     resolvedBodyDraft,
     bodySaving,
@@ -222,7 +225,7 @@ export function ConversationTab({
             prNumber: item.number,
             prRepo,
             commentId: comment.id,
-            body: replyBody,
+            body: replyBody.trim(),
             threadId: comment.threadId,
             path: comment.path,
             line: comment.line
@@ -320,6 +323,8 @@ export function ConversationTab({
           bodySaving={bodySaving}
           bodyChanged={bodyChanged}
           body={body}
+          bodyUnavailable={bodyUnavailable}
+          onRetryBody={onMutated}
           bodyImageUrls={bodyImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}
           markdownGitHubRepo={markdownGitHubRepo}
@@ -330,7 +335,7 @@ export function ConversationTab({
           }}
         />
 
-        {detailsLoaded ? (
+        {detailsLoaded && !issueActivityUnread ? (
           <ConversationTabActivity
             item={item}
             comments={comments}
@@ -376,6 +381,7 @@ export function ConversationTab({
           onReviewersRequested={onReviewersRequested}
         />
       ) : null}
+      {statusRegion}
     </div>
   )
 }

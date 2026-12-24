@@ -47,16 +47,40 @@ export function backgroundOutputTail(output: string | undefined): string | undef
 export function settledBackgroundTaskUpdate(
   normalized: ToolCallUpdate,
   at: number,
-  readOutput: (update: ToolCallUpdate) => string | undefined
+  readOutput: (update: ToolCallUpdate) => string | undefined,
+  stopped: (exitCode: number | undefined, output: string | undefined) => boolean
 ): AcpBackgroundTaskUpdate {
   const exitCode = parseBackgroundExitCode(normalized.rawOutput)
   const failed = normalized.status === 'failed' || (exitCode !== undefined && exitCode !== 0)
-  const report = backgroundOutputTail(readOutput(normalized)?.trim())
+  const output = readOutput(normalized)
+  const report = backgroundOutputTail(output?.trim())
+  const state = !failed ? 'done' : stopped(exitCode, output) ? 'idle' : 'blocked'
   return {
     taskId: normalized.toolCallId,
-    state: failed ? 'blocked' : 'done',
+    state,
     settledAt: at,
-    ...(report ? (failed ? { error: report } : { summary: report }) : {})
+    ...(report ? (state === 'blocked' ? { error: report } : { summary: report }) : {})
+  }
+}
+
+/** Completed agent kills in the current turn; each turns at most one matching termination into a stop. */
+export class PendingAgentTaskKills {
+  private count = 0
+
+  note(): void {
+    this.count += 1
+  }
+
+  reset(): void {
+    this.count = 0
+  }
+
+  take(isTermination: boolean | undefined): boolean {
+    if (this.count === 0 || isTermination !== true) {
+      return false
+    }
+    this.count -= 1
+    return true
   }
 }
 
@@ -70,4 +94,27 @@ export function touchRunningBackgroundHolds(
       entry.holdUntil = next
     }
   }
+}
+
+/** Settles unverifiable entries whose hold expired; true while any hold is still live. */
+export function pruneExpiredUnverifiedHolds(
+  active: ReadonlyMap<string, ActiveBackgroundedCall>,
+  now: number,
+  settle: (
+    taskId: string,
+    entry: Extract<ActiveBackgroundedCall, { state: 'unverifiable' }>
+  ) => void
+): boolean {
+  let found = false
+  for (const [taskId, entry] of active) {
+    if (entry.state !== 'unverifiable') {
+      continue
+    }
+    if (now < entry.holdUntil) {
+      found = true
+    } else {
+      settle(taskId, entry)
+    }
+  }
+  return found
 }

@@ -19,15 +19,14 @@ const harness = vi.hoisted(() => {
     cache: new Map<string, AiVaultListResult>(),
     pendingScans,
     store: { sshConnectedGeneration: 0, runtimeEnvironments: [{ id: 'wsl:x' }] },
+    /** Hosts whose workspace has focus during a click or key. */
+    gestureFor: new Set<string>(),
     associations: { getSnapshot: () => 'associations', subscribe: () => () => {} }
   }
 })
 
-vi.mock('@/store/index', () => ({
-  useAppStore: Object.assign(
-    (select: (s: typeof harness.store) => unknown) => select(harness.store),
-    { getState: () => harness.store }
-  )
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => harness.store)
 }))
 // Stands in for the contact owner: marks move only when this client regains contact.
 vi.mock('@/runtime/hosts/connections/runtime-host-contact-regained', () => {
@@ -42,6 +41,9 @@ vi.mock('@/runtime/hosts/connections/runtime-host-contact-regained', () => {
     }
   }
 })
+vi.mock('@/runtime/rpc/calls/runtime-rpc-background-read', () => ({
+  hasRecentUserGestureFor: (environmentId: string) => harness.gestureFor.has(environmentId)
+}))
 vi.mock('./ai-vault-association-observation', () => ({
   useAiVaultAssociationObservation: () => harness.associations
 }))
@@ -76,6 +78,8 @@ vi.mock('./ai-vault-session-list-request', () => {
 })
 
 const { refreshAiVaultSessionList } = await import('./ai-vault-session-list-request')
+const { useAiVaultExecutionHostScope } = await import('../scope/ai-vault-host-scope')
+const { resetAiVaultHostScopeChoiceForTests } = await import('../scope/ai-vault-host-scope-choice')
 const WSL_X = 'wsl:x'
 
 function regainContact(): void {
@@ -121,6 +125,8 @@ const scanCount = () => vi.mocked(refreshAiVaultSessionList).mock.calls.length
 
 beforeEach(() => {
   harness.contactEpoch = 0
+  harness.gestureFor.clear()
+  resetAiVaultHostScopeChoiceForTests()
   harness.store.runtimeEnvironments = [{ id: WSL_X }]
   harness.contactListeners.clear()
   harness.cache.clear()
@@ -194,5 +200,82 @@ describe('useAiVaultSessionRefresh runtime host recovery', () => {
     await answerScan(hostIssueResult())
 
     expect(scanCount()).toBe(1)
+  })
+})
+
+// A list nobody asked for goes to the host as a poll, which never wakes an idle-stopped host.
+describe('useAiVaultSessionRefresh wake intent', () => {
+  const WSL_SCOPE = toRuntimeExecutionHostId(WSL_X)
+  const OTHER_SCOPE = toRuntimeExecutionHostId('wsl:y')
+  const sent = () => vi.mocked(refreshAiVaultSessionList).mock.calls.map(([, options]) => options)
+  const asPoll = (poll: boolean) => ({ force: false, poll, requestToken: expect.any(String) })
+
+  function renderWithHostMenu() {
+    return renderHook(() => {
+      const host = useAiVaultExecutionHostScope({
+        activeWorktreeId: null,
+        resumeTargetState: {
+          folderWorkspaces: [],
+          projectGroups: [],
+          repos: [],
+          worktreesByRepo: {}
+        },
+        availableExecutionHostScopes: [WSL_SCOPE, OTHER_SCOPE]
+      })
+      useAiVaultSessionRefresh([], host.executionHostScope, 250)
+      return host
+    })
+  }
+
+  it('lists a scope that followed the workspace, with no gesture, as a poll', async () => {
+    const { rerender } = renderRefresh(WSL_SCOPE)
+    await answerScan(hostIssueResult())
+    // Navigation moves the panel to another workspace's host.
+    rerender({ scope: OTHER_SCOPE })
+    await answerScan(hostIssueResult())
+    expect(sent()).toEqual([asPoll(true), asPoll(true)])
+  })
+
+  it('lists the host for a person who opened the panel on its workspace', async () => {
+    harness.gestureFor.add(WSL_X)
+    renderRefresh(WSL_SCOPE)
+    await answerScan(hostIssueResult())
+    expect(sent()).toEqual([asPoll(false)])
+  })
+
+  it('lists a host picked in the host menu as the person’s, not a poll', async () => {
+    const { result } = renderWithHostMenu()
+    await answerScan(hostIssueResult())
+    act(() => result.current.onExecutionHostScopeChange(WSL_SCOPE))
+    await answerScan(hostIssueResult())
+    expect(sent()).toEqual([asPoll(true), asPoll(false)])
+  })
+
+  it('keeps a person’s refresh queued behind a poll theirs, even with a cached answer', async () => {
+    harness.cache.set(`${OTHER_SCOPE}\n250`, hostIssueResult())
+    const { result } = renderWithHostMenu()
+    // The panel's own entry list is a poll, and still in flight when the person picks a host.
+    act(() => result.current.onExecutionHostScopeChange(OTHER_SCOPE))
+    await answerScan(hostIssueResult())
+    await answerScan(hostIssueResult())
+    expect(sent()).toEqual([asPoll(true), asPoll(false)])
+  })
+
+  it('lists for the Refresh button as the person’s, never a poll', async () => {
+    const { result } = renderRefresh(WSL_SCOPE)
+    await answerScan(hostIssueResult())
+    await act(async () => {
+      void result.current.refresh({ force: true })
+    })
+    await answerScan(hostIssueResult())
+    expect(sent()).toEqual([asPoll(true), { ...asPoll(false), force: true }])
+  })
+
+  it('sends the contact-regained rescan as a poll', async () => {
+    harness.gestureFor.add(WSL_X)
+    renderRefresh(WSL_SCOPE)
+    await answerScan(hostIssueResult())
+    regainContact()
+    expect(sent()).toEqual([asPoll(false), asPoll(true)])
   })
 })

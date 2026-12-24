@@ -156,7 +156,11 @@ function queryHistoryRows(
   format: BrowserHistorySqliteFormat
 ): RawHistoryRow[] {
   const limit = MAX_BROWSER_HISTORY_ENTRIES * 2
-  const db = new SyncDatabase(databasePath, { readonly: true, fileMustExist: true })
+  const db = new SyncDatabase(databasePath, {
+    foreignReadOnly: true,
+    fileMustExist: true,
+    timeout: 250
+  })
   try {
     if (format === 'chromium') {
       return db

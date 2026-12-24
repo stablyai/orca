@@ -2,10 +2,7 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { syncAgentHookCompletionNotificationsForStoreUpdate } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { registerAgentStatusListeners } from './agent-status-listeners'
 import { useAppStore } from '../../../store/index'
-import {
-  createAgentStatusPaneRoutingIndex,
-  resolvePaneKeyFromRoutingIndex
-} from './agent-status-pane-routing-index'
+import { createAgentStatusPaneRoutingIndex } from './agent-status-pane-routing-index'
 import { createAgentStatusEventApplicator } from './agent-status-event-applicator'
 import type {
   AgentStatusApplyResult,
@@ -15,7 +12,11 @@ import type {
 } from './agent-status-bridge-types'
 import { shouldRetryPendingAgentStatusesAfterStoreUpdate } from './agent-status-pending-retry-gate'
 
-import { registerAgentStatusStartupSnapshot } from './agent-status-startup-snapshot'
+import {
+  loadMigrationUnsupportedSnapshotIfCurrent,
+  pruneMissingLocalRowsAfterReconnect,
+  registerAgentStatusStartupSnapshot
+} from './agent-status-startup-snapshot'
 
 const PENDING_AGENT_STATUS_RETRY_MS = 100
 const PENDING_AGENT_STATUS_TTL_MS = 15_000
@@ -108,6 +109,9 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
   const startupSnapshot = registerAgentStatusStartupSnapshot()
   let snapshotRequestedForReadyWindow = false
   let snapshotRequestId = 0
+  let lastBackendIncarnation: string | null = null
+  let pendingReconnectPrune = false
+  let livePaneKeysDuringReconnectPull: Set<string> | null = null
   const requestAgentStatusSnapshotIfReady = (): void => {
     const store = useAppStore.getState()
     if (!store.workspaceSessionReady) {
@@ -122,48 +126,46 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     }
     const getSnapshot = window.api.agentStatus.getSnapshot
     if (typeof getSnapshot !== 'function') {
+      pendingReconnectPrune = false
       startupSnapshot.settle()
       return
     }
     snapshotRequestedForReadyWindow = true
     const requestId = ++snapshotRequestId
+    const shouldPruneMissingLocal = pendingReconnectPrune
+    pendingReconnectPrune = false
+    const liveDuringPull = shouldPruneMissingLocal ? new Set<string>() : null
+    livePaneKeysDuringReconnectPull = liveDuringPull
     void getSnapshot()
       .then((entries) => {
         if (disposed || requestId !== snapshotRequestId) {
           return
+        }
+        if (livePaneKeysDuringReconnectPull === liveDuringPull) {
+          livePaneKeysDuringReconnectPull = null
         }
         const current = useAppStore.getState()
         if (!current.workspaceSessionReady) {
           return
         }
         applyAgentStatusBatch(entries.map((data) => ({ data, replay: true })))
-        startupSnapshot.settle()
-        const getMigrationUnsupportedSnapshot =
-          window.api.agentStatus.getMigrationUnsupportedSnapshot
-        if (typeof getMigrationUnsupportedSnapshot !== 'function') {
-          return
+        if (shouldPruneMissingLocal && liveDuringPull) {
+          pruneMissingLocalRowsAfterReconnect(
+            entries,
+            liveDuringPull,
+            pendingAgentStatusEvents,
+            liveAgentStatusBurstQueue
+          )
         }
-        void getMigrationUnsupportedSnapshot().then((unsupportedEntries) => {
-          if (disposed || requestId !== snapshotRequestId) {
-            return
-          }
-          const unsupportedStore = useAppStore.getState()
-          if (!unsupportedStore.workspaceSessionReady) {
-            return
-          }
-          const unsupportedRoutingIndex = createAgentStatusPaneRoutingIndex(unsupportedStore)
-          for (const entry of unsupportedEntries) {
-            if (
-              entry.paneKey &&
-              resolvePaneKeyFromRoutingIndex(unsupportedRoutingIndex, entry.paneKey).exists
-            ) {
-              unsupportedStore.setMigrationUnsupportedPty(entry)
-            }
-          }
-        })
+        startupSnapshot.settle()
+        loadMigrationUnsupportedSnapshotIfCurrent(
+          () => !disposed && requestId === snapshotRequestId
+        )
       })
       .catch((err) => {
-        // Latch failure until readiness changes; retrying on every store update would storm a persistently failing IPC.
+        if (livePaneKeysDuringReconnectPull === liveDuringPull) {
+          livePaneKeysDuringReconnectPull = null
+        }
         if (!disposed && requestId === snapshotRequestId) {
           startupSnapshot.settle()
         }
@@ -236,6 +238,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
   }
 
   function enqueueLiveAgentStatus(data: AgentStatusIpcPayload): void {
+    livePaneKeysDuringReconnectPull?.add(data.paneKey)
     const now = Date.now()
     if (
       liveAgentStatusBurstTimer === null &&
@@ -265,6 +268,19 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     transientClearWatermarkByConnectionId,
     liveAgentStatusBurstQueue
   })
+  const unsubscribeBackendReady = window.api.agentStatus.onBackendReady?.((incarnation) => {
+    if (disposed || !incarnation || incarnation === lastBackendIncarnation) {
+      return
+    }
+    lastBackendIncarnation = incarnation
+    pendingReconnectPrune = true
+    snapshotRequestedForReadyWindow = false
+    startupSnapshot.reset()
+    requestAgentStatusSnapshotIfReady()
+  })
+  if (unsubscribeBackendReady) {
+    unsubs.push(unsubscribeBackendReady)
+  }
 
   // Pull main’s durable snapshot after tabs are ready so early pushes can be ignored without buffering.
   requestAgentStatusSnapshotIfReady()
@@ -285,6 +301,8 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
       disposed = true
       startupSnapshot.dispose()
       snapshotRequestId += 1
+      livePaneKeysDuringReconnectPull = null
+      pendingReconnectPrune = false
       if (pendingAgentStatusRetryTimer !== null) {
         globalThis.clearTimeout(pendingAgentStatusRetryTimer)
       }

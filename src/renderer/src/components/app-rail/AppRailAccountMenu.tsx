@@ -1,6 +1,7 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import type { OrcaProfileCloudSummary } from '../../../../shared/orca-profiles/orca-profiles'
 import { useTranslate } from '@/i18n/use-translate'
@@ -67,9 +68,15 @@ export function AppRailAccountMenu({
   tabStop: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const signedIn = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'connected')
+  const signedIn = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'connected'
+  )
   // A stable store reference, so the rail re-renders only when the auth status changes.
-  const cloud = useAppStore((s) => s.orcaProfileAuthStatus?.cloud)
+  const cloud = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud
+  )
   const fallbackName = t('auto.components.settings.orcaAccount.account', 'Orca account')
   const account = useMemo(
     () => (signedIn ? appRailAccount(cloud, fallbackName) : null),

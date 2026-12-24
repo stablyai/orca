@@ -130,6 +130,11 @@ export function encodeSetClipboard(text: string, paste: boolean): Buffer {
   return buf
 }
 
+/** The text of a SET_CLIPBOARD message; null for any other control message. */
+export function decodeSetClipboardText(message: Buffer): string | null {
+  return message[0] === SCRCPY_CONTROL_MSG_TYPE.SET_CLIPBOARD ? message.toString('utf8', 14) : null
+}
+
 // UHID_CREATE and UHID_INPUT share one layout: type, u16 device id, u16-prefixed bytes.
 function encodeUhidMessage(type: number, id: number, data: Buffer): Buffer {
   const buf = Buffer.alloc(5 + data.length)
