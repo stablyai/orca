@@ -273,7 +273,7 @@ describe('scoped pending attachment preview routing', () => {
     expect(screen.getByRole('button', { name: /Fit|Zoom/i })).toBeTruthy()
   })
 
-  it('keeps Save disabled on over-budget client-local previews while hiding Retry', async () => {
+  it('keeps Save available on over-budget client-local previews while hiding Retry', async () => {
     const movPath = '/Users/demo/demo-recording.mov'
     stageNativeChatDraftFile(SCOPE_A, movPath)
     vi.mocked(window.api.fs.readFileChunk).mockResolvedValue({
@@ -298,7 +298,7 @@ describe('scoped pending attachment preview routing', () => {
     await waitFor(() => expect(screen.getByText('This file is too large to preview.')).toBeTruthy())
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     const saveButton = screen.getByRole('button', { name: /Save/i })
-    expect(saveButton.hasAttribute('disabled')).toBe(true)
+    expect(saveButton.hasAttribute('disabled')).toBe(false)
   })
 
   it('maps all three staged read errors to intent-named localization keys', () => {
