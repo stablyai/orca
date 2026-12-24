@@ -10,6 +10,7 @@ import {
   type PrimaryMetadataSnapshot
 } from '../git/worktree-git-common-snapshot-diff'
 import type { WorktreeStatQuery, WorktreeStatResult } from './worktree-stat-protocol'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 type MissingBackoffEntry = { misses: number; lastMissAt: number; retryAt: number }
 
@@ -18,15 +19,6 @@ const MISSING_BACKOFF_INITIAL_MS = 5_000
 const MISSING_BACKOFF_MAX_MS = 60_000
 const MISSING_BACKOFF_MAX_EXPONENT = 4
 const MAX_MISSING_BACKOFF_ENTRIES = 4_096
-
-export function isMissingPathError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
 
 /** Bounded exponential backoff for paths that returned ENOENT/ENOTDIR so deleted trees stop hammering stat(). */
 export class MissingPathBackoff {
@@ -93,7 +85,7 @@ export async function isPathMissingOnDisk(
     if (signal?.aborted) {
       throw error
     }
-    return isMissingPathError(error)
+    return isDefinitiveAbsence(error)
   }
 }
 

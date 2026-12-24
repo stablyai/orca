@@ -43,7 +43,7 @@ const catalog = {
     { id: 'ssh', path: '\\\\wsl.localhost\\Ubuntu\\srv\\ssh', connectionId: 'target-1' }
   ],
   getFolderWorkspaces: () => [{ folderPath: '\\\\wsl.localhost\\Debian\\notes' }],
-  getAllWorktreeMeta: () => ({ [`r1::${WORKTREE}`]: {}, ['ssh::\\\\wsl.localhost\\Ubuntu\\x']: {} })
+  getAllWorktreeMeta: () => ({ [`r1::${WORKTREE}`]: {}, 'ssh::\\\\wsl.localhost\\Ubuntu\\x': {} })
 }
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -167,7 +167,7 @@ describe('the offline end state for leftover bridge projects', () => {
           getFolderWorkspaces: () => [],
           getAllWorktreeMeta: () => ({
             [`r1::${TASKS}\\multi\\app`]: { taskFolderRoot: `${TASKS}\\multi` },
-            ['notes::C:\\notes::workspace:1']: { taskFolderRoot: `${TASKS}\\notes-task` }
+            'notes::C:\\notes::workspace:1': { taskFolderRoot: `${TASKS}\\notes-task` }
           })
         })
       )

@@ -5,7 +5,7 @@ import {
   readBotChangeScope,
   type BotChangeInterest
 } from '../../../../src/shared/bots/bot-change-scope'
-import { botOwnChatsRead } from '../../bots/host-bots-operations'
+import { botOwnChatsRead } from '../../bots/core/host-bots-operations'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../../query/host-query'

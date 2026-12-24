@@ -1,5 +1,6 @@
 import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { BackendPortRpcOptions } from './backend-port-rpc-limits'
+import { isPlainRecord } from '../validation/plain-record'
 
 export type BackendPort = {
   postMessage(message: unknown): void
@@ -25,10 +26,6 @@ export type BackendPortRpcCoreOptions = BackendPortRpcOptions & {
   validator?: BackendPortRpcValidator
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function own(record: Record<string, unknown>, key: string): unknown {
   return Object.getOwnPropertyDescriptor(record, key)?.value
 }
@@ -41,7 +38,7 @@ function parseSuccessResponse(
     return null
   }
   const meta = own(message, '_meta')
-  if (!isRecord(meta)) {
+  if (!isPlainRecord(meta)) {
     return null
   }
   const runtimeId = own(meta, 'runtimeId')
@@ -59,7 +56,7 @@ function parseFailureResponse(
     return null
   }
   const error = own(message, 'error')
-  if (!isRecord(error)) {
+  if (!isPlainRecord(error)) {
     return null
   }
   const code = own(error, 'code')
@@ -71,7 +68,7 @@ function parseFailureResponse(
   const meta = own(message, '_meta')
   let parsedMeta: { runtimeId: string | null } | undefined
   if (meta !== undefined) {
-    if (!isRecord(meta)) {
+    if (!isPlainRecord(meta)) {
       return null
     }
     const runtimeId = own(meta, 'runtimeId')
@@ -91,7 +88,7 @@ function parseFailureResponse(
 }
 
 function parseLightweightResponse(message: unknown): BackendParsedResponse | null {
-  if (!isRecord(message)) {
+  if (!isPlainRecord(message)) {
     return null
   }
   return (
@@ -102,7 +99,7 @@ function parseLightweightResponse(message: unknown): BackendParsedResponse | nul
 }
 
 function parseLightweightRequest(message: unknown): BackendParsedRequest | null {
-  if (!isRecord(message)) {
+  if (!isPlainRecord(message)) {
     return null
   }
   const id = own(message, 'id')

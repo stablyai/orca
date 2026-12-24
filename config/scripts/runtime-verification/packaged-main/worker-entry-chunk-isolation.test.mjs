@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'vite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   auditBuiltCliOutMainEntries,
   auditBuiltOutMainEntries
@@ -20,6 +20,7 @@ import { WORKER_THREAD_ENTRY_NAMES } from '../../../build-plugins/worker-thread-
 const tempDirs = []
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop(), { recursive: true, force: true })
   }
@@ -304,6 +305,35 @@ describe('main-build worker and plain-Node entry isolation', () => {
         killGraceMs: 1_000
       })
     ).rejects.toThrow(/CLI_ENV_MUTATED second ORCA_PANE_KEY/)
+  })
+
+  it('skips the CLI environment smoke only for electron-vite dev builds', async () => {
+    const dir = makeTempOutMain()
+    const name = 'filesystem/macos-tree-clone'
+    const fileName = `${name}.js`
+    const code = 'delete process.env.ORCA_PANE_KEY'
+    mkdirSync(join(dir, 'filesystem'))
+    writeFileSync(join(dir, fileName), code)
+    const closeBundle = async (electronViteMode) => {
+      vi.stubEnv('NODE_ENV_ELECTRON_VITE', electronViteMode)
+      const plugin = createPlainNodeEntryGuardPlugin({ timeoutMs: 10_000, killGraceMs: 1_000 })
+      const chunk = {
+        type: 'chunk',
+        fileName,
+        name,
+        isEntry: true,
+        moduleIds: [],
+        imports: [],
+        dynamicImports: [],
+        code
+      }
+      plugin.writeBundle.call({ meta: { watchMode: false } }, { dir }, { [fileName]: chunk })
+      await plugin.closeBundle()
+    }
+
+    await closeBundle('development')
+    await expect(closeBundle('production')).rejects.toThrow(/CLI_ENV_MUTATED/)
+    await expect(closeBundle(undefined)).rejects.toThrow(/CLI_ENV_MUTATED/)
   })
 
   it('verifies every guarded entry in built out/main when present on disk', () => {

@@ -135,6 +135,7 @@ async function scan(
     taskFolderMembers
   }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => repos,
     getRepoForHost: (id) => repos.find((candidate) => candidate.id === id),
     getSettings: () => ({})

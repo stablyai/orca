@@ -43,9 +43,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   onWriteUnavailable = (cb: (payload: PtyWriteUnavailableEvent) => void): (() => void) =>
     this.addListener(this.writeUnavailableListeners, cb)
 
-  protected emitWriteUnavailable(id: string, lostConnection?: number): void {
-    const event: PtyWriteUnavailableEvent =
-      lostConnection === undefined ? { id } : { id, lostConnection }
+  protected emitWriteUnavailable(event: PtyWriteUnavailableEvent): void {
     emitPtyListeners(this.writeUnavailableListeners, (listener) => {
       try {
         listener(event)

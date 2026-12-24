@@ -38,21 +38,3 @@ export function isLiveJournalQueueCard(
       isQueuedAgentJournalSubmission(handoff))
   )
 }
-
-export function queueNeedsReopen(
-  cards: readonly QueuedMessageRow[],
-  submissions: JournalKeyedRead<string, AgentJournalSubmission>
-): boolean {
-  return cards.some((card) => {
-    if (card.state === 'waiting') {
-      return true
-    }
-    const handOff = card.consumedAs ? submissions.get(card.consumedAs) : undefined
-    // A recovered doubt outlived its writer: nothing brings that card back to waiting.
-    return (
-      card.state === 'dispatched' &&
-      (handOff?.dispatchState === 'pending' ||
-        (handOff?.dispatchState === 'unknown' && handOff.recovered !== true))
-    )
-  })
-}

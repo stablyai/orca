@@ -6,6 +6,8 @@ import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
 } from '../../../shared/terminal/runtime/plain-ssh-terminal'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { spawnPtyExecutable } from '../../providers/local-pty/local-pty-executable-spawn'
 import { destroyPtyProcess } from '../../providers/local-pty/local-pty-termination'
@@ -145,7 +147,10 @@ export async function openPlainSshTerminal(
   )
   let proc: pty.IPty
   try {
-    const ptySpawn = await deps.loadPtySpawn()
+    const [ptySpawn, vsCodeGitAskpassDead] = await Promise.all([
+      deps.loadPtySpawn(),
+      isInheritedVsCodeGitAskpassDead()
+    ])
     // Reload, replacement or quit revoked this claim during await; never spawn.
     if (!stillClaimed()) {
       return { ok: false, reason: 'cancelled' }
@@ -156,7 +161,7 @@ export async function openPlainSshTerminal(
       cols: clampSize(request.cols, 80),
       rows: clampSize(request.rows, 24),
       cwd: deps.homeDir(),
-      env: buildInheritedLocalPtyEnvironment(undefined),
+      env: buildInheritedLocalPtyEnvironment(undefined, [], vsCodeGitAskpassDead),
       ptySpawn
     })
   } catch (error) {
@@ -164,7 +169,7 @@ export async function openPlainSshTerminal(
     return {
       ok: false,
       reason: 'spawn-failed',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
   let markExited: () => void = () => {}

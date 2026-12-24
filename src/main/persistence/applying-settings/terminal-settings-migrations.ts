@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceDir } from '../../../shared/orca-profiles/constants'
 import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseAgentCommand } from '../../../shared/agent-launch/startup/agent-command-plan'
@@ -17,17 +18,19 @@ import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
 import type { RetiredGlobalSettings } from './retired-global-settings'
 
-/** A raw ~ or padded absolute path resolves inside each repo (#34944, STA-14308); normalize at the store boundary. */
+/** A blank, raw ~ or padded absolute path resolves inside each repo (#23896, #34944, STA-14308); normalize at the store boundary. */
 export function normalizeWorkspaceDirSetting(
   settings: Partial<GlobalSettings>
 ): Partial<GlobalSettings> {
   return typeof settings.workspaceDir === 'string'
     ? {
         ...settings,
-        workspaceDir: expandLeadingHomePath(
-          normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
-          homedir()
-        )
+        workspaceDir: settings.workspaceDir.trim()
+          ? expandLeadingHomePath(
+              normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
+              homedir()
+            )
+          : getDefaultWorkspaceDir(homedir())
       }
     : settings
 }

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import type { PtyManagementSession } from '../../../../../../preload/api/terminal/pty-management-api'
+import type {
+  PtyManagementOlderHost,
+  PtyManagementSession
+} from '../../../../../../preload/api/terminal/pty-management-api'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { getManageSessionsSearchEntries } from './manage-sessions-search'
@@ -9,7 +12,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useDaemonActions, DaemonActionDialog } from '../../../shared/useDaemonActions'
-import { ManageSessionKillDialog } from './ManageSessionKillDialog'
+import { ManageSessionKillDialog, type PendingSessionKill } from './ManageSessionKillDialog'
+import { killConfirmedSessions } from './kill-confirmed-sessions'
 import { ManageSessionsTable } from './ManageSessionsTable'
 import {
   notifyDaemonSessionInventoryInvalidated,
@@ -22,16 +26,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-type ConfirmKind = 'killOne'
-
 export function ManageSessionsSection(): React.JSX.Element {
   const t = useTranslate()
   const [sessions, setSessions] = useState<PtyManagementSession[]>([])
+  const [olderHosts, setOlderHosts] = useState<PtyManagementOlderHost[]>([])
   const [degraded, setDegraded] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(true)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
-  const [pendingKillSession, setPendingKillSession] = useState<PtyManagementSession | null>(null)
-  const [busyKind, setBusyKind] = useState<ConfirmKind | null>(null)
+  const [pendingKill, setPendingKill] = useState<PendingSessionKill | null>(null)
+  const [isKilling, setIsKilling] = useState(false)
   const [attributionRefreshRevision, setAttributionRefreshRevision] = useState(0)
   const optimisticRollback = useRef<PtyManagementSession[] | null>(null)
   const isMounted = useRef(true)
@@ -91,6 +94,7 @@ export function ManageSessionsSection(): React.JSX.Element {
         return result.sessions
       }
       setSessions(result.sessions)
+      setOlderHosts(result.olderHosts)
       setDegraded(result.degraded)
       return result.sessions
     } catch (err) {
@@ -165,38 +169,26 @@ export function ManageSessionsSection(): React.JSX.Element {
     }
   })
 
-  const handleKillOne = useCallback(
-    async (session: PtyManagementSession) => {
-      setBusyKind('killOne')
+  const runConfirmed = useCallback(
+    async (confirmed: PendingSessionKill) => {
+      setIsKilling(true)
       mutationInFlight.current = true
       try {
-        const { success } = await window.api.pty.management.killOne({
-          sessionId: session.sessionId
-        })
-        if (success) {
-          toast.success(
-            translate(
-              'auto.components.settings.ManageSessionsSection.bfba05dccd',
-              'Killed session.'
-            )
-          )
-        } else {
-          toast.error(
-            translate(
-              'auto.components.settings.ManageSessionsSection.0735b7a586',
-              'Couldn’t kill session — it may already be gone.'
-            )
-          )
-        }
+        await killConfirmedSessions(confirmed)
         mutationInFlight.current = false
         notifyForeignSurfaces()
         await refresh()
       } catch (err) {
         toast.error(
-          translate(
-            'auto.components.settings.ManageSessionsSection.8dbd96b463',
-            'Couldn’t kill session.'
-          ),
+          confirmed.scope === 'olderHosts'
+            ? translate(
+                'settings.terminal.manageSessions.olderHostsStopFailed',
+                'Couldn’t stop sessions on older hosts.'
+              )
+            : translate(
+                'auto.components.settings.ManageSessionsSection.8dbd96b463',
+                'Couldn’t kill session.'
+              ),
           {
             description: readIpcErrorDetail(err)
           }
@@ -204,22 +196,15 @@ export function ManageSessionsSection(): React.JSX.Element {
       } finally {
         mutationInFlight.current = false
         if (isMounted.current) {
-          setBusyKind(null)
-          setPendingKillSession(null)
+          setIsKilling(false)
+          setPendingKill(null)
         }
       }
     },
     [notifyForeignSurfaces, refresh]
   )
 
-  const runConfirmed = useCallback(() => {
-    if (!pendingKillSession) {
-      return
-    }
-    void handleKillOne(pendingKillSession)
-  }, [pendingKillSession, handleKillOne])
-
-  const isBusy = busyKind !== null || daemonActions.isBusy
+  const isBusy = isKilling || daemonActions.isBusy
 
   return (
     <SettingsGroup
@@ -255,6 +240,7 @@ export function ManageSessionsSection(): React.JSX.Element {
         <ManageSessionsTable
           degraded={degraded}
           sessions={sessions}
+          olderHosts={olderHosts}
           hasLoadedOnce={hasLoadedOnce}
           sessionCount={sessionCount}
           isBusy={isBusy}
@@ -265,15 +251,15 @@ export function ManageSessionsSection(): React.JSX.Element {
           onKillAll={() => daemonActions.setPending('killAll')}
           onRestartDaemon={() => daemonActions.setPending('restart')}
           onNavigate={handleNavigate}
-          onRequestKill={setPendingKillSession}
+          onRequestKill={setPendingKill}
         />
       </SearchableSetting>
 
       <ManageSessionKillDialog
-        session={pendingKillSession}
+        pending={pendingKill}
         isBusy={isBusy}
-        onCancel={() => setPendingKillSession(null)}
-        onConfirm={runConfirmed}
+        onCancel={() => setPendingKill(null)}
+        onConfirm={(confirmed) => void runConfirmed(confirmed)}
       />
       <DaemonActionDialog api={daemonActions} />
     </SettingsGroup>

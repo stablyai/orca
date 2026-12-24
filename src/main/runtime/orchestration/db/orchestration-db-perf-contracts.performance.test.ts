@@ -7,7 +7,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createCoreTablesSql } from './schema/create-core-tables-sql'
 import { OrchestrationDb } from './orchestration-db'
-import { selectUndeliveredUnreadMessageIds } from './messages/undelivered-inbox-query'
+import {
+  selectUndeliveredMailOwnership,
+  selectUndeliveredUnreadMessageIds
+} from './messages/undelivered-inbox-query'
 import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
@@ -590,5 +593,22 @@ describe('orchestration db perf contracts', () => {
     )
     expect(idsCall.result).toHaveLength(1)
     expect(idsCall.queries.every((q) => !q.sql.includes('SELECT *'))).toBe(true)
+  })
+
+  it('finds urgent mail through its partial index, without reading the mail held beside it', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const { queries } = captureSelectPlans(db, () =>
+      selectUndeliveredMailOwnership(db, 'orca_session_id:chat', undefined, {
+        urgentOnly: true,
+        afterSequence: 1,
+        limit: 50
+      })
+    )
+    expect(queries).toHaveLength(1)
+    expect(queries[0]!.plan[0]).toBe(
+      'SEARCH messages USING INDEX idx_messages_undelivered_urgent (to_handle=? AND sequence>?)'
+    )
+    expect(queries[0]!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
   })
 })

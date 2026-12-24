@@ -22,8 +22,8 @@ import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/shell/wsl/wsl-
 /** cmd.exe's own documented ceiling; callers that go through sshd budget below it. */
 export const CMD_EXE_COMMAND_LINE_MAX_CHARS = 8191
 const STARTUP_COMMAND_TEXT_MAX_CHARS = 6000
-// Includes ~400 encoded chars for the startup command mark so real commands keep the prior budget.
-const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 28_400
+// CreateProcess takes 32,766 chars: the other switches need 35, leaving 731 for the exe path. cwd is already in the payload.
+const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 32_000
 const CMD_UTF8_SETUP_COMMAND = 'chcp 65001 > nul'
 export const ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV = 'ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE'
 const CMD_CODEX_LAUNCH_PREFLIGHT = `if defined ORCA_CODEX_LAUNCH_PREFLIGHT call %${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}%%ORCA_CODEX_LAUNCH_PREFLIGHT%%${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}% agent hooks prepare-codex > nul 2>&1`
@@ -97,7 +97,7 @@ function getPowerShellEncodedCommand(
 
   const command = `${bootstrap}\n${getPowerShellOsc133StartupCommandMark()}\n${startupCommand}`
   const encodedCommand = encodePowerShellCommand(command)
-  // UTF-16/base64 expands payloads; leave margin under CreateProcess 32,767-character limit.
+  // UTF-16/base64 expands each payload char to 2.67 argument chars.
   if (encodedCommand.length > POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS) {
     return { encodedCommand: encodePowerShellCommand(bootstrap) }
   }

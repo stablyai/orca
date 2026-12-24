@@ -131,11 +131,6 @@ type RelationArgs = {
   startOutcomeDispatchId?: string
 }
 
-/** Delivery-time evidence only; missing, ambiguous or foreign lineage is unknown. */
-export function agentMessageRelation(args: RelationArgs): AgentMessageSender['relation'] {
-  return agentMessageLineage(args).relation
-}
-
 /** A worker's mail reports to where the turn that started it came from: a turn its coordinator's
  *  connector conversation woke sends it back there; any other stays in Orca. */
 export function reportsToConversation(lineage: Lineage): boolean {

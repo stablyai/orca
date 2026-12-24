@@ -1,5 +1,4 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
-import type { Bot } from '../../shared/bot-types'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -16,7 +15,8 @@ import {
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
+import { larkConnectionNow, larkRoleNow } from './lark-role-now'
+import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
@@ -102,7 +102,7 @@ export class LarkRouter {
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
         return
       }
-      await this.inTopicOrder(event, () => this.routeAdmitted(app, bot, event, author, text, false))
+      await this.inTopicOrder(event, () => this.routeAdmitted(app, event, author, text, false))
       return
     }
     if (event.chatType !== 'group') {
@@ -115,7 +115,7 @@ export class LarkRouter {
       const from = asked.writtenFor && this.deps.getApp(asked.writtenFor.appId)
       // An assistant never asks itself through another app of its own.
       if (from?.botId !== app.botId) {
-        await this.routeAdmitted(app, bot, asked, author, text, true)
+        await this.routeAdmitted(app, asked, author, text, true)
       }
     }
     await this.inTopicOrder(event, run)
@@ -127,14 +127,21 @@ export class LarkRouter {
       : run()
   }
 
+  roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
+
   private async routeAdmitted(
-    app: LarkAppCredential,
-    bot: Bot,
+    receivedBy: LarkAppCredential,
     event: LarkInboundMessageEvent,
     author: { id: string; fromBot: boolean },
     text: string | null,
     isGroup: boolean
   ): Promise<void> {
+    // Read once its turn comes: people, a pause or the connection may have changed while it waited.
+    const now = larkConnectionNow(this.deps, receivedBy)
+    if (!now) {
+      return
+    }
+    const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
     let thread =
       isGroup && event.threadId

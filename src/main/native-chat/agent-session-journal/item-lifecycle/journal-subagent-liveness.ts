@@ -1,5 +1,5 @@
 // A crashed host cannot settle its working rows. Reopen marks them unverifiable, preserving keys
-// for later runs; never invent exits (docs/reference/ssh-execution-boundary.md).
+// for later runs; never invent exits (docs/agents-md-refs/ssh-execution-boundary.md).
 
 import {
   agentJournalItemKey,

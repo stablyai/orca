@@ -7,7 +7,10 @@ import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
 } from './project-worktree-companion-cleanup'
-import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
+import {
+  materializePlainFolderTaskFolder,
+  resolvePlainFolderMemberRelativePath
+} from './plain-folder-task-folder'
 import { assertMemberIdentity } from './reviewed-member-action'
 
 const tempDirs: string[] = []
@@ -328,5 +331,34 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     )
 
     expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
+  })
+
+  it('keeps nested relative paths starting with .. while rejecting parent traversal', () => {
+    const anchor = path.join(os.tmpdir(), 'orca-anchor')
+    const nested = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-nested',
+        displayName: 'api',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..packages', 'api'),
+        segment: 'api'
+      },
+      new Set()
+    )
+    const outside = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-outside',
+        displayName: 'escape',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..', 'escape', 'api'),
+        segment: 'escape'
+      },
+      new Set()
+    )
+
+    expect(nested).toBe('..packages/api')
+    expect(outside).toBe('escape')
   })
 })

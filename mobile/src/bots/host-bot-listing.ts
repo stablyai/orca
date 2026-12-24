@@ -16,7 +16,7 @@ import {
   serverHostHealthLabel
 } from '../worktree/execution-hosts/server-host-health'
 import { getHostHealthBadgeLabel } from '../worktree/execution-hosts/worktree-host-health'
-import type { ListedBot } from './host-bots-operations'
+import type { ListedBot } from './core/host-bots-operations'
 import type { Translate } from '../i18n/mobile-i18n'
 
 /** Why a host takes no new bot from this phone: its Bots switch, its build, or the paired desktop's. */

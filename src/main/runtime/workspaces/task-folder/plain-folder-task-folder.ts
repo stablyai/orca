@@ -29,7 +29,8 @@ export function resolvePlainFolderMemberRelativePath(
   usedPaths: Set<string>
 ): string {
   const rel = path.relative(path.resolve(anchorPath), path.resolve(member.sourcePath))
-  const isNestedInsideAnchor = Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+  const isNestedInsideAnchor =
+    Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
   let preferred = isNestedInsideAnchor
     ? rel.split(path.sep).filter(Boolean).join('/')
     : member.segment

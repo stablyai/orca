@@ -30,7 +30,7 @@ import {
   useRecheckNativeChatFileLinksWhenSettled,
   type MobileMarkdownLinks
 } from '../../../components/markdown/links/mobile-markdown-links-context'
-import { BotItemNumberOpenContext } from '../../../bots/bot-item-open'
+import { BotItemNumberOpenContext } from '../../../bots/items/bot-item-open'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'

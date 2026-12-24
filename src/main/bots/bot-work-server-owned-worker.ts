@@ -115,11 +115,3 @@ export async function readServerOwnedWorkers(
   }
   return out
 }
-
-/** The worker a server runs for this Orca's Dispatch, or null when no server runs it. */
-export async function readServerOwnedWorker(
-  runtime: ServerOwnedRuntime,
-  dispatchId: string
-): Promise<BotWorkWorker | null> {
-  return (await readServerOwnedWorkers(runtime, [dispatchId])).get(dispatchId) ?? null
-}

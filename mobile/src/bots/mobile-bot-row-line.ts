@@ -24,7 +24,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
 import { botOthersWorkScope, type BotOthersWork } from '../../../src/shared/bots/bot-others-work'
-import { mobileUsageLimitStopText } from './mobile-usage-limit-copy'
+import { mobileUsageLimitStopText } from './core/mobile-usage-limit-copy'
 
 const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => ({
   paneKey: (row) => row.paneKey,

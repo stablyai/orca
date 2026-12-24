@@ -244,28 +244,6 @@ export function isSlashCommandDraft(draft: string): boolean {
   return draft.trimStart().startsWith('/')
 }
 
-/** Case-insensitive prefix matching; empty query opens the full command list. */
-export function filterSlashCommands(
-  commands: readonly SlashCommandSuggestion[],
-  query: string
-): SlashCommandSuggestion[] {
-  const normalized = query.toLowerCase()
-  if (normalized === '') {
-    return [...commands]
-  }
-  return commands.filter((command) => command.name.toLowerCase().startsWith(normalized))
-}
-
-/** Tab completion keeps a trailing argument space. */
-export function applySlashSuggestion(command: SlashCommandSuggestion): string {
-  return `/${command.name} `
-}
-
-/** Enter dispatch omits the trailing completion space. */
-export function slashCommandDispatchText(command: SlashCommandSuggestion): string {
-  return `/${command.name}`
-}
-
 export type NativeChatSendClassification = 'chat' | 'command' | 'unknown-token'
 
 export function classifyNativeChatSend(

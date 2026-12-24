@@ -18,6 +18,7 @@ import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from 
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type SourceControlRemoteActionKind =
   | 'push'
@@ -251,7 +252,7 @@ export function useSourceControlRemoteActionRunner({
             const actionError: SourceControlActionError = {
               kind,
               message: resolveRemoteActionError(kind, error),
-              rawError: error instanceof Error ? error.message : String(error),
+              rawError: errorMessage(error),
               syncPushStage: kind === 'sync' ? isSyncPushStageError(error) : false,
               branchName: failureBranchName,
               worktreePath: target.worktreePath,

@@ -87,7 +87,7 @@ export function renderCommentCard(
               : ''}
           </span>
         )}
-        {comment.isResolved && (
+        {comment.isResolved && !comment.hiddenReason && (
           <span className="rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {t('auto.components.GitHubItemDialog.68cb993d61', 'resolved')}
           </span>

@@ -1,0 +1,48 @@
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-inline-error-message
+language: typescript
+severity: error
+message: Call errorMessage(x) from src/shared/errors/error-message instead of spelling out the conditional.
+# src/main and src/renderer join once their own sweeps land.
+files:
+  - src/cli/**
+  - src/shared/**
+  - src/wsl-guest/**
+  - mobile/src/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+  - '**/test-support/**'
+  - src/shared/errors/error-message.ts
+  # Plain Node loads this without a bundler, so it cannot take an extensionless import.
+  - src/shared/filesystem/file-lock.ts
+  # Imports nothing, so a release can bundle it with an older release's readers.
+  - src/shared/workspace-layout/wire-samples/wire-sample-checks.ts
+rule:
+  pattern: '$X instanceof Error ? $X.message : String($X)'
+constraints:
+  X: { kind: identifier }
+---
+id: no-inline-error-message-tsx
+language: tsx
+severity: error
+message: Call errorMessage(x) from src/shared/errors/error-message instead of spelling out the conditional.
+# src/main and src/renderer join once their own sweeps land.
+files:
+  - src/cli/**
+  - src/shared/**
+  - src/wsl-guest/**
+  - mobile/src/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+  - '**/test-support/**'
+  - src/shared/errors/error-message.ts
+  # Plain Node loads this without a bundler, so it cannot take an extensionless import.
+  - src/shared/filesystem/file-lock.ts
+  # Imports nothing, so a release can bundle it with an older release's readers.
+  - src/shared/workspace-layout/wire-samples/wire-sample-checks.ts
+rule:
+  pattern: '$X instanceof Error ? $X.message : String($X)'
+constraints:
+  X: { kind: identifier }

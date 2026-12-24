@@ -2,6 +2,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { collectProcessHostSources } from './check-process-host-imports.mjs'
 import { collectModuleSpecifiers } from '../module-requests/static-module-specifiers.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 
 // Legacy folders are reachable only through listed entrypoints/importers, keeping removal confined to those boundaries.
@@ -30,19 +31,6 @@ export const COMPAT_FOLDERS = [
   }
 ]
 
-const RENDERER_ALIASES = ['@/', '@renderer/']
-
-function importTarget(file, specifier) {
-  const normalized = specifier.replaceAll('\\', '/')
-  if (normalized.startsWith('.')) {
-    return path.posix.normalize(path.posix.join(path.posix.dirname(file), normalized))
-  }
-  const alias =
-    file.startsWith('src/renderer/') &&
-    RENDERER_ALIASES.find((prefix) => normalized.startsWith(prefix))
-  return alias ? `src/renderer/src/${normalized.slice(alias.length)}` : null
-}
-
 export function assessCompatBoundaryImports(
   sources,
   folders = COMPAT_FOLDERS,
@@ -59,7 +47,10 @@ export function assessCompatBoundaryImports(
       continue
     }
     for (const specifier of specifiersFor(file, contents)) {
-      const target = importTarget(file, specifier)?.replace(/\.[cm]?[jt]sx?$/, '')
+      const target = sourceImportPath(file, specifier.replaceAll('\\', '/'))?.replace(
+        /\.[cm]?[jt]sx?$/,
+        ''
+      )
       const compat = folders.find(
         ({ folder }) => target === folder || target?.startsWith(`${folder}/`)
       )

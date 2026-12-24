@@ -347,6 +347,49 @@ describe('persistent profile state write worker', () => {
     }
   })
 
+  it('saves again when an idle writer that could not reopen its shared memory gets disk space back', async () => {
+    const f = fixture()
+    const worker = script(f.root, `require(${JSON.stringify(workerPath)})`)
+    const originalClose = ProfileStateWriteWorkerClient.prototype.close
+    const closeFinished = Promise.withResolvers<void>()
+    const closeSpy = vi
+      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
+      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
+        const closing = originalClose.call(this, options)
+        void closing.finally(() => closeFinished.resolve())
+        return closing
+      })
+    const failures: Error[] = []
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: worker,
+      writerIdleStopMs: 0,
+      onFailure: (error) => failures.push(error)
+    })
+    try {
+      const write = (payload: string) =>
+        authority.writeSerializedDomains([{ domain: 'settings', payload }])
+      await write('{"before":true}')
+      await closeFinished.promise
+      writeFileSync(
+        worker,
+        `require('node:worker_threads').parentPort.postMessage({
+          id: 0, ok: false, error: {
+            code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
+            cause: { message: 'disk I/O error', errcode: 4874 }
+          }
+        })`
+      )
+      await expect(write('{"lost":true}')).rejects.toMatchObject({ code: 'wal-shm-unsupported' })
+      writeFileSync(worker, `require(${JSON.stringify(workerPath)})`)
+      await write('{"after":true}')
+      expect(failures).toEqual([])
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { after: true } })
+    } finally {
+      closeSpy.mockRestore()
+      await authority.close()
+    }
+  })
+
   it('fences the first lazy write against an intervening revision even during close', async () => {
     const f = fixture()
     const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })

@@ -18,6 +18,7 @@ import {
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlCreatePrIntentProbes } from './use-create-pr-intent-probes'
+import type { SourceControlBulkOperation } from '../commit/use-bulk-actions'
 
 type MemberMutation = 'fast-forward'
 
@@ -40,7 +41,7 @@ export function createCreatePrIntentRunSnapshot({
   operationTarget,
   refreshGitStatusForCreatePrIntent,
   runIsCurrent,
-  setIsExecutingBulk,
+  bulkOperation,
   token
 }: {
   initialEntries: GitStatusEntry[]
@@ -50,7 +51,7 @@ export function createCreatePrIntentRunSnapshot({
   operationTarget: SourceControlOperationTarget
   refreshGitStatusForCreatePrIntent: SourceControlCreatePrIntentProbes['refreshGitStatusForCreatePrIntent']
   runIsCurrent: () => boolean
-  setIsExecutingBulk: (value: boolean) => void
+  bulkOperation: SourceControlBulkOperation
   token: CreatePrIntentRunToken
 }): CreatePrIntentRunSnapshot {
   let latestStatusEntries = initialEntries
@@ -127,11 +128,11 @@ export function createCreatePrIntentRunSnapshot({
     if (stagePaths.length === 0) {
       return true
     }
-    setIsExecutingBulk(true)
+    const operation = bulkOperation.begin(operationTarget.worktreeId)
     try {
       await bulkStageRuntimeGitPaths(operationGitContext(operationTarget), stagePaths)
     } finally {
-      setIsExecutingBulk(false)
+      bulkOperation.finish(operation)
     }
     if (abortIfStale()) {
       return false

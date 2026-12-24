@@ -1,4 +1,3 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { translate } from '@/i18n/i18n'
 import { checkRunDetailsReadError } from '@/store/github/checks/check-run-details-read-error'
@@ -22,10 +21,11 @@ import {
   isSameCheckRunDetailsOwner,
   resolveCheckRunDetailsOwnership
 } from './check-run-details-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createCheckRunDetailsActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   'openCheckRunDetails' | 'patchOpenCheckRunDetails' | 'reloadOpenCheckRunDetailsTab'

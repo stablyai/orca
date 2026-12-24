@@ -56,16 +56,15 @@ export function writeLinkFact(
   if (!linked) {
     return false
   }
-  if ('slackPlace' in fact) {
-    if (
-      !fact.slackPlace ||
+  if (
+    'slackPlace' in fact &&
+    (!fact.slackPlace ||
       !isValidSlackPlace(fact.slackPlace) ||
       linked.link.source !== 'slack' ||
       parseSlackPlace(linked.link.externalId) !== null ||
-      linked.link.slackPlace !== undefined
-    ) {
-      return false
-    }
+      linked.link.slackPlace !== undefined)
+  ) {
+    return false
   }
   const base =
     'slackPlace' in fact ? (({ slackPlaceChecked: _c, ...rest }) => rest)(linked.link) : linked.link

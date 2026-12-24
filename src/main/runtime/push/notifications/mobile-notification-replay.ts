@@ -90,11 +90,14 @@ export function recordMobileNotificationDelivery(
   const question =
     event.type === 'notification' && isAgentSessionQuestionAttentionKey(event.notificationId)
   const seq = replay.record(event, question ? persist : undefined)
-  if (seq === undefined && event.type === 'notification') {
-    if (event.legacySocketAllowed && event.emittedAt !== undefined) {
-      const { executionHost, attentionKey, worktreeId } = event
-      cooldowns.delete(JSON.stringify([executionHost, attentionKey ?? worktreeId ?? 'global']))
-    }
+  if (
+    seq === undefined &&
+    event.type === 'notification' &&
+    event.legacySocketAllowed &&
+    event.emittedAt !== undefined
+  ) {
+    const { executionHost, attentionKey, worktreeId } = event
+    cooldowns.delete(JSON.stringify([executionHost, attentionKey ?? worktreeId ?? 'global']))
   }
   if (seq !== undefined && !question) {
     persist(seq)

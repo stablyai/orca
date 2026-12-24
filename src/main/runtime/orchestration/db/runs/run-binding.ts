@@ -187,16 +187,16 @@ export function bindRun(
       !sameBinding ||
       run.coordinator_handle !== params.coordinatorHandle
     ) {
-      if (adoptedRun && (params.takeoverLegacy || !activeLegacyAssignment)) {
-        if (
-          coordinatorPrincipal?.status === 'committed' &&
-          (params.takeoverLegacy ||
-            coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
-            params.coordinatorPaneKey === null ||
-            !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
-        ) {
-          this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
-        }
+      if (
+        adoptedRun &&
+        (params.takeoverLegacy || !activeLegacyAssignment) &&
+        coordinatorPrincipal?.status === 'committed' &&
+        (params.takeoverLegacy ||
+          coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
+          params.coordinatorPaneKey === null ||
+          !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
+      ) {
+        this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
       }
       this.db
         .prepare(

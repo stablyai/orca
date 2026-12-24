@@ -4,7 +4,7 @@ import {
   hostBotsKey,
   readHostBots,
   type HostBotsRead
-} from '../../bots/host-bots-read'
+} from '../../bots/core/host-bots-read'
 import {
   HOME_WORKTREE_COUNTS_FAMILY,
   type NO_HOST_LIST_INPUT
@@ -19,7 +19,7 @@ import {
 } from './home-worktree-info'
 import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
-import { workspaceLineageRead } from '../../bots/host-bots-operations'
+import { workspaceLineageRead } from '../../bots/core/host-bots-operations'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import {
   readWorktreeCatalogSnapshot,

@@ -194,8 +194,10 @@ export async function readCachedLargeHtmlPreview(
   try {
     return await readMobileHtmlPreviewViaChunks(client, target, options)
   } catch (error) {
-    // No single read happened, so a failed chunk read has nothing to fall back to.
-    return previewError(error instanceof Error ? error.message : '')
+    // Null lets the caller's single read answer, as it does for a page that was never cached.
+    return options.isCurrent?.() === false
+      ? previewError(error instanceof Error ? error.message : '')
+      : null
   }
 }
 

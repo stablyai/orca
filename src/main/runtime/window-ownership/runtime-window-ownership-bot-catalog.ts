@@ -68,7 +68,8 @@ export function collectLocalBotGroupHomes(
     return homes
   }
   const botsProjectGroupIds = new Set(
-    (store.getProjectGroups?.() ?? [])
+    store
+      .getProjectGroups()
       .filter((group) => isBotsProjectGroup(group, botsRoot))
       .map((group) => group.id)
   )

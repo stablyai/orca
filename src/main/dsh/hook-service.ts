@@ -27,6 +27,7 @@ import {
   buildPosixScrubSafeEnvRestoreLines,
   buildWindowsScrubSafeEnvRestoreLines
 } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   applyManagedDshPatch,
   isDshPatchFileUnappendable,
@@ -174,7 +175,7 @@ async function buildStatus(
     : status(configPath, 'partial', `Managed hook missing for events: ${missing.join(', ')}`, true)
 }
 
-/** DSH patch-layer and env-scrub constraints: docs/reference/dsh-harness-integration.md. */
+/** Installs hooks as an Orca-owned block in the DSH patch layer; user entries outside it are preserved. */
 export class DshHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getDshManagedScriptPath(), getManagedScript())
@@ -246,7 +247,7 @@ export class DshHookService {
         true
       )
     } catch (err) {
-      return status(remoteConfigPath, 'error', err instanceof Error ? err.message : String(err))
+      return status(remoteConfigPath, 'error', errorMessage(err))
     }
   }
 

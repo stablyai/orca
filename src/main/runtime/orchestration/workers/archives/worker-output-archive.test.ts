@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { deriveWorkerOutputReferenceFromSavedState } from './worker-output-archive'
+import { wslHookRelayConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import {
+  captureWorkerOutputReference,
+  deriveWorkerOutputReferenceFromSavedState
+} from './worker-output-archive'
 
 function savedSession(transcriptPath?: string): string {
   return JSON.stringify({
@@ -71,6 +75,42 @@ describe('output reference for a worker whose process is gone', () => {
       kind: 'structured_journal',
       status: 'captured',
       content: { version: 3, agent: 'codex', processIncarnation: 'structured:chat-session-1' }
+    })
+  })
+})
+
+describe('live capture of a WSL Muse worker', () => {
+  const capture = (transcriptPath?: string, wslDistro = 'Ubuntu') =>
+    captureWorkerOutputReference({
+      terminalHandle: 'h',
+      attachedAtMs: 0,
+      runtime: {
+        getExactWorkerProviderSession: () => ({
+          paneKey: 'p',
+          processIncarnation: 'i',
+          connectionId: wslHookRelayConnectionId(wslDistro),
+          wslDistro,
+          agent: 'muse',
+          providerSession: {
+            key: 'session_id',
+            id: 'muse-1',
+            ...(transcriptPath ? { transcriptPath } : {})
+          },
+          observedAt: 1
+        })
+      }
+    })
+
+  it('is unavailable with only a session id, since the reader never looks the id up in a guest', () => {
+    expect(capture()).toMatchObject({
+      status: 'unavailable',
+      content: { fallbackReason: 'remote_capability_unavailable' }
+    })
+  })
+
+  it('stays captured when the guest reported a transcript path', () => {
+    expect(capture('/home/u/.local/share/muse/sessions/s/session.jsonl')).toMatchObject({
+      status: 'captured'
     })
   })
 })

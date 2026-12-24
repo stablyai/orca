@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
   findActiveJsonNode,
@@ -222,7 +223,7 @@ export async function removePluginHookFiles(
         }
         return { ...entry, error: null }
       } catch (error) {
-        return { ...entry, error: error instanceof Error ? error.message : String(error) }
+        return { ...entry, error: errorMessage(error) }
       }
     })
   )

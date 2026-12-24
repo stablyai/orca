@@ -102,11 +102,10 @@ export function useNativeChatComposerRevealFocus({
         if (
           root &&
           (!onlyIfFocusUnclaimed || active === root.ownerDocument.body) &&
-          !shouldPreserveEditableFocus(active)
+          !shouldPreserveEditableFocus(active) &&
+          !focusNativeChatPromptCard(root, null)
         ) {
-          if (!focusNativeChatPromptCard(root, null)) {
-            root.focus({ preventScroll: true })
-          }
+          root.focus({ preventScroll: true })
         }
         return
       }

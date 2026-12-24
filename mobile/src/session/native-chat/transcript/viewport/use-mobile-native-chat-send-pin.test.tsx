@@ -207,7 +207,7 @@ it('keeps the first sent message pinned after an animated glide in an empty chat
     act(() => {
       sendDone = latestTail?.sendWithPin(async () => true)
       dom.setRows(['u1'], [60])
-      renderer!.update(<Harness scope={scope} rows={[userRow]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow]} turnLive />)
     })
     await act(async () => {
       await sendDone
@@ -216,7 +216,7 @@ it('keeps the first sent message pinned after an animated glide in an empty chat
     // Early reply streams taller than viewport while the pin glides and settles.
     act(() => {
       dom.setRows(['u1', 'a1'], [60, 260])
-      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive />)
       vi.advanceTimersByTime(500)
     })
     expect(dom.rowTop('u1')).toBeCloseTo(0, 1)
@@ -225,7 +225,7 @@ it('keeps the first sent message pinned after an animated glide in an empty chat
     // Subsequent streamed growth must stay pinned on u1, not restore to scrollTop = 0.
     act(() => {
       dom.setRows(['u1', 'a1'], [60, 320])
-      renderer!.update(<Harness scope={scope} rows={[userRow, replyV2]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow, replyV2]} turnLive />)
     })
     expect(dom.rowTop('u1')).toBeCloseTo(0, 1)
     expect(dom.scroller.scrollTop).toBeCloseTo(-180, 1)
@@ -255,7 +255,7 @@ it('keeps the first sent message pinned after a zero-distance synchronous pin wh
     act(() => {
       sendDone = latestTail?.sendWithPin(async () => true)
       dom.setRows(['u1'], [60])
-      renderer!.update(<Harness scope={scope} rows={[userRow]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow]} turnLive />)
     })
     await act(async () => {
       await sendDone
@@ -265,7 +265,7 @@ it('keeps the first sent message pinned after a zero-distance synchronous pin wh
     // Reply grows taller than the viewport: u1 stays pinned at top instead of drifting to the end.
     act(() => {
       dom.setRows(['u1', 'a1'], [60, 260])
-      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive />)
     })
     expect(dom.rowTop('u1')).toBeCloseTo(0, 1)
     expect(dom.scroller.scrollTop).toBeCloseTo(-120, 1)
@@ -297,7 +297,7 @@ it('holds the stopped position when the reader interrupts an empty-chat pin mid-
     act(() => {
       sendDone = latestTail?.sendWithPin(async () => true)
       dom.setRows(['u1'], [60])
-      renderer!.update(<Harness scope={scope} rows={[userRow]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow]} turnLive />)
     })
     await act(async () => {
       await sendDone
@@ -321,7 +321,7 @@ it('holds the stopped position when the reader interrupts an empty-chat pin mid-
 
     act(() => {
       dom.setRows(['u1', 'a1'], [60, 260])
-      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive />)
     })
     expect(dom.rowTop('u1')).toBeCloseTo(topAtStop, 1)
     expect(dom.scroller.scrollTop).toBeLessThan(-100)
@@ -343,7 +343,7 @@ it('holds the stopped position when the reader interrupts an empty-chat pin mid-
     // Returning to the first chat restores the saved stopped place.
     act(() => {
       dom.setRows(['u1', 'a1'], [60, 260])
-      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive={true} />)
+      renderer!.update(<Harness scope={scope} rows={[userRow, replyV1]} turnLive />)
     })
     expect(dom.rowTop('u1')).toBeCloseTo(topAtStop, 1)
     expect(latestTail?.pageListProps.isFollowing()).toBe(false)

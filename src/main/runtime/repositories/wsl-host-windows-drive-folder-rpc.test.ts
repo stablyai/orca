@@ -85,7 +85,7 @@ describe('agents-only Windows-drive folder over RPC', () => {
 
   it('never upgrades the folder to Git through projectHostSetup.update', async () => {
     await addFolder(true)
-    const setup = store.getProjectHostSetups?.()[0]
+    const setup = store.getProjectHostSetups()[0]
     expect(setup).toBeDefined()
     expect(
       await call('projectHostSetup.update', { setupId: setup?.id, updates: { kind: 'git' } })

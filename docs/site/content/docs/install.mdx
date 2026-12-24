@@ -97,6 +97,16 @@ The default shell can be set to PowerShell or CMD under [Settings → Terminal](
 
 On Windows on Arm, use the ARM64 installer for a native build. Its automatic updates stay on the ARM64 update channel.
 
+The installer asks where to put Orca. If you pick a folder that already has other files in it, Orca goes in an `Orca` subfolder. Updates stay in the folder you chose. To move Orca later, run the installer again and pick a new folder.
+
+For a silent install, pass the folder with `/D=`. It must be the last argument, without quotes, even if the path has spaces:
+
+```powershell
+.\orca-windows-setup.exe /S /D=D:\Apps\Orca
+```
+
+Orca still keeps its settings, update downloads, and a copy of its terminal host in your Windows user profile.
+
 ### Linux
 
 Each published release ships three Linux packages — an **AppImage**, a **`.deb`**, and an **`.rpm`** — for both x64 and arm64. They contain the same app. What differs is how updates reach you, so pick on that.

@@ -6,7 +6,6 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
@@ -25,7 +24,7 @@ import {
 
 /** Match window save routing without repo lookup; mixed-host folders may route here but still refuse terminal starts. */
 function layoutOwnerFolderHostId(workspace: FolderWorkspace, store: RuntimeStore): ExecutionHostId {
-  return getFolderWorkspaceHostId(workspace, store.getProjectGroups?.() ?? [])
+  return getFolderWorkspaceHostId(workspace, store.getProjectGroups())
 }
 
 type RuntimeWorkspaceSessionDependencies = {

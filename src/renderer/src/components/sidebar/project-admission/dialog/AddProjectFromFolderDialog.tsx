@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { finishProjectAddWithDefaultCheckout } from '../completion/project-added-default-checkout'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -96,7 +97,7 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
         closeModal
       })
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (message.includes(NON_GIT_REPO_ERROR)) {
         if (mountedRef.current && gen === addGenRef.current) {
           openNonGitConfirmation()

@@ -38,6 +38,7 @@ import {
   type OrcadMigrationShellHistoryShell
 } from './orcad-migration-shell-history-format'
 import type { OrcadMigrationRequestIdentity } from '../blob-transfer/orcad-migration-staged-file'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 type ShellHistoryCatalog = Pick<
   OrcadMigrationManifest['payload'],
@@ -165,14 +166,14 @@ function writeTarget(path: string): string {
   try {
     return realpathSync(path)
   } catch (error) {
-    if (!isMissing(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
   }
   try {
     return lstatSync(path).isSymbolicLink() ? resolve(dirname(path), readlinkSync(path)) : path
   } catch (error) {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return path
     }
     throw error
@@ -214,15 +215,11 @@ function readExisting(path: string): Buffer | null {
   try {
     return readFileSync(path)
   } catch (error) {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error
   }
-}
-
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 function removeReceived(path: string): void {

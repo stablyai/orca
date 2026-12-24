@@ -50,6 +50,7 @@ function mount(worktreeId: string, worktreePath: string, isBranchVisible = true)
       activeWorktreeId: worktreeId,
       worktreePath,
       compareBaseRef: 'origin/main',
+      reviewCompareBase: null,
       isFolder: false,
       branchName: 'feature',
       isBranchVisible,

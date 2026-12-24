@@ -258,11 +258,6 @@ export function parseAntigravityPermissionPrompt(
   }
 }
 
-/** True for any active agy permission confirmation dialog, including standing-only or elevation prompts. */
-export function hasAntigravityPermissionDialog(lines: readonly string[]): boolean {
-  return parseAntigravityPermissionDialog(lines) !== null
-}
-
 /** True for any active agy numbered interactive dialog (permission confirmation or ask_question picker). */
 export function hasAntigravityInteractiveDialog(lines: readonly string[]): boolean {
   const dialog = parseAntigravityNumberedDialog(lines)

@@ -1,6 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
@@ -20,8 +19,8 @@ import {
 import { createProjectFieldActions } from './project-field-mutations'
 
 export const createProjectActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   GitHubSlice,
   'fetchProjectViewTable' | 'updateProjectFieldValue' | 'clearProjectFieldValue'

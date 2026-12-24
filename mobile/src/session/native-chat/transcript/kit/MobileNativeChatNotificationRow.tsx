@@ -22,11 +22,11 @@ export type MobileNativeChatNotificationRowProps = {
   title: string
   preview?: string | null
   /** What went wrong in it, after the preview: the only colour a line has besides its glyph. */
-  warning?: string | null
+  warning?: ReactNode
   /** A time, or a state where the time goes ("Not taken yet"). */
   trailing?: string | null
   /** The line's one fix, where the time goes. */
-  action?: { label: string; onPress: () => void } | null
+  action?: { label: string; onPress: () => void; disabled?: boolean } | null
   /** Not taken yet, or waiting: the row is quieter. */
   dimmed?: boolean
   /** A whole sentence that wraps, rather than a line cut to fit. */
@@ -58,14 +58,17 @@ export function MobileNativeChatNotificationRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
-    <View style={styles.line} testID={testID}>
+    <View style={[styles.line, wraps && Boolean(action) && styles.lineWrapping]} testID={testID}>
       <Pressable
         accessibilityRole={onPress ? 'button' : undefined}
         accessibilityLabel={
           accessibilityLabel ??
-          [title, count > 1 ? String(count) : null, preview, warning, trailing]
-            .filter(Boolean)
-            .join(', ')
+          // A warning drawn by a component is read out as drawn.
+          (warning && typeof warning !== 'string'
+            ? undefined
+            : [title, count > 1 ? String(count) : null, preview, warning, trailing]
+                .filter(Boolean)
+                .join(', '))
         }
         disabled={!onPress}
         onPress={onPress}
@@ -83,6 +86,7 @@ export function MobileNativeChatNotificationRow({
         style={({ pressed }) => [
           styles.row,
           wraps && styles.wrapping,
+          wraps && Boolean(action) && styles.rowWithAction,
           dimmed && styles.dimmed,
           pressed && onPress && pressedStyle
         ]}
@@ -95,7 +99,10 @@ export function MobileNativeChatNotificationRow({
             </View>
           ) : null}
         </View>
-        <Text numberOfLines={wraps ? 3 : 1} style={[styles.words, chatRowType(fontScale)]}>
+        <Text
+          numberOfLines={wraps ? (onPress ? 3 : undefined) : 1}
+          style={[styles.words, chatRowType(fontScale)]}
+        >
           <Text style={styles.title}>{title}</Text>
           {preview ? `${WORD_GAP}${preview}` : null}
           {warning ? (
@@ -112,11 +119,20 @@ export function MobileNativeChatNotificationRow({
       {action ? (
         <Pressable
           accessibilityRole="button"
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityLabel={action.label}
+          hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+          disabled={action.disabled}
+          accessibilityState={{ disabled: action.disabled === true }}
           onPress={action.onPress}
-          style={({ pressed }) => pressed && pressedStyle}
+          style={({ pressed }) => [
+            wraps && styles.actionWrapped,
+            action.disabled && styles.dimmed,
+            pressed && !action.disabled && pressedStyle
+          ]}
         >
-          <Text style={[styles.action, chatMetaType(fontScale)]}>{action.label}</Text>
+          <Text style={[styles.action, wraps && styles.actionTextWrapped, chatMetaType(fontScale)]}>
+            {action.label}
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -131,6 +147,7 @@ export const NOTIFICATION_MARK = 16
 
 const stylesSheet = themedStyleSheet((colors) => ({
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  lineWrapping: { flexWrap: 'wrap', rowGap: spacing.xs },
   row: {
     flex: 1,
     minWidth: 0,
@@ -140,6 +157,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     ...turnLineHit
   },
+  rowWithAction: { flexBasis: 200 },
   wrapping: {
     alignItems: 'flex-start',
     minHeight: TURN_LINE_HEIGHT,
@@ -165,5 +183,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   title: { color: colors.chatForegroundStrong },
   warning: { color: colors.statusAmberText },
   trailing: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  action: { color: colors.textPrimary, fontWeight: '500' }
+  action: { color: colors.textPrimary, fontWeight: '500' },
+  actionWrapped: { marginLeft: 'auto', flexShrink: 1, maxWidth: '100%' },
+  actionTextWrapped: { textAlign: 'right' }
 }))

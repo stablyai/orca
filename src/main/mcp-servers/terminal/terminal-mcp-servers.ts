@@ -7,7 +7,7 @@ import type { BotToolServer } from '../../../shared/bot-tools'
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
-import { cmdShimArgument } from '../../bots/bot-tools-claude'
+import { cmdShimArguments } from '../../windows/windows-cmd-shim-command'
 import {
   mcpServerEntriesForLaunch,
   type McpHostListRead,
@@ -94,7 +94,7 @@ function throughOrcaExec(
   return {
     name: server.name,
     command: viaCmd ? 'cmd' : cli.launcher,
-    args: viaCmd ? ['/c', cli.launcher, ...args.map(cmdShimArgument)] : args,
+    args: viaCmd ? ['/c', cli.launcher, ...cmdShimArguments(args)] : args,
     env: { ORCA_USER_DATA_PATH: cli.userDataPath }
   }
 }

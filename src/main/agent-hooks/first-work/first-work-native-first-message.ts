@@ -24,10 +24,6 @@ type PhysicalRead = {
 const physicalReads = new Map<string, PhysicalRead>()
 export const MAX_NATIVE_FIRST_MESSAGE_READS = 2
 
-export function resetNativeFirstMessageReads(): void {
-  physicalReads.clear()
-}
-
 /** Joins a draining read for the same incarnation before applying feature-wide capacity. */
 export function leaseNativeFirstMessageRead(
   incarnation: string,

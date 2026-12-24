@@ -10,6 +10,7 @@ import type {
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
 } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
   listWslMoveCutovers,
@@ -167,7 +168,9 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
       .filter((cutover) => cutover.phase === 'destination-committed')
       .map((cutover) => cutover.migrationId)
   } catch (error) {
-    warn(`[wsl-move] Could not read the move journal for the desktop rewrite: ${describe(error)}`)
+    warn(
+      `[wsl-move] Could not read the move journal for the desktop rewrite: ${errorMessage(error)}`
+    )
     return
   }
   for (const migrationId of committed) {
@@ -175,7 +178,7 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
       await rewriteMainStores(options, migrationId)
     } catch (error) {
       // Missing ledger entries make failed stores retry next pass.
-      warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${describe(error)}`)
+      warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${errorMessage(error)}`)
     }
   }
   // A store that rewrote window-owned state held the window; it reads the result from disk now.
@@ -243,7 +246,7 @@ export function listPendingWslMoveRendererRewrites(
       ]
     })
   } catch (error) {
-    console.warn(`[wsl-move] Could not list pending renderer rewrites: ${describe(error)}`)
+    console.warn(`[wsl-move] Could not list pending renderer rewrites: ${errorMessage(error)}`)
     return []
   }
 }
@@ -274,18 +277,14 @@ export function recordWslMoveRendererStoreRewritten(
     flushRendererStorage()
     appendLedgerEntry(userDataPath, cutover, store.id)
   } catch (error) {
-    console.warn(`[wsl-move] Could not record a renderer rewrite: ${describe(error)}`)
+    console.warn(`[wsl-move] Could not record a renderer rewrite: ${errorMessage(error)}`)
     return { recorded: false, reason: 'failed' }
   }
   try {
     advanceWhenRewritten(userDataPath, request.migrationId)
   } catch (error) {
     // The entry is durable; the next pass retries the advance.
-    console.warn(`[wsl-move] Could not finish the desktop rewrite: ${describe(error)}`)
+    console.warn(`[wsl-move] Could not finish the desktop rewrite: ${errorMessage(error)}`)
   }
   return { recorded: true }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

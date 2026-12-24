@@ -19,10 +19,24 @@ import {
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
 import { isCodexPaneStale } from './codex-pane-stale'
-import { installTerminalSelectionFitGuard } from '../../viewport/terminal-selection-fit-guard'
+import {
+  installTerminalSelectionFitGuard,
+  type TerminalSelectionFitGuard
+} from '../../viewport/terminal-selection-fit-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemetry'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { IDisposable } from '@xterm/xterm'
+
+export type PtyInputForward = {
+  terminalSelectionFitGuard: TerminalSelectionFitGuard | null
+  forwardPtyInput: (data: string, wasUserInput?: boolean) => void
+  sequencedInterruptStatusBaseline: AgentStatusEntry | null | undefined
+  interruptStatusBaselineSequence: number
+  onDataDisposable: { hasUserInputSignal: boolean; dispose: () => void }
+  imeCompositionRouteDisposable: IDisposable
+}
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
   session.interruptedLine = createInterruptedLineGuard()

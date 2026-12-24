@@ -11,7 +11,7 @@ type CommentPageInfo = { hasNextPage: boolean; endCursor: string | null }
 export type WorkItemCommentConnection<T> = { nodes: T[]; pageInfo?: CommentPageInfo }
 
 const COMMENT_FIELDS =
-  'id databaseId author { login avatarUrl __typename } body bodyHTML createdAt url'
+  'id databaseId author { login avatarUrl __typename } body bodyHTML createdAt url isMinimized minimizedReason'
 const COMMENTS_PAGE = (after: string) =>
   `comments(first:100${after}) { pageInfo { hasNextPage endCursor } nodes { ${COMMENT_FIELDS} } }`
 export const WORK_ITEM_COMMENTS_CONNECTION = COMMENTS_PAGE('')

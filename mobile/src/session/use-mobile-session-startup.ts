@@ -7,7 +7,51 @@ import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-
 import { withoutSessionTabHostOwnership } from './tabs/mobile-session-tab-status-clock'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 
-export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) {
+type MobileSessionStartupScope = Pick<
+  MobileSessionKeyboardStateModel,
+  | 'worktreeId'
+  | 'created'
+  | 'isFloatingWorkspaceRoute'
+  | 'connState'
+  | 'client'
+  | 'setTerminals'
+  | 'terminalsRef'
+  | 'setSessionTabs'
+  | 'readLastSessionTabs'
+  | 'watchLastSessionTabs'
+  | 'sessionTabsRef'
+  | 'appliedSnapshotMarkerRef'
+  | 'closedTabTombstonesRef'
+  | 'setTerminalsLoaded'
+  | 'setActiveHandle'
+  | 'setActiveSessionTabId'
+  | 'setMarkdownDocs'
+  | 'setFileDocs'
+  | 'terminalGestureInputQueuesRef'
+  | 'terminalGestureInputInFlightRef'
+  | 'sessionTabActionSheetKeyboardHideSubRef'
+  | 'sessionTabActionSheetRequestSeqRef'
+  | 'initializedHandlesRef'
+  | 'terminalResume'
+  | 'terminalDiagnosticsRef'
+  | 'activeHandleRef'
+  | 'activeSessionTabTypeRef'
+  | 'pendingSelectionRef'
+  | 'selectedSessionTabIdRef'
+  | 'pendingBrowserFocusPageIdRef'
+  | 'pendingTerminalActivationAttemptRef'
+  | 'initialSessionAutoCreateRef'
+  | 'clearPendingLiveInputCommit'
+  | 'clearDelayedActionTimers'
+  | 'showToast'
+  | 'clearTerminalCache'
+  | 'setSplitTerminalHandles'
+  | 'terminalPaneViewportsRef'
+  | 'fetchTerminals'
+  | 'ensureSessionTabs'
+>
+
+export function useMobileSessionStartup(scope: MobileSessionStartupScope) {
   const {
     worktreeId,
     created,

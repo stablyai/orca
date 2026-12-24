@@ -34,15 +34,13 @@ export function createWorkspaceTabCloseCommands({
     whenEmptied: (() => void) | null
   ) => {
     const otherReference = editorContentIsReferenced(useAppStore.getState(), entityId, closingTabId)
-    if (!otherReference) {
-      if (needsSavePromptOnClose(useAppStore.getState(), entityId)) {
-        // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
-        requestEditorFileClose(entityId, {
-          tabId: closingTabId,
-          ...(whenEmptied ? { onClosed: whenEmptied } : {})
-        })
-        return false
-      }
+    if (!otherReference && needsSavePromptOnClose(useAppStore.getState(), entityId)) {
+      // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
+      requestEditorFileClose(entityId, {
+        tabId: closingTabId,
+        ...(whenEmptied ? { onClosed: whenEmptied } : {})
+      })
+      return false
     }
     return true
   }
@@ -119,7 +117,7 @@ export function createWorkspaceTabCloseCommands({
                 copyKind: 'chat-agent',
                 agent: chat.agentSessionAgent,
                 worktreeId,
-                chat: { label: savedName ?? chat.label, owner },
+                chat: { tabId: chat.id, label: savedName ?? chat.label, owner },
                 onConfirm: confirmed,
                 onCancel: resolve
               })

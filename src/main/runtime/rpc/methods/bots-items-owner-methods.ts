@@ -1,5 +1,6 @@
 // `bots.items.owner.*`: the owner's panel, on the desktop or a paired phone; an agent's CLI is refused.
-// Every comment and status change mails the item's chat, one mail per action and chat; a snooze mails none.
+// Every comment and status change mails the item's chat (an answer: the chat that asked), one mail per
+// action and chat; a snooze mails none.
 import {
   BOT_ITEM_LIMITS,
   botItemEventId,

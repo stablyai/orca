@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { BOT_SHARED_SETUP_FILE } from '../../shared/bots/bot-shared-from'
 import type { BotPackageConnector } from '../../shared/bots/bot-package'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { BotController } from './bot-controller'
 import { botHomeFolder, type BotHomeFilesystem } from './bot-home'
 import { changeBotToolServers } from './bot-tools-file'
@@ -71,9 +72,8 @@ export async function applyBotPackage(
     return await finish(bot)
   } catch (error) {
     await deps.bots.delete({ botId: bot.id, deleteFolder: true }).catch((cleanup: unknown) => {
-      const why = (value: unknown) => (value instanceof Error ? value.message : String(value))
       throw new Error(
-        `${why(error)} Orca couldn't remove the partly made bot "${bot.name}" (${why(cleanup)}). Delete it from Bots to try again.`,
+        `${errorMessage(error)} Orca couldn't remove the partly made bot "${bot.name}" (${errorMessage(cleanup)}). Delete it from Bots to try again.`,
         { cause: error }
       )
     })

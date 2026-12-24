@@ -7,6 +7,7 @@ import {
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { scopedCrewChange } from '../runtime/orchestration/crew/crew-changes'
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
 export type SideChatRuns = {
@@ -16,6 +17,15 @@ export type SideChatRuns = {
 }
 
 export type SideChatOpenQuestion = { id: string; to: string; subject: string | null }
+
+/** The work a handover notice names, as its payload lists it. */
+export type SideChatNoticeWork = {
+  runIds: readonly string[]
+  dispatchIds: readonly string[]
+  itemNumbers: readonly number[]
+  automationIds: readonly string[]
+  questionMessageIds: readonly string[]
+}
 
 const LIMIT = 10
 const J = 'IN (SELECT value FROM json_each(?))'
@@ -95,7 +105,7 @@ const OPEN_QUESTION_SQL = `SELECT br.message_id AS id, br.to_bot_id AS toBotId, 
   JOIN bot_requests br ON br.message_id = obr.message_id
   JOIN messages m ON m.id = obr.message_id
   WHERE obr.from_handle ${J}
-  ORDER BY m.sequence LIMIT ${LIMIT}`
+  ORDER BY m.sequence`
 
 /** Open peer questions/handoffs sent from the chat's own address; Run-sent ones follow the Run. */
 export function readSideChatOpenQuestions(
@@ -125,10 +135,32 @@ const fmtQuestion = (q: SideChatOpenQuestion) =>
   q.subject ? `to ${q.to} "${q.subject}"` : `to ${q.to}`
 
 /** Handover notice line; answers still go to the asking address, so a closed chat keeps its own. */
-export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) =>
-  questions.length
-    ? `Open peer questions/handoffs: ${questions.map(fmtQuestion).join(', ')}. Answers addressed to the old chat stay there; ask again from here if still needed.`
-    : ''
+export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) => {
+  if (!questions.length) {
+    return ''
+  }
+  // Newest, so a repeat notice names the question that caused it.
+  const shown = questions.slice(-LIMIT)
+  const extra = questions.length > shown.length ? ` (+${questions.length - shown.length} more)` : ''
+  return `Open peer questions/handoffs: ${shown.map(fmtQuestion).join(', ')}${extra}. Answers addressed to the old chat stay there; ask again from here if still needed.`
+}
+
+const UNCOVERED_WORK_SQL = `SELECT path, atom FROM json_tree(?1) WHERE atom IS NOT NULL
+  EXCEPT
+  SELECT told.path, told.atom FROM messages m INDEXED BY idx_thread,
+    json_tree(CASE WHEN json_valid(m.payload) THEN m.payload ELSE '{}' END) told
+  WHERE m.thread_id = ?2 AND m.to_handle = ?3 AND m.from_handle = ?4 AND m.read = 0
+  LIMIT 1`
+
+/** Whether the unread notices on a thread already name all of this work, so another adds nothing. */
+export const unreadNoticesCover = (
+  db: OrchestrationDb,
+  { threadId, to }: { threadId: string; to: string },
+  work: SideChatNoticeWork
+): boolean =>
+  !db.db
+    .prepare(UNCOVERED_WORK_SQL)
+    .get(JSON.stringify(work), threadId, to, BOT_SIDE_CHAT_NOTICE_SENDER)
 
 export function sideChatOwesNoRunsOrAutomations(
   db: OrchestrationDb | null,

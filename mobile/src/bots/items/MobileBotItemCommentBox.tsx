@@ -65,7 +65,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { mobileBotItemCommentBoxStylesSheet as stylesSheet } from './MobileBotItemCommentBox.styles'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
-import { useBotDraftImages } from '../use-bot-draft-images'
+import { useBotDraftImages } from '../core/use-bot-draft-images'
 import {
   botItemCommentDrafts as drafts,
   writeBotItemCommentDraft,

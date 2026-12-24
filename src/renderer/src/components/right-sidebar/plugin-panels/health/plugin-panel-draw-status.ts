@@ -1,3 +1,5 @@
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+
 /**
  * What each mounted plugin panel has drawn, so `orca plugin shot` can wait for the current guest
  * (not the last good tree of the one a dev save replaced) before main captures it.
@@ -15,7 +17,7 @@ export type PluginPanelDrawStatus = {
 }
 
 const statuses = new Map<string, PluginPanelDrawStatus>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function reportPluginPanelDraw(tabKey: string, status: PluginPanelDrawStatus | null): void {
   if (status) {
@@ -23,19 +25,14 @@ export function reportPluginPanelDraw(tabKey: string, status: PluginPanelDrawSta
   } else {
     statuses.delete(tabKey)
   }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function pluginPanelDrawStatus(tabKey: string): PluginPanelDrawStatus | null {
   return statuses.get(tabKey) ?? null
 }
 
-export function subscribePluginPanelDraw(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribePluginPanelDraw = listeners.subscribe
 
 /** The `rev` query value main stamps on every guest URL. */
 export function pluginGuestUrlRevision(url: string | null): string | null {

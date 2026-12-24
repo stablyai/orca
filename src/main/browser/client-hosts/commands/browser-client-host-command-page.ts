@@ -248,14 +248,15 @@ export function enqueueBrowserClientPageCommand(
   page.sequencesByCommandId.set(acceptedCommand.commandId, acceptedCommand.commandSequence)
   page.queue.push(record)
   page.nextSequence += 1
-  if (acceptedCommand.command.type === 'closePage') {
-    if (page.initialization?.cancel(acceptedCommand)) {
-      record.closeInitialization = page.initialization.close
-      record.initializationCleanup = true
-      for (const pending of page.queue) {
-        if (pending !== record) {
-          pending.controller?.abort()
-        }
+  if (
+    acceptedCommand.command.type === 'closePage' &&
+    page.initialization?.cancel(acceptedCommand)
+  ) {
+    record.closeInitialization = page.initialization.close
+    record.initializationCleanup = true
+    for (const pending of page.queue) {
+      if (pending !== record) {
+        pending.controller?.abort()
       }
     }
   }

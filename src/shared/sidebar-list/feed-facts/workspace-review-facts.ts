@@ -88,13 +88,6 @@ export function prGroupOfPsLinkedPR(linkedPR: { state: string } | null | undefin
     : 'in-progress'
 }
 
-export function workspaceReviewFactsEqual(
-  a: WorkspaceReviewFact | null | undefined,
-  b: WorkspaceReviewFact | null | undefined
-): boolean {
-  return a?.provider === b?.provider && a?.reviewState === b?.reviewState
-}
-
 /** Read each listed worktree with its own repo, keyed by row identity. */
 export function buildWorkspaceReviewFacts(
   worktrees: readonly Pick<

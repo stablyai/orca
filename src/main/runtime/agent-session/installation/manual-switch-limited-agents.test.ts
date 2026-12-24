@@ -319,9 +319,14 @@ it.each(['old reading', 'recent reading from before reset'] as const)(
   }
 )
 
-it.each(['claude', 'codex', 'antigravity'] as const)(
-  'runs recovery only on committed %s host picks with silent store writes',
-  async (provider) => {
+it.each([
+  ['claude', 'with room'],
+  ['codex', 'with room'],
+  ['antigravity', 'with room'],
+  ['antigravity', 'without room']
+] as const)(
+  'runs recovery only on committed %s host picks %s with silent store writes',
+  async (provider, room) => {
     const state = getDefaultPersistedState('/tmp')
     state.settings.automaticAccountSwitching = true
     const store = new Store({ serializedState: JSON.stringify(state) })
@@ -353,6 +358,8 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       fixture.setNative(credential('a'))
       const { accounts } = await fixture.service.addCurrentAccount()
       const id = accounts.find((a) => a.subject === 'b')!.id
+      const previous = accounts.find((a) => a.subject === 'a')!.id
+      await fixture.service.selectAccount(previous)
       const account = vi
         .spyOn(native, 'getAntigravityAccountService')
         .mockResolvedValue(fixture.service)
@@ -363,7 +370,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       await runtime.syncWindowGraph(0, { tabs: [], leaves: [] })
       const paneKey = 'limited'
       runtime.seed()
-      runtime.noteAntigravityTerminalLaunched(paneKey, accounts.find((a) => a.subject === 'a')!.id)
+      runtime.noteAntigravityTerminalLaunched(paneKey, previous)
       const row = makeRow({
         paneKey,
         agentType: provider,
@@ -393,6 +400,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
         .mockResolvedValue({ ok: true, ptyId: 'new', followupAccepted: Promise.resolve(true) })
       terminal.hostAccount = () => id
       const reading = { ...healthy, provider, updatedAt: 0 }
+      const bucket = { ...window, name: 'Gemini', id: 'gemini-5h' }
       let revision = 0
       vi.spyOn(usage, 'cachedUsageRevision').mockImplementation(() => revision)
       const subscribed = vi.spyOn(usage, 'onUsageRevision')
@@ -404,21 +412,24 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
           accountId: id,
           email: null,
           active: true,
-          rateLimits: { ...reading, buckets: [{ ...window, name: 'Gemini', id: 'gemini-5h' }] }
+          rateLimits: { ...reading, buckets: [bucket] }
         }
       ])
       try {
-        await selectAntigravityAccount(
+        const { runningSessions } = await selectAntigravityAccount(
           { target: { runtime: 'host' }, accountId: id, runningSessions: 'restart' },
           runtime
         )
         expect(restart.mock.calls.map(([pty]) => pty)).toEqual(['ordinary', 'inferred'])
+        expect(runningSessions).toEqual({ restarting: 3, notMoved: 0 })
         reading.updatedAt = NOW
+        bucket.usedPercent = room === 'with room' ? 10 : 100
         revision++
         subscribed.mock.calls[0][0]()
         await vi.waitFor(() => expect(restart).toHaveBeenCalledTimes(3))
         expect(restart.mock.calls[2][0]).toBe('limited')
-        expect(restart.mock.calls[2][1].followupPrompt).toMatch(/^Continue/)
+        const prompt = restart.mock.calls[2][1].followupPrompt
+        expect(prompt?.split(' ')[0]).toBe(room === 'with room' ? 'Continue' : undefined)
       } finally {
         account.mockRestore()
         route.mockRestore()

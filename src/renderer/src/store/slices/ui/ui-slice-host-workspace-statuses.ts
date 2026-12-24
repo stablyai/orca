@@ -1,7 +1,8 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { normalizeWorkspaceStatuses } from '../../../../../shared/workspace/status/workspace-statuses'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 function sameWorkspaceStatuses(
   a: readonly WorkspaceStatusDefinition[] | undefined,
@@ -21,8 +22,8 @@ function sameWorkspaceStatuses(
 
 /** Each paired runtime host's own board columns, read from the host and never persisted locally. */
 export function createHostWorkspaceStatusActions(
-  set: UISliceSet,
-  get: UISliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   UISlice,
   'hostWorkspaceStatuses' | 'fetchHostWorkspaceStatuses' | 'clearHostWorkspaceStatuses'

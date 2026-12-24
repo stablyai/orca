@@ -76,10 +76,6 @@ export function isPrimarySelectionEnabled(): boolean {
   return enabled
 }
 
-export function getPrimarySelectionText(): string {
-  return enabled ? primarySelectionText : ''
-}
-
 export function setPrimarySelectionText(text: string): boolean {
   if (!canStorePrimarySelectionText(text)) {
     return false

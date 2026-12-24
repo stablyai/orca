@@ -24,6 +24,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { markHiddenHelperContents } from '../../browser/hidden-helper-window'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { windowOfSender } from '../app-window-registry'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 const PING_INTERVAL_MS = 1000
 const SILENCE_LIMIT_MS = 3500
@@ -62,7 +63,7 @@ type FloatingRow = {
 
 // One pointer, so at most one floating row across every window.
 let row: FloatingRow | null = null
-const shownListeners = new Set<() => void>()
+const shownListeners = createListenerSet()
 
 /** A drag picture may fail; Orca may not. Every way into this file runs in here, because an error would quit the app. */
 function safely<T>(step: string, action: () => T): T | undefined {
@@ -91,9 +92,7 @@ function setShown(current: FloatingRow, shown: boolean): void {
     current.heardAt = Date.now()
     current.heartbeat = setInterval(() => safely('page check', checkPage), PING_INTERVAL_MS)
   }
-  for (const listener of shownListeners) {
-    listener()
-  }
+  shownListeners.notify()
 }
 
 /** Main keeps the time: a covered page's own timers are slowed, but it still answers a message. */
@@ -270,10 +269,7 @@ const view: FloatingDragRowView = {
       }
     })
   },
-  onShownChanged: (listener) => {
-    shownListeners.add(listener)
-    return () => shownListeners.delete(listener)
-  }
+  onShownChanged: shownListeners.subscribe
 }
 
 function receive(event: IpcMainEvent, raw: unknown): void {

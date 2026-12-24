@@ -4,7 +4,6 @@ type ComposerAsyncStateInput = Pick<
   ComposerModel,
   | 'agentPrompt'
   | 'connectionId'
-  | 'decisions'
   | 'draftLinkedWorkItemSeed'
   | 'enableIssueAutomation'
   | 'initialGitHubWorkItem'
@@ -38,12 +37,15 @@ import type {
   SmartGitHubPrStartPointSelection,
   SmartSourceSelection
 } from './linked-work-items/source-selection-decisions'
+import {
+  getInitialAutoManagedWorkspaceName,
+  getInitialGitHubPrStartPointSelection
+} from './composer-decisions'
 
 export function useComposerAsyncState(input: ComposerAsyncStateInput) {
   const {
     agentPrompt,
     connectionId,
-    decisions,
     draftLinkedWorkItemSeed,
     enableIssueAutomation,
     initialGitHubWorkItem,
@@ -60,7 +62,6 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     selectedRepoIsGit,
     setName
   } = input
-  const { getInitialAutoManagedWorkspaceName, getInitialGitHubPrStartPointSelection } = decisions
 
   const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
 

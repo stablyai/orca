@@ -11,6 +11,7 @@ import {
   type ProfileStateRecoveryRequest,
   type ProfileStateRecoveryResponse
 } from '../../../shared/orca-profiles/profile-state-recovery-command'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { prepareEarlyMainUiLanguage, translateMain } from '../../i18n/main-i18n'
 import { acquireProfileStateMaintenance } from '../../persistence/profile-state/access/profile-state-access'
 import { rollbackProfileState } from '../../persistence/profile-state/recovery/profile-state-recovery-command'
@@ -139,7 +140,7 @@ function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryRe
     return {
       ok: false,
       code: isProfileStateRecoveryCommandError(error) ? error.code : 'runtime_error',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
 }

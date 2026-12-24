@@ -220,3 +220,36 @@ describe('with neither the journal nor the record readable', () => {
     expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toBeUndefined()
   })
 })
+
+it.each([
+  ['named with its server', HOST],
+  ['reopened without a host', null]
+])("keeps a paired server's active workspace %s, and its settings", async (_label, activeHost) => {
+  const paired = 'paired::/home/dev/app'
+  const removed = 'removed::/home/dev/old'
+  const state = JSON.parse(emptyTerminalSessionProfile())
+  const store = await openTopologyStore(
+    await setUp(),
+    JSON.stringify({
+      ...state,
+      repos: [],
+      ui: {
+        ...state.ui,
+        filterRepoIds: ['paired', 'removed'],
+        notificationsMutedByWorktree: { [paired]: true, [removed]: true }
+      },
+      // The server owns its layout, so this computer saves no partition or tabs for it.
+      workspaceSession: {
+        ...state.workspaceSession,
+        activeWorktreeId: paired,
+        activeWorkspaceKey: `worktree:${paired}`,
+        activeWorkspaceExecutionHostId: activeHost,
+        lastVisitedAtByWorktreeId: { [removed]: 1 }
+      }
+    })
+  )
+
+  expect(store.getWorkspaceSession().activeWorktreeId).toBe('paired::/home/dev/app')
+  expect(store.getUI().filterRepoIds).toEqual(['paired'])
+  expect(store.getUI().notificationsMutedByWorktree).toEqual({ 'paired::/home/dev/app': true })
+})

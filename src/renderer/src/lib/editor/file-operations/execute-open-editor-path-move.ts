@@ -11,6 +11,7 @@ import {
   remapOpenEditorTabsForPathChange
 } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -138,8 +139,7 @@ export async function executeOpenEditorPathMove(args: {
               '{{base}} The on-disk move could not be undone and the file may remain at the new path: {{error}}',
               {
                 base,
-                error:
-                  rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+                error: errorMessage(rollbackError)
               }
             )
           : base

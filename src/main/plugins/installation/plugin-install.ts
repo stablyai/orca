@@ -31,6 +31,7 @@ import {
   localPluginPublisher
 } from '../../../shared/plugins/installation/plugin-publisher-derivation'
 import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
 import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
@@ -151,7 +152,7 @@ export async function installPluginFromGit(input: {
         blockedPluginReason: input.blockedPluginReason
       })
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { ok: false, error: errorMessage(error) }
     } finally {
       await rm(stagingDir, { recursive: true, force: true })
     }
@@ -242,7 +243,7 @@ export async function installPluginFromMarketplace(input: {
         ...(beforePublish ? { beforePublish: () => beforePublish(entry ?? null) } : {})
       })
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { ok: false, error: errorMessage(error) }
     } finally {
       await rm(stagingDir, { recursive: true, force: true })
     }
@@ -294,7 +295,7 @@ export async function rollbackInstalledPlugin(input: {
       await writePluginRolledBackFrom(pluginDir, candidate.currentContentHash)
       await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry: provenance })
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { ok: false, error: errorMessage(error) }
     }
     return {
       ok: true,

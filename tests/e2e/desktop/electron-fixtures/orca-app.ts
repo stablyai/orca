@@ -153,9 +153,12 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
 
     if (dismissOnboarding) {
       // Seed completed onboarding; an empty profile implies an existing-user cohort and can show a telemetry overlay.
+      const profile = getE2ECompletedOnboardingProfile()
+      // The sidebar intro can cover workspace rows in small windows.
+      const settings = { ...profile.settings, sidebarSectionsIntro: 'dismissed' }
       writeFileSync(
         path.join(userDataDir, 'orca-data.json'),
-        `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
+        `${JSON.stringify({ ...profile, settings }, null, 2)}\n`
       )
     }
     const headful = shouldLaunchHeadful(testInfo)

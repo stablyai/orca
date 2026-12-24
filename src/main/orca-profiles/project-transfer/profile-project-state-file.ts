@@ -220,15 +220,6 @@ export function readProfileState(profileId: string, userDataPath: string): Persi
   return readProfileStateWithRevision(profileId, userDataPath).state
 }
 
-export function writeProfileState(
-  profileId: string,
-  userDataPath: string,
-  state: PersistedState,
-  options: { expectedRevision?: number } = {}
-): void {
-  writeSerializedProfileState(profileId, userDataPath, JSON.stringify(state), options)
-}
-
 /** Preserve validated projection bytes exactly in SQLite. */
 export function writeSerializedProfileState(
   profileId: string,

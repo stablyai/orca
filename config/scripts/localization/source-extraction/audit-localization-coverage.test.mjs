@@ -88,7 +88,7 @@ describe('localization coverage audit', () => {
       "        'word wrap',",
       "        ...(isMac ? ['option key'] : ['alt key']),",
       "        ...(['as const keyword'] as const),",
-      "        ...translateSearchKeyword('settings.demo.ok', 'ok'),",
+      "        ...searchKeywords([['settings.demo.ok', 'ok']]),",
       "        t('settings.demo.translated', 'translated')",
       '      ]}',
       '    />',
@@ -109,7 +109,7 @@ describe('localization coverage audit', () => {
       '      keywords={searchKeywords([',
       '        name,',
       "        'raw keyword',",
-      "        { key: 'settings.demo.ok', fallback: 'ok', aliases: ['ok-alias'] }",
+      "        ['settings.demo.ok', 'ok', { aliases: ['ok-alias'] }]",
       '      ], t)}',
       '    />',
       '  )',
@@ -121,8 +121,8 @@ describe('localization coverage audit', () => {
 
     const objectPropSearchKeywordsSource = [
       'export const ENTRY = {',
-      "  cmdJKeywords: searchKeywords(['new raw keyword', { key: 'auto.x', fallback: 'ok' }]),",
-      "  otherKeywords: searchKeywords([{ key: 'auto.y', fallback: 'ok' }])",
+      "  cmdJKeywords: searchKeywords(['new raw keyword', ['auto.x', 'ok']]),",
+      "  otherKeywords: searchKeywords([['auto.y', 'ok']])",
       '}'
     ].join('\n')
     expect(

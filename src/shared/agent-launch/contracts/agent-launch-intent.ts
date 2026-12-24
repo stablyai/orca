@@ -64,9 +64,6 @@ export type AgentLaunchIntent = {
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */
 export type AgentLaunchPlacement = { groupId?: string; afterTabId?: string }
 
-/** Whether the caller's own view moves to the new tab. Never names another viewer's screen. */
-export type AgentLaunchPresentation = 'focused' | 'background'
-
 /** Where the tab landed, as the window that owns the layout reported it. */
 export type AgentLaunchPlacementReceipt = {
   groupId: string
@@ -89,9 +86,6 @@ export type AgentLaunchOutcome =
       /** Host-minted tabId:leafId identity lets clients resolve the created pane; placement stays client-owned. Absent for reused PTYs or runtimes unable to report it. */
       paneKey?: string
     }
-/** Report delivery precisely: under-claiming risks a resend, while over-claiming silently loses the prompt. */
-export type AgentLaunchPromptOutcome = AgentLaunchPromptDisposal['outcome']
-
 /** A journaled result must name its committed message; other delivery outcomes have none. */
 export type AgentLaunchPromptDisposal =
   /** Committed to the session's transcript, which `messageId` names. */

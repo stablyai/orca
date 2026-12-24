@@ -5,7 +5,7 @@ import { useBotTelegram } from '@/lib/bot-telegram-state'
 import { botMemberSource, type Bot, type BotTelegramLink } from '../../../../../shared/bot-types'
 import { telegramPeopleFound } from '../../../../../shared/bots/bot-people-found'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { telegramCardFace } from './bot-telegram-card-face'
 
 /** A bot's Telegram link › People with access, shared by its connector card and Who can ask. */

@@ -1,7 +1,7 @@
 import { acpInitializeRequest, type AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
-import { AcpRpcError } from '../transport/acp-errors'
+import { AcpAgentError, AcpRpcError } from '../transport/acp-errors'
 import { AcpPromptRequest } from './acp-prompt-request'
 import {
   callAcpSession,
@@ -202,6 +202,16 @@ export class AcpSessionRuntime {
   steerSession(contentBlocks: Acp.PromptRequest['prompt'], clientUserMessageId: string) {
     const params = { sessionId: this.sessionId(), contentBlocks, clientUserMessageId }
     return this.call('session/steer', params, z.unknown(), undefined, 30_000)
+  }
+
+  /** Empty params add no input: a CodeBuddy that has the method refuses them as invalid. */
+  async probeSteerSession(): Promise<boolean> {
+    try {
+      await this.call('session/steer', {}, z.unknown(), undefined, 2_000)
+      return false
+    } catch (error) {
+      return error instanceof AcpAgentError && error.code === -32602
+    }
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */

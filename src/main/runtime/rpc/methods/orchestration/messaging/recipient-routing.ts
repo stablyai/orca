@@ -25,6 +25,7 @@ import {
   refusedRecipient as refused,
   type LegacyAttachmentRefusal
 } from './legacy-attachment-recipient-refusal'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { SendRecipientWarning } from './send-recipient-warning'
 
 const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatched']
@@ -171,6 +172,7 @@ export function resolveReplyRecipient(params: {
   db: OrchestrationDb
   originalFrom: string
   originalRunId: string | undefined
+  senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
 }): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
   const { runtime, db, originalFrom, originalRunId } = params
@@ -193,6 +195,7 @@ export function resolveReplyRecipient(params: {
     db,
     handle: originalFrom,
     senderRunId: originalRunId,
+    senderCoordinates: params.senderCoordinates,
     terminalRecipient: params.terminalRecipient
   })
   if (!recipient.ok) {
@@ -202,7 +205,8 @@ export function resolveReplyRecipient(params: {
   }
   return {
     to: recipient.to,
-    runId: recipient.runId ?? originalRunId,
+    // Unset for a hand-back; the original's Run would route the reply back to its coordinator.
+    runId: recipient.runId,
     ...(recipient.warning ? { warning: recipient.warning } : {})
   }
 }
@@ -267,7 +271,9 @@ export function resolveBareOrchestrationRecipient(params: {
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
-    chatRecipient: session !== null && party.terminalHandle === null,
+    readsOwnMail: session
+      ? party.terminalHandle === null
+      : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)

@@ -1,4 +1,5 @@
 import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
+import { hasAutomaticInstallBlockingWork } from '../../../../updater/lifecycle/automatic-install-blocking-work'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,13 +9,20 @@ import {
   createRuntime,
   driveToLiveIdle,
   insertDirectRunMessage,
+  LAUNCH_TOKEN,
+  PANE_KEY,
   pointerCount,
   PTY_ID,
+  registerSecondPane,
+  SECOND_TERMINAL_HANDLE,
   temporaryDirectories,
   TERMINAL_HANDLE
 } from './orchestration-mailbox-notification-test-harness'
 import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
 
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { RpcDispatcher } from '../../../rpc/dispatcher'
+import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import '../../db/contract-constants'
@@ -55,6 +63,64 @@ describe('orchestration mailbox crash recovery', () => {
     for (const directory of temporaryDirectories.splice(0)) {
       rmSync(directory, { recursive: true, force: true })
     }
+  })
+
+  it('lets an automatic restart interrupt a mailbox wait, whose repeat gets the mail', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-mailbox-update-restart-'))
+    temporaryDirectories.push(directory)
+    const dbPath = join(directory, 'orchestration.db')
+    const firstDb = new OrchestrationDb(dbPath)
+    const first = await createRuntime(firstDb)
+    await first.runtime.listTerminals()
+    const run = createBoundRun(firstDb, 'Update during a mailbox wait')
+    const connection = new AbortController()
+    const wait = first.runtime.waitForMessage.bind(first.runtime)
+    vi.spyOn(first.runtime, 'waitForMessage').mockImplementationOnce((address, options) => {
+      expect(hasAutomaticInstallBlockingWork()).toBe(false)
+      const pending = wait(address, options)
+      connection.abort()
+      return pending
+    })
+    expect(
+      await checkBoundMailbox(first.runtime, { wait: true, signal: connection.signal })
+    ).toMatchObject({ count: 0, connectionLost: true })
+    const message = insertDirectRunMessage(firstDb, run.id, 'Worker finished')
+    firstDb.close()
+
+    const restartedDb = new OrchestrationDb(dbPath)
+    const restarted = await createRuntime(restartedDb)
+    await restarted.runtime.listTerminals()
+    const repeated = await checkBoundMailbox(restarted.runtime, { wait: true })
+    expect(repeated.messages).toEqual([expect.objectContaining({ id: message.id })])
+    restartedDb.close()
+  })
+
+  it('holds an automatic restart until a dispatch settles', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const { runtime } = await createRuntime(db)
+    await registerSecondPane(runtime)
+    await runtime.listTerminals()
+    const run = createBoundRun(db, 'Update during a dispatch')
+    const task = db.createTask({ spec: 'work', runId: run.id })
+    vi.spyOn(runtime, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
+      expect(hasAutomaticInstallBlockingWork()).toBe(true)
+      return false
+    })
+    const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'req-dispatch-during-update',
+      authToken: 'test-auth-token',
+      method: 'orchestration.dispatch',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { task: task.id, to: SECOND_TERMINAL_HANDLE, from: TERMINAL_HANDLE, inject: true }
+    })
+    expect(response).toMatchObject({ ok: false, error: { code: 'inject_rejected' } })
+    expect(hasAutomaticInstallBlockingWork()).toBe(false)
+    db.close()
   })
 
   it('does not replay Enter when Enter was accepted before settlement', async () => {

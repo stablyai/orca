@@ -5,8 +5,10 @@ import {
   type UsageStatusCopySource
 } from '../../../../src/shared/agent-usage/status-copy/usage-error-copy'
 import { formatRateLimitUserFacingError } from '../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import { getEarlierReadingLabel } from '../../../../src/shared/agent-usage/status-copy/earlier-reading-copy'
 import type { ProviderRateLimits } from '../accounts-snapshot'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 // The decoded snapshot leaves usageMetadata untyped; read only the strings the copy needs.
@@ -42,6 +44,7 @@ export function UsageStatusNote({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   if (chatUsage && !limits.error && limits.status === 'unavailable') {
     const metadata: unknown = limits.usageMetadata
     const billed =
@@ -71,8 +74,14 @@ export function UsageStatusNote({
   const source = readStatusCopySource(limits)
   const label = getProviderUsageStatusLabel(source, t)
   const message = getProviderUsageErrorMessage(source, t)
+  const earlierReading = getEarlierReadingLabel(
+    { ...source, weekly: limits.weekly, updatedAt: limits.updatedAt },
+    t,
+    intlLocale
+  )
   return (
     <View>
+      {earlierReading ? <Text style={styles.message}>{earlierReading}</Text> : null}
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>

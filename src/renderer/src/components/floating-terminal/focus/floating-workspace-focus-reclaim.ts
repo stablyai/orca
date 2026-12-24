@@ -1,15 +1,15 @@
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
+
 // Capture keyboard ownership before close removes DOM; if the panel empties, reclaim for the next Cmd/Ctrl+T. Clear on genuine outside release rather than mirroring transient blur.
 let floatingPanelReclaimIntent = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function setFloatingPanelReclaimIntent(next: boolean): void {
   if (floatingPanelReclaimIntent === next) {
     return
   }
   floatingPanelReclaimIntent = next
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function armFloatingPanelReclaimIntent(): void {
@@ -27,12 +27,7 @@ export function clearFloatingPanelReclaimIntent(): void {
 }
 
 // Observe late close completion too: an awaited save can arm intent after the panel already rendered empty.
-export function subscribeFloatingPanelReclaimIntent(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeFloatingPanelReclaimIntent = listeners.subscribe
 
 export function isFloatingPanelReclaimIntentArmed(): boolean {
   return floatingPanelReclaimIntent

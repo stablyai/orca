@@ -13,6 +13,7 @@ vi.mock('@/lib/workspace-ports/workspace-port-scan-client', () => ({
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
@@ -77,4 +78,68 @@ it('publishes a fresh scan for the first URL after local PTY activation settles'
   vi.mocked(runWorkspacePortScanForTarget).mockResolvedValue({ ...empty, scannedAt: 2 })
   await act(async () => emit({ worktreeId: worktree.id, port: 3000 }))
   expect(useAppStore.getState().workspacePortScansByKey['local:all'].scannedAt).toBe(2)
+})
+
+it('clears a lost host on its first skipped reply but keeps a failure the host reported', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('api', {
+    ...window.api,
+    workspacePorts: { onAdvertisedUrlChanged: () => () => {} }
+  })
+  const external = {
+    kind: 'external' as const,
+    id: 'tcp:5432',
+    port: 5432,
+    bindHost: '127.0.0.1',
+    connectHost: '127.0.0.1',
+    protocol: 'unknown' as const
+  }
+  const skipped: WorkspacePortScanResult = {
+    platform: 'linux',
+    scannedAt: 9,
+    ports: [],
+    skipped: true
+  }
+  const brokenScan = { ...skipped, skipped: undefined, unavailableReason: 'lsof failed' }
+  const replies: Record<string, () => Promise<WorkspacePortScanResult>> = {
+    lost: () => Promise.reject(new Error('offline')),
+    broken: () => Promise.resolve(brokenScan)
+  }
+  vi.mocked(runWorkspacePortScanForTarget).mockImplementation((target) =>
+    target.kind === 'local' ? Promise.resolve(skipped) : replies[target.environmentId]()
+  )
+  const scans = () => useAppStore.getState().workspacePortScansByKey
+  const poll = () => act(() => vi.advanceTimersByTimeAsync(120_000))
+  useAppStore.setState({
+    worktreesByRepo: {
+      a: [makeWorktree({ id: 'a::/a', repoId: 'a', runtimeOwnerEnvironmentId: 'lost' })],
+      b: [makeWorktree({ id: 'b::/b', repoId: 'b', runtimeOwnerEnvironmentId: 'broken' })]
+    },
+    workspacePortScansByKey: {
+      'environment:lost:all': { platform: 'linux', scannedAt: 1, ports: [external] }
+    }
+  })
+  await act(async () => {
+    render(<WorkspacePortScanner />)
+  })
+  // Two misses with a reply between them are not an outage.
+  replies.lost = () => Promise.resolve(skipped)
+  await poll()
+  const missThenReply = vi
+    .fn(() => Promise.resolve(skipped))
+    .mockRejectedValueOnce(new Error('offline'))
+  replies.lost = missThenReply
+  await poll()
+  expect(missThenReply.mock.calls.length).toBeGreaterThan(1)
+  expect(scans()['environment:lost:all'].ports).toEqual([external])
+
+  replies.lost = () => Promise.reject(new Error('offline'))
+  await poll()
+  expect(scans()['environment:lost:all'].unavailableReason).toBe('offline')
+
+  replies.lost = () => Promise.resolve(skipped)
+  replies.broken = () => Promise.resolve(skipped)
+  await poll()
+  expect(scans()['environment:lost:all'].unavailableReason).toBeUndefined()
+  expect(scans()['environment:broken:all'].unavailableReason).toBe('lsof failed')
 })

@@ -1,4 +1,5 @@
 import type { ProviderRateLimits, ProviderRateLimitStatus } from './rate-limit-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export const ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY = 'accounts.usage-updates.v1'
 
@@ -86,14 +87,10 @@ const rateLimitStatuses = new Set<unknown>([
   'unavailable'
 ] satisfies ProviderRateLimitStatus[])
 
-function isUsageRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isUsageWindow(value: unknown): boolean {
   return (
     value === null ||
-    (isUsageRecord(value) &&
+    (isPlainRecord(value) &&
       Number.isFinite(value.usedPercent) &&
       Number.isFinite(value.windowMinutes) &&
       (value.resetsAt === null || Number.isFinite(value.resetsAt)) &&
@@ -102,7 +99,7 @@ function isUsageWindow(value: unknown): boolean {
 }
 
 function isAccountUsageUpdate(value: unknown): value is AccountUsageUpdate {
-  if (!isUsageRecord(value)) {
+  if (!isPlainRecord(value)) {
     return false
   }
   const { provider, accountId, rateLimits, isFetching } = value
@@ -110,7 +107,7 @@ function isAccountUsageUpdate(value: unknown): value is AccountUsageUpdate {
     (provider === 'claude' || provider === 'codex') &&
     (accountId === null || (typeof accountId === 'string' && accountId.length > 0)) &&
     typeof isFetching === 'boolean' &&
-    isUsageRecord(rateLimits) &&
+    isPlainRecord(rateLimits) &&
     rateLimits.provider === provider &&
     Number.isFinite(rateLimits.updatedAt) &&
     isUsageWindow(rateLimits.session) &&

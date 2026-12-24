@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { fileErrorPath } from '../../../filesystem/file-write-error'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
@@ -12,7 +13,11 @@ import {
   readHooksJsonWithRaw
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
-import { upsertHookTrustEntries, type CodexTrustEntry } from '../../trust/toml/config-toml-trust'
+import {
+  upsertHookTrustEntries,
+  type CodexHookTrustWrite,
+  type CodexTrustEntry
+} from '../../trust/toml/config-toml-trust'
 import { getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath } from '../../trust/identity/codex-trust-identity'
 import {
   CODEX_EVENTS,
@@ -111,7 +116,7 @@ export function writeCodexHookInstallEffects(
     listedLabels
   )
   // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
-  const mirroredTrustEntries: CodexTrustEntry[] = mirroredUserTrustEntries.map(
+  const mirroredTrustEntries: CodexHookTrustWrite[] = mirroredUserTrustEntries.map(
     ({ entry, enabled }) => ({ ...entry, enabled })
   )
   const managedTrustEntries: CodexTrustEntry[] = []
@@ -150,7 +155,7 @@ export function writeCodexHookInstallEffects(
       enabled: true
     })
   }
-  const trustEntries: CodexTrustEntry[] = [...mirroredTrustEntries, ...managedTrustEntries]
+  const trustEntries: CodexHookTrustWrite[] = [...mirroredTrustEntries, ...managedTrustEntries]
   const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
 
   config.hooks = nextHooks
@@ -197,6 +202,6 @@ export function trustWriteError(
     configPath: fileErrorPath(error) || configPath,
     ...(typeof code === 'string' ? { errorCode: code } : {}),
     managedHooksPresent,
-    detail: `Codex hooks could not be written: ${error instanceof Error ? error.message : String(error)}`
+    detail: `Codex hooks could not be written: ${errorMessage(error)}`
   }
 }

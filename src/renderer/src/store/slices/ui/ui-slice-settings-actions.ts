@@ -1,10 +1,11 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     openSettingsPage: () => {
       if (!isMainWindow()) {

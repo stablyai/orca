@@ -18,7 +18,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../SidebarBotsSection'
-import { SharedBotPendingPage } from '../SharedBotPendingPage'
+import { SharedBotPendingPage } from './SharedBotPendingPage'
 import { BotChatsTab } from '../BotChatsPanel'
 
 function ownBot(id: string, name: string, mascot: BotMascotId, createdAt: number): Bot {

@@ -159,7 +159,6 @@ function mountTerminalInputSend(
   const screen = hookScreenMount(() => {
     actions = useSendActions(
       mountFixture<Parameters<typeof useSendActions>[0]>({
-        sendTerminalUserInput: terminalInputSend.request,
         sendTerminalOrderedInput: terminalInputSend.request,
         terminalRefs: { current: new Map() },
         client,

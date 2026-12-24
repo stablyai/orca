@@ -19,18 +19,6 @@ export function orchestrationContextsEqual(
   )
 }
 
-export function orchestrationMapsEqual(
-  a: Record<string, AgentStatusOrchestrationContext>,
-  b: Record<string, AgentStatusOrchestrationContext>
-): boolean {
-  const aKeys = Object.keys(a)
-  const bKeys = Object.keys(b)
-  if (aKeys.length !== bKeys.length) {
-    return false
-  }
-  return aKeys.every((key) => b[key] !== undefined && orchestrationContextsEqual(a[key]!, b[key]!))
-}
-
 export function mergeCurrentOrchestrationContext(
   existing: AgentStatusOrchestrationContext | undefined,
   current: AgentStatusOrchestrationContext

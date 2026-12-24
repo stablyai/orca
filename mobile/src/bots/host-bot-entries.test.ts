@@ -7,9 +7,9 @@ import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/worksp
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { hostBotTreeKey } from './chat-tree/bot-chat-tree-reads'
 import { buildHostBotSections, isProjectListRow, type HostBotListing } from './host-bot-sections'
-import { hostBotsKey } from './host-bots-read'
+import { hostBotsKey } from './core/host-bots-read'
 import { drawnHostBotSections } from './host-bots-cap'
 
 const t: Translate = (_key, fallback) => fallback

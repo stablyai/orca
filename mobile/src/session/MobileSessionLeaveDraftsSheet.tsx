@@ -8,11 +8,22 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 
 type MarkdownTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
+export type MobileSessionLeaveDraftsSheetController = Pick<
+  MobileSessionController,
+  | 'leaveDrafts'
+  | 'setLeaveDrafts'
+  | 'leaveSession'
+  | 'leaveSessionDroppingDrafts'
+  | 'saveMarkdownTab'
+  | 'sessionTabs'
+  | 'showToast'
+>
+
 /** Leaving with unsaved notes: Save, Don't save or Cancel, and nothing is lost unless you say so. */
 export function MobileSessionLeaveDraftsSheet({
   controller
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionLeaveDraftsSheetController
 }) {
   const t = useMobileTranslation()
   const {

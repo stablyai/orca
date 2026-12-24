@@ -13,7 +13,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useBotPanelOpener } from '../../../../bots/bot-item-open'
+import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
 import {
   MobileNativeChatDetailsSheet,
   MobileNativeChatSheetButton,

@@ -55,7 +55,7 @@ export async function startAcpStructuredSession(
     let savedManagedAccount = false
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
-      deps: deps,
+      deps,
       generation,
       ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,

@@ -32,6 +32,8 @@ export type CodexActiveJournalItem = {
 
 export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
+  /** The primary thread's model, for a rejection that names none. */
+  model?: () => string | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
   sink: StructuredAgentSessionEventSink

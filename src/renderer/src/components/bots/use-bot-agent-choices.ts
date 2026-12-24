@@ -66,15 +66,6 @@ export function useBotAgentMenu(
   }
 }
 
-/** The agents a bot can be set to on the host; see `botAgentChoices`. */
-export function useBotAgentChoices(
-  hostId: ExecutionHostId,
-  open: boolean,
-  current?: BotAgent
-): BotAgent[] {
-  return useBotAgentMenu(hostId, open, current).choices
-}
-
 /** New bot's menu: on a WSL host, whose install chats offer agents only Windows has, only installed agents. */
 export function useNewBotAgentMenu(hostId: ExecutionHostId, open: boolean): BotAgentMenu {
   return useBotAgentMenu(hostId, open, undefined, useWslHostDistro(hostId) !== null)

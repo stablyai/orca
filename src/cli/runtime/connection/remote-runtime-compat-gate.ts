@@ -177,6 +177,12 @@ export class RemoteRuntimeCompatGate {
   ): Promise<RuntimeRpcResponse<TResult>> {
     const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
     const selection = args.requestSelection
+    // The host's status and the call ride different sockets here, so neither vouches for the other.
+    if (selection?.separateSocketRefusal) {
+      throw new RuntimeClientError('invalid_argument', selection.separateSocketRefusal, {
+        requestSent: false
+      })
+    }
     const statusOnly = args.method === 'status.get' && !selection
     const call = { method: args.method, params: args.params, envelope: args.envelope }
     if (this.relayedHostStatus && !selection && !statusOnly) {

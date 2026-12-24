@@ -5,8 +5,8 @@ import { runProcess } from '@orca/process-host'
 import {
   findCommandsOnLocalPath,
   resolveCommandOnLocalPath
-} from '../ipc/command-path/command-path-resolver'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
+} from '../command-path/command-path-resolver'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'

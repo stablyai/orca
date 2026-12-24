@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
+  countPerFile,
   readTrackedSourcesMatching,
   runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
@@ -42,19 +43,10 @@ export function countWholeWorkspaceMapWalks(text) {
 }
 
 export function collectWholeWorkspaceMapWalks(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, text] of readTrackedSourcesMatching(
-    root,
-    SCAN_ROOTS,
-    WORKSPACE_MAPS,
-    isScannedFile
-  )) {
-    const count = countWholeWorkspaceMapWalks(text)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(
+    readTrackedSourcesMatching(root, SCAN_ROOTS, WORKSPACE_MAPS, isScannedFile),
+    countWholeWorkspaceMapWalks
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

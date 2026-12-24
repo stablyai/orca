@@ -7,7 +7,8 @@ import {
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
+import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
+import type { TaskListReadInput } from './task-list-read'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
@@ -28,7 +29,7 @@ export type TaskStream = {
   gitlabView?: GitLabView
   gitlabFilter?: GitLabFilter
   gitlabInbox?: string | null
-  linearFilter?: LinearFilter
+  linearFilter?: TaskListReadInput['linearFilter']
   jiraFilter?: JiraIssueFilter
 }
 
@@ -113,7 +114,7 @@ export function taskStreams(input: StreamInput): TaskStream[] {
   }
   const closed = input.state !== 'open'
   const gitlabFilter = input.state === 'open' ? 'opened' : input.state
-  const linearFilter = closed ? 'completed' : 'all'
+  const linearFilter = closed ? 'completed' : 'open'
   const jiraFilter = closed ? 'done' : 'all'
   return [
     ...(tab === 'issues' && sources.includes('linear')

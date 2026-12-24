@@ -19,9 +19,6 @@ import { useTerminalPaneMobileActions } from './use-terminal-pane-mobile-actions
 import { useTerminalPaneProjection } from './use-terminal-pane-projection'
 import { useLayoutOwnerPaneTree } from '../layout/ownership/use-layout-owner-pane-tree'
 
-// The mounted tab follows main's pane tree. Chosen once per build, so hook order is fixed.
-const useLayoutOwnerPaneTreeWhenMain = useLayoutOwnerPaneTree
-
 export function useTerminalPaneController(props: TerminalPaneProps) {
   const foundation = useTerminalPaneFoundation(props)
   const title = Object.assign(foundation, useTerminalPaneTitleState(foundation))
@@ -38,7 +35,7 @@ export function useTerminalPaneController(props: TerminalPaneProps) {
   const mounted = Object.assign(close, useTerminalPaneLifecycleStage(close))
   useHostPaneTitleSync(mounted)
   const reconciliation = Object.assign(mounted, useTerminalPaneReconciliation(mounted))
-  useLayoutOwnerPaneTreeWhenMain(mounted)
+  useLayoutOwnerPaneTree(mounted)
   useTerminalPaneGlobalListeners(reconciliation)
   useTerminalPanePasteListeners(reconciliation)
   useTerminalPaneTitleEffects(reconciliation)

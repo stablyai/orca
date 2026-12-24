@@ -39,7 +39,7 @@ import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
-import { botPersonPickName, useBotPeoplePick } from './BotPersonPickItems'
+import { botPersonPickName, useBotPeoplePick } from './access/BotPersonPickItems'
 import {
   botChatPickParam,
   botPersonPick,

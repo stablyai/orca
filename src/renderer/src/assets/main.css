@@ -2922,19 +2922,20 @@ html.native-shell body > .status-bar-change-notice-card {
   cursor: col-resize !important;
 }
 
-/* Reserve the fixed window-controls overlay width so the right-sidebar close button stays reachable. */
-.right-sidebar-header-inset {
+/* In Side, the 40px strip already reserves the same width as the toggle and its margins. */
+.right-sidebar-header-inset,
+.right-sidebar-header-side-inset {
   padding-right: var(--window-controls-width, 0px);
 }
 
-/* Offset the side activity strip below the fixed window controls. */
-.side-activity-bar-windows-inset {
-  padding-top: var(--window-controls-height, 0px);
+/* Pin to the whole sidebar, including the strip, while keeping the header's vertical alignment. */
+.right-sidebar-header-side-inset .right-sidebar-header-no-drag {
+  position: absolute;
+  right: var(--window-controls-width, 0px);
 }
 
-/* The 40px side strip already offsets the panel; reserve only the remaining control width, clamped at zero. */
-.right-sidebar-header-side-inset {
-  padding-right: max(0px, calc(var(--window-controls-width, 0px) - 40px));
+.side-activity-bar-windows-inset {
+  padding-top: max(var(--app-header-height), var(--window-controls-height, 0px));
 }
 
 .sidebar-toggle {

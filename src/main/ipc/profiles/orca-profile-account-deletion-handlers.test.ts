@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import type {
   AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+  DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
 
@@ -64,7 +64,9 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
   let getAuthStatus: ReturnType<typeof vi.fn<() => OrcaProfileAuthStatus>>
   let accountDeletionPreview: ReturnType<typeof vi.fn<() => Promise<AccountDeletionPreviewResult>>>
   let accountDeletionStart: ReturnType<
-    typeof vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>
+    typeof vi.fn<
+      (email: string, expectedUserId: string) => Promise<DesktopAccountDeletionStartResult>
+    >
   >
 
   beforeEach(() => {
@@ -84,7 +86,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     getAuthStatus = vi.fn<() => OrcaProfileAuthStatus>(() => SIGNED_IN_AUTH_STATUS)
     accountDeletionPreview = vi.fn<() => Promise<AccountDeletionPreviewResult>>()
     accountDeletionStart =
-      vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>()
+      vi.fn<(email: string, expectedUserId: string) => Promise<DesktopAccountDeletionStartResult>>()
     registerOrcaProfileAccountDeletionHandlers(
       { getAuthStatus, accountDeletionPreview, accountDeletionStart },
       {
@@ -145,7 +147,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
   })
 
   it('submits the canonical signed-in email and userId from the trusted main-frame sender', async () => {
-    accountDeletionStart.mockResolvedValue({ status: 'deleting' })
+    accountDeletionStart.mockResolvedValue({ status: 'deleting', userId: 'usr_1' })
     const start = handlers.get('orcaProfiles:accountDeletionStart')!
 
     const result = await start(createSenderEvent(), {
@@ -153,12 +155,12 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
       refreshToken: 'renderer-supplied-should-be-ignored'
     })
 
-    expect(result).toEqual({ status: 'deleting' })
+    expect(result).toEqual({ status: 'deleting', userId: 'usr_1' })
     expect(accountDeletionStart).toHaveBeenCalledWith('Jane@Example.com', 'usr_1')
   })
 
   it('ignores direction marks around a copied address but not inside it', async () => {
-    accountDeletionStart.mockResolvedValue({ status: 'deleting' })
+    accountDeletionStart.mockResolvedValue({ status: 'deleting', userId: 'usr_1' })
     const start = handlers.get('orcaProfiles:accountDeletionStart')!
 
     for (const email of [
@@ -174,7 +176,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
 
     await expect(
       start(createSenderEvent(), { email: ' \u2068jane@example.com\u2069 ' })
-    ).resolves.toEqual({ status: 'deleting' })
+    ).resolves.toEqual({ status: 'deleting', userId: 'usr_1' })
     expect(accountDeletionStart).toHaveBeenCalledWith('Jane@Example.com', 'usr_1')
   })
 })

@@ -1,5 +1,6 @@
 import type { Repo } from '../repository/repo-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '../repository/appearance/repo-badge-color'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** The fields a sidebar project row needs; the host stamp is re-applied on read. */
 export type HostRepoCatalogSnapshotRepo = Pick<
@@ -26,13 +27,9 @@ export type HostRepoCatalogSnapshot = {
   folderWorkspacesAnswered?: HostCatalogAnswerStamp
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'string' ||
     !value.id ||
     typeof value.path !== 'string' ||
@@ -56,7 +53,7 @@ function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
 export function hostRepoCatalogSnapshotFromRepoList(
   result: unknown
 ): HostRepoCatalogSnapshot | null {
-  if (!isRecord(result) || !Array.isArray(result.repos)) {
+  if (!isPlainRecord(result) || !Array.isArray(result.repos)) {
     return null
   }
   const repos: HostRepoCatalogSnapshotRepo[] = []
@@ -73,11 +70,11 @@ export function hostRepoCatalogSnapshotFromRepoList(
 export function hostFolderWorkspacesFromList(
   result: unknown
 ): HostFolderWorkspaceCatalogSnapshotEntry[] | null {
-  if (!isRecord(result) || !Array.isArray(result.folderWorkspaces)) {
+  if (!isPlainRecord(result) || !Array.isArray(result.folderWorkspaces)) {
     return null
   }
   return result.folderWorkspaces.flatMap((entry) =>
-    isRecord(entry) &&
+    isPlainRecord(entry) &&
     typeof entry.id === 'string' &&
     entry.id &&
     typeof entry.folderPath === 'string'
@@ -93,7 +90,7 @@ export function hostFolderWorkspacesFromList(
 }
 
 function answerStamp(value: unknown): HostCatalogAnswerStamp | undefined {
-  return isRecord(value) &&
+  return isPlainRecord(value) &&
     typeof value.runtimeId === 'string' &&
     (typeof value.distroId === 'string' || value.distroId === null) &&
     typeof value.at === 'string'
@@ -104,7 +101,7 @@ function answerStamp(value: unknown): HostCatalogAnswerStamp | undefined {
 /** A saved snapshot re-validated, its folder workspaces included. */
 export function savedHostRepoCatalogSnapshot(value: unknown): HostRepoCatalogSnapshot | null {
   const snapshot = hostRepoCatalogSnapshotFromRepoList(value)
-  if (!snapshot || !isRecord(value)) {
+  if (!snapshot || !isPlainRecord(value)) {
     return snapshot
   }
   const reposAnswered = answerStamp(value.reposAnswered)

@@ -15,7 +15,6 @@ import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
-import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'

@@ -61,7 +61,8 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
     emitCmdJRowIndexJump(index)
     return
   }
-  if (store.activeView !== 'terminal') {
+  // Why: main already consumed the key, so a dialog can't claim it; don't switch workspaces behind it.
+  if (store.activeView !== 'terminal' || isModalBackdropShown()) {
     return
   }
   const visibleTargets = getVisibleWorktreeShortcutTargets()

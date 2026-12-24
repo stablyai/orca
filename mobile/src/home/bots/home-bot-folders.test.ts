@@ -8,8 +8,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import { hostBotsKey } from '../../bots/host-bots-read'
-import { phoneBotSchema } from '../../bots/host-bots-operations'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
+import { phoneBotSchema } from '../../bots/core/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { homeBotFolders } from './home-bot-folders'
 import { homeBotRows } from './home-bot-rows'

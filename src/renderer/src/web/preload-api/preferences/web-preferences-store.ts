@@ -99,12 +99,10 @@ export function writeStoredSettings(
   delete durable.skillsPageAvailable
   if (explicitActiveRuntimeEnvironmentId !== undefined) {
     durable.activeRuntimeEnvironmentId = explicitActiveRuntimeEnvironmentId
+  } else if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
+    durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
   } else {
-    if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
-      durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
-    } else {
-      delete durable.activeRuntimeEnvironmentId
-    }
+    delete durable.activeRuntimeEnvironmentId
   }
   writeJson(SETTINGS_STORAGE_KEY, durable)
 }

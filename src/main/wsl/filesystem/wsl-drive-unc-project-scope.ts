@@ -12,7 +12,6 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { rewriteWorktreeIdPath } from '../../../shared/worktree/id'
 import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
 
 import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
@@ -310,9 +309,4 @@ function nests(left: string, right: string): boolean {
 // Why: a drive root normalizes to `c:/`, which already ends in the separator.
 function isInside(path: string, folder: string): boolean {
   return path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
-}
-
-/** The worktree id a converted project's worktree gets: same repo id, drive path. */
-export function wslDriveUncWorktreeId(worktreeId: string, distro: string): string {
-  return rewriteWorktreeIdPath(worktreeId, (path) => wslUncDrivePathToWindows(path, distro) ?? path)
 }

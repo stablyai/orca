@@ -19,6 +19,7 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { errorMessage } from '../../shared/errors/error-message'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
@@ -310,7 +311,7 @@ export class KimiHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }

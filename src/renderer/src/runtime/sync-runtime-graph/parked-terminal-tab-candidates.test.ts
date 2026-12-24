@@ -81,8 +81,7 @@ describe('parked-terminal-tab-candidates', () => {
 
     const matches = collectLiveUnmountedTerminalTabs(
       { tabsByWorktree, terminalLayoutsByTabId },
-      new Set(['pty-1']),
-      ['pty-2'],
+      new Set(['pty-1', 'pty-2']),
       new Set(['tab-2'])
     )
     expect(matches).toEqual([{ worktreeId: 'wt-1', tab: tab1 }])
@@ -133,11 +132,11 @@ describe('parked-terminal-tab-candidates', () => {
         'tab-c': layout('pty-c')
       }
     }
-    const ids = (watcherPtys: string[], eagerPtys: string[]) =>
-      collectLiveUnmountedTerminalTabs(state, new Set(watcherPtys), eagerPtys, new Set()).map(
+    const ids = (watcherPtys: string[]) =>
+      collectLiveUnmountedTerminalTabs(state, new Set(watcherPtys), new Set()).map(
         (match) => match.tab.id
       )
-    expect(ids(['pty-c', 'pty-a'], ['pty-b'])).toEqual(['tab-a', 'tab-b', 'tab-c'])
-    expect(ids(['pty-b'], ['pty-c', 'pty-a'])).toEqual(['tab-a', 'tab-b', 'tab-c'])
+    expect(ids(['pty-c', 'pty-a', 'pty-b'])).toEqual(['tab-a', 'tab-b', 'tab-c'])
+    expect(ids(['pty-b', 'pty-c', 'pty-a'])).toEqual(['tab-a', 'tab-b', 'tab-c'])
   })
 })

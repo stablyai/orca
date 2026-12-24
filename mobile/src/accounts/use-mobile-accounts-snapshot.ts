@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { normalizeProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { AccountsSnapshotError, decodeAccountsSnapshot } from './accounts-snapshot'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -110,7 +111,7 @@ export function useMobileAccountsSnapshot({
       if (e instanceof AccountsSnapshotError) {
         rejectInvalidSnapshot(sentAt)
       } else {
-        setFailure({ message: e instanceof Error ? e.message : String(e), at: sentAt })
+        setFailure({ message: errorMessage(e), at: sentAt })
       }
     } finally {
       setRefreshing(false)

@@ -8,7 +8,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import {
   phoneConnectorEntries,
   type PhoneConnectorEntry,

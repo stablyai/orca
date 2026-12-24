@@ -1,3 +1,6 @@
+import { isPlainRecord } from '../../validation/plain-record'
+import { concatBytes } from './e2ee-byte-arrays'
+
 export const MOBILE_E2EE_V2_PROTOCOL = 'orca-mobile-e2ee'
 export const MOBILE_E2EE_V2_TRANSCRIPT_DOMAIN = 'orca-mobile-e2ee/v2/transcript'
 
@@ -159,7 +162,7 @@ export function encodeMobileE2EEV2Transcript(handshake: MobileE2EEV2Handshake): 
 }
 
 function parseContext(value: unknown): MobileE2EEV2Context | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const transport = value.transport
@@ -206,7 +209,7 @@ function isTextBinaryPayloadKinds(value: unknown): boolean {
 }
 
 function hasExactCapabilities(value: unknown): value is MobileE2EEV2Hello['capabilities'] {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return false
   }
   const hasCiphers = 'ciphers' in value
@@ -293,21 +296,8 @@ function uint32(value: number): Uint8Array {
 const TEXT_ENCODER = new TextEncoder()
 const utf8 = (value: string): Uint8Array => TEXT_ENCODER.encode(value)
 
-function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
-  const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
-  let offset = 0
-  for (const part of parts) {
-    result.set(part, offset)
-    offset += part.length
-  }
-  return result
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 function isExactRecord(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return false
   }
   const actual = Object.keys(value).sort()

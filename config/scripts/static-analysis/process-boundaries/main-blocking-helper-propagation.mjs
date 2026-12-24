@@ -2,6 +2,7 @@ import path from 'node:path'
 import ts from 'typescript-api'
 import { createGatedCallCollector, isValueReference } from './gated-call-use-collector.mjs'
 import { getParsedEventLoopSource } from './main-blocking-import-graph.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 
 // Per-file call counts never see a new caller of an existing sync helper in another file; this
@@ -49,10 +50,10 @@ function scanDeclarations(file, contents, parsedSource = undefined) {
   const explicitExports = new Set()
   const exportAs = (local, exported) =>
     exportNames.set(local, [...(exportNames.get(local) ?? []), exported])
-  const targetModule = (specifier) =>
-    path.posix
-      .normalize(path.posix.join(path.posix.dirname(file), specifier))
-      .replace(/\.[cm]?[jt]sx?$/, '')
+  const targetModule = (statement) =>
+    statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+      ? sourceImportPath(file, statement.moduleSpecifier.text)?.replace(/\.[cm]?[jt]sx?$/, '')
+      : undefined
   const reserveBinding = (name) => {
     if (ts.isIdentifier(name)) {
       explicitExports.add(name.text)
@@ -87,12 +88,11 @@ function scanDeclarations(file, contents, parsedSource = undefined) {
     }
     if (
       ts.isImportDeclaration(statement) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text.startsWith('.') &&
+      targetModule(statement) &&
       statement.importClause &&
       !statement.importClause.isTypeOnly
     ) {
-      const target = targetModule(statement.moduleSpecifier.text)
+      const target = targetModule(statement)
       const clause = statement.importClause
       if (clause.name) {
         imports.set(clause.name.text, { target, name: 'default' })
@@ -149,11 +149,9 @@ function scanDeclarations(file, contents, parsedSource = undefined) {
     } else if (
       ts.isExportDeclaration(statement) &&
       !statement.isTypeOnly &&
-      statement.moduleSpecifier &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text.startsWith('.')
+      targetModule(statement)
     ) {
-      const target = targetModule(statement.moduleSpecifier.text)
+      const target = targetModule(statement)
       const names =
         statement.exportClause && ts.isNamedExports(statement.exportClause)
           ? statement.exportClause.elements

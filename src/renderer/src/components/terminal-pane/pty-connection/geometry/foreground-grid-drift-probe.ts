@@ -6,6 +6,16 @@ const FOREGROUND_GRID_DRIFT_CHECK_MIN_MS = 250
 // Backstop for drift no resize/reveal signal reports once a probe has matched the fit.
 const FOREGROUND_GRID_DRIFT_SETTLED_RECHECK_MS = 1000
 
+export type ForegroundGridDriftProbe = {
+  foregroundGridDriftProbeSettled: boolean
+  pendingForegroundGridDriftCheckRaf: number | null
+  lastForegroundGridDriftCheckAt: number
+  foregroundGridDriftTrailingTimer: ReturnType<typeof setTimeout> | null
+  foregroundGridDriftTrailingDeadline: number
+  clearForegroundGridDriftTrailingProbe: () => void
+  scheduleForegroundGridDriftCheck: (force?: boolean) => void
+}
+
 // Repairs xterm grids that drifted from the fit without a pane resize, throttled on foreground output.
 export function installForegroundGridDriftProbe(session: ConnectPanePtySession): void {
   session.pendingForegroundGridDriftCheckRaf = null

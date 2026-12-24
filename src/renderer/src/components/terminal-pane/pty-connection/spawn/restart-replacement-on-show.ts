@@ -1,6 +1,10 @@
 import { useAppStore } from '@/store/index'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type RestartReplacementOnShow = {
+  restartReplacementPtyId?: string | null
+}
+
 /** After confirmed service-restart death, replace on reveal with saved output and optional agent resume; never resume every hidden agent at once. */
 export function armRestartReplacement(session: ConnectPanePtySession, ptyId: string): void {
   session.restartReplacementPtyId = ptyId

@@ -13,6 +13,7 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
 import { installRelayResumeCredential } from '../../../../src/shared/remote-runtime/relay/client/relay-resume-credential'
 import type { RpcClient } from '../rpc/rpc-client-contract'
+import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 
 const CREDENTIAL_ROTATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -165,12 +166,4 @@ export async function persistResumeConfirmation(args: {
       ? null
       : (confirmation?.resumeExpiresAt ?? args.session.getResumeExpiresAt())
   return { bundle, leaseExpiry }
-}
-
-function encodeBase64Url(value: Uint8Array): string {
-  let binary = ''
-  for (const byte of value) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }

@@ -12,8 +12,7 @@ import {
   framesShowTabRekeys,
   type TabRekey
 } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
-import type { AppState } from '../../../types'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type {
   RestoredEditorOwnerMigration,
@@ -99,8 +98,8 @@ function moveCommand(
 
 /** Send move and promise its result; return null when impossible/tabless/paired-owned for direct caller fallback. today handles twins main routes paired. */
 export function reparentRestoredEditorThroughLayoutOwner(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   args: RestoredEditorOwnerMigration,
   activatesTarget: boolean,
   today: () => void

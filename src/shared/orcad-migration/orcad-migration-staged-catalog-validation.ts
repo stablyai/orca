@@ -3,7 +3,7 @@ import {
   ORCAD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
 } from './orcad-migration-manifest-validation'
-import { isRecord } from './orcad-migration-manifest-fields'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const MAX_ORCAD_MIGRATION_STAGED_CATALOGS = 4
 
@@ -37,7 +37,7 @@ export function normalizeOrcadMigrationStagedCatalogs(
 }
 
 function parseStagedCatalog(value: unknown): OrcadMigrationStagedCatalog {
-  if (!isRecord(value) || value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
+  if (!isPlainRecord(value) || value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
     throw new Error('orcad_migration_staged_catalog_invalid')
   }
   const stagedAt = typeof value.stagedAt === 'string' ? value.stagedAt : ''

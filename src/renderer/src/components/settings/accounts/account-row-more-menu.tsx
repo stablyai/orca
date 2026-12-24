@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type ComponentProps, useRef, useState } from 'react'
 import { Link, LogIn, MoreHorizontal, RotateCw, Pause, Pencil, Play, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -12,6 +12,19 @@ import {
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+
+export type AccountRowMenuItems = Pick<
+  ComponentProps<typeof AccountRowMoreMenu>,
+  'accountLabel' | 'reapply' | 'rename' | 'pause' | 'remove'
+>
+
+/** Signing in again: a button on the row when required, otherwise an item in its menu. */
+export type AccountRowSignIn = {
+  required: boolean
+  disabled: boolean
+  pending: boolean
+  onSignIn: () => void
+}
 
 export function AccountRowMoreMenu({
   accountLabel,

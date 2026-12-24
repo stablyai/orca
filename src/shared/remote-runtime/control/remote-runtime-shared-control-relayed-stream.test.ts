@@ -78,4 +78,30 @@ describe('relayed shared-control streams', () => {
     expect(stream.closed).toBe(true)
     expect(subscriptions.size).toBe(0)
   })
+
+  it('closes a multiplex whose channel an older host shut for one terminal, so the rest reattach', () => {
+    const onClose = vi.fn()
+    const stream: SharedControlLogicalSubscription<unknown> = {
+      requestId: 'multiplex',
+      method: 'terminal.multiplex',
+      params: {},
+      retainedParamsBytes: 0,
+      callbacks: { ...callbacks, onClose },
+      sent: true,
+      closed: false,
+      closeAfterReady: false,
+      remoteSubscriptionId: null,
+      binaryChannel: 8,
+      executionHost: 'runtime:wsl-ubuntu'
+    }
+    const subscriptions = new Map([[stream.requestId, stream]])
+    handleSharedControlSubscriptionResponse(subscriptions, stream, {
+      id: stream.requestId,
+      ok: true,
+      result: { type: 'end', streamId: 2, verdict: 'exited' },
+      _meta: { runtimeId: 'wsl' }
+    })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(subscriptions.size).toBe(0)
+  })
 })

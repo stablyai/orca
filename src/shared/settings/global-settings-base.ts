@@ -103,8 +103,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BrowserLinkOpeningSettings &
   BrowserExtensionGlobalSettings &
   PluginAppearanceSettings &
-  EditorTypographySettings &
-  PluginFileTypeSuggestionSettings &
+  EditorTypographySettings & {
+    /** Defaults on for older profiles. Markdown always skips ambiguous character highlighting. */
+    editorHighlightAmbiguousCharacters?: boolean
+  } & PluginFileTypeSuggestionSettings &
   PluginUpdatePolicySettings &
   PluginSystemSettings &
   TerminalScrollSettings &

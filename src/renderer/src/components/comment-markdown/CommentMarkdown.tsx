@@ -3,7 +3,8 @@ import type { MarkdownFadeHold } from './comment-markdown-word-fade'
 import React from 'react'
 import {
   CommentMarkdownMermaidContext,
-  CommentMarkdownMermaidSourceContext
+  CommentMarkdownMermaidSourceContext,
+  type MermaidDrawnSourceRenderer
 } from './comment-markdown-mermaid-policy'
 import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import {
@@ -129,7 +130,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   expandImages?: boolean
   renderCodeBlock?: DocumentCodeBlockRenderer
   renderMermaid?: boolean
-  keepMermaidSourceWhilePending?: boolean
+  /** Keeps a fence's source until its diagram is drawn, then draws this under the diagram. */
+  renderDrawnMermaidSource?: MermaidDrawnSourceRenderer
   /** The content is still being appended to: render it block by block, so each
    *  append re-renders only the last block, and close markup its end leaves open.
    *  The block-by-block render stays on once seen. */
@@ -167,7 +169,7 @@ const CommentMarkdown = React.memo(
       expandImages = false,
       renderCodeBlock,
       renderMermaid = true,
-      keepMermaidSourceWhilePending = false,
+      renderDrawnMermaidSource,
       growing = false,
       fadeFrom,
       fadeHold,
@@ -274,7 +276,7 @@ const CommentMarkdown = React.memo(
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
         <CommentMarkdownMermaidContext.Provider value={renderMermaid}>
-          <CommentMarkdownMermaidSourceContext.Provider value={keepMermaidSourceWhilePending}>
+          <CommentMarkdownMermaidSourceContext.Provider value={renderDrawnMermaidSource ?? null}>
             <div
               ref={ref}
               className={cn(

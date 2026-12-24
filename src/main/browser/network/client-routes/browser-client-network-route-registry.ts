@@ -13,7 +13,6 @@ import {
 } from '../../routing/identity/browser-execution-host-storage-identity'
 import { createRouteRetirement, waitForRoute } from './browser-client-network-route-settlement'
 import { resolveBrowserHostReconnectDelay } from '../../client-hosts/leases/browser-host-lease-reconnect-delay'
-import '../execution-routes/browser-network-execution-route'
 import { parseBrowserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 
 type BrowserClientNetworkRoute = {

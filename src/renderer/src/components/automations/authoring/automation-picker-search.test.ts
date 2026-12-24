@@ -34,4 +34,48 @@ describe('automation picker search', () => {
       'api-server'
     ])
   })
+
+  it('finds a same-named workspace by the branch its row shows, and only by a shown branch', () => {
+    const worktrees = [
+      { id: 'retry', displayName: 'Checkout fixes', branch: 'refs/heads/checkout-retry' },
+      { id: 'taxes', displayName: 'Checkout fixes', branch: 'refs/heads/checkout-taxes' },
+      { id: 'nfd', displayName: 'Checkout fixes', branch: 'refs/heads/über'.normalize('NFD') },
+      { id: 'folder', displayName: 'Checkout fixes' },
+      { id: 'unique', displayName: 'Billing', branch: 'refs/heads/old-taxes' }
+    ]
+    const ids = (query: string): string[] =>
+      filterWorkspaceComboboxOptions(worktrees, query).map((worktree) => worktree.id)
+    expect(ids('taxes')).toEqual(['taxes'])
+    expect(ids('Checkout fixes · checkout-taxes')).toEqual(['taxes'])
+    expect(ids('Checkout fixes checkout-taxes')).toEqual(['taxes'])
+    expect(ids('über'.normalize('NFC'))).toEqual(['nfd'])
+    expect(ids('refs/heads')).toEqual([])
+    expect(ids('undefined')).toEqual([])
+  })
+
+  it('lists the workspace whose shown branch matches first when the shared name also matches', () => {
+    const worktrees = ['checkout-retry', 'hotfix', 'checkout-fe'].map((branch) => ({
+      displayName: 'Checkout fixes',
+      branch
+    }))
+    const branches = (query: string): string[] =>
+      filterWorkspaceComboboxOptions(worktrees, query).map((worktree) => worktree.branch)
+    expect(branches('hotfix')).toEqual(['hotfix', 'checkout-retry', 'checkout-fe'])
+    expect(branches('checkout-fe')).toEqual(['checkout-fe', 'checkout-retry', 'hotfix'])
+    expect(branches('Checkout')).toEqual(['checkout-retry', 'hotfix', 'checkout-fe'])
+  })
+
+  it('ranks every name match, however weak, above a match that needs the branch', () => {
+    const worktrees = [
+      { displayName: 'Checkout', branch: 'refs/heads/api' },
+      { displayName: 'Checkout', branch: 'refs/heads/main' },
+      { displayName: 'a plain index', branch: 'refs/heads/main' },
+      { displayName: 'api-server', branch: 'refs/heads/main' }
+    ]
+    expect(names(filterWorkspaceComboboxOptions(worktrees, 'api'))).toEqual([
+      'api-server',
+      'a plain index',
+      'Checkout'
+    ])
+  })
 })

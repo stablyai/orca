@@ -51,29 +51,6 @@ export function agentPickerSpeedIsOpaque(
   return analyzeAgentChoiceArgs(entry.agent, speedText(entry, draft)).opaqueKeys.has(key)
 }
 
-export function agentPickerSpeedValue(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  key: string
-) {
-  const analysis = analyzeAgentChoiceArgs(entry.agent, speedText(entry, draft))
-  if (analysis.opaqueKeys.has(key)) {
-    return undefined
-  }
-  const raw = analysis.occurrences.filter((item) => item.key === key)
-  if (
-    (draft.surface === 'terminal' || draft.arguments !== undefined) &&
-    raw.length &&
-    analysis.cut(raw) !== null
-  ) {
-    return raw.at(-1)?.value
-  }
-  return (
-    draft.choices.options?.[key] ??
-    (draft.surface === 'chat' ? entry.structured : entry.terminal).options?.[key]
-  )
-}
-
 export function agentPickerSpeedFlag(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,

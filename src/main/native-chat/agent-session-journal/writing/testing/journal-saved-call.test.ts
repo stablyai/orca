@@ -15,10 +15,11 @@ const saved: AgentJournalToolCallItem = {
   input: { prompt: 'review the diff' },
   state: 'running'
 }
-const view = {
-  item: () => ({ itemId: 'i', revision: 1, body: saved, sequence: 1, observedAt: 0 }),
+const viewOf = (body: AgentJournalToolCallItem) => ({
+  item: () => ({ itemId: 'i', revision: 1, body, sequence: 1, observedAt: 0 }),
   itemBody: () => null
-}
+})
+const view = viewOf(saved)
 
 describe('a call update whose start a cut replay lost', () => {
   it('settles the saved row and keeps its name and input', () => {
@@ -44,5 +45,29 @@ describe('a call update whose start a cut replay lost', () => {
       kind: 'resolved',
       item: { identity, body: bare }
     })
+  })
+
+  it('keeps the copy of the image a saved read returned, filed as a read', () => {
+    const read = { ...saved, name: 'read', input: { filePath: '/agent/a.png' } }
+    const update: AgentJournalToolCallItem = {
+      kind: 'tool-call',
+      callId: 'c1',
+      name: 'tool',
+      input: null,
+      state: 'completed'
+    }
+    const resolve = (held: AgentJournalToolCallItem, body: AgentJournalToolCallItem) =>
+      resolveJournalGuardedItem(
+        viewOf(held),
+        { kind: 'guarded-item', identity, body, change: 'close', keepsSavedCall: true },
+        { kind: 'thread' }
+      )
+    const kept = {
+      kind: 'resolved',
+      item: { identity, body: { ...read, state: 'completed', readImagePaths: ['/store/a'] } }
+    }
+    expect(resolve({ ...read, readImagePaths: ['/store/a'] }, update)).toEqual(kept)
+    // The update alone does not name the file, so its images arrive as a plain tool's.
+    expect(resolve(read, { ...update, outputImagePaths: ['/store/a'] })).toEqual(kept)
   })
 })

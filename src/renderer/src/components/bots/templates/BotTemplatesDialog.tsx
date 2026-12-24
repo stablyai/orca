@@ -10,7 +10,7 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { NewBotDialog } from '../NewBotDialog'
+import { NewBotDialog } from '../create/NewBotDialog'
 import { openBotShareLink } from '../sharing/bot-share-receive-open'
 import { templateProposal } from '../../../../../shared/bots/bot-proposal'
 import type { BotTemplate, BotTemplateCategory } from '../../../../../shared/bots/bot-templates'

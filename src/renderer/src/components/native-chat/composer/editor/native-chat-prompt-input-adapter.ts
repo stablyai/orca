@@ -1,13 +1,17 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
-import { Slice } from '@tiptap/pm/model'
+import { Slice, type Node } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
-import { attachmentOrder } from './native-chat-prompt-text-position'
+import {
+  attachmentOrder,
+  attachmentPointsTouch,
+  type AttachmentPoint
+} from './native-chat-prompt-text-position'
 import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
@@ -106,16 +110,34 @@ export function createNativeChatPromptInput({
         }
         const { tr } = editor.state
         const points = placements.map((p) => p.point)
-        // Insert right to left so every point still addresses the original document.
-        for (let i = paths.length - 1; i >= 0; i--) {
-          tr.insert(inlinePosition((points[i] ?? point).position), [
-            editor.schema.nodeFromJSON(fileReferenceContent(paths[i])),
+        // Neighbouring files go in as one step: every step maps every pending point.
+        const runs: { last: AttachmentPoint; nodes: Node[] }[] = []
+        for (const [i, path] of paths.entries()) {
+          const at = points[i] ?? point
+          let run = runs.at(-1)
+          if (!run || !attachmentPointsTouch(run.last, at)) {
+            run = { last: at, nodes: [] }
+            runs.push(run)
+          }
+          run.last = at
+          run.nodes.push(
+            editor.schema.nodeFromJSON(fileReferenceContent(path)),
             editor.schema.text(' ')
-          ])
+          )
+        }
+        // Insert right to left so every point still addresses the original document.
+        runs.reverse()
+        for (const { last, nodes } of runs) {
+          tr.insert(inlinePosition(last.position), nodes)
         }
         // Close both sides of this undo group without a second dispatch.
         editor.view.dispatch(
-          closeHistory(tr.setMeta(attachmentOrder, points.toReversed())).setTime(0)
+          closeHistory(
+            tr.setMeta(
+              attachmentOrder,
+              runs.map(({ last }) => last)
+            )
+          ).setTime(0)
         )
         return true
       }

@@ -1,4 +1,4 @@
-import { open, type FileHandle } from 'node:fs/promises'
+import { open, stat, type FileHandle } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { ClaudeTranscriptDecoder, type ClaudeTranscriptInput } from './claude-transcript-decoder'
@@ -48,6 +48,18 @@ export function clearClaudeTranscriptCursor(cursor: ClaudeTranscriptCursor): voi
   cursor.record = undefined
   cursor.decoder = new ClaudeTranscriptDecoder()
   cursor.utf8 = new StringDecoder('utf8')
+}
+
+/** Jump an unread cursor to the newest chunk; the partial first line is discarded as malformed. */
+export async function skipClaudeTranscriptHistory(cursor: ClaudeTranscriptCursor): Promise<void> {
+  const size = await stat(cursor.path).then(
+    (stats) => stats.size,
+    () => 0
+  )
+  if (size - cursor.offset > CHUNK_BYTES) {
+    clearClaudeTranscriptCursor(cursor)
+    cursor.offset = size - CHUNK_BYTES
+  }
 }
 
 /** Physical progress owns pending work until ordered semantic acknowledgement. */

@@ -17,7 +17,7 @@ import { readGuestNavigationState } from '../navigation/browser-guest-navigation
 import { httpStatusPathKey } from './navigation/browser-main-frame-navigation'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
-  /** A window page's row fields changed: main-written rows take them (layout-owner path). */
+  /** A window page's row fields changed: main-written rows take them. */
   setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
     this.windowPageRows.setListener(listener)
   }

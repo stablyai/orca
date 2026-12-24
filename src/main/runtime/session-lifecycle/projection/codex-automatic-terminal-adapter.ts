@@ -131,7 +131,8 @@ export function createCodexAutomaticTerminalAdapter(
         return persisted.accountId
       }
       if (persisted?.hasRecord) {
-        return undefined
+        // CODEX_HOME is fixed when the terminal starts, so /new keeps its account.
+        return persisted.sameTerminal?.accountId
       }
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined

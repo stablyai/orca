@@ -60,17 +60,6 @@ function selectNativeChatImageRouteState(state: OwnerState) {
   }
 }
 
-export function selectNativeChatImageOwnerState(state: AppState): OwnerState {
-  return {
-    ...selectNativeChatImageRouteState(state),
-    sshConnectionStates: state.sshConnectionStates,
-    sshStateByEnvironment: state.sshStateByEnvironment,
-    structuredSessionLaunchDirectoryByTabId: state.structuredSessionLaunchDirectoryByTabId,
-    tabsByWorktree: state.tabsByWorktree,
-    unifiedTabsByWorktree: state.unifiedTabsByWorktree
-  }
-}
-
 // Why: floating has no catalog row for the route resolver to find, and it always runs locally.
 const FLOATING_WORKSPACE_ROUTE: WorktreeOperationRouteResolution = {
   kind: 'resolved',

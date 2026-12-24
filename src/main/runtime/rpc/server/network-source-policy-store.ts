@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { NetworkSourceClass } from '../transports/websocket/source-admission/network-source-class'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const NETWORK_SOURCE_POLICY_FILE = 'runtime-network-source-policy.json'
 
@@ -19,7 +19,7 @@ export function readNetworkSourcePolicy(userDataPath: string): NetworkSourcePoli
     const parsed: unknown = JSON.parse(
       readFileSync(join(userDataPath, NETWORK_SOURCE_POLICY_FILE), 'utf8')
     )
-    if (!isRecord(parsed)) {
+    if (!isPlainRecord(parsed)) {
       return {}
     }
     return {

@@ -106,6 +106,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void this.recheckHookAgentPresenceForPty(ptyId)
     this.retirePtyAgentLaunchAuthority(ptyId, true)
+    this.releaseScreenIdle(ptyId, null)
     this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }

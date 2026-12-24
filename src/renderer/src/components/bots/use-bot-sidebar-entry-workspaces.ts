@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { shallow } from '@/store/shallow'
+import type { AppState } from '@/store/types'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
@@ -10,67 +11,80 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import {
+  selectIsSleepingWorktree,
+  WORKTREE_SLEEP_FIELDS
+} from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { useBotWorkerWorkspaces } from './use-bot-worker-statuses'
 import { lineHoldsActive } from './bot-window-shortcut-targets'
 
 type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
 
-function createSleepingIdsSelector(
-  hideSleeping: boolean,
+const activeFields = [
+  'activeView',
+  'activeWorkspaceKey',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId'
+] as const
+type ActiveFields = Pick<AppState, (typeof activeFields)[number]>
+
+// Share repeated reads without holding the picked maps after a subscription pauses.
+function oncePerSnapshot<S extends object, T>(read: (s: S) => T): (s: S) => T {
+  const cache = new WeakMap<S, T>()
+  return (s) => {
+    if (!cache.has(s)) {
+      cache.set(s, read(s))
+    }
+    return cache.get(s)!
+  }
+}
+
+function createActiveLineSelector(
   ordered: readonly Worktree[],
+  children: ReadonlyMap<string, Worktree[]>
+): (s: ActiveFields) => Worktree | undefined {
+  return oncePerSnapshot((s: ActiveFields) => {
+    if (s.activeView === 'tasks' || s.activeView === 'activity') {
+      return undefined
+    }
+    const worktreeId = getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
+    if (!worktreeId) {
+      return undefined
+    }
+    const active = { worktreeId, hostId: s.activeWorkspaceExecutionHostId ?? null }
+    return ordered.find(
+      (worktree) =>
+        isActiveSidebarWorkspace(worktree, active) || lineHoldsActive(worktree, children, active)
+    )
+  })
+}
+
+function createVisibleSelector(
+  ordered: Worktree[],
   activeLine: Worktree | undefined,
   ownershipIndex: ReturnType<typeof useWindowOwnershipIndex>,
   homeExecutionHostId: FolderWorkspace['executionHostId']
-): (s: SleepingStateInput) => string {
-  let prevUnified: unknown
-  let prevSleptAt: unknown
-  let prevTabs: unknown
-  let prevPtys: unknown
-  let prevBrowser: unknown
-  let prevStatus: unknown
-  let prevEpoch: number | undefined
-  let cached = ''
-  return (s: SleepingStateInput): string => {
-    if (!hideSleeping) {
-      return ''
-    }
-    if (
-      s.unifiedTabsByWorktree === prevUnified &&
-      s.structuredChatSleptAtByPaneKey === prevSleptAt &&
-      s.tabsByWorktree === prevTabs &&
-      s.ptyIdsByTabId === prevPtys &&
-      s.browserTabsByWorktree === prevBrowser &&
-      s.agentStatusEpoch === prevEpoch &&
-      s.agentStatusByPaneKey === prevStatus
-    ) {
-      return cached
-    }
-    prevUnified = s.unifiedTabsByWorktree
-    prevSleptAt = s.structuredChatSleptAtByPaneKey
-    prevTabs = s.tabsByWorktree
-    prevPtys = s.ptyIdsByTabId
-    prevBrowser = s.browserTabsByWorktree
-    prevStatus = s.agentStatusByPaneKey
-    prevEpoch = s.agentStatusEpoch
-    let result = ''
-    for (const worktree of ordered) {
-      if (
-        worktree !== activeLine &&
+): (s: SleepingStateInput) => Worktree[] {
+  let last = ordered
+  return oncePerSnapshot((s: SleepingStateInput) => {
+    const visible = ordered.filter(
+      (worktree) =>
+        worktree === activeLine ||
         getSidebarWorkspaceMarkerWindowKey(
           worktree.id,
           worktree.hostId ?? homeExecutionHostId,
           ownershipIndex
-        ) === null &&
-        selectIsSleepingWorktree(s, worktree.id)
-      ) {
-        result = result ? `${result}\n${worktree.id}` : worktree.id
-      }
+        ) !== null ||
+        !selectIsSleepingWorktree(s, worktree.id)
+    )
+    if (visible.length === ordered.length) {
+      last = ordered
+    } else if (!shallow(last, visible)) {
+      last = visible
     }
-    cached = result
-    return cached
-  }
+    return last
+  })
 }
 
 /** Worker workspaces for one bot's sidebar entry, ordered and filtered by sleeping-worker visibility. */
@@ -84,55 +98,34 @@ export function useBotSidebarEntryWorkspaces(
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
 } {
-  // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
-  const activeWorktreeId = useAppStoreFields(
-    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
-    (s) =>
-      s.activeView === 'tasks' || s.activeView === 'activity'
-        ? null
-        : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
-  )
-  const activeHostId = useAppStoreKey(
-    'activeWorkspaceExecutionHostId',
-    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
-  )
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
   const ordered = useBotWorkspaceOrder(childWorktrees)
-  // The open workspace's line, or the line it is nested under, so that line stays listed too.
-  const activeLine = useMemo(() => {
-    const active = { worktreeId: activeWorktreeId, hostId: activeHostId }
-    return activeWorktreeId
-      ? ordered.find(
-          (worktree) =>
-            isActiveSidebarWorkspace(worktree, active) ||
-            lineHoldsActive(worktree, lineageChildrenByParentIdentity, active)
-        )
-      : undefined
-  }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
+  // Keep the line containing the active workspace visible, including a nested active child.
+  const selectActiveLine = useMemo(
+    () => createActiveLineSelector(ordered, lineageChildrenByParentIdentity),
+    [ordered, lineageChildrenByParentIdentity]
+  )
+  const activeLine = useAppStoreFieldsWhen(
+    ordered.length > 0,
+    activeFields,
+    selectActiveLine,
+    undefined
+  )
   const hideSleeping = useAppStoreKey(
     'botSidebarView',
     (botSidebarView) => !ignoreSleepingWorkers && botSidebarView.hideSleepingWorkers
   )
   const ownershipIndex = useWindowOwnershipIndex()
-  // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.
-  const selectSleepingIds = useMemo(
-    () =>
-      createSleepingIdsSelector(
-        hideSleeping,
-        ordered,
-        activeLine,
-        ownershipIndex,
-        home.executionHostId
-      ),
-    [hideSleeping, ordered, activeLine, ownershipIndex, home.executionHostId]
+  const checkSleep = hideSleeping && ordered.length > 0
+  const selectVisible = useMemo(
+    () => createVisibleSelector(ordered, activeLine, ownershipIndex, home.executionHostId),
+    [ordered, activeLine, ownershipIndex, home.executionHostId]
   )
-  const sleepingIds = useAppStore(selectSleepingIds)
-  const workspaces = useMemo(() => {
-    if (!sleepingIds) {
-      return ordered
-    }
-    const sleeping = new Set(sleepingIds.split('\n'))
-    return ordered.filter((worktree) => !sleeping.has(worktree.id))
-  }, [ordered, sleepingIds])
+  const workspaces = useAppStoreFieldsWhen(
+    checkSleep,
+    WORKTREE_SLEEP_FIELDS,
+    selectVisible,
+    ordered
+  )
   return { ordered, workspaces, lineageChildrenByParentIdentity, activeLine }
 }

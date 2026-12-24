@@ -224,6 +224,7 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     const freshLook = await resolve('look-around')
     expect(freshLook.launch.ephemeral).toBe(true)
     expect(freshLook.launch.readOnly).toBe('look-around')
+    expect(freshLook.launch.args.slice(-3)).toEqual(['-c', 'features.plugins=false', 'app-server'])
 
     const retryLook = await resolve('look-around', 'thr-ephemeral-1')
     expect(retryLook.launch.ephemeral).toBe(true)
@@ -232,6 +233,7 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     const normal = await resolve(null, 'thr-normal-1')
     expect(normal.launch.ephemeral).toBeUndefined()
     expect(normal.launch.supersedeIfUnsaved).toBeUndefined()
+    expect(normal.launch.args).not.toContain('features.plugins=false')
 
     const starts: Record<string, unknown>[] = []
     const stubConnection = (savedThreads: ReadonlySet<string>) => ({
@@ -280,5 +282,60 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(openedLegacy.threadId).toBe('thr-ephemeral-1')
     expect(openedLegacy.supersededThreadId).toBeUndefined()
     expect(openedLegacy.ephemeral).toBeUndefined()
+  })
+
+  it("keeps a passively reattached bot's tools on the daemon front, so its next send reuses the agent", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-passive-bot-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, join(root, 'account'))
+    }
+    const { launch } = await codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+    })(
+      {
+        record,
+        start: { startedFor: undefined, passive: true, current: () => true },
+        launchDirectory: async () => root,
+        baseEnvironment: async () => ({}),
+        launchEnv: () => ({}),
+        environment: async () => ({}),
+        visuals: async () => null,
+        instructions: async () => null,
+        toolServers: (relays) =>
+          SessionMcpTools.for(
+            {
+              grant: async () => ({
+                origin: 'http://127.0.0.1:1',
+                token: 'bot-token',
+                ...(relays ? { front: 'daemon-start' } : {})
+              })
+            },
+            { bot: { botId: 'bot-1', folder: root }, agent: 'codex' },
+            {}
+          ),
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly: null,
+        toolFree: false
+      },
+      {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      }
+    )
+
+    expect(launch.appBoundGrants).toBeUndefined()
   })
 })

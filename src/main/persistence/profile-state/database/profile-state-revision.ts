@@ -7,17 +7,15 @@ import {
   PROFILE_STATE_AUTOMATION_RUNS_META_TABLE,
   PROFILE_STATE_AUTOMATION_RUNS_TABLE
 } from '../automation-runs/profile-state-automation-runs-model'
-import {
-  isRecord,
-  ProfileStateDocumentCorruptionError
-} from '../documents/profile-state-document-validation'
+import { ProfileStateDocumentCorruptionError } from '../documents/profile-state-document-validation'
 import { hasProfileStateDocumentPartsTables } from '../document-parts/profile-state-document-parts'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function readProfileStateRevision(db: Database.Database): number {
   const row = db
     .prepare('SELECT value FROM profile_state_meta WHERE key = ?')
     .get(PROFILE_STATE_META_REVISION)
-  if (!isRecord(row) || typeof row.value !== 'string') {
+  if (!isPlainRecord(row) || typeof row.value !== 'string') {
     return 0
   }
   const revision = Number(row.value)

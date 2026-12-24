@@ -32,11 +32,11 @@ export async function stopRemoteWorker(
     return inServerTerms(await sendOwedRemoteStop(runtime, owed.record), {
       server,
       forward: stopKey,
-      link: link
+      link
     })
   } catch (error) {
     if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, link.conversation_id)) {
-      throw inServerTerms(error, { server, forward: stopKey, link: link })
+      throw inServerTerms(error, { server, forward: stopKey, link })
     }
     return await settleUnansweredStop(runtime, link, dispatchId)
   }

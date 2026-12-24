@@ -74,7 +74,7 @@ it('imports a final reply followed by hook metadata exactly once and declines un
     leafUuid: 'a0',
     claudeConfigDir: configDir,
     cwd: launchDirectory,
-    sink: createAtRestHistorySink(journal, view.currentFence),
+    sink: createAtRestHistorySink({ journal, record: view }),
     skipEmptyCommit: true,
     logger
   })

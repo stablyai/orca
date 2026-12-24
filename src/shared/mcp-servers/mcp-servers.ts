@@ -64,8 +64,6 @@ export const MCP_SERVER_AGENTS = [
   'droid',
   'antigravity'
 ] as const
-export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
-
 /** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
 export function normalizeMcpAgentId(agent: string): string {
   return agent === 'opencode2' ? 'opencode' : agent

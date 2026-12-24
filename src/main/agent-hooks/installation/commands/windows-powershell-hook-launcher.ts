@@ -151,6 +151,7 @@ export function isManagedPowerShellScript(
   if (reply === false) {
     return false
   }
+  const guarded = pane !== null || requireStrictRoot
   const rest = pane ? raw.slice(pane[0].length) : raw
   const lit = rest.match(POWERSHELL_TEST_PATH_BRANCH)
   if (lit) {
@@ -166,15 +167,15 @@ export function isManagedPowerShellScript(
     const sm = norm.match(STRICT_ORCA_SCRIPT_PATH)
     if (deps.nativeExeSuffix.test(norm)) {
       return (
-        (pane !== null || requireStrictRoot) &&
+        guarded &&
         arg === deps.agentName &&
         sm?.[1].toLowerCase() === WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
       )
     }
-    const ok =
-      pane !== null || requireStrictRoot
-        ? sm !== null && deps.scriptNames.has(sm[1])
-        : deps.isManagedScriptPathValue(p1, deps.scriptNames)
+    // Only pane-guarded Orca commands pass an argument, so an unguarded one is user-written.
+    const ok = guarded
+      ? sm !== null && deps.scriptNames.has(sm[1])
+      : arg === undefined && deps.isManagedScriptPathValue(p1, deps.scriptNames)
     return (
       ok &&
       deps.isAllowedBatchArg(deps.agentName, arg) &&

@@ -141,7 +141,7 @@ export class WorkspaceLayoutProjection {
     }
     const pending = this.stale.get(hostId)
     const written = workspaces && savedPartitionRefHolders(store, hostId, workspaces, refs)
-    // Window-owned builds always reload whole partitions.
+    // A write that names no workspaces reloads the whole partition.
     if (!written || pending === 'whole') {
       this.stale.set(hostId, 'whole')
     } else {

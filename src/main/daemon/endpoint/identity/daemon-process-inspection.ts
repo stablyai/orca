@@ -15,6 +15,7 @@ import {
   readWindowsProcessTableFresh,
   type WindowsProcessRow
 } from '../../../windows/windows-process-table'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 const execFileAsync = promisify(execFile)
 
@@ -78,7 +79,7 @@ export async function readLinuxStat(pid: number): Promise<LinuxStatEvidence> {
   try {
     return { status: 'present', value: await readFile(`/proc/${pid}/stat`, 'utf8') }
   } catch (error) {
-    return { status: hasErrorCode(error, 'ENOENT') ? 'missing' : 'unavailable' }
+    return { status: isFileMissing(error) ? 'missing' : 'unavailable' }
   }
 }
 
@@ -217,8 +218,4 @@ async function runInspectionCommand(
     windowsHide: true
   })
   return stdout
-}
-
-export function hasErrorCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }

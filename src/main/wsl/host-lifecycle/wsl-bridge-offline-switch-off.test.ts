@@ -120,6 +120,7 @@ describe("a folder workspace's background launch scope", () => {
     const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'g', folderPath: FOLDER })
     const runtime = new Probe(
       partialRuntimeStore({
+        getProjectGroups: () => [],
         getFolderWorkspaces: () => [workspace],
         getFolderWorkspace: () => workspace
       })

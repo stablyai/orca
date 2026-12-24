@@ -6,7 +6,7 @@ import type {
 } from '../../shared/bots/bot-connectors-view'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
-import { listLarkCandidatePeople } from './lark-people-directory'
+import { listLarkDirectory } from './lark-people-directory'
 import { abortedLarkAction, resolveLarkHost, type LarkActionHost } from './lark-action-context'
 import { handleLarkDelete, handleLarkEdit, handleLarkReact } from './lark-action-message-ops'
 import { handleLarkRead } from './lark-action-reads'
@@ -21,7 +21,7 @@ import { handleLarkAttach } from './lark-action-attach'
 import { handleLarkPost } from './lark-action-writes'
 import { larkConnectorOn } from './lark-switch'
 
-type MatchCandidate = { ref: string; label: string; exact: boolean }
+type MatchCandidate = { ref: string; label: string; exact: boolean; personName?: string }
 
 function appDisplayName(app: { tenantName?: string; botName?: string; appId: string }): string {
   return app.tenantName || app.botName || app.appId
@@ -32,7 +32,9 @@ async function findLarkCandidates(
   bot: Bot,
   rawQuery: string,
   workspaceRef?: string
-): Promise<{ matches: MatchCandidate[]; incomplete: boolean } | { error: string }> {
+): Promise<
+  { matches: MatchCandidate[]; incomplete: boolean; mayMissGroups: boolean } | { error: string }
+> {
   const apps = botLarkApps(bot)
   if (apps.length === 0) {
     return { error: 'This bot has no Feishu / Lark app connected.' }
@@ -57,13 +59,15 @@ async function findLarkCandidates(
   const multi = apps.length > 1
   const matches: MatchCandidate[] = []
   let incomplete = false
+  let mayMissGroups = false
   for (const app of targetApps) {
     const suffix = multi ? ` (${appDisplayName(app)})` : ''
-    const dir = await listLarkCandidatePeople(host, app.appId, apps, query)
+    const dir = await listLarkDirectory(host, app.appId, apps, query)
     if (!dir.complete) {
       incomplete = true
     }
     if (!personOnly) {
+      mayMissGroups ||= !dir.groupsComplete
       for (const group of dir.groups ?? []) {
         const exact = group.name.toLowerCase() === needle || group.chatId.toLowerCase() === needle
         matches.push({
@@ -83,16 +87,17 @@ async function findLarkCandidates(
         })
         continue
       }
-      const exact = person.name.toLowerCase() === needle || person.openId.toLowerCase() === needle
+      const byId = person.openId.toLowerCase() === needle
       matches.push({
         ref: formatLarkUserRef(app.appId, person.openId),
         label: `${person.name}${suffix} · post to it to DM them`,
-        exact
+        exact: byId || person.name.toLowerCase() === needle,
+        ...(byId ? {} : { personName: person.name })
       })
     }
   }
   matches.sort((a, b) => Number(b.exact) - Number(a.exact))
-  return { matches, incomplete }
+  return { matches, incomplete, mayMissGroups }
 }
 
 async function resolveTarget(
@@ -126,6 +131,17 @@ async function resolveTarget(
   const exact = found.matches.filter((m) => m.exact)
   if (exact.length === 1) {
     const dest = parseLarkRef(exact[0]!.ref)
+    const { personName } = exact[0]!
+    // An unlisted group may own this name; an app that isn't connected is refused by the verb instead.
+    if (dest && personName && found.mayMissGroups && host.getRestClient(dest.appId)) {
+      return {
+        refusal: {
+          ok: false,
+          refusal: 'ambiguous',
+          message: `"${rawRef.trim()}" is a person, but Orca couldn't list all of this bot's Feishu / Lark groups, so a group may have that name too. Nothing sent. For the person, pass "@${personName}" or their ref; for a group, pass its ref:\n  ${exact[0]!.ref}  ${exact[0]!.label}`
+        }
+      }
+    }
     if (dest) {
       return { dest, label: exact[0]!.label }
     }

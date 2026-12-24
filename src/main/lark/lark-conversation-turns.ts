@@ -207,6 +207,17 @@ export class LarkConversationTurns {
     )
   }
 
+  /** The chat took this slot's message into a running turn: merge only while the slot is still live. */
+  async releaseInTurn(slot: LarkTurnSlot): Promise<void> {
+    const { turnUi } = this.deps
+    await this.run(slot.externalId, async () => {
+      if (!turnUi.turns.get(slot.externalId)?.includes(slot)) {
+        return
+      }
+      await releaseLarkTurn(turnUi, slot.externalId, slot, true)
+    })
+  }
+
   /** A turn's start, or its start told again under another date: the card of its requests follows. */
   started(run: LarkRun, turnId: number, ids: readonly string[]): void {
     this.running.set(run.externalId, turnId)

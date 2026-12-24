@@ -64,17 +64,28 @@ export type EpochConfirmationResult =
   | { readonly kind: 'unchanged' }
   | { readonly kind: 'promoted'; readonly epoch: number; readonly contextRows: readonly string[] }
 
+type EpochConfirmationInput = {
+  readonly grid: TerminalGridSnapshot
+  readonly active: ActiveRowState
+  readonly ops: readonly PredictionOp[]
+  readonly matchedCount: number
+  readonly lastEpoch: number
+  readonly predictionEpoch: number
+  readonly confirmedEpoch: number
+  readonly confirmedContextRows: readonly string[] | null
+}
+
 /** Promote a tentative epoch on a surviving unmasked insert when context stayed intact, or re-verify confirmed context. */
-export function evaluateEpochConfirmation(
-  grid: TerminalGridSnapshot,
-  active: ActiveRowState,
-  ops: readonly PredictionOp[],
-  matchedCount: number,
-  lastEpoch: number,
-  predictionEpoch: number,
-  confirmedEpoch: number,
-  confirmedContextRows: readonly string[] | null
-): EpochConfirmationResult {
+export function evaluateEpochConfirmation({
+  grid,
+  active,
+  ops,
+  matchedCount,
+  lastEpoch,
+  predictionEpoch,
+  confirmedEpoch,
+  confirmedContextRows
+}: EpochConfirmationInput): EpochConfirmationResult {
   if (
     lastEpoch > confirmedEpoch &&
     hasPromotableSurvivingEdit(active.baseline, ops, matchedCount)

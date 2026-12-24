@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { ProjectOnePasswordConnector } from '../../../../../../shared/project/project-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,7 +58,7 @@ export function ProjectOnePasswordProviderDialog({
       setSaving(false)
     } catch (error) {
       setSaving(false)
-      setErrorText(error instanceof Error ? error.message : String(error))
+      setErrorText(errorMessage(error))
     }
   }
 
@@ -69,7 +70,7 @@ export function ProjectOnePasswordProviderDialog({
       setSaving(false)
     } catch (error) {
       setSaving(false)
-      setErrorText(error instanceof Error ? error.message : String(error))
+      setErrorText(errorMessage(error))
     }
   }
 

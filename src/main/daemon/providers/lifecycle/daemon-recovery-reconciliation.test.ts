@@ -162,7 +162,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
       let s!: DaemonSpawner
       s = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           step++
           if (step === 1) {
             return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
@@ -290,7 +290,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
       let s!: DaemonSpawner
       s = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           step++
           if (step === 1) {
             watchLaunchedDaemonExit(childA, idA)
@@ -443,7 +443,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
       let sDual!: DaemonSpawner
       sDual = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           dStep++
           if (dStep === 1) {
             return {
@@ -490,7 +490,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     sThrot = new DaemonSpawner({
       runtimeDir: dir,
       respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 2, windowMs: 60_000 }),
-      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+      launcher: async ({ onIncumbentReplaced }) => {
         tStep++
         if (tStep === 1) {
           return {
@@ -534,7 +534,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
       let sPost!: DaemonSpawner
       sPost = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           pStep++
           if (pStep === 1) {
             return {
@@ -581,7 +581,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     let releaseUpFence!: () => void
     const sUp = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+      launcher: async ({ onIncumbentReplaced }) => {
         upStep++
         if (upStep === 1) {
           watchLaunchedDaemonExit(childUpA, idUpA)
@@ -638,7 +638,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     let sSer!: DaemonSpawner
     sSer = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+      launcher: async ({ onIncumbentReplaced }) => {
         serStep++
         if (serStep === 1) {
           return {
@@ -704,7 +704,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
       let sC0!: DaemonSpawner
       sC0 = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           c0Step++
           if (c0Step === 1) {
             return {
@@ -754,7 +754,7 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     let uAdapter!: ReturnType<typeof createCurrentDaemonAdapter>
     sUnch = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+      launcher: async ({ onIncumbentReplaced }) => {
         uStep++
         if (uStep === 1) {
           return {

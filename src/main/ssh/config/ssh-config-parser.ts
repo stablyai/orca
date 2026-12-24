@@ -13,6 +13,7 @@ export type SshConfigHost = {
   port?: number
   user?: string
   identityFile?: string
+  identityFiles?: string[]
   identityFileNone?: boolean
   identityAgent?: string
   identitiesOnly?: boolean
@@ -107,6 +108,13 @@ export function parseSshConfig(content: string): SshConfigHost[] {
             const resolvedPath = resolveSshConfigHomePath(value)
             for (const host of current) {
               host.identityFile ??= resolvedPath
+              if (
+                host.identityFile !== resolvedPath &&
+                !host.identityFiles?.includes(resolvedPath)
+              ) {
+                host.identityFiles ??= [host.identityFile]
+                host.identityFiles.push(resolvedPath)
+              }
               delete host.identityFileNone
             }
           }
@@ -263,6 +271,7 @@ export function sshConfigHostsToTargets(
       port: entry.port ?? 22,
       username: entry.user ?? '',
       identityFile: entry.identityFile,
+      identityFiles: entry.identityFiles,
       identityFileNone: entry.identityFileNone,
       identityAgent: entry.identityAgent,
       identitiesOnly: entry.identitiesOnly,

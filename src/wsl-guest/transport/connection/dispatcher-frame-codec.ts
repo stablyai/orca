@@ -9,6 +9,7 @@ import {
   type JsonRpcResponse
 } from '../wire/protocol'
 import type { DecodedFrame } from '../../../shared/remote-runtime/relay/relay-frame-decoder-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { DispatcherWriterLane } from '../writer/dispatcher-writer-admission'
 import type { SinkWriteSettlement } from '../writer/dispatcher-writer-sink'
 import type { OutgoingJsonRpcMessage, PreparedRelayFrame, RelayClient } from './dispatcher-contract'
@@ -32,9 +33,7 @@ export abstract class RelayDispatcherFrameCodec extends RelayDispatcherCapacityS
         const msg = parseJsonRpcMessage(frame.payload)
         this.handleMessage(client, msg)
       } catch (err) {
-        process.stderr.write(
-          `[relay] Parse error: ${err instanceof Error ? err.message : String(err)}\n`
-        )
+        process.stderr.write(`[relay] Parse error: ${errorMessage(err)}\n`)
       }
     }
   }

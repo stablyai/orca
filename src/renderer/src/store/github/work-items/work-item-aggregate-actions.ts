@@ -1,8 +1,7 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { getWorkItemPageErrorTypes } from '../../../../../shared/github/work-items/work-item-page-errors'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet } from '../../types'
 import type { GitHubSlice, GitHubWorkItemRepoArg } from '../github-slice-contract'
 import type { ClassifiedError } from '../../../../../shared/errors/classified-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -40,7 +39,7 @@ function capturePageRequest(requestState: AppState, r: GitHubWorkItemRepoArg) {
 }
 
 export const createWorkItemAggregateActions = (
-  get: Parameters<StateCreator<AppState>>[1]
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchWorkItemsAcrossRepos' | 'fetchWorkItemsNextPage'> => ({
   fetchWorkItemsAcrossRepos: async (repos, perRepoLimit, displayLimit, query, options) => {
     if (isGitHubWorkItemsQueryTooLarge(query)) {

@@ -15,6 +15,7 @@ import {
 } from './orcad-browser-provider'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
 import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const RETRY_MIN_DELAY_MS = 30_000
 const RETRY_MAX_DELAY_MS = 5 * 60_000
@@ -235,16 +236,12 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 function extractCallerSignal(args: unknown[]): AbortSignal | undefined {
   for (const candidate of [args[1], args[2]]) {
     if (candidate instanceof AbortSignal) {
       return candidate
     }
-    if (isRecord(candidate) && candidate.signal instanceof AbortSignal) {
+    if (isPlainRecord(candidate) && candidate.signal instanceof AbortSignal) {
       return candidate.signal
     }
   }

@@ -8,6 +8,7 @@ import type {
   PythonEnvironments
 } from '../../shared/editor/notebooks/notebook-kernel-types'
 import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
+import { errorMessage } from '../../shared/errors/error-message'
 import { translateMain } from '../i18n/main-i18n'
 
 const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
@@ -173,10 +174,6 @@ function failureDetail(result: ProcessResult): string {
       })
 }
 
-function errorDetail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export async function installIpykernel(python: string): Promise<{ ok: boolean; detail: string }> {
   const run = (args: string[], timeoutMs = INSTALL_TIMEOUT_MS) =>
     runProcess({ program: python, args, timeoutMs })
@@ -197,7 +194,7 @@ export async function installIpykernel(python: string): Promise<{ ok: boolean; d
       ? { ok: true, detail: '' }
       : { ok: false, detail: failureDetail(imported) }
   } catch (error) {
-    return { ok: false, detail: errorDetail(error) }
+    return { ok: false, detail: errorMessage(error) }
   }
 }
 
@@ -219,7 +216,7 @@ export async function createNotebookVenv(
         return { ok: false, detail: failureDetail(created) }
       }
     } catch (error) {
-      return { ok: false, detail: errorDetail(error) }
+      return { ok: false, detail: errorMessage(error) }
     }
   }
   const installed = await installIpykernel(interpreter)

@@ -254,7 +254,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         return
       }
 
-      // Interpret after Promise.all to preserve fail-fast transport and issue-before-comment policy precedence; startRpcOperation would await slower peers.
+      // Interpret after Promise.all to preserve fail-fast transport and issue-before-comment policy precedence.
       const [issueReply, commentsReply] = await Promise.all([
         linearIssueRead.request(
           client,

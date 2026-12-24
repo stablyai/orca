@@ -5,6 +5,7 @@ import {
   propertyName,
   unwrap
 } from '../module-requests/static-module-specifiers.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 
 const FALLBACK_OPERATORS = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken])
 
@@ -98,16 +99,8 @@ export function createGatedCallCollector(families, ratchetName) {
 
   function gatedSymbolsFor(file, specifier) {
     const normalizedSpecifier = normalized(specifier)
-    if (!normalizedSpecifier.startsWith('.')) {
-      return symbolsOf(normalizedSpecifier)
-    }
-    return symbolsOf(
-      moduleKey(
-        path.posix.normalize(
-          path.posix.join(path.posix.dirname(normalized(file)), normalizedSpecifier)
-        )
-      )
-    )
+    const target = sourceImportPath(normalized(file), normalizedSpecifier)
+    return symbolsOf(target === null ? normalizedSpecifier : moduleKey(target))
   }
 
   // Count each gated value reference, alias use and re-export; imports and plain alias bindings alone do not count.

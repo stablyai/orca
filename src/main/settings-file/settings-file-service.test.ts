@@ -393,6 +393,19 @@ describe.skipIf(process.platform === 'win32')('settings.json in a dotfiles repo'
       expect(service.getStatus().pendingCount).toBe(1)
     }
   )
+
+  it('abbreviates displayPath against the actual home directory without stripping nested homes', () => {
+    const store = openProfile()
+    const nested = new SettingsFileService(
+      store,
+      '/home/team/alex/.orca/settings.json',
+      '/home/team/alex'
+    )
+    expect(nested.getStatus().displayPath).toBe('~/.orca/settings.json')
+
+    const outside = new SettingsFileService(store, '/srv/orca/settings.json', '/home/team/alex')
+    expect(outside.getStatus().displayPath).toBe('/srv/orca/settings.json')
+  })
 })
 
 describe('settings file rollout', () => {

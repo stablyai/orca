@@ -17,6 +17,8 @@ import {
 import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
 import { bindKeptAcpPrompts } from './acp-kept-prompt-binding'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
+import { adoptKeptAcpSteering } from '../../turns/acp-steering-support'
+import { reportAcpSteeringConfirmed } from '../../timeline/acp-session-event-routing'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 /** The translator's turn from the journal's spelling of its id; null for host turns and for ids
@@ -169,5 +171,13 @@ export async function carryOnKeptAcpAgent<Opened>(
       },
       () => undefined
     )
+  void adoptKeptAcpSteering(child).then(
+    (adopted) => {
+      if (adopted) {
+        reportAcpSteeringConfirmed(child, deps.onEvent)
+      }
+    },
+    () => undefined
+  )
   return opened
 }

@@ -42,15 +42,12 @@ type CatalogSource = Pick<
 function catalogStore(store: CatalogSource) {
   return {
     getRepos: () => store.getRepos(),
-    getProjectGroups: () => store.getProjectGroups?.() ?? [],
+    getProjectGroups: () => store.getProjectGroups(),
     getFolderWorkspace: (id: string) => store.getFolderWorkspace?.(id),
-    getProjectGroup: (id: string) =>
-      store.getProjectGroup
-        ? store.getProjectGroup(id)
-        : store.getProjectGroups?.().findLast((group) => group.id === id),
+    getProjectGroup: (id: string) => store.getProjectGroup(id),
     getFolderWorkspaces: () => store.getFolderWorkspaces?.() ?? [],
     getSshTargets: () => store.getSshTargets?.() ?? [],
-    getProjectHostSetups: () => store.getProjectHostSetups?.() ?? []
+    getProjectHostSetups: () => store.getProjectHostSetups()
   }
 }
 

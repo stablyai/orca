@@ -85,7 +85,7 @@ describe('tokenless Claude adoption across launch-token fences', () => {
     ])
   })
 
-  it('adopts a tokenless SessionStart on hosts without process-root binding (e.g. Windows)', async () => {
+  it('adopts a tokenless SessionStart on hosts without process-root binding', async () => {
     await establishTokenFence()
 
     const start = await postHookEvent(
@@ -123,6 +123,33 @@ describe('tokenless Claude adoption across launch-token fences', () => {
         })
       })
     ])
+  })
+
+  it('adopts only a SessionStart when the host could not read the evidence for its process', async () => {
+    server.setHookRootEvidenceReader(async () => ({ verdict: 'unattached', unavailable: true }))
+    await establishTokenFence()
+    const post = (hook_event_name: string) =>
+      postHookEvent(
+        server,
+        buildBody(
+          {
+            hook_event_name,
+            source: 'startup',
+            session_id: MANUAL_SESSION,
+            transcript_path: MANUAL_TRANSCRIPT
+          },
+          { agentProcess: AGENT_PROCESS }
+        )
+      )
+
+    await post('UserPromptSubmit')
+    expect(server.getStatusSnapshot()[0]?.providerSession?.id).toBe('old-opencode-session')
+
+    await post('SessionStart')
+    expect(server.getStatusSnapshot()[0]).toMatchObject({
+      agentType: 'claude',
+      providerSession: { id: MANUAL_SESSION }
+    })
   })
 
   it('keeps stale mismatched-token and unrooted tokenless hooks suppressed behind the fence', async () => {

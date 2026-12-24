@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BotAvatarTile } from '@/components/bots/BotAvatar'
+import { BotAvatarTile } from '@/components/bots/avatars/BotAvatar'
 import { BotPreviewEdge, BotPreviewWorkingRing } from '@/components/bots/bot-preview-indicators'
 import { PREVIEW_TRACK_HEIGHT } from '@/components/bots/use-bot-preview-scroll'
 import { NativeChatTurnActivityLine } from '@/components/native-chat/messages/reasoning/NativeChatTurnActivityLine'

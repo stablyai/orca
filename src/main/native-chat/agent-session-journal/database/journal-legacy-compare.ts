@@ -17,6 +17,7 @@ import {
   recordJournalLegacyFailure,
   writeMeta
 } from './journal-legacy-reconcile-marks'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type JournalLegacyCompare = { sessionId: string; revision: string }
 
@@ -79,7 +80,7 @@ function originalFailure(error: unknown): { error: string } {
   if (isSqliteStorageFailure(error)) {
     throw error
   }
-  return { error: error instanceof Error ? error.message : String(error) }
+  return { error: errorMessage(error) }
 }
 
 /** Ignored when a later open marked a newer revision; a failed compare is absorbed like a chat. */

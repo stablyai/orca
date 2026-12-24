@@ -21,7 +21,10 @@ import {
   nativeChatToolRunCategory
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
 import { nativeChatFullCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-input-text'
-import { parseOrcaBrowserCommand } from '../../../../../../shared/browser/automation/orca-browser-cli-commands'
+import {
+  parseOrcaBrowserCommand,
+  type OrcaBrowserCommand
+} from '../../../../../../shared/browser/automation/orca-browser-cli-commands'
 import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -30,15 +33,16 @@ import type { AgentJournalRenderItem } from '../../../../../../shared/agent-sess
 const pageIdByRunCallId = new Map<string, string>()
 const REMEMBERED_RUNS_MAX = 500
 
-function commandPageId(call: NativeChatToolCallBlock | undefined): string | null {
-  return parseOrcaBrowserCommand(nativeChatFullCommand(call?.input) ?? '')?.pageId ?? null
+function browserCommand(call: NativeChatToolCallBlock | undefined): OrcaBrowserCommand | null {
+  return parseOrcaBrowserCommand(nativeChatFullCommand(call?.input) ?? '')
 }
 
 /** The page the run's newest call named or was remembered with. */
 function rememberedRunPageId(calls: readonly NativeChatToolCallBlock[]): string | null {
   for (let index = calls.length - 1; index >= 0; index -= 1) {
     const call = calls[index]
-    const pageId = commandPageId(call) ?? (call.callId ? pageIdByRunCallId.get(call.callId) : null)
+    const pageId =
+      browserCommand(call)?.pageId ?? (call.callId ? pageIdByRunCallId.get(call.callId) : null)
     if (pageId) {
       return pageId
     }
@@ -109,6 +113,7 @@ function BrowserPageButton({
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const lastCall = calls.at(-1)
+  const lastCommand = browserCommand(lastCall)
   const runCallId = lastCall?.callId ?? null
   const latestPageId = useLastBrowserAgentPageId(
     owner?.worktreeId ?? null,
@@ -121,13 +126,13 @@ function BrowserPageButton({
     setRun({ runCallId, pageId: rememberedRunPageId(calls) })
   }
   // Only the chat's newest browser run owns its agent's latest activity; older runs keep theirs.
-  const activityPageId = isLatestRun ? latestPageId : null
+  const activityPageId = isLatestRun && !lastCommand?.selectsOtherHost ? latestPageId : null
   if (run.runCallId === runCallId && activityPageId && run.pageId !== activityPageId) {
     setRun({ runCallId, pageId: activityPageId })
   }
   const rememberedPageId = run.runCallId === runCallId ? run.pageId : null
   // Why: a run that can't name its page shows nothing rather than another run's page.
-  const targetPageId = commandPageId(lastCall) ?? rememberedPageId
+  const targetPageId = lastCommand?.pageId ?? rememberedPageId
   useEffect(() => {
     if (!runCallId || !rememberedPageId || pageIdByRunCallId.get(runCallId) === rememberedPageId) {
       return

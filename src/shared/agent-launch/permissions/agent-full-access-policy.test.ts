@@ -177,6 +177,11 @@ describe('withoutFullAccessArgs', () => {
     ['codex', '--approve-for-me', '--approve-for-me'],
     ['cursor', '-f --model x', '--model x'],
     ['kimi', '--yolo', '--yolo'],
+    [
+      'mistral-vibe',
+      '--yolo --auto-approve --approval-policy auto-approve --approval-policy smart-approve',
+      '--approval-policy smart-approve'
+    ],
     ['claude', '-- --dangerously-skip-permissions', '-- --dangerously-skip-permissions']
   ])('%s: %s', (agent, text, expected) => {
     expect(withoutFullAccessArgs(agent, text, 'posix')).toBe(expected)

@@ -36,7 +36,3 @@ export function getSuggestedCreatureName(
   }
   return selectSuggestedCreatureName(usedNames, random, retired.exhaustedTiers)
 }
-
-export function shouldApplySuggestedName(name: string, previousSuggestedName: string): boolean {
-  return !name.trim() || name === previousSuggestedName
-}

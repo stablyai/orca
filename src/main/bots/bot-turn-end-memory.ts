@@ -173,10 +173,14 @@ export function endBotTurnMemory(
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
         const hadTopics = given.get(sessionId)?.topics
-        if (edited && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
-          if (botMemoryTopicsKey(topics) !== topicsAtStart && (await alone())) {
-            update(sessionId, { topics })
-          }
+        if (
+          edited &&
+          hadTopics &&
+          botMemoryTopicsKey(hadTopics) === topicsAtStart &&
+          botMemoryTopicsKey(topics) !== topicsAtStart &&
+          (await alone())
+        ) {
+          update(sessionId, { topics })
         }
         // Not known yet: everything in the file is new.
         const before = recorded ?? ''

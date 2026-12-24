@@ -118,7 +118,7 @@ export type WorkspaceLayout = {
 export type WorkspaceLayoutRecords = {
   defaultTabsAppliedByWorkspace?: Record<string, true>
   clientHostedBrowserPagesByWorkspace?: Record<string, PersistedClientHostedBrowserPage[]>
-  /** Panes main dropped while their terminals may run on (layout-owner builds). */
+  /** Panes main dropped while their terminals may run on. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
 }
 

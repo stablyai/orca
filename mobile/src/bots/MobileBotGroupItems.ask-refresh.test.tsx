@@ -114,8 +114,8 @@ vi.mock('../components/controls/MobileSwitch', () => ({
   MobileSwitch: ({ onValueChange }: { onValueChange: (value: boolean) => void }) =>
     createElement('Switch', { onValueChange, accessibilityLabel: 'Needs you only' })
 }))
-vi.mock('./MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
-vi.mock('./MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))
+vi.mock('./avatars/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('./avatars/MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))
 vi.mock('./items/MobileBotItemsTab', () => ({
   ReadFailed: ({ onRetry }: { onRetry: () => void }) =>
     createElement('Button', { label: 'Retry', onPress: onRetry }),

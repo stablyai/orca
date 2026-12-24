@@ -29,7 +29,7 @@ import { releaseTerminalCreateLock } from '../terminal/session/creation/terminal
 import type { MobileSessionController } from './use-mobile-session-controller'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
-type ContinuationScope = Pick<
+export type MobileTerminalChatContinuationScope = Pick<
   MobileSessionController,
   | 'client'
   | 'worktreeId'
@@ -47,10 +47,10 @@ const PROBE_TIMEOUT_MS = 5_000
 // The host's create judges writers again, so a slow exit only costs a refusal the user can retry.
 const EXIT_WAIT_MS = 10_000
 
-/** The phone's "Continue in chat" on a terminal: the same keep/close rule and host checks as the
+/** The phone's "Resume in new chat" on a terminal: the same keep/close rule and host checks as the
  *  desktop's, then one chat create that takes the conversation over. Resolves once settled. */
 export async function continueMobileTerminalInChat(
-  scope: ContinuationScope,
+  scope: MobileTerminalChatContinuationScope,
   source: MobileTerminalChatContinuation,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string

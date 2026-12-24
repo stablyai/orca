@@ -322,6 +322,30 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(messageCount()).toEqual({ n: 3 })
   })
 
+  it('requires a reply to a sibling question to the Run this chat coordinates, and wakes the asker', async () => {
+    const { uid } = addItem('Fix the install docs')
+    const run = mail.db.createRun({
+      objective: 'Review the docs',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: caller(RANGER_THREAD).orcaSessionId
+    })
+    const asked = await mail.sent(RANGER_CHAT, {
+      to: `run:${run.id}`,
+      type: 'question',
+      body: 'Are the docs ready?'
+    })
+    const id = asked.message.id
+    await expect(
+      mail.send(RANGER_THREAD, { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'Ready' })
+    ).rejects.toThrow(`reply --id ${id}`)
+    expect(comments(uid)).toHaveLength(0)
+
+    await mail.reply(RANGER_THREAD, { id, body: 'The docs are ready' })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
+    expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The docs are ready' })
+  })
+
   it("does not suggest the new coordinator's question to the chat that handed over its Run", async () => {
     const { uid } = addItem('Fix the install docs')
     const oldCoordinator = caller(RANGER_THREAD).orcaSessionId
@@ -344,6 +368,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(comments(uid)).toHaveLength(1)
     expect(messageCount()).toEqual({ n: 1 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(0)
+
+    await expect(
+      mail.send(RANGER_THIRD_CHAT, { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' })
+    ).rejects.toThrow(`reply --id ${asked.message.id}`)
   })
 
   it("keeps status passive after the sibling question's item is canceled", async () => {

@@ -3,7 +3,6 @@ import { lstat, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import {
-  isMissingGitAdminEntry,
   readGitAdminFile,
   resolveGitCommonDirectory,
   type GitAdminReadOptions
@@ -21,6 +20,7 @@ import {
 } from '../../file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../worktree/types'
 import { isBranchReservedInGitDirEntries } from './git-worktree-ref-reader'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const ADMIN_READ_CONCURRENCY = 8
 
@@ -67,7 +67,7 @@ async function readWorktreeAdminDirectories(
       options.signal
     )
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return [{ gitDir: commonDir, isMain: true }]
     }
     throw error
@@ -241,7 +241,7 @@ export async function isAnyBranchReservedByWorktreeOperation(
     try {
       entries = await waitForPromiseWithSignal(readdir(entry.gitDir), options.signal)
     } catch (error) {
-      if (isMissingGitAdminEntry(error)) {
+      if (isDefinitiveAbsence(error)) {
         return false
       }
       throw error

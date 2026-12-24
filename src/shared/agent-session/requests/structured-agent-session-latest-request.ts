@@ -33,6 +33,7 @@ import { tookOverPrompt } from '../../native-chat/took-over-notice'
 import { BOT_CREATED_STATUS_LABEL } from '../../bot-created-kickoff'
 import { stripQuietBotMarker } from '../../bot-quiet-result'
 import { antigravityUserDisplayText } from '../view/messages/antigravity-orca-context-prefix'
+import { claudeSavedPromptBlocks } from '../view/messages/claude-saved-prompt'
 
 export { rootAssistantProse }
 
@@ -208,7 +209,8 @@ export function latestStructuredAgentSessionPrompt(
   const agyUser = antigravityUserDisplayText(item)
   return agyUser !== undefined
     ? (agyUser ?? '')
-    : (tookOverPrompt(body) ?? messageProse(connectorMessageShownBlocks(body)))
+    : (tookOverPrompt(body) ??
+        messageProse(claudeSavedPromptBlocks(item) ?? connectorMessageShownBlocks(body)))
 }
 
 export function latestStructuredAgentSessionUserItem(

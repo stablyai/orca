@@ -137,9 +137,13 @@ it.skipIf(process.platform === 'win32')(
       .spyOn(readyIdentity, 'readDaemonProcessIncarnation')
       .mockResolvedValue({ linuxStartTicks: '45466592', bootId: 'boot-a' })
     const inspect = (recorded: { linuxStartTicks?: string; bootId?: string }) =>
-      inspectDaemonProcessIdentity(2_147_483_647, socketPath, tokenPath, {
-        startedAtMs,
-        ...recorded
+      inspectDaemonProcessIdentity(2_147_483_647, {
+        socketPath,
+        tokenPath,
+        recorded: {
+          startedAtMs,
+          ...recorded
+        }
       })
 
     expect(await inspect({ linuxStartTicks: '45466592', bootId: 'boot-a' })).toBe('match')

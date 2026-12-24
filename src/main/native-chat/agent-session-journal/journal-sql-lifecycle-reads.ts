@@ -10,6 +10,7 @@ import {
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { newestJournalDomainTurnOrClear } from './journal-sql-item-reads'
+import { isJournalSqlNoWorkWakeTurn } from './journal-sql-wake-turn'
 import type {
   JournalExecutionOutputProbe,
   JournalOutgrownChild,
@@ -117,18 +118,25 @@ export function readJournalDomainLifecycle(
   )
   const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
   const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
+  const isNoWorkWake = (item: AgentJournalRenderItem) =>
+    isJournalSqlNoWorkWakeTurn({ db, prefix }, item)
+  // A no-work wake turn after the limit leaves the child just as spent, as the usage-limit cut reads it.
+  const limitedTurnItem =
+    newestTurnItem && isNoWorkWake(newestTurnItem)
+      ? newestJournalDomainTurnOrClear(db, prefix, isNoWorkWake)
+      : newestTurnItem
   // A live process that hit a usage limit keeps its in-memory login; replacing it on the next
   // send lets it pick up a fresh external login (e.g. `agy` in a terminal).
   const usageLimited = Boolean(
-    newestTurnItem &&
-    readAgentJournalTurnOutcome(newestTurn) === 'failure' &&
+    limitedTurnItem &&
+    readAgentJournalTurnOutcome(readAgentJournalTurn(limitedTurnItem.body)) === 'failure' &&
     db
       .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
           AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
           AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
         LIMIT 1`)
-      .get(...prefix, newestTurnItem.itemId, launchFence, fence)
+      .get(...prefix, limitedTurnItem.itemId, launchFence, fence)
   )
   const next =
     nextClientMessageId === undefined

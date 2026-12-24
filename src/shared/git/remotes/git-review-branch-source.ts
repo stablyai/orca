@@ -203,19 +203,6 @@ export async function createGitReviewBranchSourceResolver(
   }
 }
 
-/** One repository snapshot supplies all branches, rather than probing configuration per lookup. */
-export async function readGitReviewBranchSources(
-  runGit: GitExec,
-  branchNames: Iterable<string>
-): Promise<Map<string, GitReviewBranchSource | Error>> {
-  const resolve = await createGitReviewBranchSourceResolver(runGit)
-  const sources = new Map<string, GitReviewBranchSource | Error>()
-  for (const branch of branchNames) {
-    sources.set(branch, resolve(branch))
-  }
-  return sources
-}
-
 function rewritePushUrl(config: GitConfigSnapshot, url: string): string {
   for (const suffix of ['.pushinsteadof', '.insteadof']) {
     let match: { prefix: string; base: string } | undefined

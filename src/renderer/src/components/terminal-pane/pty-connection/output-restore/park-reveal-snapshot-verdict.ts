@@ -15,7 +15,7 @@ export type ParkRevealRetryLedger = 'host' | 'local' | null
 /** The explicit answer that closed the door: only these two ever reach `no-host-image`. */
 export type ParkRevealNoHostImageReason = 'permanently-unavailable' | 'unavailable'
 
-/** Only host-snapshot proves content; unverifiable never means empty, and no-host-image requires an explicit host verdict (docs/reference/ssh-execution-boundary.md). */
+/** Only host-snapshot proves content; unverifiable never means empty, and no-host-image requires an explicit host verdict (docs/agents-md-refs/ssh-execution-boundary.md). */
 export type ParkRevealSnapshotVerdict =
   | { kind: 'host-snapshot'; snapshot: PtyBufferSnapshot }
   /** Timeout, host declined for now, local request-lane gate, or an imageless success. */
@@ -48,6 +48,11 @@ export function classifyParkRevealSnapshot(
     case 'unavailable':
       return { kind: 'no-host-image', reason: result.kind }
   }
+}
+
+export type ParkRevealSnapshotVerdictMembers = {
+  retryUnverifiableParkRevealSnapshot: (ptyId: string, ledger: ParkRevealRetryLedger) => boolean
+  warnParkRevealNoHostImage: (ptyId: string, reason: ParkRevealNoHostImageReason) => boolean
 }
 
 export function bindParkRevealSnapshotVerdictActions(session: ConnectPanePtySession): void {

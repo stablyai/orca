@@ -16,8 +16,7 @@ import {
 } from './mobile-session-surfaces'
 import {
   appendFallbackEditorTabsToGroups,
-  buildMobileSessionGroupProjection,
-  pruneTabGroupLayout
+  buildMobileSessionGroupProjection
 } from './mobile-session-group-projection'
 import { disambiguatePlainShellTabTitles } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { buildMobileTerminalSurfaceTabs } from './mobile-session-terminal-tabs'
@@ -38,6 +37,7 @@ import { resolveNonMainMobileWorkspaces } from './main-listed-mobile-workspaces'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { pruneTabGroupLayout } from '@/runtime/web-session-tabs-sync/placement/tab-group-layout-tree'
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,

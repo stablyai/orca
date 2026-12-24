@@ -9,6 +9,7 @@ import type {
   ConversationEvent,
   ConversationWatchListener
 } from '../../external-conversations/external-conversation-events'
+import { ConversationChain } from '../../external-conversations/external-conversation-chain'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import { LarkCredentialStore } from '../lark-credential-store'
 import { LarkHostService } from '../lark-host-service'
@@ -134,6 +135,8 @@ export function makeFakeSeam(preLinked: string[] = []) {
   const gone = new Set<string>()
   const turns: CapturedTurn[] = []
   const listeners = new Set<ConversationWatchListener>()
+  // The real queue, where a message waits and its asker is readied.
+  const chain = new ConversationChain(new AbortController().signal)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal seam stub for LarkBridge tests.
   const seam = {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
@@ -146,39 +149,35 @@ export function makeFakeSeam(preLinked: string[] = []) {
       _host: unknown,
       key: { externalId: string },
       deliveryId: string,
-      input: { prompt: string; asker?: ConnectorAsker }
+      input: { prompt: string; asker?: ConnectorAsker },
+      prepare?: () => Promise<ConnectorAsker>
     ) => {
-      linked.add(key.externalId)
-      gone.delete(key.externalId)
-      turns.push({
-        kind: 'start',
-        externalId: key.externalId,
-        deliveryId,
-        prompt: input.prompt,
-        asker: input.asker
+      const { externalId } = key
+      const initial = await chain.deliver(externalId, input, prepare, async (ready) => {
+        linked.add(externalId)
+        gone.delete(externalId)
+        const { prompt, asker } = ready
+        turns.push({ kind: 'start', externalId, deliveryId, prompt, asker })
+        return { outcome: 'accepted' }
       })
-      return { conversation: key, initial: { outcome: 'accepted' as const } }
+      return { conversation: key, initial }
     },
     send: async (
       _host: unknown,
       key: { externalId: string },
       deliveryId: string,
-      msg: { text: string; asker?: ConnectorAsker }
-    ) => {
-      turns.push({
-        kind: 'send',
-        externalId: key.externalId,
-        deliveryId,
-        prompt: msg.text,
-        asker: msg.asker
-      })
-      if (gone.has(key.externalId)) {
-        linked.delete(key.externalId)
-        gone.delete(key.externalId)
-        return { outcome: 'refused' as const, reason: 'chat_gone' as const }
-      }
-      return { outcome: 'accepted' as const }
-    },
+      msg: { text: string; asker?: ConnectorAsker },
+      prepare?: () => Promise<ConnectorAsker>
+    ) =>
+      chain.deliver(key.externalId, msg, prepare, async ({ text: prompt, asker }) => {
+        turns.push({ kind: 'send', externalId: key.externalId, deliveryId, prompt, asker })
+        if (gone.has(key.externalId)) {
+          linked.delete(key.externalId)
+          gone.delete(key.externalId)
+          return { outcome: 'refused', reason: 'chat_gone' }
+        }
+        return { outcome: 'accepted' }
+      }),
     answer: async () => ({ outcome: 'accepted' as const }),
     cancel: async () => ({ outcome: 'accepted' as const })
   } as unknown as ExternalConversationSeam

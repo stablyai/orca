@@ -26,11 +26,11 @@ import {
   isWslGuestProcess,
   isWslHostOrcadProcess
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   isSameBootForeignLinuxPidNamespace,
   type OrcadPeerMachine
 } from './orcad-lock-holder-locality'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export type OrcadEndedPidNamespaceHooks = {
   /** Test seam; production requires the guard-launched WSL host orcad (ORCA_WSL_ORCAD_HOST=1). */
@@ -60,7 +60,7 @@ function readProcStatus(dir: string): string | null | undefined {
   try {
     return readFileSync(`${dir}/status`, 'utf8')
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? undefined : null
+    return isFileMissing(error) ? undefined : null
   }
 }
 
@@ -116,7 +116,7 @@ export function readLinuxPidNamespaceView(
     try {
       link = readlinkSync(`${dir}/ns/pid`)
     } catch (error) {
-      if (hasErrorCode(error, 'ENOENT')) {
+      if (isFileMissing(error)) {
         continue
       }
       // Link unreadable (ptrace denied, e.g. `systemd --user`): its world-readable status places it.

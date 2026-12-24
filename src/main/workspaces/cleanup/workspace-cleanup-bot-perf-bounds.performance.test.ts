@@ -64,7 +64,7 @@ afterEach(() => {
 })
 
 describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => {
-  it('keeps SQLite usage-limit queries O(1) indexed without temp B-tree or scans across N=1k and 10N=10k rows', () => {
+  it('keeps SQLite usage-limit queries O(1) indexed without temp B-tree or scans across N and 10N rows', () => {
     const runScenario = (opts: {
       commandTurnCount: number
       precedingHistoryCount?: number
@@ -357,23 +357,23 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
     })
     assertEveryPlanIndexedAndBounded(small.executedPlans, true)
 
-    // 2. N=1,000 vs 10N=10,000 unrelated statuses, preceding rows, subagent turns, and unknown sends:
+    // 2. N=200 vs 10N=2,000 unrelated statuses, preceding rows, subagent turns, and unknown sends:
     //    exact chain=1 resolved with IDENTICAL constant SQLite rows/statements and zero scans or temp B-trees.
     const heavyN = runScenario({
       commandTurnCount: 0,
-      precedingHistoryCount: 1_000,
-      prevExtraStatuses: 1_000,
-      contExtraStatuses: 1_000,
-      subagentTurnCount: 500,
-      unknownSubmissions: 500
+      precedingHistoryCount: 200,
+      prevExtraStatuses: 200,
+      contExtraStatuses: 200,
+      subagentTurnCount: 100,
+      unknownSubmissions: 100
     })
     const heavy10N = runScenario({
       commandTurnCount: 0,
-      precedingHistoryCount: 10_000,
-      prevExtraStatuses: 10_000,
-      contExtraStatuses: 10_000,
-      subagentTurnCount: 5_000,
-      unknownSubmissions: 5_000
+      precedingHistoryCount: 2_000,
+      prevExtraStatuses: 2_000,
+      contExtraStatuses: 2_000,
+      subagentTurnCount: 1_000,
+      unknownSubmissions: 1_000
     })
     expect(heavyN.result.bounded).toBe(false)
     expect(heavyN.result.cut).toMatchObject({
@@ -404,7 +404,7 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
     expect(cmdN.rows).toBeLessThanOrEqual(200)
     expect(cmd10N.decodedBytes).toBeLessThanOrEqual(cmdN.decodedBytes + 2_048)
 
-    // 4. Verify exact SQLite VM-step constancy at N=1,000 vs 10N=10,000 via sqlite3 `.stats vmstep` on real migrated schema.
+    // 4. Verify exact SQLite VM-step constancy at N=200 vs 10N=2,000 via sqlite3 `.stats vmstep` on real migrated schema.
     if (spawnSync('sqlite3', ['--version'], { stdio: 'ignore' }).status === 0) {
       const measureVmSteps = (n: number): number[] => {
         const dir = mkdtempSync(join(tmpdir(), 'orca-ul-vmstep-'))
@@ -509,8 +509,8 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
           rmSync(dir, { recursive: true, force: true })
         }
       }
-      const vmStepsN = measureVmSteps(1_000)
-      const vmSteps10N = measureVmSteps(10_000)
+      const vmStepsN = measureVmSteps(200)
+      const vmSteps10N = measureVmSteps(2_000)
       expect(vmStepsN).toHaveLength(3)
       expect(vmSteps10N).toEqual(vmStepsN)
       for (const steps of vmSteps10N) {

@@ -34,7 +34,6 @@ type IssueSourceActionsInput = Pick<
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
   buildJiraWorkspaceSource,
@@ -52,7 +51,10 @@ import {
 } from '../../../../../shared/workspace/naming/workspace-name'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+import type {
+  JiraIssueSelectOptions,
+  SmartWorkspaceNameSelection
+} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
 export function useIssueSourceActions(input: IssueSourceActionsInput) {
@@ -160,7 +162,11 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
   )
 
   const handleSmartJiraIssueSelect = useCallback(
-    (issue: JiraIssue, sourceContext: TaskSourceContext): void => {
+    (
+      issue: JiraIssue,
+      sourceContext: TaskSourceContext,
+      options?: JiraIssueSelectOptions
+    ): void => {
       smartSourceSelectionRef.current = null
       const linkedItem: LinkedWorkItemSummary = buildJiraWorkspaceSource(issue)
       setLinkedIssue('')
@@ -172,10 +178,13 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
       }
       setCompareBaseRef(undefined)
       setPushTarget(undefined)
-      setBranchNameOverride(undefined)
-      setBranchNameOverridePreservesNameEdits(false)
+      // Any override here was typed in Advanced: the URL field only shows while no source is linked.
+      if (!options?.automatic) {
+        setBranchNameOverride(undefined)
+        setBranchNameOverridePreservesNameEdits(false)
+        branchAutoNameRef.current = ''
+      }
       setForkPushWarning(null)
-      branchAutoNameRef.current = ''
       setLinkedWorkItem(linkedItem)
       setLinkedTaskSourceContext(sourceContext)
       const suggestedName = getLinkedWorkItemWorkspaceName(

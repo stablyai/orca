@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type AwsSecretQuery = {
   secretId: string
@@ -105,7 +106,7 @@ export async function resolveAwsSecretsBatch(
         : secretString
       resolved.set(item.name, value)
     } catch (error) {
-      errors.set(item.name, error instanceof Error ? error.message : String(error))
+      errors.set(item.name, errorMessage(error))
     }
   }
 

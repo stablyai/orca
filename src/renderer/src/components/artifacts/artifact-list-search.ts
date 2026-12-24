@@ -44,13 +44,6 @@ export function activeArtifactListSearchQuery(
   return trimmed.length === 0 ? null : toComposedSearchQuery(trimmed)
 }
 
-export function artifactMatchesSearchQuery(item: ArtifactListItem, query: string): boolean {
-  const activeQuery = activeArtifactListSearchQuery(query)
-  return (
-    activeQuery === null || includesComposedSearchText(artifactSearchHaystack(item), activeQuery)
-  )
-}
-
 export function filterArtifactsBySearchQuery(
   artifacts: readonly ArtifactListItem[],
   query: string,

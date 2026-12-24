@@ -155,7 +155,6 @@ import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
   sshHostServerDeployFailedSchema,
-  sshHostServerMoveSchema,
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
 import {
@@ -294,7 +293,6 @@ export const eventSchemas = {
   ssh_host_server_conversion: sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
   agent_share_failed: agentShareFailedSchema,
-  ssh_host_server_move: sshHostServerMoveSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
 
   wsl_move: wslMoveSchema,

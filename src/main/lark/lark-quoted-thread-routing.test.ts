@@ -97,19 +97,23 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        input: { prompt: string; asker?: ConnectorAsker }
+        input: { prompt: string; asker?: ConnectorAsker },
+        prepare?: () => Promise<ConnectorAsker>
       ) => {
+        const asker = await prepare?.()
         linked.add(key.externalId)
-        deliveries.push({ externalId: key.externalId, text: input.prompt, asker: input.asker })
+        deliveries.push({ externalId: key.externalId, text: input.prompt, asker })
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       },
       send: async (
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        msg: { text: string; asker?: ConnectorAsker }
+        msg: { text: string; asker?: ConnectorAsker },
+        prepare?: () => Promise<ConnectorAsker>
       ) => {
-        deliveries.push({ externalId: key.externalId, text: msg.text, asker: msg.asker })
+        const asker = await prepare?.()
+        deliveries.push({ externalId: key.externalId, text: msg.text, asker })
         return { outcome: 'accepted' as const }
       }
     } as unknown as ExternalConversationSeam

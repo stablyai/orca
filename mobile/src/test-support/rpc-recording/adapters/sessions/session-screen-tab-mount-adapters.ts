@@ -112,7 +112,6 @@ export function sessionScreenTabMountAdapters(
           mountFixture<Parameters<typeof useClose>[0]>({
             worktreeId: WORKSPACE,
             client,
-            terminals,
             terminalsRef,
             setTerminals: (update) => {
               terminals = typeof update === 'function' ? update(terminals) : update
@@ -132,7 +131,6 @@ export function sessionScreenTabMountAdapters(
             activeSessionTabIdRef: { current: 'tab-1' },
             selectedSessionTabIdRef: { current: 'tab-1' },
             terminalRefs: { current: new Map() },
-            initializedHandlesRef: { current: new Set([HANDLE]) },
             activeHandleRef,
             activeSessionTabTypeRef: { current: 'terminal' },
             pendingSelectionRef: { current: null },

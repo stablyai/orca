@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
+import {
+  canShowWorkspaceFileBrowserAction,
+  filePreviewKeys
+} from '@/lib/browser/documents/file-preview'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { changedFileOpenLabel } from '@/lib/files/open/changed-file-view'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
@@ -16,19 +20,19 @@ export function useNativeChatChangedFileOpen(
   const opener = useNativeChatFileOpen()
   const href = createNativeChatFileHref(path, 'literal')
   const absolutePath = useMemo(() => opener?.resolvePath(href) ?? null, [href, opener])
-  // A deleted file has nothing to open, so it never asks whether it opens as a page.
-  const page = exists && absolutePath !== null && isHtmlFilePath(absolutePath)
-  // Subscribes only for pages, so the label follows the same capability the click re-checks.
-  const canShowPage = useWorkspaceFileBrowserActionPredicate(
-    page && opener ? opener.worktreeId : null
+  const worktreeId = opener?.worktreeId
+  const page = exists && !!worktreeId && absolutePath !== null && isHtmlFilePath(absolutePath)
+  // The label follows the same capability the click re-checks.
+  const canShowPage = useAppStoreFieldsWhen(
+    page,
+    filePreviewKeys,
+    (state) => page && canShowWorkspaceFileBrowserAction(state, worktreeId, absolutePath),
+    false
   )
   if (!opener || !exists) {
     return null
   }
-  const label = changedFileOpenLabel(
-    page && canShowPage(absolutePath) ? 'orca-browser' : 'editor',
-    t
-  )
+  const label = changedFileOpenLabel(canShowPage ? 'orca-browser' : 'editor', t)
   return {
     label,
     // A card can come from an old turn; the file on disk may have changed or gone since.

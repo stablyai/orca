@@ -1,4 +1,3 @@
-import '../spawn/spawn-outcome'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { admitRendererAgentLaunchAuthority } from '../pane/launch-authority'

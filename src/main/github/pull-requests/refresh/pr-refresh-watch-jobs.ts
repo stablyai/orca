@@ -96,12 +96,6 @@ export function prWatchPlanDueAt(plan: Exclude<PRWatchPlan, { kind: 'failure' }>
   return interval === null ? null : plan.at + interval
 }
 
-/** A watch's next read: the background cadence, or none once the PR has settled. */
-export function prWatchNextDueAt(outcome: PRRefreshOutcome): number | null {
-  const plan = prWatchReadPlan(outcome)
-  return plan && prWatchPlanDueAt(plan)
-}
-
 /** A new watch keeps the earliest due time; a read from elsewhere only defers a queued one. The
  *  plan that sets the due time stays with it. */
 export function schedulePRWatchEntry(

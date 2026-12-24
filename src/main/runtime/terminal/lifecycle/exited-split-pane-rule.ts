@@ -3,8 +3,10 @@
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalRunFactsRegister } from './terminal-run-facts'
 import {
+  isDeliberateTerminalExit,
   isProvenProcessExit,
-  UNVERIFIED_PROCESS_EXIT_CODE
+  UNVERIFIED_PROCESS_EXIT_CODE,
+  type TerminalExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { shouldKeepProvenExitedPane } from '../../../../shared/workspace-layout/commands/exited-pane-retention'
 
@@ -14,7 +16,12 @@ export type ExitedSplitPaneFacts = {
   local: boolean
   /** This main started the process for its pane, rather than reattaching or adopting it. */
   freshSpawn: boolean
-  inputSeen: boolean
+  /** A person, or a client or agent acting for one, drove the process. */
+  clientInputSeen: boolean
+  /** Orca itself drove the process: a dispatched prompt, mail or a relayed message. */
+  orchestrationInputSeen: boolean
+  /** Orca was asked to stop the process, so its exit code is no failure. */
+  stopRequested: boolean
   outputSeen: boolean
   /** A client's view of the pane was showing when it ended. */
   shown: boolean
@@ -32,7 +39,8 @@ export function exitedSplitPaneOutcome(
     exitCode: facts.exitCode,
     local: facts.local,
     freshSpawn: facts.freshSpawn,
-    userInputSeen: facts.inputSeen,
+    userInputSeen: facts.clientInputSeen || (facts.orchestrationInputSeen && facts.stopRequested),
+    orchestrationInputSeen: facts.orchestrationInputSeen,
     solePane: lastPane,
     silentNewbornSplit: facts.shown && !facts.outputSeen
   })
@@ -48,16 +56,23 @@ export function exitedSplitPaneFacts(
     | undefined,
   ptyId: string,
   exitCode: number,
-  options: { viewShown?: boolean }
+  options: { viewShown?: boolean; stopRequested: boolean; cause?: TerminalExitCause }
 ): ExitedSplitPaneFacts {
   const run = runs.read(ptyId, pty?.incarnationId)
+  const clientInputSeen =
+    run.firstClientInputAt !== null || runs.readLastDrivingInputAt(ptyId) !== null
   return {
     // node-pty can report no code at all (its socket closed): that is lost contact, not a finish.
     exitCode: Number.isFinite(exitCode) ? exitCode : UNVERIFIED_PROCESS_EXIT_CODE,
     local: pty?.connectionId == null,
     freshSpawn: run.freshSpawn,
     // Excludes Orca's own 'launch' writes so untouched startup failures stay visible for diagnostics.
-    inputSeen: run.firstUserInputAt !== null || runs.readLastDrivingInputAt(ptyId) !== null,
+    clientInputSeen,
+    orchestrationInputSeen: !clientInputSeen && run.firstUserInputAt !== null,
+    // A kill sent straight to the daemon (Manage sessions) marks no request; only its cause tells.
+    stopRequested:
+      options.stopRequested ||
+      (options.cause !== undefined && isDeliberateTerminalExit(options.cause)),
     outputSeen: pty?.lastOutputAt != null,
     shown: options.viewShown === true
   }

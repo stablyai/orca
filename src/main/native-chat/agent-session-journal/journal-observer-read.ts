@@ -167,38 +167,35 @@ export function sameJournalCurrentWorkAuthority(
   ) {
     return false
   }
-  if (a.record !== b.record) {
-    if (
-      a.record === null ||
+  if (
+    a.record !== b.record &&
+    (a.record === null ||
       b.record === null ||
       a.record.currentFence !== b.record.currentFence ||
       a.record.ownerObservation.claimStatus !== b.record.ownerObservation.claimStatus ||
       a.record.ownerObservation.unreconciled !== b.record.ownerObservation.unreconciled ||
-      a.record.ownerObservation.handoffStage !== b.record.ownerObservation.handoffStage
-    ) {
-      return false
-    }
+      a.record.ownerObservation.handoffStage !== b.record.ownerObservation.handoffStage)
+  ) {
+    return false
   }
-  if (a.ended !== b.ended) {
-    if (
-      !a.ended ||
+  if (
+    a.ended !== b.ended &&
+    (!a.ended ||
       !b.ended ||
       a.ended.fence !== b.ended.fence ||
       a.ended.rootGone !== b.ended.rootGone ||
-      a.ended.cause !== b.ended.cause
-    ) {
-      return false
-    }
+      a.ended.cause !== b.ended.cause)
+  ) {
+    return false
   }
-  if (a.replaced !== b.replaced) {
-    if (
-      !a.replaced ||
+  if (
+    a.replaced !== b.replaced &&
+    (!a.replaced ||
       !b.replaced ||
       a.replaced.fence !== b.replaced.fence ||
-      Boolean(a.replaced.kept) !== Boolean(b.replaced.kept)
-    ) {
-      return false
-    }
+      Boolean(a.replaced.kept) !== Boolean(b.replaced.kept))
+  ) {
+    return false
   }
   if (a.child !== b.child) {
     if (
@@ -210,14 +207,13 @@ export function sameJournalCurrentWorkAuthority(
     ) {
       return false
     }
-    if (a.child.heldSends !== b.child.heldSends) {
-      if (
-        a.child.heldSends === undefined ||
+    if (
+      a.child.heldSends !== b.child.heldSends &&
+      (a.child.heldSends === undefined ||
         b.child.heldSends === undefined ||
-        !sameStringMultiset(a.child.heldSends, b.child.heldSends)
-      ) {
-        return false
-      }
+        !sameStringMultiset(a.child.heldSends, b.child.heldSends))
+    ) {
+      return false
     }
   }
   return (
@@ -237,17 +233,16 @@ export function sameJournalWorkAuthority(
   if (a.stopRevision !== b.stopRevision || !sameJournalCurrentWorkAuthority(a, b)) {
     return false
   }
-  if (a.reopenFloor !== b.reopenFloor) {
-    if (
-      a.reopenFloor === null ||
+  if (
+    a.reopenFloor !== b.reopenFloor &&
+    (a.reopenFloor === null ||
       b.reopenFloor === null ||
       a.reopenFloor.epoch !== b.reopenFloor.epoch ||
       a.reopenFloor.sequence !== b.reopenFloor.sequence ||
       a.reopenFloor.held !== b.reopenFloor.held ||
-      a.reopenFloor.lost !== b.reopenFloor.lost
-    ) {
-      return false
-    }
+      a.reopenFloor.lost !== b.reopenFloor.lost)
+  ) {
+    return false
   }
   return a.stop === b.stop || JSON.stringify(a.stop) === JSON.stringify(b.stop)
 }

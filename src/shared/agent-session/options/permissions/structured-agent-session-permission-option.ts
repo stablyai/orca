@@ -21,13 +21,14 @@ const MODE_COPY: Readonly<Record<AgentChatPermissionMode, { label: string; descr
     auto: { label: 'Approve for me', description: 'Reviews approval requests for you' },
     'full-access': {
       label: 'Full access',
-      description: 'Never asks before edits or commands'
+      description: 'Never asks; in chats, not even for your ask rules and hooks'
     }
   }
 
 // Claude's copy names the person's own settings; other agents decide what they already allow.
 const OTHER_AGENT_DESCRIPTIONS: Partial<Record<AgentChatPermissionMode, string>> = {
-  ask: "Asks before edits or commands it isn't already allowed to make"
+  ask: "Asks before edits or commands it isn't already allowed to make",
+  'full-access': 'Never asks before edits or commands'
 }
 
 const CODEX_DESCRIPTIONS: Partial<Record<AgentChatPermissionMode, string>> = {

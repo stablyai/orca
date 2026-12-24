@@ -19,7 +19,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import { botPurposeSnippet } from '../../../../shared/bots/bot-sidebar-search'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupTabIcon } from './BotGroupTabIcon'
 import { selectBotGroupRowLine } from './bot-row-activity-line'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'

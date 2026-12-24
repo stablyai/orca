@@ -214,5 +214,3 @@ export const PLUGIN_HOOK_SPECS = {
 export type PluginHookPayload<H extends PluginHookName> = z.infer<
   (typeof PLUGIN_HOOK_SPECS)[H]['payload']
 >
-
-export type PluginHookDenyResult = z.infer<typeof denyResultSchema>

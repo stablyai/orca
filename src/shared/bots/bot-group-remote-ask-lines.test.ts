@@ -54,4 +54,11 @@ describe('botGroupRemoteAskLines', () => {
       'Studio 上でまだ回答する可能性があります。Studio に接続できませんでした。It is asleep. もう一度投稿すると再試行します。'
     )
   })
+
+  it('adds no ASCII period after a Japanese reason ending in an iteration mark', () => {
+    const catalog = { 'bots.failures.groupRemoteUnreachableRetry': '{{host}} は参加者の人々' }
+    expect(botGroupRemoteAskLines(remoteAsk('failed'), translator(catalog)).detail).toBe(
+      'Studio は参加者の人々'
+    )
+  })
 })

@@ -52,22 +52,6 @@ export function attributionBinding(
   }
 }
 
-/** Whether `binding` still describes `record`: same sources, same launch. */
-export function attributionBindingHolds(
-  host: UsageLimitAccountAttributionHost,
-  record: AgentSessionRecord | null,
-  binding: UsageLimitAttributionBinding | undefined
-): boolean {
-  const now = attributionBinding(host, record)
-  return (
-    binding !== undefined &&
-    record !== null &&
-    now.witness === binding.witness &&
-    now.launchFence === binding.launchFence &&
-    now.runtimeFence === binding.runtimeFence
-  )
-}
-
 /** Changes whenever a source the provider's attribution reads changes. */
 function liveWitness(
   host: UsageLimitAccountAttributionHost,

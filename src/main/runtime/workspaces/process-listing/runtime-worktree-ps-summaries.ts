@@ -181,7 +181,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
     })
   }
   const projectGroupById = new Map(
-    (args.store?.getProjectGroups?.() ?? []).map((group) => [group.id, group])
+    (args.store?.getProjectGroups() ?? []).map((group) => [group.id, group])
   )
   for (const folderWorkspace of runtimeVisibleFolderWorkspaces(args.store)) {
     if (

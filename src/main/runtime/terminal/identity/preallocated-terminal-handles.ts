@@ -164,14 +164,13 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
         return
       }
     }
-    if (this.isTerminalHandleAdoptionBlocked(ptyId, trimmed)) {
-      if (
-        !options.exactRestoredSurface ||
+    if (
+      this.isTerminalHandleAdoptionBlocked(ptyId, trimmed) &&
+      (!options.exactRestoredSurface ||
         !this.replaceSyntheticTerminalHandlesForRestoredPty(ptyId, trimmed) ||
-        this.isTerminalHandleAdoptionBlocked(ptyId, trimmed)
-      ) {
-        return
-      }
+        this.isTerminalHandleAdoptionBlocked(ptyId, trimmed))
+    ) {
+      return
     }
     // After runtime restart, surviving PTYs still carry their original exported handle.
     this.registerPreAllocatedHandleForPty(ptyId, trimmed)

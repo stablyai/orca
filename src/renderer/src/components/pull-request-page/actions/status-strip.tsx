@@ -25,6 +25,8 @@ import type { PRCheckDetail } from '../../../../../shared/github/checks/check-ty
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getSolidStateTone } from '../presentation/state-badge'
 import type { PullRequestStateActions } from './pull-request-state-actions'
+import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
+import { PRApprovePopover } from './approve-popover'
 
 const DOT_TONE: Record<HostedReviewMergeTone, string> = {
   neutral: 'bg-muted-foreground',
@@ -39,6 +41,8 @@ export function PRStatusStrip({
   localState,
   checks,
   actions,
+  viewerReview,
+  approveReady,
   canFixChecks,
   fixChecksPending,
   onFixChecks
@@ -47,6 +51,9 @@ export function PRStatusStrip({
   localState: GitHubWorkItem['state']
   checks: PRCheckDetail[]
   actions: PullRequestStateActions
+  viewerReview: GitHubPRViewerReview | undefined
+  /** The details are in, so an approval attaches to the head commit on screen. */
+  approveReady: boolean
   /** Fix checks launches an agent in a registered repo; without one the action is unavailable. */
   canFixChecks: boolean
   /** A Fix checks request or launch is in flight. */
@@ -257,7 +264,19 @@ export function PRStatusStrip({
         </span>
       ) : null}
       <span className="min-w-0 flex-1" />
-      <div className="flex min-w-0 items-center justify-end gap-2">{trailing}</div>
+      <div className="flex min-w-0 items-center justify-end gap-2">
+        {/* Why: narrow strips keep their room for the merge action; the header's Review still approves. */}
+        {localState === 'open' && canMergeWithRepoContext ? (
+          <PRApprovePopover
+            className="@max-2xl:hidden"
+            viewerReview={viewerReview}
+            ready={approveReady}
+            pending={actions.reviewPending}
+            onApprove={(body) => actions.submitReview('APPROVE', body)}
+          />
+        ) : null}
+        {trailing}
+      </div>
     </div>
   )
 }

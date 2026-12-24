@@ -1,11 +1,11 @@
 import { readdir } from 'node:fs/promises'
 import { isHoldingForNewerProtocolDaemon } from './daemon-newer-protocol-hold'
 import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
-import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type SessionListingDaemon = {
   readonly protocolVersion: number
@@ -57,7 +57,7 @@ export async function mayUnaskedDaemonRunSessions(
     // Async: this runs on Electron main for every exit proof, so it must not block the thread.
     present = await readdir(runtimeDir)
   } catch (error) {
-    return !(policy.missingDirIsEmpty && hasErrorCode(error, 'ENOENT'))
+    return !(policy.missingDirIsEmpty && isFileMissing(error))
   }
   const older = new Set<number>(PREVIOUS_DAEMON_PROTOCOL_VERSIONS)
   const unasked = present

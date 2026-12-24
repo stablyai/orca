@@ -7,10 +7,6 @@ const AGENT_HOME_PROBE_TIMEOUT_MS = 8_000
 
 type AgentHomeEnvName = 'GROK_HOME' | 'KIRO_HOME'
 
-function defaultAgentHome(home: string, dirName: string): string {
-  return `${home.replace(/\/+$/, '') || home}/${dirName}`
-}
-
 function hasControlCharacter(value: string): boolean {
   return Array.from(value).some((character) => {
     const code = character.charCodeAt(0)
@@ -65,20 +61,6 @@ async function readLoginShellAgentHome(
     signal?.throwIfAborted()
     return null
   }
-}
-
-export async function resolveLoginShellGrokHome(
-  home: string,
-  signal?: AbortSignal
-): Promise<string> {
-  return (await readLoginShellAgentHome('GROK_HOME', signal)) ?? defaultAgentHome(home, '.grok')
-}
-
-export async function resolveLoginShellKiroHome(
-  home: string,
-  signal?: AbortSignal
-): Promise<string> {
-  return (await readLoginShellAgentHome('KIRO_HOME', signal)) ?? defaultAgentHome(home, '.kiro')
 }
 
 /** SSH hosts may lack profile-only agent homes; adopt them before installers choose paths. */

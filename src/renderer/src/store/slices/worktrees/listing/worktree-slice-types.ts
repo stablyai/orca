@@ -1,6 +1,4 @@
-import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
 import type {
   DetectedWorktree,
   DetectedWorktreeListResult,
@@ -18,9 +16,6 @@ import type {
   WorktreeLineage
 } from '../../../../../../shared/worktree/lineage-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-export type WorktreeSliceGet = Parameters<StateCreator<AppState>>[1]
-export type WorktreeSliceSet = Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0]
 
 export type BackgroundRuntimeRefreshOptions = {
   reuseRecentCompatibilityFailure?: boolean

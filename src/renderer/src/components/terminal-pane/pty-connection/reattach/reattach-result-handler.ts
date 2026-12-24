@@ -45,7 +45,6 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'runtimeEnvironmentId'
     | 'activePanePtyBinding'
     | 'activePanePtyBindingBoundAt'
-    | 'authoritativeReattachGeneration'
     | 'cacheKey'
     | 'deps'
     | 'disposed'
@@ -56,6 +55,7 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'cancelSavedResumeStartup'
     | 'registerPaneSerializerFor'
     | 'registerSideEffectFactConsumerForPty'
+    | 'remotePtyIncarnationId'
     | 'reportPanePtyVisibility'
     | 'retryUnverifiableParkRevealSnapshot'
     | 'sampleVisiblePaneForegroundAgent'
@@ -70,10 +70,10 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'clearExitedPanePtyLayoutBinding'
     | 'syncHiddenRendererPtyDelivery'
     | 'transportStreamGeneration'
-  > & { remotePtyIncarnationId?: string | null }
+  >
 
 export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): void {
-  const session = sessionBag as unknown as ReattachResultSession
+  const session: ReattachResultSession = sessionBag
   session.handleReattachResult = async (
     result: PtyConnectResult | string | void,
     staleSessionId?: string | null,
@@ -95,8 +95,6 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     if (!isCurrentReattachTransport()) {
       return false
     }
-    // Bump generation only after ownership admission so superseded results cannot cancel current snapshot prepaint.
-    session.authoritativeReattachGeneration += 1
     const connectResult =
       result && typeof result === 'object' && 'id' in result ? (result as PtyConnectResult) : null
     if (connectResult?.incarnationId) {

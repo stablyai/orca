@@ -119,11 +119,10 @@ export async function pruneBunAotRuntimes(options: {
         isValidAppVersion(entry.name) &&
         (!options.pruneChannel ||
           releaseAssetPolicyChannelForAppVersion(entry.name) === options.pruneChannel) &&
-        compareAppVersions(entry.name, keepNewerThan) > 0
+        compareAppVersions(entry.name, keepNewerThan) > 0 &&
+        (!newestStaged || compareAppVersions(entry.name, newestStaged) > 0)
       ) {
-        if (!newestStaged || compareAppVersions(entry.name, newestStaged) > 0) {
-          newestStaged = entry.name
-        }
+        newestStaged = entry.name
       }
     }
     if (newestStaged) {

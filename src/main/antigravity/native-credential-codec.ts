@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../shared/validation/plain-record'
+
 const MAX_CREDENTIAL_BYTES = 64 * 1024
 const MAX_EMAIL_LENGTH = 320
 
@@ -43,10 +45,6 @@ export function encodeAntigravityKeychainValue(contents: string): string {
   return `go-keyring-base64:${Buffer.from(contents, 'utf8').toString('base64')}`
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export type AntigravityCredentialIdentity = {
   issuer: 'https://accounts.google.com'
   subject: string
@@ -54,7 +52,7 @@ export type AntigravityCredentialIdentity = {
 }
 
 export function readGoogleIdentityClaims(claims: unknown): AntigravityCredentialIdentity | null {
-  if (!isRecord(claims) || typeof claims.sub !== 'string' || !claims.sub.trim()) {
+  if (!isPlainRecord(claims) || typeof claims.sub !== 'string' || !claims.sub.trim()) {
     return null
   }
   return {
@@ -78,7 +76,7 @@ function readIdentity(idToken: unknown): AntigravityCredentialIdentity | null {
   }
   try {
     const claims: unknown = JSON.parse(decodeUtf8(Buffer.from(parts[1], 'base64url')))
-    return isRecord(claims) &&
+    return isPlainRecord(claims) &&
       ['accounts.google.com', 'https://accounts.google.com'].includes(String(claims.iss))
       ? readGoogleIdentityClaims(claims)
       : null
@@ -146,7 +144,7 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
   } catch {
     throw invalidCredential()
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw invalidCredential()
   }
   // agy's legacy OAuth grants retain an empty auth method when rewritten as StoredToken.
@@ -160,7 +158,7 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
       value.unified !== undefined &&
       value.unified !== null &&
       typeof value.unified !== 'boolean') ||
-    !isRecord(token) ||
+    !isPlainRecord(token) ||
     typeof token.access_token !== 'string' ||
     !token.access_token.trim()
   ) {
@@ -225,13 +223,13 @@ export function readAgyCredentialEmail(contents: string): string | null {
   } catch {
     return null
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const token = readCaseInsensitiveField(value, 'token')
   const rawEmail =
     readCaseInsensitiveField(value, 'id_token_email') ??
-    (isRecord(token) ? readCaseInsensitiveField(token, 'id_token_email') : undefined)
+    (isPlainRecord(token) ? readCaseInsensitiveField(token, 'id_token_email') : undefined)
   return typeof rawEmail === 'string' ? normalizeDisplayEmail(rawEmail) : null
 }
 

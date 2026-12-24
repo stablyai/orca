@@ -24,7 +24,11 @@ afterEach(() => {
 async function pauseRemovedWorkspace(chats: AgentSessionWorkspaceSleepResult) {
   const row = { id: 'twin', path: root, displayName: 'twin', badgeColor: '', addedAt: 0 }
   const repos: Repo[] = [row, { ...row, connectionId: 'ssh-1', executionHostId: 'ssh:ssh-1' }]
-  const store = partialRuntimeStore({ getRepos: () => repos, getRepo: () => repos[0] })
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getRepos: () => repos,
+    getRepo: () => repos[0]
+  })
   const runtime = new OrcaRuntimeService(store)
   // The queue a build with `ORCA_SIDEBAR_INPUTS=main` has.
   Object.assign(runtime, { workspaceLifecycle: new WorkspaceLifecycleQueue() })

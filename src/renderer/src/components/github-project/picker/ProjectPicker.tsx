@@ -23,6 +23,7 @@ import {
   githubProjectIdentityKey
 } from '../../../../../shared/github/projects/project-identity'
 import { filterGitHubProjectPickerProjects } from '../../../../../shared/github/projects/project-picker-filter'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { ProjectPickerBrowse } from './ProjectPickerBrowse'
 import { ProjectViewPickStep } from './ProjectPickerPanels'
 import { parseProjectInput } from './project-picker-input'
@@ -181,7 +182,7 @@ export default function ProjectPicker({
             translate(
               'auto.components.github.project.ProjectPicker.44b2c6326b',
               'Failed to load views: {{value0}}',
-              { value0: error instanceof Error ? error.message : String(error) }
+              { value0: errorMessage(error) }
             )
           )
         }

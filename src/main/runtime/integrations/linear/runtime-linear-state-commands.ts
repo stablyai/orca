@@ -1,16 +1,19 @@
-import { updateIssueForAgent as updateLinearIssueForAgent } from '../../../linear/issues/linear-issue-mutations'
 import { LinearWriteFailure } from '../../../linear/issues/linear-issue-write-support'
-import { writeIssueRelation } from '../../../linear/issues/issue-relation-write'
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
+import { runLinearWriteAction } from './runtime-linear-write-action'
 import type { LinearCurrentIssueContextHints } from '../../../../shared/linear/agent-access'
+import { updateIssueForAgent as updateLinearIssueForAgent } from '../../../linear/issues/linear-issue-mutations'
+import { writeIssueRelation } from '../../../linear/issues/issue-relation-write'
 import type {
   LinearIssueRelationWriteRequest,
   LinearIssueRelationWriteResult
 } from '../../../../shared/linear/issue-relation-write'
 import type { LinearStatusSetResult } from '../../../../shared/linear/agent-result-types'
-import { RuntimeLinearSaveCommands } from './runtime-linear-save-commands'
+import { linearWriteIssueRef } from './linear-write-results'
+import { getLinearTeamStatesForWrite, resolveLinearAgentState } from './linear-state-resolution'
+import { RuntimeLinearCommandBase } from './runtime-linear-command-base'
 
-export class RuntimeLinearStateCommands extends RuntimeLinearSaveCommands {
+export class RuntimeLinearStateCommands extends RuntimeLinearCommandBase {
   async linearIssueSetState(
     params: {
       input?: string
@@ -23,15 +26,15 @@ export class RuntimeLinearStateCommands extends RuntimeLinearSaveCommands {
   ): Promise<LinearStatusSetResult> {
     const {
       owner: { target, state, previousState, alreadyInState }
-    } = await this.runLinearAgentAction(
+    } = await runLinearWriteAction(
       async (signal) => {
         const target = await this.resolveLinearAgentWriteTarget(params, signal)
         const teamId = target.issue.team?.id
         if (!teamId) {
           throw linearError('linear_invalid_state', 'The Linear issue does not have a team.')
         }
-        const states = await this.getLinearTeamStatesForWrite(teamId, target.workspaceId, signal)
-        const state = this.resolveLinearAgentState(params.to, states)
+        const states = await getLinearTeamStatesForWrite(teamId, target.workspaceId, signal)
+        const state = resolveLinearAgentState(params.to, states)
         if (!state) {
           throw linearError(
             'linear_invalid_state',
@@ -82,7 +85,7 @@ export class RuntimeLinearStateCommands extends RuntimeLinearSaveCommands {
     )
     void this.notifyLinearLinkedIssueUpdated(target.workspaceId, target.issue.identifier)
     return {
-      issue: this.linearWriteIssueRef(target.issue),
+      issue: linearWriteIssueRef(target.issue),
       state: { id: state.id, name: state.name, type: state.type },
       previousState,
       meta: { workspaceId: target.workspaceId, alreadyInState }
@@ -96,7 +99,7 @@ export class RuntimeLinearStateCommands extends RuntimeLinearSaveCommands {
     const {
       owner: { target, related },
       result
-    } = await this.runLinearAgentAction(
+    } = await runLinearWriteAction(
       async (signal) => {
         const target = await this.resolveLinearAgentWriteTarget(params, signal)
         const related = await this.resolveLinearAgentWriteTarget(
@@ -114,9 +117,9 @@ export class RuntimeLinearStateCommands extends RuntimeLinearSaveCommands {
       },
       ({ target, related }, options) =>
         writeIssueRelation({
-          issue: { ...this.linearWriteIssueRef(target.issue), title: target.issue.title },
+          issue: { ...linearWriteIssueRef(target.issue), title: target.issue.title },
           relatedIssue: {
-            ...this.linearWriteIssueRef(related.issue),
+            ...linearWriteIssueRef(related.issue),
             title: related.issue.title
           },
           relationship: params.relationship,

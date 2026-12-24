@@ -1,7 +1,7 @@
 // One GitHub org's page in Connectors (or GitHub as a whole until it is linked and installed): the
 // desktop's BotGitHubCard with GitHubAccountSettings' default bot. Adding repositories opens GitHub's
 // install page in the phone's browser, and the host notices the change itself.
-import { saveRemovingMembers } from '../bot-sheet-operations'
+import { saveRemovingMembers } from '../core/bot-sheet-operations'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import { useRef, useState, type ReactNode } from 'react'
 import {
@@ -36,8 +36,8 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { gitHubSetDefaultBot, gitHubUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
 import {

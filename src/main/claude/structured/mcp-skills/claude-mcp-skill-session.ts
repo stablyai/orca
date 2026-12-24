@@ -8,6 +8,7 @@ import type {
   AgentSessionMcpResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import * as L from '../../../mcp-skills/mcp-skills-listing'
@@ -223,7 +224,7 @@ export async function withClaudeMcpSkill(
     if (signal?.aborted || error instanceof ClaudeDispatchContentError) {
       throw signal?.aborted ? signal.reason : error
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw skillUnavailable(
       `MCP skill ${inv.name} could not be loaded`,
       `The skill /${inv.name} couldn’t be loaded from ${offer.server.name}: ${reason}`

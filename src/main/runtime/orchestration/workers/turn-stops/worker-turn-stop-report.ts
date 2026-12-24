@@ -126,6 +126,8 @@ export type WorkerTurnStopReportDeps = {
   coordinatorApprovals?: () => boolean
   /** A chat whose turn ended while its own background tasks run: its background waits own that rest. */
   chatWaitsOnBackground?: (sessionId: string) => boolean
+  /** A chat whose open turn waits on a command it moved to the background. */
+  chatRunsInTurnBackgroundCommand?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
   /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */

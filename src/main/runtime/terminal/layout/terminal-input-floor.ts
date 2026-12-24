@@ -36,9 +36,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.rememberPtyLivenessVerdict(ptyId, { status: 'live', ptyIds: [ptyId] })
   }
 
-  /** Record stop intent before killing: provider exit codes cannot distinguish operator closes from agent death (STA-4603). */
-  markPtyStopRequested(ptyId: string): void {
-    this.stopRequestedPtyIds.add(ptyId)
+  markPtyStopRequested(ptyId: string, source?: 'operator'): void {
+    this.intentionalPtyStops.noteStopRequest(ptyId, source)
+    this.stopRequestedPtyIds.add(ptyId) // Exit codes alone cannot identify operator closes (STA-4603).
   }
 
   /** A stop that failed or was refused: the PTY runs on, so nothing may read it as closing. */
@@ -121,7 +121,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
   }
 
   protected rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
-    // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/reference/ssh-execution-boundary.md).
+    // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/agents-md-refs/ssh-execution-boundary.md).
     this.ptyLivenessVerdictByPtyId.delete(ptyId)
     this.ptyLivenessObservationSequence += 1
     this.ptyLivenessVerdictByPtyId.set(ptyId, {

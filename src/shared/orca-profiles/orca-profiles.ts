@@ -214,12 +214,19 @@ export type CreateCloudLinkedOrcaProfileResult =
       error: string
     }
 
-export type SignOutCurrentOrcaProfileResult = {
-  status: 'signed-out'
-  auth: OrcaProfileAuthStatus
-  activeProfileId: string
-  profiles: OrcaProfileSummary[]
+export type SignOutCurrentOrcaProfileArgs = {
+  /** Signs out only while this account is the linked one; any other account is left alone. */
+  expectedUserId: string
 }
+
+export type SignOutCurrentOrcaProfileResult =
+  | {
+      status: 'signed-out'
+      auth: OrcaProfileAuthStatus
+      activeProfileId: string
+      profiles: OrcaProfileSummary[]
+    }
+  | { status: 'account-changed'; auth: OrcaProfileAuthStatus }
 
 export type SelectOrcaProfileOrgArgs = {
   orgId: string

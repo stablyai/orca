@@ -91,28 +91,26 @@ export function useMobilePairingGeneration(params: {
             setPairingQrError(result.qrDataUrl === null)
             setRelayMintFailure(null)
           }
-        } else {
+        } else if (mountedRef.current) {
           // Why: keep hasGenerated so step-2 auto-mint does not loop on failure.
-          if (mountedRef.current) {
-            setPairQrDataUrl(null)
-            setPairQrSize(null)
-            setPairingUrl(null)
-            setPairExpiresAt(null)
-            setPairingEndpoint(null)
-            setPairingQrError(false)
-            if (result.reason === 'relay_mint_failed' && result.relayFailure) {
-              setRelayMintFailure(result.relayFailure)
-              refreshAuthStatus()
-            } else {
-              setRelayMintFailure(null)
-              toast.error(
-                result.guidance ??
-                  translate(
-                    'auto.components.mobile.MobilePage.4c8bd11c1a',
-                    'Failed to generate pairing code'
-                  )
-              )
-            }
+          setPairQrDataUrl(null)
+          setPairQrSize(null)
+          setPairingUrl(null)
+          setPairExpiresAt(null)
+          setPairingEndpoint(null)
+          setPairingQrError(false)
+          if (result.reason === 'relay_mint_failed' && result.relayFailure) {
+            setRelayMintFailure(result.relayFailure)
+            refreshAuthStatus()
+          } else {
+            setRelayMintFailure(null)
+            toast.error(
+              result.guidance ??
+                translate(
+                  'auto.components.mobile.MobilePage.4c8bd11c1a',
+                  'Failed to generate pairing code'
+                )
+            )
           }
         }
       } catch {

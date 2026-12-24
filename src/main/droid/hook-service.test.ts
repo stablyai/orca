@@ -11,13 +11,13 @@ vi.mock('node:os', async () => {
   return { ...actual, homedir: homedirMock }
 })
 
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapRuntimeHomeHookCommand } from '../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import { droidHookService } from './hook-service'
 import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const EVENTS = [
   'Notification',
@@ -36,7 +36,7 @@ function readJson(path: string): Record<string, unknown> {
 }
 
 function managedEvents(events: unknown): string[] {
-  return Object.entries(isPlainObject(events) ? events : {})
+  return Object.entries(isPlainRecord(events) ? events : {})
     .filter(([, definitions]) => JSON.stringify(definitions).includes('droid-hook.'))
     .map(([event]) => event)
     .sort()

@@ -188,26 +188,14 @@ export function RepositoryForkSyncSection({
           repo.displayName,
           upstream.owner,
           upstream.repo,
-          { key: 'auto.components.settings.repository.search.fork', fallback: 'fork' },
-          { key: 'auto.components.settings.repository.search.upstream', fallback: 'upstream' },
-          { key: 'auto.components.settings.repository.search.syncFork', fallback: 'sync fork' },
-          {
-            key: 'auto.components.settings.repository.search.keepForkUpToDate',
-            fallback: 'Keep Fork Up to Date'
-          },
-          {
-            key: 'auto.components.settings.repository.search.fastForward',
-            fallback: 'fast-forward'
-          },
-          {
-            key: 'auto.components.settings.repository.search.behindUpstream',
-            fallback: 'behind upstream'
-          },
-          { key: 'auto.components.settings.repository.search.origin', fallback: 'origin' },
-          {
-            key: 'auto.components.settings.repository.search.defaultBranch',
-            fallback: 'default branch'
-          }
+          ['auto.components.settings.repository.search.fork', 'fork'],
+          ['auto.components.settings.repository.search.upstream', 'upstream'],
+          ['auto.components.settings.repository.search.syncFork', 'sync fork'],
+          ['auto.components.settings.repository.search.keepForkUpToDate', 'Keep Fork Up to Date'],
+          ['auto.components.settings.repository.search.fastForward', 'fast-forward'],
+          ['auto.components.settings.repository.search.behindUpstream', 'behind upstream'],
+          ['auto.components.settings.repository.search.origin', 'origin'],
+          ['auto.components.settings.repository.search.defaultBranch', 'default branch']
         ],
         t
       )}

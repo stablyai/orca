@@ -24,7 +24,7 @@ export type BotGroupTurnBodyInput = {
 }
 
 /** Where a post's words came from when they are not the owner's: an automation's run, an item
- *  update, or a worker report after a Stop. */
+ *  update, a worker report after a Stop, or a member's request from another of its chats. */
 export function botGroupPostSource(
   original: BotGroupMessage,
   roomName: string
@@ -38,6 +38,9 @@ export function botGroupPostSource(
   }
   if (original.fromReports) {
     return { memorySource: cleanBotMemoryLabel(`Late report in ${roomName}`) }
+  }
+  if (original.fromChat) {
+    return { memorySource: cleanBotMemoryLabel(`Member's other chat in ${roomName}`) }
   }
   return original.fromItems
     ? { memorySource: cleanBotMemoryLabel(`Item update in ${roomName}`) }
@@ -68,10 +71,13 @@ export function botGroupTurnBody({
       ? (run ?? { automationRun, ...botGroupPostSource(original, roomName) })
       : undefined
   const postText = original.text || '(Attached images only.)'
-  // The room's history is others' words, as is a post the owner didn't write: a late report, or what
-  // an automation's event quoted after its prompt. An item update may carry the owner's comment.
+  // The room's history is others' words, as is a post the owner didn't write: a late report, a member's
+  // request from another of its chats, or what an automation's event quoted after its prompt. An item
+  // update may carry the owner's comment.
   // A run's own turn is quoted after its prompt by botMessageBody.
-  const ownWords = (original.fromReports ? 0 : automationRun?.instructionsLength) ?? postText.length
+  const ownWords =
+    (original.fromReports || original.fromChat ? 0 : automationRun?.instructionsLength) ??
+    postText.length
   const { text, quoted } = ownRun
     ? {
         text: `${original.text}\n\n${roomHead}${context}${roomTail}\n\nThe instructions above are your owner's automation ${automation}, which ran here (room message ${original.id}).`,

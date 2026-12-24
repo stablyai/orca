@@ -27,6 +27,7 @@ import {
   type PrefetchedAntigravityTranscriptReads
 } from './antigravity-transcript-prefetch-scope'
 import { probeAntigravitySideConversation } from './antigravity-presence-lock'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 // Why: longer than multi-second AV opens so a slow open completes cleanly, while a hung open cannot stall a pane forever.
 const HOOK_PREFETCH_MAX_MS = 20_000
@@ -42,12 +43,8 @@ const ANTIGRAVITY_STATUS_EVENTS = new Set([
 const readCoalescedOrigin = createCoalescedAntigravityReader<unknown>()
 const readSerializedText = createSerializedAntigravityReader<string | undefined>()
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined
+  return isPlainRecord(value) ? value : undefined
 }
 
 function hookPayloadOf(body: unknown): Record<string, unknown> | undefined {

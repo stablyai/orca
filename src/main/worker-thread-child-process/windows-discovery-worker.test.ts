@@ -6,6 +6,7 @@ import * as guard from '../pty/process-retirement/own-chromium-tree-kill-guard'
 import * as workerHost from './worker-thread-child-process'
 import { setWindowsDiscovery } from './windows-discovery'
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
+import { EventEmitter } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import * as nativeSpawn from '@orca/process-host/native-process-spawn'
@@ -25,6 +26,38 @@ it('loads the bundled child worker and answers a configured shell request', asyn
     await worker.terminate()
     await entry.dispose()
   }
+})
+
+it('retries a worker that dies before ready and offers it to local spawners only once it answers', async () => {
+  vi.stubEnv('ORCA_CHILD_PROCESS_WORKER_DISABLED', '0')
+  vi.useFakeTimers()
+  const workers: EventEmitter[] = []
+  const host = new workerHost.WorkerThreadChildProcessHost(() => {
+    const worker = Object.assign(new EventEmitter(), {
+      postMessage: () => {},
+      unref: () => {},
+      terminate: async () => 0
+    })
+    workers.push(worker)
+    return worker
+  })
+  const die = () => workers.at(-1)?.emit('exit', 1)
+  expect(host.available()).toBe(true)
+  die()
+  expect(host.available()).toBe(false)
+  expect(workers).toHaveLength(2)
+  die()
+  await vi.advanceTimersByTimeAsync(999)
+  await expect(host.discover({ kind: 'registry' })).rejects.toThrow('unavailable')
+  expect(workers).toHaveLength(2)
+  await vi.advanceTimersByTimeAsync(1)
+  const found = host.discover({ kind: 'registry' })
+  expect(workers).toHaveLength(3)
+  workers[2].emit('message', { type: 'ready' })
+  expect(host.available()).toBe(true)
+  const result = { kind: 'registry', reads: [] }
+  workers[2].emit('message', { type: 'discovered', id: 2, result })
+  expect(await found).toEqual(result)
 })
 
 it.each([
@@ -164,3 +197,26 @@ for (const kind of ['worker', 'native']) {
     }
   )
 }
+
+it.each([
+  ['ERR_ORCA_WORKER_UNAVAILABLE', false],
+  [workerHost.WORKER_CHILD_ABANDONED_CODE, false],
+  [workerHost.WORKER_CHILD_ABANDONED_CODE, true]
+])('ends a native tree from main when no worker can (%s, root exited: %s)', async (code, exits) => {
+  const { children } = setup()
+  const lookup = Promise.withResolvers<never>()
+  vi.spyOn(workerHost, 'queryWindowsDiscovery').mockReturnValue(lookup.promise)
+  const taskkill = new ChildProcess()
+  const launch = vi.spyOn(treeKill, 'launchSystemTaskkill').mockReturnValue(taskkill)
+  const root = Object.assign(new ChildProcess(), { pid: 900, kill: () => true })
+  const tree = treeKill.startWindowsTreeKill(root, 900, () => {})
+  children[0].receive({ type: 'spawn-error', id: 0, error: { message: 'lost', code } })
+  if (exits) {
+    Object.assign(root, { exitCode: 0 })
+  }
+  lookup.reject(new Error('Discovery worker unavailable'))
+  await vi.advanceTimersByTimeAsync(0)
+  taskkill.emit('close', 0, null)
+  expect(await tree.settled).toBe(exits ? 'unverifiable' : 'exited')
+  expect(launch).toHaveBeenCalledTimes(exits ? 0 : 1)
+})

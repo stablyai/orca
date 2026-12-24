@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { applyWorkspaceCleanupGitEvidence } from '@/components/workspace-cleanup/candidate-evidence/workspace-cleanup-git-evidence'
 import { hydrateWorkspaceCleanupScanFromCache } from './workspace-cleanup-cache-hydration'
@@ -9,15 +8,12 @@ import { scanWorkspaceCleanup } from './workspace-cleanup-scan-lifecycle'
 import { removeWorkspaceCleanupCandidates } from './workspace-cleanup-removal'
 import type { WorkspaceCleanupSlice } from './create-workspace-cleanup-slice'
 
-type Set = Parameters<StateCreator<AppState>>[0]
-type Get = Parameters<StateCreator<AppState>>[1]
-
 const localRefreshTokenByStore = new WeakMap<() => AppState, number>()
 
 // Promise-only cleanup actions; the slice loads this chunk on first call instead of at boot.
 export function createWorkspaceCleanupAsyncActions(
-  set: Set,
-  get: Get,
+  set: AppStoreSet,
+  get: AppStoreGet,
   getConsentAttemptId: (identity: string) => string | undefined
 ): Pick<
   WorkspaceCleanupSlice,

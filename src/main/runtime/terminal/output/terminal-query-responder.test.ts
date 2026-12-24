@@ -19,6 +19,7 @@ import type {
   TerminalViewAttributes,
   TerminalViewRgb
 } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
@@ -29,7 +30,7 @@ const settingsState = {
   terminalModelQueryAuthority: true as boolean
 }
 
-const store = {
+const store = partialRuntimeStore({
   getRepo: () => undefined,
   getRepos: () => [],
   addRepo: () => {},
@@ -53,7 +54,7 @@ const store = {
     terminalHiddenDeliveryGate: settingsState.terminalHiddenDeliveryGate,
     terminalModelQueryAuthority: settingsState.terminalModelQueryAuthority
   })
-}
+})
 
 type RendererBufferStub = { data: string; cols: number; rows: number }
 

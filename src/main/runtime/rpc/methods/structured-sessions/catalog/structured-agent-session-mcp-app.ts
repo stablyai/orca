@@ -12,6 +12,7 @@ import {
   type AgentSessionMcpAppReadResourceResult,
   type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
@@ -54,7 +55,7 @@ async function answer<T>(
     if (error instanceof McpAppConfirmationRequired) {
       return { ok: false, message: error.message, confirm: { tool: error.tool } }
     }
-    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    return { ok: false, message: errorMessage(error) }
   }
 }
 

@@ -5,7 +5,10 @@ import {
   searchRuntimeRepoBaseRefs
 } from '@/runtime/source-control/references/runtime-repo-client'
 import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control/references/runtime-repo-search-bounds'
-import { wslNotRunningRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  isWslDistroStoppedRefusal,
+  wslNotRunningRefusalDistro
+} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const SEARCH_LIMIT = 30
 const LAST_KNOWN_MAX_REPOS = 64
@@ -27,12 +30,32 @@ function rememberRefs(key: string, patch: Partial<LastKnownRefs>): void {
   }
 }
 
+/** `unverifiable`: WSL gave no answer, so the distro may well be running. */
+export type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiable' }
+
+function wslRefusalOf(error: unknown): RefusedWslDistro | null {
+  const distro = wslNotRunningRefusalDistro(error)
+  return distro
+    ? { distro, state: isWslDistroStoppedRefusal(error) ? 'stopped' : 'unverifiable' }
+    : null
+}
+
+/** The search refusal names the distro lower-cased; keep the spelling the default's refusal gave. */
+function withKnownSpelling(
+  next: RefusedWslDistro,
+  current: RefusedWslDistro | null
+): RefusedWslDistro {
+  return current?.distro.toLowerCase() === next.distro
+    ? { distro: current.distro, state: next.state }
+    : next
+}
+
 export type CreateFromPickerRefs = {
   defaultBaseRef: string | null
   searchResults: string[]
   isSearching: boolean
-  /** The stopped WSL distro that refused the last read; null when the refs are current. */
-  refusedWslDistro: string | null
+  /** The WSL distro that refused the last read; null when the refs are current. */
+  refusedWslDistro: RefusedWslDistro | null
   /** The user's Retry: reads again as a user act, which may start the distro. */
   retryStartingWslDistro: () => void
 }
@@ -49,7 +72,7 @@ export function useCreateFromPickerRefs(args: {
   const [defaultBaseRef, setDefaultBaseRef] = React.useState<string | null>(null)
   const [searchResults, setSearchResults] = React.useState<string[]>([])
   const [isSearching, setIsSearching] = React.useState(false)
-  const [refusedWslDistro, setRefusedWslDistro] = React.useState<string | null>(null)
+  const [refusedWslDistro, setRefusedWslDistro] = React.useState<RefusedWslDistro | null>(null)
   // Retry's wake rides only the next dispatch of each read; a cancelled search drops it.
   const [wakeSeq, setWakeSeq] = React.useState(0)
   const wakeSeqRef = React.useRef(0)
@@ -74,7 +97,10 @@ export function useCreateFromPickerRefs(args: {
           return
         }
         if (result.refusedWslDistro) {
-          setRefusedWslDistro(result.refusedWslDistro)
+          setRefusedWslDistro({
+            distro: result.refusedWslDistro,
+            state: result.refusedWslDistroState ?? 'stopped'
+          })
           return
         }
         rememberRefs(repoKey, { defaultBaseRef: result.defaultBaseRef })
@@ -84,9 +110,9 @@ export function useCreateFromPickerRefs(args: {
         if (stale) {
           return
         }
-        const distro = wslNotRunningRefusalDistro(error)
-        if (distro) {
-          setRefusedWslDistro(distro)
+        const refusal = wslRefusalOf(error)
+        if (refusal) {
+          setRefusedWslDistro(refusal)
         }
       })
     return () => {
@@ -133,12 +159,12 @@ export function useCreateFromPickerRefs(args: {
           if (stale) {
             return
           }
-          const distro = wslNotRunningRefusalDistro(error)
-          if (distro) {
-            setRefusedWslDistro((current) => current ?? distro)
+          const refusal = wslRefusalOf(error)
+          if (refusal) {
+            setRefusedWslDistro((current) => withKnownSpelling(refusal, current))
           }
           setSearchResults(
-            distro && !trimmedQuery ? (lastKnownRefsByRepo.get(repoKey)?.refs ?? []) : []
+            refusal && !trimmedQuery ? (lastKnownRefsByRepo.get(repoKey)?.refs ?? []) : []
           )
         })
         .finally(() => {

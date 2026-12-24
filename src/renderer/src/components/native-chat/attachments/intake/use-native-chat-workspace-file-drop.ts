@@ -29,11 +29,7 @@ export type NativeChatResolvedPathSink = (
 
 type WorkspaceFileDropHandlers = {
   onDragOverCapture: DragEventHandler<HTMLDivElement>
-  /** `attachTo`: a destination inside the pane that takes this drop instead of the composer. */
-  onDropCapture: (
-    event: React.DragEvent<HTMLDivElement>,
-    attachTo?: NativeChatResolvedPathSink
-  ) => void
+  onDropCapture: DragEventHandler<HTMLDivElement>
 }
 
 type Args = {
@@ -91,8 +87,8 @@ export function useNativeChatWorkspaceFileDrop({
     [disabled]
   )
 
-  const onDropCapture = useCallback<WorkspaceFileDropHandlers['onDropCapture']>(
-    (event, attachTo) => {
+  const onDropCapture = useCallback<DragEventHandler<HTMLDivElement>>(
+    (event) => {
       if (!hasWorkspaceFileDragType(event.dataTransfer)) {
         return
       }
@@ -157,10 +153,11 @@ export function useNativeChatWorkspaceFileDrop({
       }
 
       const targetHost = parseExecutionHostId(targetExecutionHostId)
-      const attach = attachTo ?? attachResolvedPaths
-      attach(dragPaths.paths, targetHost?.kind === 'ssh' ? targetHost.targetId : undefined, {
-        targetOwnerIsCurrent
-      })
+      attachResolvedPaths(
+        dragPaths.paths,
+        targetHost?.kind === 'ssh' ? targetHost.targetId : undefined,
+        { targetOwnerIsCurrent }
+      )
     },
     [attachResolvedPaths, disabled, setNotice, structuredWorktreeId, terminalTabId]
   )

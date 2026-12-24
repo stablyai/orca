@@ -5,12 +5,14 @@ import {
   resolveCodexCommandForDelete,
   resolveOpenCodeCommandForDelete
 } from '../../codex-cli/command'
+import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
@@ -124,12 +126,14 @@ async function runNativeDelete(
       ? await resolveCodexCommandForDelete()
       : await resolveOpenCodeCommandForDelete()
   signal?.throwIfAborted()
+  // Orca's copy must not leave its background service running from the release folder.
+  const privateServer = standalone || program === installedManagedAgentCommand('opencode2')
   const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
   try {
     const result = await runProcess(
       {
         program,
-        args: deleteArgs(agent, sessionId, standalone),
+        args: deleteArgs(agent, sessionId, privateServer),
         env: childEnv,
         timeoutMs: CLI_TIMEOUT_MS,
         maxOutputBytes: MAX_OUTPUT_BYTES,
@@ -148,7 +152,7 @@ async function runNativeDelete(
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }
@@ -190,7 +194,7 @@ async function runWslDelete(args: {
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }

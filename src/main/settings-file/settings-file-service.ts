@@ -2,10 +2,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { homedir } from 'node:os'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import type {
   SettingsFileState,
   SettingsFileStatus
 } from '../../shared/settings/settings-file/settings-file-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
 import { editSettingsFile, parseSettingsFile } from './settings-file-document'
 import {
@@ -45,12 +47,12 @@ export type SettingsFileAppliedListener = (change: {
 export type SettingsFileStatusListener = (status: SettingsFileStatus) => void
 
 export class SettingsFileService {
-  private readonly defaults = getDefaultSettings(homedir())
+  private readonly defaults: GlobalSettings
   private readonly appliedListeners = new Set<SettingsFileAppliedListener>()
   private readonly statusListeners = new Set<SettingsFileStatusListener>()
   private values: SettingsFileValues | null = null
   private lastText: string | null = null
-  private status: Omit<SettingsFileStatus, 'path' | 'pendingCount'> = {
+  private status: Omit<SettingsFileStatus, 'path' | 'displayPath' | 'pendingCount'> = {
     state: 'missing',
     ignoredKeys: [],
     invalidKeys: []
@@ -63,8 +65,10 @@ export class SettingsFileService {
 
   constructor(
     private readonly store: SettingsFileStore,
-    readonly path: string
+    readonly path: string,
+    private readonly home = homedir()
   ) {
+    this.defaults = getDefaultSettings(home)
     store.onSettingsApplied((previous, next) => {
       if (this.applying) {
         return
@@ -139,6 +143,7 @@ export class SettingsFileService {
   getStatus(): SettingsFileStatus {
     return {
       path: this.path,
+      displayPath: collapseHomePath(this.path, this.home),
       pendingCount: Object.keys(this.readState().pending).length,
       ...this.status
     }
@@ -288,7 +293,7 @@ export class SettingsFileService {
       // The changes stay pending in the profile and are retried.
       this.status = {
         ...this.status,
-        writeError: error instanceof Error ? error.message : String(error)
+        writeError: errorMessage(error)
       }
     }
   }

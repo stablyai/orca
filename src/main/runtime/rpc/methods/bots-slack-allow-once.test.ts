@@ -7,6 +7,11 @@ import { requestConnector } from '../../../connector-cloud/connector-cloud-reque
 import type { RpcContext } from '../core'
 import { BOT_SLACK_METHODS } from './bots-slack'
 
+vi.mock('../../../orca-profiles/cloud-auth/active-team-capabilities', async (original) => ({
+  ...(await original<object>()),
+  getActiveOrcaSessionAccount: () => account
+}))
+
 const ALLOW = {
   state: 'allow',
   authorizeUrl: 'https://slack.com/oauth/v2/authorize?client_id=1.1',
@@ -91,8 +96,10 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
     }
   }
   const method = BOT_SLACK_METHODS.find((entry) => entry.name === name)!
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named method takes these fields and reads only this much of the context.
-  return Promise.resolve(method.handler(params as never, context as unknown as RpcContext))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
+  const parsed = method.params!.parse(params) as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.
+  return Promise.resolve(method.handler(parsed, context as unknown as RpcContext))
 }
 const setUp = (extra: object = {}, scope?: object) =>
   call('bots.slack.setUpApp', { botId: 'scout', teamId: 'T1', ...extra }, scope)
@@ -106,6 +113,29 @@ it('asks as today without viaOrca, and never spends the owner’s approval for a
     ['POST', '{"v":1,"teamId":"T1"}'],
     ['POST', '{"v":1,"teamId":"T1"}']
   ])
+})
+
+it('asks the admin for the owner, never for a teammate', async () => {
+  const ask = { viaOrca: true, adminRequest: 'send' }
+  const requested = { ...TODAY, adminApproval: 'requested' }
+  answers.push({ status: 200, body: requested }, { status: 200, body: TODAY })
+  expect(await setUp(ask)).toEqual({ ok: true, value: requested })
+  await setUp(ask, { kind: 'bot-share', botId: 'scout', accountId: 'lee' })
+  expect(sent).toEqual([
+    ['POST', '{"v":1,"teamId":"T1","viaOrca":true,"adminRequest":"send"}'],
+    ['POST', '{"v":1,"teamId":"T1"}']
+  ])
+})
+
+it('passes the question about an admin on for a named account too', async () => {
+  const requested = { ...TODAY, adminApproval: 'requested' }
+  const named = { botId: 'scout', teamId: 'T1', viaOrca: true, adminRequest: 'offer' }
+  const send = () => call('bots.slack.setUpAppForAccount', { ...named, expectedAccountId: 'sam' })
+  answers.push({ status: 200, body: requested })
+  expect(await send()).toEqual({ ok: true, value: requested })
+  account = 'lee'
+  expect(await send()).toEqual({ ok: false, error: 'account_changed' })
+  expect(sent).toEqual([['POST', '{"v":1,"teamId":"T1","viaOrca":true,"adminRequest":"offer"}']])
 })
 
 it('shows a teammate nothing of the owner’s approval', async () => {

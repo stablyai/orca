@@ -296,7 +296,7 @@ describe('BotPermissionSettings', () => {
     const followingBot = makeBot({ agent: 'claude', hostId: PAIRED_HOST_ID })
     const update = vi.fn(async () => followingBot)
     const { rerender } = renderWithTooltip(
-      <SettingsControlsOffContext.Provider value={true}>
+      <SettingsControlsOffContext.Provider value>
         <fieldset disabled>
           <RowValueProbe bot={followingBot} computer="studio-mini" />
           <BotPermissionSettings bot={followingBot} update={update} />
@@ -319,7 +319,7 @@ describe('BotPermissionSettings', () => {
     })
     rerender(
       <TooltipProvider delayDuration={0}>
-        <SettingsControlsOffContext.Provider value={true}>
+        <SettingsControlsOffContext.Provider value>
           <fieldset disabled>
             <RowValueProbe bot={pinnedBot} computer="studio-mini" />
             <BotPermissionSettings bot={pinnedBot} update={update} />

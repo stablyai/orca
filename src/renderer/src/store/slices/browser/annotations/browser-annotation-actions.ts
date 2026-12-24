@@ -1,14 +1,15 @@
 import { isBrowserAnnotationPageFull } from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserSlice, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 
 import {
   retainBrowserAnnotationMarkerIds,
   sanitizeBrowserPageAnnotation
 } from '../annotations/browser-page-annotation'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
+import type { AppStoreSet } from '../../../types'
 
 export function createBrowserAnnotationActions(
-  set: BrowserSliceSet
+  set: AppStoreSet
 ): Pick<
   BrowserSlice,
   | 'addBrowserPageAnnotation'

@@ -129,6 +129,9 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     const pty = this.ptysById.get(ptyId)
     if (pty) {
       pty.outputObservedSince = null
+      // Foreground reads judged the previous process.
+      pty.screenIdleRefusals = 0
+      pty.screenIdleUnnamed = false
     }
     // Why: a provider response belongs to the process generation that issued
     // it; a respawn must neither reuse its frame nor join its in-flight call.

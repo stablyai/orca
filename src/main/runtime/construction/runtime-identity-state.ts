@@ -96,7 +96,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected readonly automation!: RuntimeAutomationController
 
-  protected readonly artifacts = new RuntimeArtifactController()
+  readonly artifacts = new RuntimeArtifactController(() => this.store?.getSettings?.())
 
   protected readonly orchestrationEnvironmentTransport!: OrchestrationEnvironmentTransport | null
 
@@ -341,13 +341,15 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
     readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
-    isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
+    // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
+    isSettledForDelivery: (ptyId) =>
+      this.getPaneTerminalAgent(ptyId) !== null && this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
       this.readCaughtUpComposerTypedText(ptyId) === '' && !this.isPtyAwaitingUserInput(ptyId),
     readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
     hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
       this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
-    readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId)
+    readScreenClearingBlockedTail: (id, tail) => this.readScreenClearingBlockedTailForPty(id, tail)
   }
 
   protected readonly terminalWait = new LazyRuntimeTerminalWait(

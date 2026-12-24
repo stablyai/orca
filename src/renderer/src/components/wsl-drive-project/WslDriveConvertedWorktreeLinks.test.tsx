@@ -37,6 +37,7 @@ it('offers Repair for WSL Git worktree links on a project already on Git for Win
       projectId="p"
       repoIds={['r']}
       repoPath="C:\src\app"
+      runsWindowsGit
       acceptsNewWork={false}
       resolution={resolveProjectExecutionRuntime({
         appPlatform: 'win32',

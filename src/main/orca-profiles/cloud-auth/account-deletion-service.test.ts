@@ -91,7 +91,7 @@ describe('account-deletion-service', () => {
     })
     await expect(
       startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1')
-    ).resolves.toEqual({ status: 'deleting' })
+    ).resolves.toEqual({ status: 'deleting', userId: 'usr_1' })
     expect(sessionFetch.mock.calls.map(([url, init]) => [url, init?.credentials])).toEqual([
       [expect.stringContaining('/v1/desktop/account/deletion'), 'omit'],
       [expect.stringContaining('/v1/desktop/account/deletion'), 'omit']
@@ -139,7 +139,7 @@ describe('account-deletion-service', () => {
     const deletingFetch = vi.fn<typeof fetch>(async () => jsonReply(202, { status: 'deleting' }))
     await expect(
       startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', deletingFetch)
-    ).resolves.toEqual({ status: 'deleting' })
+    ).resolves.toEqual({ status: 'deleting', userId: 'usr_1' })
     expect(JSON.parse(String(deletingFetch.mock.calls[0][1]?.body))).toEqual({
       email: 'jane@example.com',
       refreshToken: 'refresh-stored-in-main'
@@ -150,7 +150,7 @@ describe('account-deletion-service', () => {
     )
     await expect(
       startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', problemFetch)
-    ).resolves.toEqual({ status: 'started_with_problem' })
+    ).resolves.toEqual({ status: 'started_with_problem', userId: 'usr_1' })
   })
 
   it('maps 409 blocked, 409 already_frozen, and 401 invalid_grant without refresh retry', async () => {

@@ -1,5 +1,6 @@
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { noteMobileNativeChatSetupRowsTail } from '../bot-cards/mobile-native-chat-setup-run'
 import { nativeChatToolFoldKind } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { isOrphanRowId } from '../../../../../../src/shared/native-chat/tools/native-chat-folded-tool-results'
 import { subagentItemBlock } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
@@ -122,6 +123,16 @@ export function projectMobileNativeChatTail(
   const unchanged =
     rebuilt.length === dropped.length && rebuilt.every((unit, index) => unit === dropped[index])
   const keptRows = previous.rows.length - dropped.reduce((sum, unit) => sum + unit.rows.length, 0)
+  const rows = unchanged
+    ? previous.rows
+    : replaceTail(
+        previous.rows,
+        keptRows,
+        rebuilt.flatMap((unit) => unit.rows)
+      )
+  if (rows !== previous.rows) {
+    noteMobileNativeChatSetupRowsTail(rows, previous.rows, keptRows)
+  }
   return {
     input,
     agent,
@@ -133,13 +144,7 @@ export function projectMobileNativeChatTail(
     ),
     kinds,
     units: replaceTail(previous.units, from, rebuilt),
-    rows: unchanged
-      ? previous.rows
-      : replaceTail(
-          previous.rows,
-          keptRows,
-          rebuilt.flatMap((unit) => unit.rows)
-        )
+    rows
   }
 }
 

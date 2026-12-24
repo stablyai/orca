@@ -111,7 +111,7 @@ export function TaskPageLinearProjectFields({
               disabled={newLinearProjectSubmitting}
               className="flex items-center gap-1.5 rounded-md border border-border/80 bg-muted/15 px-2 py-1 text-xs text-foreground/80 transition-colors hover:bg-muted/50 active:bg-muted disabled:opacity-50"
             >
-              <UserRound className="size-3.5 text-muted-foreground/70" />
+              <UserRound className="size-3.5 text-muted-foreground opacity-70 forced-colors:opacity-100" />
               <span className="max-w-[120px] truncate">
                 {newLinearProjectMembers.data.find((member) => member.id === newLinearProjectLeadId)
                   ?.displayName ?? t('auto.components.TaskPage.34da8ac06c', 'Lead')}
@@ -140,7 +140,7 @@ export function TaskPageLinearProjectFields({
                   )}
                 >
                   <span className="flex items-center gap-2">
-                    <UserRound className="size-3.5 text-muted-foreground/50" />
+                    <UserRound className="size-3.5 text-muted-foreground opacity-50 forced-colors:opacity-100" />
                     {t('auto.components.TaskPage.cfaadb6b22', 'No lead')}
                   </span>
                   {newLinearProjectLeadId === null ? <Check className="size-3" /> : null}
@@ -165,7 +165,7 @@ export function TaskPageLinearProjectFields({
                           className="size-3.5 flex-none rounded-full"
                         />
                       ) : (
-                        <UserRound className="size-3.5 flex-none text-muted-foreground/70" />
+                        <UserRound className="size-3.5 flex-none text-muted-foreground opacity-70 forced-colors:opacity-100" />
                       )}
                       <span className="truncate">{member.displayName}</span>
                     </span>
@@ -231,7 +231,7 @@ export function TaskPageLinearProjectFields({
                             className="size-3.5 flex-none rounded-full"
                           />
                         ) : (
-                          <UserRound className="size-3.5 flex-none text-muted-foreground/70" />
+                          <UserRound className="size-3.5 flex-none text-muted-foreground opacity-70 forced-colors:opacity-100" />
                         )}
                         <span className="truncate">{member.displayName}</span>
                       </span>
@@ -251,7 +251,7 @@ export function TaskPageLinearProjectFields({
               disabled={newLinearProjectSubmitting}
               className="flex items-center gap-1.5 rounded-md border border-border/80 bg-muted/15 px-2 py-1 text-xs text-foreground/80 transition-colors hover:bg-muted/50 active:bg-muted disabled:opacity-50"
             >
-              <Tag className="size-3.5 text-muted-foreground/70" />
+              <Tag className="size-3.5 text-muted-foreground opacity-70 forced-colors:opacity-100" />
               <span>
                 {newLinearProjectLabelIds.length === 0
                   ? t('auto.components.TaskPage.d0ca4aa1d0', 'Labels')

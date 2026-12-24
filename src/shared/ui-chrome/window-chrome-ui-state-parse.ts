@@ -14,14 +14,11 @@ import {
   type RightSidebarTab
 } from './ui-chrome-types'
 import type { WindowChromeUIState } from './window-chrome-ui-state'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_LEFT_SIDEBAR_WIDTH = 500
 export const MAX_RIGHT_SIDEBAR_WIDTH = 4000
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function clampSidebarWidth(value: unknown, maxWidth: number): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {

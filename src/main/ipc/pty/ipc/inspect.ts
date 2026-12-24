@@ -271,7 +271,7 @@ export function installPtyInspectIpcHandlers(deps: {
     }
   )
 
-  // Predeclare serializer ownership before spawn; see docs/mobile-prefer-renderer-scrollback.md.
+  // Predeclare serializer ownership before spawn to suppress daemon seeding.
   ipcMain.handle(
     'pty:declarePendingPaneSerializer',
     async (event, args: { paneKey?: unknown }): Promise<number> => {

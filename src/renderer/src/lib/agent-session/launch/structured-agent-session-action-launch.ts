@@ -193,7 +193,7 @@ export async function openTerminalForDeclinedChat(
     useAppStore.getState().setActiveTabType('terminal', worktreeId)
     focusTerminalTabSurface(replacement.id)
   }
-  // Switch-on, main's close lands later and shows the group's active tab: make it the terminal.
+  // Main's close lands later and shows the group's active tab: make it the terminal.
   const showsFirst = foreground
   if (showsFirst) {
     showReplacement()

@@ -51,9 +51,7 @@ export async function resolveChatProjectEnv(
     provider === 'hermes' ||
     !isNativeLocalLocation(location) ||
     !isOrcaSessionId(sessionId) ||
-    location.workspaceKind !== 'git-worktree' ||
-    !store.getProjects ||
-    !store.getProjectHostSetups
+    location.workspaceKind !== 'git-worktree'
   ) {
     return {}
   }

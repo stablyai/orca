@@ -14,6 +14,7 @@ import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjec
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
+import { projectRunsWindowsGit } from '../../../../../../shared/execution-host/project-runtime-preference'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 
 type RepositoryWindowsRuntimeSectionProps = {
@@ -73,22 +74,13 @@ export function RepositoryWindowsRuntimeSection({
       keywords={searchKeywords(
         [
           repoDisplayName,
-          { key: 'auto.components.settings.repository.search.runtime', fallback: 'runtime' },
-          { key: 'auto.components.settings.repository.search.execution', fallback: 'execution' },
-          {
-            key: 'auto.components.settings.repository.search.windowsHost',
-            fallback: 'windows host'
-          },
-          { key: 'auto.components.settings.repository.search.wsl', fallback: 'wsl' },
-          { key: 'auto.components.settings.repository.search.distro', fallback: 'distro' },
-          {
-            key: 'auto.components.settings.repository.search.agentRuntime',
-            fallback: 'agent runtime'
-          },
-          {
-            key: 'auto.components.settings.repository.search.skillRuntime',
-            fallback: 'skill runtime'
-          }
+          ['auto.components.settings.repository.search.runtime', 'runtime'],
+          ['auto.components.settings.repository.search.execution', 'execution'],
+          ['auto.components.settings.repository.search.windowsHost', 'windows host'],
+          ['auto.components.settings.repository.search.wsl', 'wsl'],
+          ['auto.components.settings.repository.search.distro', 'distro'],
+          ['auto.components.settings.repository.search.agentRuntime', 'agent runtime'],
+          ['auto.components.settings.repository.search.skillRuntime', 'skill runtime']
         ],
         t
       )}
@@ -115,6 +107,7 @@ export function RepositoryWindowsRuntimeSection({
           repoIds={project.sourceRepoIds}
           repoPath={repo.path}
           acceptsNewWork={d1cAvailable}
+          runsWindowsGit={projectRunsWindowsGit(project)}
           resolution={resolveProjectExecutionRuntime({
             appPlatform: 'win32',
             projectId: project.id,

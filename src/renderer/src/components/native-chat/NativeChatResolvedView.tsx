@@ -19,6 +19,7 @@ import { NativeChatComposerTrayStack } from './composer/tray/NativeChatComposerT
 import { useNativeChatCanSend } from './host-access/use-native-chat-can-send'
 import { NativeChatInteractiveCard } from './prompts/NativeChatInteractiveCard'
 import type { NativeChatComposerHandle } from './composer/native-chat-composer-types'
+import { approvalHoldsComposer } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { nativeChatAskRequiresTerminal } from '../../../../shared/native-chat/native-chat-agent-support'
 import { useNativeChatTerminalPromptCard } from './prompts/use-native-chat-interactive-prompt-card'
 import { NativeChatPromptStrip } from './prompts/NativeChatPromptCollapse'
@@ -334,7 +335,8 @@ export function NativeChatResolvedView({
                 onAnswerInTerminal={onSwitchToTerminal}
                 onDismiss={promptCardPresentation.dismiss}
                 onCollapse={
-                  mountedPromptCard?.kind === 'approval' && mountedPromptCard.approval.startupDialog
+                  mountedPromptCard?.kind === 'approval' &&
+                  approvalHoldsComposer(mountedPromptCard.approval)
                     ? undefined
                     : promptCardPresentation.collapse
                 }

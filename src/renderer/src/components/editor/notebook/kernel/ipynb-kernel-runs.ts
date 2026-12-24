@@ -6,8 +6,9 @@ import {
   type NotebookKernelSession
 } from './ipynb-kernel-store'
 
-export function startRun(): CellRun {
+export function startRun(code?: string): CellRun {
   return {
+    code,
     outputs: [],
     clearOnNextOutput: false,
     executionCount: null,

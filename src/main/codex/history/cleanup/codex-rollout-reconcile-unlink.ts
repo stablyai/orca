@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { normalizeRuntimePathForComparison as norm } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexStateThreadInfo } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
-import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references-contract'
 import { codexRolloutThreadId } from './codex-rollout-names'
 import {
   freedBytesOf,

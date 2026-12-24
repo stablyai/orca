@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { joinSentences } from './sentence-joining'
+import {
+  endsInCjkText,
+  joinSentences,
+  sentenceSeparatorAfter,
+  sentenceStop
+} from './sentence-joining'
 
 describe('joining catalog sentences', () => {
   it('puts the stop after a closing mark that ends a Chinese sentence', () => {
@@ -20,5 +25,14 @@ describe('joining catalog sentences', () => {
 
   it('skips empty sentences', () => {
     expect(joinSentences(['', '第一句', '', 'Second.'])).toBe('第一句。Second.')
+  })
+
+  it('treats Han text outside the BMP ideographs as CJK at the end of a sentence', () => {
+    expect(endsInCjkText('人々')).toBe(true)
+    expect(endsInCjkText('田中𠮷')).toBe(true)
+    expect(endsInCjkText('応答が重複しました（人々）')).toBe(true)
+    expect(sentenceStop('𠮷')).toBe('。')
+    expect(sentenceSeparatorAfter('人々」')).toBe('。')
+    expect(joinSentences(['人々」', '次へ'])).toBe('人々」。次へ')
   })
 })

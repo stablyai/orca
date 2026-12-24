@@ -230,6 +230,7 @@ export async function sendTelegramActionPost(
   }
   const destThread = dest.kind === 'message' ? dest.threadId : undefined
   try {
+    // No signal: aborting a request already sent can't unsend it, and would lose its reply chain below.
     const sent = await entry.client.sendMessageWithHtmlFallback({
       chatId: dest.chatId,
       html,
@@ -237,8 +238,7 @@ export async function sendTelegramActionPost(
       messageThreadId: destThread,
       replyToMessageId: dest.kind === 'message' ? dest.messageId : undefined,
       explicitReply: dest.kind === 'message',
-      disableWebPagePreview: true,
-      signal: context.signal
+      disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
     if (dest.kind === 'message' && threadId === undefined) {

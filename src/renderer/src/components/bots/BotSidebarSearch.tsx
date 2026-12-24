@@ -12,8 +12,8 @@ import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBots
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { createBotSidebarSearchIndex } from '../../../../shared/bots/bot-sidebar-search'
-import { getBotPurpose, useBotPurposeReader } from './bot-purpose-cache'
-import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
+import { getBotPurpose, useBotPurposeReader } from './create/bot-purpose-cache'
+import { refreshBotPurposes, useKnownBotPurposes } from './create/use-bot-purposes'
 import {
   BotSearchResultRow,
   useBotSearchMenuActions,

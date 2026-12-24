@@ -13,8 +13,8 @@ import {
   publishHostBotOthersWork,
   publishHostBots,
   publishHostBotStatuses
-} from '../../../../bots/host-bot-store'
-import { phoneBotSchema, type PhoneBot } from '../../../../bots/host-bots-operations'
+} from '../../../../bots/core/host-bot-store'
+import { phoneBotSchema, type PhoneBot } from '../../../../bots/core/host-bots-operations'
 import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { MobileBotCardHostContext, type MobileBotCardHost } from './mobile-bot-card-host'
 import { MobileBotRequestCard } from './MobileBotRequestCard'
@@ -43,7 +43,7 @@ vi.mock('../messages/MobileNativeChatEventSheet', () => ({
   MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: unknown }) =>
     visible ? children : null
 }))
-vi.mock('../../../../bots/MobileBotAvatar', () => ({
+vi.mock('../../../../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: (props: Record<string, unknown>) =>
     createElement('View', { testID: 'mock-bot-avatar', ...props })
 }))

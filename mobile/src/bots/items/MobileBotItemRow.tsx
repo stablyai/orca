@@ -26,7 +26,7 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
 export function MobileBotItemRow({

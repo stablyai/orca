@@ -208,6 +208,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['calendar', 'suggest-time'],
     summary: 'Find free times for you and other people',
+    rootHelp: { section: 'Bots', order: 1, summary: 'Free times for you and other people' },
     usage:
       'orca calendar suggest-time --with <email> --duration <30m> [--hours 09:00-17:00] [--from <day|time>] [--to <day|time>] [--account <email>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'with', 'duration', 'hours', 'from', 'to', 'account'],

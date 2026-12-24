@@ -12,6 +12,7 @@ const item = {
 
 function readContext(latestOpinionatedReviews: unknown, errors?: unknown[]) {
   const pullRequest = {
+    viewerDidAuthor: false,
     body: 'Body',
     headRefOid: 'head',
     baseRefOid: 'base',
@@ -63,4 +64,19 @@ it('loses only the verdicts when GitHub cannot return them', async () => {
     metadata: { body: 'Body', headSha: 'head', baseSha: 'base' },
     viewedStates: { pullRequestId: 'PR_7', viewedStates: new Map([['src/a.ts', 'VIEWED']]) }
   })
+})
+
+it("counts only the viewer's own standing approval", async () => {
+  const viewerApprovedAfter = async (state: string) => {
+    const { viewerReview } = await readContext({
+      nodes: [
+        { state: 'APPROVED', viewerDidAuthor: false, author: { login: 'approver' } },
+        { state, viewerDidAuthor: true, author: { login: 'viewer' } }
+      ]
+    })
+    return viewerReview?.approved
+  }
+
+  expect(await viewerApprovedAfter('APPROVED')).toBe(true)
+  expect(await viewerApprovedAfter('DISMISSED')).toBe(false)
 })

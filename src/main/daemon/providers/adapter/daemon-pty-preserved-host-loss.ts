@@ -148,7 +148,7 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
           // The drop detached these streams; panes re-attach as they do on the current daemon.
           const ids = [...this.sessionsAwaitingDaemonRecovery]
           for (const id of ids) {
-            this.emitWriteUnavailable(id, this.lastLostConnection)
+            this.emitWriteUnavailable({ id, lostConnection: this.lastLostConnection })
           }
         }
       })

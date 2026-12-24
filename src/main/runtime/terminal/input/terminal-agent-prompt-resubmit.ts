@@ -7,10 +7,7 @@ import {
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
-import {
-  isAgentPromptStalledError,
-  verifyAgentPromptSubmission
-} from './agent-prompt-submission-verification'
+import { agentPromptSettledWithin } from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -35,6 +32,8 @@ type HeldAgentPrompt = {
   assertWritable?: () => void
   prompt: string | undefined
   heldBudgetMs: number
+  /** The retry runs on after its send, so it holds no receipt up. */
+  outlivesSend?: true
 }
 
 /** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
@@ -52,8 +51,16 @@ function armsOmpLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): bool
   return options.inputKind === 'launch' && options.composerReady === true
 }
 
+/** Whether a dsh brief keeps retrying past its send: a slow start refuses Enter for longer than a
+ *  worker start may wait (#60465). Only a caller that keeps its write guard until then arms it. */
+function armsDshBriefRetry(options: RuntimeAgentPromptWriteOptions): boolean {
+  return options.inputKind === 'orchestration' && options.onHeldPromptRetry !== undefined
+}
+
 export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
-  /** The extra Enters a send waits for; OpenCode's and OMP's retries run on after the send instead. */
+  protected abstract assertForegroundBeforeEnter(ptyId: string): Promise<void>
+
+  /** The extra Enters a send waits for; OpenCode's, OMP's and a dsh brief's retries run on after the send instead. */
   protected resubmitHeldAgentPromptForSend(
     ptyId: string,
     generation: number,
@@ -61,8 +68,10 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     held: HeldAgentPrompt
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
-    const retriesAfterSend = agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
-    // Why: a busy Pi, OMP, OpenCode or Cursor steers or queues the send, with no new turn edge to end the wait on.
+    const retriesDshBrief = agent === 'dsh' && armsDshBriefRetry(options)
+    const retriesAfterSend =
+      retriesDshBrief || agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
+    // Why: a busy Pi, OMP, OpenCode, Cursor or dsh steers or queues the send, with no new turn edge to end the wait on.
     const queuesWhileBusy = retriesAfterSend || agent === 'pi' || agent === 'cursor'
     if (queuesWhileBusy && held.baseline.status === 'working') {
       return Promise.resolve(0)
@@ -73,9 +82,15 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     if (!retriesAfterSend) {
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
     }
-    if (agent === 'omp' ? armsOmpLaunchSubmitRetry(options) : armsOpenCodePasteRetry(held)) {
+    if (
+      retriesDshBrief ||
+      (agent === 'omp' ? armsOmpLaunchSubmitRetry(options) : armsOpenCodePasteRetry(held))
+    ) {
       // Why: its first recheck is a second away, so it must not delay the send's acceptance.
-      const retry = this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held).then(
+      const retry = this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, {
+        ...held,
+        outlivesSend: true
+      }).then(
         () => undefined,
         () => undefined
       )
@@ -137,7 +152,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
       signal: this.getPtyLifecycleSignal(ptyId),
-      beforeWrite: assertMailNoticeWritable
+      beforeWrite: () => this.assertForegroundBeforeEnter(ptyId).then(assertMailNoticeWritable)
     }
     return async () => {
       const resubmits = await this.resubmitHeldAgentPrompt(
@@ -187,9 +202,13 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     // Why one recheck past the budget: the burst can end just before it, and a held prompt still needs Enter then.
     const initialDeadline = retryStartedAt + held.heldBudgetMs + recheckMs
     let deadline = initialDeadline
-    // Federated orchestration dispatches stay inside the fixed budget so home attach timeouts do not expire mid-retry.
+    // An orchestration send that waits for its retry stays inside the fixed budget so home attach timeouts do not expire mid-retry.
     const launchpadExtensionMs =
-      readsDshDraft && options.inputKind !== 'orchestration' ? DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS : 0
+      readsDshDraft && (held.outlivesSend || options.inputKind !== 'orchestration')
+        ? DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS
+        : 0
+    // Why: a slow-starting dsh may not have painted the paste yet; only a send that waits must give up on that.
+    const firstGoneReadEnds = openCode || agent === 'pi' || (readsDshDraft && !held.outlivesSend)
     const hardDeadline = Math.max(deadline, retryStartedAt + launchpadExtensionMs)
     let resubmits = 0
     let gatedResubmits = 0
@@ -222,13 +241,11 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
-          // dsh and Pi paint their draft at once and OpenCode once a file stat resolves; gated retries
+          // A running dsh and Pi paint their draft at once and OpenCode once a file stat resolves; gated retries
           // and Copilot require two consecutive gone reads so a single mid-repaint frame does not abort
           // the retry budget.
           if (
-            readsDshDraft ||
-            openCode ||
-            agent === 'pi' ||
+            firstGoneReadEnds ||
             ((gatedResubmits > 0 || copilot) && ++consecutiveGoneReads >= 2)
           ) {
             return resubmits
@@ -240,7 +257,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
           if (!(await holdsPrompt())) {
-            if (readsDshDraft || openCode || agent === 'pi' || ++consecutiveGoneReads >= 2) {
+            if (firstGoneReadEnds || ++consecutiveGoneReads >= 2) {
               return resubmits
             }
             continue
@@ -324,27 +341,5 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       agent,
       agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
     )
-  }
-}
-
-/** True once a turn started, or a permission prompt or new process makes another Enter unsafe. */
-async function agentPromptSettledWithin(
-  held: HeldAgentPrompt,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
-  pollMs?: number
-): Promise<boolean> {
-  try {
-    await verifyAgentPromptSubmission({
-      baseline: held.baseline,
-      readActivity: held.readActivity,
-      allowOutputEvidence: false,
-      timeoutMs,
-      pollMs,
-      signal
-    })
-    return true
-  } catch (error) {
-    return !isAgentPromptStalledError(error)
   }
 }

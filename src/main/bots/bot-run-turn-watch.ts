@@ -1,5 +1,6 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
 import { randomUUID } from 'node:crypto'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalSubmission,
@@ -90,7 +91,10 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | 'waiting-background' | null> {
+): Promise<BotTurnEnd | { waitingSince: AgentJournalCursor | undefined } | null> {
+  const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
+  // Work that ends during the journal read may open a follow-up turn that read missed.
+  const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null
@@ -145,12 +149,7 @@ async function readRunTurn(
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
-    return resolveRunBackgroundWork(
-      observed.journal,
-      sent,
-      host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false,
-      capExpired
-    )
+    return resolveRunBackgroundWork(observed.journal, sent, [liveBefore, liveWork()], capExpired)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {
@@ -262,7 +261,6 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
-      let waitingBackground = false
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
@@ -271,7 +269,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
         power: options?.power,
-        onClear: () => !ended && ((changes += 1), waitingBackground && wake()),
+        onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
@@ -320,9 +318,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             waitForBackground,
             bgWait.expired()
           ).catch(() => unavailable('unread'))
-          waitingBackground = end === 'waiting-background'
-          if (end === 'waiting-background') {
-            bgWait.arm()
+          if (end && 'waitingSince' in end) {
+            bgWait.arm(end.waitingSince)
           } else if (end && !ended) {
             return end
           }

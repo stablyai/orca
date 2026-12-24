@@ -159,7 +159,7 @@ export function registerSharedBotHostsHandlers(args: {
   setSharedHosts(
     keptSharedHostRegistry(
       hosts.store,
-      () => hosts.listed(),
+      (among) => hosts.listed(among),
       () => hosts.ready(),
       teamSharingOn
     )

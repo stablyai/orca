@@ -98,7 +98,7 @@ export function getRuntimeClientEventEnvironmentIds(
   return [...ids]
 }
 
-/** Use transport evidence, not nullable probe status: unverifiable probes can coexist with live events and must not drop subscriptions (ssh-execution-boundary.md). */
+/** Use transport evidence, not nullable probe status: unverifiable probes can coexist with live events and must not drop subscriptions (docs/agents-md-refs/ssh-execution-boundary.md). */
 function isRuntimeHostStillInContact(
   state: RuntimeEnvironmentStoreSyncState,
   environmentId: string

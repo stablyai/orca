@@ -119,24 +119,20 @@ async function admitConnect(
   // Coalesce concurrent connects to avoid leaking the first session.
   const existing = connectInFlight.get(targetId)
   let replacePendingTransport = false
-  if (existing) {
-    if (isCurrentConnectAttempt(targetId, existing.authority)) {
-      // A user's connect joining a quiet retry makes it an ordinary connect (#29626).
-      if (!quiet && existing.quiet) {
-        existing.quiet.active = false
-      }
-      return existing.promise
+  if (existing && isCurrentConnectAttempt(targetId, existing.authority)) {
+    // A user's connect joining a quiet retry makes it an ordinary connect (#29626).
+    if (!quiet && existing.quiet) {
+      existing.quiet.active = false
     }
+    return existing.promise
   }
   const observedAuthority = admittedConnectAuthority(targetId, admissionAuthority)
   if (!observedAuthority) {
     throw createCancelledConnectAttemptError()
   }
-  if (existing) {
-    if (connectInFlight.get(targetId) === existing) {
-      connectInFlight.delete(targetId)
-      replacePendingTransport = true
-    }
+  if (existing && connectInFlight.get(targetId) === existing) {
+    connectInFlight.delete(targetId)
+    replacePendingTransport = true
   }
   if (!isCurrentSshProviderAuthority(observedAuthority)) {
     throw createCancelledConnectAttemptError()

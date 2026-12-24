@@ -288,10 +288,8 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       if (targetsHost && windowOwns(worktreeId)) {
         this.notifier?.focusEditorTab?.(tab.id, worktreeId)
       }
-    } else {
-      if (targetsHost && windowOwns(worktreeId)) {
-        this.notifier?.focusEditorTab?.(tab.id, worktreeId)
-      }
+    } else if (targetsHost && windowOwns(worktreeId)) {
+      this.notifier?.focusEditorTab?.(tab.id, worktreeId)
     }
     const current = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
       includeAgentSenders: opts.includeAgentSenders

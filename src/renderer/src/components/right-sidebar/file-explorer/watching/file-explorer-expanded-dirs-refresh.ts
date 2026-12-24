@@ -33,6 +33,8 @@ export type RefreshFileExplorerExpandedDirsParams = {
   onDirCommitted?: (dirPath: string) => void
   /** False stops queued reads; the refresh then reports not all dirs committed. */
   canStartRead?: () => boolean
+  /** Holds the reads, already owned and marked loading, until this settles. */
+  startAfter?: Promise<unknown>
 }
 
 /** Refreshes directories with bounded concurrency and load-token ownership, preserving cached children on read failure. */
@@ -45,7 +47,8 @@ export async function refreshFileExplorerExpandedDirs({
   readDirectory,
   maxConcurrentReads,
   onDirCommitted,
-  canStartRead
+  canStartRead,
+  startAfter
 }: RefreshFileExplorerExpandedDirsParams): Promise<boolean> {
   if (dirs.length === 0) {
     return true
@@ -153,6 +156,9 @@ export async function refreshFileExplorerExpandedDirs({
   }
 
   try {
+    if (startAfter) {
+      await startAfter
+    }
     await forEachWithConcurrency(uniqueDirs, maxConcurrentReads, async ({ dirPath, depth }) => {
       if (stopped) {
         return

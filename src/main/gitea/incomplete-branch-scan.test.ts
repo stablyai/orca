@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
-import { getGiteaPullRequestForBranchOrThrow } from './client'
+import { getGiteaPullRequestForBranch, getGiteaPullRequestForBranchOrThrow } from './client'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
 
 vi.mock('./repository-ref', () => ({
@@ -68,4 +68,41 @@ it('confirms absence after reaching the end of the list', async () => {
   setMainHttpClient({ fetch: async () => Response.json([]), proxySession: () => null })
 
   await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'missing')).resolves.toBeNull()
+})
+
+it('follows Link headers past pages the server capped below the requested size', async () => {
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'secret')
+  const listed: { page: string | null; authorization: string | null }[] = []
+  setMainHttpClient({
+    fetch: async (target: string | URL, init?: RequestInit) => {
+      const url = new URL(target)
+      if (!url.pathname.endsWith('/pulls')) {
+        return new Response(null, { status: 404 })
+      }
+      const page = url.searchParams.get('page')
+      listed.push({ page, authorization: new Headers(init?.headers).get('authorization') })
+      const first = page === '1' ? 1 : 21
+      const rel = page === '1' ? 'next' : 'prev'
+      return Response.json(
+        Array.from({ length: 20 }, (_, index) => ({
+          number: first + index,
+          title: 'Existing review',
+          state: 'open',
+          html_url: `https://gitea.example/team/repo/pulls/${first + index}`,
+          head: { ref: first + index === 25 ? 'second-page' : 'unrelated' }
+        })),
+        { headers: { Link: `<https://gitea.example/api/v1/pulls>; rel="${rel}"` } }
+      )
+    },
+    proxySession: () => null
+  })
+
+  await expect(getGiteaPullRequestForBranch('/repo', 'second-page')).resolves.toMatchObject({
+    number: 25
+  })
+  expect(listed).toEqual([
+    { page: '1', authorization: 'token secret' },
+    { page: '2', authorization: 'token secret' }
+  ])
 })

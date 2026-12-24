@@ -8,6 +8,15 @@ import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveLatestAgentDoneStartedAt } from '../notifications/agent-done-started-at'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type NativeWindowsPanePolicy = {
+  unsubscribeWindowsDoneTerminalModeReset: (() => void) | null
+  suppressNativeWindowsIdleCodexFocusReports: boolean
+  isNativeWindowsConpty: boolean
+  shouldApplyNativeWindowsRewriteRefresh: boolean
+  shouldApplyWindowsRendererUnicodeRefresh: boolean
+  shouldProtectNativeWindowsSynchronizedOutput: boolean
+}
+
 export function installNativeWindowsPanePolicy(
   session: ConnectPanePtySession,
   initialState: AppState

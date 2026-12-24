@@ -6,10 +6,6 @@ import {
 } from './claude-pasted-text-chip'
 import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
-import {
-  iterateTerminalInputChunks,
-  TERMINAL_INPUT_CHUNK_MAX_BYTES
-} from '../../terminal/input/terminal-input'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
@@ -358,11 +354,4 @@ export function buildAgentPromptPasteBytes(prompt: string, leadLine?: string): s
   // oxlint-disable-next-line no-control-regex -- the lead must type no C0 control or DEL.
   const lead = leadLine ? `${leadLine.replace(/[\x00-\x1f\x7f]+/g, ' ')} ` : ''
   return `${lead}${AGENT_PROMPT_BRACKETED_PASTE_START}${sanitizeAgentPromptText(prompt)}${AGENT_PROMPT_BRACKETED_PASTE_END}`
-}
-
-export function* iterateAgentPromptPasteChunks(
-  prompt: string,
-  maxChunkBytes = TERMINAL_INPUT_CHUNK_MAX_BYTES
-): Generator<string> {
-  yield* iterateTerminalInputChunks(buildAgentPromptPasteBytes(prompt), maxChunkBytes)
 }

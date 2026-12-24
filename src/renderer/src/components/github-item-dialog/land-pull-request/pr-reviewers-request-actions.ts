@@ -7,7 +7,6 @@ import {
   parseGitHubReviewerInputLogins
 } from '../../../../../shared/github/pull-requests/pr-reviewer-display'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
-import { buildRequestedReviewUsers } from '@/components/github/work-item-state-presentation'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -15,6 +14,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { buildRequestedReviewUsers } from '@/components/github/requested-review-users'
 
 type ReviewerRequestArgs = {
   submitting: boolean

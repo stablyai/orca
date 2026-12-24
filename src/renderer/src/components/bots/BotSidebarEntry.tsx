@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -15,7 +15,7 @@ import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
+import { BotSidebarDragFrame } from './BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
@@ -48,12 +48,13 @@ export const BOT_WORKSPACE_LINE_INDENT = 16
 export { useBotSidebarEntryWorkspaces }
 
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
-export function BotSidebarEntry({
+export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   bot,
   home,
   isActive,
+  isPreviewed = false,
   onOpen,
-  drag,
+  dragIndex,
   rowRef,
   beginRename = false,
   onBeginRenameConsumed,
@@ -65,8 +66,10 @@ export function BotSidebarEntry({
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
+  /** A held Previous/Next key is on this bot's card. */
+  isPreviewed?: boolean
   onOpen: () => void
-  drag?: BotSidebarEntryDrag
+  dragIndex?: number
   rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
@@ -80,7 +83,6 @@ export function BotSidebarEntry({
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
@@ -107,6 +109,9 @@ export function BotSidebarEntry({
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
+  const [frontRowShown, setFrontRowShown] = useState(false)
+  // The chat in front marks its own row, so the card marks itself only when that row is not listed.
+  const chatRowIsCurrent = isActive && !isPreviewed && frontRowShown
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStoreKey(
@@ -129,18 +134,23 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef}>
+    <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
       <BotRow
         bot={bot}
         home={home}
-        isActive={isActive}
+        isActive={isActive && !chatRowIsCurrent}
         onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
-        dragHandle={drag !== undefined && !offline}
+        dragHandle={dragIndex !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
-        selection={selection}
+        // A plain click also selects the card, which would draw as a second highlight beside the row's.
+        selection={
+          selection && chatRowIsCurrent && !selection.isBatchSelection
+            ? { ...selection, isMultiSelected: false }
+            : selection
+        }
         // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={
           alwaysExpanded || offline || windowMarkerKey
@@ -173,13 +183,14 @@ export function BotSidebarEntry({
             allowFold={!alwaysExpanded}
             onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
+            onFrontRowShown={setFrontRowShown}
             onShortcutWorkersChange={onShortcutWorkersChange}
           />
         </div>
       )}
     </BotSidebarDragFrame>
   )
-}
+})
 
 /** An unfolded bot's chats with their workspaces; with no chats read, its workspaces flat.
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
@@ -192,6 +203,7 @@ export function BotSidebarList({
   lineLive,
   onFoldBot,
   onOpen,
+  onFrontRowShown,
   allowFold = true,
   onShortcutWorkersChange
 }: {
@@ -204,6 +216,7 @@ export function BotSidebarList({
   lineLive: BotLineLive
   onFoldBot?: () => void
   onOpen: () => void
+  onFrontRowShown: (shown: boolean) => void
   allowFold?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
@@ -254,6 +267,7 @@ export function BotSidebarList({
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
         onOpen={onOpen}
+        onFrontRowShown={onFrontRowShown}
         onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )
@@ -318,5 +332,3 @@ export function BotSidebarList({
     </>
   )
 }
-
-function ignorePointerDown(): void {}

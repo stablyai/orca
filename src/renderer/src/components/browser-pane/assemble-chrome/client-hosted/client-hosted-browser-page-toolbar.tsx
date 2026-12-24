@@ -10,7 +10,6 @@ import type { useBrowserPageReloadActions } from '../../navigate/use-browser-pag
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useServerPageOpenExternalResolver } from '../../describe-page/use-server-page-open-external'
-import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import type { BrowserAddressBarEditSessionBinding } from '../address-bar/use-browser-address-bar-edit-session'

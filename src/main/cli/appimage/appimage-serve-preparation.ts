@@ -17,6 +17,7 @@ import {
 import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
 import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
 const PROGRESS_INTERVAL_MS = 15_000
@@ -98,7 +99,7 @@ export async function prepareAppImageCopyForServe(
       void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       log(`[serve] Cannot unpack the AppImage copy: ${reason}`)
       return { status: 'unavailable', reason, deadlineAt }
     } finally {
@@ -158,7 +159,7 @@ function describeError(error: unknown): string {
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
     return error.code
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function formatSeconds(ms: number): string {

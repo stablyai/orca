@@ -18,6 +18,35 @@ function groupOption(name: string, detail = 'Folder'): NewWorkspaceProjectOption
 const names = (options: readonly NewWorkspaceProjectOption[], query: string): string[] =>
   rankProjectOptions(options, query, []).map((scored) => scored.option.displayName)
 
+// The real list holds two ids per project, a plain one and a folder-group one.
+const recentIdsFor = (used: readonly string[]): string[] =>
+  used.flatMap((name) => [name, `project-group:${name}`])
+
+describe('rankProjectOptions recency', () => {
+  it('keeps every used project above an equal match that was never used', () => {
+    const used = ['app-05', 'app-03', 'app-09', 'app-01', 'app-07', 'app-02', 'app-08', 'app-04']
+    const options = ['app-00', ...used.toSorted()].map((name) => groupOption(name))
+    for (const query of ['', 'app']) {
+      const ranked = rankProjectOptions(options, query, recentIdsFor(used))
+      expect(ranked.map((scored) => scored.option.displayName)).toEqual([...used, 'app-00'])
+    }
+  })
+
+  it('keeps older used projects in recency order', () => {
+    const used = ['one', 'two', 'three', 'four', 'web-dashboard', 'web-app']
+    const options = used.toSorted().map((name) => groupOption(name))
+    const ranked = rankProjectOptions(options, 'web', recentIdsFor(used))
+    expect(ranked.map((scored) => scored.option.displayName)).toEqual(['web-dashboard', 'web-app'])
+  })
+
+  it('keeps a better unused match above an older used project', () => {
+    const used = ['one', 'two', 'three', 'four', 'web-server']
+    const options = [...used, 'web'].map((name) => groupOption(name))
+    const ranked = rankProjectOptions(options, 'web', recentIdsFor(used))
+    expect(ranked.map((scored) => scored.option.displayName)).toEqual(['web', 'web-server'])
+  })
+})
+
 describe('rankProjectOptions macOS-decomposed (NFD) names', () => {
   it('keeps highlight offsets aligned to the on-screen decomposed name', () => {
     const decomposed = 'Café'.normalize('NFD')

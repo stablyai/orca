@@ -14,7 +14,7 @@ import {
 import { getWorkspaceClientCreationActionPolicy } from './workspace/creation/surface-policy/client-creation-action-policy'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
 import type { AppState } from '@/store/types'
-import { openBotToolSignInPage } from '@/components/bots/bot-tool-sign-in-state'
+import { openBotToolSignInPage } from '@/components/bots/tools/bot-tool-sign-in-state'
 import { openAppHttpLink } from './browser/navigation/app-http-link-open'
 import type { OpenHttpLinkOptions } from './browser/navigation/http-link-destinations'
 import {

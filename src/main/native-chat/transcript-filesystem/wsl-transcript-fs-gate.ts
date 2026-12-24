@@ -1,3 +1,4 @@
+import { createWslTranscriptFsQueue } from './wsl-transcript-fs-queue'
 import { wslTranscriptFsLaneKey, wslTranscriptFsRouteKey } from './wsl-transcript-fs-route'
 import {
   WslTranscriptFsError,
@@ -53,7 +54,15 @@ type UnknownScheduledTask = ScheduledTask<unknown>
 let activeScanCount = 0
 let undedupedTaskId = 0
 const activeLaneKeys = new Set<string>()
-const queuedTasks: UnknownScheduledTask[] = []
+const {
+  tasks: queuedTasks,
+  hasQueueRoom,
+  enqueue,
+  dequeueAt
+} = createWslTranscriptFsQueue<UnknownScheduledTask>(
+  WSL_TRANSCRIPT_FS_MAX_PENDING_EXACT_TASKS,
+  WSL_TRANSCRIPT_FS_MAX_PENDING_SCANS_PER_ROUTE
+)
 const inFlightTasks = new Map<string, UnknownScheduledTask>()
 const slotHolders = new Set<UnknownScheduledTask>()
 
@@ -64,7 +73,7 @@ function abortReason(signal: AbortSignal): unknown {
 function removeQueuedTask(task: UnknownScheduledTask): void {
   const index = queuedTasks.indexOf(task)
   if (index !== -1) {
-    queuedTasks.splice(index, 1)
+    dequeueAt(index)
   }
 }
 
@@ -237,7 +246,7 @@ function pumpTasks(): void {
     if (index === -1) {
       return
     }
-    const task = queuedTasks.splice(index, 1)[0]
+    const task = dequeueAt(index)
     if (!task || task.state !== 'queued') {
       continue
     }
@@ -276,18 +285,6 @@ function pumpTasks(): void {
         (error: unknown) => settleTask(task, { error })
       )
   }
-}
-
-function hasQueueRoom(route: string, priority: WslTranscriptFsTaskPriority): boolean {
-  const peers = queuedTasks.filter(
-    (task) => task.priority === priority && (priority === 'exact' || task.route === route)
-  )
-  return (
-    peers.length <
-    (priority === 'exact'
-      ? WSL_TRANSCRIPT_FS_MAX_PENDING_EXACT_TASKS
-      : WSL_TRANSCRIPT_FS_MAX_PENDING_SCANS_PER_ROUTE)
-  )
 }
 
 export function runWslTranscriptFsTask<T>(
@@ -337,7 +334,7 @@ export function runWslTranscriptFsTask<T>(
   }
   inFlightTasks.set(key, scheduled as UnknownScheduledTask)
   const result = attachWaiter(scheduled, options.signal)
-  queuedTasks.push(scheduled as UnknownScheduledTask)
+  enqueue(scheduled as UnknownScheduledTask)
   queueMicrotask(pumpTasks)
   return result
 }

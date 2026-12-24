@@ -6,12 +6,12 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotSharesSchema } from '../../../../../shared/bots/bot-team-shares'
-import { BotConnectorPageRow } from '../BotConnectorPageRow'
+import { BotConnectorPageRow } from '../connectors/BotConnectorPageRow'
 import { removeBotTeamShare } from '../team-share/bot-team-share-rpc'
 import BotPeoplePanel from './BotPeoplePanel'
 import { OWNER_VIEW_ACCOUNT } from '../../../../../shared/workspace/identity/person-workspace-key'
 
-vi.mock('../BotConnectorPageRow', async (importOriginal) => {
+vi.mock('../connectors/BotConnectorPageRow', async (importOriginal) => {
   const actual: { BotConnectorPageRow: typeof BotConnectorPageRow } = await importOriginal()
   return { BotConnectorPageRow: vi.fn(actual.BotConnectorPageRow) }
 })

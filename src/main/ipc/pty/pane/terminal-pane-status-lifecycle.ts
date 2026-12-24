@@ -1,7 +1,12 @@
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import {
+  createLazyTerminalTabLookup,
+  type TerminalTabLookup
+} from '../../../persistence/restoring-sessions/pane-identity-migration'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { paneKeyPtyId } from './key-state'
@@ -16,6 +21,18 @@ import {
   confirmRootShellAloneFromProcessTable,
   paneAgentProcess
 } from '../../../runtime/terminal/lifecycle/run-terminal-shell-alone'
+
+// Startup asks once per saved row; a session is replaced on every change, never edited in place.
+const tabLookupBySession = new WeakMap<WorkspaceSessionState, TerminalTabLookup>()
+
+function terminalTabLookupFor(session: WorkspaceSessionState): TerminalTabLookup {
+  let lookup = tabLookupBySession.get(session)
+  if (!lookup) {
+    lookup = createLazyTerminalTabLookup(session)
+    tabLookupBySession.set(session, lookup)
+  }
+  return lookup
+}
 
 export function bindTerminalPaneStatusLifecycle(
   runtime: OrcaRuntimeService | undefined,
@@ -106,11 +123,12 @@ export function bindTerminalPaneStatusLifecycle(
           isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
         )
       )
-      const tab = session.tabsByWorktree?.[row.worktreeId]?.find((tab) => tab.id === parsed.tabId)
-      return Boolean(
-        tab &&
-        collectLeafIds(session.terminalLayoutsByTabId?.[parsed.tabId]?.root).includes(parsed.leafId)
-      )
+      // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
+      if (!terminalTabLookupFor(session).get(parsed.tabId)) {
+        return false
+      }
+      const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
+      return root ? collectLeafIds(root).includes(parsed.leafId) : undefined
     }
   })
   agentHookServer.pruneUnplacedPanes()

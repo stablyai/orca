@@ -3,13 +3,20 @@ import { useAppStore } from '@/store/index'
 import { clearStaleAgentTabTitleOnConfirmedShell } from '../agent-identity/confirmed-shell-agent-title'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 import type { PtyPaneStartup } from './pty-pane-startup'
-import type { PtyConnectResult } from '../../pty-transport/pty-transport-types'
+import type { TerminalLaunchResult } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+export type SavedResumeStartupCancellation = {
+  cancelSavedResumeStartup: (
+    startup: ColdRestoreAgentResumeStartup | PtyPaneStartup | null | undefined,
+    result: Pick<TerminalLaunchResult, 'agentResumeRefused'>
+  ) => void
+}
 
 export function installSavedResumeStartupCancellation(session: ConnectPanePtySession): void {
   session.cancelSavedResumeStartup = (
     startup: ColdRestoreAgentResumeStartup | PtyPaneStartup | null | undefined,
-    result: PtyConnectResult
+    result: Pick<TerminalLaunchResult, 'agentResumeRefused'>
   ): void => {
     const source = startup?.resumeSource
     if (!startup || !source) {

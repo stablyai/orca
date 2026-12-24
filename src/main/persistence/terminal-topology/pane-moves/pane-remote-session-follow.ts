@@ -1,9 +1,5 @@
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import {
-  changedRelayKeys,
-  forgetDesktopRelayKeys
-} from '../../../../shared/workspace-session/desktop-relay-ownership'
 
 /** Remote session IDs live outside the layout model and must follow the remaining pane after close. */
 export function followRemoteSessionAfterPaneClose(
@@ -30,7 +26,7 @@ export function followRemoteSessionAfterPaneClose(
     delete next[command.tabId]
   }
   return {
-    ...forgetDesktopRelayKeys(written, changedRelayKeys(remoteSessionIds, next, [command.tabId])),
+    ...written,
     remoteSessionIdsByTabId: next
   }
 }
@@ -68,10 +64,7 @@ export function followRemoteSessionAfterPaneDetach(
     delete next[sourceTabId]
   }
   return {
-    ...forgetDesktopRelayKeys(
-      written,
-      changedRelayKeys(remoteSessionIds, next, [targetTabId, sourceTabId])
-    ),
+    ...written,
     remoteSessionIdsByTabId: next
   }
 }

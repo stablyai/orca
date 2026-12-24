@@ -54,7 +54,6 @@ export function sessionStartupMountAdapters(
         useStartup(
           mountFixture<Parameters<typeof useStartup>[0]>({
             ...routeResetDeps,
-            hostId: HOST_ID,
             worktreeId,
             created,
             isFloatingWorkspaceRoute,

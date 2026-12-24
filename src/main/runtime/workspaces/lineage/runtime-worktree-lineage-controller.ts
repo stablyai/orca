@@ -34,6 +34,7 @@ import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from './runtime-lineage
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
 import type { BotWorkspacePlace } from '../../../../shared/bots/bot-spawned-agent-mute'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   formatAmbiguousCwdParentMessage,
   enforceCreateLineageHostBoundary,
@@ -155,7 +156,7 @@ export class RuntimeWorktreeLineageController {
     try {
       resolution = await this.resolveCreate(input)
     } catch (error) {
-      return { reason: error instanceof Error ? error.message : String(error) }
+      return { reason: errorMessage(error) }
     }
     if (resolution.kind !== 'lineage') {
       const conflict =

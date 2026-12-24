@@ -7,6 +7,11 @@ import {
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PanePtyFitBinding = {
+  setPanePtyFitBinding: (ptyId: string) => void
+  clearPanePtyFitBinding: () => void
+}
+
 export function bindPanePtyFit(session: ConnectPanePtySession): void {
   session.visibleRemoteViewportClaimPtyId = null
   session.pendingVisibleRemoteViewportClaim = false

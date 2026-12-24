@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { isContextualTourSessionConsumed } from '@/store/slices/ui/ui-slice-tour-actions'
+import { isContextualTourSessionConsumed } from '@/store/slices/ui/contextual-tour-start-gates'
 import type { ContextualTourId } from '../../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import type { FeatureInteractionState } from '../../../../../../shared/feature-education/interactions/feature-interactions'
 import {

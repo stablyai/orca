@@ -4,7 +4,6 @@ import type { StructuredAgentSessionAdapter } from '../providers/structured-agen
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
 import { codexTurnOptionsDiffer } from '../options/structured-agent-session-message-options'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -34,25 +33,6 @@ export function structuredQueueHold(
     return 'prompt'
   }
   return input.work.working() ? 'working' : null
-}
-
-/** Publication uses the same SQL barriers and ordered selector as the writer claim. */
-export async function nextStructuredQueuedMessage(
-  input: StructuredQueueGateInput & {
-    journal: AgentSessionJournal
-    cards?: readonly QueuedMessageRow[]
-    steer?: boolean
-    canSteer?: (card: QueuedMessageRow) => boolean | Promise<boolean>
-  }
-): Promise<QueuedMessageRow | null> {
-  const card = await input.journal.queuedMessages.eligibleInputCard(
-    input.authority,
-    input.steer === true,
-    input.cards
-  )
-  return card && (input.work.activeTurnId() === null || (await input.canSteer?.(card)) === true)
-    ? card
-    : null
 }
 
 export function canSteerStructuredQueuedMessage(

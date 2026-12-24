@@ -14,6 +14,7 @@ import {
 
 const PS_EXEC_TIMEOUT_MS = 5_000
 const PS_MAX_BUFFER = 10 * 1024 * 1024
+const PS_COLUMNS = ['-o', 'pid=', '-o', 'ppid=', '-o', 'pcpu=', '-o', 'rss=']
 
 /** One whole-host sweep with per-process memory; spawns ps or PowerShell, so callers bound the rate. */
 export async function enumerateHostProcesses(
@@ -43,7 +44,8 @@ async function enumerateUnix(nameColumn: string | undefined): Promise<ProcRow[]>
   try {
     const result = await runProcess({
       program: 'ps',
-      args: ['-eo', nameColumn ? `pid=,ppid=,pcpu=,rss=,${nameColumn}` : 'pid=,ppid=,pcpu=,rss='],
+      // One -o per column: procps-ng 3.3.10 (CentOS 7) reads `-eo pid=,ppid=` as pid titled ",ppid=".
+      args: ['-e', ...PS_COLUMNS, ...(nameColumn ? ['-o', nameColumn] : [])],
       maxOutputBytes: PS_MAX_BUFFER,
       timeoutMs: PS_EXEC_TIMEOUT_MS,
       env: { ...process.env, LC_ALL: 'C', LANG: 'C' }

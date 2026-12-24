@@ -1,4 +1,4 @@
-// Mirror runtime PTY driver presence from IPC: mobile ownership locks xterm input/resize and shows Take back (mobile-presence-lock.md).
+// Mirror runtime PTY driver presence from IPC: mobile ownership locks xterm input/resize and shows Take back.
 
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 

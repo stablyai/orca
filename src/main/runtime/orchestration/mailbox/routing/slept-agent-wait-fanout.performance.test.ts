@@ -264,7 +264,7 @@ it.each([100, 1_000])(
           ] as const) {
             Object.defineProperty(leaves, name, {
               configurable: true,
-              value: function* () {
+              *value() {
                 for (const item of { [Symbol.iterator]: () => iterate.call(leaves) }) {
                   leafVisits += checking ? 1 : 0
                   yield item

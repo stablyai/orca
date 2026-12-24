@@ -14,6 +14,7 @@ import {
   resolveCustomWorktreeVisibilitySources
 } from '../../../../shared/worktree/visibility/visibility-sources'
 import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { preserveFolderUpgradeWorktreePathAsync } from '../folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../path-equal-worktree-rows'
 import {
@@ -127,7 +128,7 @@ if (parentPort) {
       send({
         type: 'listing:buildDetectedGitError',
         reqId: request.reqId,
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       })
     void processor.process(request).then(send, onError)
   })

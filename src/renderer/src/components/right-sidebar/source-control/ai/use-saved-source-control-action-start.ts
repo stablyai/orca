@@ -79,7 +79,7 @@ export function useSavedSourceControlActionStart() {
           const settings = useAppStore.getState().settings
           const projection = projectSelectedSourceControlActionLaunch(recipe, agent, {
             basePrompt: args.basePrompt,
-            settings: settings
+            settings
           })
           const route = isTuiAgent(agent)
             ? buildAgentLaunchRouteInput(store, {

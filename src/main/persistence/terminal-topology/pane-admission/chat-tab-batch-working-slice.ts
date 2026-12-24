@@ -19,9 +19,7 @@ import type {
 import type { BatchedChatTabCommand } from './chat-tab-batch-admission'
 import { layoutCommandSliceIds } from './layout-command-slice'
 import { commandRefs, loadPaneCommandSliceWithRefs } from './pane-admission-slice-load'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type FastBatchState = {
   hostId: WorkspaceSessionPartitionId
@@ -185,27 +183,27 @@ export function mergeSliceDeltaIntoWorking(
     if (prevVal === nextVal) {
       continue
     }
-    if (isRecord(prevVal) || isRecord(nextVal)) {
+    if (isPlainRecord(prevVal) || isPlainRecord(nextVal)) {
       let target: Record<string, unknown>
       if (clonedMaps.has(field)) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: clonedMaps only tracks record fields.
         target = working[field] as Record<string, unknown>
       } else {
         const existing = working[field]
-        target = isRecord(existing) ? { ...existing } : {}
+        target = isPlainRecord(existing) ? { ...existing } : {}
         working[field] = target
         clonedMaps.add(field)
       }
-      if (isRecord(prevVal)) {
+      if (isPlainRecord(prevVal)) {
         for (const key of Object.keys(prevVal)) {
-          if (!isRecord(nextVal) || !Object.hasOwn(nextVal, key)) {
+          if (!isPlainRecord(nextVal) || !Object.hasOwn(nextVal, key)) {
             delete target[key]
           }
         }
       }
-      if (isRecord(nextVal)) {
+      if (isPlainRecord(nextVal)) {
         for (const key of Object.keys(nextVal)) {
-          if (!isRecord(prevVal) || prevVal[key] !== nextVal[key]) {
+          if (!isPlainRecord(prevVal) || prevVal[key] !== nextVal[key]) {
             target[key] = nextVal[key]
           }
         }
@@ -288,7 +286,7 @@ export function finalizeWorkingSession(
 ): WorkspaceSessionState {
   for (const field of emptiedFields) {
     const value = working[field]
-    if (isRecord(value) && Object.keys(value).length === 0) {
+    if (isPlainRecord(value) && Object.keys(value).length === 0) {
       delete working[field]
       clonedMaps?.delete(field)
     }

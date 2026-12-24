@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** One agent-health projection per host/runtime/pairing serves all workspace menus. Restart/re-pair needs a new answer; reconnect/lost readers retain received snapshots. Initial failure has no roster and differs from a received empty frame. */
 export type HostStructuredAgentAvailability =
@@ -30,11 +31,7 @@ type Resource = {
 
 const NOT_READY: HostStructuredAgentAvailability = { state: 'pending' }
 const resources = new Map<string, Resource>()
-const listeners = new Set<() => void>()
-
-function publish(): void {
-  listeners.forEach((listener) => listener())
-}
+const listeners = createListenerSet()
 
 function availabilityKey(
   executionHostId: string,
@@ -58,14 +55,14 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
   const settle = (byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>): void => {
     settled()
     resource.model = { state: 'received', byAgent }
-    publish()
+    listeners.notify()
   }
   const lose = (): void => {
     if (live()) {
       close()
       if (resource.model.state === 'pending') {
         resource.model = { state: 'unavailable' }
-        publish()
+        listeners.notify()
       }
     }
   }
@@ -143,12 +140,7 @@ export function readHostStructuredAgentAvailability(
         NOT_READY)
 }
 
-export function subscribeHostStructuredAgentAvailability(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeHostStructuredAgentAvailability = listeners.subscribe
 
 /** Settlement belongs to this open, even while an older snapshot is retained. */
 export function firstHostStructuredAgentAvailability(

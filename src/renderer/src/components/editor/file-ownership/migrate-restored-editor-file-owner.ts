@@ -4,7 +4,6 @@ import {
   findWorkspaceFileRoute,
   type RuntimeWorkspaceFileRoute
 } from '@/lib/files/access/runtime-workspace-file-route'
-import '@/lib/editor/file-operations/editor-file-operation-owner'
 import {
   assertEditorFileOperationCurrent,
   captureEditorFileOperationProvenance

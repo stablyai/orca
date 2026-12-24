@@ -1,6 +1,6 @@
-import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
 import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
+import { isPlainRecord } from '../validation/plain-record'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
 const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
@@ -127,7 +127,7 @@ function readQuestionsPreview(value: unknown): string | undefined {
   }
   const questions: string[] = []
   for (const item of value) {
-    const question = isRecord(item) ? item.question : undefined
+    const question = isPlainRecord(item) ? item.question : undefined
     if (typeof question === 'string' && question.trim().length > 0) {
       questions.push(question.trim())
     }

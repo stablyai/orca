@@ -107,28 +107,6 @@ export function normalizeNativeChatTaskList(
   }
 }
 
-/** Shared task copy for desktop translations and direct mobile rendering. */
-export const NATIVE_CHAT_TASK_LIST_COPY = {
-  title: 'Tasks',
-  completed: 'Completed',
-  inProgress: 'In progress',
-  pending: 'Pending',
-  skipped: 'Skipped',
-  failed: 'Failed',
-  empty: 'No tasks',
-  progress: '{{completed}} of {{total}} tasks completed',
-  added: 'Added {{task}}',
-  removed: 'Removed {{task}}',
-  started: 'Started {{task}}',
-  finished: 'Completed {{task}}',
-  skippedTask: 'Skipped {{task}}',
-  failedTask: 'Failed {{task}}',
-  reset: 'Marked pending: {{task}}',
-  updated: 'Updated {{task}}',
-  unchanged: 'Tasks unchanged',
-  showAll: 'Full task list'
-} as const
-
 export type NativeChatTaskChangeCopyKey =
   | 'added'
   | 'removed'

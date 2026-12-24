@@ -9,12 +9,21 @@ import {
 import { createSshUserDisconnectedError, isSshUserDisconnected } from './ssh-user-disconnect'
 import { SSH_CONNECT_IN_PROGRESS_SUFFIX } from '../../../shared/remote-runtime/ssh/ssh-sign-in-required-copy'
 import { markSshSessionStartFailure } from './ssh-session-start-failure'
+import { targetIdentityFiles } from '../system-transport/system-ssh-args'
 import { createSshHostAsleepError, isSshHostHeldAsleep } from './ssh-host-sleep-hold'
 
 /** A remembered sign-in only applies to the endpoint it was given for; an edited host must ask. */
 function signInEndpoint(target: SshTarget): string {
-  const { configHost, host, port, username, identityFile, proxyCommand, jumpHost } = target
-  return JSON.stringify([configHost, host, port, username, identityFile, proxyCommand, jumpHost])
+  const { configHost, host, port, username, proxyCommand, jumpHost } = target
+  return JSON.stringify([
+    configHost,
+    host,
+    port,
+    username,
+    targetIdentityFiles(target),
+    proxyCommand,
+    jumpHost
+  ])
 }
 
 export class SshConnectionManager {

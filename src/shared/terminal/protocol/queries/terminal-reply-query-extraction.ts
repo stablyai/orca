@@ -87,10 +87,7 @@ export function extractHiddenStartupRendererQueryData(
       }
     }
 
-    {
-      offset = candidateIndex + 1
-      continue
-    }
+    offset = candidateIndex + 1
   }
 
   return { statelessQueryData, statefulQueryData, oscColorQueryData, pending: '' }

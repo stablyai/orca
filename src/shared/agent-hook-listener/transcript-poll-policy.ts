@@ -104,7 +104,8 @@ export function transcriptPollUpdate<T extends AgentHookEventPayload>(
   if (source === 'muse') {
     const changed =
       polled.payload.state !== original.payload.state ||
-      polled.payload.interactivePrompt !== original.payload.interactivePrompt
+      polled.payload.interactivePrompt !== original.payload.interactivePrompt ||
+      polled.providerSession?.effort !== original.providerSession?.effort
     // Replayed prompt bodies cannot create new prompt or turn boundaries.
     return changed
       ? { ...polled, hasExplicitPrompt: undefined, hookEventName: undefined }

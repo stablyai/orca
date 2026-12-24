@@ -8,6 +8,7 @@ import {
 } from '../../../shared/connector-bot-github-contract'
 import type { BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 import {
   awaitGitHubChange,
   type AwaitGitHubOptions,
@@ -50,7 +51,7 @@ export const GITHUB_INSTALL_FOLLOW: AwaitGitHubOptions = { slowAfterMs: 2 * 60_0
 let record: GitHubInstallRecord | null = null
 let wait: GitHubWait | null = null
 let stopWatchingWait: (() => void) | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function save(next: GitHubInstallRecord | null): void {
   record = next
@@ -67,7 +68,7 @@ function save(next: GitHubInstallRecord | null): void {
   } catch {
     // Storage full or unavailable: the record still lives for this session.
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function update(fields: Partial<GitHubInstallRecord>): void {
@@ -80,13 +81,8 @@ export function readGitHubInstallRecord(): GitHubInstallRecord | null {
   return record
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useGitHubInstallRecord(): GitHubInstallRecord | null {
-  return useSyncExternalStore(subscribe, readGitHubInstallRecord)
+  return useSyncExternalStore(listeners.subscribe, readGitHubInstallRecord)
 }
 
 // After a wait stops without GitHub saving: soon, or slower when the last read failed (offline).

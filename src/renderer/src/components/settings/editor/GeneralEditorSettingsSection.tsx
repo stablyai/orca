@@ -18,6 +18,7 @@ import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
 import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
 import { DiffFileEncodingSettings } from './DiffFileEncodingSettings'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
+import { EditorAmbiguousCharactersSetting } from './EditorAmbiguousCharactersSetting'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorKeybindingsSetting } from './EditorKeybindingsSetting'
 import { EditorJsonSchemasSetting } from './EditorJsonSchemasSetting'
@@ -166,6 +167,7 @@ export function GeneralEditorSettingsSection({
         />
         <EditorTypographySettings settings={settings} updateSettings={updateSettings} />
         <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
+        <EditorAmbiguousCharactersSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
         <EditorJsonSchemasSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting

@@ -1,5 +1,6 @@
 import { chmod, link, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 
 async function exists(filePath: string): Promise<boolean> {
   try {
@@ -8,10 +9,6 @@ async function exists(filePath: string): Promise<boolean> {
   } catch {
     return false
   }
-}
-
-function errorCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -24,7 +21,7 @@ async function linkObjectFile(from: string, to: string): Promise<void> {
   try {
     await link(from, to)
   } catch (error) {
-    if (errorCode(error) === 'EEXIST') {
+    if (hasErrorCode(error, 'EEXIST')) {
       return
     }
     if (await exists(to)) {
@@ -54,7 +51,7 @@ export async function publishPrivateGitObjects(
         const sourceStat = await stat(source)
         await chmod(destination, sourceStat.mode & 0o7777).catch(() => {})
       } catch (error) {
-        if (errorCode(error) !== 'EEXIST') {
+        if (!hasErrorCode(error, 'EEXIST')) {
           throw error
         }
       }

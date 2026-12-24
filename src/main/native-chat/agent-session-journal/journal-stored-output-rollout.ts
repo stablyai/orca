@@ -1,15 +1,7 @@
 import type { RolloutConfig } from '../../updater/rollout/rollout-flags'
-import {
-  journalRolloutFlagForLaunch,
-  loadJournalRolloutConfig,
-  watchJournalRolloutFlag
-} from './journal-rollout-flag'
+import { journalRolloutFlagForLaunch, watchJournalRolloutFlag } from './journal-rollout-flag'
 
 const FLAG = 'journal-stored-output-writes'
-
-export function loadJournalStoredOutputRollout(): Promise<void> {
-  return loadJournalRolloutConfig()
-}
 
 export function journalStoredOutputWritesForLaunch(config?: RolloutConfig): boolean {
   return journalRolloutFlagForLaunch(FLAG, config)

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import { callAntigravityChatAuthDetect } from './runtime-antigravity-accounts-client'
 
 /**
@@ -25,7 +26,7 @@ const FRESH_MS = 5_000
 const UNOBSERVED_KEEP_MS = 10 * 60_000
 
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const subscribeToNothing = (): (() => void) => () => {}
 let observedHosts = 0
 let removeFocusListener: (() => void) | null = null
@@ -94,7 +95,7 @@ export function refreshAntigravityChatAuthDetection(
       entry.fetchedAt = now()
       if (!sameDetection(entry.detection, detection)) {
         entry.detection = detection
-        listeners.forEach((listener) => listener())
+        listeners.notify()
       }
       return true
     })
@@ -152,11 +153,6 @@ function observe(owner: RuntimeClientTarget): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function readAntigravityChatAuthDetection(
   owner: RuntimeClientTarget | null
 ): AntigravityChatAuthDetection | null {
@@ -180,5 +176,5 @@ export function useAntigravityChatAuthDetection(
   )
   const read = (): AntigravityChatAuthDetection | null => readAntigravityChatAuthDetection(owner)
   // Panes that follow no host (every non-Antigravity chat) skip this store's publications.
-  return useSyncExternalStore(shown ? subscribe : subscribeToNothing, read, read)
+  return useSyncExternalStore(shown ? listeners.subscribe : subscribeToNothing, read, read)
 }

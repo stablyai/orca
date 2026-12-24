@@ -12,6 +12,13 @@ import {
 } from '../../agent-status/renderer-owned-agent-status-registry'
 import { rendererAgentStatusObservations } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
+
+export type RendererOwnedPaneStatus = {
+  handleRendererOwnedAgentStatus: NonNullable<IpcPtyTransportOptions['onAgentStatus']>
+  shouldOwnAgentStatusInRenderer: boolean
+  releaseRendererOwnedAgentStatusPane: (() => void) | null
+}
 
 export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): void {
   session.shouldOwnAgentStatusInRenderer = session.runtimeEnvironmentId !== null

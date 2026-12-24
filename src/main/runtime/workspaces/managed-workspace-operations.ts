@@ -17,10 +17,17 @@ import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-aut
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
-import { RuntimeWorkspacePortOperations } from './ports/runtime-workspace-port-operations'
+import { RuntimeWorkspacePortCommands } from './ports/runtime-workspace-port-commands'
+import { RuntimeWorkspaceSleepOperations } from './sleep/runtime-workspace-sleep-operations'
 import { resolveKeyedFolderWorkspaceSelection } from './catalog/workspace-selector-candidates'
 const DEFAULT_WORKTREE_LIST_LIMIT = 200
-export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspacePortOperations {
+export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspaceSleepOperations {
+  readonly workspacePorts = new RuntimeWorkspacePortCommands({
+    requireStore: () => this.requireStore(),
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector)
+  })
+
   protected abstract resolveFolderWorkspaceSelector(
     selector: string,
     requiredHostId?: ExecutionHostId
@@ -84,16 +91,23 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     if (!detected.authoritative) {
       return { stoppedWorktreeIds: [] }
     }
-    return stopMissingWorktreeTerminals(
-      repo,
-      knownWorktreeIds,
-      detected.worktrees.map((worktree) => worktree.id),
-      {
-        runtime: this,
-        getLocalProvider: () => this.getLocalProvider(),
-        onPtyStopped: this.onPtyStopped ?? undefined
+    const detectedIds = detected.worktrees.map((worktree) => worktree.id)
+    return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, detectedIds, {
+      runtime: this,
+      getLocalProvider: () => this.getLocalProvider(),
+      onPtyStopped: this.onPtyStopped ?? undefined,
+      stopPty: async (ptyId, stop) => {
+        const incarnation = this.ptysById.get(ptyId)?.incarnationId ?? null
+        const settle = this.intentionalPtyStops.mark(ptyId, 'missing-worktree', incarnation)
+        let stopped = false
+        try {
+          stopped = await stop()
+          return { stopped, owner: stopped }
+        } finally {
+          settle(stopped)
+        }
       }
-    )
+    })
   }
 
   async isLocalWorktreeProvenRemoved(worktreeId: string): Promise<boolean> {
@@ -167,7 +181,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
 
   resolveManagedFolderWorkspace(selector: string, requiredHostId?: ExecutionHostId) {
     const store = this.requireStore()
-    const projectGroups = store.getProjectGroups?.() ?? []
+    const projectGroups = store.getProjectGroups()
     const repos = store.getRepos()
     const selected = resolveKeyedFolderWorkspaceSelection(
       { folderWorkspaces: store.getFolderWorkspaces?.() ?? [], projectGroups, repos },

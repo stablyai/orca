@@ -60,7 +60,7 @@ function makeHost() {
   return {
     runtime,
     startArtifacts: () =>
-      runtime.setArtifactService(
+      runtime.artifacts.setService(
         new ArtifactCloudService(
           directory,
           () => store.getSettings().artifactSharingEnabled === true

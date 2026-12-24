@@ -1,5 +1,6 @@
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import {
   assertManagedBrowserMaterializationAllowed,
@@ -22,11 +23,12 @@ import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'createBrowserTab'
@@ -215,10 +217,7 @@ export function createBrowserTabActions(
           }
         } catch (error) {
           // Why: browser.headless.v1 remotes succeed above, so a failure here is real; surface it instead of a confusing local-tab fallback (split ownership).
-          console.warn(
-            '[browser] remote browser tab creation failed:',
-            error instanceof Error ? error.message : String(error)
-          )
+          console.warn('[browser] remote browser tab creation failed:', errorMessage(error))
           throw error
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
@@ -259,10 +258,7 @@ export function createBrowserTabActions(
             profileId: profileId ?? 'default'
           })
         } catch (error) {
-          console.warn(
-            '[browser] remote profile tab creation failed:',
-            error instanceof Error ? error.message : String(error)
-          )
+          console.warn('[browser] remote profile tab creation failed:', errorMessage(error))
           return false
         }
       }

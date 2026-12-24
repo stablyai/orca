@@ -66,6 +66,7 @@ const noop = () => {}
 const resolved = Promise.resolve()
 const createScanStore = (repo: Repo) =>
   partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
     getWorktreeMeta: () => undefined,
@@ -201,6 +202,7 @@ async function createMultiRepoWorkspaces(names: readonly string[]) {
     }
   }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [web, api],
     getRepo: (id) => [web, api].find((repo) => repo.id === id),
     getRepoForHost: (id) => [web, api].find((repo) => repo.id === id),

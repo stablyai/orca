@@ -30,6 +30,7 @@ import { claudeRowHasUnlistedLiveWork } from '../providers/claude/lifecycle/clau
 import { readString } from '../tool-input-preview'
 import { readClaudeBatchSettledRequests } from '../claude-settled-permission-requests'
 import { hasSeparateHookSessionAdmission, readPaneSessionContext } from '../pane-provider-session'
+import { withMuseLiveEffort } from '../providers/muse/muse-live-effort'
 import { routeJcodeHelperHook } from '../providers/jcode/jcode-helper-permission-wait'
 import { readTurnlessPost } from './turnless-post-placeholder'
 import { orderClaudeHook } from '../providers/claude/lifecycle/claude-prompt-turn-order'
@@ -291,7 +292,14 @@ export function normalizeHookPayload(
         }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
-    ...(providerSession ? { providerSession } : {}),
+    ...(providerSession
+      ? {
+          providerSession:
+            source === 'muse'
+              ? withMuseLiveEffort(state, paneKey, providerSession)
+              : providerSession
+        }
+      : {}),
     ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
     ...claudeClear.markers,
     ...turnlessPost.markers,

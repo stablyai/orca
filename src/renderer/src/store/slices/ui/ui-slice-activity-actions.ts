@@ -7,13 +7,14 @@ import {
   deleteChatReadMarkAliases,
   readWebChatMark
 } from '../agent-status/structured-sessions/chat-read-mark-aliases'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import {
   collectAcknowledgedAgentNotificationId,
   latestAgentTurnTimestamp,
   resolvePaneKeyWorktreeIdFromTabs,
   usableTimestamp
 } from './ui-slice-agent-notification-acknowledgement'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type ActivityActions = Pick<
   UISlice,
@@ -28,7 +29,7 @@ type ActivityActions = Pick<
 
 const ACKNOWLEDGEMENT_REFRESH_MS = 24 * 60 * 60 * 1000
 
-export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): ActivityActions {
+export function createUiActivityActions(set: AppStoreSet, _get: AppStoreGet): ActivityActions {
   return {
     acknowledgedAgentsByPaneKey: {},
     acknowledgeAgents: (paneKeys, reads, intent) => {

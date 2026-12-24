@@ -75,6 +75,41 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
     })
   })
 
+  it('renames a markdown preview’s owner wherever it is shown', () => {
+    const other = `${REPO}::/other`
+    const id = (path: string) =>
+      `markdown-preview::editor:${encodeURIComponent(`${REPO}::${path}`)}:local:%2Fn.md`
+    const tab = (worktreeId: string, entityId: string) => ({
+      id: entityId,
+      entityId,
+      groupId: 'g',
+      worktreeId,
+      contentType: 'editor' as const,
+      label: '',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    })
+    const state = persistedState({
+      ...getDefaultWorkspaceSession(),
+      unifiedTabs: {
+        [OLD]: [tab(OLD, id('/old/path')), tab(OLD, id('/other'))],
+        [other]: [tab(other, id('/old/path'))]
+      },
+      activeFileIdByWorktree: { [OLD]: id('/old/path') }
+    })
+
+    migrateWorktreeIdentity(state, OLD, NEW)
+    const { unifiedTabs, activeFileIdByWorktree } = state.workspaceSession
+    expect(unifiedTabs?.[NEW]?.map((entry) => entry.entityId)).toEqual([
+      id('/new/path'),
+      id('/other')
+    ])
+    expect(unifiedTabs?.[other]?.map((entry) => entry.entityId)).toEqual([id('/new/path')])
+    expect(activeFileIdByWorktree).toEqual({ [NEW]: id('/new/path') })
+  })
+
   it('keeps client-hosted browser pages from both spellings when startup merges them', () => {
     const oldId = 'repo::C:\\work\\app'
     const newId = 'repo::C:/work/app'

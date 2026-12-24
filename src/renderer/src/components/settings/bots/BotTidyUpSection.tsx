@@ -1,7 +1,7 @@
 import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { useState } from 'react'
-import { BotTidyUpReview, tidyUpRunMeta } from '@/components/bots/BotTidyUpReview'
-import { useBotTidyUp } from '@/components/bots/use-bot-tidy-up'
+import { BotTidyUpReview, tidyUpRunMeta } from '@/components/bots/soul-memory/BotTidyUpReview'
+import { useBotTidyUp } from '@/components/bots/soul-memory/use-bot-tidy-up'
 import { Button } from '@/components/ui/button'
 import {
   Select,

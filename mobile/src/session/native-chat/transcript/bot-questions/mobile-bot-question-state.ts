@@ -2,7 +2,9 @@
 // A note only knows the moment it was asked, so this comes from the item itself.
 import {
   botItemHostWaitingAsk,
-  botItemQuestionPairing
+  botItemQuestionPairing,
+  type BotItemQuestionPairing,
+  type BotItemQuestionParseCache
 } from '../../../../../../src/shared/bots/bot-item-question-answers'
 import { botItemNamedAnswers } from '../../../../../../src/shared/bots/bot-item-answer-lines'
 import type { BotItemDecision } from '../../../../../../src/shared/bots/bot-item-ask'
@@ -43,10 +45,35 @@ export type MobileBotQuestionRead = {
   earlier: string | null
 }
 
+export type MobileBotQuestionCache = WeakMap<
+  readonly BotItemEvent[],
+  {
+    status: BotItem['status']
+    questions: BotItemQuestionPairing['questions']
+  }
+>
+
+function pairedQuestions(
+  read: MobileBotQuestionRead,
+  cache?: MobileBotQuestionCache,
+  parsed?: BotItemQuestionParseCache
+) {
+  const { item, events } = read
+  const cached = cache?.get(events)
+  if (cached?.status === item.status) {
+    return cached.questions
+  }
+  const { questions } = botItemQuestionPairing(item, events, parsed)
+  cache?.set(events, { status: item.status, questions })
+  return questions
+}
+
 export function mobileBotQuestionState(
   /** Absent on an older note, which names no question: its item says whether one still waits. */
   questionId: string | undefined,
-  read: MobileBotQuestionRead | 'gone' | null
+  read: MobileBotQuestionRead | 'gone' | null,
+  cache?: MobileBotQuestionCache,
+  parsed?: BotItemQuestionParseCache
 ): MobileBotQuestionState {
   if (!read) {
     return OPEN_UNREAD
@@ -54,7 +81,7 @@ export function mobileBotQuestionState(
   if (read === 'gone') {
     return { kind: 'closed', gone: true }
   }
-  const { item, events } = read
+  const { item } = read
   if (questionId === undefined) {
     return item.status === 'needs_you' ? OPEN_UNREAD : { kind: 'closed' }
   }
@@ -64,7 +91,7 @@ export function mobileBotQuestionState(
   if (asked !== null && newest !== null && newest < asked) {
     return OPEN_UNREAD
   }
-  const entry = botItemQuestionPairing(item, events).questions.get(questionId)
+  const entry = pairedQuestions(read, cache, parsed).get(questionId)
   if (entry?.waiting || botItemHostWaitingAsk(item) === questionId) {
     const own = item.question?.eventId === questionId ? item.question.decisions : undefined
     return {

@@ -1,6 +1,7 @@
 import { attachMutationRecovery, hasNoEffects } from './client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import { PLUGIN_HOOK_DENIED_CODE } from '../../../shared/plugins/contributions/plugin-hook-contribution'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const INSPECT_STEP = 'Inspect the terminal output and agent state without sending input.'
 
@@ -67,10 +68,7 @@ export function attachUnverifiedTerminalPromptRecovery(error: unknown): RuntimeC
   const normalized =
     error instanceof RuntimeClientError
       ? error
-      : new RuntimeClientError(
-          'runtime_error',
-          error instanceof Error ? error.message : String(error)
-        )
+      : new RuntimeClientError('runtime_error', errorMessage(error))
   return attachUnknownTerminalPromptRecovery(
     normalized,
     'Orca cannot prove whether the prompt was delivered by the prompt-delivery-capable runtime from the preflight',

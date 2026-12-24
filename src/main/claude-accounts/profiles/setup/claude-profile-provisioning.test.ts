@@ -413,6 +413,57 @@ it('keeps credentialed MCP definitions intact across settings and global and pro
   }
 })
 
+it('keeps project MCP servers added on the account and drops copies the default removed', async () => {
+  const fixture = profileFixture()
+  const source = join(fixture.userHome, '.claude.json')
+  const target = join(fixture.profileHome, '.claude.json')
+  const wrap = (mcpServers: unknown): string =>
+    JSON.stringify({ projects: { repo: { mcpServers } } })
+  const own = {
+    added: { command: 'mine' },
+    edited: { command: 'tool', args: ['mine'] },
+    signedIn: { type: 'http', url: 'https://mcp.test', headers: { Authorization: 'mine' } }
+  }
+  const copies = {
+    edited: { command: 'tool' },
+    removed: { command: 'old' },
+    signedIn: { type: 'http', url: 'https://mcp.test' }
+  }
+  writeFileSync(source, wrap(copies))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(JSON.parse(wrap(copies)))
+
+  writeFileSync(target, wrap({ removed: copies.removed, ...own }))
+  writeFileSync(source, wrap({}))
+  for (let run = 0; run < 2; run++) {
+    await provisionClaudeProfile(fixture)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(JSON.parse(wrap(own)))
+  }
+
+  // Added again on the account, the same server is no longer a copy.
+  writeFileSync(target, wrap({ removed: copies.removed }))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(
+    JSON.parse(wrap({ removed: copies.removed }))
+  )
+})
+
+it('keeps MCP servers added on the account when no record of copies exists', async () => {
+  const fixture = profileFixture()
+  const target = join(fixture.profileHome, '.claude.json')
+  const wrap = (mcpServers: unknown): string =>
+    JSON.stringify({ mcpServers, projects: { repo: { mcpServers } } })
+  writeFileSync(join(fixture.userHome, '.claude.json'), wrap({ shared: { command: 'new' } }))
+  writeFileSync(target, wrap({ added: { command: 'mine' }, shared: { command: 'old' } }))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } },
+    projects: {
+      repo: { mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } } }
+    }
+  })
+})
+
 it.skipIf(process.platform === 'win32')(
   'syncs preferences and both settings files despite a looping backup link',
   async () => {

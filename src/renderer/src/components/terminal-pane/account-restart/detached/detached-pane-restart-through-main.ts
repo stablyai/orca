@@ -1,4 +1,4 @@
-// Layout-owner build: an unmounted pane main starts restarts in main, as its mounted Restart does; the window never spawns its replacement.
+// An unmounted pane main starts restarts in main, as its mounted Restart does; the window never spawns its replacement.
 import { useAppStore } from '@/store/index'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'

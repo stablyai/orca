@@ -1,6 +1,7 @@
 import type { AgentTeam, AgentTeamsTerminalApi, TeamPane } from './claude-agent-teams-types'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   findFallbackTeammatePane,
   paneEnv,
@@ -10,10 +11,6 @@ import {
   updateMainVerticalAfterSplit,
   type SplitTarget
 } from './claude-agent-teams-pane-layout'
-
-function errorCode(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /** Starts a teammate under a handle the team holds before its process runs, so nothing can take
  *  it for a lone agent while the split starts; `adopt` records it before that hold ends. */
@@ -71,7 +68,7 @@ export async function closeTeammatePane(
   try {
     close = await api.closeTerminal(pane.handle)
   } catch (error) {
-    const code = errorCode(error)
+    const code = errorMessage(error)
     const confirmedGone =
       code === 'terminal_exited' ||
       (mode === 'kill' &&

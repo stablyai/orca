@@ -263,6 +263,15 @@ export function runtimeEnvironmentIdForWorkspaceOwner(
   }
 }
 
+/** False when a paired server runs the workspace, or when no owner is proven. */
+export function clientRunsWorkspace(
+  state: WorktreeOperationRouteState,
+  workspaceId: string
+): boolean {
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId })
+  return owner.kind === 'resolved' && owner.environmentId === null
+}
+
 /** Resolve paired server, or null for local/direct SSH/twins, preserving main’s reader path. refusalAction logs ambiguous skipped writes once. */
 export function runtimeEnvironmentIdUnlessTwin(
   state: WorktreeOperationRouteState,

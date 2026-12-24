@@ -15,7 +15,7 @@ import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
-import { buildRequestedReviewUsers } from './task-page-github-review-model'
+import { buildRequestedReviewUsers } from '@/components/github/requested-review-users'
 
 type ReviewerActionsInput = {
   item: GitHubWorkItem

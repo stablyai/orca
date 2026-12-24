@@ -33,7 +33,10 @@ const ALLOWED_WORKER_ORCHESTRATION_SUBCOMMANDS: Readonly<Record<string, Subcomma
   ),
   reply: flags('id body from retry-request'),
   'task-update': flags('note from dispatch-capability retry-request'),
-  check: flags('terminal types timeout-ms retry-request', 'json unread peek all format wait'),
+  check: flags(
+    'terminal dispatch types timeout-ms retry-request',
+    'json unread peek all format wait'
+  ),
   brief: flags('dispatch')
 }
 

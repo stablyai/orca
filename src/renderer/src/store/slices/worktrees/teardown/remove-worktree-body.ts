@@ -40,8 +40,9 @@ import { completePreservedBranchCleanup } from './complete-preserved-branch-clea
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** Removal state removeWorktree settles synchronously (delete mark, route, generation guard) before this runs. */
 export type AdmittedWorktreeRemoval = Pick<
@@ -66,8 +67,8 @@ export type CompleteWorktreeRemoval = (
 ) => ReturnType<WorktreeSlice['removeWorktree']>
 
 export function createCompleteWorktreeRemoval(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): CompleteWorktreeRemoval {
   return async ({
     worktreeId,
@@ -167,10 +168,7 @@ export function createCompleteWorktreeRemoval(
           snapshotPruneHandledByLocalMain = true
         } catch (fallbackError) {
           // Preserve the remote verdict as fallback failure context.
-          throw new Error(
-            fallbackError instanceof Error ? fallbackError.message : String(fallbackError),
-            { cause: error }
-          )
+          throw new Error(errorMessage(fallbackError), { cause: error })
         }
       } else {
         throw error

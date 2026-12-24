@@ -16,6 +16,13 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const STARTUP_DRAFT_PASTE_QUIET_MS = 1500
 
+export type StartupDraftPaste = {
+  cleanupStartupDraftPasteTimers: () => void
+  startupDraftPasteAttempted: boolean
+  armStartupDraftReadinessObservation: () => void
+  observeStartupDraftPasteReadiness: (data: string) => void
+}
+
 export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
   // Providers own startup delivery across renderer replacement; only explicit terminal paste stays renderer-owned.
   session.pendingStartupCommand = session.shouldDeliverStartupViaTerminalPaste

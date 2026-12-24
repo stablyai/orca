@@ -2,21 +2,18 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
 import { wslMoveJournalDirectory } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const WSL_MOVE_SLEPT_SPOOL_DIR_NAME = 'wsl-move-slept-scrollback'
 // Matches WSL_MOVE_STARTUP_REWRITE_WAIT_MS so probing + recovery share one bounded startup wait.
 const WSL_MOVE_STARTUP_WAIT_MS = 5_000
-
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
 
 async function hasDirectoryEntriesOrError(dirPath: string): Promise<boolean> {
   try {
     return (await readdir(dirPath)).length > 0
   } catch (error) {
     // Missing folder means no persisted move work; keep unreadable errors fail-closed.
-    return !isEnoentError(error)
+    return !isFileMissing(error)
   }
 }
 

@@ -157,4 +157,3 @@ export const piRpcDialogSchema = lazyZodSchema(() =>
     })
   ])
 )
-export type PiRpcDialog = z.infer<typeof piRpcDialogSchema>

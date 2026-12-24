@@ -22,6 +22,7 @@ import {
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 // An entry whose workspaces Orca can't read is on nowhere, never everywhere.
 const NO_WORKSPACES: McpServerWorkspaces = { later: false, on: [], off: [] }
@@ -249,13 +250,10 @@ export async function mcpServerProblemTargets(
   return { ids, names }
 }
 
-const isEnoent = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-
 async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean> {
   const launchOrcaState = await lstat(dirname(botToolsPath(launchDirectory))).then(
     (entry) => (entry.isDirectory() && !entry.isSymbolicLink() ? 'dir' : 'reject'),
-    (error: unknown) => (isEnoent(error) ? 'absent' : 'reject')
+    (error: unknown) => (isFileMissing(error) ? 'absent' : 'reject')
   )
   if (launchOrcaState === 'absent') {
     return true
@@ -265,7 +263,7 @@ async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean>
   }
   return lstat(botToolsPath(launchDirectory)).then(
     () => false,
-    (error: unknown) => isEnoent(error)
+    (error: unknown) => isFileMissing(error)
   )
 }
 
@@ -290,7 +288,7 @@ export async function isHostMcpConfigDirAbsent(
   }
   const hostDirAbsentOrPlainDir = await lstat(hostFolder).then(
     (entry) => entry.isDirectory() && !entry.isSymbolicLink(),
-    (error: unknown) => isEnoent(error)
+    (error: unknown) => isFileMissing(error)
   )
   if (!hostDirAbsentOrPlainDir) {
     return false
@@ -298,7 +296,7 @@ export async function isHostMcpConfigDirAbsent(
   const [orcaDirAbsent, launchBotToolsAbsent] = await Promise.all([
     lstat(dirname(botToolsPath(hostFolder))).then(
       () => false,
-      (error: unknown) => isEnoent(error)
+      (error: unknown) => isFileMissing(error)
     ),
     isLaunchBotToolsAbsent(launchDirectory)
   ])

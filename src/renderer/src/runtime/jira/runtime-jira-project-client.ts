@@ -24,16 +24,19 @@ type SharedJiraStatusRead = {
 }
 
 const inFlightJiraStatus = new Map<string, SharedJiraStatusRead>()
+const inFlightJiraProjects = new Map<string, Map<string, Promise<JiraProject[]>>>()
 
-function jiraStatusKey(target: RuntimeClientTarget): string {
+function jiraTargetKey(target: RuntimeClientTarget): string {
   return target.kind === 'environment'
     ? `${target.environmentId}@${getRuntimeEnvironmentRevision(target.environmentId) ?? ''}`
     : 'local'
 }
 
-/** Drops any pre-mutation in-flight status read so post-write refreshes read fresh host state. */
-export function invalidateInFlightJiraStatus(target: RuntimeClientTarget): void {
-  inFlightJiraStatus.delete(jiraStatusKey(target))
+/** Drops any pre-mutation in-flight reads so post-write refreshes read fresh host state. */
+export function invalidateInFlightJiraReads(target: RuntimeClientTarget): void {
+  const key = jiraTargetKey(target)
+  inFlightJiraStatus.delete(key)
+  inFlightJiraProjects.delete(key)
 }
 
 export function captureJiraTargetRevision(
@@ -79,7 +82,7 @@ export async function jiraStatusForTarget(
         : await window.api.jira.status()
     )
   }
-  const key = jiraStatusKey(target)
+  const key = jiraTargetKey(target)
   let shared = inFlightJiraStatus.get(key)
   if (!shared) {
     const started: SharedJiraStatusRead = {
@@ -128,13 +131,30 @@ export async function jiraStatusForTarget(
   }
 }
 
+/** Shares one in-flight read per site, so abandoned searches cannot each hold a Jira request slot. */
 export async function jiraListProjectsForTarget(
   target: RuntimeClientTarget,
   siteId?: JiraSiteSelection | null
 ): Promise<JiraProject[]> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraProject[]>(target, 'jira.listProjects', siteId ? { siteId } : undefined, {
-        timeoutMs: 30_000
-      })
-    : window.api.jira.listProjects(siteId ? { siteId } : undefined)
+  const targetKey = jiraTargetKey(target)
+  const siteKey = siteId ?? ''
+  const siteReads = inFlightJiraProjects.get(targetKey) ?? new Map<string, Promise<JiraProject[]>>()
+  const pending = siteReads.get(siteKey)
+  if (pending) {
+    return pending
+  }
+  const params = siteId ? { siteId } : undefined
+  const read = (
+    target.kind === 'environment'
+      ? callRuntimeRpc<JiraProject[]>(target, 'jira.listProjects', params, { timeoutMs: 30_000 })
+      : window.api.jira.listProjects(params)
+  ).finally(() => {
+    siteReads.delete(siteKey)
+    if (siteReads.size === 0 && inFlightJiraProjects.get(targetKey) === siteReads) {
+      inFlightJiraProjects.delete(targetKey)
+    }
+  })
+  siteReads.set(siteKey, read)
+  inFlightJiraProjects.set(targetKey, siteReads)
+  return read
 }

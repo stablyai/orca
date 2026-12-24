@@ -32,6 +32,7 @@ it('keeps the stored rows of a bridge project while the bridge is offline', asyn
   const w1 = composeWorktreeId(repo.id, '/repos/p1-w1')
   const meta = { [w1]: mergeWorktreeMetaForWrite(undefined, { displayName: 'w1' }) }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
     getAllWorktreeMeta: () => meta,

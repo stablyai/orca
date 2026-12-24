@@ -20,12 +20,12 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
     expect(runsOrcaOrchestrationWait('orca orchestration check --wait 2>&1 | tee log.txt')).toBe(
       true
     )
-    expect(parseOrcaBrowserCommand('orca browser click 2>&1 --page p1')).toEqual({ pageId: 'p1' })
+    expect(parseOrcaBrowserCommand('orca browser click 2>&1 --page p1')?.pageId).toBe('p1')
   })
 
   it('preserves quoted and escaped redirection-like arguments', () => {
-    expect(parseOrcaBrowserCommand('orca type --input ">" --page p1')).toEqual({ pageId: 'p1' })
-    expect(parseOrcaBrowserCommand("orca type --input '>' --page p1")).toEqual({ pageId: 'p1' })
+    expect(parseOrcaBrowserCommand('orca type --input ">" --page p1')?.pageId).toBe('p1')
+    expect(parseOrcaBrowserCommand("orca type --input '>' --page p1")?.pageId).toBe('p1')
     expect(orcaCliInvocations('orca type --input ">" --page p1')).toEqual([
       ['type', '--input', '>', '--page', 'p1']
     ])
@@ -42,9 +42,7 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
 
   it('allows quoted values in leading environment assignments while rejecting quoted executables', () => {
     expect(runsOrcaOrchestrationWait('FOO="bar" orca orchestration check --wait')).toBe(true)
-    expect(parseOrcaBrowserCommand('FOO="bar baz" orca browser click --page p1')).toEqual({
-      pageId: 'p1'
-    })
+    expect(parseOrcaBrowserCommand('FOO="bar baz" orca browser click --page p1')?.pageId).toBe('p1')
     expect(runsOrcaOrchestrationWait('"FOO=bar" orca orchestration check --wait')).toBe(false)
   })
 

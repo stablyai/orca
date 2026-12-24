@@ -6,7 +6,8 @@ import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
   WSL_HOOK_FS_METHODS,
   type WslFsFailure,
-  type WslFsResult
+  type WslFsResult,
+  type WslFsStat
 } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 function failure(err: unknown): WslFsFailure {
@@ -27,7 +28,8 @@ export function registerWslHookFsHandlers(
     if (typeof rawPath !== 'string' || rawPath.length === 0) {
       throw Object.assign(new Error('invalid path'), { code: 'EINVAL' })
     }
-    return posix.resolve(rawPath)
+    // SFTP semantics: relative paths start at home.
+    return posix.resolve(homeRoot, rawPath)
   }
   const scoped = (rawPath: unknown): string => {
     const resolved = resolveRaw(rawPath)
@@ -79,10 +81,33 @@ export function registerWslHookFsHandlers(
 
   dispatcher.onRequest(
     WSL_HOOK_FS_METHODS.stat,
-    async (params): Promise<WslFsResult<{ mode: number }>> => {
+    async (params): Promise<WslFsResult<WslFsStat>> => {
       try {
         const stats = await fs.stat(scopedProbe(params.path))
-        return { ok: true, mode: stats.mode }
+        return { ok: true, mode: stats.mode, uid: stats.uid, gid: stats.gid }
+      } catch (err) {
+        return failure(err)
+      }
+    }
+  )
+
+  dispatcher.onRequest(
+    WSL_HOOK_FS_METHODS.lstat,
+    async (params): Promise<WslFsResult<WslFsStat>> => {
+      try {
+        const stats = await fs.lstat(scoped(params.path))
+        return { ok: true, mode: stats.mode, uid: stats.uid, gid: stats.gid }
+      } catch (err) {
+        return failure(err)
+      }
+    }
+  )
+
+  dispatcher.onRequest(
+    WSL_HOOK_FS_METHODS.realpath,
+    async (params): Promise<WslFsResult<{ path: string }>> => {
+      try {
+        return { ok: true, path: await fs.realpath(scoped(params.path)) }
       } catch (err) {
         return failure(err)
       }

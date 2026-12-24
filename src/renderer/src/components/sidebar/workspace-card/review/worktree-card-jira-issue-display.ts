@@ -1,4 +1,3 @@
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeCardJiraIssueDisplay } from '../metadata/worktree-card-meta-types'
 
@@ -23,11 +22,4 @@ export function getWorktreeCardJiraIssueDisplay(
     title: withoutRepeatedJiraIdentifier(item.title, identifier),
     url: item.url
   }
-}
-
-export function getConfiguredWorktreeCardJiraIssueDisplay(
-  worktree: Pick<Worktree, 'linkedWorkItem'>,
-  properties: readonly WorktreeCardProperty[]
-): WorktreeCardJiraIssueDisplay | null {
-  return properties.includes('jira-issue') ? getWorktreeCardJiraIssueDisplay(worktree) : null
 }

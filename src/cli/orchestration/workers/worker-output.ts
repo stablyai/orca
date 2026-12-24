@@ -47,9 +47,10 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   if (value.mode) {
     lines.push(value.mode.detail)
   }
-  const workspace = createdWorkspaceName(value.effects)
+  const workspace = createdWorktreeField(value.effects, 'name')
   if (workspace) {
-    lines.push(`Created workspace: ${workspace}`)
+    const baseRef = createdWorktreeField(value.effects, 'baseRef')
+    lines.push(`Created workspace: ${workspace}${baseRef ? ` (from ${baseRef})` : ''}`)
   }
   if (value.lastError) {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
@@ -73,18 +74,20 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   return lines.join('\n')
 }
 
-/** Only a created worktree's effect carries a name; older hosts omit it. */
-function createdWorkspaceName(effects: unknown[] | undefined): string | undefined {
+/** Only a created worktree's effect carries these; older hosts omit them. */
+export function createdWorktreeField(
+  effects: unknown[] | undefined,
+  field: 'name' | 'baseRef'
+): string | undefined {
   for (const effect of effects ?? []) {
     if (
       typeof effect === 'object' &&
       effect !== null &&
       'kind' in effect &&
-      effect.kind === 'worktree' &&
-      'name' in effect &&
-      typeof effect.name === 'string'
+      effect.kind === 'worktree'
     ) {
-      return effect.name
+      const value: unknown = Reflect.get(effect, field)
+      return typeof value === 'string' ? value : undefined
     }
   }
   return undefined

@@ -20,6 +20,7 @@ export function useSmartWorkspaceFieldFocusControls({
   const nameInputFocusRing = useOpeningFocusRing(selectedSource === null && !disabled)
   const [emojiCommandValue, setEmojiCommandValue] = useState('')
   const [emojiCursor, setEmojiCursor] = useState<number | null>(null)
+  const fieldRef = useRef<HTMLDivElement | null>(null)
   const localInputRef = useRef<HTMLInputElement | null>(null)
   const focusedSelectedSourceKeyRef = useRef<string | null>(null)
   const focusToKeepOnAutoSelectRef = useRef<Element | null>(null)
@@ -116,6 +117,7 @@ export function useSmartWorkspaceFieldFocusControls({
     setEmojiCommandValue,
     emojiCursor,
     setEmojiCursor,
+    fieldRef,
     localInputRef,
     tabsListRef,
     localInputFocusFrameRef,

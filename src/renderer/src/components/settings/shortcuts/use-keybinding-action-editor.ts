@@ -36,6 +36,7 @@ import {
 } from './keybinding-override-edits'
 import { appendBinding, replaceBindingAt } from './shortcut-binding-list-mutations'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const isMac = navigator.userAgent.includes('Mac')
 const SHORTCUT_EDITOR_PLATFORM: NodeJS.Platform = isMac
@@ -191,12 +192,13 @@ export function useKeybindingActionEditor() {
         setErrors((prev) => ({
           ...prev,
           [actionId]:
-            error instanceof Error
+            readIpcErrorDetail(error) ??
+            (error instanceof Error
               ? error.message
               : t(
                   'auto.components.settings.ShortcutsPane.errors.saveFailed',
                   'Failed to save shortcut.'
-                )
+                ))
         }))
       }
       return false

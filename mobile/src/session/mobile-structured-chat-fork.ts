@@ -33,7 +33,7 @@ import { releaseTerminalCreateLock } from '../terminal/session/creation/terminal
 import type { MobileSessionAttachmentsModel } from '../files/attachments/use-mobile-session-attachments'
 import type { MobileSessionTerminalCreateOptions } from '../terminal/session/creation/mobile-session-terminal-create-request'
 
-type ForkScope = Pick<
+export type MobileStructuredChatForkScope = Pick<
   MobileSessionAttachmentsModel,
   | 'hostId'
   | 'client'
@@ -55,13 +55,16 @@ type ForkScope = Pick<
 
 type PreparedDraft = { draft: MobileCreatedSessionMessageDraft; fallbackText: string }
 
-function reportLaunchError(scope: Pick<ForkScope, 'showToast'>, message: string): void {
+function reportLaunchError(
+  scope: Pick<MobileStructuredChatForkScope, 'showToast'>,
+  message: string
+): void {
   triggerError()
   scope.showToast(message, 3000)
 }
 
 function finishLaunchedSurface(
-  scope: ForkScope,
+  scope: MobileStructuredChatForkScope,
   lock: string,
   target: { sessionId: string } | { handle: string },
   draft: MobileCreatedSessionMessageDraft | null,
@@ -99,7 +102,7 @@ function finishLaunchedSurface(
 /** Right after the source chat's tab, read before anything awaits so a later tab switch can't move it.
  *  The host finds the tab's group; a missing anchor falls back to its usual place. */
 export function mobileChatForkTabPlacement(
-  scope: Pick<ForkScope, 'hostCapabilities' | 'sessionTabsRef'>,
+  scope: Pick<MobileStructuredChatForkScope, 'hostCapabilities' | 'sessionTabsRef'>,
   sourceSessionId: string
 ): StructuredAgentSessionCreateParams['tabPlacement'] {
   if (!scope.hostCapabilities?.includes(AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY)) {
@@ -114,7 +117,7 @@ export function mobileChatForkTabPlacement(
 /** Creates the fork through the phone's ordinary chat create and selects it; the source is untouched.
  *  Resolves once the outcome is known, so the caller's action stays disabled until then. */
 export async function forkMobileStructuredChat(
-  scope: ForkScope,
+  scope: MobileStructuredChatForkScope,
   agent: TuiAgent,
   forkFrom: StructuredAgentSessionForkSource
 ): Promise<void> {
@@ -161,7 +164,7 @@ export async function forkMobileStructuredChat(
 
 /** Opens a fresh chat of the same agent in this workspace with the message prefilled in its composer. */
 export async function startMobileChatWithMessage(
-  scope: ForkScope,
+  scope: MobileStructuredChatForkScope,
   agent: TuiAgent,
   prepareDraft: () => Promise<PreparedDraft | null>,
   onResolvedCopyText?: (text: string) => void

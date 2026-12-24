@@ -36,6 +36,8 @@ export type PreflightStatus = {
     baseUrl: string | null
     baseUrlFromEnv?: boolean
     tokenConfigured: boolean
+    /** The login shell was still starting, so its exports are missing here: ask again. */
+    loginShellPending?: boolean
   }
 }
 

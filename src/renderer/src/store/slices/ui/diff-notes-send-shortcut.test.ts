@@ -5,7 +5,6 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { CombinedDiffAlternate } from '../../../../../shared/editor/views/editor-tab-view-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
-import '../../../../../shared/execution-host/execution-host'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { drawTabsFromMain, type TabsDrawnFromMain } from '../tabs/tabs-drawn-from-main.test-fixture'
 

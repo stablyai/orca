@@ -6,7 +6,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotPickRow } from './BotPickList'
 import { useBotHostLabel } from './use-bot-host-label'
 

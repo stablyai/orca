@@ -1,7 +1,7 @@
-import type { CodexTrustEntry } from './config-toml-trust'
+import type { CodexHookTrustWrite } from './config-toml-trust'
 import {
-  computeCodexTrustedHash,
   computeCodexTrustKey,
+  getCodexTrustHashToWrite,
   normalizeCodexHookTrustLookupKey,
   normalizeCodexTrustSourcePath,
   parseCodexTrustKey,
@@ -32,7 +32,7 @@ import {
 
 export function upsertHookTrustContent(
   existingContent: string,
-  entries: readonly CodexTrustEntry[]
+  entries: readonly CodexHookTrustWrite[]
 ): string {
   const existing = repairOrcaDuplicateTrustTables(stripLeadingBom(existingContent))
   const prepared = entries.some((entry) =>
@@ -46,7 +46,7 @@ export function upsertHookTrustContent(
   const document = scanHookTrustDocument(prepared)
   const writes = entries.map((entry) => ({
     keys: getTrustKeyWriteVariants(computeCodexTrustKey(entry)),
-    hash: entry.trustedHash ?? computeCodexTrustedHash(entry),
+    hash: getCodexTrustHashToWrite(entry),
     enabled: entry.enabled
   }))
   for (const [index, write] of writes.entries()) {

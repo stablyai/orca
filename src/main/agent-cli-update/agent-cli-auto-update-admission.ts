@@ -31,7 +31,7 @@ type Candidate = {
   settings: AgentCliUpdateSettings
 }
 
-function disablesUpdates(env: NodeJS.ProcessEnv, includesStartupDefaults = false): boolean {
+export function disablesUpdates(env: NodeJS.ProcessEnv, includesStartupDefaults = false): boolean {
   return [
     includesStartupDefaults && env.DISABLE_AUTOUPDATER === '1'
       ? undefined

@@ -1,4 +1,5 @@
 import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type LinearGraphQLError = {
   message: string
@@ -102,10 +103,6 @@ export function parseLinearError(error: unknown): Error {
   return new LinearError(String(error), { raw: error })
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 export function isAuthFailurePayload(status: number, errors?: LinearGraphQLError[]): boolean {
   if (status === 401) {
     return true
@@ -137,8 +134,8 @@ export function normalizeGraphQLErrors(rawErrors: unknown): LinearGraphQLError[]
     return undefined
   }
   return rawErrors.map((entry) => {
-    const record = isRecord(entry) ? entry : {}
-    const extensions = isRecord(record.extensions) ? record.extensions : undefined
+    const record = isPlainRecord(entry) ? entry : {}
+    const extensions = isPlainRecord(record.extensions) ? record.extensions : undefined
     const type = typeof extensions?.type === 'string' ? extensions.type : undefined
     const path = Array.isArray(record.path)
       ? record.path.map((segment) => String(segment))

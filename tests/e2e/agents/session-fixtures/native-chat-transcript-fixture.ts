@@ -137,10 +137,8 @@ export async function observeTranscriptPaneLifetime(
     }
     const record = (source: string, detail: unknown = null) => {
       const current = snapshot()
-      if (source === 'store' || source === 'pane-dom') {
-        if (current === previous) {
-          return
-        }
+      if ((source === 'store' || source === 'pane-dom') && current === previous) {
+        return
       }
       previous = current
       if (events.length === 160) {

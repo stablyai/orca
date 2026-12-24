@@ -1,6 +1,5 @@
 import type { WorktreeMetaBatchUpdate } from '../metadata/worktree-meta-update-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
@@ -13,12 +12,12 @@ import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
-import '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type WorktreeWithEmbeddedLineage = Worktree & { lineage?: WorktreeLineage | null }
-function getProjectedLineage(get: WorktreeSliceGet, worktree: Worktree): WorktreeLineage | null {
+function getProjectedLineage(get: AppStoreGet, worktree: Worktree): WorktreeLineage | null {
   if (Object.hasOwn(get().worktreeLineageById, worktree.id)) {
     return get().worktreeLineageById[worktree.id] ?? null
   }
@@ -26,7 +25,7 @@ function getProjectedLineage(get: WorktreeSliceGet, worktree: Worktree): Worktre
 }
 
 function hasChangedLineageAncestor(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   changedWorktreeIds: ReadonlySet<string>,
   // The focused copy's host: its lineage walks that host's rows, never a same-id twin's.
@@ -62,8 +61,8 @@ function hasChangedLineageAncestor(
 }
 
 export function createSetWorktreesPinnedAndReveal(
-  _set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['setWorktreesPinnedAndReveal'] {
   return (targets, isPinned) => {
     // Only follow a toggled row with the viewport when it's the focused worktree, not an unfocused card.

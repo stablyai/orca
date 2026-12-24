@@ -12,6 +12,7 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSetupRunnerCommandPlatformForPath } from '../../../../shared/agent-launch/startup/setup-runner-command'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import { ownerSurfacing } from '../../terminal/launch/terminal-presentation'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
@@ -287,7 +288,7 @@ function appendFailure(
   error: unknown
 ): string {
   const message = readableWslDistroHoldText(
-    formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
+    formatTerminalStartFailure(error) ?? errorMessage(error)
   )
   const failure = `failed to create the ${kind} terminal for ${path}: ${message}`
   const combined = warning

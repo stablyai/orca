@@ -1,5 +1,4 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
@@ -24,10 +23,11 @@ import {
 } from '../../tabs/preview-tab-promotion'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import { inheritFileReadAuthority } from './markdown-preview-read-authority'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createMarkdownPreviewActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'openNewMarkdownInActiveWorkspace'

@@ -92,21 +92,7 @@ export type PendingHostedStateChange =
       nextState: 'open' | 'closed'
     }
 
-export type SetupPrompt = {
-  item: ActionableTaskItem
-  repoIdOverride?: string
-  agentOverride?: WorkspaceAgentChoice
-  workspaceNameOverride?: string
-  noteOverride?: string
-  baseBranchOverride?: string
-  branchNameOverride?: string
-  sparseCheckoutOverride?: { directories: string[]; presetId?: string }
-  repoName: string
-  command: string
-  source: string | null | undefined
-}
-
-export type WorkspaceCreateArgs = {
+export type TaskWorkspaceCreateRequest = {
   item: ActionableTaskItem
   repoIdOverride?: string
   setupOverride?: Exclude<SetupDecision, 'inherit'>
@@ -116,21 +102,28 @@ export type WorkspaceCreateArgs = {
   baseBranchOverride?: string
   branchNameOverride?: string
   sparseCheckoutOverride?: { directories: string[]; presetId?: string }
-  /** The PR/MR start point whose setup was shown, so approval doesn't resolve it again. */
-  hostedStartPoint?: ComposerHostedBase
 }
 
-export type OrcaYamlTrustPrompt = WorkspaceCreateArgs &
-  OrcaHookTrustPrompt & {
-    /** The workspace exists; only its skipped setup is under review. Opening it ends the review. */
-    created?: {
-      worktreeId: string
-      executionHost?: ExecutionHostId
-      open: (notice?: CreatedWorkspaceWarning) => void
-    }
-    /** An approval is saving or running; the drawer stays busy and ignores other choices. */
-    approving?: true
+export type SetupPrompt = {
+  request: TaskWorkspaceCreateRequest
+  repoName: string
+  command: string
+  source: string | null | undefined
+}
+
+export type OrcaYamlTrustPrompt = OrcaHookTrustPrompt & {
+  request: TaskWorkspaceCreateRequest
+  /** The PR/MR start point whose setup was shown, so approval doesn't resolve it again. */
+  hostedStartPoint?: ComposerHostedBase
+  /** The workspace exists; only its skipped setup is under review. Opening it ends the review. */
+  created?: {
+    worktreeId: string
+    executionHost?: ExecutionHostId
+    open: (notice?: CreatedWorkspaceWarning) => void
   }
+  /** An approval is saving or running; the drawer stays busy and ignores other choices. */
+  approving?: true
+}
 
 export type WorkspaceCreateDraft = {
   item: ActionableTaskItem

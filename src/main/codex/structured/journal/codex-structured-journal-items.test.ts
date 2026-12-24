@@ -310,6 +310,29 @@ it('discards explicit-retry drafts once the next attempt streams, reusing their 
   expect(exhaustedRows[0]![1]).toContain('Partial reply')
 })
 
+it('keeps the partial reply when a retry is stopped before it writes a reply', () => {
+  for (const announced of [true, false]) {
+    for (const attempt of ['empty reply', 'reasoning'] as const) {
+      const rec = textTurnRecorder()
+      rec.message('item/started', 'draft')
+      rec.delta('draft', 'Partial reply')
+      rec.translator.flush()
+      if (announced) {
+        rec.send('error', { willRetry: true, error: { message: 'Reconnecting... 1/5' } })
+      }
+      if (attempt === 'reasoning') {
+        rec.send('item/started', { item: { type: 'reasoning', id: 'think', summary: [] } })
+        rec.send('item/reasoning/summaryTextDelta', { itemId: 'think', delta: 'Thinking' })
+      }
+      rec.message('item/started', 'retry')
+      expect(rec.completeTurn('interrupted')).toEqual([
+        ['codex:t:turn-1:1', expect.stringContaining('Partial reply')]
+      ])
+      expect(rec.tombstones).toEqual([])
+    }
+  }
+})
+
 it('discards a draft a silent retry supersedes, but never across a steer or for an async message', () => {
   for (const replacement of ['started', 'delta-only'] as const) {
     const rec = textTurnRecorder()

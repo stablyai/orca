@@ -27,6 +27,7 @@ import {
   type ReportFact,
   type StructuredMailProvenanceCache
 } from './structured-mail-sender-evidence'
+import { sharedAddressSenderIndexes } from './structured-mail-sender-index'
 
 export type { MailSourceMessage, StructuredMailProvenanceCache }
 
@@ -268,6 +269,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       }
     }
   }
+  const senderIndexes = sharedAddressSenderIndexes([...groups.values()])
   const from: StructuredMailSourceResult = {
     kind: 'agent',
     senders,
@@ -275,7 +277,10 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       message: 'mail-notice',
       mailbox: input.mailboxHandle,
       dispatchId: input.dispatchId,
-      messages: input.batch.map(mailNoticeMessage),
+      messages: input.batch.map((message, batchIndex) => ({
+        ...mailNoticeMessage(message),
+        ...senderIndexes.get(batchIndex)
+      })),
       ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
     }
   }

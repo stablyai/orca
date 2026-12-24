@@ -92,6 +92,8 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
   })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
@@ -448,11 +450,12 @@ it.each(['claude', 'antigravity', 'fresh'] as const)(
     })
     const move =
       agent === 'claude'
-        ? runtime['restartClaudePaneOnSelectedAccount'](
-            runtime['ptysById'].get(RUNNING)!,
-            `${TAB}:${LEAF}`,
-            providerSession
-          )
+        ? runtime['restartClaudePaneOnSelectedAccount']({
+            pty: runtime['ptysById'].get(RUNNING)!,
+            paneKey: `${TAB}:${LEAF}`,
+            session: providerSession,
+            keepsUnsentText: false
+          })
         : agent === 'antigravity'
           ? runtime['restartAgyTerminal'](RUNNING, providerSession)
           : runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession: null })

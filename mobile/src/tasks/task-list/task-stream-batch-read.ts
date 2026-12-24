@@ -23,9 +23,10 @@ import { taskStreamKey } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import {
   beginStreamInFlightSource,
+  readStreamSnapshotSource,
+  recordStreamSnapshotSource,
   type InFlightStreamSourceHandle
 } from './stream-snapshot-sources'
-import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
 import { streamFailure, type StreamFailureScope } from './task-stream-failures'
 import { initialGitHubStreamPagination } from './task-stream-pagination'
 import type { TaskStream } from './task-streams'

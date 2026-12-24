@@ -4,6 +4,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
@@ -237,7 +238,7 @@ export class JcodeHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: error instanceof Error ? error.message : String(error)
+        detail: errorMessage(error)
       }
     }
   }

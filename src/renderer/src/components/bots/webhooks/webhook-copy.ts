@@ -8,7 +8,7 @@ import type { WebhookAdapterId } from '../../../../../shared/connector-webhook-c
 import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import type { WebhookErrorCode } from './webhook-host-client'
-import { readOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { readOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {

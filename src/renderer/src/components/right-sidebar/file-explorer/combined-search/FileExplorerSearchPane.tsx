@@ -219,10 +219,11 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     },
     [focusSearchInput, onQueryChange, searchOpen]
   )
-  // The row menu keeps focus where it was (the tree relies on that), so hand it back to the field.
+  // A row menu or press leaves focus on the page or the explorer shell, so hand it back to the field.
   const restoreFieldFocus = useCallback(() => {
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body || document.activeElement === null) {
+      const focused = document.activeElement
+      if (focused === null || focused.contains(inputRef.current)) {
         inputRef.current?.focus()
       }
     })
@@ -279,7 +280,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
               rowActions={rowActions}
               toNode={toNode}
               workspaceId={activeWorktreeId}
-              onMenuClosed={restoreFieldFocus}
+              onFocusLost={restoreFieldFocus}
             />
           </div>
         ) : null}

@@ -26,7 +26,7 @@ import {
   writeUnifiedSessionFlag,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
-import { resolveAgyCopySlot } from './native-linux-file-fallback'
+import { resolveAgyCopySlot } from './agy-login-copy-slot'
 import {
   markAgyLoginAbsent,
   publishStrandedAgyLogin,

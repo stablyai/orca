@@ -19,10 +19,12 @@ export function firstWindowsPathKey(env: EnvRecord | undefined): string | undefi
   // Windows children inherit the first ASCII-sorted alias (e.g. `PATH` before `Path`).
   let winner: string | undefined
   for (const key of Object.keys(env)) {
-    if (key.toLowerCase() === 'path' && typeof env[key] === 'string') {
-      if (winner === undefined || key < winner) {
-        winner = key
-      }
+    if (
+      key.toLowerCase() === 'path' &&
+      typeof env[key] === 'string' &&
+      (winner === undefined || key < winner)
+    ) {
+      winner = key
     }
   }
   return winner

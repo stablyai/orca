@@ -17,6 +17,16 @@ import { openMobileAgentMessageTerminal } from './tabs/mobile-agent-message-term
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 
+export type MobileAgentMessageNavigationScope = Pick<
+  MobileSessionKeyboardStateModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'activeSessionTabIdRef'
+  | 'selectedSessionTabIdRef'
+  | 'sessionTabsRef'
+  | 'pendingSelectionRef'
+>
+
 export function useMobileAgentMessageNavigation(
   client: RpcClient | null,
   navigate: (worktreeId: string, paneKey: string) => void,
@@ -29,15 +39,7 @@ export function useMobileAgentMessageNavigation(
     selectedSessionTabIdRef,
     sessionTabsRef,
     pendingSelectionRef
-  }: Pick<
-    MobileSessionKeyboardStateModel,
-    | 'hostId'
-    | 'worktreeId'
-    | 'activeSessionTabIdRef'
-    | 'selectedSessionTabIdRef'
-    | 'sessionTabsRef'
-    | 'pendingSelectionRef'
-  >
+  }: MobileAgentMessageNavigationScope
 ) {
   // A chat only a newer Orca on this computer reopens says so as the shared update line.
   const hostUpdate = useHostUpdateToast()

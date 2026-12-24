@@ -15,7 +15,7 @@
   <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a></sub>
 </p>
 
-<h2 align="center">エージェント IDE の中で動く Bot。</h2>
+<h2 align="center">ADE の中で動く Bot</h2>
 
 <p align="center">
   オープンソース。Claude Code や Codex、ローカルやリモートのマシン、使い慣れたツールまで、すべて自分のものを使えます。Slack やスマートフォンから頼めて、あなたが必要になればタブひとつで戻れます。

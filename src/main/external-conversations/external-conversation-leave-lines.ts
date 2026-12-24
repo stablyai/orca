@@ -1,12 +1,13 @@
 // The "Left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
 // the thread's link with its mute, so it posts once however the turn ends, after a restart too,
 // and is dropped once an @mention brings the bot back.
-import { createHash } from 'node:crypto'
 import { leaveThreadCloudFeature } from '../../shared/connector-cloud-features'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
+import type { JournalConnectorReplyKey } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { readThreadMute, writeLinkFact } from './external-conversation-link-writes'
+import { leaveLineReplyId, leaveLineRowOutdated } from './external-conversation-leave-line-rows'
 import { localReplyAccount } from './local-connector-replies'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 import {
@@ -70,6 +71,9 @@ type LeaveLinesDeps = {
 export type LeaveLines = {
   /** Whether the link still owes `turnId`'s line: still left, and no @mention since. */
   owed: (link: Pick<ExternalConversationLink, 'source' | 'externalId'>, turnId: number) => boolean
+  /** Whether a local connector's outbox row is a line that is no longer true: an @mention brought the
+   *  bot back since it was queued. One that left again since owes that leave's line instead. */
+  outdated: (link: Thread, row: JournalConnectorReplyKey) => boolean
   /** Posts the line on its own, retrying until it posts or is no longer owed. */
   post: (
     link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId'>,
@@ -109,11 +113,9 @@ export function notifyLocalLeaveLineTaken(
   installed?.turnEndsTaken([{ kind: 'reply', conversation: { source, externalId }, turnId }])
 }
 
-/** One post per thread and turn, however often it is retried or resumed, whichever chat it is in. */
-export function leaveLineReplyId(link: Thread, turnId: number): string {
-  const id = `${link.source}:${link.externalId}:${turnId}`
-  return `leave-${createHash('sha256').update(id).digest('base64url')}`
-}
+/** Asked right before a local connector sends a row; true means it is done without being sent. */
+export const leaveLineOutdated: LeaveLines['outdated'] = (link, row) =>
+  installed?.outdated(link, row) ?? false
 
 // A mirrored turn's end the owner's failed post still holds, kept on the link across a restart.
 function heldByMirror(store: ExternalConversationLinkStore, link: Thread, turnId: number): boolean {
@@ -290,6 +292,7 @@ export function leaveLines(deps: LeaveLinesDeps): LeaveLines {
   }
   return {
     owed,
+    outdated: (link, row) => leaveLineRowOutdated(deps.store, link, row),
     post,
     ending: (link, turnId) => {
       ending.set(idOf(link, turnId), Date.now())

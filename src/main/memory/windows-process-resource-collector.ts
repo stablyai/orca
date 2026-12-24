@@ -5,6 +5,7 @@ import {
 } from '@orca/process-host/windows-system-binary'
 import os from 'node:os'
 import { performance } from 'node:perf_hooks'
+import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
 import {
   parseTypeperfProcessOutput,
@@ -150,7 +151,10 @@ async function execFileText(file: string, args: string[]): Promise<string> {
     program: file,
     args,
     timeoutMs: PROCESS_QUERY_TIMEOUT_MS,
-    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER
+    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER,
+    // CreateProcessW blocks its calling thread, for seconds on a busy disk.
+    launch: (spec, outputCapture) =>
+      launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture)
   })
   if (result.timedOut || result.code !== 0) {
     throw new Error(`${file} exited ${result.code ?? 'on timeout'}`)

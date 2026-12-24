@@ -268,17 +268,16 @@ export function createAgentStatusEventApplicator(
       options.batch.notificationEffects.push(applyPostCommitNotification)
       if (
         terminalTitle &&
-        shouldApplyResolvedAgentTerminalTitleToTab(store, paneKey, tabTitle, terminalTitle)
+        shouldApplyResolvedAgentTerminalTitleToTab(store, paneKey, tabTitle, terminalTitle) &&
+        ownerTabId
       ) {
-        if (ownerTabId) {
-          options.batch.tabTitlesByTabId.set(ownerTabId, terminalTitle)
-          if (titleUsesTabTitle) {
-            const titleChanges = !title || !isDecorativeAgentTitleFrameChange(title, terminalTitle)
-            options.batch.projectedTitlesByTabId.set(ownerTabId, {
-              title: titleChanges ? terminalTitle : title,
-              identityTitle: titleChanges ? terminalTitle : identityTitle
-            })
-          }
+        options.batch.tabTitlesByTabId.set(ownerTabId, terminalTitle)
+        if (titleUsesTabTitle) {
+          const titleChanges = !title || !isDecorativeAgentTitleFrameChange(title, terminalTitle)
+          options.batch.projectedTitlesByTabId.set(ownerTabId, {
+            title: titleChanges ? terminalTitle : title,
+            identityTitle: titleChanges ? terminalTitle : identityTitle
+          })
         }
       }
     } else {

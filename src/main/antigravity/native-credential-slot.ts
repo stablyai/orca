@@ -11,6 +11,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 export type AntigravityCredentialSlot = 'legacy' | 'unified'
 export type AntigravityActiveSlot = AntigravityCredentialSlot | 'unreadable'
@@ -73,13 +74,10 @@ export function antigravityUnifiedSessionFlagPath(location: AntigravitySlotLocat
     : join(location.userHome, '.gemini', ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE)
 }
 
-const isMissing = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-
 const probeUnifiedFlag = (path: string) =>
   stat(path).then(
     () => 'present' as const,
-    (e: unknown) => (isMissing(e) ? ('missing' as const) : ('unreadable' as const))
+    (e: unknown) => (isDefinitiveAbsence(e) ? ('missing' as const) : ('unreadable' as const))
   )
 
 /** The slot agy reads: `unreadable` when its flag can't be stat'ed, so either may be live. */

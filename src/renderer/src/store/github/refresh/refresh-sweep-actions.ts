@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getWorktreeGitHubIssueRepository } from '../../../../../shared/worktree/github-issue-repository'
@@ -11,8 +10,8 @@ import { pruneExpiredPRRefreshStartedEntries } from '../pull-requests/pr-result-
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 
 export const createRefreshSweepActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'refreshAllGitHub' | 'refreshGitHubForWorktree'> => ({
   refreshAllGitHub: () => {
     pruneExpiredPRRefreshStartedEntries()

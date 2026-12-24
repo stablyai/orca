@@ -117,9 +117,10 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     reportRendererSerializerReady: () => Promise.resolve(),
     management: {
       asyncIoHealth: () => Promise.resolve({ state: 'unsupported' as const }),
-      listSessions: () => Promise.resolve({ sessions: [], degraded: false }),
+      listSessions: () => Promise.resolve({ sessions: [], degraded: false, olderHosts: [] }),
       killAll: () => Promise.resolve({ killedCount: 0, remainingCount: 0, killedSessionIds: [] }),
       killOne: () => Promise.resolve({ success: false }),
+      killOlderHostSessions: () => Promise.resolve({ killedCount: 0, remainingCount: 0 }),
       restart: () => Promise.resolve({ success: false, reason: 'failed' }),
       // Why: web clients can't inspect the host daemon's pid record; 'unknown' keeps the banner hidden.
       macTccAttribution: () =>

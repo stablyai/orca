@@ -2,7 +2,6 @@ import {
   omitWorktreeRecordKey as omitKey,
   setBoundedWorktreeRecordEntry
 } from '../bounded-worktree-record'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   areGitStatusEntriesEqual,
@@ -17,10 +16,11 @@ import {
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitStatusActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'gitStatusByWorktree'

@@ -197,7 +197,7 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     }
   }
 
-  /** Switch-on: the row's live, owned terminal that main's close left in no pane. */
+  /** Whether main's close left a live, owned terminal of the row in no pane. */
   private ownsTerminalMainClosed(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab

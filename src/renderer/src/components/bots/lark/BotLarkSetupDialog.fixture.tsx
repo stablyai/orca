@@ -10,7 +10,7 @@ import {
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { PortalContainerContext } from '../../ui/portal-container-context'
-import { base } from '../bot-connectors-host-fixture'
+import { base } from '../connectors/bot-connectors-host-fixture'
 import { BotLarkSetupDialog } from './BotLarkSetupDialog'
 import type { LarkSetupStep } from './lark-setup-step'
 

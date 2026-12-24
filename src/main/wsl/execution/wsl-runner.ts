@@ -10,7 +10,7 @@ import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-en
 import { resolveWslExecutablePath } from './wsl-executable-path'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
-/** Shared WSL argv/environment/payload rules; see docs/reference/wsl-command-execution.md. */
+/** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
 
 /** Choose login PATH needs explicitly; separating this from failure handling avoids contradictory lane/opt-out flags. */
 export type WslLoginPath =

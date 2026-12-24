@@ -10,9 +10,9 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
 import { AttentionDot } from '../AttentionDot'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { formatQrCountdown } from '../connector-qr-countdown'
-import { ConnectorQrStep } from '../ConnectorQrStep'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { formatQrCountdown } from '../connectors/connector-qr-countdown'
+import { ConnectorQrStep } from '../connectors/ConnectorQrStep'
 import {
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,

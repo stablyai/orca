@@ -31,7 +31,7 @@ import { isHostTerminalCurrentlySlept } from '@/components/terminal-pane/pty-tra
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { paneKeyOf } from '../../../../../../shared/workspace-layout/workspace-layout-model'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   isCurrentTabWindowWorkspace,
@@ -42,7 +42,6 @@ import {
   shouldDeferActivationTerminalPrep
 } from './activation-terminal-prep'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 
 function isRemotePtyCurrentlySlept(ptyId: string | null | undefined): boolean {
   const parsed = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
@@ -81,8 +80,8 @@ function hasSleptWakeablePane(
 }
 
 export function createSetActiveWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['setActiveWorktree'] {
   return (worktreeId, requestedExecutionHostId, options) => {
     // A shared agent's Home is always on its live share's host, whatever host the caller kept.

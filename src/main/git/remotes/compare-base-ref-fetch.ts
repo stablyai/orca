@@ -2,6 +2,7 @@ import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing
 import { isTransientReviewHeadFetchError } from './fetch-error-classification'
 import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 
 type CompareBaseGitExec = (args: string[]) => Promise<{ stdout: string }>
@@ -52,7 +53,7 @@ export async function fetchReviewHead(options: {
     return destination
   } catch (error) {
     // A bad target object can abort both updates without naming the optional ref.
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const missingHead =
       isMissingRemoteRefGitError(error) &&
       message

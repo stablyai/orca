@@ -12,13 +12,6 @@ import {
 } from './native-chat-edit-patch-files'
 import { pairToolBlocks } from './native-chat-tool-pairs'
 
-/** Shared diff-card copy: desktop translates, mobile renders directly. */
-export const NATIVE_CHAT_DIFF_CARD_COPY = {
-  diffTruncated: 'Diff truncated',
-  diffGap: 'Lines not shown',
-  copyDiff: 'Copy diff'
-} as const
-
 /** A card's rows as unified patch text, for its copy button. */
 export function nativeChatEditFilePatchText(lines: readonly NativeChatEditLine[]): string {
   return lines

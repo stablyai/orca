@@ -45,10 +45,6 @@ export type OpenCodeTranscriptDeps = {
   ) => Promise<OpenCodeTranscriptPage | null>
 }
 
-export function resolveOpenCodeTranscriptDbPath(sessionId?: string): Promise<string | null> {
-  return discoverOpenCodeTranscriptDatabase(sessionId)
-}
-
 export const openCodeTranscriptDefaultDeps: Required<OpenCodeTranscriptDeps> = {
   resolveDbPath: discoverOpenCodeTranscriptDatabase,
   readSignal: (dbPath, sessionId, signal, agent) =>

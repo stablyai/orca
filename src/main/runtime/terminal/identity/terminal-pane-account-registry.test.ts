@@ -91,13 +91,19 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     for (const mismatch of [
       { incarnationId: 'inc-reused' },
       { launchTokenHash: 'hash-foreign' },
-      { sessionId: 'sess-foreign' }
+      { incarnationId: 'inc-reused', sessionId: 'sess-foreign' },
+      { launchTokenHash: 'hash-foreign', sessionId: 'sess-foreign' }
     ]) {
       expect(matchTerminalPaneAccount(record, { ...identity, ...mismatch })).toEqual({
         matched: false,
         hasRecord: true
       })
     }
+    expect(matchTerminalPaneAccount(record, { ...identity, sessionId: 'sess-next' })).toEqual({
+      matched: false,
+      hasRecord: true,
+      sameTerminal: { accountId: null }
+    })
 
     // Teardown clears persisted record.
     forgetTerminalPaneAccount('pty-1')
@@ -278,14 +284,16 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
         { paneKey: 'legacy-other' },
         { incarnationId: 'inc-other' },
         { incarnationId: null },
-        { launchTokenHash: 'tok-other' },
-        { sessionId: 'sess-other' }
+        { launchTokenHash: 'tok-other' }
       ]) {
         expect(matchTerminalPaneAccount(record, { ...movedIdentity, ...bad })).toEqual({
           matched: false,
           hasRecord: true
         })
       }
+      expect(
+        matchTerminalPaneAccount(record, { ...movedIdentity, sessionId: 'sess-other' })
+      ).toEqual({ matched: false, hasRecord: true, sameTerminal: { accountId } })
     }
 
     // note() after a tab move preserves existing launchTokenHash when hooks have no hydrated hash.

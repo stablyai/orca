@@ -6,7 +6,6 @@ import {
   editorPlacementIndex,
   workspaceEditorFiles
 } from '../tabs/workspace-editor-files'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
@@ -23,10 +22,11 @@ import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
 import { omitFileKeys } from '../buffers/editor-draft-state'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createCloseFileAction(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'closeFile'> {
   return {
     closeFile: (fileId, opts) => {

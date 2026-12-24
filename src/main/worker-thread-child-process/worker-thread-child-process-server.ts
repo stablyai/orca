@@ -4,13 +4,16 @@ import { createPosixGroupTermination } from '@orca/process-host/posix-group-term
 import { resolveSpawnExecutableAsync } from '@orca/process-host/spawn-resolution'
 import { spawnProcess } from '@orca/process-host'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
+import { assertTreeRootUnchanged } from './worker-thread-tree-root-identity'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
-  WorkerThreadChildErrorPayload,
   WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
-import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
+import {
+  spawnWorkerThreadProviderOwner,
+  toErrorPayload
+} from './worker-thread-provider-owner-server'
 import { discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -19,20 +22,6 @@ const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
   postMessage(event: WorkerThreadServerEvent, transferList?: ArrayBuffer[]): void
-}
-
-function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
-  if (!(error instanceof Error)) {
-    return { message: String(error) }
-  }
-  const { code, errno, syscall, path }: NodeJS.ErrnoException = error
-  return {
-    message: error.message,
-    ...(typeof code === 'string' ? { code } : {}),
-    ...(typeof errno === 'number' ? { errno } : {}),
-    ...(typeof syscall === 'string' ? { syscall } : {}),
-    ...(typeof path === 'string' ? { path } : {})
-  }
 }
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
@@ -62,20 +51,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     try {
       const target = spec.treeRoot
       if (target) {
-        const { id: owner, pid, creationTimeMs, createdBefore } = target
-        const root = owner === undefined ? undefined : children.get(owner)?.child
-        const born = table?.readWindowsProcessCreationTime(pid)
-        if (
-          (owner !== undefined &&
-            (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
-          (createdBefore !== undefined
-            ? born == null || born >= createdBefore
-            : creationTimeMs == null
-              ? !root
-              : born !== creationTimeMs)
-        ) {
-          throw new Error('Tree root identity changed')
-        }
+        const root = target.id === undefined ? undefined : children.get(target.id)?.child
+        assertTreeRootUnchanged(target, root, table)
       }
       const env =
         spec.env !== undefined

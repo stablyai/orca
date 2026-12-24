@@ -12,10 +12,9 @@ const distroB = toRuntimeExecutionHostId('wsl:B')
 type Input = Parameters<typeof useComposerSourceContextState>[0]
 
 function renderJiraSource(overrides: Partial<Input>) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Jira source memo reads only these fields; the target's repo/setup and other decisions are unused here.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Jira source memo reads only these fields; the target's repo/setup are unused here.
   const input = {
     folderSourceRepos: [],
-    decisions: { getMatchingLinkedTaskSourceContext: () => null },
     initialLinkedWorkItem: null,
     initialName: '',
     initialPrompt: '',

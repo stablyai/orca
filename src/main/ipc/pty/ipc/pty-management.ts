@@ -33,16 +33,17 @@ import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hel
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
-import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
-
-// Poll beyond the daemon's 5s SIGTERM-to-SIGKILL ladder to avoid false refusal reports.
-// A window, not an attempt count: a wedged generation fails each listing only after the request timeout.
-const POLL_WINDOW_MS = 6_500
-const POLL_INTERVAL_MS = 100
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
+import {
+  collectOwnerSessions,
+  isConfirmedSession,
+  listSessionsOfEveryAdapter,
+  POLL_INTERVAL_MS,
+  POLL_WINDOW_MS,
+  sleep,
+  stopConfirmedOlderHostSessions,
+  stopDaemonSessions,
+  type ConfirmedDaemonSession
+} from './daemon-session-stop'
 
 function getDaemonAdapters(): DaemonPtyAdapter[] {
   const provider = getDaemonProvider()
@@ -67,43 +68,12 @@ function readCurrentDaemonIdentity(): DaemonEndpointIdentity | null {
   return provider ? getCurrentDaemonAdapter(provider).getDaemonIdentity() : null
 }
 
-// A generation that failed to list may still own sessions, so its silence is not "none".
-async function listSessionsOfEveryAdapter(
-  adapters: DaemonPtyAdapter[]
-): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
-  const results = await Promise.allSettled(
-    adapters.map(async (adapter) => {
-      const sessions = await adapter.listSessions()
-      return sessions.map<DaemonSessionInfo>((s) => ({
-        ...s,
-        protocolVersion: adapter.protocolVersion
-      }))
-    })
-  )
-  return {
-    sessions: results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])),
-    unlistedVersions: new Set(
-      adapters
-        .filter((_, index) => results[index].status === 'rejected')
-        .map((adapter) => adapter.protocolVersion)
-    )
-  }
-}
-
 // With no adapter (failed startup) or a held newer-build daemon, unlisted sessions can survive.
 function listedEveryGeneration(
   adapters: DaemonPtyAdapter[],
   unlistedVersions: Set<number>
 ): boolean {
   return adapters.length > 0 && unlistedVersions.size === 0 && !isHoldingForNewerProtocolDaemon()
-}
-
-// The owner manages their own sessions; a teammate's own terminals are not theirs to list or kill.
-async function collectOwnerSessions(
-  adapters: DaemonPtyAdapter[]
-): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
-  const listed = await listSessionsOfEveryAdapter(adapters)
-  return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
 }
 
 async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
@@ -152,6 +122,7 @@ export function registerDaemonManagementHandlers(
     ipcMain.removeHandler('pty:management:listSessions')
     ipcMain.removeHandler('pty:management:killAll')
     ipcMain.removeHandler('pty:management:killOne')
+    ipcMain.removeHandler('pty:management:killOlderHostSessions')
     ipcMain.removeHandler('pty:management:restart')
     ipcMain.removeHandler('pty:management:macTccAttribution')
     ipcMain.removeHandler('pty:management:resetFolderAccess')
@@ -225,9 +196,25 @@ export function registerDaemonManagementHandlers(
 
   ipc.handle(
     'pty:management:listSessions',
-    async (): Promise<{ sessions: DaemonSessionInfo[]; degraded: boolean }> => {
-      const { sessions } = await collectOwnerSessions(getDaemonAdapters())
-      return { sessions, degraded: isDaemonDegraded() }
+    async (): Promise<{
+      sessions: DaemonSessionInfo[]
+      degraded: boolean
+      olderHosts: { protocolVersion: number; uptimeMs: number | null }[]
+    }> => {
+      const provider = getDaemonProvider()
+      const adapters = provider ? getAllDaemonAdapters(provider) : []
+      const { sessions } = await collectOwnerSessions(adapters)
+      const currentVersion = provider ? getCurrentDaemonAdapter(provider).protocolVersion : 0
+      const olderHosts = adapters
+        .filter((adapter) => adapter.protocolVersion < currentVersion)
+        .map((adapter) => {
+          const identity = adapter.getDaemonIdentity()
+          return {
+            protocolVersion: adapter.protocolVersion,
+            uptimeMs: identity ? Date.now() - identity.startedAtMs : null
+          }
+        })
+      return { sessions, degraded: isDaemonDegraded(), olderHosts }
     }
   )
 
@@ -256,46 +243,11 @@ export function registerDaemonManagementHandlers(
         return { killedCount: 0, remainingCount: 0, killedSessionIds: [], ...incomplete }
       }
 
-      // Each session owns its kill ladder; one rejection must not abort the others.
-      await Promise.allSettled(
-        initial.map(async (session) => {
-          // Current and legacy protocol versions must remain distinct to route to the owning adapter.
-          const owner = adapters.find((a) => a.protocolVersion === session.protocolVersion)
-          if (!owner) {
-            return
-          }
-          // Legacy/future adapters may use immediate; stuck sessions are reported by remainingCount.
-          await owner.shutdown(session.sessionId, { immediate: true }).catch(() => {})
-        })
-      )
-
-      let remainingOriginalIds = initialIds
-      const pollDeadline = Date.now() + POLL_WINDOW_MS
-      while (Date.now() < pollDeadline) {
-        await sleep(POLL_INTERVAL_MS)
-        const polled = await listSessionsOfEveryAdapter(adapters)
-        const listedIds = new Set(polled.sessions.map((session) => session.sessionId))
-        // Per generation: an answer proves its own sessions' state; a failed one keeps the last confirmed state.
-        remainingOriginalIds = new Set(
-          initial
-            .filter(
-              (session) =>
-                remainingOriginalIds.has(session.sessionId) &&
-                (polled.unlistedVersions.has(session.protocolVersion) ||
-                  listedIds.has(session.sessionId))
-            )
-            .map((session) => session.sessionId)
-        )
-        if (remainingOriginalIds.size === 0) {
-          break
-        }
-      }
-
-      const remainingOriginalCount = remainingOriginalIds.size
-      const killedCount = initialCount - remainingOriginalCount
+      const remaining = await stopDaemonSessions(adapters, initial)
+      const remainingOriginalIds = new Set(remaining.map((s) => s.sessionId))
       return {
-        killedCount,
-        remainingCount: remainingOriginalCount,
+        killedCount: initialCount - remaining.length,
+        remainingCount: remaining.length,
         killedSessionIds: [...initialIds].filter(
           (sessionId) => !remainingOriginalIds.has(sessionId)
         ),
@@ -306,13 +258,13 @@ export function registerDaemonManagementHandlers(
 
   ipc.handle(
     'pty:management:killOne',
-    async (_event, args: { sessionId: string }): Promise<{ success: boolean }> => {
+    async (_event, args: ConfirmedDaemonSession): Promise<{ success: boolean }> => {
       if (typeof args?.sessionId !== 'string' || args.sessionId.length === 0) {
         return { success: false }
       }
       const adapters = getDaemonAdapters()
       const { sessions } = await collectOwnerSessions(adapters)
-      const match = sessions.find((s) => s.sessionId === args.sessionId)
+      const match = sessions.find((s) => isConfirmedSession(s, args))
       if (!match) {
         return { success: false }
       }
@@ -326,6 +278,24 @@ export function registerDaemonManagementHandlers(
       } catch {
         return { success: false }
       }
+    }
+  )
+
+  ipc.handle(
+    'pty:management:killOlderHostSessions',
+    async (
+      _event,
+      args: { sessions: ConfirmedDaemonSession[] }
+    ): Promise<{ killedCount: number; remainingCount: number; listingIncomplete?: boolean }> => {
+      const provider = getDaemonProvider()
+      if (!provider || !Array.isArray(args?.sessions)) {
+        return { killedCount: 0, remainingCount: 0 }
+      }
+      return stopConfirmedOlderHostSessions(
+        getAllDaemonAdapters(provider),
+        getCurrentDaemonAdapter(provider).protocolVersion,
+        args.sessions
+      )
     }
   )
 

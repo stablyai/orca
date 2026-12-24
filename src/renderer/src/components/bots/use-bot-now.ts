@@ -21,7 +21,7 @@ import {
   readBotConnectorsNeedingOwner,
   useBotConnectorEntries,
   type BotConnectorEntry
-} from './bot-connector-entries'
+} from './connectors/bot-connector-entries'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { readPairedServerAsks, usePairedServerAsks } from './use-paired-server-asks'
 import { readBotOthersWorkScope, useBotOthersWorkScope } from '@/lib/bot-own-work'

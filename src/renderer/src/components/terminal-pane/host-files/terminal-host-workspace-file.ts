@@ -167,6 +167,32 @@ export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
   }
 }
 
+/** Where the terminal's live cwd puts a relative path, or null when its host has nothing there. Stat only. */
+export async function findPathFromTerminalCwd(
+  context: RuntimeFileOperationArgs,
+  relativePath: string,
+  source: { terminalHandle: string; cwd?: string | null; timeoutMs: number }
+): Promise<string | null> {
+  const environmentId = runtimeTargetEnvironmentId(context.target)
+  if (!environmentId || !context.worktreeId) {
+    return null
+  }
+  const resolved = await callHostRoute<RuntimeTerminalPathResolution>(
+    hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
+    'files.resolveTerminalPath',
+    {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      pathText: relativePath,
+      ...(source.cwd ? { cwd: source.cwd } : {}),
+      crossWorkspace: true,
+      existenceOnly: true,
+      terminal: source.terminalHandle
+    },
+    { timeoutMs: source.timeoutMs, background: true }
+  )
+  return resolved.exists ? resolved.absolutePath : null
+}
+
 /** For paired paths outside the source workspace, ask the server for an owning workspace or a file grant; only paths the host lacks fall to this computer. Null when inapplicable; rejects when neither can open. */
 export async function resolveHostWorkspaceFile(
   context: RuntimeFileOperationArgs,

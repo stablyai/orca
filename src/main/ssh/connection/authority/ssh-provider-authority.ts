@@ -146,8 +146,3 @@ export function isCurrentSshProviderAuthority(authority: DirectSshAuthority): bo
     authoritiesEqual(current, authority)
   )
 }
-
-export function resetSshProviderAuthorities(): void {
-  abortAllProviderRequests()
-  authorityByTarget.clear()
-}

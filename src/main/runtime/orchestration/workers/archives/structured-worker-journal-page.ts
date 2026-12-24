@@ -12,15 +12,6 @@ export type StructuredJournalPage = {
   hasOlder: boolean
 }
 
-/** Read newest journal items; opening a closed conversation starts no agent, and unreadable returns null. */
-export async function readStructuredJournalPage(
-  sessionId: string,
-  limit = STRUCTURED_JOURNAL_PAGE_LIMIT
-): Promise<StructuredJournalPage | null> {
-  const page = await readSessionHistoryPage(sessionId, limit)
-  return page ? { items: page.items, hasOlder: page.hasOlder } : null
-}
-
 async function readSessionHistoryPage(
   sessionId: string,
   limit: number,

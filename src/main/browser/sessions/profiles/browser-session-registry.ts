@@ -1,6 +1,5 @@
 import { app, session } from 'electron'
 import { join } from 'node:path'
-import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_PARTITION } from '../../../../shared/browser/browser-session-partition'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,

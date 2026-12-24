@@ -8,6 +8,7 @@ import {
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   formatAutomationDateTime,
+  formatAutomationPrecheckSkipDetail,
   getAutomationRunStatusLabel,
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS
 } from '../automation-page-parts'
@@ -16,6 +17,7 @@ import type { AutomationActionNotice } from '../hosts/automation-row-action-disp
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import { formatAutomationRunLabel } from '../runs/automation-run-identity-label'
 import { AutomationRunStatusDot } from '../runs/AutomationRunStatusDot'
+import { getAutomationPrecheckSkipDetail } from '../../../../../shared/automations/launch/automation-precheck'
 
 const RECENT_RUN_LIMIT = 8
 
@@ -74,6 +76,10 @@ export function AutomationRecentRunsRail({
           <ul>
             {recent.map((run) => {
               const showStatus = run.status !== 'completed'
+              const skipDetail = getAutomationPrecheckSkipDetail(run)
+              const precheckDetail = skipDetail
+                ? formatAutomationPrecheckSkipDetail(skipDetail, t)
+                : null
               return (
                 <li key={run.id} className="border-b border-border/50 last:border-b-0">
                   <button
@@ -95,6 +101,14 @@ export function AutomationRecentRunsRail({
                           )}
                         >
                           {getAutomationRunStatusLabel(run.status, t)}
+                        </span>
+                      ) : null}
+                      {precheckDetail ? (
+                        <span
+                          className="block truncate text-xs text-muted-foreground"
+                          title={precheckDetail}
+                        >
+                          {precheckDetail}
                         </span>
                       ) : null}
                     </span>

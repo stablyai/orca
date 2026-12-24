@@ -14,11 +14,11 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { ListedHostBots } from '../../bots/host-bot-listing'
-import type { ListedBot } from '../../bots/host-bots-operations'
-import { useBotPurposes } from '../../bots/use-bot-purposes'
+import type { ListedBot } from '../../bots/core/host-bots-operations'
+import { useBotPurposes } from '../../bots/create/use-bot-purposes'
 import {
   handToBotFailureLine,
   handToBotName,

@@ -3,11 +3,17 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { applyPtyBinding } from '../../../persistence/loading-store/terminal-bindings/pty-binding-session-update'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   buildObservedSetupCommand,
   createSetupCompletionScanner
 } from '../../orchestration/workers/launch/setup-completion-signal'
+import {
+  setupLayoutOwnerRuntime,
+  WORKTREE_ID
+} from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import {
   provisionWorktreeTerminals,
   type WorktreeProvisionTerminalOptions
@@ -115,3 +121,51 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+// Binding the agent's terminal marks the default tabs applied before provisioning opens the rest.
+it('an agent start keeps the default tabs after the first', async () => {
+  const { runtime, store, spawn, session } = setupLayoutOwnerRuntime()
+  const agent = await runtime.createTerminal(`id:${WORKTREE_ID}`, { command: 'claude' })
+  const pane = parsePaneKey(agent.paneKey ?? '')
+  if (!agent.paneKey || !agent.ptyId || !pane) {
+    throw new Error('the agent terminal did not start')
+  }
+  const binding = {
+    worktreeId: WORKTREE_ID,
+    tabId: pane.tabId,
+    leafId: pane.leafId,
+    ptyId: agent.ptyId
+  }
+  store.setWorkspaceSession(applyPtyBinding(binding, session(), WORKTREE_ID, agent.paneKey).session)
+
+  const provisioned = await provisionWorktreeTerminals(runtime.provisioningHost(), {
+    worktreeSelector: `id:${WORKTREE_ID}`,
+    worktreeId: WORKTREE_ID,
+    worktreePath: '/workspace',
+    defaultTabs: {
+      runCommands: true,
+      tabs: [
+        { title: 'Agent' },
+        { title: 'Git status', command: 'git status', color: '#00aaff' },
+        { title: 'Notes' }
+      ]
+    },
+    hasStartupTerminal: true,
+    primaryTerminalHandle: agent.handle,
+    setupCommandPlatform: 'posix'
+  })
+
+  expect(provisioned.failed).toBeUndefined()
+  expect(
+    session().tabsByWorktree[WORKTREE_ID]?.map(({ customTitle, color }) => [customTitle, color])
+  ).toEqual([
+    ['Agent', null],
+    ['Git status', '#00aaff'],
+    ['Notes', null]
+  ])
+  const [, ...configured] = spawn.mock.calls
+  expect(configured.map(([args]) => 'command' in args && args.command)).toEqual([
+    'git status',
+    undefined
+  ])
+})

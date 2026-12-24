@@ -11,6 +11,7 @@ import {
 import { sameBrowserClientPageAuthority } from '../../client-hosts/commands/browser-client-host-command-authority'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import { updateBrowserClientPageInventoryCurrentUrl } from './browser-client-page-inventory'
 import {
   createReconciliationInventory,
@@ -23,6 +24,8 @@ export type FreedPage = {
   createEvent: BrowserClientHostCommandEvent
   /** Redacted URL retained only when longer than the inventory URL cap. */
   restoreUrl?: string
+  /** Back/forward list with scroll and form contents; kept in this process only, never reported. */
+  history?: History
   /** Highest metadata revision published for this page generation so a relocated window continues monotonically. */
   metadataRevision?: number
   /** Window that last hosted this page so server-triggered wakes stay in that window while it is open. */
@@ -139,6 +142,7 @@ export function applyFreedProfileSwitch(
   }
   return {
     ...freed,
+    history: undefined,
     metadataRevision: undefined,
     createEvent: {
       ...freed.createEvent,

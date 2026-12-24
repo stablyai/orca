@@ -40,7 +40,7 @@ type Transport = <M extends WebhookMethod>(
 ) => Promise<WebhookMethods[M][1]>
 
 const runtimeTransport: Transport = (target, method, params) =>
-  callRuntimeRpc(target, method, params)
+  callRuntimeRpc<WebhookMethods[typeof method][1]>(target, method, params)
 
 let transport: Transport = runtimeTransport
 

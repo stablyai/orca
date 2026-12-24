@@ -6,7 +6,6 @@ import {
   buildWorktreeComparator,
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
-import './visible-worktree-activity-inputs'
 import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'

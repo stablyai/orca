@@ -78,6 +78,7 @@ function makeUpgradedStore(onFlush?: () => void) {
     }
   }
   return partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [anchorRepo],
     getRepoForHost: (repoId, hostId) =>
       repoId === anchorRepo.id && hostId === 'local' ? anchorRepo : undefined,

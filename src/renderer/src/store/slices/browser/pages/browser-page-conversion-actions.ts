@@ -14,17 +14,13 @@ import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../../../shared/browser/browser-page-runtime-owner'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageConversionActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'convertBrowserPage' | 'reopenClosedBrowserPage' | 'setActiveBrowserPage'> {
   return {
     convertBrowserPage: (pageId, target, options) => {

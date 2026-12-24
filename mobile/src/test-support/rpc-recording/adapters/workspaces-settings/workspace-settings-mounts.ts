@@ -49,17 +49,15 @@ export function workspaceSettingsMounts(
             return hook.mount()
           }
           if (name === 'submit') {
-            return actions.createWorkspace(
+            return actions.createWorkspace({
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scenario supplies the action item as JSON, not as a typed model.
-              (args.item ?? {
+              item: (args.item ?? {
                 key: 'linear:1',
                 provider: 'linear',
                 source: { id: 'issue-1' }
-              }) as Parameters<typeof actions.createWorkspace>[0],
-              undefined,
-              undefined,
-              'claude'
-            )
+              }) as Parameters<typeof actions.createWorkspace>[0]['item'],
+              agentOverride: 'claude'
+            })
           }
           throw new Error(`Unknown task workspace action: ${name}`)
         },

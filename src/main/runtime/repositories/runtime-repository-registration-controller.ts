@@ -23,6 +23,7 @@ import {
   type WslHostWindowsDriveRefusal
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
 import { withoutWin32Namespace } from './win32-namespaced-project-path'
 
@@ -188,7 +189,7 @@ export class RuntimeRepositoryRegistrationController {
       // An optional field: older clients read only `error`.
       return error instanceof WslHostWindowsDriveRefusalError
         ? { error: error.message, windowsDriveRefusal: error.data }
-        : { error: error instanceof Error ? error.message : String(error) }
+        : { error: errorMessage(error) }
     }
     const { getClonePathComparisonKey, getSavedProjectPathKeys } =
       await import('../../git/repositories/cloning/repo-clone-path')
@@ -229,7 +230,7 @@ export class RuntimeRepositoryRegistrationController {
         createdDir = true
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return repoCreateFailure('prepareDirectoryFailed', { detail: message })
     }
 

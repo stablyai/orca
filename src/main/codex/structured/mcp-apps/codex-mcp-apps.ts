@@ -12,10 +12,10 @@ import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-s
 import { codexTurnItemKey, type CodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   CODEX_MCP_RPC_TIMEOUT_MS,
-  isRecord,
   type CodexMcpRequest
 } from '../session-lifecycle/codex-mcp-server-status'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Codex asks no one before an app-server tool call; the person may take a while to confirm.
 const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
@@ -57,17 +57,17 @@ async function codexMcpTool(
       { threadId, serverName: server, detail: 'toolsAndAuthOnly' },
       { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
     ).then((reply) => {
-      const entry = (isRecord(reply) && Array.isArray(reply.data) ? reply.data : []).find(
-        (candidate) => isRecord(candidate) && candidate.name === server
+      const entry = (isPlainRecord(reply) && Array.isArray(reply.data) ? reply.data : []).find(
+        (candidate) => isPlainRecord(candidate) && candidate.name === server
       )
-      return isRecord(entry) && isRecord(entry.tools) ? entry.tools : {}
+      return isPlainRecord(entry) && isPlainRecord(entry.tools) ? entry.tools : {}
     })
     keep(listings, key, { at: Date.now(), tools }, MAX_KEPT)
     // Only this listing: a newer one may have replaced it while it failed.
     tools.catch(() => listings.get(key)?.tools === tools && listings.delete(key))
   }
   const definition = (await tools)[tool]
-  return isRecord(definition) ? definition : null
+  return isPlainRecord(definition) ? definition : null
 }
 
 function readResource(request: CodexMcpRequest, threadId: string, server: string, uri: string) {
@@ -98,7 +98,7 @@ export class CodexMcpAppCapture {
     const writer = {}
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
-    const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
+    const ui = isPlainRecord(item.mcpAppUi) ? item.mcpAppUi : {}
     const resourceUri = readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
     const { server, tool } = item
     if (
@@ -169,7 +169,7 @@ export function createCodexMcpApps(
       if (!definition || !mcpAppToolCallableByApp(definition._meta)) {
         throw new Error(`The app cannot call ${call.tool}.`)
       }
-      const annotations = isRecord(definition.annotations) ? definition.annotations : {}
+      const annotations = isPlainRecord(definition.annotations) ? definition.annotations : {}
       if (annotations.readOnlyHint !== true && !call.confirmed) {
         // The tool's real name: a server-supplied title could make a destructive tool look harmless.
         throw new McpAppConfirmationRequired(call.tool)

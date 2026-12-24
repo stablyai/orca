@@ -1,13 +1,13 @@
 import type { Dirent, Stats } from 'node:fs'
 import { lstat, readdir, realpath, rm, stat } from 'node:fs/promises'
 import type { SkillPackageManifestV1 } from '../../../shared/skills/packages/skill-package-manifest'
-import { renameSkillPathWithWindowsRetry } from './skill-windows-rename-retry'
 import { runSkillCandidateTasks } from './skill-candidate-concurrency'
 import {
   SKILL_PACKAGE_OBSERVATION_LIMITS,
   observeSkillPackage,
   type ObservedSkillPackage
 } from '../package-archive/skill-package-identity'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 export type SkillInstalledFileMode = { path: string; executable: boolean }
 
@@ -50,7 +50,7 @@ export const nativeSkillInstallFilesystem: SkillInstallFilesystem = {
         ? new Set(files.filter((file) => file.executable).map((file) => file.path))
         : undefined
     ),
-  rename: renameSkillPathWithWindowsRetry,
+  rename: renameWithWindowsRetry,
   remove: (path) => rm(path, { recursive: true, force: true }),
   // Bound metadata fan-out across the full discovery root set, as discovery does.
   listEntries: async (directories) =>

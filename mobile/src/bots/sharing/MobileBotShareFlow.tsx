@@ -15,9 +15,9 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../MobileBotAvatar'
+import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../avatars/MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
 import {
   botShareDate,

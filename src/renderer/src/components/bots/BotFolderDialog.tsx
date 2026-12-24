@@ -17,7 +17,7 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { useTranslate } from '@/i18n/use-translate'
 import { BotFolderIconPicker } from './BotFolderIconPicker'
 import { BotFolderIconPopover } from './BotFolderIconPopover'
-import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
+import { BARE_HEADING_CLASS } from './create/new-bot-bare-fields'
 import { FolderGlyph, folderTint, type FolderAction } from './BotFolderMenu'
 import {
   deleteBotFolder,

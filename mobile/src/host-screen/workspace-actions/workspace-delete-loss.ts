@@ -13,7 +13,10 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 
-type AtRiskLocalFiles = Pick<WorktreeAtRiskLocalFiles, 'count' | 'samplePaths' | 'complete'>
+type AtRiskLocalFiles = Pick<
+  WorktreeAtRiskLocalFiles,
+  'count' | 'samplePaths' | 'complete' | 'archiveHookOnlyInCheckout'
+>
 
 // Hosts from before phones could ask refuse it; the confirm then names no ignored files.
 const atRiskLocalFilesRead = bindDeferredRpcOperation(
@@ -27,7 +30,8 @@ const atRiskLocalFilesRead = bindDeferredRpcOperation(
       z.looseObject({
         count: z.number(),
         samplePaths: z.array(z.string()),
-        complete: z.boolean()
+        complete: z.boolean(),
+        archiveHookOnlyInCheckout: z.literal(true).optional()
       })
     )
   })

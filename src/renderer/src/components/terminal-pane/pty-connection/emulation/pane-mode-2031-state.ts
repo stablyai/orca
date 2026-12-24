@@ -8,6 +8,14 @@ import {
 import { maybePushMode2031Flip } from '../../emulation/terminal-mode-2031-replies'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PaneMode2031State = {
+  observeLiveMode2031Chunk: (data: string) => void
+  clearPaneMode2031State: () => void
+  handleHiddenMode2031SubscribeFact: () => void
+  catchUpMode2031: () => void
+  handleHiddenMode2031UnsubscribeFact: () => void
+}
+
 export function bindLivePaneMode2031Observation(session: ConnectPanePtySession): void {
   // DECSET 2031 subscribes silently; late replies paint junk after fish withdraws it (#9993). Scan raw chunks because xterm batching hides per-chunk subscription state.
   session.observeLiveMode2031Chunk = function (data: string): void {

@@ -115,7 +115,11 @@ const TAB_ID = 'tab-restart-1'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
 
-function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPanePtySession {
+function makeSession(
+  overrides: Partial<Omit<ConnectPanePtySession, 'captureTransportOutputCallbacks'>> & {
+    captureTransportOutputCallbacks?: (onError: (message: string) => void) => unknown
+  } = {}
+): ConnectPanePtySession {
   const pane = { id: 1, leafId: LEAF_ID }
   const transport = {
     connect: vi.fn(() => Promise.resolve(null)),
@@ -180,6 +184,7 @@ function makeRestartHarness(transportPtyId: string | null) {
   const { handleRestartPane } = createPaneProcessRestart({
     clearCodexRestartNotice: () => {},
     clearExitedPanePtyLayoutBinding: () => {},
+    clearPaneProcessExit: () => {},
     clearRuntimePaneTitle: () => {},
     clearTabPtyId: () => {},
     cwd: '/tmp/wt',

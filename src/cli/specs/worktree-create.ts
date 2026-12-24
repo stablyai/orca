@@ -5,6 +5,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
   path: ['worktree', 'create'],
   repeatableFlags: ['reference', 'member'],
   summary: 'Create a new Orca-managed worktree',
+  rootHelp: { section: 'Worktrees' },
   usage:
     'orca worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>] [--member <id-or-name>...]|--project-host-setup <id> [--member <id-or-name>...]] [--agent <id>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector> [--parent-environment <environment>]] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--retry-request <id>] [--json]',
   allowedFlags: [

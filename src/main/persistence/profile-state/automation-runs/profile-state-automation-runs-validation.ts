@@ -1,7 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import {
   hashProfileStatePayload,
-  isRecord,
   ProfileStateDocumentCorruptionError
 } from '../documents/profile-state-document-validation'
 import {
@@ -15,12 +14,13 @@ import {
   type AutomationRunsMeta,
   type NormalizedAutomationRunRow
 } from './profile-state-automation-runs-model'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function assertNoNormalizedAutomationRuns(db: Database.Database): void {
   const row = db
     .prepare(`SELECT COUNT(*) AS count FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}`)
     .get()
-  if (isRecord(row) && row.count !== 0) {
+  if (isPlainRecord(row) && row.count !== 0) {
     throw new ProfileStateDocumentCorruptionError(
       'Normalized automationRuns rows exist for an empty domain',
       AUTOMATION_RUNS_DOMAIN
@@ -30,7 +30,7 @@ export function assertNoNormalizedAutomationRuns(db: Database.Database): void {
 
 export function parseAutomationRunsMeta(row: unknown): AutomationRunsMeta {
   if (
-    !isRecord(row) ||
+    !isPlainRecord(row) ||
     row.domain !== AUTOMATION_RUNS_DOMAIN ||
     (row.presence !== AUTOMATION_RUNS_ABSENT &&
       row.presence !== AUTOMATION_RUNS_DOCUMENT &&
@@ -85,7 +85,7 @@ export function parseNormalizedAutomationRunRow(
   retainParsedValue = false
 ): NormalizedAutomationRunRow & { value?: unknown } {
   if (
-    !isRecord(row) ||
+    !isPlainRecord(row) ||
     typeof row.run_id !== 'string' ||
     typeof row.ordinal !== 'number' ||
     typeof row.payload !== 'string' ||
@@ -115,7 +115,7 @@ export function parseNormalizedAutomationRunRow(
       AUTOMATION_RUNS_DOMAIN
     )
   }
-  if (!isRecord(parsed) || parsed.id !== row.run_id) {
+  if (!isPlainRecord(parsed) || parsed.id !== row.run_id) {
     throw new ProfileStateDocumentCorruptionError(
       'Normalized automationRuns row identity is corrupt',
       AUTOMATION_RUNS_DOMAIN
@@ -134,7 +134,7 @@ export function parseNormalizedAutomationRunRow(
 
 export function parseAutomationRunIdentity(row: unknown): AutomationRunIdentity {
   if (
-    !isRecord(row) ||
+    !isPlainRecord(row) ||
     typeof row.run_id !== 'string' ||
     typeof row.ordinal !== 'number' ||
     typeof row.content_hash !== 'string' ||

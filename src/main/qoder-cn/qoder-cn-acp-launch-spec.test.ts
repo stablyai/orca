@@ -1,10 +1,8 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
-import {
-  parseResumeInvocations,
-  resumesOwnedSession
-} from '../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { resumesOwnedSession } from '../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../ai-vault/structured-sessions/resume-invocations'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { REGISTERED_STRUCTURED_AGENTS } from '../agent-launch/agent-launch-support-place'
 import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'

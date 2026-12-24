@@ -1,8 +1,7 @@
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { AppState } from '../../../types'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
   parseWorkspaceKey,
@@ -21,8 +20,8 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 
 export function createMarkWorktreeVisited(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['markWorktreeVisited'] {
   return (worktreeId, visitedAt, executionHostId) => {
     set((s) => {
@@ -57,7 +56,7 @@ export function stampWorktreeVisit(
   if (isPersonWorkspaceKey(worktreeId)) {
     return s.lastVisitedAtByWorktreeId
   }
-  // Cmd+J needs user-focus recency independent of PTY activity; racing CLI/IPC timestamps must not regress (cmd-j-empty-query-ordering.md).
+  // Cmd+J needs user-focus recency independent of PTY activity; racing CLI/IPC timestamps must not regress.
   const now = visitedAt ?? Date.now()
   const ownerHostId =
     executionHostId ??
@@ -80,8 +79,8 @@ export function stampWorktreeVisit(
 }
 
 export function createPruneLastVisitedTimestamps(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['pruneLastVisitedTimestamps'] {
   const prune = () => {
     set((s) => {
@@ -189,8 +188,8 @@ export function createPruneLastVisitedTimestamps(
 }
 
 export function createSeedActiveWorktreeLastVisitedIfMissing(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['seedActiveWorktreeLastVisitedIfMissing'] {
   return () => {
     set((s) => {

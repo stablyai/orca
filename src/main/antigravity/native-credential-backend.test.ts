@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeFileCredentials from './native-file-credentials'
 import * as nativeLinuxCredentials from './native-linux-credentials'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
-import { resolveAgyCopySlot } from './native-linux-file-fallback'
+import { resolveAgyCopySlot } from './agy-login-copy-slot'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { credential } from './native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -239,7 +239,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'falls back on Linux D-Bus null or missing secret-tool without mutating stages, while keeping locked keyrings locked (#72761)',
+  'falls back on Linux D-Bus null or missing secret-tool without touching the other slot, while keeping locked keyrings locked (#72761)',
   async () => {
     const root = path.join(home, '.gemini', 'antigravity-cli')
     const stageDir = path.join(root, '.orca-credential-switch')
@@ -284,6 +284,7 @@ it.skipIf(process.platform === 'win32')(
 
     // 4) Missing secret-tool with no token file rethrows missing-tool error (never signed out).
     await rm(path.join(root, 'antigravity-oauth-token-unified'))
+    await rm(stageDir, { recursive: true })
     linuxSpy.mockRejectedValue(
       new nativeLinuxCredentials.AntigravityKeyringToolMissingError(
         'secret-tool',
@@ -293,7 +294,6 @@ it.skipIf(process.platform === 'win32')(
     await expect(createAntigravityHostCredentialBackend(home).read()).rejects.toBeInstanceOf(
       nativeLinuxCredentials.AntigravityKeyringToolMissingError
     )
-    expect(readFileSync(heldPath, 'utf8')).toBe(stagedPayload)
   }
 )
 

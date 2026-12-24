@@ -1,17 +1,18 @@
 /** Rewrite differing source/destination paths, such as WSL via \wsl.localhost; SSH identity rewriting must preserve payload bytes. */
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import {
   decodeSavedLocalPtyId,
   PTY_SESSION_ID_SEPARATOR
 } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { rewriteWorktreeIdPath } from '../../../../shared/worktree/id'
 import {
   ORCAD_MIGRATION_PATH_FIELDS,
   type OrcadMigrationPathFieldKind,
   type OrcadMigrationPathForm
 } from './orcad-migration-path-fields'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type OrcadMigrationPathRewriter = {
   /** Must return anything it does not recognise as a source path unchanged. */
@@ -75,7 +76,7 @@ function visit(node: unknown, steps: Step[], map: (value: string) => string): un
     }
     return node
   }
-  if (!isRecord(node)) {
+  if (!isPlainRecord(node)) {
     return node
   }
   if (step.type === 'prop') {
@@ -166,6 +167,10 @@ function rewritePtySessionId(value: string, rewriter: OrcadMigrationPathRewriter
 }
 
 function rewriteEditorFileId(value: string, rewriter: OrcadMigrationPathRewriter): string {
+  if (value.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)) {
+    const documentId = value.slice(MARKDOWN_PREVIEW_ID_PREFIX.length)
+    return `${MARKDOWN_PREVIEW_ID_PREFIX}${rewriteEditorFileId(documentId, rewriter)}`
+  }
   const parts = value.split(':')
   if (parts[0] !== 'editor' || parts.length !== 4) {
     return rewriter.path(value, 'maybe-absolute')

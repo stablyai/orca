@@ -1,0 +1,95 @@
+import type {
+  AgentSessionAcceptedInputSources,
+  AgentSessionOptionsResult
+} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
+import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
+import {
+  confirmedCurrentOptions,
+  type StructuredAgentSessionLiveOptions,
+  type StructuredAgentSessionRestingOptions
+} from './structured-agent-session-option-models'
+
+/** The next turn's options from the saved choices and what the agent reports, with where each came from. */
+export function structuredAgentSessionCurrentOptions({
+  agent,
+  restingRules,
+  stored,
+  reported,
+  selected,
+  restingOptions,
+  displayDefault,
+  projectCurrent
+}: {
+  agent: string
+  restingRules: StructuredAgentDefinition['restingOptions'] | undefined
+  /** The chat's saved options. */
+  stored: Readonly<Record<string, string>>
+  /** The running child's answer, or the answer at rest. */
+  reported: Pick<AgentSessionOptionsResult, 'models' | 'current'>
+  /** The answer at rest where a child runs, else `reported`. */
+  selected: Pick<AgentSessionOptionsResult, 'current'>
+  restingOptions: StructuredAgentSessionRestingOptions
+  displayDefault: string | undefined
+  projectCurrent: StructuredAgentSessionLiveOptions['projectCurrent']
+}) {
+  const { effort: storedEffort, ...choices } =
+    restingRules?.listedSelection?.(stored, reported.models) ?? stored
+  const model =
+    choices.model ?? (reported.current.model || selected.current.model || displayDefault)
+  // A saved effort the saved model's listing lacks is no input; that model's own default runs.
+  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
+  const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
+  const current = {
+    ...selected.current,
+    ...reported.current,
+    ...(model !== undefined ? { model } : {}),
+    // Another running model's reported effort counts only if the selected model's listing offers it.
+    effort:
+      effort ??
+      (model === reported.current.model
+        ? reported.current.effort
+        : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)),
+    // A running model's Fast says nothing about another selected model, which keeps its own default.
+    fastMode:
+      selected.current.fastMode ??
+      (model === reported.current.model ? reported.current.fastMode : undefined),
+    // The saved tier as the shared speed rule runs it under the saved model.
+    ...(restingRules?.acceptsKey('interactionMode')
+      ? {
+          interactionMode:
+            saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
+        }
+      : {}),
+    serviceTier:
+      saved.serviceTier !== undefined
+        ? selected.current.serviceTier
+        : (reported.current.serviceTier ?? selected.current.serviceTier)
+  }
+  // Unsaved defaults are shown, never sent: the agent's own config decides what an unpicked chat runs.
+  const defaultedBy = (key: 'model' | 'effort') =>
+    key === 'model' && !reported.current.model
+      ? displayDefault !== undefined || selected.current.defaulted?.includes(key) === true
+      : reported.current.defaulted?.includes(key) === true
+  const acceptedInputSources: AgentSessionAcceptedInputSources = {}
+  for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
+    if (current[key] !== undefined && saved[key] !== undefined) {
+      acceptedInputSources[key] = 'saved'
+    }
+  }
+  if (saved.fastMode === undefined && selected.current.fastMode === false) {
+    acceptedInputSources.fastMode = 'policy'
+  }
+  return {
+    model,
+    saved,
+    current,
+    acceptedInputSources,
+    defaulted: (['model', 'effort'] as const).filter(
+      (key) => saved[key] === undefined && defaultedBy(key)
+    ),
+    confirmed: confirmedCurrentOptions(current, projected ?? reported.current),
+    reportedEffort: projected?.confirmed?.includes('effort') ? projected.effort : undefined
+  }
+}

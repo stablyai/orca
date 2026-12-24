@@ -100,15 +100,14 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     if (!current) {
       return false
     }
+    // Switching account/host must durably revoke the old cloud credential family even while that account is offline.
     if (
       current.relayBinding &&
       (current.relayBinding.relayHostId !== binding.relayHostId ||
-        current.relayBinding.ownerIdentityKey !== binding.ownerIdentityKey)
+        current.relayBinding.ownerIdentityKey !== binding.ownerIdentityKey) &&
+      !this.queueRelayDeviceRevoke(current.relayBinding)
     ) {
-      // Switching account/host must durably revoke the old cloud credential family even while that account is offline.
-      if (!this.queueRelayDeviceRevoke(current.relayBinding)) {
-        return false
-      }
+      return false
     }
     const updated =
       (share

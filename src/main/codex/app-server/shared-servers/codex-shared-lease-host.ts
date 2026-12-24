@@ -5,6 +5,7 @@ import type {
   CodexLaunchAccountBinding,
   CodexThreadSpawnSources
 } from '../codex-app-server-connection-types'
+import type { CodexThreadClosings } from '../codex-thread-closings'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { CodexSharedServerRouter } from './codex-shared-server-router'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
@@ -20,6 +21,7 @@ export type CodexSharedLeaseHost = {
   readonly initializeResult?: unknown
   draining?: boolean
   authRetired?: boolean
+  readonly threadClosings?: Pick<CodexThreadClosings, 'markStuck'>
   readonly closed: boolean
   readonly connection: CodexAppServerConnection
   claim: (
@@ -59,6 +61,14 @@ export type CodexSharedLeaseHost = {
   readonly spec?: { readonly launchAccount?: CodexLaunchAccountBinding }
   /** Present when the daemon runs the server, so it can outlive this app. */
   readonly relay?: CodexSharedLeaseRelay
+}
+
+/** Its chats go on; no new one joins, and it stops once the last leaves. */
+export function drainCodexSharedHost(host: CodexSharedLeaseHost, stuckThreadId?: string): void {
+  host.draining = true
+  if (stuckThreadId !== undefined) {
+    host.threadClosings?.markStuck(stuckThreadId)
+  }
 }
 
 /** What a lease on a relayed server needs from it beyond its frames. */

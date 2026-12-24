@@ -9,8 +9,8 @@ import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
 import type { BotLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
-import type { HostBotWorkerBranch } from './host-bot-worker-lines'
-import type { HostBotChatTree } from './bot-chat-tree-reads'
+import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
+import type { HostBotChatTree } from './chat-tree/bot-chat-tree-reads'
 
 /** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
  *  so the bot keeps its flat workspace lines. */

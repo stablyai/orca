@@ -12,7 +12,7 @@ import type {
 import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
-} from '../../../shared/workspace-session/desktop-relay-write'
+} from '../../../shared/workspace-session/workspace-session-set'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
@@ -28,7 +28,6 @@ export type WorkspaceSessionApi = {
     ) => Promise<WorkspaceSessionState>
     /** Read persisted partitions at boot; the host catalog may omit some. */
     listHostIds: () => Promise<ExecutionHostId[]>
-    /** `relays: 'separate'`: main keeps its relay ids, applying only `carried` by ownership. */
     set: (
       args: WorkspaceSessionState,
       hostId?: ExecutionHostId,

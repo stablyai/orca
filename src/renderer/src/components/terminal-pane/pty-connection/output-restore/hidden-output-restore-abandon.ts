@@ -3,6 +3,19 @@ import { shouldWritePtyOutputForeground } from '../output/foreground-output-visi
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type HiddenOutputRestoreAbandon = {
+  deferHiddenOutputRestoreLossToReveal: () => boolean
+  abandonHiddenOutputRestoreAndDrainPendingForeground: (
+    expectedPtyId: string,
+    opts?: {
+      quiet?: boolean
+      rearm?: boolean
+      snapshotPending?: boolean
+      preserveReplayState?: boolean
+    }
+  ) => void
+}
+
 export function bindAbandonHiddenOutputRestore(session: ConnectPanePtySession): void {
   // Background abandonment would swallow loss disclosure; retain recovery and spent counters so reveal tries once, then heals or banners visibly.
   session.deferHiddenOutputRestoreLossToReveal = function (): boolean {

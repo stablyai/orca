@@ -19,6 +19,9 @@ export type OrchestrationMessageSummary = {
   payload?: string | null
   priority?: string
   read?: number
+  /** `inbox` only, on a worker's question; `question_told` is why its worker was told to go on. */
+  question_status?: 'pending' | 'answered' | 'closed'
+  question_told?: 'unanswered' | 'dropped' | null
   follow_up?: ReportFollowUpAction
   /** The open item a finished worker was started for, as the host read it for this check. */
   for_item?: BotItemReportFact

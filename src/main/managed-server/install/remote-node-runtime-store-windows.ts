@@ -1,5 +1,5 @@
 // Query process image paths, not names: unrelated node.exe processes must not hold runtimes.
-// Keep each inventory/sweep to one PowerShell invocation; see docs/reference/windows-edr-posture.md.
+// Keep each inventory/sweep to one PowerShell invocation: Windows EDR scores spawn bursts.
 import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,

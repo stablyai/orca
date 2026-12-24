@@ -7,9 +7,14 @@ import { allLinks } from '../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
+import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
 import { installBotItemSlackQuestionCardsReader } from './bot-item-question-origin-card'
 import { BotItemNumbers } from './bot-item-numbers'
+import {
+  retireAnsweredBotItemQuestions,
+  withdrawBotItemQuestion,
+  type AnnouncedBotItemQuestions
+} from './bot-item-question-notice'
 import {
   disposePrRefreshPool,
   fetchLiveBotItemPrState,
@@ -30,12 +35,14 @@ export function runtimeBotItems(runtime: {
   bots: () => readonly Bot[]
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
+  announcedQuestions: AnnouncedBotItemQuestions
   sendMail: BotItemsHostDeps['sendMail']
   /** The orchestration database when it exists; reading never creates it. */
   orchestrationDb: () => OrchestrationDb | null
 }): BotItemsHost & {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
+  withdrawReplacedQuestion: (uid: string) => void
 } {
   const readSlackQuestionCards = () =>
     runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
@@ -46,6 +53,14 @@ export function runtimeBotItems(runtime: {
     return records && isOrcaSessionId(sessionId)
       ? createCanonicalOrcaSessionResolver(records)(sessionId)
       : sessionId
+  }
+  const retireAnswered = (changedUids?: readonly string[]): void => {
+    const store = host.openedStore()
+    if (store) {
+      void retireAnsweredBotItemQuestions(runtime.announcedQuestions, store, changedUids).catch(
+        warn
+      )
+    }
   }
   const host = new BotItemsHost({
     workRuntime: runtime.workRuntime,
@@ -73,7 +88,12 @@ export function runtimeBotItems(runtime: {
       (runtime.store()?.listAutomationRuns?.() ?? []).some((run) =>
         Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
       ) || Boolean(runtime.orchestrationDb()?.getBotConversationActsFor(chatId)?.automationId),
-    notify: runtime.notify,
+    notify: (scope) => {
+      runtime.notify(scope)
+      if (scope.itemUids) {
+        retireAnswered(Object.values(scope.itemUids).flat())
+      }
+    },
     sendMail: runtime.sendMail
   })
   const stopMailNotices = onBotItemMail(
@@ -90,11 +110,19 @@ export function runtimeBotItems(runtime: {
   })
   const refreshPrState = (ref: string, signal?: AbortSignal) =>
     fetchLiveBotItemPrState(ref, runtime.store(), Date.now, signal)
+  const forgetBot = host.forgetBot.bind(host)
+  host.forgetBot = async (botId) => {
+    await forgetBot(botId)
+    // It closes the bot's items without a change naming them.
+    retireAnswered()
+  }
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
     stopMailNotices()
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
-  return Object.assign(host, { numbers, refreshPrState })
+  const withdrawReplacedQuestion = (uid: string): void =>
+    withdrawBotItemQuestion(runtime.announcedQuestions, uid, true)
+  return Object.assign(host, { numbers, refreshPrState, withdrawReplacedQuestion })
 }

@@ -1,4 +1,5 @@
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { isSqliteAvailable } from '../../../sqlite/sync-database'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
@@ -49,7 +50,7 @@ const PERMANENT_CORRUPT_SQLITE_RE =
   /file is not a database|database disk image is malformed|SQLITE_NOTADB|SQLITE_CORRUPT/i
 
 function isPermanentCorruptSqliteError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return PERMANENT_CORRUPT_SQLITE_RE.test(message)
 }
 

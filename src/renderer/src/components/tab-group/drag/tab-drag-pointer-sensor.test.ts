@@ -178,3 +178,47 @@ describe('TabDragPointerSensor and installTabDragMissedEndListeners guest focus 
     expect(onMissedEnd2).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('TabDragPointerSensor button state', () => {
+  function pressTab() {
+    const sensor = createSensorProps(document.body)
+    Object.defineProperty(sensor.props.event, 'timeStamp', { value: 0 })
+    sensor.props.options = { activationConstraint: { distance: 12 } }
+    new TabDragPointerSensor(sensor.props)
+    return sensor
+  }
+
+  function moveTo(clientX: number, timeStamp: number, buttons: number): void {
+    const event = new PointerEvent('pointermove', { clientX, clientY: 10, buttons })
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+    document.dispatchEvent(event)
+  }
+
+  it('never starts a drag from a press whose release was missed', () => {
+    const { onStart, onEnd, onCancel, onAbort } = pressTab()
+    moveTo(60, 20, 0)
+    moveTo(70, 30, 0)
+    expect(onCancel).not.toHaveBeenCalled()
+
+    moveTo(80, 60, 0)
+    moveTo(90, 70, 1)
+    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 90, clientY: 10 }))
+
+    expect(onStart).not.toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+    expect(onAbort).toHaveBeenCalledTimes(1)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('still drops a drag whose last move reports no button', () => {
+    const { onStart, onEnd, onCancel } = pressTab()
+    moveTo(60, 60, 1)
+    expect(onStart).toHaveBeenCalledTimes(1)
+
+    moveTo(70, 70, 0)
+    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 70, clientY: 10 }))
+
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+})

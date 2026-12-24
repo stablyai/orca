@@ -7,10 +7,7 @@ import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import { RenameParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
   defineLayoutWriteMethod({

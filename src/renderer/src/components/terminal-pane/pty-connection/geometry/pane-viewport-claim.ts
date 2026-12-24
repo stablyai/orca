@@ -6,6 +6,16 @@ import {
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 
+export type PaneViewportClaim = {
+  pendingVisibleRemoteViewportClaim: boolean
+  claimViewportForUserActivity: (input?: string) => void
+  claimPendingVisibleRemoteViewport: () => void
+  armVisibleRemoteViewportClaim: () => void
+  visibleRemoteViewportClaimPtyId: string | null
+  unsubscribeFitOverrideChange: () => void
+  suppressViewportClaimTerminalResize: boolean
+}
+
 export function installPaneViewportClaim(session: ConnectPanePtySession): void {
   session.claimViewportForUserActivity = (input?: string): void => {
     const currentPtyId = session.transport.getPtyId()

@@ -3,6 +3,9 @@ import type {
   RuntimeRpcResponse,
   RuntimeRpcSuccess
 } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-params'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
@@ -55,9 +58,34 @@ type RuntimeRpcCallOptions = {
   orchestrationRequestId?: string
 }
 
+type TypedReplyMethod = keyof RpcResultByMethod
+
+type TypedCallRest<Method extends TypedReplyMethod> =
+  undefined extends RpcSendParams<Method>
+    ? [params?: RpcSendParams<Method>, options?: RuntimeRpcCallOptions]
+    : [params: RpcSendParams<Method>, options?: RuntimeRpcCallOptions]
+
+/** Without an explicit result type, a method in RpcResultByMethod must use the typed overload. */
+type UntypedReplyMethod<Method extends RpcMethodName> = RpcMethodName extends Method
+  ? RpcMethodName
+  : Method extends TypedReplyMethod
+    ? `params do not match the schema of ${Method}` // Shown in the error, which names only this overload.
+    : Method
+
+export async function callRuntimeRpc<Method extends TypedReplyMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  ...rest: TypedCallRest<Method>
+): Promise<RpcResultByMethod[Method]>
+export async function callRuntimeRpc<TResult, Method extends RpcMethodName = RpcMethodName>(
+  target: RuntimeClientTarget,
+  method: UntypedReplyMethod<Method>,
+  params?: unknown,
+  options?: RuntimeRpcCallOptions
+): Promise<NoInfer<TResult>>
 export async function callRuntimeRpc<TResult>(
   target: RuntimeClientTarget,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<TResult> {
@@ -118,9 +146,20 @@ async function callLocalRuntimeRpcAbortable(
   })
 }
 
+export async function callRuntimeRpcResponse<Method extends TypedReplyMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  ...rest: TypedCallRest<Method>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+export async function callRuntimeRpcResponse<TResult, Method extends RpcMethodName = RpcMethodName>(
+  target: RuntimeClientTarget,
+  method: UntypedReplyMethod<Method>,
+  params?: unknown,
+  options?: RuntimeRpcCallOptions
+): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
 export async function callRuntimeRpcResponse<TResult>(
   target: RuntimeClientTarget,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<RuntimeRpcSuccess<TResult>> {

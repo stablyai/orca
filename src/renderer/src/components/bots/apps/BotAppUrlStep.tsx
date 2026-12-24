@@ -11,13 +11,13 @@ import {
   botMcpAppUrlPlace,
   type BotMcpAppUrlVariable
 } from '../../../../../shared/bots/bot-mcp-apps'
-import { LoadedEditor } from '../AddBotToolDialog'
+import { LoadedEditor } from '../tools/AddBotToolDialog'
 import {
   addBotTool,
   botToolErrorMessage,
   connectBotTool,
   readBotOwnTools
-} from '../bot-tools-client'
+} from '../tools/bot-tools-client'
 import { BotAppLogo } from './BotAppRow'
 import { BotAppOutcome, BotAppStepHeader, BotAppStepHeading } from './BotAppStepParts'
 import { BotAppUrlVariableForm } from './BotAppUrlVariableForm'

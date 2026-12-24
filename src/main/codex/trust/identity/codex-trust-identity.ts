@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
 import { foldWslUncPathCaseInsensitiveParts } from '../../../../shared/file-access/wsl-paths'
-import type { CodexEventLabel, CodexTrustEntry } from '../toml/config-toml-trust'
+import type {
+  CodexEventLabel,
+  CodexHookPosition,
+  CodexHookTrustWrite,
+  CodexTrustEntry
+} from '../toml/config-toml-trust'
 import { observeResolvedFilePath } from '../../../filesystem/file-content-observation'
 
 function canonicalize(value: unknown): unknown {
@@ -74,7 +79,13 @@ export function computeCodexTrustedHash(entry: CodexTrustEntry): string {
   return `sha256:${createHash('sha256').update(serialized).digest('hex')}`
 }
 
-export function computeCodexTrustKey(entry: CodexTrustEntry): string {
+export function getCodexTrustHashToWrite(entry: CodexHookTrustWrite): string {
+  return entry.command === undefined
+    ? entry.trustedHash
+    : (entry.trustedHash ?? computeCodexTrustedHash(entry))
+}
+
+export function computeCodexTrustKey(entry: CodexHookPosition): string {
   return `${normalizeCodexTrustSourcePath(entry.sourcePath)}:${entry.eventLabel}:${entry.groupIndex}:${entry.handlerIndex}`
 }
 

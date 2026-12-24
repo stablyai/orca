@@ -2,7 +2,7 @@
 // Underneath it is one of the bot's own tools, the session's MCP server.
 import React, { useState } from 'react'
 import { BotToolLogo } from '../apps/BotToolLogo'
-import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'

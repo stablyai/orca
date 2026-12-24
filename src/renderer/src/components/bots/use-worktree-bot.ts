@@ -9,7 +9,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { selectBotStoreInstallationId } from './use-bot-worker-statuses'
+import { useBotStoreInstallations } from './use-bot-worker-statuses'
 
 export { selectFolderAncestorsByIdentity }
 
@@ -24,26 +24,20 @@ export function useBotOwnerMatcher(
     () => (onlyBotId === undefined ? listed : listed.filter((bot) => bot.id === onlyBotId)),
     [listed, onlyBotId]
   )
-  const installationKey = useAppStoreWithHostStatusesWhen(
-    bots.length > 0,
-    (s, statuses) =>
-      bots.map((bot) => selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '').join('\n'),
-    ''
-  )
+  const installations = useBotStoreInstallations(bots, (bot) => bot.hostId)
   return useMemo(() => {
     if (bots.length === 0) {
       return undefined
     }
-    const installationIds = installationKey.split('\n')
     return createBotOwnerMatcher(
-      bots.map((bot, index) => ({
+      bots.map((bot) => ({
         bot,
         botId: bot.id,
         hostId: bot.hostId,
-        installationId: installationIds[index] || undefined
+        installationId: installations.get(bot.hostId)
       }))
     )
-  }, [bots, installationKey])
+  }, [bots, installations])
 }
 
 type BotWorkerRow = Pick<Worktree, 'id' | 'hostId' | 'botOwner'>

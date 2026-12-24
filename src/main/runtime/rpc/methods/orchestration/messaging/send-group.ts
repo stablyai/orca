@@ -242,6 +242,7 @@ export async function sendGroupMessage(args: {
           db,
           handle,
           senderRunId,
+          senderCoordinates: (runId) => db.getCoordinatedRun(sender, runId) !== undefined,
           explicitRunId,
           legacyAdoptedMailboxOwner
         })

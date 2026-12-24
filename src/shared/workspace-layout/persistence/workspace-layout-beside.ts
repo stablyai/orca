@@ -42,8 +42,6 @@ export const SESSION_FIELD_OWNERS = {
   activeGroupIdByWorktree: 'view',
   activeConnectionIdsAtShutdown: 'carried',
   remoteSessionIdsByTabId: 'carried',
-  desktopRelayOwnerByTabId: 'carried',
-  desktopRelayAdoptionVersion: 'carried',
   lastVisitedAtByWorktreeId: 'view',
   // Stamped by the host on its teammates' partition; no window writes it.
   tabListChangedAtByWorktree: 'carried',

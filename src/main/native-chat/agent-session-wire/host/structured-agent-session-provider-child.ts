@@ -53,6 +53,18 @@ export function markProviderChildStarted(
   return child !== null
 }
 
+export function noteProviderChildStartingMcpServers(
+  session: ChildBearer,
+  identity: StructuredAgentSessionProviderChildIdentity,
+  names: readonly string[]
+): boolean {
+  const child = matchingChild(session, identity)
+  if (child) {
+    child.startingMcpServers = names
+  }
+  return child !== null
+}
+
 /** Current adapter-held children prove life without PID probes; previous runtimes prove nothing here. */
 export function holdsLiveProviderChild(
   session: Pick<ChildBearer, 'child'> | undefined,

@@ -77,6 +77,8 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   }
 
   const store = partialRuntimeStore({
+    getProjectGroups: () => [],
+    getProjects: () => [],
     getFolderWorkspaces: () => [
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: allowed-root authorization reads only folderPath, projectGroupId, and host fields.
       { id: 'folder:bot', folderPath: botHome, projectGroupId: 'bots' } as FolderWorkspace

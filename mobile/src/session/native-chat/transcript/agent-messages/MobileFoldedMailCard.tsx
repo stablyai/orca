@@ -1,4 +1,4 @@
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { useMobileAgentMessageBotAvatar } from './mobile-agent-message-bot-avatar'
 import { memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -21,6 +21,8 @@ import {
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileAgentMessageOpenSender } from './MobileAgentMessageOpenSender'
+import { MobileMergedAgentMessages } from './MobileMergedAgentMessages'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -113,7 +115,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
       sheetTitle={spokenNames}
       sheetSubtitle={countLabel}
       onLongPress={onLongPress}
-      details={() => (
+      details={(close) => (
         <View style={styles.list}>
           {folded.items.map((item) => (
             <MobileFoldedMailItemRow
@@ -122,6 +124,8 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
               item={item}
               unnamed={unnamed}
               prose={prose}
+              fontScale={fontScale}
+              close={close}
               onLongPress={onLongPress}
             />
           ))}
@@ -134,6 +138,13 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
             />
           ) : null}
           {status}
+          <MobileMergedAgentMessages
+            merged={message.mergedEvents ?? []}
+            newerLead={words}
+            prose={prose}
+            fontScale={fontScale}
+            onLongPress={onLongPress}
+          />
           {canCopy ? (
             <View style={styles.copy}>
               <MobileSourceCopyButton
@@ -178,12 +189,16 @@ function MobileFoldedMailItemRow({
   item,
   unnamed,
   prose,
+  fontScale,
+  close,
   onLongPress
 }: {
   from: AgentMessageSource
   item: FoldedMailItem
   unnamed: string
   prose: ReturnType<typeof useNativeChatProseText>
+  fontScale: number
+  close: (after?: () => void) => void
   onLongPress?: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -194,6 +209,8 @@ function MobileFoldedMailItemRow({
   const [bodyOpen, setBodyOpen] = useState(false)
   const hasBody = item.body.length > 0
   const canOpen = Boolean(openSender && agentMessageSenderCanOpen(item.sender))
+  // Scripts and Orca's own senders have a plain address: nothing to open.
+  const { terminalHandle, orcaSessionId } = item.sender.party
 
   const rowContent = (
     <View style={styles.itemRow}>
@@ -201,7 +218,7 @@ function MobileFoldedMailItemRow({
         <MobileFoldedSenderGlyph sender={item.sender} size={13} />
       </View>
       {canOpen && !hasBody ? (
-        <Pressable onPress={() => openSender?.(from, item.sender)}>
+        <Pressable onPress={() => close(() => openSender?.(from, item.sender))}>
           <Text numberOfLines={1} style={styles.itemSender}>
             {label}
           </Text>
@@ -252,6 +269,18 @@ function MobileFoldedMailItemRow({
             {...prose}
             onLongPress={onLongPress}
           />
+          {/* The row's own tap opens and closes the message, so the sender's link sits under it. */}
+          {terminalHandle || orcaSessionId ? (
+            <View style={styles.itemOpenSender}>
+              <MobileAgentMessageOpenSender
+                from={from}
+                sender={item.sender}
+                unnamed={unnamed}
+                fontScale={fontScale}
+                close={close}
+              />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -301,6 +330,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   chevronOpen: {
     transform: [{ rotate: '90deg' }]
   },
+  itemOpenSender: { flexDirection: 'row' },
   itemBody: {
     marginLeft: 20,
     paddingTop: spacing.xxs

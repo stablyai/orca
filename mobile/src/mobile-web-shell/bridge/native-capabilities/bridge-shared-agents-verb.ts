@@ -37,5 +37,3 @@ export const sharedAgentsResultSchema = z.strictObject({ sent: z.boolean() })
 
 /** Each event of the watch. */
 export const sharedAgentsWatchEventSchema = z.object({ hosts: z.array(sharedAgentViewSchema) })
-
-export type BridgeSharedAgentView = z.infer<typeof sharedAgentViewSchema>

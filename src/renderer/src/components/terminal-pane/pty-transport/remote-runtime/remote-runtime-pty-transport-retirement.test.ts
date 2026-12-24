@@ -1,7 +1,10 @@
 import { getEventListeners } from 'node:events'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
+import {
+  createRemoteRuntimeTransportMocks,
+  readyHostSessionInventoryResponse
+} from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({ tabsByWorktree: {} }) } }))
@@ -21,14 +24,14 @@ const bridge = createRemoteRuntimeTransportMocks({
 beforeEach(bridge.resetRemoteRuntimeTransport)
 afterEach(() => vi.unstubAllGlobals())
 
-async function createPane(environmentId = wsl, hydrated = true) {
+async function createPane(environmentId = wsl, hydrated = true, tabId = 'tab-1') {
   const { replaceRuntimeEnvironmentRevisions: publish, runtimeEnvironmentLifetime } =
     await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
   publish(hydrated ? [host] : [])
   const transport = createRemoteRuntimePtyTransport(environmentId, {
     worktreeId: 'wt-1',
-    tabId: 'tab-1',
+    tabId,
     leafId: 'pane:1'
   })
   const replaceParent = () => publish([host], { retired: [host.id], sameHost: [] })
@@ -58,6 +61,41 @@ it('retires the handle and all one-shot writes when a WSL parent reuses its revi
   expect(bridge.runtimeCall.mock.calls).toEqual([])
   expect([sent, resized, accepted]).toEqual([false, false, false])
   expect(transport.getPtyId()).toBeNull()
+})
+
+it.each([
+  ['', 0],
+  [' after a failed exit check', 1]
+])('ends a pane whose terminal exited on a shared channel%s', async (_when, failures) => {
+  let failuresLeft = failures
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  const answer = bridge.runtimeCall.getMockImplementation()!
+  const exited = { handle: 'terminal-1', connected: false, verdict: 'exited' }
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    if (request.method === 'session.tabs.list') {
+      return readyHostSessionInventoryResponse('terminal-1')
+    }
+    if (request.method === 'terminal.show' && failuresLeft-- > 0) {
+      return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
+    }
+    return request.method === 'terminal.show'
+      ? { ok: true, result: { terminal: exited } }
+      : answer(request)
+  })
+  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
+  const { streamId } = bridge.latestSubscribePayload()
+  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+  bridge.emitSnapshot(streamId, 'prompt$ ')
+  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+  callbacks?.onResponse({
+    ok: true,
+    result: { type: 'end', streamId, verdict: 'exited', closedChannel: true }
+  })
+  await vi.waitFor(() => expect(transport.getPtyId()).toBeNull())
+  expect(bridge.subscribeFrameCount()).toBe(1)
 })
 
 it.each([

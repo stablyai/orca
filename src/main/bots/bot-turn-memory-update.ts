@@ -167,6 +167,13 @@ export function botMemoryTopicsKey(topics: BotMemoryTopics): string {
   )
 }
 
+/** The topic files `botMemoryTopicsUpdateText` tells of. */
+export function changedBotMemoryTopics(had: BotMemoryTopics, now: BotMemoryTopics): string[] {
+  return [...new Set([...had.keys(), ...now.keys()])].filter(
+    (name) => had.get(name)?.fingerprint !== now.get(name)?.fingerprint
+  )
+}
+
 /** The topic files new, gone or changed since `had`; null when none. A short change is sent as its
  *  lines, a long one by name; past the size bound, the rest are counted. */
 export function botMemoryTopicsUpdateText(

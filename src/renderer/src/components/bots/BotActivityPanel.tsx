@@ -53,7 +53,7 @@ import {
   botPickedOther,
   type BotChatPersonPick
 } from '../../../../shared/bots/bot-chat-people'
-import { useBotPeoplePick } from './BotPersonPickItems'
+import { useBotPeoplePick } from './access/BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'

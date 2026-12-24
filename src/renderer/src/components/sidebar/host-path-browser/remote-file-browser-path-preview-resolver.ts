@@ -49,7 +49,7 @@ export async function resolvePathInput({
 
   if (parsed.invalid) {
     setPreview({
-      resolvedPath: resolvedPath,
+      resolvedPath,
       entries: [],
       filter: '',
       error: parsed.invalid,
@@ -67,7 +67,7 @@ export async function resolvePathInput({
   } else if (parsed.base === 'home') {
     if (!homePathRef.current) {
       setPreview({
-        resolvedPath: resolvedPath,
+        resolvedPath,
         entries: [],
         filter: '',
         error: null,

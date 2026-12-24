@@ -110,6 +110,36 @@ it('does not run cells interrupted while the kernel was starting', async () => {
   expect(execute).not.toHaveBeenCalledWith({ filePath, code: 'delete_rows()' })
 })
 
+it('runs a cell with its latest code when it is run again while waiting or executing', async () => {
+  const filePath = '/project/rerun.ipynb'
+  const run = (...cells: [string, string][]): Promise<void> =>
+    runCells(
+      filePath,
+      cells.map(([key, code]) => ({ key, code })),
+      null
+    )
+  const finish = (): void =>
+    frameHandlers.forEach((handler) =>
+      handler({ filePath, frame: { type: 'done', status: 'ok', execution_count: 1 } })
+    )
+  startKernel.mockResolvedValue({ status: 'ready' })
+  execute.mockClear()
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+
+  await run(['load', 'load()'], ['rate', 'rate = 0.1'], ['report', 'report()'])
+  await run(['load', 'load()'], ['rate', 'rate = 0.5'], ['report', 'report()'])
+  finish()
+  await run(['rate', 'rate = 0.7'])
+  for (let done = 0; done < 5; done++) {
+    finish()
+  }
+
+  expect(execute.mock.calls).toEqual(
+    ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [{ filePath, code }])
+  )
+})
+
 it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
   const filePath = '/project/deleted.ipynb'
   startKernel.mockRejectedValue(

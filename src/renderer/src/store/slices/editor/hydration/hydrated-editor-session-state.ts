@@ -6,10 +6,12 @@ import {
   strandedDraftFiles,
   type StrandedEditorDrafts
 } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { isMarkdownPreviewTab } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import type { OpenFile } from '../types/open-file'
 import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
 import { buildEditorBufferViewIndex } from '../buffers/editor-buffer-views'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
+import { markdownPreviewSourceLinker } from '../file-ids/markdown-preview-source-links'
 import { resolveHydratedEditorFileSelection } from '../file-ids/hydrated-editor-file-selection'
 import { resolveHydratedEditorFrontmatter } from '../file-ids/hydrated-editor-frontmatter'
 import {
@@ -179,19 +181,20 @@ export function buildHydratedEditorSessionState(
     }
   }
 
-  const placedPrTabIdsByWorkspace = new Map<string, Set<string>>()
+  const placedTabFileIdsByWorkspace = new Map<string, Set<string>>()
   for (const [worktreeId, tabs] of Object.entries(session.unifiedTabs ?? {})) {
     if ((replaceKeys && !replaceKeys.has(worktreeId)) || !validWorktreeIds.has(worktreeId)) {
       continue
     }
     for (const tab of tabs) {
-      if (tab.contentType !== 'pull-request') {
+      if (tab.contentType !== 'pull-request' && !isMarkdownPreviewTab(tab)) {
         continue
       }
-      const placed = placedPrTabIdsByWorkspace.get(worktreeId) ?? new Set<string>()
+      const placed = placedTabFileIdsByWorkspace.get(worktreeId) ?? new Set<string>()
       placed.add(tab.entityId)
-      placedPrTabIdsByWorkspace.set(worktreeId, placed)
-      if (usedOpenFileIds.has(tab.entityId)) {
+      placedTabFileIdsByWorkspace.set(worktreeId, placed)
+      // A preview keeps its place here; main's first frame brings its file.
+      if (tab.contentType !== 'pull-request' || usedOpenFileIds.has(tab.entityId)) {
         continue
       }
       const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)
@@ -221,7 +224,7 @@ export function buildHydratedEditorSessionState(
     migrations: editorFileIdMigrationsByWorktree
   })
   const filteredActiveFileIdByWorktree = { ...selectedActiveFileIdByWorktree }
-  for (const [worktreeId, placedIds] of placedPrTabIdsByWorkspace) {
+  for (const [worktreeId, placedIds] of placedTabFileIdsByWorkspace) {
     const persisted = persistedActiveFileIdByWorktree[worktreeId]
     if (persisted && placedIds.has(persisted)) {
       filteredActiveFileIdByWorktree[worktreeId] = persisted
@@ -298,7 +301,7 @@ export function buildHydratedEditorSessionState(
     : {}
   return {
     state: {
-      openFiles,
+      openFiles: openFiles.map(markdownPreviewSourceLinker(openFiles)),
       // Why fresh: a restored tab's buffer state comes from the session, not a same-id tab it replaces.
       editorBuffers: reconcileEditorBufferMembership(priorBuffers, openFiles, viewIndex),
       ...viewIndex,

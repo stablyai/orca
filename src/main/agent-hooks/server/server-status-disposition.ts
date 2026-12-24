@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import {
+  isHookRootEvidenceUnavailable,
   needsHookRootEvidence,
   readHookProcessVerdict
 } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
@@ -100,7 +101,7 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
   protected resolveLocalHookStatusDisposition(
     source: AgentHookSource,
     event: AgentHookEventPayload,
-    rootEvidenceUnavailable: boolean
+    hasRootEvidenceReader: boolean
   ): { disposition: 'accept' | 'restart' | 'suppress'; liftRestartTokenFence?: () => void } {
     return this.resolveHookStatusDisposition(event.paneKey, {
       source,
@@ -112,7 +113,9 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
       payloadAgentType: event.payload.agentType,
       agentPresence: event.agentPresence,
       isLocal: true,
-      rootEvidenceUnavailable
+      rootEvidenceUnavailable:
+        !hasRootEvidenceReader ||
+        isHookRootEvidenceUnavailable(this.state, this.resolvePaneKeyAlias(event.paneKey), event)
     })
   }
 

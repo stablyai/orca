@@ -5,7 +5,6 @@ import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../share
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'

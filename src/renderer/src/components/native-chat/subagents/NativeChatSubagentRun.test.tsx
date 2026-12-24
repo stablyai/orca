@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { NativeChatSubagentGroupBlock } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
 import { NativeChatSubagentHead } from './NativeChatSubagentHead'
 import { NativeChatSubagentRun } from './NativeChatSubagentRun'
 
@@ -19,45 +19,52 @@ describe('NativeChatSubagentRun', () => {
     cleanup()
   })
 
-  it('renders a static working dot without a spinner for a single running subagent row', () => {
-    const block: NativeChatSubagentGroupBlock = {
-      type: 'subagent-group',
-      groupId: 'turn-1',
-      agents: [
-        {
-          id: 'a1',
-          label: 'Audit auth flow',
-          state: 'working',
-          startedAt: 0
-        }
-      ]
-    }
-    const { container } = render(
-      <TooltipProvider>
-        <NativeChatSubagentRun block={block} />
-      </TooltipProvider>
+  const run = (agents: NativeChatSubagentEntry[], onOpen?: (id: string) => void) =>
+    render(
+      <NativeChatSubagentRun
+        block={{ type: 'subagent-group', groupId: 'turn-1', agents }}
+        onOpenSubagent={onOpen}
+      />
     )
 
-    expect(screen.getByText('Audit auth flow')).toBeInTheDocument()
-    expectStaticWorkingDot(container)
+  it('says a failure in words while its row or its group is closed', () => {
+    const failed: NativeChatSubagentEntry = { id: 'a2', label: 'docs', state: 'failed', tokens: 1 }
+
+    run([failed])
+    expect(
+      screen.getByRole('button', { name: 'Subagent docs, Failed', expanded: false })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Failed')).toHaveClass('text-destructive')
+    cleanup()
+
+    run([{ id: 'a1', label: 'github', state: 'working' }, failed])
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByText('1 failed')).toHaveClass('text-destructive')
   })
 
-  it('renders a static working dot without a spinner for a running subagent group summary row', () => {
-    const block: NativeChatSubagentGroupBlock = {
-      type: 'subagent-group',
-      groupId: 'turn-2',
-      agents: [
-        { id: 'a1', label: 'Audit auth flow', state: 'working', startedAt: 0 },
-        { id: 'a2', label: 'Fix flaky login test', state: 'working', startedAt: 0 }
-      ]
-    }
-    const { container } = render(
-      <TooltipProvider>
-        <NativeChatSubagentRun block={block} />
-      </TooltipProvider>
-    )
+  it('reaches the subagent from its details, or from the row itself when it has none', () => {
+    const opened: string[] = []
+    const open = (id: string) => opened.push(id)
 
-    expectStaticWorkingDot(container)
+    run([{ id: 'bare', label: 'subagent', state: 'working' }], open)
+    const bare = screen.getByRole('button', { name: 'Open Subagent, Working' })
+    expect(bare).not.toHaveAttribute('aria-expanded')
+    fireEvent.click(bare)
+    cleanup()
+
+    run([{ id: 'done', label: 'docs', state: 'completed', tokens: 1 }], open)
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Subagent docs' }))
+    expect(opened).toEqual(['bare', 'done'])
+  })
+
+  it('still says Subagent for a blank label inside a group', () => {
+    run([
+      { id: 'a1', label: ' ', state: 'completed' },
+      { id: 'a2', label: 'docs', state: 'completed' }
+    ])
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getByText('Subagent')).toBeInTheDocument()
   })
 
   it('renders a static working dot without a spinner for NativeChatSubagentHead', () => {

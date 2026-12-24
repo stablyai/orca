@@ -1,7 +1,6 @@
 import { deleteProjectChatDrafts } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type {
   ProjectHostSetupCreateResult,
   ProjectHostSetupDeleteResult,
@@ -42,8 +41,8 @@ function upsertSetupRepo(repos: readonly Repo[], repo: Repo): Repo[] {
 }
 
 export function createProjectHostSetupActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   RepoSlice,
   | 'setupProjectExistingFolder'
@@ -269,7 +268,8 @@ export function createProjectHostSetupActions(
             ? await window.api.repos.clone({
                 url: args.url,
                 destination: args.destination,
-                folderName: args.folderName
+                folderName: args.folderName,
+                displayName: args.displayName
               })
             : (
                 await callRuntimeRpc<{ repo: Repo }>(
@@ -278,7 +278,8 @@ export function createProjectHostSetupActions(
                   {
                     url: args.url,
                     destination: args.destination,
-                    folderName: args.folderName
+                    folderName: args.folderName,
+                    displayName: args.displayName
                   },
                   // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
                   { timeoutMs: 10 * 60_000, wake: true }

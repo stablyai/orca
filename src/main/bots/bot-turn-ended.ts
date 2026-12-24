@@ -5,7 +5,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { captureFolderWorkspaceReads } from '../persistence/restoring-sessions/folder-workspace-write-options'
 import { retryBotGroupWrite, type ReplyOwnerVerified } from './bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import type { BotTurnNoteRead } from './bot-active-work'
+import type { BotTurnNoteRead } from './bot-idle-items-note'
 import { isRegisteredLookOpening } from './bot-look-around-runtime'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'

@@ -31,7 +31,9 @@ export function printHookWarning(result: HookWarningResult, json: boolean): void
         ? "archive script didn't run because the worktree checkout was already missing."
         : result.archiveHookSkipped.reason === 'not-attempted'
           ? "archive script didn't run because the unregistered worktree checkout was deleted directly; run the archive script manually from the repository if cleanup is still needed."
-          : "archive script didn't run; pass --run-hooks to run it, or run it manually from the repository."
+          : result.archiveHookSkipped.reason === 'checkout-only'
+            ? "archive script didn't run because only the deleted checkout's orca.yaml has it and the project root has no orca.yaml; save it in Project Settings › Hooks in Orca to run it before the next removal."
+            : "archive script didn't run; pass --run-hooks to run it, or run it manually from the repository."
     console.error(`warning: ${message}`)
   }
   // A waived archive failure must remain visible after the checkout is deleted.

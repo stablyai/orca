@@ -55,7 +55,8 @@ export function requestAgentLaunchTabPublishFromRenderer(
 /**
  * The window's side of main's agent launches: tab publication, pane verdicts, drafts and recipes. Each
  * names its tab, so it goes to the window drawing that tab (R4), which may be a tab window. A launch's
- * CLI hooks notice names its terminal and goes to the window showing it.
+ * CLI hooks notice, and an account move held for unsent text, name their terminal and go to the
+ * window showing it.
  */
 export function agentLaunchWindowNotices(routing: {
   resolveWindowForWorktreeTab: (worktreeId: string, tabId: string) => BrowserWindow | null
@@ -64,6 +65,7 @@ export function agentLaunchWindowNotices(routing: {
   sendToPtyOwner: (ptyId: string, channel: string, payload: unknown) => unknown
 }): Pick<
   RuntimeNotifier,
+  | 'agentHeldForUnsentText'
   | 'agentHookNotice'
   | 'publishAgentLaunchTab'
   | 'agentLaunchPaneVerdict'
@@ -82,6 +84,8 @@ export function agentLaunchWindowNotices(routing: {
     startupDraftNotPasted: (event) => routing.sendTabEvent('ui:startupDraftNotPasted', event),
     rememberLaunchRecipe: (recipe) =>
       routing.sendToTabOwner(recipe.tabId, 'ui:launchRecipe', recipe),
+    agentHeldForUnsentText: (ptyId, event) =>
+      routing.sendToPtyOwner(ptyId, 'ui:agentHeldForUnsentText', event),
     agentHookNotice: (ptyId, notice) =>
       routing.sendToPtyOwner(ptyId, AGENT_HOOK_NOTICE_CHANNEL, notice)
   }

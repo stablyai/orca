@@ -7,7 +7,7 @@ import type {
 } from '../../shared/automations/history/automation-run'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import { runtimeBotAutomationSessions } from '../bots/bot-automation-sessions'
-import type { BotRunSend } from '../bots/bot-run-turn-watch'
+import { watchBotTurnEnds, type BotRunSend } from '../bots/bot-run-turn-watch'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_LOCATION,
@@ -19,7 +19,11 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { hold } from './automation-launch.test-fixture'
-import { createBotAutomationDispatcher, type BotRunResults } from './bot-automation-launch'
+import {
+  createBotAutomationDispatcher,
+  type BotAutomationSessions,
+  type BotRunResults
+} from './bot-automation-launch'
 import { dispatchStep } from './dispatch/automation-launch-steps'
 import { runAutomationLaunch } from './dispatch/automation-launch-runner'
 
@@ -163,14 +167,129 @@ describe('a run in a new chat, at its launch limit', () => {
       errorCode: 'chatDidNotTakeRun'
     })
 
-    intent.release()
-    await vi.waitFor(() => expect(disposed).toHaveBeenCalled())
+    expect(disposed).toHaveBeenCalled()
 
-    expect(create).toHaveBeenCalledTimes(1)
+    intent.release()
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
     expect(await create.mock.results[0]?.value).toMatchObject({
       value: { firstMessage: { dispatchState: 'rejected' } }
     })
     expect(rig.adapter.dispatch).not.toHaveBeenCalled()
     expect(watched).toEqual([])
+  })
+})
+
+describe('the turn watch of a run that never launches', () => {
+  const thread = { source: 'slack' as const, externalId: 'T1:C1:1.1' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a thread run reads only these
+  const threadRun = {
+    id: 'r-1',
+    trigger: 'event',
+    title: 'Morning check',
+    createdAt: HOST_TEST_NOW,
+    status: 'dispatching',
+    event: {
+      triggerId: 'tr-1',
+      source: 'slack',
+      event: 'message',
+      key: 'k',
+      occurredAt: 1,
+      conversation: thread,
+      threadOwner: { conversation: thread, actsFor: null }
+    }
+  } as AutomationRun
+  const threadAutomation: Automation = {
+    ...automation,
+    bot: { botId: bot.id, runsIn: 'new', resultsTo: 'thread' }
+  }
+  const stalled = () => new Promise<never>(() => {})
+  const ownerChat = async () => ({ worktreeId: 'w1', sessionId: 'owner', agent: 'codex' as const })
+
+  beforeEach(async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'],
+      now: HOST_TEST_NOW
+    })
+    rig = await createRestTestRig({ idleSweep: { intervalMs: 2 * PAST_LIMIT_MS } })
+  })
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    await rig.dispose()
+  })
+
+  type Case = {
+    ownerChat: () => Promise<Awaited<ReturnType<typeof ownerChat>>>
+    sendToSession: BotAutomationSessions['sendToSession']
+    cancelled?: true
+    removed?: true
+  }
+  const accepting: Case['sendToSession'] = (_bot, sessionId, _text, run) => {
+    run?.admitted?.({ sessionId, clientMessageId: 'm-1', fingerprint: 'f' })
+    return stalled()
+  }
+  it.each<[string, Case]>([
+    [
+      'its thread lookup is rejected',
+      { ownerChat: () => Promise.reject(new Error('no host')), sendToSession: stalled }
+    ],
+    ['its thread lookup stalls', { ownerChat: stalled, sendToSession: stalled }],
+    ['its send stalls', { ownerChat, sendToSession: stalled }],
+    [
+      'it is cancelled while a send its chat took stalls',
+      { ownerChat, sendToSession: accepting, cancelled: true }
+    ],
+    [
+      'its automation is removed while a send its chat took stalls',
+      { ownerChat, sendToSession: accepting, removed: true }
+    ]
+  ])('leaves no listener on the chat host when %s', async (_name, stop) => {
+    const listeners = new Set<string>()
+    const subscribe = rig.host.subscribeTurnCompletions
+    vi.spyOn(rig.host, 'subscribeTurnCompletions').mockImplementation((subscriber) => {
+      listeners.add(subscriber.id)
+      const unsubscribe = subscribe(subscriber)
+      return () => {
+        listeners.delete(subscriber.id)
+        unsubscribe()
+      }
+    })
+    let ended = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run in its thread's chat calls only sendToSession and homeOf
+    const sessions = {
+      sendToSession: stop.sendToSession,
+      homeOf: () => 'owner'
+    } as unknown as BotAutomationSessions
+    const launched = runAutomationLaunch({
+      automation: threadAutomation,
+      run: threadRun,
+      target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: 'new' },
+      dispatcher: createBotAutomationDispatcher(
+        sessions,
+        {
+          watch: async () => watchBotTurnEnds(rig.host),
+          deliver: async () => ({ status: 'completed' }),
+          couldNotStart: () => {}
+        },
+        { adopt: () => false, ownerChat: stop.ownerChat }
+      ),
+      transition: ({ status }) => {
+        if (ended && stop.removed) {
+          throw new Error('removed')
+        }
+        return { applied: !ended, run: Promise.resolve({ ...threadRun, status }) }
+      },
+      runPrecheck: async () => null,
+      markDispatchResult: async () => threadRun,
+      watchRun: () => {},
+      isDispatching: () => !ended,
+      trackCompletion: () => () => {}
+    }).catch(() => null)
+    await vi.advanceTimersByTimeAsync(0)
+    ended = Boolean(stop.cancelled || stop.removed)
+    await vi.advanceTimersByTimeAsync(PAST_LIMIT_MS)
+    await launched
+
+    expect([...listeners]).toEqual([])
   })
 })

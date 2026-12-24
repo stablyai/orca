@@ -132,10 +132,11 @@ it("gives a failed turn's provider words on one redacted, bounded line, apart fr
   )
 })
 
-it('reads provider error text from Codex providerFrame without fact.detail, and keeps notSignedIn detail-free', () => {
+it('reads provider error text from Codex providerFrame, not a rejected model name, and keeps notSignedIn detail-free', () => {
   const codexRow = (
     kind: 'notification:error' | 'notification:turn/completed',
-    error: Record<string, unknown>
+    error: Record<string, unknown>,
+    factDetail?: string
   ): AgentJournalRenderItem[] => {
     const rows: AgentJournalStatusItem[] = []
     const failures = new CodexTurnFailures({
@@ -156,7 +157,7 @@ it('reads provider error text from Codex providerFrame without fact.detail, and 
       failures.appendTerminal(kind, payload, payload, 'thread-1')
     }
     expect(rows).toHaveLength(1)
-    expect(rows[0].failure?.detail).toBeUndefined()
+    expect(rows[0].failure?.detail?.text).toBe(factDetail)
     return turnStatus(rows[0])
   }
 
@@ -203,6 +204,18 @@ it('reads provider error text from Codex providerFrame without fact.detail, and 
       'turn-1'
     )
   ).toBeUndefined()
+
+  const missingModel = 'The model `gpt-6` does not exist or you do not have access to it.'
+  expect(
+    structuredAgentSessionTurnFailureDetail(
+      codexRow(
+        'notification:error',
+        { message: missingModel, codexErrorInfo: 'modelNotFound', additionalDetails: null },
+        'gpt-6'
+      ),
+      'turn-1'
+    )
+  ).toBe(missingModel)
 
   const bearerToken = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
   expect(

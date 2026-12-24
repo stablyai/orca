@@ -21,6 +21,7 @@ import {
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
 import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'
+import { errorMessage } from '../../shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
@@ -212,7 +213,7 @@ function cliErrorJsonResponse(
         matchAutomationOwnerConflict(error) ??
         (error instanceof RuntimeClientError ? error.code : 'runtime_error'),
       message: withInvokedCliCommandInNextStep(
-        stripAutomationOwnerConflictCode(error instanceof Error ? error.message : String(error))
+        stripAutomationOwnerConflictCode(errorMessage(error))
       ),
       data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },

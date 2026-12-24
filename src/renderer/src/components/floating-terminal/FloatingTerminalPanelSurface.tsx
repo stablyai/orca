@@ -166,8 +166,8 @@ export function renderFloatingTerminalPanelSurface(
                     activityTerminalPortals={NO_ACTIVITY_TERMINAL_PORTALS}
                     backgroundMountTabIds={null}
                     activationDeferredMountTabIds={null}
-                    mountRetainedBrowserOverlay={true}
-                    mountEmulatorOverlay={true}
+                    mountRetainedBrowserOverlay
+                    mountEmulatorOverlay
                     // Why: the active workspace's listener owns the chord while the panel overlays it.
                     ownsNativeChatToggleShortcut={false}
                   />

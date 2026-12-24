@@ -76,12 +76,6 @@ export function returnToTerminalView(store: RailNavigationStore): void {
   }
 }
 
-export function isWorkspacesRailItemActive(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'>
-): boolean {
-  return state.activeView === 'terminal' && (state.sidebarBody ?? 'workspaces') === 'workspaces'
-}
-
 /** The list column's two rail items: Workspaces shows the workspace list, Activity the inbox. */
 export type ListRailItemId = 'workspaces' | 'activity'
 

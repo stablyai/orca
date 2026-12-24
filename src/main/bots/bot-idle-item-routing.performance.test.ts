@@ -6,7 +6,7 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botIdleItemsNote } from './bot-active-work'
+import { botIdleItemsNote } from './bot-idle-items-note'
 import { createBotActiveWorkReader } from './bot-active-work-read'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 

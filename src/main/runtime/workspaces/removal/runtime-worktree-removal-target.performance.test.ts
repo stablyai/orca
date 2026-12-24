@@ -39,7 +39,7 @@ class RemovalRuntime extends OrcaRuntimeService {
     private readonly rows: GitWorktreeInfo[],
     owner: Repo = repo
   ) {
-    super(partialRuntimeStore({ getRepos: () => [unrelated, owner] }))
+    super(partialRuntimeStore({ getProjects: () => [], getRepos: () => [unrelated, owner] }))
   }
 
   protected override async computeResolvedWorktrees() {

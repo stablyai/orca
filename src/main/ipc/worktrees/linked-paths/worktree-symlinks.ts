@@ -298,15 +298,6 @@ export async function createWorktreeSharedPaths(
   await materializeWorktreePaths(primaryPath, worktreePath, paths, 'share', options)
 }
 
-/** Link configured relative paths, creating nested parents and isolating per-path failures. */
-export async function createWorktreeSymlinks(
-  primaryPath: string,
-  worktreePath: string,
-  paths: readonly string[]
-): Promise<void> {
-  await createWorktreeLinkedPaths(primaryPath, worktreePath, paths, { platform: 'linux' })
-}
-
 export async function removeWorktreeLinkedPaths(
   worktreePath: string,
   paths: readonly string[]

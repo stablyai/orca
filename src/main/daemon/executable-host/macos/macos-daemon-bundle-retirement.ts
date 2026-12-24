@@ -71,33 +71,6 @@ async function collect(
   }
 }
 
-export type MacBundleRetirementOptions = {
-  /** Skip background macOS bundle retirement when live origin copies could not be inspected. */
-  skipMacBundleRetirement?: boolean
-  /** macOS bundle copy directories still referenced by handed-over PTYs for TCC attribution. */
-  protectedMacBundleDirs?: ReadonlySet<string>
-}
-
-/** Query a live daemon for handed-over origin bundle dirs so TCC-active copies are never retired. */
-export async function resolveMacBundleRetirementOptions(
-  client: {
-    request: <T>(type: string, payload?: unknown, timeoutMs?: number) => Promise<T>
-  } | null
-): Promise<MacBundleRetirementOptions | undefined> {
-  if (process.platform !== 'darwin' || !client) {
-    return undefined
-  }
-  const listRes = await client
-    .request<{ originCopyDirs?: string[] }>('listSessions', undefined, 2_000)
-    .catch(() => null)
-  if (listRes === null) {
-    return { skipMacBundleRetirement: true }
-  }
-  return Array.isArray(listRes.originCopyDirs) && listRes.originCopyDirs.length > 0
-    ? { protectedMacBundleDirs: new Set(listRes.originCopyDirs) }
-    : undefined
-}
-
 /** Coalesce background collection across simultaneous terminal launches, scoped by copy prefix. */
 export function retireOtherMacDaemonCopies(
   root: string,

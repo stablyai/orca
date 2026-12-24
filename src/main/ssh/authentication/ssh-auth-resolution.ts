@@ -5,7 +5,10 @@ import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
 import { loadSsh2 } from './ssh2-module-load'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
-import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
+import {
+  isOpenSshConfigBackedTarget,
+  targetIdentityFiles
+} from '../system-transport/system-ssh-args'
 import { readSshIdentityFileSync } from './ssh-identity-file-read'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 
@@ -101,7 +104,7 @@ function resolveExplicitPrivateKeyPaths(
     return resolvedIdentities
   }
   if (target.identityFile) {
-    return [target.identityFile]
+    return targetIdentityFiles(target)
   }
   return resolvedIdentities
 }
@@ -119,7 +122,7 @@ export function resolveIdentityFilePaths(
     return resolved.identityFile
   }
   if (target.identityFile) {
-    return [target.identityFile]
+    return targetIdentityFiles(target)
   }
   return resolved?.identityFile ?? []
 }

@@ -148,9 +148,3 @@ export function cancelBrowserWebAuthnAccountRequestsForSession(
     }
   }
 }
-
-export function cancelAllBrowserWebAuthnAccountRequests(): void {
-  for (const request of pendingAccountRequests.values()) {
-    request.settle(null)
-  }
-}

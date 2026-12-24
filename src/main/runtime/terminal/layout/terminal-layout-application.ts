@@ -11,7 +11,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   private paneGrids: PaneGridRecorder | null = null
 
-  /** Layout-owner build: remembers a resized terminal's grid on the pane showing it. */
+  /** Remembers a resized terminal's grid on the pane showing it. */
   protected notePaneGrid(ptyId: string, cols: number, rows: number): void {
     const held = this.terminalFitOverrides.get(ptyId)
     const desktopBeforePhone =
@@ -29,7 +29,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     })
   }
 
-  /** Layout-owner build: a terminal that never resizes still restarts at the grid it started at. */
+  /** A terminal that never resizes still restarts at the grid it started at. */
   notePaneStartGrid(ptyId: string, grid: { cols: number; rows: number }, keepSaved: boolean): void {
     this.paneGridRecorder().recordStart(ptyId, grid, keepSaved)
   }
@@ -56,7 +56,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     return this.paneGrids
   }
 
-  /** Layout-owner build: writes each grid still waiting out its burst; null when none waits. */
+  /** Writes each grid still waiting out its burst; null when none waits. */
   flushPaneGrids(): Promise<void> | null {
     return this.paneGrids?.flush() ?? null
   }

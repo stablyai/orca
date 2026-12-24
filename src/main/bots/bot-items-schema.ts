@@ -329,6 +329,8 @@ export type BotItemMail = {
   id: number
   ownerBotId: string
   chatId: string
+  /** The bot's other chat whose question this answers: the mail goes there while it takes mail. */
+  askedByChatId?: string | null
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
 }
 

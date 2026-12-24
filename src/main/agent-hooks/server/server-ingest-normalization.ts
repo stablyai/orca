@@ -108,7 +108,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   protected setClaudeBackgroundEvidence(
     paneKey: string,
-    runningTasks: readonly string[] | undefined,
+    runningTasks: ReturnType<typeof this.state.claudeRunningNonAgentTasksByPaneKey.get>,
     hasActiveCron: boolean
   ): void {
     if (runningTasks) {
@@ -210,7 +210,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       ? this.resolveLocalHookStatusDisposition(
           source,
           normalized.event,
-          this.readHookRootEvidence === undefined
+          this.readHookRootEvidence !== undefined
         )
       : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
     if (normalized.event && statusDisposition !== 'suppress') {

@@ -73,23 +73,39 @@ function isTransientHttpStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500
 }
 
+type ReceiveFailure = 'unreachable' | 'newerSchema' | 'packageInvalid'
+
+const RECEIVE_FAILURE_ENGLISH: Record<ReceiveFailure, string> = {
+  unreachable: "Couldn't reach Orca Cloud. Check your connection and try again.",
+  newerSchema: 'Update Orca to open this shared bot.',
+  packageInvalid: "This shared bot couldn't be opened. Ask the person who shared it for a new link."
+}
+
+/** Clients find the code anywhere in the message; phones too old to know it show the message as is. */
+function receiveFailure(failure: ReceiveFailure): Error {
+  return new Error(`${RECEIVE_FAILURE_ENGLISH[failure]} (${BOT_SHARE_ERRORS[failure]})`)
+}
+
 /** Classifies receive-only failures into share error codes; leaves existing codes and unknown errors alone. */
 export function classifyBotShareReviewFailure(error: unknown): unknown {
   if (error instanceof SkillCloudRequestError) {
-    return isTransientHttpStatus(error.statusCode) ? new Error(BOT_SHARE_ERRORS.unreachable) : error
+    return isTransientHttpStatus(error.statusCode) ? receiveFailure('unreachable') : error
   }
   if (!(error instanceof Error)) {
     return error
   }
   const { message } = error
-  if (message === BOT_SHARE_ERRORS.newerSchema || message === BOT_SHARE_ERRORS.unavailable) {
+  if (message === BOT_SHARE_ERRORS.newerSchema) {
+    return receiveFailure('newerSchema')
+  }
+  if (message === BOT_SHARE_ERRORS.unavailable) {
     return error
   }
   if (message === 'skill-download-transport-failed') {
     const status = statusCodeOf(error)
     return status !== null && status >= 400 && status < 500 && !isTransientHttpStatus(status)
-      ? new Error(BOT_SHARE_ERRORS.packageInvalid)
-      : new Error(BOT_SHARE_ERRORS.unreachable)
+      ? receiveFailure('packageInvalid')
+      : receiveFailure('unreachable')
   }
   const errno = errnoOf(error)
   if (
@@ -102,7 +118,7 @@ export function classifyBotShareReviewFailure(error: unknown): unknown {
     NET_ERROR_RE.test(message) ||
     (errno !== null && UNREACHABLE_ERRNO_RE.test(errno))
   ) {
-    return new Error(BOT_SHARE_ERRORS.unreachable)
+    return receiveFailure('unreachable')
   }
   if (
     message.startsWith('bot-package-') ||
@@ -114,7 +130,7 @@ export function classifyBotShareReviewFailure(error: unknown): unknown {
     message === 'skill-path-escape' ||
     message === 'skill-case-collision'
   ) {
-    return new Error(BOT_SHARE_ERRORS.packageInvalid)
+    return receiveFailure('packageInvalid')
   }
   return error
 }

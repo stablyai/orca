@@ -4,7 +4,10 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SlackOrcaStep as SlackOrcaStepState } from '../../../../../shared/bots/slack-orca-setup'
+import type {
+  SlackAdminStep as SlackAdminStepState,
+  SlackOrcaStep as SlackOrcaStepState
+} from '../../../../../shared/bots/slack-orca-setup'
 
 export function SlackConnectOnlyButton({
   botName,
@@ -73,6 +76,62 @@ export function SlackOrcaStep({
         )}
         <Button autoFocus={step.already} disabled={step.busy} onClick={onContinue}>
           {t('bots.slack.orca.continue', 'Continue in Slack')}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}
+
+/** An admin has to approve this bot by itself. Slack doesn't report their answer, so the person asks. */
+export function SlackAdminStep({
+  botName,
+  step: { teamId, approval, sharedAccountId },
+  onSetUp,
+  onClose
+}: {
+  botName: string
+  step: SlackAdminStepState
+  onSetUp: (teamId: string, sharedAccountId?: string, ask?: true) => Promise<void>
+  onClose: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [words, label] = {
+    needed: [
+      t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+        name: botName
+      }),
+      t('bots.slack.admin.ask', 'Ask your admin')
+    ],
+    requested: [
+      t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
+      t('bots.slack.admin.check', 'Check again')
+    ],
+    denied: [
+      t(
+        'bots.slack.admin.denied',
+        'Slack didn’t allow this. Only your Slack admin can change that.'
+      ),
+      t('bots.slack.setup.retry', 'Try again')
+    ]
+  }[approval]
+  const ask = approval === 'needed' || undefined
+  return (
+    <div className="space-y-4">
+      <p role={approval === 'denied' ? 'alert' : 'status'} className="text-sm">
+        {words}
+      </p>
+      <DialogFooter>
+        {ask ? null : (
+          <Button variant="ghost" onClick={onClose}>
+            {t('bots.slack.setup.close', 'Close')}
+          </Button>
+        )}
+        {/* Not focused first: a stray Enter would message the admin. */}
+        <Button
+          variant={ask ? 'default' : 'outline'}
+          onClick={() => void onSetUp(teamId, sharedAccountId, ask)}
+        >
+          {label}
         </Button>
       </DialogFooter>
     </div>

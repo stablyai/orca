@@ -15,8 +15,8 @@ import {
   noteCommittedPtyShutdownSettlements,
   settleDeferredPtyShutdownExits
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
-import type { TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export type TerminalShutdownGuardController = {
   commitHandlerSnapshots: () => void
@@ -41,12 +41,12 @@ export function createTerminalShutdownGuardController({
   tabs
 }: {
   exitGuardPtyIds: readonly string[]
-  get: TerminalStoreGet
+  get: AppStoreGet
   keepIdentifiers: boolean
   rendererShutdownPtyIds: readonly string[]
   /** A runtime host stops the `remote:` PTYs, so the renderer counts them stopped. */
   runtimeOwnsRemotePtys: boolean
-  set: TerminalStoreSet
+  set: AppStoreSet
   tabs: readonly TerminalTab[]
 }): TerminalShutdownGuardController {
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []

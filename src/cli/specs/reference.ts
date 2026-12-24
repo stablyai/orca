@@ -5,12 +5,14 @@ export const REFERENCE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['reference', 'list'],
     summary: 'List the reviews and issues attached to a workspace',
+    rootHelp: { section: 'References', summary: "List a workspace's linked reviews and issues" },
     usage: 'orca reference list --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
     path: ['reference', 'add'],
     summary: 'Attach reviews or issues to a workspace',
+    rootHelp: { section: 'References', summary: 'Attach review or issue URLs to a workspace' },
     usage:
       'orca reference add <url-or-jira-key>... --worktree <selector> [--reference-site <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'url', 'reference-site'],
@@ -30,6 +32,7 @@ export const REFERENCE_COMMAND_SPECS: CommandSpec[] = [
     path: ['reference', 'remove'],
     aliases: [['reference', 'rm']],
     summary: 'Detach reviews or issues from a workspace',
+    rootHelp: { section: 'References', summary: 'Detach review or issue URLs from a workspace' },
     usage: 'orca reference remove [<url>...] [--key <key>...] --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'url', 'key'],
     positionalArgs: ['url'],
@@ -43,6 +46,7 @@ export const REFERENCE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['reference', 'find'],
     summary: 'Find workspaces and agents associated with a review or issue',
+    rootHelp: { section: 'References', summary: 'Find workspaces and agents by URL or issue key' },
     usage:
       'orca reference find <url-or-issue-key> [--worktree <selector>|--repo <selector>] [--include-archived] [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'query', 'worktree', 'repo', 'include-archived', 'limit'],

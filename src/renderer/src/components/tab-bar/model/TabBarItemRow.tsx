@@ -17,11 +17,7 @@ import {
   useStructuredChatTabPreWorkPresentation
 } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { readStructuredChatSessionNamingOnTabHost } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import {
-  forkMarkedNameText,
-  forkSourceTooltipText
-} from '../../native-chat/fork/fork-marked-name-text'
-import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
+import { forkSourceTooltipText } from '../../native-chat/fork/fork-marked-name-text'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -37,12 +33,11 @@ import {
   botSharePersonName,
   isOwnBotHome
 } from '../../../../../shared/bots/bot-home-of'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { BotAvatar } from '../../bots/BotAvatar'
+import { BotAvatar } from '../../bots/avatars/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
@@ -129,7 +124,7 @@ function TabBarItemRow({
     bot && teammateOf && teammateOf !== 'owner'
       ? botSharePersonName(bot, teammateOf.accountId)
       : null
-  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const sharedBot = useIsSharedBotHost(bot?.hostId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const preWork = useStructuredChatTabPreWorkPresentation(
@@ -178,6 +173,8 @@ function TabBarItemRow({
       : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
+    isPinned: item.isPinned,
+    pinEdge: () => actions.pinEdge(tabCount, item.isPinned, isBotChat),
     worktreeId,
     groupId,
     unifiedTabId: item.unifiedTabId,
@@ -240,14 +237,11 @@ function TabBarItemRow({
     const chatTab = effectiveItem.data
     const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
-    const customLabel = chatNaming.userNamed && conversationName ? null : chatTab.customLabel
+    const showsUserName = chatNaming.userNamed && conversationName !== null
+    const customLabel = showsUserName ? null : chatTab.customLabel
     const forkSourceId = chatNaming.forkSourceId
     const fork = forkSourceId
       ? {
-          markedTitle: forkMarkedNameText(
-            t,
-            customLabel ?? stripLeadingAgentTitleDecoration(conversationName ?? chatTab.label)
-          ),
           describeSource: () =>
             forkSourceTooltipText(
               t,
@@ -270,6 +264,7 @@ function TabBarItemRow({
           customTitle: customLabel,
           color: chatTab.color
         }}
+        titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
         isExpanded={false}
@@ -289,7 +284,7 @@ function TabBarItemRow({
         }
         identityDetail={
           isBotChat
-            ? sharedHost !== null || bot?.shareViewer
+            ? sharedBot || bot?.shareViewer
               ? t(
                   'bots.tabs.teammateHomeDetail',
                   'Home: your main chat with this agent. Your requests and its replies to you land here.'

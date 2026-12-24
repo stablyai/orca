@@ -1,6 +1,7 @@
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from '../structured/launch/claude-structured-launch-resolution'
 import { claudeNamingLaunchInputs, type ClaudeNamingInputs } from './claude-naming-invocation'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 type Phase = 'acquiring' | 'initializing' | 'ready' | 'closing' | 'exited' | 'unproven'
 export type ClaudeNamingGeneration = {
@@ -25,12 +26,10 @@ export function createClaudeNamingGeneration(
   nativeId: string,
   changed: () => void
 ) {
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   const notify = () => {
     changed()
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
   const generation: ClaudeNamingGeneration = {
     chat,
@@ -40,10 +39,7 @@ export function createClaudeNamingGeneration(
     connection: undefined,
     phase: 'acquiring',
     closing: undefined,
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    subscribe: listeners.subscribe,
     launch(launch: ClaudeStructuredLaunch) {
       generation.nativeId = launch.providerSessionId
       generation.inputs = claudeNamingLaunchInputs(launch)

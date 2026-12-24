@@ -45,6 +45,7 @@ import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
+import { errorMessage } from '../../shared/errors/error-message'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
 export {
@@ -252,7 +253,7 @@ async function updateAgentCli(
         env: await watchNpmRuns(auto ? null : npm, agent, launch.env)
       })
     } catch (error) {
-      return { ok: false, output: error instanceof Error ? error.message : String(error), command }
+      return { ok: false, output: errorMessage(error), command }
     } finally {
       release()
       if (run.started) {

@@ -3,6 +3,7 @@ import {
   aiVaultScanIssueText,
   type AiVaultScanIssueText
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const WSL_TRANSCRIPT_FS_SLOW_MESSAGE = AI_VAULT_SCAN_ISSUE_COPY.wslTranscriptFsSlow
 export const WSL_TRANSCRIPT_FS_CAPACITY_MESSAGE = AI_VAULT_SCAN_ISSUE_COPY.wslTranscriptFsCapacity
@@ -45,7 +46,7 @@ export function wslTranscriptFsUnavailableError(): WslTranscriptFsError {
 
 /** Helper-process transport fault: nothing was consulted about the mount. */
 export function wslTranscriptFsProcessFailureError(detail: unknown): WslTranscriptFsError {
-  const text = detail instanceof Error ? detail.message : String(detail)
+  const text = errorMessage(detail)
   return codedError(
     'unavailable',
     aiVaultScanIssueText('wslTranscriptFsProcessFailed', { detail: text })

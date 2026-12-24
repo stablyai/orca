@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
-import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { AgentHookServer, agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import {
   setupTerminals,
   WORKTREE_ID
@@ -136,4 +136,42 @@ describe("a user's split-pane close retires only that pane's conversation", () =
     await runtime.onPtyExit(ptyId, 0)
     expect(retireUserClosedPaneResume).not.toHaveBeenCalled()
   })
+})
+
+it("a stale close of a moved pane's old address keeps the moved agent's status", async () => {
+  const deps = agentHookRuntimeDeps(
+    agentHookServer,
+    { read: () => ({ kind: 'unobserved' }) },
+    () => ({})
+  )
+  const { runtime, terminals } = await setupTerminals(1, deps)
+  const split = await runtime.splitTerminal(terminals[0]!.handle, { direction: 'horizontal' })
+  const pane = { workspace: WORKTREE_ID, tabId: split.tabId, leafId: split.leafId! }
+  const paneKey = `${pane.tabId}:${pane.leafId}`
+  agentHookServer.ingestTerminalStatus({
+    paneKey,
+    tabId: pane.tabId,
+    worktreeId: WORKTREE_ID,
+    payload: { state: 'working', prompt: 'go', agentType: 'codex' }
+  })
+  const agentPanes = () => agentHookServer.getStatusSnapshot().map((row) => row.paneKey)
+  expect(agentPanes()).toEqual([paneKey])
+
+  const ptyId = runtime.getLivePtyIdForPaneKey(paneKey)
+  const moved = await runtime.applyLayoutCommand({
+    type: 'movePaneToNewTab',
+    ...pane,
+    windowDetach: { ptyId }
+  })
+  if (!moved.ok || !moved.result.tabId) {
+    throw new Error('the pane was not moved')
+  }
+  const movedKey = `${moved.result.tabId}:${pane.leafId}`
+  expect(movedKey).not.toBe(paneKey)
+  expect(agentPanes()).toEqual([movedKey])
+
+  const staleClose = await runtime.applyLayoutCommand({ type: 'closePane', ...pane })
+  expect(staleClose).toMatchObject({ ok: true, result: { alreadyClosed: true } })
+  expect(agentPanes()).toEqual([movedKey])
+  agentHookServer.stop()
 })

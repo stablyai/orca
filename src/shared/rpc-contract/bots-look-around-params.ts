@@ -55,7 +55,6 @@ export const BotLookAroundSet = lazyZodSchema(() =>
   })
 )
 
-export type BotSuggestParams = z.infer<typeof BotSuggest>
 export type BotLookAroundSetParams = z.infer<typeof BotLookAroundSet>
 
 /** `orca bot connectors --offer`: the bot asks Orca to show its owner a Connect card in this chat. */
@@ -71,8 +70,6 @@ export const BotConnectorOffer = lazyZodSchema(() =>
       path: ['workspace']
     })
 )
-
-export type BotConnectorOfferParams = z.infer<typeof BotConnectorOffer>
 
 export const BotConnectors = lazyZodSchema(() =>
   z.object({

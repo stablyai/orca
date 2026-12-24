@@ -163,6 +163,53 @@ describe('staged target selection for non-composer wakes', () => {
     )
   })
 
+  // #80743: a reopened worker's brief waited for its own Dispatch to end before switching.
+  it("runs another agent's message on the current agent while a Dispatch is open, then switches", async () => {
+    let dispatchOpen = true
+    const current = await createIdleRig({ hostDeps: { hasOpenDispatch: () => dispatchOpen } })
+    const before = current.dispatch.mock.calls.length
+    const fromAgent = {
+      internal: true as const,
+      from: { kind: 'agent' as const, senders: [], orchestration: null }
+    }
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
+
+    expect(await current.send('Task brief', undefined, fromAgent).result).toMatchObject({
+      ok: true,
+      value: { submission: {} }
+    })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[before]!)).toContain('Task brief')
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      provider: 'claude',
+      stagedTargetSelection: AGY_PICK
+    })
+    await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'brief')
+
+    const explicit = { ...fromAgent, targetSelection: { agent: 'codex' as const } }
+    expect(await current.send('On Codex', undefined, explicit).result).toMatchObject({
+      ok: true,
+      value: { queued: { state: 'waiting' } }
+    })
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+
+    dispatchOpen = false
+    current.host.collaboratorsForTests().clientDelivery.publishGenerationEnded(SESSION)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it("switches to the staged agent for another agent's message when no Dispatch is open", async () => {
+    const current = await createIdleRig({ hostDeps: { hasOpenDispatch: () => false } })
+    const before = current.dispatch.mock.calls.length
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
+    const from = { kind: 'agent' as const, senders: [], orchestration: null }
+    await current.send('Mail', undefined, { internal: true, from }).result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('antigravity')
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+  })
+
   it('2. staging back to claude (null) before wake stays on claude with zero dividers', async () => {
     const current = await createIdleRig()
     const before = current.dispatch.mock.calls.length

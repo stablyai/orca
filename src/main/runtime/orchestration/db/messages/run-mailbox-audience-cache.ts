@@ -1,18 +1,11 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { MessageType } from '../orchestration-records'
-
-export type CachedAudienceEntry = {
-  id: string
-  sequence: number
-  type: MessageType
-}
-
-export type AudienceBucket = {
-  entries: Map<string, CachedAudienceEntry>
-  byType: Map<MessageType, Map<string, CachedAudienceEntry>>
-  maxSequence: number
-  dirtyOrder: boolean
-}
+import {
+  appendToBucket,
+  createEmptyBucket,
+  type AudienceBucket,
+  type CachedAudienceEntry
+} from './audience-bucket'
 
 export type RunMailboxAudienceCache = {
   mailboxHandle: string
@@ -34,10 +27,6 @@ type DbAudienceCacheState = {
 const MAX_CACHED_MAILBOXES_PER_DB = 4096
 
 const cachesByDb = new WeakMap<OrchestrationDb, DbAudienceCacheState>()
-
-function createEmptyBucket(): AudienceBucket {
-  return { entries: new Map(), byType: new Map(), maxSequence: -1, dirtyOrder: false }
-}
 
 function createEmptyCache(mailboxHandle: string, generationKey: string): RunMailboxAudienceCache {
   return {
@@ -142,7 +131,8 @@ export function noteRoutedMessagesToRunMailbox(
   }
 }
 
-/** Reset a cached Run mailbox in-place when bulk routing moves unknown message IDs into it. */
+/** Reset a cached Run mailbox in-place when bulk routing moves unknown message IDs into it, or when a
+ *  rolled-back take left it describing uncommitted rows. */
 export function resetRunMailboxAudienceCache(db: OrchestrationDb, mailboxHandle: string): void {
   const state = cachesByDb.get(db)
   const cache = state?.byMailbox.get(mailboxHandle)
@@ -180,6 +170,26 @@ export function deleteAudienceCacheEntry(
     bucket.maxSequence = -1
     bucket.dirtyOrder = false
   }
+  untrackOwnerIfUncached(db, cache, id)
+}
+
+/** Drop routed IDs once recorded; those that already left the mailbox entered no bucket. */
+export function settleRoutedAudienceIds(
+  db: OrchestrationDb,
+  cache: RunMailboxAudienceCache,
+  ids: readonly string[]
+): void {
+  for (const id of ids) {
+    cache.pendingRoutedIds.delete(id)
+    untrackOwnerIfUncached(db, cache, id)
+  }
+}
+
+function untrackOwnerIfUncached(
+  db: OrchestrationDb,
+  cache: RunMailboxAudienceCache,
+  id: string
+): void {
   const state = cachesByDb.get(db)
   if (
     state &&
@@ -275,21 +285,6 @@ export function schedulePruneReadMessagesFromAudienceCache(
   })
 }
 
-function appendToBucket(bucket: AudienceBucket, entry: CachedAudienceEntry): void {
-  if (entry.sequence < bucket.maxSequence) {
-    bucket.dirtyOrder = true
-  } else {
-    bucket.maxSequence = entry.sequence
-  }
-  bucket.entries.set(entry.id, entry)
-  let typed = bucket.byType.get(entry.type)
-  if (!typed) {
-    typed = new Map()
-    bucket.byType.set(entry.type, typed)
-  }
-  typed.set(entry.id, entry)
-}
-
 /** Always O(1) per entry; out-of-order inserts defer sorting until the bucket is actually read. */
 export function insertAudienceCacheEntries(
   db: OrchestrationDb,
@@ -305,20 +300,5 @@ export function insertAudienceCacheEntries(
         trackOwner(state, cache.mailboxHandle, entry.id)
       }
     }
-  }
-}
-
-/** Sort once before reading if out-of-order inserts occurred (e.g. after a typed peek or routed mail). */
-export function ensureAudienceBucketOrdered(bucket: AudienceBucket): void {
-  if (!bucket.dirtyOrder) {
-    return
-  }
-  const sorted = [...bucket.entries.values()].toSorted((a, b) => a.sequence - b.sequence)
-  bucket.entries.clear()
-  bucket.byType.clear()
-  bucket.maxSequence = -1
-  bucket.dirtyOrder = false
-  for (const item of sorted) {
-    appendToBucket(bucket, item)
   }
 }

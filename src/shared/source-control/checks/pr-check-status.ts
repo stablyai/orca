@@ -45,11 +45,6 @@ export function summarizePRCheckRollup(rollup: unknown): ProviderCheckSummary {
   return summarizeProviderChecks(rollup.map(normalizeRollupCheck))
 }
 
-export function derivePRCheckStatusFromRollup(rollup: unknown): CheckStatus {
-  const { state } = summarizePRCheckRollup(rollup)
-  return state === 'none' ? 'neutral' : state
-}
-
 export type PRCheckRollupResult = {
   final: boolean
   /** Set only when final: cancellation alone, neutral and empty results report nothing. */

@@ -10,7 +10,6 @@ import {
 } from './profile-state-document-parts'
 import {
   hashProfileStatePayload,
-  isRecord,
   ProfileStateDocumentCorruptionError,
   type ProfileStateDocument
 } from '../documents/profile-state-document-validation'
@@ -19,6 +18,7 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
 import { assignProfileStatePartOrdinals } from './profile-state-document-part-ordinals'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type PartsMeta = {
   domainVersion: number
@@ -41,7 +41,7 @@ function readPartsMeta(db: Database.Database, domain: string): PartsMeta | undef
   if (row === undefined) {
     return undefined
   }
-  const r = isRecord(row) ? row : undefined
+  const r = isPlainRecord(row) ? row : undefined
   const domainVersion = r ? safeInteger(r.domain_version) : undefined
   const revision = r ? safeInteger(r.revision) : undefined
   const updatedAt = r ? safeInteger(r.updated_at) : undefined
@@ -82,7 +82,7 @@ function readLegacyRevision(db: Database.Database, domain: string): number | nul
   const row = db
     .prepare('SELECT revision FROM profile_state_documents WHERE domain = ?')
     .get(domain)
-  return (isRecord(row) ? safeInteger(row.revision) : undefined) ?? null
+  return (isPlainRecord(row) ? safeInteger(row.revision) : undefined) ?? null
 }
 
 /** Parts win only while the legacy row is the one this layout last synced. */
@@ -156,7 +156,7 @@ export function readProfileStateSplitDocument(
 function* readParts(rows: Iterable<unknown>, domain: string): Generator<ProfileStateDocumentPart> {
   for (const row of rows) {
     if (
-      !isRecord(row) ||
+      !isPlainRecord(row) ||
       typeof row.part_key !== 'string' ||
       typeof row.payload !== 'string' ||
       row.content_hash !== hashProfileStatePayload(row.payload)
@@ -270,7 +270,7 @@ export function writeProfileStateDomainParts(
           `SELECT part_key, ordinal, content_hash FROM ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} WHERE domain = ?`
         )
         .iterate(args.domain)) {
-        if (isRecord(row) && typeof row.part_key === 'string') {
+        if (isPlainRecord(row) && typeof row.part_key === 'string') {
           read.set(row.part_key, { ordinal: Number(row.ordinal), hash: String(row.content_hash) })
         }
       }

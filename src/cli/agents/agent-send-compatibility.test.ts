@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { buildRuntimeRequestEnvelope } from '../runtime/connection/runtime-request-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { AGENT_SEND_WAIT_HANDLERS } from './agent-send-wait'

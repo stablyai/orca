@@ -67,8 +67,15 @@ export function lineHoldsActive(
   childrenByParent: ReadonlyMap<string, Worktree[]>,
   active: { worktreeId: string | null; hostId: ExecutionHostId | null }
 ): boolean {
+  if (!childrenByParent.size) {
+    return false
+  }
+  const children = childrenByParent.get(getWorktreeHostIdentity(line))
+  if (!children?.length) {
+    return false
+  }
   const seen = new Set<string>()
-  const queue = [...(childrenByParent.get(getWorktreeHostIdentity(line)) ?? [])]
+  const queue = [...children]
   for (let index = 0; index < queue.length; index += 1) {
     const child = queue[index]!
     const identity = getWorktreeHostIdentity(child)

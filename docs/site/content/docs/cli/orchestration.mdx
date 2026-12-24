@@ -57,6 +57,8 @@ For a new worktree, omit `--name` to let Orca generate one.
 
 New workers normally follow the agent's [Chat or CLI preference](/docs/agents/native-chat) for new tabs. A worker started from a bot's home chat uses a structured chat whenever the agent and host support it, even if you selected CLI. The same rule applies to workers it starts, retries, and follow-ups. Check the start receipt for the mode and any reason Orca fell back to a terminal.
 
+For a walkthrough of using a long-lived bot to coordinate feature work across one or more repositories, see [Coordinate a feature across one or more repos](/docs/bots/use-cases#coordinate-a-feature-across-one-or-more-repos).
+
 To use an existing terminal agent, pass its handle with `--terminal <handle>`. This reuses the running agent. `worker-start` has no flag to force a new terminal.
 
 Orca prepares trust for a local Antigravity child worktree before starting its worker. Antigravity supervision over SSH is not supported by this trust setup. See [Supported agents](/docs/agents/supported) for its regular agent features.

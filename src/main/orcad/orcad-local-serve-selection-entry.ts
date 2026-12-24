@@ -5,6 +5,7 @@ import {
   formatServeRuntimeSelection,
   ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS
 } from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+import { errorMessage } from '../../shared/errors/error-message'
 import { selectServeRuntime } from './serve-startup/orcad-local-serve-selection'
 import { pruneDesktopOrcadArtifactCache } from './artifact-slots/orcad-artifact-cache-retention'
 import { findAppImageNodeRuntime } from '../node-runtime/appimage-bundled-node-runtime'
@@ -40,7 +41,7 @@ async function run(argv: readonly string[]): Promise<void> {
 
 run(process.argv.slice(2)).catch((error: unknown) => {
   // Selection failure falls back to Electron rather than failing orca serve.
-  const reason = `orcad selection failed: ${error instanceof Error ? error.message : String(error)}`
+  const reason = `orcad selection failed: ${errorMessage(error)}`
   process.stdout.write(`${formatServeRuntimeSelection({ kind: 'electron', reason })}\n`, () =>
     process.exit(0)
   )

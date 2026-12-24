@@ -40,7 +40,7 @@ const nodeRelayFilesystem: RelayFilesystem = {
   removeDirectorySync: (directory) => {
     rmSync(directory, { recursive: true, force: true })
   },
-  readChunks: async function* (filePath, chunkBytes) {
+  async *readChunks(filePath, chunkBytes) {
     const handle = await open(filePath, 'r')
     try {
       const buffer = Buffer.alloc(chunkBytes)

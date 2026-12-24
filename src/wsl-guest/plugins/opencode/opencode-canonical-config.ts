@@ -4,6 +4,7 @@ import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plu
 import { isInstalledOpenCodePluginCurrent } from '../../../shared/agent-launch/plugins/opencode/opencode-installed-plugin'
 import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { writeOpenCodeTuiPlugin } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const RELAY_HOOKS_DIR = '.orca-relay'
 
@@ -32,7 +33,7 @@ export function installOpenCodePluginInCanonicalConfig(
     return true
   } catch (err) {
     process.stderr.write(
-      `[plugin-overlay] failed to install ${agent} plugin: ${err instanceof Error ? err.message : String(err)}\n`
+      `[plugin-overlay] failed to install ${agent} plugin: ${errorMessage(err)}\n`
     )
     return false
   }

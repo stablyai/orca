@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { countRawTabListReads, unexplainedRows } from './check-raw-tab-list-read-ratchet.mjs'
+import { unexplainedRows } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { countRawTabListReads } from './check-raw-tab-list-read-ratchet.mjs'
 
 describe('raw tab list reads', () => {
   it.each([

@@ -30,11 +30,37 @@ it('drops the retry if the WSL login switches again', async () => {
   controls.onUsage = () => {
     controls.login = controls.login === 'alice' ? 'bob' : 'alice'
   }
-  await service.refreshAntigravity()
+  const { antigravity } = await service.refreshAntigravity()
+  expect(antigravity).toMatchObject({ status: 'error', weekly: null })
   expect(published).toEqual([])
   expect(usage).toHaveBeenCalledTimes(2)
   expect(identity).toHaveBeenCalledTimes(4)
 })
+
+it.each(vaultStates)(
+  'settles, then recovers, when the WSL login cannot be verified with the %s vault',
+  async (vault) => {
+    const { service, identity, usage, published } = await setup(vault)
+    const readable = identity.getMockImplementation()!
+    identity.mockImplementation(() => {
+      throw new Error('identity timeout')
+    })
+    for (let poll = 1; poll <= 2; poll++) {
+      const { antigravity } = await service.refreshAntigravity()
+      expect(antigravity).toMatchObject({
+        status: 'error',
+        weekly: null,
+        usageMetadata: { authProvenance: 'wsl:ubuntu' }
+      })
+      expect(usage).toHaveBeenCalledTimes(2 * poll)
+    }
+    expect(published).toEqual([])
+
+    identity.mockImplementation(readable)
+    const { antigravity } = await service.refreshAntigravity()
+    expect(antigravity).toMatchObject({ status: 'ok', weekly: { usedPercent: 20 }, error: null })
+  }
+)
 
 it('stamps a default-distro reading after a same-subject token refresh', async () => {
   const { service, controls, identity, usage } = await setup('empty', defaultWsl)

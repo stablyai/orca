@@ -17,13 +17,11 @@ import {
   snapshotClaudeKeychainCredentials,
   writeActiveClaudeKeychainCredentials
 } from '../runtime-auth/keychain'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const CREDENTIALS_FILE = '.credentials.json'
 const MISSING_CREDENTIALS_ERROR =
   'Claude login completed, but Orca could not find the new credentials.'
-
-export const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** Preserve sibling keys (e.g. `mcpOAuth`) on same-account re-auth; replace wholesale on mismatch. */
 function mergeCredentials(

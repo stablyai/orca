@@ -22,6 +22,7 @@ import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -232,7 +233,7 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
-type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect
+type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpUpdateNormalization
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpDialectBase & {
@@ -293,8 +294,6 @@ export type AcpDialect = AcpDialectBase & {
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
   outdatedBelow?: { version: string; notice: AgentSessionHostStatusPresentation }
-  /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
-  normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */

@@ -4,11 +4,7 @@ import {
 } from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  claudeLaunchAccountId,
-  claudeTranscriptConfigDir,
-  resolveClaudePaneFolder
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
@@ -26,6 +22,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import { claudeTerminalPaneAccount } from './claude-terminal-pane-account'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 
@@ -79,7 +76,7 @@ export const liveSnapshotGuards = (
   agent: 'claude' | 'antigravity' | 'codex',
   excludePty?: (id: string) => boolean
 ) => ({
-  ptyIds: function* (): Iterable<string> {
+  *ptyIds(): Iterable<string> {
     for (const [ptyId, pty] of rt.ptysById) {
       if (paneAccounts.isLocalLivePty(pty) && !excludePty?.(ptyId)) {
         yield ptyId
@@ -153,31 +150,7 @@ export function createClaudeAutomaticTerminalAdapter(
         return paneKey ? [toClaudePane(pane, paneKey)] : []
       })
     },
-    paneAccount: (pane) => {
-      const persisted = rt.persistedPaneAccounts?.match('claude', pane)
-      if (persisted?.matched || persisted?.hasRecord) {
-        return persisted.matched ? persisted.accountId : undefined
-      }
-      const restarted = rt.restartedClaudePanes.get(pane.pty.ptyId)
-      if (restarted) {
-        return restarted.accountId
-      }
-      if (
-        !claudeTranscriptConfigDir(pane.session?.transcriptPath) ||
-        rt
-          .getAgentStatusRowsForPane(pane.paneKey)
-          .some((c) => c.agentType === 'claude' && c.providerSessionOnly)
-      ) {
-        return undefined
-      }
-      const f = resolveClaudePaneFolder(
-        pane.session?.transcriptPath,
-        rt.store()?.getSettings().claudeManagedAccounts ?? [],
-        getSnapshot('folders'),
-        process.platform
-      )
-      return f?.kind === 'account' ? f.accountId : f?.kind === 'system-default' ? null : undefined
-    },
+    paneAccount: (pane) => claudeTerminalPaneAccount(rt, pane, () => getSnapshot('folders')),
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const cur = pty?.connected ? rt.claudePaneOf(pty) : null

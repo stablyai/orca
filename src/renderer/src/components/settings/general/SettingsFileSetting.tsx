@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
 import {
   SETTINGS_FILE_NAME,
   type SettingsFileStatus
 } from '../../../../../shared/settings/settings-file/settings-file-types'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { useEditConfigFileInOrca } from '../config-file/use-edit-config-file-in-orca'
-import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getSettingsFileSearchEntry } from './settings-file-search'
 
 const MAX_LISTED_KEYS = 5
@@ -42,66 +42,78 @@ export function SettingsFileSettingView({
         })
       : undefined
   const error = unreadable ? (mistakeText ?? status.readError) : status.writeError
+  const hasError = unreadable || Boolean(error)
+  const displayPath = status.displayPath ?? status.path
+
   return (
-    <SettingsGroup title={entry.title}>
-      <SearchableSetting {...entry} id={entry.targetSectionId}>
-        <SettingsRow
-          label={SETTINGS_FILE_NAME}
-          description={entry.description}
-          alignTop
-          control={
-            <Button variant="outline" size="sm" onClick={onEdit}>
-              {t('settings.general.settingsFile.edit', 'Edit file')}
-            </Button>
-          }
-          note={
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p className="select-text wrap-anywhere font-mono">{status.path}</p>
-              {unreadable || error ? (
-                <div role="alert" className="select-text wrap-anywhere text-destructive">
-                  <p>
-                    {unreadable
-                      ? t(
-                          'settings.general.settingsFile.unreadable',
-                          'Orca can’t read this file, so your last settings stay in use.'
-                        )
-                      : t(
-                          'settings.general.settingsFile.unwritable',
-                          'Orca can’t save to this file.'
-                        )}
-                    {status.pendingCount > 0
-                      ? ` ${t(
-                          'settings.general.settingsFile.pending',
-                          'Changes you make here are kept on this computer.'
-                        )}`
-                      : null}
-                  </p>
-                  {error ? <p>{error}</p> : null}
-                </div>
-              ) : null}
-              {status.invalidKeys.length > 0 ? (
-                <p className="select-text wrap-anywhere text-destructive">
-                  {t(
-                    'settings.general.settingsFile.invalid',
-                    'Not applied because the value isn’t valid: {{keys}}',
-                    { keys: listKeys(status.invalidKeys) }
-                  )}
-                </p>
-              ) : null}
-              {status.ignoredKeys.length > 0 ? (
-                <p className="select-text wrap-anywhere">
-                  {t(
-                    'settings.general.settingsFile.ignored',
-                    'Can’t be set from this file: {{keys}}',
-                    { keys: listKeys(status.ignoredKeys) }
-                  )}
-                </p>
-              ) : null}
-            </div>
-          }
-        />
-      </SearchableSetting>
-    </SettingsGroup>
+    <SearchableSetting {...entry} id={entry.targetSectionId}>
+      <div className="space-y-1.5 border-t border-border/60 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <p className="min-w-0 text-xs text-muted-foreground">
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'settings.general.settingsFile.footer',
+                'Portable preferences are saved in <path />.'
+              )}
+              components={{
+                path: (
+                  <code
+                    className="select-text wrap-anywhere font-mono text-foreground/75"
+                    title={displayPath !== status.path ? status.path : undefined}
+                  >
+                    {displayPath}
+                  </code>
+                )
+              }}
+            />
+          </p>
+          <Button
+            type="button"
+            variant={hasError ? 'outline' : 'link-muted'}
+            size={hasError ? 'xs' : 'inlineText'}
+            onClick={onEdit}
+          >
+            {t('settings.general.settingsFile.edit', 'Edit file')}
+          </Button>
+        </div>
+        {hasError ? (
+          <div role="alert" className="space-y-0.5 text-xs text-destructive">
+            <p className="select-text wrap-anywhere">
+              {unreadable
+                ? t(
+                    'settings.general.settingsFile.unreadable',
+                    'Orca can’t read this file, so your last settings stay in use.'
+                  )
+                : t('settings.general.settingsFile.unwritable', 'Orca can’t save to this file.')}
+              {status.pendingCount > 0
+                ? ` ${t(
+                    'settings.general.settingsFile.pending',
+                    'Changes you make here are kept on this computer.'
+                  )}`
+                : null}
+            </p>
+            {error ? <p className="select-text wrap-anywhere">{error}</p> : null}
+          </div>
+        ) : null}
+        {status.invalidKeys.length > 0 ? (
+          <p className="select-text wrap-anywhere text-xs text-destructive">
+            {t(
+              'settings.general.settingsFile.invalid',
+              'Not applied because the value isn’t valid: {{keys}}',
+              { keys: listKeys(status.invalidKeys) }
+            )}
+          </p>
+        ) : null}
+        {status.ignoredKeys.length > 0 ? (
+          <p className="select-text wrap-anywhere text-xs text-muted-foreground">
+            {t('settings.general.settingsFile.ignored', 'Can’t be set from this file: {{keys}}', {
+              keys: listKeys(status.ignoredKeys)
+            })}
+          </p>
+        ) : null}
+      </div>
+    </SearchableSetting>
   )
 }
 

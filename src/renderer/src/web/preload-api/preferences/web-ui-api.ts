@@ -197,7 +197,7 @@ export function createWebUiApi(): WebUiApi {
     },
     performNativeSelectionAction: async (action) => {
       try {
-        return document.execCommand?.(action === 'copy' ? 'copy' : 'selectAll') === true
+        return document.execCommand?.(action === 'select-all' ? 'selectAll' : action) === true
       } catch {
         return false
       }

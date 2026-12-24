@@ -88,11 +88,7 @@ export class JournalSqlOwner {
           this.pending.size === 0 &&
           !this.recordInstallationRequired &&
           !this.holds.active,
-        currentWorker: () =>
-          this.activeWorker && {
-            worker: this.activeWorker.worker,
-            exited: this.activeWorker.exited.promise
-          },
+        currentWorker: () => this.activeWorker,
         sendClose: (worker) => this.sendToWorker(worker, { type: 'close' }),
         onCloseError: (worker, exited, error) => this.failAndTerminate(worker, exited, error)
       }
@@ -310,6 +306,9 @@ export class JournalSqlOwner {
         this.postControl({ type: 'start-deferred-indexes' })
       }
       this.idle.schedule()
+      return
+    }
+    if (this.hasOpened && this.idle.releaseFailedReopen(response)) {
       return
     }
     ownerWorker.settleJournalSqlResponse(response, this.pending, {

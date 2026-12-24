@@ -5,43 +5,41 @@ import type { TerminalPaneCloseController } from '../layout/close/use-terminal-p
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 
 export function useExitedPaneActions({
+  clearPaneProcessExit,
   executeClosePane,
   setPaneProcessExitsByPaneId,
   handleRestartPane
-}: Pick<TerminalPaneCloseController, 'executeClosePane' | 'setPaneProcessExitsByPaneId'> & {
+}: Pick<
+  TerminalPaneCloseController,
+  'clearPaneProcessExit' | 'executeClosePane' | 'setPaneProcessExitsByPaneId'
+> & {
   handleRestartPane: ReturnType<typeof usePaneProcessRestart>['handleRestartPane']
 }) {
-  const clearPaneProcessExit = useCallback(
-    (paneId: number) => {
-      setPaneProcessExitsByPaneId((current) => {
-        if (current[paneId] === undefined) {
-          return current
-        }
-        const next = { ...current }
-        delete next[paneId]
-        return next
-      })
-    },
-    [setPaneProcessExitsByPaneId]
-  )
-
   const handleRestartExitedPane = useCallback(
     (processExit: PaneProcessExit) => {
-      clearPaneProcessExit(processExit.paneId)
       // Why no agent fallback: a null startup means a plain shell; account switches restart via their own path.
       handleRestartPane(processExit.paneId, resolveTerminalProcessExitRestartStartup(processExit), {
         focus: true
       })
     },
-    [clearPaneProcessExit, handleRestartPane]
+    [handleRestartPane]
   )
 
   const handleCloseExitedPane = useCallback(
-    (paneId: number) => {
-      clearPaneProcessExit(paneId)
-      executeClosePane(paneId, 'user')
+    (processExit: PaneProcessExit) => {
+      if (processExit.reason === 'input-closed') {
+        // Its program may still run, so closing the notice must not end it.
+        setPaneProcessExitsByPaneId((current) =>
+          current[processExit.paneId] === processExit
+            ? { ...current, [processExit.paneId]: { ...processExit, dismissed: true } }
+            : current
+        )
+        return
+      }
+      clearPaneProcessExit(processExit.paneId)
+      executeClosePane(processExit.paneId, 'user')
     },
-    [clearPaneProcessExit, executeClosePane]
+    [clearPaneProcessExit, executeClosePane, setPaneProcessExitsByPaneId]
   )
   return { handleRestartExitedPane, handleCloseExitedPane }
 }

@@ -5,6 +5,7 @@ import type {
   GitHubCacheWriterRequest,
   GitHubCacheWriterResponse
 } from './github-cache-writer-protocol'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // No checkpoint thread: it would reopen the file after the save answered, past the drain.
 // SQLite checkpoints on this writer thread instead, which is already off main.
@@ -32,7 +33,7 @@ export function commitGitHubCacheRows(
     return {
       id: request.id,
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       busy: classifyRowCacheFailure(error) === 'busy'
     }
   } finally {

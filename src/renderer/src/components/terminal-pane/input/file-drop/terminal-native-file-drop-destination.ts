@@ -33,12 +33,6 @@ export function captureNativeTerminalFileDrop(
   }
 }
 
-export async function handleNativeTerminalFileDrop(
-  args: NativeTerminalFileDropArgs
-): Promise<void> {
-  await captureNativeTerminalFileDrop(args)(args.paths)
-}
-
 function captureNativeTerminalFileDropDestination(
   args: Omit<NativeTerminalFileDropArgs, 'paths'>
 ): (paths: string[]) => Promise<void> {

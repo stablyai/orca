@@ -23,6 +23,7 @@ export type ReadyAnswer = Extract<BotToolCredentialAnswer, { kind: 'ready' }>
 const POST_HEADERS_DEADLINE_MS = 5 * 60_000
 const OTHER_HEADERS_DEADLINE_MS = 30_000
 const HEADERS_LATE = Symbol('headers late')
+const MAX_REDIRECTS = 5
 // Belong to one connection, not the request; RFC 9110 §7.6.1.
 const HOP_BY_HOP_HEADERS = [
   'connection',
@@ -127,22 +128,31 @@ export async function sendUpstream(
     req.method === 'POST' ? POST_HEADERS_DEADLINE_MS : OTHER_HEADERS_DEADLINE_MS
   )
   try {
-    // Bounds the wait for headers only; the timer is cleared before any of the body is read.
-    return await fetchUpstream(answer.url, {
-      method: req.method,
-      headers: { ...headers, ...answer.headers },
-      ...(body
-        ? {
-            body:
-              body.buffer instanceof ArrayBuffer
-                ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
-                : new Uint8Array(body)
-          }
-        : {}),
-      // fetch keeps custom headers across a redirect to another host, so none is followed.
-      redirect: 'manual',
-      signal: AbortSignal.any([signal, deadline.signal])
-    })
+    let url = answer.url
+    for (let hop = 0; ; hop += 1) {
+      // Bounds the wait for headers only; the timer is cleared before any of the body is read.
+      const response = await fetchUpstream(url, {
+        method: req.method,
+        headers: { ...headers, ...answer.headers },
+        ...(body
+          ? {
+              body:
+                body.buffer instanceof ArrayBuffer
+                  ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+                  : new Uint8Array(body)
+            }
+          : {}),
+        // fetch keeps custom headers across a redirect to another host, so each hop is checked here.
+        redirect: 'manual',
+        signal: AbortSignal.any([signal, deadline.signal])
+      })
+      const next = hop < MAX_REDIRECTS ? sameOriginRedirect(response, url) : null
+      if (next === null) {
+        return response
+      }
+      await response.body?.cancel()
+      url = next
+    }
   } catch (error) {
     if (deadline.signal.aborted && !signal.aborted) {
       throw new RelayRefusal(504, 'The tool’s server didn’t answer in time.')
@@ -151,6 +161,16 @@ export async function sendUpstream(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** Where a 307 or 308, which keep the method and body, stays on `url`'s exact origin; else null. */
+function sameOriginRedirect(response: Response, url: string): string | null {
+  const location = response.headers.get('location')
+  if ((response.status !== 307 && response.status !== 308) || location === null) {
+    return null
+  }
+  const next = URL.parse(location, url)
+  return next !== null && next.origin === new URL(url).origin ? next.href : null
 }
 
 /** Writes upstream response headers (scrubbing hop-by-hop and auth challenge headers) and flushes. */

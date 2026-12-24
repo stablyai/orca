@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -33,6 +34,7 @@ import {
   chatAssigneeSessionId,
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
+import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
@@ -108,10 +110,12 @@ export async function chooseWorkerFollowUpPlacement(
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
+    // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
+    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options)
     return {
       delivery: 'reopened',
       worktreeId,
-      ...(options.agent ? { agent: options.agent } : {}),
+      ...(isTuiAgent(chatAgent) ? { agent: chatAgent } : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
         : { retainedChat })

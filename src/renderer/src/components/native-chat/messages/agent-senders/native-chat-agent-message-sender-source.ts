@@ -20,12 +20,6 @@ export type SenderLocation = {
   agentType?: AgentMessageSenderView['agentType']
 }
 type LocateSender = (state: AppState) => SenderLocation | undefined
-export type SenderLookup = {
-  locate: LocateSender
-  savedAgent?: AgentMessageSenderView['agentType']
-  leaseLocate?: LocateSender
-}
-
 function equalView(a: AgentMessageSenderView, b: AgentMessageSenderView): boolean {
   return a.agentType === b.agentType && a.dot === b.dot && a.progress === b.progress
 }
@@ -155,37 +149,4 @@ export function useStableSenderTarget(
           : undefined,
     [kind, environmentId]
   )
-}
-
-export function useAgentMessageSenderSources(
-  lookups: readonly SenderLookup[]
-): readonly AgentMessageSenderView[] {
-  const selected = useMemo(() => {
-    let previous: readonly AgentMessageSenderView[] = []
-    return (state: AppState) => {
-      let changed = previous.length !== lookups.length
-      const next = lookups.map(({ locate, savedAgent }, index) => {
-        const location = locate(state)
-        const view = agentMessageSenderView(
-          location ? senderRowView(state, location) : undefined,
-          savedAgent ?? location?.agentType
-        )
-        const prior = previous[index]
-        if (prior && equalView(prior, view)) {
-          return prior
-        }
-        changed = true
-        return view
-      })
-      if (changed) {
-        previous = next
-      }
-      return previous
-    }
-  }, [lookups])
-  const locators = useMemo(
-    () => lookups.map((lookup) => lookup.leaseLocate ?? lookup.locate),
-    [lookups]
-  )
-  return useLeasedSenderSelector(locators, selected)
 }

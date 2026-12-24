@@ -72,6 +72,8 @@ export const ptyDisposables = new Map<string, { dispose: () => void }[]>()
 export const ptyExitDisposables = new Map<string, { dispose: () => void }>()
 export const ptyCleanupCallbacks = new Map<string, () => void>()
 export const ptyTerminationMode = new Map<string, 'graceful' | 'force'>()
+/** Terminals only a reload's orphan sweep is ending: nobody asked to close them. */
+export const ptyOrphanSweeps = new Set<string>()
 export const ptyPhysicalExits = new Map<string, PhysicalExitTracker>()
 // macOS TCC wrapper status is not the shell/agent exit status (STA-4536).
 export const ptyReportsChildExitStatus = new Map<string, boolean>()
@@ -121,6 +123,23 @@ export function getPtyShellName(id: string): string | undefined {
   return shellPath === undefined ? undefined : getSpawnedShellName(shellPath)
 }
 
+export function restoreTerminationMode(
+  id: string,
+  proc: pty.IPty,
+  expectedMode: 'graceful' | 'force',
+  previousMode: 'graceful' | 'force' | undefined
+): boolean {
+  if (ptyProcesses.get(id) !== proc || ptyTerminationMode.get(id) !== expectedMode) {
+    return false
+  }
+  if (previousMode) {
+    ptyTerminationMode.set(id, previousMode)
+  } else {
+    ptyTerminationMode.delete(id)
+  }
+  return true
+}
+
 export function clearPtyState(id: string): void {
   clearLocalPtyForceKillTimer(id)
   runPtyCleanup(id)
@@ -139,6 +158,7 @@ export function clearPtyState(id: string): void {
   ptyWslGuestRootById.delete(id)
   ptyLoadGeneration.delete(id)
   ptyTerminationMode.delete(id)
+  ptyOrphanSweeps.delete(id)
   ptyReportsChildExitStatus.delete(id)
   ptyPhysicalExits.delete(id)
 }

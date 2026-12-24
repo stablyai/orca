@@ -14,7 +14,7 @@ import {
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
 
-// Share classification across preview, rich-editor and link-bubble activation; see docs/markdown-internal-link-opening-design.md.
+// Share classification across preview, rich-editor and link-bubble activation.
 
 export type MarkdownLinkTarget =
   | { kind: 'anchor' }

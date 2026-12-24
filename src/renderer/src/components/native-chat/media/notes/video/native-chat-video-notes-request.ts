@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../../../../shared/collections/listener-set'
 
 /** A video a chat link asked to open in the notes viewer. */
 export type NativeChatVideoNotesRequest = {
@@ -14,24 +15,18 @@ export type NativeChatVideoNotesRequest = {
 }
 
 let current: NativeChatVideoNotesRequest | null = null
-const listeners = new Set<() => void>()
-
-function emit(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
+const listeners = createListenerSet()
 
 /** Opens `request` in its chat's notes viewer. */
 export function openNativeChatVideoNotes(request: NativeChatVideoNotesRequest): void {
   current = request
-  emit()
+  listeners.notify()
 }
 
 export function closeNativeChatVideoNotes(request: NativeChatVideoNotesRequest): void {
   if (current === request) {
     current = null
-    emit()
+    listeners.notify()
   }
 }
 
@@ -54,22 +49,17 @@ export function holdNativeChatVideoNotesHost(root: HTMLElement): () => void {
     queueMicrotask(() => {
       if (!hosts.has(root) && current?.root === root) {
         current = null
-        emit()
+        listeners.notify()
       }
     })
   }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 /** The open request for the chat whose root is `root`; null for every other chat. */
 export function useNativeChatVideoNotesRequest(
   root: React.RefObject<HTMLElement | null>
 ): NativeChatVideoNotesRequest | null {
-  return useSyncExternalStore(subscribe, () =>
+  return useSyncExternalStore(listeners.subscribe, () =>
     current && root.current !== null && current.root === root.current ? current : null
   )
 }

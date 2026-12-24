@@ -13,7 +13,6 @@ import {
 export const PR_WATCH_MAX_CI_CONFLICT_CYCLES = 3
 export const PR_WATCH_MAX_COMMENT_ONLY_WAKES = 10
 export const PR_WATCH_INACTIVITY_CUTOFF_MS = 3 * 24 * 60 * 60 * 1000
-export const PR_WATCH_DRAFT_RETRY_COOLDOWN_MS = 5 * 60 * 1000
 export const SHARED_PR_EVENTS = [
   'ci_failed',
   'pr_merged',
@@ -75,7 +74,6 @@ const STATE_SET = new Set<string>(STATE_PR_EVENTS)
 const GH2_SET = new Set<string>(GITHUB2_EVENT_KINDS)
 
 export const botPrWatchAutomationId = (botId: string) => `${PREFIX}${botId}`
-export const isBotPrWatchAutomationId = (id: string) => id.startsWith(PREFIX)
 export const isWatchActive = (w: Pick<BotPrWatchRecord, 'pausedReason'>) => w.pausedReason === null
 export const isWatchTerminal = (w: Pick<BotPrWatchRecord, 'pausedReason'>) =>
   w.pausedReason === 'merged' || w.pausedReason === 'closed'
@@ -218,12 +216,3 @@ export function buildBotPrWatchTriggers(
   }
   return out
 }
-
-export const botPrWatchTriggersSignature = (triggers: readonly ConnectorTrigger[]) =>
-  triggers
-    .map((t) =>
-      t.source === 'webhook'
-        ? t.id
-        : `${t.botId}:${t.id}:${t.subject ?? ''}:${t.in?.join(',') ?? '*'}`
-    )
-    .join('|')

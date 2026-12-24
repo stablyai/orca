@@ -6,6 +6,7 @@ import type {
 } from '../../shared/remote-runtime/session-graph/remote-layout-snapshot'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export type RemoteLayoutSnapshotStore = {
   getRemoteLayoutSnapshot?(environmentId: string): RemoteLayoutSnapshot | undefined
@@ -30,17 +31,13 @@ type SessionTabsFrame =
   | { type: 'snapshots'; snapshots: RuntimeMobileSessionTabsResult[] }
   | (RuntimeMobileSessionTabsResult & { type: 'updated'; removed?: true })
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 // Validate identity; other fields retain the server-published contract.
 function isSessionTabsResult(value: unknown): value is RuntimeMobileSessionTabsResult {
-  return isRecord(value) && typeof value.worktree === 'string' && Array.isArray(value.tabs)
+  return isPlainRecord(value) && typeof value.worktree === 'string' && Array.isArray(value.tabs)
 }
 
 function isSessionTabsFrame(value: unknown): value is SessionTabsFrame {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return false
   }
   return value.type === 'snapshots'

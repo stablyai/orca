@@ -2,6 +2,7 @@ import { useAppStore } from '@/store/index'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type * as ClaudeAccountSwitchSessionsModule from './claude-account-switch-sessions'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import { holdRestartsTypedInSince } from './restart-typing-hold'
 import {
   createAccountSwitchPromptStore,
   currentPtyIds,
@@ -29,7 +30,9 @@ export const claudeAccountSwitchPromptStore =
 export const getClaudeAccountSwitchPrompt = claudeAccountSwitchPromptStore.get
 export const subscribeClaudeAccountSwitchPrompt = claudeAccountSwitchPromptStore.subscribe
 
-export function queueClaudeRestarts(ptyIds: string[]): void {
+/** `promptsReadAt` marks a restart no one at this window chose, which text typed since then calls off. */
+export function queueClaudeRestarts(ptyIds: string[], promptsReadAt?: number): void {
+  holdRestartsTypedInSince(ptyIds, promptsReadAt)
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'claude')
 }
 

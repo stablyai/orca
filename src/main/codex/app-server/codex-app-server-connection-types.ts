@@ -62,8 +62,9 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
-  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections. */
-  markOutdated?: () => void
+  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections.
+   *  `stuckThreadId`: a thread whose file that server holds until it exits. */
+  markOutdated?: (stuckThreadId?: string) => void
   /** Drains a shared server whose in-memory auth is stale and marks siblings for auth retirement. */
   markAuthRetired?: () => void
   /** True once this connection's shared server had its auth retired. */

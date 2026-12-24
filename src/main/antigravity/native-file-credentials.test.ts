@@ -22,6 +22,7 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as defaultKeychain from './macos-default-keychain-lock'
 import { AntigravityAccountService } from './native-account-service'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 import { credential } from './native-account-test-fixtures'
@@ -30,7 +31,10 @@ import { withCredentialSwitchLock } from './native-file-credential-lock'
 import { antigravityCredentialStageDir, credentialStagePaths } from './native-file-credential-stage'
 import { hasCrossProcessAntigravityCredentialSwitch } from './native-file-credential-switch-wait'
 import {
+  antigravityUsesFileStoreAsync,
   createAntigravityFileCredentialBackend,
+  forcesAntigravityFileStore,
+  isAntigravityFileStorageHost,
   readAntigravityCredentialFile
 } from './native-file-credentials'
 
@@ -647,6 +651,48 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect(readlinkSync(linked.path)).toBe(decoy)
     expect(readFileSync(decoy, 'utf8')).toBe('')
     expect(recoveryNames(linked.dir, linked.stageDir)).toEqual([])
+  })
+})
+
+describe('Antigravity credential-store environment detection', () => {
+  it('keeps macOS on an unlocked Keychain when SSH_* env vars are set while preserving explicit file-store overrides and Linux/Windows SSH/WSL detection', async () => {
+    const sshEnv = {
+      SSH_CLIENT: '192.0.2.10 54321 22',
+      SSH_CONNECTION: '192.0.2.10 54321 192.0.2.20 22',
+      SSH_TTY: '/dev/ttys001'
+    }
+
+    expect(forcesAntigravityFileStore(sshEnv, 'darwin')).toBe(false)
+    expect(isAntigravityFileStorageHost(sshEnv, 'darwin')).toBe(false)
+    const locked = vi.spyOn(defaultKeychain, 'isDefaultMacOSKeychainLocked')
+    locked.mockResolvedValue(false)
+    expect(await antigravityUsesFileStoreAsync(sshEnv, 'darwin')).toBe(false)
+    locked.mockResolvedValue(true)
+    expect(await antigravityUsesFileStoreAsync(sshEnv, 'darwin')).toBe(true)
+    expect(await antigravityUsesFileStoreAsync({}, 'darwin')).toBe(false)
+    expect(
+      forcesAntigravityFileStore({ ...sshEnv, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '0' }, 'darwin')
+    ).toBe(false)
+    expect(forcesAntigravityFileStore({ AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }, 'darwin')).toBe(
+      true
+    )
+    expect(forcesAntigravityFileStore({ AGY_CLI_FORCE_FILE_TOKEN_STORAGE: 'TrUe' }, 'darwin')).toBe(
+      true
+    )
+
+    expect(forcesAntigravityFileStore({ SSH_CLIENT: '192.0.2.10 54321 22' }, 'linux')).toBe(true)
+    expect(
+      forcesAntigravityFileStore({ SSH_CONNECTION: '192.0.2.10 54321 192.0.2.20 22' }, 'linux')
+    ).toBe(true)
+    expect(forcesAntigravityFileStore({ SSH_TTY: '/dev/pts/0' }, 'linux')).toBe(true)
+    expect(forcesAntigravityFileStore({ WSL_DISTRO_NAME: 'Ubuntu' }, 'linux')).toBe(true)
+    expect(forcesAntigravityFileStore({ WSL_INTEROP: '/run/WSL/1_interop' }, 'linux')).toBe(true)
+    expect(
+      forcesAntigravityFileStore({ ssh_connection: '192.0.2.10 54321 192.0.2.20 22' }, 'win32')
+    ).toBe(true)
+    expect(forcesAntigravityFileStore({ agy_cli_force_file_token_storage: 'true' }, 'win32')).toBe(
+      true
+    )
   })
 })
 

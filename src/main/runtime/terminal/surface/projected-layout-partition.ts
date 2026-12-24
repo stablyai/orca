@@ -28,7 +28,6 @@ export function runtimeLayoutLoadContext(
   store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getHeldLayouts'> | null,
   hostId: WorkspaceSessionPartitionId
 ): WorkspaceLayoutLoadContext {
-  // Window-owned builds retain name-based loading without views or generations.
   if (!store) {
     return nameBasedLoadContext()
   }

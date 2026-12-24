@@ -22,10 +22,10 @@ import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botGroupHostMemberBots } from '../../../src/shared/bots/bot-group-roster'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botActivityRead, type SheetActivity } from './bot-sheet-operations'
+import { botActivityRead, type SheetActivity } from './core/bot-sheet-operations'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
-import type { PhoneBot } from './host-bots-operations'
-import { usePhoneBotChatTree, type PhoneBotChatTree } from './use-phone-bot-chat-tree'
+import type { PhoneBot } from './core/host-bots-operations'
+import { usePhoneBotChatTree, type PhoneBotChatTree } from './chat-tree/use-phone-bot-chat-tree'
 import {
   needsYouAskKey,
   needsYouAskWorker,

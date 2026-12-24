@@ -35,10 +35,23 @@ static napi_value configure(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// LMGetKbdType is cached per process; the session's value follows keys typed in other apps.
+static napi_value keyboardType(napi_env env, napi_callback_info info) {
+  napi_value result;
+  napi_get_null(env, &result);
+  CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateCombinedSessionState);
+  if (source == NULL) return result;
+  napi_create_uint32(env, CGEventSourceGetKeyboardType(source), &result);
+  CFRelease(source);
+  return result;
+}
+
 static napi_value initialize(napi_env env, napi_value exports) {
   napi_value function;
   napi_create_function(env, "configure", NAPI_AUTO_LENGTH, configure, NULL, &function);
   napi_set_named_property(env, exports, "configure", function);
+  napi_create_function(env, "keyboardType", NAPI_AUTO_LENGTH, keyboardType, NULL, &function);
+  napi_set_named_property(env, exports, "keyboardType", function);
   return exports;
 }
 

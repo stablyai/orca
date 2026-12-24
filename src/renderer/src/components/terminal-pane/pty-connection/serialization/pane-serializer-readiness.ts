@@ -3,6 +3,11 @@ import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PaneSerializerReadiness = {
+  settlePaneSerializerAfterReplay: (ptyId: string, generation: number) => Promise<void>
+  reportRemoteRendererSerializerReady: () => void
+}
+
 export function bindPaneSerializerReadiness(session: ConnectPanePtySession): void {
   session.settlePaneSerializerAfterReplay = async (
     ptyId: string,

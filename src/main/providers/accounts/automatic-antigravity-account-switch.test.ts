@@ -66,7 +66,7 @@ const createAgyHarness = (options?: Parameters<typeof createHarness>[1]) =>
 
 beforeEach(async () => {
   // Match the fixture's file-backed login on hosts with a keyring.
-  vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
   setAppEnvironment({
     getPath: () => root,
@@ -563,7 +563,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
       homePath: root,
-      env: { SSH_CONNECTION: '192.0.2.10 54000 192.0.2.20 22' },
+      env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
       platform: 'linux',
       run: vi.fn(),
       verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))

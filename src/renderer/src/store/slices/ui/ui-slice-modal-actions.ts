@@ -1,8 +1,9 @@
 import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { settleEvictedModalData } from './modal-slot-dismissal'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiModalActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     activeModal: 'none',
     modalData: {},

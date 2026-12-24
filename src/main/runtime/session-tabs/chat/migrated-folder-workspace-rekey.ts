@@ -15,7 +15,7 @@ export function collectMigratedFolderWorktreePairs(
     'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost' | 'getFolderWorkspaces' | 'getProjectGroups'
   >
 ): [string, string][] {
-  const groups = store.getProjectGroups?.() ?? []
+  const groups = store.getProjectGroups()
   const activeLocalFolderKeys = new Set<string>(
     (store.getFolderWorkspaces?.() ?? [])
       .filter(

@@ -1,7 +1,7 @@
 import type { BotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeComputerEntry } from './home-computer-record'
 

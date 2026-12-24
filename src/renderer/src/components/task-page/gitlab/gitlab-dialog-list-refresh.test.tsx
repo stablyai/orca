@@ -27,11 +27,17 @@ const mergeRequest: GitLabWorkItem = {
 }
 const otherRequest: GitLabWorkItem = { ...mergeRequest, id: 'gitlab-mr-2', title: 'Add docs' }
 const repo = { id: 'repo', path: '/repo', displayName: 'repo' }
-const selectedRepos = [repo, { id: 'other', path: '/other', displayName: 'other' }]
+const twin = { ...repo, executionHostId: 'runtime:twin' }
+const other = { id: 'other', path: '/other', displayName: 'other' }
+let selectedRepos: { id: string; path: string; displayName: string; executionHostId?: string }[] = [
+  repo,
+  other
+]
 const noHosts = new Set<string>()
 const noop = (): void => {}
 
-function GitLabTasks(): React.JSX.Element {
+function GitLabTasks({ changes }: { changes?: Map<string, number> }): React.JSX.Element {
+  const [error, setError] = useState<string | null>(null)
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabReloads, setGitlabReloads] = useState({ user: 0, itemsChanged: 0 })
@@ -50,13 +56,13 @@ function GitLabTasks(): React.JSX.Element {
     setGitlabItems,
     gitlabListQueryKey,
     setGitlabListQueryKey,
-    gitlabReloads,
+    gitlabReloads: changes ? { user: 0, itemsChanged: 2, changedRepos: changes } : gitlabReloads,
     setGitlabReloads,
     setGitlabLoading: noop,
-    setGitlabError: noop,
+    setGitlabError: setError,
     unreachableTaskSourceHostIds: noHosts,
     recheckUnreachableTaskSourceHosts: noop,
-    gitlabDialogItem: dialogOpen ? mergeRequest : null,
+    gitlabDialogItem: !changes && dialogOpen ? mergeRequest : null,
     gitlabDialogRepo: repo,
     gitlabDialogSourceContext: null,
     closeGitLabDialog: () => setDialogOpen(false)
@@ -64,23 +70,25 @@ function GitLabTasks(): React.JSX.Element {
     Parameters<typeof TaskPageGitLabDialog>[0]['model'])
   return (
     <>
+      {error && <p>{error}</p>}
       <p>Open: {model.gitlabItems.map((item) => item.title).join()}</p>
       <TaskPageGitLabDialog model={model} />
     </>
   )
 }
 
-it('passively drops a merged request and keeps the rows of a repo that refuses the reload', async () => {
+it('passively drops a merged request from both twin hosts, not rereading another project', async () => {
+  selectedRepos = [repo, twin, other]
   const merge = Promise.withResolvers<{ ok: true }>()
   api.listMRs
     .mockResolvedValueOnce({ items: [mergeRequest] })
+    .mockResolvedValueOnce({ items: [mergeRequest] })
     .mockResolvedValueOnce({ items: [otherRequest] })
-    .mockResolvedValueOnce({ items: [] })
-    .mockRejectedValueOnce(new Error('WSL distro is not running'))
+    .mockResolvedValue({ items: [] })
   api.mergeMR.mockReturnValue(merge.promise)
   api.workItemDetails.mockResolvedValue({ item: mergeRequest, body: '', comments: [] })
   render(<GitLabTasks />)
-  expect(await screen.findByText('Open: Fix login,Add docs')).toBeTruthy()
+  expect(await screen.findByText('Open: Fix login,Fix login,Add docs')).toBeTruthy()
 
   fireEvent.click(await screen.findByRole('button', { name: 'Merge' }))
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
@@ -92,6 +100,39 @@ it('passively drops a merged request and keeps the rows of a repo that refuses t
     undefined,
     undefined,
     undefined,
+    undefined,
     undefined
   ])
+})
+
+it('keeps each repo’s previous rows once when batched changes both fail', async () => {
+  selectedRepos = [repo, other]
+  api.listMRs
+    .mockReset()
+    .mockResolvedValueOnce({ items: [mergeRequest] })
+    .mockResolvedValueOnce({ items: [otherRequest] })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ items: [], error: { message: 'unavailable' } })
+  const view = render(<GitLabTasks />)
+  await screen.findByText('Open: Fix login,Add docs')
+  const changes = new Map<string, number>([
+    ['repo', 1],
+    ['other', 2]
+  ])
+  await act(async () => view.rerender(<GitLabTasks changes={changes} />))
+  expect(api.listMRs).toHaveBeenCalledTimes(4)
+  expect(screen.getByText('Open: Fix login,Add docs')).toBeTruthy()
+})
+
+it('retains the skipped repo’s failure when the last visible row disappears', async () => {
+  selectedRepos = [repo, other]
+  api.listMRs
+    .mockReset()
+    .mockResolvedValueOnce({ items: [mergeRequest] })
+    .mockResolvedValueOnce({ items: [], error: { message: 'Other offline' } })
+    .mockResolvedValueOnce({ items: [] })
+  const view = render(<GitLabTasks />)
+  await screen.findByText('Open: Fix login')
+  view.rerender(<GitLabTasks changes={new Map([['repo', 2]])} />)
+  expect(await screen.findByText('Other offline')).toBeTruthy()
 })

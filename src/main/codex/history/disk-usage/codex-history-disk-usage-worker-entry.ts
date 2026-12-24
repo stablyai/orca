@@ -14,6 +14,7 @@ import type {
   CodexHistoryDiskUsageWorkerResponse
 } from './codex-history-disk-usage-worker-protocol'
 import { openDirectorySync } from '../../../../shared/open-directory'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Sync calls on purpose: this file runs only on its worker thread, and per-file async stats would
 // cost ~50x more and occupy the libuv pool Electron main shares.
@@ -244,7 +245,7 @@ if (port) {
       response = {
         id: request.id,
         ok: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       }
     }
     port.postMessage(response)

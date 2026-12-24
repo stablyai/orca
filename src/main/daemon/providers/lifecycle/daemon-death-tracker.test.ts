@@ -134,7 +134,7 @@ describe('daemon death tracker recovery edge cases', () => {
       const spawner = new DaemonSpawner({
         runtimeDir: dir,
         respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 20, windowMs: 60_000 }),
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           if (mode === 'self-retire-fail') {
             // Attributed self-retirement (PID file already unlinked): passes null.
             onIncumbentReplaced?.(null)
@@ -337,7 +337,7 @@ describe('daemon death tracker recovery edge cases', () => {
         const rawSpawner = new DaemonSpawner({
           runtimeDir: dir,
           respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
-          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          launcher: async ({ onIncumbentReplaced }) => {
             if (phase === 'init') {
               return {
                 launchNonce: idOld.launchNonce,
@@ -694,17 +694,13 @@ describe('daemon death tracker recovery edge cases', () => {
             windowMs: 60_000,
             now: () => nowMs
           }),
-          launcher: async (
+          launcher: async ({
             socketPath,
             tokenPath,
-            _pidPath,
             launchNonce,
-            _sig,
-            _owner,
-            _cancel,
             replaceReason,
             onIncumbentReplaced
-          ) => {
+          }) => {
             calls++
             if (calls === 1) {
               return {

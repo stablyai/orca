@@ -18,12 +18,12 @@ import {
   pairedServerAskerName,
   useMobilePairedServerAsks
 } from '../../session/native-chat/input/prompts/use-mobile-paired-server-asks'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import {
   usePhoneConnectorNeeds,
   type PhoneConnectorNeed
 } from '../connectors/phone-connector-needs'
-import type { RouteBot } from '../use-route-bot'
+import type { RouteBot } from '../panel/use-route-bot'
 import { botOthersWorkScope, type BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
 import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'

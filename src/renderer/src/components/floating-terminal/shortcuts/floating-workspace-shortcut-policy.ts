@@ -29,10 +29,6 @@ const FLOATING_WORKSPACE_PANEL_SHORTCUT_ACTIONS = [
 export type FloatingWorkspacePanelOwnedAction =
   (typeof FLOATING_WORKSPACE_PANEL_SHORTCUT_ACTIONS)[number]
 
-function defaultIsMacPlatform(): boolean {
-  return typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
-}
-
 export function isFloatingWorkspacePanelShortcutTarget(
   target: EventTarget | null,
   panelRoot: HTMLElement | null = null
@@ -59,21 +55,6 @@ export function matchFloatingWorkspacePanelOwnedAction(
       keybindingMatchesAction(actionId, event, platform, keybindings, options)
     ) ?? null
   )
-}
-
-export function isFloatingWorkspacePanelShortcut(
-  event: FloatingWorkspaceShortcutEvent,
-  platformOrIsMac: NodeJS.Platform | boolean = defaultIsMacPlatform(),
-  panelRoot: HTMLElement | null = null,
-  keybindings?: KeybindingOverrides,
-  options: KeybindingMatchOptions = {}
-): boolean {
-  if (!isFloatingWorkspacePanelShortcutTarget(event.target, panelRoot)) {
-    return false
-  }
-  const platform: NodeJS.Platform =
-    typeof platformOrIsMac === 'boolean' ? (platformOrIsMac ? 'darwin' : 'linux') : platformOrIsMac
-  return matchFloatingWorkspacePanelOwnedAction(event, platform, keybindings, options) !== null
 }
 
 export type FloatingWorkspacePanelShortcutMatch =

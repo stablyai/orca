@@ -5,7 +5,7 @@ import { SettingsSubsectionHeader } from '@/components/settings/form-controls/Se
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { connectorTripErrorMessage } from '@/components/bots/connector-trip-copy'
+import { connectorTripErrorMessage } from '@/components/bots/connectors/connector-trip-copy'
 import { connectorLinksCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
 import { refreshBotGitHub } from '@/lib/bot-github-state'

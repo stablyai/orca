@@ -1,7 +1,8 @@
 import { Image as ImageIcon } from 'lucide-react'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatViewedImage } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   getLocalImageCacheKey,
+  getLocalImageSrcCacheKey,
   useLocalImageSrcResult
 } from '../../../editor/document-images/useLocalImageSrc'
 import { localImagePathToSrc } from '../../../editor/document-images/local-image-src-path'
@@ -13,7 +14,10 @@ import {
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { isNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 
-export type ImageRef = Extract<NativeChatBlock, { type: 'image-ref' }>
+export type ImageRef = NativeChatViewedImage & {
+  /** The file an image stands for while `path` is its saved copy. */
+  originalPath?: string
+}
 
 // Roles do not prove who chose an auto-loaded path; main must validate local images by real file type.
 export const TRANSCRIPT_IMAGE_ACCESS = chatImageAccess()
@@ -79,6 +83,21 @@ export function transcriptImageLocalRawSrc(block: ImageRef | undefined): string 
     return renderableImageSource(url) ? undefined : url
   }
   return block?.path ? localImagePathToSrc(block.path) : undefined
+}
+
+/** The cache identity of the file an image stands for, unchanged while its saved copy is shown. */
+export function transcriptImageOriginalCacheKey(
+  block: ImageRef | undefined,
+  runtimeContext: RuntimeFileOperationArgs | null | undefined
+): string | null {
+  const original = block?.originalPath ? { ...block, path: block.originalPath } : block
+  return getLocalImageSrcCacheKey(
+    transcriptImageLocalRawSrc(original),
+    original?.path ?? '',
+    runtimeContext?.connectionId,
+    runtimeContext,
+    TRANSCRIPT_IMAGE_ACCESS
+  )
 }
 
 /** One image's bytes while `active`, read from its owner (a URL loads as itself). */

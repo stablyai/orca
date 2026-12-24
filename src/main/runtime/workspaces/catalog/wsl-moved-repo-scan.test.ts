@@ -63,6 +63,7 @@ describe("a moved project's retained local row", () => {
   it('is never scanned with Git, while a project that did not move still is', async () => {
     const runtime = new OrcaRuntimeService(
       partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [movedRepo, otherRepo],
         getRepo: (id) => [movedRepo, otherRepo].find((repo) => repo.id === id)
       })

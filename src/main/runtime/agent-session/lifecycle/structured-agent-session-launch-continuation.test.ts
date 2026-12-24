@@ -92,10 +92,13 @@ it('answers each paired client once without taking the run from the window or an
   const { launch, continueAfterRestart } = deps(true)
   continueAfterRestart.mockImplementation(async (...args: unknown[]) => {
     const options = args[3]
-    if (options && typeof options === 'object' && 'onReserved' in options) {
-      if (typeof options.onReserved === 'function') {
-        options.onReserved([row])
-      }
+    if (
+      options &&
+      typeof options === 'object' &&
+      'onReserved' in options &&
+      typeof options.onReserved === 'function'
+    ) {
+      options.onReserved([row])
     }
     return { resumed: [], continued: [] }
   })

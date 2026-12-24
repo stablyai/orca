@@ -159,10 +159,15 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
   if (tabId === pinnedHomeTabId) {
     return false
   }
-  const visibleTabIds = refs.map((ref) => ref.tabId)
-  const index = visibleTabIds.indexOf(tabId)
-  const neighborId = index === -1 ? undefined : visibleTabIds[index + direction]
-  if (!neighborId || neighborId === pinnedHomeTabId || !group.tabOrder.includes(neighborId)) {
+  const index = refs.findIndex((ref) => ref.tabId === tabId)
+  const neighbor = index === -1 ? undefined : refs[index + direction]
+  const neighborId = neighbor?.tabId
+  if (
+    !neighborId ||
+    neighborId === pinnedHomeTabId ||
+    refs[index]?.isPinned !== neighbor.isPinned ||
+    !group.tabOrder.includes(neighborId)
+  ) {
     return false
   }
   const tabOrder = group.tabOrder.filter((id) => id !== tabId)

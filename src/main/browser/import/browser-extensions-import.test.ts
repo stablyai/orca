@@ -158,11 +158,14 @@ describe('classifyChromiumProfileExtensions', () => {
 
   it('rejects path traversal and absolute candidates in isSafeRelativeSubpath', () => {
     const root = join(tmpdir(), 'profile', 'Extensions')
+    expect(isSafeRelativeSubpath(root, '..')).toBeNull()
     expect(isSafeRelativeSubpath(root, '../Preferences')).toBeNull()
     expect(isSafeRelativeSubpath(root, 'a/../../Preferences')).toBeNull()
     expect(isSafeRelativeSubpath(root, join(tmpdir(), 'outside'))).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext\0/1.0')).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext/1.0_0')).toBe(join(root, 'ext', '1.0_0'))
+    expect(isSafeRelativeSubpath(root, '..extra')).toBe(join(root, '..extra'))
+    expect(isSafeRelativeSubpath(root, '..local/1.0_0')).toBe(join(root, '..local', '1.0_0'))
   })
 
   it('resolves localized extension names from UTF-8 BOM-prefixed messages.json', async () => {

@@ -15,13 +15,12 @@ import {
   markCommittedPtyShutdowns,
   settleDeferredPtyShutdownExits
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
-import '../../slices/agent-status/agent-status'
 import { removeSleepingRecordsReplacedByManualWorktreeSleep } from '../../slices/agent-status/sleep-recovery/agent-status-sleeping-records'
 import type { AgentStatusWorktreeShutdownReason } from '../../slices/agent-status/contracts/agent-status-contract'
-import type { TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function commitTerminalShutdownState({
   exitGuardPtyIds,
@@ -35,9 +34,9 @@ export function commitTerminalShutdownState({
   worktreeId
 }: {
   exitGuardPtyIds: readonly string[]
-  get: TerminalStoreGet
+  get: AppStoreGet
   keepIdentifiers: boolean
-  set: TerminalStoreSet
+  set: AppStoreSet
   shutdownReason: AgentStatusWorktreeShutdownReason
   sleepingAgentSessionRecords: Record<string, SleepingAgentSessionRecord>
   sleepingPaneKeys?: readonly string[]

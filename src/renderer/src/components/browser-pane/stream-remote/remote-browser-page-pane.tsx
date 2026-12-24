@@ -2,7 +2,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser/navigation/browser-url'
 import { useEffect, useRef, useState } from 'react'
 import { useBrowserCertificateFailure } from '../navigate/use-browser-certificate-failure'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
@@ -10,7 +9,6 @@ import {
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import { useBrowserPageChromeFocus } from '../assemble-chrome/focus/use-browser-page-chrome-focus'
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/address-bar/use-browser-address-bar-edit-session'

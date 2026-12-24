@@ -4,7 +4,7 @@ import path from 'node:path'
 import {
   isCommandOnLocalPath,
   resolveSelectedLocalCommand
-} from '../../../ipc/command-path/command-path-resolver'
+} from '../../../command-path/command-path-resolver'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { ResolvedCommand } from '../host-routing/wsl-command-resolution'
 

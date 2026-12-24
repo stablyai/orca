@@ -3,6 +3,7 @@ import type {
   BitbucketConnectResult,
   BitbucketConnectionStatus
 } from '../../../../../shared/bitbucket/bitbucket-credentials'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { translate } from '../../../i18n/i18n'
@@ -29,7 +30,7 @@ export class BitbucketCredentialsHostOutdatedError extends Error {
 
 async function callHost<TResult>(
   environmentId: string,
-  method: string,
+  method: RpcMethodName,
   params: unknown,
   timeoutMs: number,
   options?: Partial<IntegrationHostWritePin> & { signal?: AbortSignal }

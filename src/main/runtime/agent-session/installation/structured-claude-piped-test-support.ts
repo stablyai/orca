@@ -33,12 +33,10 @@ export async function claudePipedFixture() {
     children[index]!.stdout.write(`${JSON.stringify(frame)}\n`)
   const signal = vi.spyOn(process, 'kill').mockImplementation((pid, sig) => {
     const index = children.findIndex((child) => child.pid + 1 === -pid)
-    if (index !== -1 && permitKill.has(index) && sig === 'SIGKILL') {
-      if (!delivered.has(index)) {
-        delivered.add(index)
-        children[index]!.stdout.end()
-        return true
-      }
+    if (index !== -1 && permitKill.has(index) && sig === 'SIGKILL' && !delivered.has(index)) {
+      delivered.add(index)
+      children[index]!.stdout.end()
+      return true
     }
     if (sig === 'SIGSTOP' || sig === 'SIGCONT') {
       return true

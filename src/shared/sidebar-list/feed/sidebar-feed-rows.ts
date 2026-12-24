@@ -67,7 +67,12 @@ export function renderSidebarFeedRows(
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds
   })
   const sectionRows = planned.hostScoped
-    ? scopeHostSectionCollapse({ rows: sectioned, plannedRows: rows, collapsedGroups: collapsed })
+    ? scopeHostSectionCollapse({
+        rows: sectioned,
+        plannedRows: rows,
+        collapsedGroups: collapsed,
+        defaultHostId: view.defaultHostId
+      })
     : sectioned
   return { rows, sectionRows }
 }

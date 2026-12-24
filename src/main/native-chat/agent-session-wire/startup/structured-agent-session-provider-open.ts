@@ -2,7 +2,10 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import { canFirstStartAutoFallBack } from './structured-agent-session-refused-auto-fallback'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import {
+  noteProviderChildStartingMcpServers,
+  sameProviderChild
+} from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   settleStructuredAgentSessionProviderStarted,
@@ -115,7 +118,13 @@ async function openAndSettle(
         const record = context.deps.store.getRecord(sessionId)
         return record ? structuredAgentSessionImmediatePermission(context.deps, record) : null
       },
-      allowAutoFallback: canFirstStartAutoFallBack(context.deps, sessionId)
+      allowAutoFallback: canFirstStartAutoFallBack(context.deps, sessionId),
+      onStartingMcpServers: (names) => {
+        const session = context.sessions.get(sessionId)
+        if (session && noteProviderChildStartingMcpServers(session, child, names)) {
+          context.publishStatus?.(sessionId)
+        }
+      }
     }),
     signal
   )

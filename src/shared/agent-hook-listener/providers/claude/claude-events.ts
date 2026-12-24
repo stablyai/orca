@@ -159,7 +159,7 @@ export function normalizeClaudeEvent(
     return null
   }
   if (backgroundTasks.present && eventAgentId === undefined) {
-    updateClaudeRunningNonAgentTask(state, paneKey, backgroundTasks)
+    updateClaudeRunningNonAgentTask(state, paneKey, backgroundTasks.runningNonAgentTasks)
   }
   if (sessionCronInventoryPresent && eventAgentId === undefined) {
     if (hasActiveSessionCron) {
@@ -237,16 +237,14 @@ export function normalizeClaudeEvent(
     })
   }
 
-  if (isTurnBoundary && eventAgentId === undefined) {
-    // Teammates can report running while idle; trust only unambiguous background_tasks entries and retain tracking for older builds.
-    if (backgroundTasks.present) {
-      foldClaudeBackgroundTasksIntoRoster(
-        getOrCreateClaudeSubagentRoster(state, paneKey),
-        backgroundTasks.tasks,
-        Date.now(),
-        { inventoryComplete: !backgroundTasks.truncated }
-      )
-    }
+  // Teammates can report running while idle; trust only unambiguous background_tasks entries and retain tracking for older builds.
+  if (isTurnBoundary && eventAgentId === undefined && backgroundTasks.present) {
+    foldClaudeBackgroundTasksIntoRoster(
+      getOrCreateClaudeSubagentRoster(state, paneKey),
+      backgroundTasks.tasks,
+      Date.now(),
+      { inventoryComplete: !backgroundTasks.truncated }
+    )
   }
   const stateBeforeWait = claudeStateBeforeWait(
     eventName,
@@ -328,6 +326,7 @@ export function normalizeClaudeEvent(
     updateToolSnapshot: true,
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
-    sessionBoundary: isManualCompactCompletion ? true : undefined
+    sessionBoundary: isManualCompactCompletion ? true : undefined,
+    hasEarlierTurns: isManualCompactCompletion
   })
 }

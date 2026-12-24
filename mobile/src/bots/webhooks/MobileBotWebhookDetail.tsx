@@ -19,7 +19,7 @@ import { mobileWebhookStatus } from '../../session/native-chat/transcript/bot-ca
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import {
   webhookCallLine,
   webhookChecks,

@@ -62,10 +62,6 @@ export function normalizeMobileDiffReviewState(value: unknown): MobileDiffReview
   }
 }
 
-export function createMobileDiffReviewState(now: number): MobileDiffReviewState {
-  return { version: 1, updatedAt: now, files: {} }
-}
-
 export function mergeMobileDiffReviewState(
   state: MobileDiffReviewState,
   descriptors: readonly MobileDiffReviewFileDescriptor[],

@@ -1,5 +1,4 @@
 import type Database from '../../../sqlite/sync-database'
-import { isRecord } from '../documents/profile-state-document-validation'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 
 /**
@@ -15,6 +14,7 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_META_TABLE,
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
 
@@ -55,7 +55,7 @@ export function splitProfileStateDomainPathParts(
 ): ProfileStateDocumentSplitPart[] {
   const parts: ProfileStateDocumentSplitPart[] = []
   const visit = (current: unknown, path: string[], remaining: number): void => {
-    if (remaining > 0 && isRecord(current) && typeof current.toJSON !== 'function') {
+    if (remaining > 0 && isPlainRecord(current) && typeof current.toJSON !== 'function') {
       // JSON.stringify drops undefined/function/symbol members; the parts must match it.
       const children = Object.entries(current).filter(
         ([, child]) =>

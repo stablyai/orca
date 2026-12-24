@@ -279,16 +279,15 @@ function readSourcePage(
           'source-orphan'
         )
       }
-      if (table === 'journal_outcomes' || table === 'journal_outcome_generations') {
-        if (
-          !db
-            .prepare(
-              'SELECT 1 FROM journal_outcome_epochs WHERE session_id=? AND epoch=? AND generation=?'
-            )
-            .get(session!.session_id!, session!.epoch!, row.generation!)
-        ) {
-          continue
-        }
+      if (
+        (table === 'journal_outcomes' || table === 'journal_outcome_generations') &&
+        !db
+          .prepare(
+            'SELECT 1 FROM journal_outcome_epochs WHERE session_id=? AND epoch=? AND generation=?'
+          )
+          .get(session!.session_id!, session!.epoch!, row.generation!)
+      ) {
+        continue
       }
       const matchEpoch = table !== 'queued_messages' || session?.epoch != null
       if (

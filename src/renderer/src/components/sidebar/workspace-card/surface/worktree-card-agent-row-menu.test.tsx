@@ -138,11 +138,11 @@ it.each(['compact', 'full'] as const)(
   }
 )
 
-it('closes the row menu once Continue in terminal settles', async () => {
+it('closes the row menu once Open a copy in terminal settles', async () => {
   const { container } = renderAgentCard('compact')
   fireEvent.contextMenu(container.querySelector('.agent-disclosure-row span')!)
   const menu = within(await screen.findByRole('menu'))
-  const item = menu.getByRole('menuitem', { name: 'Continue in terminal' })
+  const item = menu.getByRole('menuitem', { name: 'Open a copy in terminal' })
   fireEvent.pointerDown(item, { button: 0 })
   fireEvent.click(item)
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())

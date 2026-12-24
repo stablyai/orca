@@ -106,8 +106,17 @@ export function localGitOptionsForTarget(target: RuntimeGitTarget): GitRuntimeOp
   return target.executionHostId === LOCAL_EXECUTION_HOST_ID ? (target.localGitOptions ?? {}) : {}
 }
 
-export function normalizeRuntimeGitRelativePath(filePath: string): string {
-  const relativePath = normalizeRuntimeRelativePath(filePath)
+export function normalizeRuntimeGitRelativePath(
+  filePath: string,
+  target: RuntimeGitTarget
+): string {
+  // Must match gitReportedPath: a `\` converted only after validation could escape the worktree.
+  const backslashIsSeparator =
+    process.platform === 'win32' || Boolean(localGitOptionsForTarget(target).wslDistro)
+  const relativePath = normalizeRuntimeRelativePath(
+    filePath,
+    backslashIsSeparator ? undefined : target.worktree.path
+  )
   if (relativePath === '') {
     // Why: an empty Git pathspec can mutate the whole worktree.
     throw new Error('invalid_relative_path')

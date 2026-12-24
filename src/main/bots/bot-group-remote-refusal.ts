@@ -1,6 +1,7 @@
 // How a remote ask refused before sending reads: the English the ask stores, and its code when a
 // client can say it in its reader's language.
 import { BotFailureError, botFailure, type BotFailure } from '../../shared/bots/bot-failure-copy'
+import { errorMessage } from '../../shared/errors/error-message'
 
 /** The paired computer couldn't be reached. `unreachable`: it gave no answer (off, asleep or off
  *  the network), so posting again may reach it, unlike any other refusal. */
@@ -20,7 +21,7 @@ export function refusedAsk(error: unknown): { error: string; failure?: BotFailur
     return { error: error.message, failure: error.data.botFailure }
   }
   if (!(error instanceof RemoteComputerRefusal)) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: errorMessage(error) }
   }
   // A detail with edge spaces or none reads only as its English.
   const coded = error.detail !== '' && error.detail === error.detail.trim()

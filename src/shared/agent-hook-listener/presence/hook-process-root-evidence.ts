@@ -21,8 +21,13 @@ import type { TmuxHookPane } from './tmux-client-attachment'
  *  in a tmux session the pane cannot be shown to display, so its status applies without a process. */
 export type HookProcessVerdict = 'root' | 'nested' | 'competing' | 'unknown' | 'unattached'
 
-/** A verdict and, for a root, the pane binding it was read against. */
-export type HookRootEvidence = { verdict: HookProcessVerdict; binding?: string }
+/** A verdict and, for a root, the pane binding it was read against. `unavailable`: this host could
+ *  not read what a verdict needs, so an unproved sender may still be the pane's own agent. */
+export type HookRootEvidence = {
+  verdict: HookProcessVerdict
+  binding?: string
+  unavailable?: true
+}
 
 /** One bounded evidence read per pane and process; every hook of that process shares the first
  *  attempt's answer deadline, retries included. */

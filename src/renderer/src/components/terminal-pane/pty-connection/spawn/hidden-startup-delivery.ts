@@ -1,6 +1,10 @@
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type HiddenStartupDelivery = {
+  shouldDeclareHiddenAtSpawn: () => boolean
+}
+
 export function bindHiddenStartupDelivery(session: ConnectPanePtySession): void {
   // Declare hidden before spawn bytes so main answers startup queries from byte zero; remote-runtime streams never transit this gate.
   session.shouldDeclareHiddenAtSpawn = function (): boolean {

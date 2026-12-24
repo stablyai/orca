@@ -10,6 +10,7 @@ import {
   isExecutionPolicyBlocked,
   windowsPowerShellRuntimeArgs
 } from './runtime-host/windows-powershell-execution-policy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const FORCE_KILL_GRACE_MS = 1_000
@@ -215,7 +216,7 @@ function runBridgeProcess(
       )
       child?.once('exit', clearForceKillTimer)
     } catch (error) {
-      finish(mapBridgeError(error instanceof Error ? error.message : String(error)))
+      finish(mapBridgeError(errorMessage(error)))
     }
   })
 }

@@ -1,5 +1,5 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const PASSWORD_VALUE_MASK = '\u2022'.repeat(8)
 
@@ -21,7 +21,7 @@ export function isAccessibilityTreeMethod(method: string): boolean {
 }
 
 export function isPasswordInputDescribeNodeResult(raw: unknown): boolean {
-  if (!isRecord(raw) || !isRecord(raw.node)) {
+  if (!isPlainRecord(raw) || !isPlainRecord(raw.node)) {
     return false
   }
   const localName =
@@ -57,7 +57,7 @@ function isNonEmptyBulletString(value: unknown): value is string {
 }
 
 function readAxStringValue(prop: unknown): string | null {
-  return isRecord(prop) && typeof prop.value === 'string' ? prop.value : null
+  return isPlainRecord(prop) && typeof prop.value === 'string' ? prop.value : null
 }
 
 function axValueNeedsMask(prop: unknown): boolean {
@@ -69,10 +69,10 @@ function axNameNeedsMask(nameProp: unknown): boolean {
   if (axValueNeedsMask(nameProp)) {
     return true
   }
-  if (!isRecord(nameProp) || !Array.isArray(nameProp.sources)) {
+  if (!isPlainRecord(nameProp) || !Array.isArray(nameProp.sources)) {
     return false
   }
-  return nameProp.sources.some((source) => isRecord(source) && axValueNeedsMask(source.value))
+  return nameProp.sources.some((source) => isPlainRecord(source) && axValueNeedsMask(source.value))
 }
 
 // Iterative O(N) memoized check: each node is expanded at most once across the entire tree.
@@ -151,20 +151,20 @@ function markDescendants(
 }
 
 function maskAxStringProp(prop: unknown): unknown {
-  if (!axValueNeedsMask(prop) || !isRecord(prop)) {
+  if (!axValueNeedsMask(prop) || !isPlainRecord(prop)) {
     return prop
   }
   return { ...prop, value: PASSWORD_VALUE_MASK }
 }
 
 function maskAxNameProp(nameProp: unknown): unknown {
-  if (!isRecord(nameProp) || !axNameNeedsMask(nameProp)) {
+  if (!isPlainRecord(nameProp) || !axNameNeedsMask(nameProp)) {
     return nameProp
   }
   const nextValue = axValueNeedsMask(nameProp) ? PASSWORD_VALUE_MASK : nameProp.value
   const nextSources = Array.isArray(nameProp.sources)
     ? nameProp.sources.map((source) =>
-        isRecord(source) && axValueNeedsMask(source.value)
+        isPlainRecord(source) && axValueNeedsMask(source.value)
           ? { ...source, value: maskAxStringProp(source.value) }
           : source
       )
@@ -183,7 +183,7 @@ export async function maskPasswordAxTreeResult(
 ): Promise<unknown> {
   if (
     options?.isCancelled?.() ||
-    !isRecord(result) ||
+    !isPlainRecord(result) ||
     !Array.isArray(result.nodes) ||
     result.nodes.length === 0
   ) {
@@ -192,7 +192,7 @@ export async function maskPasswordAxTreeResult(
 
   const candidateNodes: { node: Record<string, unknown>; backendNodeId: number }[] = []
   for (const rawNode of result.nodes) {
-    if (!isRecord(rawNode)) {
+    if (!isPlainRecord(rawNode)) {
       continue
     }
     const rawValue = readAxStringValue(rawNode.value)
@@ -210,7 +210,7 @@ export async function maskPasswordAxTreeResult(
 
   const nodeById = new Map<string, Record<string, unknown>>()
   for (const rawNode of result.nodes) {
-    if (isRecord(rawNode) && typeof rawNode.nodeId === 'string') {
+    if (isPlainRecord(rawNode) && typeof rawNode.nodeId === 'string') {
       nodeById.set(rawNode.nodeId, rawNode)
     }
   }
@@ -282,7 +282,7 @@ export async function maskPasswordAxTreeResult(
   }
 
   const nextNodes = result.nodes.map((rawNode) => {
-    if (!isRecord(rawNode)) {
+    if (!isPlainRecord(rawNode)) {
       return rawNode
     }
     if (maskedRootNodes.has(rawNode)) {

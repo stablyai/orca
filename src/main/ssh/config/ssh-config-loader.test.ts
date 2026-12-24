@@ -323,6 +323,7 @@ describe('ssh config IdentityFile', () => {
         'Host multi-key',
         '  IdentityFile /keys/primary',
         '  IdentityFile /keys/fallback',
+        '  IdentityFile /keys/primary',
         'Host none-then-key',
         '  IdentityFile none',
         '  IdentityFile /keys/explicit',
@@ -359,6 +360,9 @@ describe('ssh config IdentityFile', () => {
       { label: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
       { label: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
     ])
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).flatMap((target) => target.identityFiles ?? [])
+    ).toEqual(['/keys/primary', '/keys/fallback'])
   })
 })
 

@@ -47,19 +47,6 @@ export function hostServerFailure(code: string | null): FailureCode {
     : 'other'
 }
 
-type SshHostServerMoveOutcome = EventProps<'ssh_host_server_move'>['outcome']
-
-export function trackSshHostServerMove(
-  outcome: SshHostServerMoveOutcome,
-  facts: SshHostPlatformFacts | null
-): void {
-  try {
-    track('ssh_host_server_move', { outcome, ...hostProps(facts) })
-  } catch {
-    // Telemetry never costs a move.
-  }
-}
-
 export function trackSshHostServerEvent(
   event: HostServerConnectEvent,
   facts: SshHostPlatformFacts | null,

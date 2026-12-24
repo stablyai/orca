@@ -12,6 +12,7 @@ import type {
   CloneTargetArgs,
   CloneTargetCheck
 } from '../../../shared/git/clone/clone-target-check'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
@@ -64,7 +65,7 @@ export class RuntimeRepositoryCloneController {
     folderName?: string
   ): Promise<Repo> {
     return this.cloneOperations.run(deviceId, operationId, (cancellation) =>
-      this.clone(url, destination, undefined, folderName, cancellation)
+      this.clone(url, destination, undefined, folderName, undefined, cancellation)
     )
   }
 
@@ -103,6 +104,7 @@ export class RuntimeRepositoryCloneController {
     destination: string,
     executionHostId?: ExecutionHostId | null,
     folderName?: string,
+    displayName?: string,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
     if (!this.deps.getStore()) {
@@ -135,6 +137,7 @@ export class RuntimeRepositoryCloneController {
           resolvedClonePath,
           clonePath,
           executionHostId,
+          displayName,
           cancellation
         )
       },
@@ -148,6 +151,7 @@ export class RuntimeRepositoryCloneController {
     clonePath: string,
     typedClonePath: string,
     executionHostId?: ExecutionHostId | null,
+    displayName?: string,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
     const store = this.deps.getStore()
@@ -243,7 +247,7 @@ export class RuntimeRepositoryCloneController {
         onDelayedCleaned: () => cancellation?.markCleanedUpAfterUnconfirmed()
       })
       cancellation?.signal.throwIfAborted()
-      const stderr = error instanceof Error ? error.message : String(error)
+      const stderr = errorMessage(error)
       throw new Error(`Clone failed: ${getGitCloneFailureMessage(stderr, { clonePath })}`)
     }
     cancellation?.seal()
@@ -285,7 +289,7 @@ export class RuntimeRepositoryCloneController {
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
-      displayName: getRepoName(typedClonePath),
+      displayName: displayName?.trim() || getRepoName(typedClonePath),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...(executionHostId != null ? { executionHostId } : {}),
       ...detected,

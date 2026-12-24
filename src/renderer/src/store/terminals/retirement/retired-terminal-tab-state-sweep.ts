@@ -8,7 +8,6 @@ import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { forgetNativeChatPromptDismissalsForTab } from '@/components/native-chat/prompts/native-chat-prompt-dismissals'
 import { retireAgentPaneAuthorityAliasesByOwnerTab } from '../../slices/agent-status/pane-authority/agent-pane-authority'
-import '../../slices/agent-status/agent-status'
 import {
   buildAgentStatusTabPrefixDropPatch,
   type AgentStatusTabPrefixDropState

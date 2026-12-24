@@ -11,6 +11,7 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/target-store-model'
 
 export type ComposerModalData = {
   recovery?: {
@@ -33,6 +34,8 @@ export type ComposerModalData = {
   /** Fix the project (and host) in project windows so created workspaces always belong to this window. */
   lockProject?: boolean
   initialBaseBranch?: string
+  /** The base is only the checkout start point, never a branch picked to name the workspace. */
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   initialWorkspaceStatus?: WorkspaceStatus
   enableIssueAutomation?: boolean

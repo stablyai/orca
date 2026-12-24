@@ -201,7 +201,7 @@ export function recordPaneIsOwnedByPreservedPane(
     if (sshPty && state.sshConnectionStates.get(sshPty.connectionId)?.status !== 'connected') {
       return true
     }
-    // In-place restart clears bindings with either layout owner; its active start still owns the session.
+    // In-place restart clears bindings; its active start still owns the session.
     if (isPaneResumingInPlace(record.paneKey)) {
       return true
     }

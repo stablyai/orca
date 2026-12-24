@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
+  wslBridgeDistroProjects,
+  type WslBridgeMovePromptInput
+} from './wsl-bridge-move-prompt-eligibility'
+import {
   nextWslBridgeDistroRegistry,
   withWslBridgeRemovalDismissal,
   wslBridgeCardsMount,
@@ -29,19 +33,26 @@ const notice = (cohort: WslBridgeRemovalNotice['cohort']): WslBridgeRemovalNotic
   cohort
 })
 
-function input(overrides: Partial<WslBridgeRemovalNoticeInput> = {}): WslBridgeRemovalNoticeInput {
+type Catalog = Pick<WslBridgeMovePromptInput, 'repos' | 'folders' | 'settings'>
+
+function input({
+  repos = [
+    { id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\a' },
+    { id: 'win', path: 'C:\\src\\c' }
+  ],
+  folders = [{ id: 'f1', folderPath: '\\\\wsl$\\Ubuntu\\home\\u\\notes' }],
+  settings = { wslDriveLegacyGitRepoIds: [] },
+  ...overrides
+}: Partial<
+  Omit<WslBridgeRemovalNoticeInput, 'distroProjects'> & Catalog
+> = {}): WslBridgeRemovalNoticeInput {
   return {
     settingOn: true,
     bridgeOffline: false,
     acceptsNewWork: true,
     recordsLoaded: true,
     records: {},
-    repos: [
-      { id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\a' },
-      { id: 'win', path: 'C:\\src\\c' }
-    ],
-    folders: [{ id: 'f1', folderPath: '\\\\wsl$\\Ubuntu\\home\\u\\notes' }],
-    settings: { wslDriveLegacyGitRepoIds: [] },
+    distroProjects: wslBridgeDistroProjects({ repos, folders, settings }),
     registry: registry(),
     dismissed: [],
     ...overrides

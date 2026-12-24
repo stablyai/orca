@@ -87,14 +87,14 @@ function newestFirst(a: SiblingAskCursor, b: SiblingAskCursor): number {
   return a.createdAt > b.createdAt ? -1 : 1
 }
 
-/** Each chat has at most two addresses (current and /clear root), so at most four cursors. */
+/** Asks from a sibling chat to this chat or a Run it coordinates now: one index seek per asker address and mailbox. */
 function* siblingAsks(
   db: OrchestrationDb,
   botId: string,
   askerSessionId: string,
   sessionId: string
 ): Iterable<Ask> {
-  const targets = chatHandles(sessionId)
+  const targets = sessionMailboxes(db, chatHandles(sessionId))
   const cutoff = new Date(Date.now() - BOT_ASK_WAIT_HOURS * 60 * 60 * 1000).toISOString()
   const next = db.db.prepare(
     `SELECT m.id, m.created_at, m.sequence

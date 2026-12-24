@@ -97,7 +97,7 @@ export function appendSshTargetDestinationArgs(
   }
 
   if (!useConfigHost && target.identityFile) {
-    args.push('-i', target.identityFile)
+    args.push(...targetIdentityFiles(target).flatMap((file) => ['-i', file]))
   } else if (!useConfigHost && target.identityFileNone) {
     args.push('-o', 'IdentityFile=none')
   }
@@ -294,6 +294,18 @@ function shouldUseOpenSshConfigHost(target: SshTarget): boolean {
     return false
   }
   return isOpenSshConfigBackedTarget(target)
+}
+
+/** The saved keys in order. An older Orca can edit identityFile alone, so a list it no longer heads is stale. */
+export function targetIdentityFiles(
+  target: Pick<SshTarget, 'identityFile' | 'identityFiles'>
+): string[] {
+  if (!target.identityFile) {
+    return []
+  }
+  return target.identityFiles?.[0] === target.identityFile
+    ? target.identityFiles
+    : [target.identityFile]
 }
 
 export function isOpenSshConfigBackedTarget(

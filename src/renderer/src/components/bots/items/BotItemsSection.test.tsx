@@ -32,7 +32,7 @@ vi.mock('./use-bot-items', () => ({
   useBotChatItems: () => ({ read: null, failed: false, retry: vi.fn(), readMore: vi.fn() }),
   readMoreBotItems: vi.fn()
 }))
-vi.mock('../AddConnectorDialog', () => ({ manageConnectors: vi.fn() }))
+vi.mock('../connectors/AddConnectorDialog', () => ({ manageConnectors: vi.fn() }))
 vi.mock('../bot-automation-open', () => ({ openBotAutomation: vi.fn() }))
 
 import { BOT_ITEM_NO_FILTER } from '../../../../../shared/bots/bot-item-groups'

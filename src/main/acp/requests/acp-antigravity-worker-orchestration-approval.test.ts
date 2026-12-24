@@ -119,6 +119,7 @@ describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
       'orca orchestration reply --from term_1 --id msg_1 --body "Confirmed."',
       'orca orchestration task-update --from term_1 --note "Running checks (2/3)"',
       'orca orchestration check --terminal term_1 --unread --json',
+      'orca orchestration check --dispatch disp_1 --terminal term_1',
       'orca orchestration brief --dispatch disp_1',
       '"/Applications/Orca.app/Contents/Resources/bin/orca" orchestration send --type worker_done --subject "Done" --body "Mentioned --pairing-code and --file in summary text" --task-id t1 --dispatch-id d1 --outcome succeeded'
     ]) {

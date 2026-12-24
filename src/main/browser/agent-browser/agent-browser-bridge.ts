@@ -1,328 +1,379 @@
-import type {
-  BrowserCookieGetResult,
-  BrowserCookieSetResult,
-  BrowserCookieDeleteResult,
-  BrowserCookie,
-  BrowserViewportResetResult,
-  BrowserViewportResult,
-  BrowserGeolocationResult,
-  BrowserInterceptEnableResult,
-  BrowserInterceptDisableResult,
-  BrowserCaptureStartResult,
-  BrowserCaptureStopResult,
-  BrowserConsoleResult,
-  BrowserNetworkLogResult
-} from '../../../shared/browser/runtime/runtime-browser-contracts'
-import { BrowserError } from '../browser-error'
-import { parseShellArgs, UnclosedShellQuoteError } from '../../../shared/shell-args'
-import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
-import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
-import { isTeamBrowserAgentCookieAccessBlocked } from '../browser-team-policy'
-import { assertAgentBrowserPassthroughStaysOnPage } from './protocol/agent-browser-passthrough-arguments'
-import {
-  resolveCallerPassthroughPaths,
-  type AgentBrowserPassthroughCaller
-} from './protocol/agent-browser-passthrough-paths'
-import { agentBrowserCookieSetArguments } from './protocol/agent-browser-cookie-set-arguments'
-import { AgentBrowserBridgeInteractionCommands } from './commands/agent-browser-bridge-interaction-commands'
-import { sendGuestCdpCommand } from '../cdp/debugger/guest-cdp-command'
-import {
-  toBrowserConsoleResult,
-  toBrowserNetworkLogResult,
-  type AgentBrowserConsoleOutput,
-  type AgentBrowserNetworkOutput
-} from './observation/agent-browser-log-entries'
-import type { ResolvedBrowserCommandTarget } from './session-routing/agent-browser-command-target'
-import { BrowserWindow } from 'electron'
-import { applyAgentViewport } from './commands/agent-browser-viewport'
+import { AgentBrowserCaptureCommands } from './commands/agent-browser-capture-commands'
+import { AgentBrowserDialogCommands } from './commands/agent-browser-dialog-commands'
+import { AgentBrowserElementCommands } from './commands/agent-browser-element-commands'
+import { AgentBrowserEmulationCommands } from './commands/agent-browser-emulation-commands'
+import { AgentBrowserFileCommands } from './commands/agent-browser-file-commands'
+import { AgentBrowserKeyCommands } from './commands/agent-browser-key-commands'
+import { AgentBrowserMouseClickCommands } from './commands/agent-browser-mouse-click-commands'
+import { AgentBrowserNavigationCommands } from './commands/agent-browser-navigation-commands'
+import { AgentBrowserNetworkCommands } from './commands/agent-browser-network-commands'
+import { AgentBrowserPageMenuCommands } from './commands/agent-browser-page-menu-commands'
+import { AgentBrowserPageReadCommands } from './commands/agent-browser-page-read-commands'
+import { AgentBrowserPageViewCommands } from './commands/agent-browser-page-view-commands'
+import { AgentBrowserPassthroughCommands } from './commands/agent-browser-passthrough-commands'
+import { AgentBrowserPointerCommands } from './commands/agent-browser-pointer-commands'
+import { AgentBrowserStorageCommands } from './commands/agent-browser-storage-commands'
+import { AgentBrowserElementCalls } from './commands/agent-browser-element-calls'
+import type { AgentBrowserCommandExecutor } from './command-queue/agent-browser-command-executor'
+import { AgentBrowserBridgeQueue } from './command-queue/agent-browser-bridge-queue'
 
-export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
-  async cookieGet(
-    _url?: string,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCookieGetResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, [
-        'cookies',
-        'get'
-      ])) as BrowserCookieGetResult
-    })
+export class AgentBrowserBridge extends AgentBrowserBridgeQueue {
+  private readonly executor: AgentBrowserCommandExecutor = {
+    browserManager: this.browserManager,
+    sessions: this.sessions,
+    pendingInterceptRestore: this.pendingInterceptRestore,
+    enqueueTargetedCommand: (...args) => this.enqueueTargetedCommand(...args),
+    enqueuePageAction: (...args) => this.enqueuePageAction(...args),
+    enqueueInertAction: (...args) => this.enqueueInertAction(...args),
+    execAgentBrowser: <Reply>(
+      ...args: Parameters<AgentBrowserCommandExecutor['execAgentBrowser']>
+    ) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser fixes each command's --json data; the group that sends the command names its shape.
+      this.execAgentBrowser(...args) as Promise<Reply>,
+    ensureSession: (...args) => this.ensureSession(...args),
+    connectDeviceSession: (...args) => this.connectDeviceSession(...args),
+    assertCommandAdmission: (...args) => this.assertCommandAdmission(...args),
+    resolveCommandTarget: (...args) => this.resolveCommandTarget(...args),
+    getRegisteredPageWebContentsId: (...args) => this.getRegisteredPageWebContentsId(...args),
+    getWebContents: (...args) => this.getWebContents(...args),
+    requireTargetWebContents: (...args) => this.requireTargetWebContents(...args),
+    livePageUrls: (...args) => this.livePageUrls(...args),
+    createPageUnavailableError: (...args) => this.createPageUnavailableError(...args),
+    resolveAuthNoticeProfile: (...args) => this.resolveAuthNoticeProfile(...args),
+    forgetDeltaBaseline: (...args) => this.forgetDeltaBaseline(...args),
+    isSessionScopedToChildFrame: (...args) => this.isSessionScopedToChildFrame(...args),
+    notePassthroughFrameScope: (...args) => this.notePassthroughFrameScope(...args)
+  }
+  private readonly elementCalls = new AgentBrowserElementCalls(this.executor)
+  private readonly keys = new AgentBrowserKeyCommands(this.executor)
+  private readonly navigation = new AgentBrowserNavigationCommands(this.executor)
+  private readonly elements = new AgentBrowserElementCommands(
+    this.executor,
+    this.elementCalls,
+    this.keys
+  )
+  private readonly pointer = new AgentBrowserPointerCommands(this.executor)
+  private readonly mouseClicks = new AgentBrowserMouseClickCommands(this.executor)
+  private readonly files = new AgentBrowserFileCommands(this.executor, this.elementCalls)
+  private readonly pageRead = new AgentBrowserPageReadCommands(this.executor, this.elementCalls)
+  private readonly capture = new AgentBrowserCaptureCommands(this.executor)
+  private readonly emulation = new AgentBrowserEmulationCommands(this.executor)
+  private readonly storage = new AgentBrowserStorageCommands(this.executor)
+  private readonly network = new AgentBrowserNetworkCommands(this.executor)
+  private readonly dialogs = new AgentBrowserDialogCommands(this.executor)
+  private readonly pageView = new AgentBrowserPageViewCommands(this.executor)
+  private readonly pageMenu = new AgentBrowserPageMenuCommands(this.executor)
+  private readonly passthrough = new AgentBrowserPassthroughCommands(this.executor)
+
+  goto(...args: Parameters<AgentBrowserNavigationCommands['goto']>) {
+    return this.navigation.goto(...args)
   }
 
-  async cookieSet(
-    cookie: Partial<BrowserCookie>,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCookieSetResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const args = agentBrowserCookieSetArguments(cookie)
-      return (await this.execAgentBrowser(sessionName, args)) as BrowserCookieSetResult
-    })
+  back(...args: Parameters<AgentBrowserNavigationCommands['back']>) {
+    return this.navigation.back(...args)
   }
 
-  async cookieDelete(
-    name: string,
-    domain?: string,
-    url?: string,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCookieDeleteResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.requireTargetWebContents(target)
-      // agent-browser's `cookies clear` ignores filters and wipes the profile's whole cookie jar.
-      const { deleteCookieByName } = await import('../cookies/browser-cookie-delete-by-name')
-      return deleteCookieByName((method, params) => sendGuestCdpCommand(wc, method, params), name, {
-        domain,
-        url,
-        pageUrl: wc.getURL()
-      })
-    })
+  forward(...args: Parameters<AgentBrowserNavigationCommands['forward']>) {
+    return this.navigation.forward(...args)
   }
 
-  async setViewport(
-    width: number,
-    height: number,
-    scale = 1,
-    mobile = false,
-    worktreeId?: string,
-    browserPageId?: string,
-    hold = false
-  ): Promise<BrowserViewportResult> {
-    const run = async (_sessionName: string, target: ResolvedBrowserCommandTarget) => {
-      const wc = this.requireTargetWebContents(target)
-      const override = { width, height, deviceScaleFactor: scale, mobile }
-      // The preset path: metrics, touch and the matching user agent, queued with the pane's own writes.
-      await applyAgentViewport(this.browserManager, wc, target, override, { hold })
-      // Metrics-only resize can leave the compositor at its old size and crop remote screencasts.
-      await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
-      return override
-    }
-    // Transient sizes and popups outside the pane rely on the helper's debugger lease.
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, run, {
-      ensureSession: hold ? 'popup' : true
-    })
+  stop(...args: Parameters<AgentBrowserNavigationCommands['stop']>) {
+    return this.navigation.stop(...args)
   }
 
-  /** Drops the agent's viewport; the page goes back to the user's preset, or to the pane's size. */
-  async resetViewport(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserViewportResetResult> {
-    const run = async (_sessionName: string, target: ResolvedBrowserCommandTarget) => {
-      const wc = this.requireTargetWebContents(target)
-      await applyAgentViewport(this.browserManager, wc, target, null, { hold: true })
-      // No pane box resizes an offscreen page back, so undo setViewport's visible size here.
-      const [width, height] = wc.isOffscreen()
-        ? (BrowserWindow.fromWebContents(wc)?.getContentSize() ?? [])
-        : []
-      if (width && height) {
-        await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
-      }
-    }
-    await this.enqueueTargetedCommand(worktreeId, browserPageId, run, { ensureSession: 'popup' })
-    return { reset: true }
+  reload(...args: Parameters<AgentBrowserNavigationCommands['reload']>) {
+    return this.navigation.reload(...args)
   }
 
-  async setGeolocation(
-    lat: number,
-    lon: number,
-    _accuracy?: number,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserGeolocationResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, [
-        'set',
-        'geo',
-        String(lat),
-        String(lon)
-      ])) as BrowserGeolocationResult
-    })
+  click(...args: Parameters<AgentBrowserElementCommands['click']>) {
+    return this.elements.click(...args)
   }
 
-  async interceptEnable(
-    patterns?: string[],
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserInterceptEnableResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const urlPattern = patterns?.[0] ?? '**/*'
-      const args = ['network', 'route', urlPattern]
-      const result = (await this.execAgentBrowser(
-        sessionName,
-        args
-      )) as BrowserInterceptEnableResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = patterns?.length ? patterns : ['*']
-      }
-      return result
-    })
+  dblclick(...args: Parameters<AgentBrowserElementCommands['dblclick']>) {
+    return this.elements.dblclick(...args)
   }
 
-  async interceptDisable(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserInterceptDisableResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'unroute'
-      ])) as BrowserInterceptDisableResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = []
-      }
-      return result
-    })
+  hover(...args: Parameters<AgentBrowserElementCommands['hover']>) {
+    return this.elements.hover(...args)
   }
 
-  async interceptList(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<{ requests: unknown[] }> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['network', 'requests'])) as {
-        requests: unknown[]
-      }
-    })
+  drag(...args: Parameters<AgentBrowserElementCommands['drag']>) {
+    return this.elements.drag(...args)
   }
 
-  // TODO: Per-request continue/block requires agent-browser support.
-
-  async captureStart(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStartResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'start'
-      ])) as BrowserCaptureStartResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = true
-      }
-      return result
-    })
+  focus(...args: Parameters<AgentBrowserElementCommands['focus']>) {
+    return this.elements.focus(...args)
   }
 
-  async captureStop(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStopResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'stop'
-      ])) as BrowserCaptureStopResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = false
-      }
-      return result
-    })
+  fill(...args: Parameters<AgentBrowserElementCommands['fill']>) {
+    return this.elements.fill(...args)
   }
 
-  async consoleLog(
-    limit?: number,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserConsoleResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `console --json` data has this shape.
-      const output = (await this.execAgentBrowser(sessionName, [
-        'console'
-      ])) as AgentBrowserConsoleOutput
-      return toBrowserConsoleResult(output, limit)
-    })
+  clear(...args: Parameters<AgentBrowserElementCommands['clear']>) {
+    return this.elements.clear(...args)
   }
 
-  async networkLog(
-    limit?: number,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserNetworkLogResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape.
-      const output = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'requests'
-      ])) as AgentBrowserNetworkOutput
-      return toBrowserNetworkLogResult(output, limit)
-    })
+  select(...args: Parameters<AgentBrowserElementCommands['select']>) {
+    return this.elements.select(...args)
   }
 
-  async exec(
-    command: string,
-    worktreeId?: string,
-    browserPageId?: string,
-    caller?: AgentBrowserPassthroughCaller
-  ): Promise<unknown> {
-    let parsed: string[]
-    try {
-      parsed = parseShellArgs(command.trim())
-    } catch (error) {
-      if (error instanceof UnclosedShellQuoteError) {
-        throw new BrowserError(
-          'invalid_argument',
-          'Browser command has an unclosed quote. \\" is a literal quote; put a value that ends in a backslash in single quotes, or end it with \\\\.'
-        )
-      }
-      throw error
-    }
-    assertAgentBrowserPassthroughStaysOnPage(parsed, {
-      blockCookies:
-        isTeamBrowserAgentCookieAccessBlocked() && isAgentRpcCaller(getActiveRpcCaller())
-    })
-    const args = resolveCallerPassthroughPaths(parsed, caller)
-    return this.enqueueTargetedCommand(
-      worktreeId,
-      browserPageId,
-      async (sessionName, target) => {
-        try {
-          const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
-          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
-          return result
-        } catch (error) {
-          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)
-          throw error
-        }
-      },
-      // Raw commands and batches can click or press keys too.
-      { elements: passthroughElementArgs(args), allowFlagElements: true, blockFileChooser: true }
-    )
+  selectAll(...args: Parameters<AgentBrowserElementCommands['selectAll']>) {
+    return this.elements.selectAll(...args)
   }
-}
 
-// Commands whose first operand is an element, where agent-browser reads a bare `e2` as a ref.
-const ELEMENT_FIRST_COMMANDS = new Set([
-  'click',
-  'dblclick',
-  'hover',
-  'focus',
-  'check',
-  'uncheck',
-  'fill',
-  'type',
-  'select',
-  'scrollintoview',
-  'upload',
-  'highlight',
-  'download',
-  'drag'
-])
+  check(...args: Parameters<AgentBrowserElementCommands['check']>) {
+    return this.elements.check(...args)
+  }
 
-// Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
-function passthroughElementArgs([command, ...operands]: string[]): string[] {
-  const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
-  const firstPositional = operands.find((arg) => !arg.startsWith('-'))
-  return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional
-    ? [firstPositional, ...explicit]
-    : explicit
+  scroll(...args: Parameters<AgentBrowserElementCommands['scroll']>) {
+    return this.elements.scroll(...args)
+  }
+
+  scrollIntoView(...args: Parameters<AgentBrowserElementCommands['scrollIntoView']>) {
+    return this.elements.scrollIntoView(...args)
+  }
+
+  highlight(...args: Parameters<AgentBrowserElementCommands['highlight']>) {
+    return this.elements.highlight(...args)
+  }
+
+  find(...args: Parameters<AgentBrowserElementCommands['find']>) {
+    return this.elements.find(...args)
+  }
+
+  mouseMove(...args: Parameters<AgentBrowserPointerCommands['mouseMove']>) {
+    return this.pointer.mouseMove(...args)
+  }
+
+  mouseDown(...args: Parameters<AgentBrowserPointerCommands['mouseDown']>) {
+    return this.pointer.mouseDown(...args)
+  }
+
+  mouseUp(...args: Parameters<AgentBrowserPointerCommands['mouseUp']>) {
+    return this.pointer.mouseUp(...args)
+  }
+
+  mouseWheel(...args: Parameters<AgentBrowserPointerCommands['mouseWheel']>) {
+    return this.pointer.mouseWheel(...args)
+  }
+
+  mouseClick(...args: Parameters<AgentBrowserMouseClickCommands['mouseClick']>) {
+    return this.mouseClicks.mouseClick(...args)
+  }
+
+  keypress(...args: Parameters<AgentBrowserKeyCommands['keypress']>) {
+    return this.keys.keypress(...args)
+  }
+
+  type(...args: Parameters<AgentBrowserKeyCommands['type']>) {
+    return this.keys.type(...args)
+  }
+
+  keyboardInsertText(...args: Parameters<AgentBrowserKeyCommands['keyboardInsertText']>) {
+    return this.keys.keyboardInsertText(...args)
+  }
+
+  upload(...args: Parameters<AgentBrowserFileCommands['upload']>) {
+    return this.files.upload(...args)
+  }
+
+  download(...args: Parameters<AgentBrowserFileCommands['download']>) {
+    return this.files.download(...args)
+  }
+
+  dropFiles(...args: Parameters<AgentBrowserFileCommands['dropFiles']>) {
+    return this.files.dropFiles(...args)
+  }
+
+  snapshot(...args: Parameters<AgentBrowserPageReadCommands['snapshot']>) {
+    return this.pageRead.snapshot(...args)
+  }
+
+  get(...args: Parameters<AgentBrowserPageReadCommands['get']>) {
+    return this.pageRead.get(...args)
+  }
+
+  is(...args: Parameters<AgentBrowserPageReadCommands['is']>) {
+    return this.pageRead.is(...args)
+  }
+
+  wait(...args: Parameters<AgentBrowserPageReadCommands['wait']>) {
+    return this.pageRead.wait(...args)
+  }
+
+  screenshot(...args: Parameters<AgentBrowserCaptureCommands['screenshot']>) {
+    return this.capture.screenshot(...args)
+  }
+
+  fullPageScreenshot(...args: Parameters<AgentBrowserCaptureCommands['fullPageScreenshot']>) {
+    return this.capture.fullPageScreenshot(...args)
+  }
+
+  evaluate(...args: Parameters<AgentBrowserCaptureCommands['evaluate']>) {
+    return this.capture.evaluate(...args)
+  }
+
+  pdf(...args: Parameters<AgentBrowserCaptureCommands['pdf']>) {
+    return this.capture.pdf(...args)
+  }
+
+  setViewport(...args: Parameters<AgentBrowserEmulationCommands['setViewport']>) {
+    return this.emulation.setViewport(...args)
+  }
+
+  resetViewport(...args: Parameters<AgentBrowserEmulationCommands['resetViewport']>) {
+    return this.emulation.resetViewport(...args)
+  }
+
+  setGeolocation(...args: Parameters<AgentBrowserEmulationCommands['setGeolocation']>) {
+    return this.emulation.setGeolocation(...args)
+  }
+
+  setDevice(...args: Parameters<AgentBrowserEmulationCommands['setDevice']>) {
+    return this.emulation.setDevice(...args)
+  }
+
+  setOffline(...args: Parameters<AgentBrowserEmulationCommands['setOffline']>) {
+    return this.emulation.setOffline(...args)
+  }
+
+  setHeaders(...args: Parameters<AgentBrowserEmulationCommands['setHeaders']>) {
+    return this.emulation.setHeaders(...args)
+  }
+
+  setCredentials(...args: Parameters<AgentBrowserEmulationCommands['setCredentials']>) {
+    return this.emulation.setCredentials(...args)
+  }
+
+  setMedia(...args: Parameters<AgentBrowserEmulationCommands['setMedia']>) {
+    return this.emulation.setMedia(...args)
+  }
+
+  cookieGet(...args: Parameters<AgentBrowserStorageCommands['cookieGet']>) {
+    return this.storage.cookieGet(...args)
+  }
+
+  cookieSet(...args: Parameters<AgentBrowserStorageCommands['cookieSet']>) {
+    return this.storage.cookieSet(...args)
+  }
+
+  cookieDelete(...args: Parameters<AgentBrowserStorageCommands['cookieDelete']>) {
+    return this.storage.cookieDelete(...args)
+  }
+
+  storageLocalGet(...args: Parameters<AgentBrowserStorageCommands['storageLocalGet']>) {
+    return this.storage.storageLocalGet(...args)
+  }
+
+  storageLocalSet(...args: Parameters<AgentBrowserStorageCommands['storageLocalSet']>) {
+    return this.storage.storageLocalSet(...args)
+  }
+
+  storageLocalClear(...args: Parameters<AgentBrowserStorageCommands['storageLocalClear']>) {
+    return this.storage.storageLocalClear(...args)
+  }
+
+  storageSessionGet(...args: Parameters<AgentBrowserStorageCommands['storageSessionGet']>) {
+    return this.storage.storageSessionGet(...args)
+  }
+
+  storageSessionSet(...args: Parameters<AgentBrowserStorageCommands['storageSessionSet']>) {
+    return this.storage.storageSessionSet(...args)
+  }
+
+  storageSessionClear(...args: Parameters<AgentBrowserStorageCommands['storageSessionClear']>) {
+    return this.storage.storageSessionClear(...args)
+  }
+
+  clipboardRead(...args: Parameters<AgentBrowserStorageCommands['clipboardRead']>) {
+    return this.storage.clipboardRead(...args)
+  }
+
+  clipboardWrite(...args: Parameters<AgentBrowserStorageCommands['clipboardWrite']>) {
+    return this.storage.clipboardWrite(...args)
+  }
+
+  interceptEnable(...args: Parameters<AgentBrowserNetworkCommands['interceptEnable']>) {
+    return this.network.interceptEnable(...args)
+  }
+
+  interceptDisable(...args: Parameters<AgentBrowserNetworkCommands['interceptDisable']>) {
+    return this.network.interceptDisable(...args)
+  }
+
+  interceptList(...args: Parameters<AgentBrowserNetworkCommands['interceptList']>) {
+    return this.network.interceptList(...args)
+  }
+
+  captureStart(...args: Parameters<AgentBrowserNetworkCommands['captureStart']>) {
+    return this.network.captureStart(...args)
+  }
+
+  captureStop(...args: Parameters<AgentBrowserNetworkCommands['captureStop']>) {
+    return this.network.captureStop(...args)
+  }
+
+  consoleLog(...args: Parameters<AgentBrowserNetworkCommands['consoleLog']>) {
+    return this.network.consoleLog(...args)
+  }
+
+  networkLog(...args: Parameters<AgentBrowserNetworkCommands['networkLog']>) {
+    return this.network.networkLog(...args)
+  }
+
+  dialogAccept(...args: Parameters<AgentBrowserDialogCommands['dialogAccept']>) {
+    return this.dialogs.dialogAccept(...args)
+  }
+
+  dialogDismiss(...args: Parameters<AgentBrowserDialogCommands['dialogDismiss']>) {
+    return this.dialogs.dialogDismiss(...args)
+  }
+
+  zoom(...args: Parameters<AgentBrowserPageViewCommands['zoom']>) {
+    return this.pageView.zoom(...args)
+  }
+
+  siteDisplay(...args: Parameters<AgentBrowserPageViewCommands['siteDisplay']>) {
+    return this.pageView.siteDisplay(...args)
+  }
+
+  setSiteColorScheme(...args: Parameters<AgentBrowserPageViewCommands['setSiteColorScheme']>) {
+    return this.pageView.setSiteColorScheme(...args)
+  }
+
+  setSiteFitWidth(...args: Parameters<AgentBrowserPageViewCommands['setSiteFitWidth']>) {
+    return this.pageView.setSiteFitWidth(...args)
+  }
+
+  findInPage(...args: Parameters<AgentBrowserPageViewCommands['findInPage']>) {
+    return this.pageView.findInPage(...args)
+  }
+
+  stopFindInPage(...args: Parameters<AgentBrowserPageViewCommands['stopFindInPage']>) {
+    return this.pageView.stopFindInPage(...args)
+  }
+
+  setAudioMuted(...args: Parameters<AgentBrowserPageViewCommands['setAudioMuted']>) {
+    return this.pageView.setAudioMuted(...args)
+  }
+
+  replaceMisspelling(...args: Parameters<AgentBrowserPageMenuCommands['replaceMisspelling']>) {
+    return this.pageMenu.replaceMisspelling(...args)
+  }
+
+  addWordToDictionary(...args: Parameters<AgentBrowserPageMenuCommands['addWordToDictionary']>) {
+    return this.pageMenu.addWordToDictionary(...args)
+  }
+
+  saveImage(...args: Parameters<AgentBrowserPageMenuCommands['saveImage']>) {
+    return this.pageMenu.saveImage(...args)
+  }
+
+  readImage(...args: Parameters<AgentBrowserPageMenuCommands['readImage']>) {
+    return this.pageMenu.readImage(...args)
+  }
+
+  exec(...args: Parameters<AgentBrowserPassthroughCommands['exec']>) {
+    return this.passthrough.exec(...args)
+  }
 }

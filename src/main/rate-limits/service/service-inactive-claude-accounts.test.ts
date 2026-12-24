@@ -565,3 +565,51 @@ it('preserves active denial across overlaps/chat/sibling-eviction, clears on tar
   await open(service, true)
   expect((await rowOf(service, 'fresh-new'))?.session?.usedPercent).toBe(77)
 })
+
+it('retries held 400s only when forced, after every other login, in turns, and once after an unforced pass skipped them', async () => {
+  useClock()
+  const mock = vi.mocked(fetchClaudeOAuthUsage)
+  const failing = new Map<string, number>()
+  let sent: string[] = []
+  mock.mockImplementation(async (t) => {
+    sent.push(t)
+    return failing.has(t) ? Promise.reject(errOf(failing.get(t)!)) : okUsage(25)
+  })
+  const passAt = async (s: RateLimitService, sec: number, ...forces: boolean[]) => {
+    vi.setSystemTime(start + sec * 1_000)
+    sent = []
+    const sweeps = Promise.all(forces.map((force) => open(s, force)))
+    await (await tick(INACTIVE_CLAUDE_PACING_MS * 4), sweeps)
+    return sent
+  }
+
+  const service = new RateLimitService()
+  setIds(service, 'bad1 bad2 back good', true)
+  void ['bad1', 'bad2', 'back'].forEach((id) => failing.set(`tok-${id}`, 400))
+  for (const pass of [0, 1, 2]) {
+    await passAt(service, pass * 120, false)
+  }
+  failing.delete('tok-back')
+  expect(await passAt(service, 360, false)).toEqual(['tok-good'])
+  expect((await rowOf(service, 'back'))?.status).toBe('error')
+  // The open above skipped the held logins, so one Refresh inside its debounce may ask for them alone.
+  expect(await passAt(service, 375, true)).toEqual(['tok-bad1'])
+  expect(await passAt(service, 390, true)).toEqual([])
+  expect(await passAt(service, 480, true)).toEqual(['tok-good', 'tok-bad2'])
+  // A Refresh that joins a running open still gets its retry.
+  expect(await passAt(service, 600, false, true)).toEqual(['tok-good', 'tok-back', 'tok-bad1'])
+  expect(await rowOf(service, 'back')).toMatchObject({
+    status: 'ok',
+    session: { usedPercent: 25 }
+  })
+
+  const renewed = (clearClaudeUsageAdmissionForTests(), new RateLimitService())
+  setIds(renewed, 'bad idle', true)
+  void (failing.set('tok-bad', 400), failing.set('tok-idle', 401))
+  for (const pass of [10, 11]) {
+    await passAt(renewed, pass * 120, false)
+  }
+  testState.tokensByDir.set('/accounts/idle', 'tok-idle-new')
+  expect(await passAt(renewed, 1_440, true)).toEqual(['tok-idle-new', 'tok-bad'])
+  expect((await rowOf(renewed, 'idle'))?.status).toBe('ok')
+})

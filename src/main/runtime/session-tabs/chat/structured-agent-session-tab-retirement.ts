@@ -36,26 +36,3 @@ export function retireStructuredAgentSessionTabFrom(
     new Set([tab.id])
   )
 }
-
-/** Retire only after proven close; missing/older runtime methods and snapshot errors must not turn a settled stop into release_unknown. No renderer required. */
-export function retireSettledStructuredWorkerTab(
-  sessionId: string,
-  runtime:
-    | {
-        retireStructuredAgentSessionTabFromSnapshot?: (
-          sessionId: string,
-          expectedTabId?: string
-        ) => boolean
-      }
-    | undefined,
-  expectedTabId: string | null
-): void {
-  if (!expectedTabId) {
-    return
-  }
-  try {
-    runtime?.retireStructuredAgentSessionTabFromSnapshot?.(sessionId, expectedTabId)
-  } catch (error) {
-    console.warn('[orchestration] structured worker tab retirement failed', sessionId, error)
-  }
-}

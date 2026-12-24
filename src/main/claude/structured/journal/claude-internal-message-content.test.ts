@@ -5,12 +5,12 @@ import { claudeTranscriptRowFrame } from '../../transcripts/claude-local-command
 import { claudeConversationForkBoundary } from '../../transcripts/claude-conversation-fork-boundary'
 import { isCompletedClaudeTurn } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-completed-turn'
 import { extractAssistantTextFromLine } from '../../../../shared/agent-hook-listener/transcript-entry-text'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { decodeClaudeTurnLifecycle } from '../../../native-chat/transcript-decoding/transcript-turn-lifecycle'
 import {
   consumeClaudeSessionLine,
   createClaudeSessionParseState
 } from '../../../ai-vault/scanners/claude/session-scanner-primary-parsers'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const ZERO_USAGE = {
   input_tokens: 0,
@@ -153,7 +153,7 @@ describe('claude synthetic no-response message filtering', () => {
       }
     })
     const stripped = claudeMessageWithoutSyntheticText(withToolUse)
-    const strippedMessage = stripped && isRecord(stripped.message) ? stripped.message : null
+    const strippedMessage = stripped && isPlainRecord(stripped.message) ? stripped.message : null
     expect(strippedMessage?.content).toEqual([
       { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: '/tmp/a' } }
     ])

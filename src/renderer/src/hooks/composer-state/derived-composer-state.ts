@@ -125,14 +125,14 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
       return linkedPR
     }
     const fromName = parseGitHubIssueOrPRLink(name)
-    if (fromName && fromName.type === 'pr') {
-      // Require the resolved selected-repo slug to match, preventing links to a foreign same-numbered PR.
-      if (
-        selectedRepoSlug &&
-        githubRepoIdentityKey(fromName.slug) === githubRepoIdentityKey(selectedRepoSlug)
-      ) {
-        return fromName.number
-      }
+    // Require the resolved selected-repo slug to match, preventing links to a foreign same-numbered PR.
+    if (
+      fromName &&
+      fromName.type === 'pr' &&
+      selectedRepoSlug &&
+      githubRepoIdentityKey(fromName.slug) === githubRepoIdentityKey(selectedRepoSlug)
+    ) {
+      return fromName.number
     }
     return null
   }, [linkedPR, name, selectedRepoSlug])

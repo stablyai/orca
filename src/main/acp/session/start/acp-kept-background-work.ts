@@ -37,7 +37,7 @@ export async function carryKeptAcpBackgroundWork(
     translator.children.carryRunning(kept?.openWork('subagent') ?? [])
   }
   const history = child.events?.journalHistory?.()
-  if (taskIds.length === 0 || !translator || !history) {
+  if (!translator || !history) {
     return
   }
   const namespace = translator.providerSessionId
@@ -50,16 +50,43 @@ export async function carryKeptAcpBackgroundWork(
     const { itemId } = rows.item('item', providerKey(key), namespace)
     return history.readInOrder((reads) => reads.itemDetail(itemId)).catch(() => null)
   }
-  for (let at = 0; at < taskIds.length; at += READ_BATCH) {
-    const batch = taskIds.slice(at, at + READ_BATCH)
-    for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
-      const blocks = row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
-      for (const live of blocks.map((block) =>
-        translator.backgroundTasks.restate(block, namespace, wakeTaskIds.has(block.taskId))
-      )) {
-        if (live) {
-          child.lane?.publishChildWork(live)
+  if (taskIds.length > 0) {
+    const lastTurn = await history.reads.newestTurn().catch(() => null)
+    // An open turn is activity now, however long ago it began.
+    const lastTurnAt =
+      lastTurn?.state === 'running'
+        ? Date.now()
+        : (lastTurn?.completedAt ?? lastTurn?.startedAt ?? 0)
+    for (let at = 0; at < taskIds.length; at += READ_BATCH) {
+      const batch = taskIds.slice(at, at + READ_BATCH)
+      for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
+        const blocks = row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
+        // Carry resumes the saved silence deadline; a fresh clock here would extend it on every reattach.
+        const resumedAt = Math.max(lastTurnAt, row?.observedAt ?? 0) || Date.now()
+        for (const live of blocks.map((block) =>
+          translator.backgroundTasks.restate(
+            block,
+            namespace,
+            wakeTaskIds.has(block.taskId),
+            resumedAt
+          )
+        )) {
+          if (live) {
+            child.lane?.publishChildWork(live)
+          }
         }
+      }
+    }
+  }
+  if (child.spec.dialect?.wakeSettlesBackgroundTasks === true) {
+    // The daemon no longer lists an expired shell as open; its saved row still names the receipt.
+    const expired = await history.reads
+      .acpBackgroundTasks({ agent, namespace, thread: namespace })
+      .catch(() => [])
+    for (const item of expired) {
+      const blocks = item.body.kind === 'message' ? backgroundTaskBlocks(item.body.blocks) : []
+      for (const block of blocks) {
+        translator.backgroundTasks.restate(block, namespace)
       }
     }
   }

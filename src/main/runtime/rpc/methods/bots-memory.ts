@@ -14,13 +14,15 @@ import {
   BotMemoryUndo
 } from '../../../../shared/rpc-contract/bots-params'
 import type {
+  BotMemoryAuthor,
   BotMemoryHistoryRow,
   BotMemoryHistoryView
 } from '../../../../shared/bots/bot-memory-history'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 // Requests waiting on one history read share one view: a stalled disk holds no work per request.
 const historyViews = new WeakMap<
@@ -43,6 +45,11 @@ async function historyView(
   }))
 }
 
+/** Who asked for a change that names no chat: the owner in Settings, or an `orca` command. */
+function unnamedAuthor({ caller }: Pick<RpcContext, 'caller'>): BotMemoryAuthor {
+  return isAgentRpcCaller(caller) ? { kind: 'owner', via: 'cli' } : { kind: 'owner' }
+}
+
 export const BOT_MEMORY_METHODS = [
   defineMethod({
     // The one way a fact leaves a bot's MEMORY.md: a turn end puts back any other removal.
@@ -58,7 +65,7 @@ export const BOT_MEMORY_METHODS = [
           bot.id,
           botHomeFolder(bot),
           params.fact,
-          caller ? { kind: 'bot', sessionId: caller } : { kind: 'owner' }
+          caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context)
         )
       }
     }
@@ -79,7 +86,7 @@ export const BOT_MEMORY_METHODS = [
       await context.runtime.bots.memory.change(
         bot.id,
         botHomeFolder(bot),
-        { kind: 'owner' },
+        unnamedAuthor(context),
         (file) => {
           if (params.fact === undefined) {
             const asked = quickAddBotMemoryChange(file, params.text, botMemoryDate(new Date()))

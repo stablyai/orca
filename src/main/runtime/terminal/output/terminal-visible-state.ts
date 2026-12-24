@@ -247,10 +247,11 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
   }
 
   /** The caught-up screen when it proves the tail's blocked text was erased in place (#24187, #55072). */
-  protected readScreenClearingBlockedTailForPty(ptyId: string): string | null {
+  protected readScreenClearingBlockedTailForPty(ptyId: string, tailText: string): string | null {
     return readScreenClearingBlockedTail({
       agent: () => this.getPaneAgentForTuiIdle(ptyId),
       readScreen: () => this.readCaughtUpRuledScreen(ptyId),
+      tailText,
       clearStamp: () => this.clearWaitBlockedStamp(ptyId)
     })
   }

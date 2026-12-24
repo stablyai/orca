@@ -8,11 +8,13 @@ import {
   loadMailboxMessagesByIds
 } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
 import {
-  deleteAudienceCacheEntry,
   ensureAudienceBucketOrdered,
-  getRunMailboxAudienceCache,
-  insertAudienceCacheEntries,
   type CachedAudienceEntry
+} from '../../../../orchestration/db/messages/audience-bucket'
+import {
+  deleteAudienceCacheEntry,
+  getRunMailboxAudienceCache,
+  insertAudienceCacheEntries
 } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import { runOwnsDirectMessageSql } from '../../../../orchestration/db/runs/run-coordinator-mail-routing'
 import type { StructuredMailProvenanceCache } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'

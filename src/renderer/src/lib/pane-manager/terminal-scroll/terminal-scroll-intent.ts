@@ -281,16 +281,13 @@ export function restoreTerminalStructuralScrollIntent(
       ? current.baseY - Math.max(0, snapshot.baseY - snapshot.viewportY)
       : snapshot.viewportY
   const targetY = clampTerminalViewportY(requestedY, current.baseY)
-  if (current.viewportY !== targetY) {
-    if (!safeTerminalScrollCall(() => terminal.scrollToLine?.(targetY))) {
-      // Renderer teardown can reject scrolling; retain the intended pin for retry instead of latching transient bottom geometry.
-      writeIntentSnapshot(terminal, 'pinnedViewport', {
-        bufferType: current.bufferType,
-        viewportY: targetY,
-        baseY: current.baseY
-      })
-      return
-    }
+  if (
+    current.viewportY !== targetY &&
+    !safeTerminalScrollCall(() => terminal.scrollToLine?.(targetY))
+  ) {
+    // Renderer teardown can reject scrolling; retain the intended pin for retry instead of latching transient bottom geometry.
+    writeIntentSnapshot(terminal, 'pinnedViewport', { ...current, viewportY: targetY })
+    return
   }
   const existing = readStoredIntent(terminal)
   // Shorter scrollback indicates rebuild; relatching would overwrite the durable pin with cleared line zero.

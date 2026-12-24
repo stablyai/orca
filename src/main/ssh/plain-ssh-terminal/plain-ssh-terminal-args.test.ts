@@ -63,6 +63,15 @@ describe('plain SSH terminal argv', () => {
     ])
   })
 
+  it('passes every stored identity in order, and only the edited key once identityFile differs', () => {
+    const identityFiles = ['/keys/first', '/keys/second']
+    const identityArgs = (identityFile: string): string[] =>
+      buildPlainSshTerminalArgs({ ...manual, identityFile, identityFiles }).slice(2, -4)
+
+    expect(identityArgs('/keys/first')).toEqual(['-i', '/keys/first', '-i', '/keys/second'])
+    expect(identityArgs('/keys/edited')).toEqual(['-i', '/keys/edited'])
+  })
+
   it('passes Windows paths and option-like hosts as single argv elements, after --', () => {
     const windows: SshTarget = {
       ...manual,

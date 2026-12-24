@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import {
   getFileExplorerOperationRoute,
@@ -88,7 +89,7 @@ export function useQuickOpenWorkspaceSymbols({
         })
         .catch((err: unknown) => {
           if (!controller.signal.aborted) {
-            const rawMsg = err instanceof Error ? err.message : String(err)
+            const rawMsg = errorMessage(err)
             setSettled({
               key: requestKey,
               symbols: [],

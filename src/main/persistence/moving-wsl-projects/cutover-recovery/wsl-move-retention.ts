@@ -22,6 +22,7 @@ import {
   runWslMovedRowPurgePass,
   type WslMovedRowPurgeStore
 } from './wsl-move-moved-row-purge-pass'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Bounded like a desktop rewrite store: a busy profile must not hold every later pass.
 export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
@@ -62,7 +63,7 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
   } catch (error) {
     // Unreadable: no mark is added or removed, since none can be explained.
     warn(
-      `[wsl-move] Could not read the move journal to reconcile retained rows: ${describe(error)}`
+      `[wsl-move] Could not read the move journal to reconcile retained rows: ${errorMessage(error)}`
     )
     return null
   }
@@ -126,7 +127,7 @@ export function runWslMoveRetentionPass(
     runPass(options).catch((error: unknown) => {
       // Marks are idempotent and a move becomes `retained` only after its marks are durable.
       ;(options.warn ?? console.warn)(
-        `[wsl-move] Retaining moved projects paused: ${describe(error)}`
+        `[wsl-move] Retaining moved projects paused: ${errorMessage(error)}`
       )
       return null
     })
@@ -154,8 +155,4 @@ export function installWslMoveRetention(options: WslMoveRetentionOptions): () =>
       schedule()
     }
   })
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

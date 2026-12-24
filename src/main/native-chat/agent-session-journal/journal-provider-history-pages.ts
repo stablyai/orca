@@ -4,15 +4,12 @@ import type {
   JournalSqlReaderResult
 } from './journal-sql-reader-protocol'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limit'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 type History = Extract<JournalSqlPointReadResult, { kind: 'pi-history' | 'codex-history' }>
 type Collection = string[] | Set<string> | Map<string, string | null>
 export type HistoryChunk = { field: string; values: Collection }
 const budget = JOURNAL_READER_REPLY_BYTE_LIMIT / 8
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 
 // Native copies retain both the original ordered IDs and their membership set.
 function* collections(history: History['history']): Generator<[string, Collection]> {
@@ -22,14 +19,14 @@ function* collections(history: History['history']): Generator<[string, Collectio
     }
   }
   const origin = 'origin' in history && history.origin
-  const ids = isRecord(origin) && isRecord(origin.raw) && origin.raw.ids
+  const ids = isPlainRecord(origin) && isPlainRecord(origin.raw) && origin.raw.ids
   if (Array.isArray(ids) && ids.length && ids.every((id) => typeof id === 'string')) {
     yield ['origin', ids]
   }
 }
 
 function withIds(origin: unknown, ids: Collection | undefined) {
-  if (!isRecord(origin) || !isRecord(origin.raw) || !Array.isArray(ids)) {
+  if (!isPlainRecord(origin) || !isPlainRecord(origin.raw) || !Array.isArray(ids)) {
     throw new Error('invalid history origin')
   }
   return { ...origin, raw: { ...origin.raw, ids } }

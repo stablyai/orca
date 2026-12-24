@@ -1,5 +1,6 @@
 import { whenBrowserRoutePartitionsReady } from './browser-route-partition-retirement-gate'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   deriveBrowserRoutePartitionStorageScope,
   deriveLocalSshBrowserRoutePartitionStorageScope
@@ -130,9 +131,6 @@ function storageDependencies(): BrowserRoutePartitionStorageDependencies {
 
 function reportStorageFailures(stage: string, failures: readonly unknown[]): void {
   for (const failure of failures) {
-    console.warn(
-      `[browser-route-partition] ${stage} failed:`,
-      failure instanceof Error ? failure.message : String(failure)
-    )
+    console.warn(`[browser-route-partition] ${stage} failed:`, errorMessage(failure))
   }
 }

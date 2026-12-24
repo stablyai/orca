@@ -67,6 +67,18 @@ export async function isStaleUnfinishedRollout(path: string): Promise<boolean> {
   }
 }
 
+/** An abandoned zero-byte rollout holds no fork link. A torn header may have lost one. */
+export async function isStaleEmptyRollout(path: string): Promise<boolean> {
+  try {
+    const entry = await lstat(path)
+    return (
+      entry.isFile() && entry.size === 0 && Date.now() - entry.mtimeMs >= UNFINISHED_HEADER_GRACE_MS
+    )
+  } catch {
+    return false
+  }
+}
+
 async function readDirectory(path: string): Promise<Stats | null> {
   try {
     const entry = await lstat(path)

@@ -24,10 +24,10 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupRead } from './bot-group-operations'
-import { hostBotsKey, readHostBots } from './host-bots-read'
+import { hostBotsKey, readHostBots } from './core/host-bots-read'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
-import type { PhoneBot } from './host-bots-operations'
-import { startHostBotRefresh } from './host-bot-refresh'
+import type { PhoneBot } from './core/host-bots-operations'
+import { startHostBotRefresh } from './core/host-bot-refresh'
 import {
   botChangeBotIds,
   botChangeConcerns,

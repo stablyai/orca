@@ -6,6 +6,7 @@ import {
   readClaudePermissionMode,
   readClaudeReportedPermissionMode
 } from '../startup/claude-structured-init-proof'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ClaudeFullAccessPolicy = {
   /** Each raw stdout chunk, no later than the SDK reads it. */
@@ -21,10 +22,6 @@ export type ClaudeFullAccessPolicy = {
   picked: (fullAccess: boolean) => void
   close: () => void
   retained: () => { partialChars: number; requests: number }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** Auto-approves exactly where the chat's latest pick is Full access and Claude, in wire order,
@@ -55,9 +52,9 @@ export function createClaudeFullAccessPolicy(
 
   const remember = (request: unknown): void => {
     if (
-      !isRecord(request) ||
+      !isPlainRecord(request) ||
       request.type !== 'control_request' ||
-      !isRecord(request.request) ||
+      !isPlainRecord(request.request) ||
       request.request.subtype !== 'can_use_tool'
     ) {
       return
@@ -87,7 +84,7 @@ export function createClaudeFullAccessPolicy(
     } catch {
       return
     }
-    if (!isRecord(frame)) {
+    if (!isPlainRecord(frame)) {
       return
     }
     if (frame.type === 'control_request') {
@@ -96,7 +93,7 @@ export function createClaudeFullAccessPolicy(
     }
     if (frame.type === 'control_response') {
       // Initialize's reply resends requests still waiting for an answer.
-      const response = isRecord(frame.response) ? frame.response : null
+      const response = isPlainRecord(frame.response) ? frame.response : null
       // Initialize's reply also names the mode Claude opened in, ahead of any Plan Orca restores.
       const opened = readClaudeOpenedPermissionMode(response?.response)
       if (mode === undefined && opened !== null && opened !== 'plan') {

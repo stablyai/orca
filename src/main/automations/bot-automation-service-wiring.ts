@@ -2,7 +2,9 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
 import type { AutomationBotLauncher } from './launch/automation-launch'
+import type { BotPrecheckHomeOf } from './dispatch/bot-automation-precheck-env'
 import { runtimeBotAutomationSessions } from '../bots/bot-automation-sessions'
+import { recordedAutomationHome } from '../bots/bot-conversation-acts-for'
 import { bindLookAroundToAutomations } from '../bots/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
 import { runtimeBotRunResults } from '../bots/bot-run-results'
@@ -72,8 +74,11 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
       }
     }
   )
+  const botPrecheckHomeOf: BotPrecheckHomeOf = (bot, target) =>
+    recordedAutomationHome(runtime, bot, target)
   return {
     botDispatcher,
+    botPrecheckHomeOf,
     onRunRefused: runtimeBotRunRefusals(runtime),
     onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)
   }

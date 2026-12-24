@@ -13,10 +13,10 @@ import {
 import {
   installedLeaveLines,
   installLeaveLines,
-  leaveLineReplyId,
   leaveLines,
   THREAD_LEFT_LINE
 } from '../external-conversations/external-conversation-leave-lines'
+import { leaveLineReplyId } from '../external-conversations/external-conversation-leave-line-rows'
 import { installExternalConversations } from '../external-conversations/external-conversations-install'
 import {
   getStructuredAgentSessionHost,

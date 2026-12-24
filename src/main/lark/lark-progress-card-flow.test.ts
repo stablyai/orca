@@ -513,7 +513,7 @@ describe('Lark quiet progress card flows', () => {
       patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, store, id, msgId, card)
     })
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
-    expect(raw.patchCardMessage.mock.calls[1]).toEqual([
+    expect(raw.patchCardMessage.mock.calls[1]?.slice(0, 2)).toEqual([
       'om_card_2',
       expect.objectContaining({
         config: expect.objectContaining({ summary: { content: 'Working…' } })
@@ -744,7 +744,7 @@ describe('Lark quiet progress card flows', () => {
       patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, store, id, msgId, card)
     })
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
-    expect(raw.patchCardMessage.mock.calls[1]).toEqual([
+    expect(raw.patchCardMessage.mock.calls[1]?.slice(0, 2)).toEqual([
       'om_card_2',
       expect.objectContaining({
         config: expect.objectContaining({ summary: { content: 'Working…' } })

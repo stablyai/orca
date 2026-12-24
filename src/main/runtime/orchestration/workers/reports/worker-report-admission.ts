@@ -6,7 +6,7 @@ import type {
   WorkerDispatchState
 } from '../../db/orchestration-records'
 
-// Unknown start/stop cannot prove exit; the worker's report outranks uncertainty (docs/reference/ssh-execution-boundary.md).
+// Unknown start/stop cannot prove exit; the worker's report outranks uncertainty (docs/agents-md-refs/ssh-execution-boundary.md).
 export const UNPROVEN_WORKER_STATES = [
   'start_unknown',
   'stop_unknown'

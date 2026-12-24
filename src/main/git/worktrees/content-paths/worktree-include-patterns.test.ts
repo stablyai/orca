@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { resolveWorktreeIncludePaths } from './worktree-include-file'
+import { withoutLinkedWorktrees } from './worktree-include-patterns'
 
 let repo: string
 
@@ -88,6 +89,12 @@ it('copies the rest of a matched folder when a literal line names a file inside 
   ])
 })
 
+it('still copies matches when an unnamed ignored folder has a bracket in its name', async () => {
+  write('.gitignore', '.envrc\n[[]slug]/\nnode_modules/\n')
+  write('[slug]/.envrc')
+  expect(await resolveLines('**/.envrc')).toEqual(['.envrc', 'svc-a/.envrc', 'svc-b/.envrc'])
+})
+
 it('never copies a folder that holds another worktree', async () => {
   git('worktree', 'add', '-q', join(repo, '.agent/worktrees/one'), '-b', 'one')
   write('.agent/worktrees/one/.envrc')
@@ -98,4 +105,53 @@ it('never copies a folder that holds another worktree', async () => {
   symlinkSync(join(repo, 'node_modules'), join(repo, 'dangling.log'), 'junction')
   expect(await resolveLines('.agent/settings.json', '.agent*')).toEqual(['.agent/settings.json'])
   expect(await resolveLines('*.log')).toEqual(['dangling.log', 'debug.log', 'keep-out.log'])
+})
+
+it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
+  const checkout = join(repo, '.agent', 'one')
+  git('worktree', 'add', '-q', checkout, '--detach')
+  write('.agent/one/inside.log')
+  write('.agent/one-more/keep.log')
+  symlinkSync(join(repo, '.agent'), join(repo, 'parent.log'), 'junction')
+  symlinkSync(repo, join(repo, 'root.log'), 'junction')
+  expect(
+    await withoutLinkedWorktrees(
+      repo,
+      [
+        '.agent',
+        '.agent/one',
+        '.agent/one/inside.log',
+        '.agent/one-more/keep.log',
+        'parent.log',
+        'root.log',
+        'svc-a/.envrc',
+        'svc-b/.envrc'
+      ],
+      2
+    )
+  ).toEqual(['.agent/one-more/keep.log', 'svc-a/.envrc'])
+})
+
+it('includes files inside gitignored subdirectories under a named parent', async () => {
+  write('.gitignore', 'apps/web/\npackages/ui/\nnode_modules/\n')
+  write('apps/web/.env')
+  write('apps/web/node_modules/pkg/.env')
+  write('packages/ui/.env')
+  expect(await resolveLines('apps/*/.env')).toEqual(['apps/web/.env'])
+  expect(await resolveLines('apps/**/.env')).toEqual(['apps/web/.env'])
+  expect(await resolveLines('packages/*/.env')).toEqual(['packages/ui/.env'])
+  write('.gitignore', '/config/\n')
+  write('config/config/a.json')
+  expect(await resolveLines('*/config/*.json')).toEqual(['config/config/a.json'])
+})
+
+it('still searches an ignored folder whose own name a pattern spells out', async () => {
+  write('.gitignore', 'config/config/\npackages/config/\n')
+  write('config/tracked')
+  write('packages/tracked')
+  git('add', 'config/tracked', 'packages/tracked')
+  write('config/config/a.json')
+  write('packages/config/.env')
+  expect(await resolveLines('config/**', '!config/*/')).toEqual(['config/config/a.json'])
+  expect(await resolveLines('config/*.json', '**/.env')).toEqual(['packages/config/.env'])
 })

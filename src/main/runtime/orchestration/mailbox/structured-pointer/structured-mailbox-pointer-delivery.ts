@@ -292,9 +292,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         this.parkIfStillOwned(mailboxHandle, selectedFor, currentReservedTypes)
         return
       }
-      const batch = selectOwnedMail(this.deps, selection)
-      if (batch.length === 0) {
-        if (this.settledState.needsSettling(mailboxHandle, target.sessionId)) {
+      const batch = await selectOwnedMail(this.deps, selection)
+      if (!batch?.length) {
+        if (!batch || this.settledState.needsSettling(mailboxHandle, target.sessionId)) {
           continue
         }
         this.burst.end(mailboxHandle)

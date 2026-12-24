@@ -2,7 +2,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -33,40 +33,16 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           'auto.components.settings.experimental.search.6b5a56ac35',
           'Floating animated pet in the bottom-right corner.'
         ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.051203d37c',
-            'pet'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.b54cea709b',
-            'sidekick'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.2a33975d72',
-            'mascot'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.9f5609bfb8',
-            'overlay'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.65df471ab2',
-            'animated'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.791fefc0b0',
-            'corner'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.9af7a518db',
-            'character'
-          )
-        ]
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['auto.components.settings.experimental.search.051203d37c', 'pet'],
+          ['auto.components.settings.experimental.search.b54cea709b', 'sidekick'],
+          ['auto.components.settings.experimental.search.2a33975d72', 'mascot'],
+          ['auto.components.settings.experimental.search.9f5609bfb8', 'overlay'],
+          ['auto.components.settings.experimental.search.65df471ab2', 'animated'],
+          ['auto.components.settings.experimental.search.791fefc0b0', 'corner'],
+          ['auto.components.settings.experimental.search.9af7a518db', 'character']
+        ])
       },
       agentDashboard: {
         title: translate(
@@ -77,40 +53,16 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           'auto.components.settings.experimental.search.agentDashboard.description',
           'Track agents across worktrees on a board or in a separate window.'
         ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentDashboard.agent',
-            'agent'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentDashboard.dashboard',
-            'dashboard'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentDashboard.kanban',
-            'kanban'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentDashboard.popout',
-            'pop-out'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentDashboard.board',
-            'board'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentDashboard.inWindow',
-            'in-window'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentDashboard.worktrees',
-            'worktrees'
-          )
-        ]
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['auto.components.settings.experimental.search.agentDashboard.agent', 'agent'],
+          ['auto.components.settings.experimental.search.agentDashboard.dashboard', 'dashboard'],
+          ['auto.components.settings.experimental.search.agentDashboard.kanban', 'kanban'],
+          ['auto.components.settings.experimental.search.agentDashboard.popout', 'pop-out'],
+          ['auto.components.settings.experimental.search.agentDashboard.board', 'board'],
+          ['auto.components.settings.experimental.search.agentDashboard.inWindow', 'in-window'],
+          ['auto.components.settings.experimental.search.agentDashboard.worktrees', 'worktrees']
+        ])
       },
       sharedCodexServers: {
         title: translate(
@@ -121,20 +73,11 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           'auto.components.settings.experimental.search.sharedCodexServers.description',
           'Run Codex chats with matching settings in one process.'
         ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.sharedCodexServers.codex',
-            'codex'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.sharedCodexServers.memory',
-            'memory'
-          )
-        ]
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['auto.components.settings.experimental.search.sharedCodexServers.codex', 'codex'],
+          ['auto.components.settings.experimental.search.sharedCodexServers.memory', 'memory']
+        ])
       },
       agentHibernation: {
         title: translate(
@@ -145,32 +88,14 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           'auto.components.settings.experimental.search.agentHibernation.description',
           'Stop idle background agent terminals. Supported sessions resume when reopened. Manually started agents may use current defaults.'
         ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentHibernation.agent',
-            'agent'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentHibernation.agents',
-            'agents'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentHibernation.sleep',
-            'sleep'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentHibernation.minutes',
-            'minutes'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.agentHibernation.terminal',
-            'terminal'
-          )
-        ]
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['auto.components.settings.experimental.search.agentHibernation.agent', 'agent'],
+          ['auto.components.settings.experimental.search.agentHibernation.agents', 'agents'],
+          ['auto.components.settings.experimental.search.agentHibernation.sleep', 'sleep'],
+          ['auto.components.settings.experimental.search.agentHibernation.minutes', 'minutes'],
+          ['auto.components.settings.experimental.search.agentHibernation.terminal', 'terminal']
+        ])
       },
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),
@@ -180,21 +105,15 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           'settings.experimental.bunAotRuntime.description',
           'Download a native runtime for faster startup and lower memory use.'
         ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.bun', 'bun'),
-          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.aot', 'aot'),
-          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.runtime', 'runtime'),
-          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.memory', 'memory'),
-          ...translateSearchKeyword(
-            'settings.experimental.bunAotRuntime.kw.performance',
-            'performance'
-          ),
-          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
-        ]
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.bunAotRuntime.kw.bun', 'bun'],
+          ['settings.experimental.bunAotRuntime.kw.aot', 'aot'],
+          ['settings.experimental.bunAotRuntime.kw.runtime', 'runtime'],
+          ['settings.experimental.bunAotRuntime.kw.memory', 'memory'],
+          ['settings.experimental.bunAotRuntime.kw.performance', 'performance'],
+          ['settings.experimental.bunAotRuntime.kw.startup', 'startup']
+        ])
       },
       macTerminalHostIdentity: {
         title: translate(
@@ -205,25 +124,13 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           'settings.experimental.macTerminalHostIdentity.description',
           'Stops terminals on this Mac from losing your local network after an Orca update or crash.'
         ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword(
-            'settings.experimental.macTerminalHostIdentity.kw.localNetwork',
-            'local network'
-          ),
-          ...translateSearchKeyword('settings.experimental.macTerminalHostIdentity.kw.lan', 'lan'),
-          ...translateSearchKeyword(
-            'settings.experimental.macTerminalHostIdentity.kw.noRoute',
-            'no route to host'
-          ),
-          ...translateSearchKeyword(
-            'settings.experimental.macTerminalHostIdentity.kw.terminal',
-            'terminal'
-          )
-        ]
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.macTerminalHostIdentity.kw.localNetwork', 'local network'],
+          ['settings.experimental.macTerminalHostIdentity.kw.lan', 'lan'],
+          ['settings.experimental.macTerminalHostIdentity.kw.noRoute', 'no route to host'],
+          ['settings.experimental.macTerminalHostIdentity.kw.terminal', 'terminal']
+        ])
       },
       slackQuestionCards: {
         title: translate(
@@ -234,20 +141,14 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           'settings.experimental.slackQuestionCards.description',
           'Bots ask in Slack with a card when an item needs your answer.'
         ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.slack', 'slack'),
-          ...translateSearchKeyword(
-            'settings.experimental.slackQuestionCards.kw.question',
-            'question'
-          ),
-          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.cards', 'cards'),
-          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.bots', 'bots'),
-          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.items', 'items')
-        ]
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.slackQuestionCards.kw.slack', 'slack'],
+          ['settings.experimental.slackQuestionCards.kw.question', 'question'],
+          ['settings.experimental.slackQuestionCards.kw.cards', 'cards'],
+          ['settings.experimental.slackQuestionCards.kw.bots', 'bots'],
+          ['settings.experimental.slackQuestionCards.kw.items', 'items']
+        ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )

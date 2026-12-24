@@ -2,16 +2,16 @@ import type {
   AgentChildWorkEvidence,
   AgentChildWorkEvidenceHandle
 } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import {
+  ACP_BACKGROUND_TASK_ID_PREFIX,
+  isSettledBackgroundTaskState
+} from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import { AGENT_CHILD_WORK_ID_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
-// Keep task Stop handles distinct from subagent handles.
-const TASK_ID_PREFIX = 'acp-task:'
-
 export function acpBackgroundTaskHandle(taskId: string): AgentChildWorkEvidenceHandle {
-  return { idKind: 'task_id', id: `${TASK_ID_PREFIX}${taskId}` }
+  return { idKind: 'task_id', id: `${ACP_BACKGROUND_TASK_ID_PREFIX}${taskId}` }
 }
 
 export function acpBackgroundTaskRemovedEvidence(
@@ -27,7 +27,9 @@ export function acpBackgroundTaskRemovedEvidence(
 }
 
 export function acpBackgroundTaskStopId(childId: string): string | undefined {
-  return childId.startsWith(TASK_ID_PREFIX) ? childId.slice(TASK_ID_PREFIX.length) : undefined
+  return childId.startsWith(ACP_BACKGROUND_TASK_ID_PREFIX)
+    ? childId.slice(ACP_BACKGROUND_TASK_ID_PREFIX.length)
+    : undefined
 }
 
 function backgroundTaskBlocks(event: ProviderTimelineEvent) {

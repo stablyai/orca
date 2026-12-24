@@ -7,7 +7,7 @@ import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity
 
 type ModelWaitHookEvent = Pick<
   AgentHookEventPayload | IncomingAgentHookEvent,
-  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession'
+  'paneKey' | 'toolAgentId' | 'toolUseId' | 'providerSession' | 'connectionId'
 >
 
 /** Model time, the stopwatch Claude's hooks can keep: a turn is open, no lead tool runs, no one is asked. */
@@ -22,7 +22,7 @@ export type TerminalModelWait = {
   stillWaiting: () => boolean
   /** The screen shows a tool running: model time can only start after it. */
   toolSeenRunning: () => void
-  /** The lead Claude's transcript, as its last hook named it. */
+  /** The lead Claude's transcript, as its last hook named it; absent when a relay carried that hook. */
   transcriptPath?: string
   /** True once per stretch: a repeat look's notice is already in mail, so it needs no read. */
   firstTranscriptLook: () => boolean
@@ -144,7 +144,11 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     wait.since = at
     wait.session = session ?? wait.session
     if (lead) {
-      wait.transcriptPath = event.providerSession?.transcriptPath ?? wait.transcriptPath
+      // A relayed hook names a file in its own host or distro, which a local read could mistake.
+      wait.transcriptPath =
+        event.connectionId === null
+          ? (event.providerSession?.transcriptPath ?? wait.transcriptPath)
+          : undefined
     }
     if (lead && name === 'UserPromptSubmit') {
       wait.tools.clear()

@@ -36,6 +36,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   agentNeverStarted: 'Automation agent never started after the prompt was submitted.',
   agentNoCompletion: 'Automation agent did not report completion.',
   agentInterrupted: 'The agent was interrupted before it finished this run.',
+  agentStoppedOnError: '{{agent}} stopped on an error before it finished this run.',
   watchTimedOut: 'Orca stopped watching this run after 6h without a completion signal.',
   agentDidNotReceiveQueuedPrompt:
     '{{agent}} did not receive this queued prompt. Open the chat before running again.',
@@ -89,7 +90,7 @@ export type AutomationLaunchStepTimeoutCode =
   | 'chatDidNotTakeRun'
   | 'terminalDidNotStart'
 
-/** Chat-run outcomes that name the agent, e.g. "Claude". */
+/** Run outcomes that name the agent, e.g. "Claude". */
 export type AutomationAgentNamedFailureCode =
   | 'agentDidNotReceiveQueuedPrompt'
   | 'agentCouldNotConfirmPromptOpenChatRunningItAgain'
@@ -101,6 +102,7 @@ export type AutomationAgentNamedFailureCode =
   | 'agentResultNotRecorded'
   | 'agentNoResultWithin6h'
   | 'agentUnconfirmedAfterRestart'
+  | 'agentStoppedOnError'
   | 'agentStoppedReporting'
 
 /** Optional wire/persisted fields next to the English `error`; absent on older hosts and records. */

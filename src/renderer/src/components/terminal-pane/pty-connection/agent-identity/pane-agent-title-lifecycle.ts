@@ -6,6 +6,12 @@ import {
 } from '@/components/terminal-pane/agent-status/agent-idle-edge'
 import { useAppStore } from '@/store/index'
 
+export type PaneAgentTitleLifecycle = {
+  onAgentBecameIdle: (title: string, meta?: AgentIdleEdgeMeta) => void
+  onAgentBecameWorking: () => void
+  onAgentExited: () => void
+}
+
 export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): void {
   // Completion must mark durable pane attention even without BEL; delayed BEL dispatch and main dedup prevent duplicate OS notices.
   session.onAgentBecameIdle = (title: string, meta?: AgentIdleEdgeMeta): void => {

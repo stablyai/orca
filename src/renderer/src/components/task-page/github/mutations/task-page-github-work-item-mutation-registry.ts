@@ -18,8 +18,8 @@ import {
   taskPageGitHubSnapshotKey
 } from './task-page-github-work-item-mutation-keys'
 import { clearTaskPageGitHubQuietStates } from '../refresh/task-page-github-work-item-quiet-state'
-type Listener = () => void
-const listeners = new Set<Listener>()
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+const listeners = createListenerSet()
 const pendingByKey = new Map<string, PendingOp>()
 const generations = new Map<string, number>()
 const confirmedSnapshots = new Map<string, GitHubAssignableUser[]>()
@@ -28,16 +28,9 @@ const itemSourceScopeByItemKey = new Map<string, string | null>()
 const stickyHideByItemKey = new Map<string, StickyHideEntry>()
 const softHiddenItemKeys = new Set<string>()
 let mutationQueryKey: string | null = null
-export function subscribeTaskPageGitHubMutationRegistry(listener: Listener): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeTaskPageGitHubMutationRegistry = listeners.subscribe
 export function notifyTaskPageGitHubMutationRegistry(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 export function getTaskPageGitHubSoftHiddenItemKeys(): ReadonlySet<string> {
   return softHiddenItemKeys

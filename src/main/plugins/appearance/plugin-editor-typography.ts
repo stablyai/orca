@@ -34,15 +34,6 @@ export function createPluginEditorTypographySource(
   }
 }
 
-/** The source `editor.readTypography` reads, with `editor.typography.changed` emitted to `events`. */
-export function bindPluginEditorTypography(
-  store: EditorTypographyStore,
-  events: () => PluginEvents | null
-): PluginEditorTypographySource {
-  watchPluginEditorTypography({ store, events })
-  return createPluginEditorTypographySource(store)
-}
-
 /**
  * `editor.typography.changed`: after a settings write or an editor zoom, emit when what the file
  * editor resolves differs from before. Why track it while nobody listens: a listener that joins

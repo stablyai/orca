@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { BotFirstScreen } from '../bots/BotFirstScreen'
+import { BotFirstScreen } from '../bots/create/BotFirstScreen'
 import { NativeChatWaitingAgentMailRows } from './queue/NativeChatWaitingAgentMailRows'
 import { NativeChatWaitingAgentMailRowsContext } from './queue/NativeChatWaitingAgentMailActions'
 import {

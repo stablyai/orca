@@ -9,15 +9,13 @@ import { parseAgentMcpConfigText } from '../mcp-servers/agent-configs/agent-mcp-
 import { hasMcpEntryToolRestriction } from '../../shared/mcp/agent-mcp-bridge-entry'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 function parseStringHeaders(value: unknown): Record<string, string> | undefined | null {
   if (value === undefined || value === null) {
     return undefined
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const out: Record<string, string> = {}
@@ -31,7 +29,7 @@ function parseStringHeaders(value: unknown): Record<string, string> | undefined 
 }
 
 function parseHttpMcpEntry(name: string, raw: unknown): McpServer | null {
-  if (!name.trim() || !isRecord(raw) || raw.disabled === true || raw.enabled === false) {
+  if (!name.trim() || !isPlainRecord(raw) || raw.disabled === true || raw.enabled === false) {
     return null
   }
   // Never forward an unfiltered session copy that would re-enable user-restricted tools.
@@ -110,7 +108,7 @@ export async function readAntigravityOwnHttpMcpServersForEnv(
   if (parsed.mcpServers === undefined) {
     return []
   }
-  if (!isRecord(parsed.mcpServers)) {
+  if (!isPlainRecord(parsed.mcpServers)) {
     console.warn(
       `[antigravity] ${location.path} has a non-object mcpServers; its MCP servers aren't forwarded`
     )

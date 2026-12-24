@@ -1,4 +1,3 @@
-import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type {
   Tab,
@@ -210,7 +209,3 @@ export type TabsSlice = {
     options?: WorkspaceSessionHydrationOptions
   ) => void
 }
-
-type TabsStateCreator = StateCreator<AppState, [], [], TabsSlice>
-export type TabsSliceSet = Parameters<TabsStateCreator>[0]
-export type TabsSliceGet = Parameters<TabsStateCreator>[1]

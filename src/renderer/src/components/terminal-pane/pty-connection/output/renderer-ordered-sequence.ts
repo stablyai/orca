@@ -1,6 +1,20 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type RendererOrderedSequence = {
+  rendererOrderedPtyId: string | null
+  rendererOrderedSeq: number | null
+  rendererChannelSeqPtyId: string | null
+  rendererChannelSeq: number | null
+  resetRendererOrderedSeqForPtyExit: (exitedPtyId: string) => void
+  recordRendererOrderedSeq: (meta?: Pick<PtyDataMeta, 'seq'>) => void
+  observeRendererOrderedSeqRegression: (meta: PtyDataMeta | undefined) => void
+  getHiddenRendererDataAfterOrderedSeq: (
+    data: string,
+    meta: PtyDataMeta | undefined
+  ) => string | null
+}
+
 export function bindRendererOrderedSequence(session: ConnectPanePtySession): void {
   session.recordRendererOrderedSeq = function (meta?: Pick<PtyDataMeta, 'seq'>): void {
     if (typeof meta?.seq !== 'number') {

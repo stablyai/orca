@@ -101,39 +101,31 @@ fi
 `
 }
 
+/** Compact: shares the pane's command line with the startup command (powershell-osc133-bootstrap.ts). */
 export function getPowerShellOmpShellWrapper(): string {
-  const subcommands = OMP_SUBCOMMANDS.map((value) => `'${value}'`).join(', ')
+  const skip = ['help', '--help', '-h', '--version', '-v', ...OMP_SUBCOMMANDS].join(' ')
   return `# Why: OMP does not auto-load Orca's managed status extension; wrap only
 # interactive launch invocations so subcommands such as \`omp config\` keep
 # their normal argv shape.
-function Global:__OrcaOmpShouldSkipExtension {
-    param([string]$Name)
-    $skip = @("help", "--help", "-h", "--version", "-v") + @(${subcommands})
-    return $skip -contains $Name
-}
 if ($env:ORCA_OMP_STATUS_EXTENSION) {
     function Global:omp {
-        $orcaUseExtension = -not (__OrcaOmpShouldSkipExtension -Name ([string]($args[0])))
-        $orcaStatus = 0
-        $orcaCommand = Get-Command omp -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+        $orcaExt = $env:ORCA_OMP_STATUS_EXTENSION
+        $orcaCommand = Get-Command omp -CommandType Application,ExternalScript -ea 0 | Select-Object -First 1
         if (-not $orcaCommand) {
             Write-Error "omp executable not found"
-            $orcaStatus = 127
-        } elseif ($orcaUseExtension -and $env:ORCA_OMP_STATUS_EXTENSION -and
-            (Test-Path -LiteralPath $env:ORCA_OMP_STATUS_EXTENSION)) {
-            if ($args.Count -gt 0 -and $args[0] -eq "launch") {
-                $orcaLaunchArgs = @($args | Select-Object -Skip 1)
-                & $orcaCommand.Source launch --extension $env:ORCA_OMP_STATUS_EXTENSION @orcaLaunchArgs
-            } else {
-                & $orcaCommand.Source --extension $env:ORCA_OMP_STATUS_EXTENSION @args
-            }
-            $orcaStatus = $LASTEXITCODE
-        } else {
-            & $orcaCommand.Source @args
-            $orcaStatus = $LASTEXITCODE
+            $global:LASTEXITCODE = 127
+            return
         }
-
-        $global:LASTEXITCODE = $orcaStatus
+        if ('${skip}'.Split(' ') -contains [string]$args[0] -or
+            -not $orcaExt -or -not (Test-Path -LiteralPath $orcaExt)) {
+            & $orcaCommand.Source @args
+        } elseif ($args[0] -eq "launch") {
+            $orcaLaunchArgs = @($args | Select-Object -Skip 1)
+            & $orcaCommand.Source launch --extension $orcaExt @orcaLaunchArgs
+        } else {
+            & $orcaCommand.Source --extension $orcaExt @args
+        }
+        $global:LASTEXITCODE = $LASTEXITCODE
     }
 }
 `

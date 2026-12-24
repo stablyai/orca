@@ -10,7 +10,7 @@ import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcri
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow

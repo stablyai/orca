@@ -37,8 +37,6 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
-import './structured-agent-session-turns-prompt'
-import './structured-agent-session-turns-cancel'
 
 export type AgentSessionTurnContext = {
   forkInstall?: JournalForkInstall

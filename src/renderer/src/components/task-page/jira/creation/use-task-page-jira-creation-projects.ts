@@ -185,5 +185,3 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
   nextModel.handleNewJiraIssueProjectTriggerKeyDown = handleNewJiraIssueProjectTriggerKeyDown
   return Object.assign(nextModel, { newJiraIssueAssignee, setNewJiraIssueAssignee })
 }
-
-export type TaskPageJiraCreationProjectsModel = ReturnType<typeof useTaskPageJiraCreationProjects>

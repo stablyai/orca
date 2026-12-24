@@ -626,6 +626,33 @@ describe('rich markdown table cell pipes', () => {
   })
 })
 
+describe('rich markdown merged table cells', () => {
+  it('keeps every value under its heading', () => {
+    const editor = createTestEditor('x')
+    try {
+      editor.commands.setContent(
+        `<table>
+          <tr><th rowspan="2">Region</th><th colspan="3">Sales</th></tr>
+          <tr><th>2023</th><th colspan="2">2024</th></tr>
+          <tr><td colspan="2">Total</td><td colspan="2">32</td></tr>
+        </table>`
+      )
+      expect(editor.getMarkdown()).toBe(
+        [
+          '',
+          '| Region | Sales |      |',
+          '| ------ | ----- | ---- |',
+          '|        | 2023  | 2024 |',
+          '| Total  |       | 32   |',
+          ''
+        ].join('\n')
+      )
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
 describe('rich markdown linked images', () => {
   it.each([
     [

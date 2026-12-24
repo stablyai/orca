@@ -7,7 +7,6 @@ import type { BrowserPageInitializationActionParams } from '../../../../shared/b
 import type { z } from 'zod'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
-import '../../../browser/network/execution-routes/browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import {
   type ClientHostedBrowserRpcRoute,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { useAppStore } from '@/store'
-import { isContextualTourSessionConsumed } from '@/store/slices/ui/ui-slice-tour-actions'
+import { isContextualTourSessionConsumed } from '@/store/slices/ui/contextual-tour-start-gates'
 import { hasFeatureInteraction } from '../../../../../../shared/feature-education/interactions/feature-interactions'
 import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 

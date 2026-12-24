@@ -24,7 +24,12 @@ it('retires queued replay when the pane is disposed before the replay starts', a
   bindBeginReattachLiveDataDeferral(session)
   bindReattachLiveDataDeferral(session)
   bindReplayDataDrain(session)
-  session.pendingReplayData = { ptyId: 'pty-1', streamGeneration: 1, data: 'hello' }
+  session.pendingReplayData = {
+    ptyId: 'pty-1',
+    generation: 1,
+    streamGeneration: 1,
+    data: 'hello'
+  }
   session.scheduleReplayDataDrain()
   const queued = session.replayWriteQueue
   session.disposed = true

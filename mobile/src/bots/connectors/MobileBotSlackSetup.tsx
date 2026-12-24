@@ -24,12 +24,13 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { slackErrorMessage } from './mobile-slack-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import {
+  SlackAdminStep,
   SlackConnectOnly,
   SlackOrcaStep,
   SlackPickStep,
@@ -144,6 +145,8 @@ export function MobileBotSlackSetup(props: {
       />
     )
   }
+  // Slack has the request, or refused: there is nothing left to cancel.
+  const asked = step.kind === 'admin' && step.approval !== 'needed'
   const header = (
     <SheetHeader
       title={
@@ -152,7 +155,10 @@ export function MobileBotSlackSetup(props: {
           : t('bots.slack.setup.connect', 'Connect Slack')
       }
       subtitle={t('bots.setup.for', 'for {{name}}', { name: props.botName })}
-      leading={{ label: t('bots.slack.setup.cancel', 'Cancel'), onPress: props.onClose }}
+      leading={{
+        label: asked ? t('common.close', 'Close') : t('bots.slack.setup.cancel', 'Cancel'),
+        onPress: props.onClose
+      }}
       trailing={
         tokenStep
           ? {
@@ -197,6 +203,8 @@ export function MobileBotSlackSetup(props: {
             onOnly={() => setup.connectOnly(step.teamId)}
           />
         )
+      case 'admin':
+        return <SlackAdminStep {...props} step={step} onSetUp={setup.setUp} />
       case 'prepare':
         return (
           <>
@@ -338,11 +346,9 @@ export function MobileBotSlackSetup(props: {
       case 'pick':
         return (
           <SlackPickStep
-            client={props.client}
-            hostBots={props.hostBots}
+            {...props}
             teamIds={step.teamIds}
             slack={props.slack.view}
-            online={props.online}
             onPick={setup.setUp}
             onAnother={setup.pasteToken}
           />
@@ -351,13 +357,9 @@ export function MobileBotSlackSetup(props: {
       case 'other-user':
         return (
           <SlackProblemStep
+            {...props}
             kind={step.kind}
             teamId={step.teamId}
-            client={props.client}
-            hostBots={props.hostBots}
-            botName={props.botName}
-            hostName={props.hostName}
-            online={props.online}
             onNewLink={() => setup.setUp(step.teamId)}
           />
         )

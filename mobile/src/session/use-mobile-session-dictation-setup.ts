@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { DictationSetupPollController } from '../dictation/dictation-setup-poll-controller'
-import { usePhoneDictationReady } from '../hooks/use-phone-dictation-ready'
+import { usePhoneDictationReady } from '../dictation/recording/use-phone-dictation-ready'
 import {
   DictationHostUpdateError,
   dictationMicHidden,

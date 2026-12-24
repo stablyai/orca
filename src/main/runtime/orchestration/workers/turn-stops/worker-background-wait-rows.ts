@@ -1,3 +1,4 @@
+import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
@@ -11,6 +12,7 @@ import {
 type StatusRows = {
   getStatusSnapshotForPane: (paneKey: string) => readonly AgentStatusIpcPayload[]
 }
+type ChildWorkRows = Pick<typeof agentHookServer, 'getStructuredChildWorkForPane'>
 
 /** A chat whose turn its own background tasks (or a pending self-wake fallback) hold open. */
 export function chatWaitsOnBackground(
@@ -23,6 +25,21 @@ export function chatWaitsOnBackground(
     hasPendingFallback?.(paneKey) === true ||
     rows.getStatusSnapshotForPane(paneKey).some((row) => agentBackgroundWait(row) !== null)
   )
+}
+
+/** For other agents a background command (a dev server) outlives its turn and explains no silence. */
+function chatRunsInTurnBackgroundCommand(rows: ChildWorkRows, sessionId: string): boolean {
+  return rows
+    .getStructuredChildWorkForPane(chatPaneKey(sessionId))
+    .some(
+      (child) =>
+        child.kind === 'command' &&
+        child.membership === 'live' &&
+        child.state === 'working' &&
+        child.residency === 'background' &&
+        child.parentChildWorkId === undefined &&
+        acpLaunchSpecFor(child.provider)?.dialect.inTurnBackgroundExecute === true
+    )
 }
 
 /** A terminal pane with no row yet (not restored) proves nothing, but a chat lives in this process:
@@ -38,10 +55,11 @@ export function rowsShowWait(
 
 /** The report deps that read background waits from this host's status rows. */
 export function backgroundWaitReportDeps(
-  rows: StatusRows = agentHookServer
+  rows: StatusRows & ChildWorkRows = agentHookServer
 ): Pick<
   WorkerTurnStopReportDeps,
   | 'chatWaitsOnBackground'
+  | 'chatRunsInTurnBackgroundCommand'
   | 'backgroundStopRequestedSince'
   | 'onBackgroundStopRequested'
   | 'bindPendingFallback'
@@ -50,6 +68,8 @@ export function backgroundWaitReportDeps(
   return {
     chatWaitsOnBackground: (sessionId) =>
       chatWaitsOnBackground(rows, sessionId, hasPendingFallback),
+    chatRunsInTurnBackgroundCommand: (sessionId) =>
+      chatRunsInTurnBackgroundCommand(rows, sessionId),
     backgroundStopRequestedSince,
     onBackgroundStopRequested,
     bindPendingFallback: (fn) => {

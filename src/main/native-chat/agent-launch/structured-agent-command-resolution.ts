@@ -19,7 +19,6 @@ import {
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
 } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import '../agent-session-wire/providers/structured-agent-session-adapter'
 import {
   providerDiagnostic,
   withProviderDiagnostic

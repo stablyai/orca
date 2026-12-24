@@ -80,6 +80,7 @@ async function listAgents(
     }),
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined,
+    getProjectGroups: () => [],
     getFolderWorkspaces: () => []
   }
   const runtime = new OrcaRuntimeService(fake(store), undefined, {

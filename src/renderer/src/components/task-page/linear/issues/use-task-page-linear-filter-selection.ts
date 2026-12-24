@@ -109,4 +109,3 @@ export function useTaskPageLinearFilterSelection(model: TaskPageLinearListSelect
   nextModel.showLinearAttributeFilters = showLinearAttributeFilters
   return nextModel
 }
-export type TaskPageLinearFilterSelectionModel = ReturnType<typeof useTaskPageLinearFilterSelection>

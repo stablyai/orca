@@ -4,6 +4,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
+import { errorMessage } from '../../shared/errors/error-message'
 import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -124,7 +125,7 @@ export function recordTurnError(
         item.operationId === operationId
           ? {
               ...item,
-              error: error instanceof Error ? error.message : String(error),
+              error: errorMessage(error),
               ...(error instanceof BotFailureError ? { failure: error.data.botFailure } : {})
             }
           : item

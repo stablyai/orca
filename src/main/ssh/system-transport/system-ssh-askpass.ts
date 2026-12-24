@@ -11,6 +11,7 @@ import {
   POSIX_ASKPASS_WRAPPER,
   supportsSystemSshAskpass
 } from './system-ssh-askpass-prompt'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
   classifySystemSshAskpassPrompt,
@@ -49,10 +50,6 @@ export type CreateSystemSshAskpassBridgeOptions = {
   onInteractionComplete?: () => void
   execPath?: string
   platform?: NodeJS.Platform
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function tokensEqual(expected: Buffer, candidate: unknown): boolean {
@@ -142,7 +139,7 @@ export async function createSystemSshAskpassBridge(
       socket.destroy()
       return
     }
-    if (!isPlainObject(parsed) || !tokensEqual(expectedToken, parsed.token)) {
+    if (!isPlainRecord(parsed) || !tokensEqual(expectedToken, parsed.token)) {
       socket.destroy()
       return
     }

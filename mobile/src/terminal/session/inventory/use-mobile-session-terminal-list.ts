@@ -11,7 +11,32 @@ import { MobileTerminalInventoryRequest } from './mobile-terminal-inventory-requ
 import type { MobileTerminalInventoryRefreshOptions } from './use-mobile-terminal-inventory-recovery'
 import { recomputeOn } from '../../../hooks/recompute-on'
 
-export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamDisplayModel) {
+type MobileSessionTerminalListScope = Pick<
+  MobileSessionTerminalStreamDisplayModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'client'
+  | 'setTerminals'
+  | 'terminalsRef'
+  | 'sessionTabsRef'
+  | 'setTerminalKeyboardMetrics'
+  | 'setTerminalModes'
+  | 'ptyModesRef'
+  | 'terminalCwdRef'
+  | 'subscribeSeqRef'
+  | 'initialModesSeenRef'
+  | 'webReadyHandlesRef'
+  | 'terminalResume'
+  | 'terminalRefs'
+  | 'terminalUnsubsRef'
+  | 'viewportResubscribeBudgetRef'
+  | 'activeHandleRef'
+  | 'showNativeChatRef'
+  | 'unsubscribeTerminal'
+  | 'nativeChatStream'
+>
+
+export function useMobileSessionTerminalList(scope: MobileSessionTerminalListScope) {
   const {
     hostId,
     worktreeId,

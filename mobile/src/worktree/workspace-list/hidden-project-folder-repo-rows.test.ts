@@ -32,16 +32,16 @@ function phoneList(repos: Repo[]) {
     row('app-main', 'app', 'notes-main'),
     row('app-feature', 'app', 'notes-main')
   ]
-  return buildSections(
-    (_key, fallback) => fallback,
-    rows,
-    'manual',
-    NO_WORKSPACE_ROW_FILTERS,
-    '',
-    'repo',
-    new Set(),
-    buildProjectSectionCatalog(served, [], [], null, null)
-  ).flatMap((section) => [
+  return buildSections({
+    t: (_key, fallback) => fallback,
+    worktrees: rows,
+    sortMode: 'manual',
+    filters: NO_WORKSPACE_ROW_FILTERS,
+    search: '',
+    groupMode: 'repo',
+    pinnedIds: new Set(),
+    projectCatalog: buildProjectSectionCatalog(served, [], [], null, null)
+  }).flatMap((section) => [
     `header ${section.repo?.id ?? section.key}`,
     ...section.data.map(
       (item) => `${'  '.repeat(item.view.lineageDepth ?? 0)}item ${item.row.worktreeId}`

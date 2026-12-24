@@ -22,7 +22,11 @@ it('opens no file when the tapped file left the queue', () => {
   )
   const shown: (string | null)[] = []
   function Probe() {
-    const selection = useMobileDiffReviewSelection(queue, { filePath: 'gone.ts', area: 'unstaged' })
+    const selection = useMobileDiffReviewSelection(
+      queue,
+      { filePath: 'gone.ts', area: 'unstaged' },
+      () => {}
+    )
     shown.push(selection.currentItem?.filePath ?? null)
     return null
   }

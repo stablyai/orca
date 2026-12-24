@@ -5,9 +5,9 @@ import type {
   ManagedSkillInstall,
   SkillPlacementResult
 } from '../../../shared/skills/installation/skill-install-contract'
-import { renameSkillPathWithWindowsRetry } from '../filesystem/skill-windows-rename-retry'
 import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 export type SkillInstallReceiptV1 = {
   schemaVersion: 1
@@ -52,7 +52,7 @@ export async function writeSkillStateFile(path: string, value: unknown): Promise
     await handle.close()
   }
   try {
-    await renameSkillPathWithWindowsRetry(temporary, path)
+    await renameWithWindowsRetry(temporary, path)
   } finally {
     await rm(temporary, { force: true }).catch(() => undefined)
   }

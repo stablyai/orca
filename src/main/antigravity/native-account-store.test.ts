@@ -784,6 +784,7 @@ it('uses the Darwin async protection adapter without sync safeStorage calls and 
     decryptString: syncSpy,
     asyncProtection: {
       isProtectedAsync: async () => asyncProtected,
+      describeRefusal: () => 'keychain refused',
       sealAsync: async (plainText) =>
         stallSeal ?? Buffer.from(`async:${Buffer.from(plainText).toString('base64')}`),
       unsealAsync: async (cipher) => {

@@ -10,7 +10,7 @@ import {
 import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
-import { MobileBotWorkerRow } from '../MobileBotWorkerRow'
+import { MobileBotWorkerRow } from '../chat-tree/MobileBotWorkerRow'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
 import { botItemLinkSearchWords } from './MobileBotItemLinkRow'
 import { MobileBotItemLinksPage } from './MobileBotItemLinksPage'

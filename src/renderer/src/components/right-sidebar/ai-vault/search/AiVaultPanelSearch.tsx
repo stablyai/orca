@@ -147,17 +147,14 @@ export function AiVaultPanelSearch({
       'sessionSearch.panel.changed',
       'The index changed while searching. Search again for current results.'
     )
-  } else if (response?.kind === 'results') {
-    if (
-      response.truncated.candidates ||
-      response.truncated.query ||
-      response.truncated.snippets > 0
-    ) {
-      message = t(
-        'sessionSearch.panel.truncated',
-        'Some results or matching text were limited. Narrow your search for more precise results.'
-      )
-    }
+  } else if (
+    response?.kind === 'results' &&
+    (response.truncated.candidates || response.truncated.query || response.truncated.snippets > 0)
+  ) {
+    message = t(
+      'sessionSearch.panel.truncated',
+      'Some results or matching text were limited. Narrow your search for more precise results.'
+    )
   }
   if (
     !message &&

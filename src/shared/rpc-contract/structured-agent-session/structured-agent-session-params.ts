@@ -1,7 +1,6 @@
 import * as z from 'zod'
 import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
-import { TerminalClose } from '../terminal/terminal-unary-params'
 import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
 import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
@@ -11,12 +10,7 @@ import { AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH } from '../../agent-sess
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
-import {
-  CreateIntentParams,
-  OptionsParams,
-  PickedAgent,
-  StructuredAgent
-} from './structured-agent-session-core-params'
+import { OptionsParams, PickedAgent, StructuredAgent } from './structured-agent-session-core-params'
 
 export {
   ProviderHandle,
@@ -49,53 +43,6 @@ export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
     navigation: z.literal('caller').optional()
-  }).strict()
-)
-
-export const SwitchToChatParams = lazyZodSchema(() =>
-  OptionsParams.extend({
-    execution: z
-      .object({
-        invocationId: Identifier('Invalid invocation'),
-        observe: z.boolean().optional(),
-        receipt: z
-          .object({
-            generation: Identifier('Invalid generation'),
-            shown: z.boolean(),
-            retained: z.boolean().optional(),
-            converged: z.boolean().optional()
-          })
-          .strict()
-          .optional(),
-        create: CreateIntentParams.omit({ firstMessage: true }).optional(),
-        source: TerminalClose.required().optional()
-      })
-      .strict()
-      .optional()
-  }).strict()
-)
-
-export const SwitchToTerminalParams = lazyZodSchema(() =>
-  OptionsParams.extend({
-    execution: z
-      .object({
-        invocationId: Identifier('Invalid invocation'),
-        observe: z.boolean().optional(),
-        receipt: z
-          .object({
-            generation: Identifier('Invalid generation'),
-            shown: z.boolean(),
-            retained: z.boolean().optional(),
-            converged: z.boolean().optional()
-          })
-          .strict()
-          .optional(),
-        sourceTabId: Identifier('Invalid tab').optional(),
-        groupId: Identifier('Invalid group').optional(),
-        commandOverride: z.string().max(8192).optional()
-      })
-      .strict()
-      .optional()
   }).strict()
 )
 

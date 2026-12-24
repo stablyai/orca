@@ -2,6 +2,7 @@ import { admitTerminalNoticeLifetime } from '../../provider-notices/terminal-not
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
 import {
@@ -210,8 +211,7 @@ export async function connectIpcPty(
     if (error instanceof PaneAttachMissError) {
       return
     }
-    const message =
-      readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+    const message = readIpcErrorDetail(error) ?? errorMessage(error)
     // The previous PTY was never stopped, so the restart caller must reconnect it instead of
     // treating this as a terminal error.
     if (isWindowsCodexRestartKeptRunning(message)) {
@@ -231,8 +231,7 @@ function handleConnectError(
 ): PtyConnectResult | undefined {
   const { connectionId } = context.transportOptions
   // Unclamped: host diagnoses put the remedy on later lines, and the pane toast renders them all.
-  const message =
-    readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+  const message = readIpcErrorDetail(error) ?? errorMessage(error)
   if (connectionId && options.sessionId && isSshSessionGoneError(message)) {
     return { id: options.sessionId, sessionExpired: true }
   }
@@ -249,7 +248,7 @@ function handleConnectError(
     return undefined
   }
   if (connectionId && options.sessionId && message.includes(SSH_PTY_CONNECTION_MISMATCH_MARKER)) {
-    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/reference/ssh-execution-boundary.md).
+    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/agents-md-refs/ssh-execution-boundary.md).
     return undefined
   }
   if (connectionId && message.includes('No PTY provider for connection')) {

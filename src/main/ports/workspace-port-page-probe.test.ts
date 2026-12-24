@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
@@ -12,8 +13,10 @@ import { scanPlatformListeningPorts } from './local-workspace-platform-port-scan
 import * as portScanCommandClient from './port-scan-command-client'
 import { runPortScanCommandInProcess } from './port-scan-command-execution'
 import { probeWorkspacePortPage } from './workspace-port-page-probe'
+import * as listenerVerify from './workspace-port-listener-verify'
 
 const TINY_ICO = Buffer.from([0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 24, 0, 48, 0, 0, 0, 22, 0, 0, 0])
+const ALT_ICO = Buffer.from([0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 24, 0, 48, 0, 0, 0, 22, 0, 0, 1])
 const SUPPORTS_FAST_VERIFY = process.platform === 'linux' || process.platform === 'darwin'
 
 function boundPort(server: http.Server): number {
@@ -173,6 +176,219 @@ describe('probeWorkspacePortPage listener verification', () => {
         faviconDataUrl: `data:image/x-icon;base64,${TINY_ICO.toString('base64')}`,
         verifyListener: true
       })
+    }
+  )
+
+  it.runIf(SUPPORTS_FAST_VERIFY)(
+    'skips repeated listener verification while metadata is unchanged and re-verifies on change',
+    async () => {
+      let title = 'Close App'
+      let icon = TINY_ICO
+      let servePage = true
+      const server = http.createServer((req, res) => {
+        res.setHeader('Connection', 'close')
+        if (!servePage) {
+          res.writeHead(404)
+          res.end()
+          return
+        }
+        if (req.url === '/favicon.ico') {
+          res.writeHead(200, { 'Content-Type': 'image/x-icon' })
+          res.end(icon)
+          return
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html' })
+        res.end(
+          `<html><head><title>${title}</title><link rel="icon" href="/favicon.ico"></head></html>`
+        )
+      })
+      servers.push(server)
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      const port = boundPort(server)
+      const socketId = await scanOwnSocketId(port)
+      expect(socketId).toBeDefined()
+
+      const verifySpy = vi.spyOn(listenerVerify, 'verifyPortListenerIdentity')
+      try {
+        const request = {
+          host: '127.0.0.1',
+          port,
+          protocol: 'http' as const,
+          expectedPid: process.pid,
+          expectedSocketId: socketId
+        }
+        for (let i = 0; i < 5; i++) {
+          expect(await probeWorkspacePortPage(request)).toEqual({
+            kind: 'page',
+            title: 'Close App',
+            faviconDataUrl: `data:image/x-icon;base64,${TINY_ICO.toString('base64')}`
+          })
+        }
+        expect(verifySpy).toHaveBeenCalledTimes(1)
+
+        title = 'Updated App'
+        for (let i = 0; i < 2; i++) {
+          expect(await probeWorkspacePortPage(request)).toEqual({
+            kind: 'page',
+            title: 'Updated App',
+            faviconDataUrl: `data:image/x-icon;base64,${TINY_ICO.toString('base64')}`
+          })
+        }
+        expect(verifySpy).toHaveBeenCalledTimes(2)
+
+        icon = ALT_ICO
+        expect(await probeWorkspacePortPage(request)).toEqual({
+          kind: 'page',
+          title: 'Updated App',
+          faviconDataUrl: `data:image/x-icon;base64,${ALT_ICO.toString('base64')}`
+        })
+        expect(verifySpy).toHaveBeenCalledTimes(3)
+
+        expect(
+          await probeWorkspacePortPage({
+            ...request,
+            expectedSocketId: `${socketId}999`
+          })
+        ).toEqual({
+          kind: 'page',
+          title: 'Updated App',
+          faviconDataUrl: `data:image/x-icon;base64,${ALT_ICO.toString('base64')}`,
+          verifyListener: true
+        })
+        expect(verifySpy).toHaveBeenCalledTimes(4)
+
+        servePage = false
+        expect(await probeWorkspacePortPage(request)).toEqual({ kind: 'not-page' })
+        servePage = true
+        expect(await probeWorkspacePortPage(request)).toEqual({
+          kind: 'page',
+          title: 'Updated App',
+          faviconDataUrl: `data:image/x-icon;base64,${ALT_ICO.toString('base64')}`
+        })
+        expect(verifySpy).toHaveBeenCalledTimes(5)
+      } finally {
+        verifySpy.mockRestore()
+      }
+    }
+  )
+
+  it.runIf(SUPPORTS_FAST_VERIFY)(
+    'invalidates cached verification when a replacement listener serves changed metadata',
+    async () => {
+      const original = http.createServer((req, res) => {
+        res.setHeader('Connection', 'close')
+        if (req.url === '/favicon.ico') {
+          res.writeHead(200, { 'Content-Type': 'image/x-icon' })
+          res.end(TINY_ICO)
+          return
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html' })
+        res.end(
+          '<html><head><title>Original App</title><link rel="icon" href="/favicon.ico"></head></html>'
+        )
+      })
+      servers.push(original)
+      await new Promise<void>((resolve) => original.listen(0, '127.0.0.1', resolve))
+      const port = boundPort(original)
+      const originalSocketId = await scanOwnSocketId(port)
+      expect(originalSocketId).toBeDefined()
+
+      const staleRequest = {
+        host: '127.0.0.1',
+        port,
+        protocol: 'http' as const,
+        expectedPid: process.pid,
+        expectedSocketId: originalSocketId
+      }
+      expect(await probeWorkspacePortPage(staleRequest)).toEqual({
+        kind: 'page',
+        title: 'Original App',
+        faviconDataUrl: `data:image/x-icon;base64,${TINY_ICO.toString('base64')}`
+      })
+
+      // Spawn the replacement in a separate process so its PID always differs even if a socket id is reused.
+      const replacementScript = `
+        const http = require('node:http');
+        const ico = Buffer.from(${JSON.stringify(TINY_ICO.toString('base64'))}, 'base64');
+        let pageRequests = 0;
+        const server = http.createServer((req, res) => {
+          res.setHeader('Connection', 'close');
+          if (req.url === '/favicon.ico') {
+            res.writeHead(200, { 'Content-Type': 'image/x-icon' });
+            res.end(ico);
+            return;
+          }
+          pageRequests += 1;
+          const title = pageRequests === 1 ? 'Replacement App' : 'Original App';
+          res.writeHead(200, { 'Content-Type': 'text/html' });
+          res.end('<html><head><title>' + title + '</title><link rel="icon" href="/favicon.ico"></head></html>');
+        });
+        process.stdin.once('data', () => {
+          server.listen(${port}, '127.0.0.1', () => process.stdout.write('LISTENING\\n'));
+        });
+        process.stdout.write('READY\\n');
+      `
+      const replacement = spawn(process.execPath, ['-e', replacementScript], {
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+      try {
+        let stdout = ''
+        let stderr = ''
+        const waitForLine = (marker: string): Promise<void> =>
+          new Promise<void>((resolve, reject) => {
+            if (stdout.includes(marker)) {
+              resolve()
+              return
+            }
+            const onStdout = (): void => {
+              if (stdout.includes(marker)) {
+                cleanup()
+                resolve()
+              }
+            }
+            const onExit = (code: number | null): void => {
+              cleanup()
+              reject(new Error(`Replacement server exited (${code}): ${stderr}`))
+            }
+            const cleanup = (): void => {
+              replacement.stdout.off('data', onStdout)
+              replacement.off('exit', onExit)
+            }
+            replacement.stdout.on('data', onStdout)
+            replacement.once('exit', onExit)
+          })
+        replacement.stdout.on('data', (chunk: Buffer) => {
+          stdout += chunk.toString('utf8')
+        })
+        replacement.stderr.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString('utf8')
+        })
+
+        await waitForLine('READY\n')
+        await new Promise<void>((resolve) => original.close(() => resolve()))
+        replacement.stdin.write('go\n')
+        await waitForLine('LISTENING\n')
+
+        expect(await probeWorkspacePortPage(staleRequest)).toEqual({
+          kind: 'page',
+          title: 'Replacement App',
+          faviconDataUrl: `data:image/x-icon;base64,${TINY_ICO.toString('base64')}`,
+          verifyListener: true
+        })
+
+        // Failed verification must evict the prior digest so reverting metadata still requires verification.
+        expect(await probeWorkspacePortPage(staleRequest)).toEqual({
+          kind: 'page',
+          title: 'Original App',
+          faviconDataUrl: `data:image/x-icon;base64,${TINY_ICO.toString('base64')}`,
+          verifyListener: true
+        })
+      } finally {
+        replacement.kill()
+        if (replacement.exitCode === null && replacement.signalCode === null) {
+          await new Promise<void>((resolve) => replacement.once('exit', () => resolve()))
+        }
+      }
     }
   )
 })

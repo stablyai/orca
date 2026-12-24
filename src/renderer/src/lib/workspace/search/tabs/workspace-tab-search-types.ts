@@ -17,8 +17,6 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { AgentMetadata, WorkspaceTabAgentMetadataState } from './workspace-tab-agent-metadata'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { Translate } from '@/i18n/use-translate'
-import './workspace-tab-palette-entry-builder'
-import './workspace-tab-palette-results'
 
 export type WorkspaceTabContentType = Exclude<TabContentType, 'browser' | 'simulator'>
 

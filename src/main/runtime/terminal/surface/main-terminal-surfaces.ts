@@ -130,7 +130,7 @@ export function mainLayoutHoldsPane(runtime: SurfacesOwner, paneKey: string): bo
 }
 
 /** Whether another pane still holds an agent session: a terminal of it that has not exited, or no
- *  terminal at all, which switch-on holds only while main's layout still holds the pane. */
+ *  terminal at all, unless main's layout no longer holds the pane. */
 export function paneHoldsSession(
   runtime: SurfacesOwner,
   paneKey: string,

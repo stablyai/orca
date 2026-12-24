@@ -184,10 +184,12 @@ export async function openWorkerTranscript(
             executionHostId: LOCAL_EXECUTION_HOST_ID
           }
         : null
-    if (log && canOpenAiVaultSessionLogInOrca(log)) {
-      if (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false })) {
-        return true
-      }
+    if (
+      log &&
+      canOpenAiVaultSessionLogInOrca(log) &&
+      (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false }))
+    ) {
+      return true
     }
   }
   return !signal?.aborted && (await noLog()) === true

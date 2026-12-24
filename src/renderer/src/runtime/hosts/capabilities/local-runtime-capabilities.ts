@@ -1,4 +1,5 @@
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 type LocalRuntimeCapabilityObservation =
   | { state: 'unlearned' | 'pending' | 'unavailable' }
@@ -8,22 +9,17 @@ let localGitBashAvailable: boolean | undefined
 let localGitBashAvailableObservedAt: number | null = null
 let refreshPromise: Promise<readonly RuntimeCapability[]> | null = null
 const knownListeners = new Set<(capabilities: readonly RuntimeCapability[]) => void>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function readLocalRuntimeCapabilityObservation(): LocalRuntimeCapabilityObservation {
   return observation
 }
 
-export function subscribeLocalRuntimeCapabilityObservation(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeLocalRuntimeCapabilityObservation = listeners.subscribe
 
 function publish(next: LocalRuntimeCapabilityObservation): void {
   observation = next
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** Called each time a probe lands an answer, so work that needs the capabilities runs when they
@@ -117,10 +113,6 @@ export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapab
     publish({ state: 'pending' })
   }
   return refreshPromise
-}
-
-export function readLocalRuntimeGitBashAvailable(): boolean | undefined {
-  return localGitBashAvailable
 }
 
 export function readLocalRuntimeGitBashObservation(): {

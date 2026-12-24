@@ -24,6 +24,10 @@ export function resolvePaneProjectRuntime(
     : undefined
 }
 
+export type PaneProjectRuntime = {
+  projectRuntime: ProjectExecutionRuntimeResolution | undefined
+}
+
 export function bindPaneProjectRuntime(
   session: ConnectPanePtySession,
   initialState: AppState

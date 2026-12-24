@@ -4,6 +4,7 @@ import type {
   BrowserAgentCursorEvent,
   BrowserAgentPointerPoint
 } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import {
   clearStagedCursor,
   discardRetractedCursor,
@@ -36,7 +37,7 @@ const activeByPage = new Map<string, BrowserAgentActivity>()
 const lastUnclaimedPageIdByWorktree = new Map<string, string>()
 const lastPageIdByChatSession = new Map<string, string>()
 const sinksByPage = new Map<string, BrowserAgentCursorSink>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 const MAX_TRACKED_LAST_PAGES = 200
 
@@ -52,19 +53,6 @@ function setBoundedLastPage(map: Map<string, string>, key: string, browserPageId
     if (oldest !== undefined) {
       map.delete(oldest)
     }
-  }
-}
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
   }
 }
 
@@ -151,7 +139,7 @@ function updateBrowserAgentPage(
   if (pending) {
     sink?.show(pending.event, pending.at)
   }
-  notify()
+  listeners.notify()
 }
 
 /** Streamed points may arrive ahead of the host's activity snapshot. */
@@ -217,7 +205,7 @@ export function useBrowserAgentDrivesAnyPage(
   browserPageIds: readonly (string | null | undefined)[]
 ): boolean {
   const drives = (): boolean => browserPageIds.some((id) => id != null && activeByPage.has(id))
-  return useSyncExternalStore(subscribe, drives, drives)
+  return useSyncExternalStore(listeners.subscribe, drives, drives)
 }
 
 /** The SSH host controlling any of these pages, or null when none is (or a local agent is). */
@@ -233,7 +221,7 @@ export function useBrowserAgentControllerHost(
     }
     return null
   }
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }
 
 /** The page this chat's agent drove most recently; until it has claimed any, what an unclaimed agent in its worktree drove. */
@@ -246,7 +234,7 @@ export function useLastBrowserAgentPageId(
     (chatSessionId ? lastPageIdByChatSession.get(chatSessionId) : undefined) ??
     (worktreeId ? lastUnclaimedPageIdByWorktree.get(worktreeId) : undefined) ??
     null
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }
 
 /** Drop cached activity state referencing a closed browser page. */
@@ -269,13 +257,13 @@ export function forgetBrowserAgentPage(browserPageId: string): void {
     }
   }
   if (changed) {
-    notify()
+    listeners.notify()
   }
 }
 
 /** Drop unclaimed browser activity cached for a removed workspace. */
 export function forgetBrowserAgentWorktree(worktreeId: string): void {
   if (lastUnclaimedPageIdByWorktree.delete(worktreeId)) {
-    notify()
+    listeners.notify()
   }
 }

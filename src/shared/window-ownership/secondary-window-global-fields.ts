@@ -7,8 +7,6 @@ import type { WorkspaceSessionPatch } from '../workspace-session/workspace-sessi
 export const SECONDARY_PRESERVED_GLOBAL_FIELDS: readonly (keyof WorkspaceSessionPatch)[] = [
   'activeConnectionIdsAtShutdown',
   'remoteSessionIdsByTabId',
-  'desktopRelayOwnerByTabId',
-  'desktopRelayAdoptionVersion',
   'sleepingAgentSessionsByPaneKey',
   'terminalPtyIncarnationsByPaneKey',
   'terminalTopologyRevisionByRepoId',

@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { GitHubAttachmentTarget } from '../../../../shared/rpc-contract/github/github-attachment-params'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -41,7 +42,7 @@ export function captureGitHubImageUpload(
         ? getRuntimeEnvironmentRevision(runtime.environmentId)
         : undefined
   }
-  const call = <T>(method: string, params?: unknown, signal?: AbortSignal) =>
+  const call = <T>(method: RpcMethodName, params?: unknown, signal?: AbortSignal) =>
     runtime.kind === 'local' && signal
       ? callAbortableGitHubImageUpload<T>(method, params, signal)
       : callRuntimeRpc<T>(runtime, method, params, { ...options, timeoutMs: 120_000, signal })
@@ -49,13 +50,23 @@ export function captureGitHubImageUpload(
   return async (file, signal) => {
     signal?.throwIfAborted()
     assertGitHubImage(file.type, file.size)
-    supported ??= call<RuntimeStatus>('status.get', undefined, signal).then((status) => {
-      if (!status.capabilities?.includes(GITHUB_IMAGE_ATTACHMENT_CAPABILITY)) {
-        throw new Error(
-          'This Orca server cannot upload images yet. Update it, or use an image URL.'
-        )
-      }
-    })
+    if (!supported) {
+      const probe = call<RuntimeStatus>('status.get', undefined, signal)
+        .then((status) => {
+          if (!status.capabilities?.includes(GITHUB_IMAGE_ATTACHMENT_CAPABILITY)) {
+            throw new Error(
+              'This Orca server cannot upload images yet. Update it, or use an image URL.'
+            )
+          }
+        })
+        .catch((error) => {
+          if (supported === probe) {
+            supported = undefined
+          }
+          throw error
+        })
+      supported = probe
+    }
     await supported
     const contentBase64 = await blobToBase64(file, signal)
     signal?.throwIfAborted()

@@ -21,6 +21,9 @@ const emptyAnonymousThought = lazyZodSchema(() =>
   })
 )
 
+/** `thought_<turn>_<step>[_<retry>]_<block>`: some providers open a new block for every delta. */
+const THOUGHT_BLOCK = /((?:^|:)thought_\d+_\d+(?:_\d+)?)_\d+$/
+
 // Kimi's Bash result is one string: output, then a failure line on a non-zero exit.
 function shellResult(
   output: string,
@@ -93,6 +96,7 @@ export const KIMI_ACP_DIALECT: AcpDialect = {
   probesModelEfforts: 'on-demand',
   // Without forms, Kimi drops every question after the first and offers no free-text answer.
   clientCapabilities: { elicitation: { form: {} } },
+  messageRowId: (messageId) => messageId.replace(THOUGHT_BLOCK, '$1'),
   normalizeToolUpdate,
   // Kimi can forward an empty reasoning field beside each answer delta.
   notification: (method, params) =>

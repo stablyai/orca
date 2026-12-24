@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   resolveSelectedLocalCommand: vi.fn<() => Promise<string>>(async () => 'gh')
 }))
 
-vi.mock('../../../ipc/command-path/command-path-resolver', () => ({
+vi.mock('../../../command-path/command-path-resolver', () => ({
   isCommandOnLocalPath: mocks.isCommandOnLocalPath,
   resolveSelectedLocalCommand: mocks.resolveSelectedLocalCommand
 }))

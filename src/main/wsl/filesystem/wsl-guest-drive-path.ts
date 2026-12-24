@@ -67,11 +67,6 @@ export function guestUncPath(path: string): string {
   return (process.platform === 'win32' ? parseWslUncPath(path)?.linuxPath : null) ?? path
 }
 
-/** True when any value needs the guest to resolve a drive mount. */
-export function hasWindowsDrivePath(paths: readonly string[]): boolean {
-  return paths.some((path) => DRIVE_PATH.test(path))
-}
-
 /**
  * Concrete guest spellings for values that are data rather than shell words (path joins, JSON,
  * comparisons): drive paths ask the distro once per call, WSL UNC paths become their Linux paths,

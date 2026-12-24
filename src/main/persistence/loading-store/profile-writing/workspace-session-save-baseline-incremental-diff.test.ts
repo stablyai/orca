@@ -6,6 +6,7 @@ import {
 } from '../../profile-state/documents/profile-state-domain-patches'
 import { savedEntryJsonEqual } from './saved-entry-json-equality'
 import { WorkspaceSessionSaveBaseline } from './workspace-session-save-baseline'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
@@ -64,7 +65,7 @@ function cloneValue(value: unknown): unknown {
     return value.map(cloneValue)
   }
   if (value instanceof Date) {
-    return new Date(value.getTime())
+    return new Date(value)
   }
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneValue(child)]))
@@ -148,7 +149,7 @@ describe('savedEntryJsonEqual edge cases', () => {
   it('treats toJSON values and boxed primitives as changed even when the output matches', () => {
     const date = new Date(1_700_000_000_000)
     const cases: [unknown, unknown][] = [
-      [date, new Date(date.getTime())],
+      [date, new Date(date)],
       [date, date.toISOString()],
       [{ x: { toJSON: () => undefined }, y: 1 }, { y: 1 }],
       [new Number(1), 1],
@@ -188,9 +189,6 @@ describe('savedEntryJsonEqual edge cases', () => {
 
 type Session = Record<string, unknown>
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
-
 function randomEntry(rand: Rand): unknown {
   return {
     id: pick(rand, ['t1', 't2', 't3']),
@@ -217,7 +215,7 @@ function nextSession(rand: Rand, session: Session): Session {
   for (let edits = 1 + Math.floor(rand() * 3); edits > 0; edits--) {
     const fieldName = `field${Math.floor(rand() * 4)}`
     const current = next[fieldName]
-    const field: Record<string, unknown> = isRecord(current) ? { ...current } : {}
+    const field: Record<string, unknown> = isPlainRecord(current) ? { ...current } : {}
     const keys = Object.keys(field)
     const key = keys.length > 0 ? pick(rand, keys) : 'k0'
     const roll = rand()
@@ -253,7 +251,7 @@ function changedLeafPaths(stored: Session, next: Session): string[] {
   const changed: string[] = []
   for (const [field, value] of Object.entries(next)) {
     const before = stored[field]
-    if (isRecord(value) && isRecord(before)) {
+    if (isPlainRecord(value) && isPlainRecord(before)) {
       for (const [key, entry] of Object.entries(value)) {
         if (entry === undefined || typeof entry === 'function' || typeof entry === 'symbol') {
           continue

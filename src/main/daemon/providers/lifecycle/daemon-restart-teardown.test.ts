@@ -252,15 +252,12 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         try {
           if (process.platform !== 'win32') {
             expect(
-              await pidIdentity.inspectDaemonProcessIdentity(
-                liveOwner.pid,
+              await pidIdentity.inspectDaemonProcessIdentity(liveOwner.pid, {
                 socketPath,
                 tokenPath,
-                liveOwner,
-                undefined,
-                undefined,
-                liveOwner.launchNonce
-              )
+                recorded: liveOwner,
+                requiredLaunchNonce: liveOwner.launchNonce
+              })
             ).toBe('unknown')
           }
         } finally {
@@ -591,15 +588,12 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
     try {
       if (process.platform !== 'win32') {
         expect(
-          await pidIdentity.inspectDaemonProcessIdentity(
-            2_147_483_647,
+          await pidIdentity.inspectDaemonProcessIdentity(2_147_483_647, {
             socketPath,
             tokenPath,
-            { startedAtMs: 1_000 },
-            undefined,
-            undefined,
-            'm2-nonce'
-          )
+            recorded: { startedAtMs: 1_000 },
+            requiredLaunchNonce: 'm2-nonce'
+          })
         ).toBe('mismatch')
       }
     } finally {
@@ -626,7 +620,7 @@ it('preserves eligible uncertain predecessor across restart or throttle and flus
       let spawner!: DaemonSpawner
       spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           step++
           if (step === 1) {
             return {
@@ -685,7 +679,7 @@ it('preserves eligible uncertain predecessor across restart or throttle and flus
     let tSpawner!: DaemonSpawner
     tSpawner = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+      launcher: async ({ onIncumbentReplaced }) => {
         tStep++
         if (tStep === 1) {
           return {

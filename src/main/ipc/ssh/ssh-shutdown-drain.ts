@@ -5,6 +5,7 @@ import {
 } from './ssh-connect-attempt-registry'
 import { connectionManager, portForwardManager } from './ssh-ipc-context'
 import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
+import { pendingSystemSshProxySweeps } from '../../ssh/system-transport/system-ssh-termination'
 import { closeAllPlainSshTerminals } from '../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
 
 // One absolute deadline bounds all phases, including connects stuck before their next cancellation checkpoint.
@@ -20,10 +21,6 @@ export type SshShutdownResult = {
 type SshShutdownTask = { targetId: string; promise: Promise<unknown> }
 
 let sshShutdownDrain: Promise<SshShutdownResult> | null = null
-
-export function resetSshShutdownDrain(): void {
-  sshShutdownDrain = null
-}
 
 async function settleTasksWithinMs(
   tasks: readonly SshShutdownTask[],
@@ -103,6 +100,10 @@ async function drainSshShutdown(inFlight: readonly SshShutdownTask[]): Promise<S
   if (await runPhase('in-flight-join', inFlight)) {
     await runPhase('final-drain', sshShutdownTasks())
   }
+  await runPhase(
+    'final-drain',
+    pendingSystemSshProxySweeps().map((promise) => ({ targetId: '*proxies', promise }))
+  )
 
   if (errors.length > 0 || unfinished.length > 0) {
     // Aggregate quit-path logging to preserve time for the final flush.

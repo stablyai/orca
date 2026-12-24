@@ -4,6 +4,7 @@ import { formatProfileStateStartupFailure } from '../persistence/profile-state/s
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { mainProcessState as state } from './main-process-state'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { errorMessage } from '../../shared/errors/error-message'
 import { setJournalRetirementDesktop } from '../native-chat/agent-session-journal/journal-legacy-retirement-desktop'
 import { acquireDesktopProfileInstanceLock } from './profile-startup/desktop-profile-instance-lock'
 
@@ -41,9 +42,7 @@ export function handleMainProcessPreflightFailure(error: unknown, exitCode = 1):
   const showDialogAndExit = (): void => {
     try {
       // Built here so Linux reads the system-language catalog loaded after ready.
-      const message =
-        formatProfileStateStartupFailure(error, translateMain) ??
-        (error instanceof Error ? error.message : String(error))
+      const message = formatProfileStateStartupFailure(error, translateMain) ?? errorMessage(error)
       dialog.showErrorBox(translateMain('startupFailure.title', 'Orca could not start'), message)
     } catch (dialogError) {
       console.warn('[startup] Could not show startup failure:', dialogError)

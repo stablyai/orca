@@ -181,6 +181,23 @@ export type ResolvedTerminalOpenState = {
   statResult: { isDirectory: boolean; escapesWorktree: boolean }
 }
 
+type LiveCwdLinkFields = Pick<
+  TerminalFileOpenDeps,
+  | 'worktreeId'
+  | 'worktreePath'
+  | 'runtimeEnvironmentId'
+  | 'relativeLinkPath'
+  | 'terminalHandle'
+  | 'relativeLinkCwd'
+>
+
+export type LiveCwdLink = LiveCwdLinkFields & { relativeLinkPath: string; terminalHandle: string }
+
+/** A relative link in a paired terminal, whose host knows the terminal's current folder. */
+export function isLiveCwdLink<T extends LiveCwdLinkFields>(deps: T): deps is T & LiveCwdLink {
+  return Boolean(deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle)
+}
+
 /** Resolve or stat a terminal file path; paired relative links check the terminal's live cwd first. */
 export async function resolveOrStatTerminalFile(
   fileContext: TerminalFileContext,
@@ -237,7 +254,7 @@ export async function resolveOrStatTerminalFile(
     throw new Error(`Unable to open terminal file target: ${mappedFilePath}`)
   }
 
-  if (deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle) {
+  if (isLiveCwdLink(deps)) {
     try {
       const liveOwner = await resolveHostWorkspaceFile(fileContext, deps.relativeLinkPath, {
         ...deps,

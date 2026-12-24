@@ -21,11 +21,9 @@ import {
   paneHistorySessionId
 } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import { savedLeafScrollback } from './saved-leaf-scrollback'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const installingByDir = new Map<string, Promise<string | null>>()
-
-const isEnoent = (err: unknown): boolean =>
-  err instanceof Error && 'code' in err && err.code === 'ENOENT'
 
 type LeafInstallPlan = {
   historyRoot: string
@@ -175,7 +173,7 @@ async function inspectDestination(
     }
     return 'empty-dir'
   } catch (err) {
-    if (isEnoent(err)) {
+    if (isFileMissing(err)) {
       return 'absent'
     }
     throw err
@@ -192,7 +190,7 @@ async function resolveSnapshotPath(
         return candidate
       }
     } catch (err) {
-      if (!isEnoent(err)) {
+      if (!isFileMissing(err)) {
         throw err
       }
     }
@@ -224,7 +222,7 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
       try {
         srcHandle = await open(sourcePath, 'r')
       } catch (err) {
-        if (isEnoent(err)) {
+        if (isFileMissing(err)) {
           await rm(stageDir, { recursive: true, force: true }).catch(() => {})
           return null
         }

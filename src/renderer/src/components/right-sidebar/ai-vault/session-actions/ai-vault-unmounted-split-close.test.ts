@@ -28,7 +28,7 @@ import {
   releaseTerminalScrollIntentKey
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import { createTerminalPtyReleaseActions } from '@/store/terminals/pty/terminal-pty-release'
-import type { TerminalStoreGet, TerminalStoreSet } from '@/store/terminals/terminal-state'
+import type { AppStoreGet, AppStoreSet } from '@/store/types'
 
 const {
   closeTerminalTab,
@@ -253,9 +253,9 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
   const set = ((updater: unknown) => {
     const patch = typeof updater === 'function' ? updater(current) : updater
     current = { ...current, ...patch }
-  }) as unknown as TerminalStoreSet
+  }) as unknown as AppStoreSet
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test harness contains every slice field clearTabPtyId reads.
-  const get = (() => current) as unknown as TerminalStoreGet
+  const get = (() => current) as unknown as AppStoreGet
   current.clearTabPtyId = createTerminalPtyReleaseActions(set, get).clearTabPtyId
   getStoreState.mockImplementation(() => current)
   return { get: () => current }

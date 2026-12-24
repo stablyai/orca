@@ -17,6 +17,27 @@ import {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type ShellCommandInference = {
+  reattachReplayPayloadHasCursorAgentSignal: boolean
+  observeAcceptedShellCommandInput: (data: string) => void
+  shellCommandInferenceSuspendedUntilCommandEnd: boolean
+  getAuthoritativePaneAgent: () => AgentType | undefined
+  getPaneScopedRendererOwner: () => AgentType | undefined
+  clearInferredInterruptWorkingTitle: () => void
+  titleOnlyInterruptTimer: ReturnType<typeof setTimeout> | null
+  clearTitleOnlyInterruptTimer: () => void
+  observeTitleOnlyInterrupt: () => void
+  clearReattachIdleAgentCursorResetTimer: () => void
+  getCurrentTerminalTitle: () => string | null
+  reattachReplayPayloadSignalGeneration: number
+  rememberReattachPayloadAgentSignal: (data: string, imageTitle?: string) => void
+  reattachReplayImageTitle?: string
+  isCursorAgentNativeTitle: (title: string) => boolean
+  hasLiveAgentReattachStatusOrTitleSignal: (imageTitle?: string) => boolean
+  hasLiveAgentReattachSignal: (imageTitle?: string) => boolean
+  shouldPreserveAgentReattachModes: (imageTitle?: string) => boolean
+}
+
 export function installShellCommandInference(session: ConnectPanePtySession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
@@ -220,19 +241,13 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   session.reattachReplayPayloadHasCursorAgentSignal = false
   // Only the latest replay generation may judge post-parse agent-screen evidence.
   session.reattachReplayPayloadSignalGeneration = 0
-  session.rememberReattachPayloadAgentSignal = (
-    data: string,
-    opts: { fullScreenReplay: boolean; imageTitle?: string }
-  ): void => {
+  session.rememberReattachPayloadAgentSignal = (data: string, imageTitle?: string): void => {
     session.reattachReplayPayloadSignalGeneration += 1
     // Post-parse checks for this replay must judge the same title its reset did.
-    session.reattachReplayImageTitle = opts.imageTitle
+    session.reattachReplayImageTitle = imageTitle
     // Agent names in history are not liveness; require restored Cursor screen shape.
-    const signal = hasCursorAgentReattachPayloadScreenSignal(data)
-    // Incremental frames may add evidence; only authoritative full-screen repaint may clear it.
-    session.reattachReplayPayloadHasCursorAgentSignal = opts.fullScreenReplay
-      ? signal
-      : session.reattachReplayPayloadHasCursorAgentSignal || signal
+    session.reattachReplayPayloadHasCursorAgentSignal =
+      hasCursorAgentReattachPayloadScreenSignal(data)
   }
   session.isCursorAgentNativeTitle = (title: string): boolean => {
     return title.trim().toLowerCase() === CURSOR_AGENT_REATTACH_HEADER.toLowerCase()

@@ -9,6 +9,7 @@ import {
   probeCowSupport,
   resolveWorktreeCowHelperPath
 } from '../../../git/worktrees/creation/worktree-cow-clone-helper'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 
 type ExecFileAsync = (
   file: string,
@@ -54,10 +55,6 @@ export class WorktreeLinkedPathTargetExistsError extends Error {
     super(`Worktree linked path target already exists: ${target}`)
     this.name = 'WorktreeLinkedPathTargetExistsError'
   }
-}
-
-function isAlreadyExistsError(error: unknown): boolean {
-  return (error as { code?: unknown })?.code === 'EEXIST'
 }
 
 async function getDarwinFilesystemInfo(
@@ -172,7 +169,7 @@ async function cloneFileWithApfs(
       // link atomically refuses an existing target; rename could clobber one created after preflight.
       await link(tempTarget, target)
     } catch (error) {
-      if (isAlreadyExistsError(error)) {
+      if (hasErrorCode(error, 'EEXIST')) {
         throw new WorktreeLinkedPathTargetExistsError(target)
       }
       throw error
@@ -192,7 +189,7 @@ async function cloneDirectoryWithApfs(
     // Reserve the final directory before copying so a raced user directory cannot be replaced.
     await mkdir(target)
   } catch (error) {
-    if (isAlreadyExistsError(error)) {
+    if (hasErrorCode(error, 'EEXIST')) {
       throw new WorktreeLinkedPathTargetExistsError(target)
     }
     throw error

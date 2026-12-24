@@ -1,6 +1,6 @@
-import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { isCommandToolName } from '../../../native-chat/tools/native-chat-tool-activity'
 import { normalizeToolInput } from '../../../native-chat/tools/native-chat-tool-summary'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export type ShellApprovalDetail = {
   command: string
@@ -18,7 +18,7 @@ export function readShellApprovalDetail(
     return null
   }
   const input = normalizeToolInput(detail)
-  if (!isRecord(input)) {
+  if (!isPlainRecord(input)) {
     return null
   }
   const { command, dangerouslyDisableSandbox, description: modelDescription, ...rest } = input

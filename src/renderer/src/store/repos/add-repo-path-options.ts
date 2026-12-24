@@ -1,6 +1,13 @@
 import type { WslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 
 export type AddRepoPathOptions = {
+  /** Return a folder to the caller without activating its synthetic workspace. */
+  activateFolder?: boolean
+  onNonGitFolder?: (data: {
+    folderPath: string
+    runtimeEnvironmentId?: string
+    displayName?: string
+  }) => void
   runtimeEnvironmentId?: string | null
   /** Overrides the host's basename naming for the new project. */
   displayName?: string

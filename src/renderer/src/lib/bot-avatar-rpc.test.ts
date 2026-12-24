@@ -14,7 +14,7 @@ vi.mock('./bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<typeof BotHosts>()),
   callBotRpc: mocks.rpc
 }))
-vi.mock('@/components/bots/bot-avatar-upload', () => ({ pairedHostAvatarPng: mocks.fit }))
+vi.mock('@/components/bots/avatars/bot-avatar-upload', () => ({ pairedHostAvatarPng: mocks.fit }))
 vi.mock('@/app-shell/platform/web-client-location', () => ({
   isWebClientLocation: mocks.webClient
 }))

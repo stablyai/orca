@@ -16,7 +16,6 @@ import {
 import {
   AccountDisplayPeers,
   emptyAccountDisplayPeers,
-  resolveNativeAccountDisplay,
   type NativeAccountDisplay
 } from './ai-vault-account-display'
 
@@ -193,12 +192,4 @@ export function nativeAccountDisplay(
         keyGroup
       ) ?? emptyAccountDisplayPeers
   }
-}
-
-export function nativeAccountLabel(
-  binding: NativeAccountBinding,
-  inputs: NativeAccountInputs,
-  evidence: NativeAccountEvidence | null
-): string | null {
-  return resolveNativeAccountDisplay(nativeAccountDisplay(binding, inputs, evidence))
 }

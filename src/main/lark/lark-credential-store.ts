@@ -19,6 +19,7 @@ import {
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const LarkAppCredentialSchema = lazyZodSchema(() =>
   z.object({
@@ -72,10 +73,6 @@ export type LarkAppCredentialPatch = Partial<Omit<LarkAppCredential, 'appId' | '
 
 export function defaultLarkCredentialStorePath(userDataPath?: string): string {
   return join(connectorStateFolder('lark', userDataPath), 'apps.enc')
-}
-
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 export class LarkCredentialStore {
@@ -230,7 +227,7 @@ export class LarkCredentialStore {
       try {
         await unlink(this.filePath)
       } catch (error) {
-        if (!isEnoentError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       }

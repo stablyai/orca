@@ -19,6 +19,8 @@ const COMMENTS_PAGE = (after: string) => `comments(first: 100${after}) {
           createdAt
           url
           viewerDidAuthor
+          isMinimized
+          minimizedReason
           author {
             login
             avatarUrl(size: 48)
@@ -111,6 +113,8 @@ type GraphQLIssueDetailsResponse = {
             createdAt?: string | null
             url?: string | null
             viewerDidAuthor?: boolean | null
+            isMinimized?: boolean | null
+            minimizedReason?: string | null
             author?: {
               login?: string | null
               avatarUrl?: string | null

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { botChatFoldKey, type BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import { hostBotChatItems } from './host-bot-chat-items'
-import type { HostBotWorkerBranch } from './host-bot-worker-lines'
+import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
 
 function chat(chatId: string, tab: boolean, workers: string[]): BotChatTreeChat {
   return {

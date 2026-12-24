@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
@@ -165,7 +166,7 @@ async function copyIntoNewFile(sourcePath: string, targetPath: string): Promise<
     }
   })
   if (failed) {
-    const reason = failure instanceof Error ? failure.message : String(failure)
+    const reason = errorMessage(failure)
     throw new Error(
       `Saving to ${targetPath} stopped partway (${reason}). An incomplete file may be left there.`,
       { cause: failure }

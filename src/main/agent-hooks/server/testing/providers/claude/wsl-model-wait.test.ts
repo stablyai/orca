@@ -277,3 +277,36 @@ it('applies spooled Claude events at their own age, skips older ones, keeps cach
   await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
   expect(observed.find((o) => o.paneKey === paneF)).toBeUndefined()
 })
+
+it('offers no transcript to read when a relay carried the hook', async () => {
+  const transcriptPath = '/home/me/.claude/projects/app/session.jsonl'
+  const pathOffered = async (connectionId: string | null): Promise<string | undefined> => {
+    const server = new AgentHookServer()
+    const waits: TerminalModelWait[] = []
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => false,
+      isPlaced: () => true,
+      modelWaitElapsed: async (_paneKey, wait) => {
+        waits.push(wait)
+        return false
+      }
+    })
+    const body = buildBody({
+      session_id: 'session-1',
+      transcript_path: transcriptPath,
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'run'
+    })
+    const event = normalizeHookPayload(createHookListenerState(), 'claude', body, 'production')!
+    server.ingestRemote(buildRelayHookEnvelope(event, 'claude'), connectionId)
+    await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+    expect(waits).toHaveLength(1)
+    return waits[0].transcriptPath
+  }
+
+  expect(await pathOffered(null)).toBe(transcriptPath)
+  expect(await pathOffered('ssh-1')).toBeUndefined()
+  expect(await pathOffered('wsl:Ubuntu')).toBeUndefined()
+})

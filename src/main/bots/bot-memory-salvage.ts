@@ -2,7 +2,7 @@
 // model reads or writes them: fixed patterns pick the candidates, a later journal line on the same
 // work only adds a note to one, and the owner's answer is read by its exact forms alone.
 import { createHash } from 'node:crypto'
-import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { botMemoryLineFact } from '../../shared/bot-memory-line-fact'
 import { keyWords, wordSimilarity } from './bot-memory-line-words'
 
 const DAY_MS = 86_400_000
@@ -119,7 +119,7 @@ export function salvageSupersededBy(
     return null
   }
   const refs = refsOf(candidate.line)
-  const words = keyWords(factText(candidate.line))
+  const words = keyWords(botMemoryLineFact(candidate.line).text)
   const later = journal
     .filter(({ date, line }) => date !== null && date > candidate.date! && line !== candidate.line)
     .toSorted((a, b) => a.date!.localeCompare(b.date!))
@@ -127,18 +127,14 @@ export function salvageSupersededBy(
   const hit = later.findLast(
     ({ line }) =>
       (REVERSAL.test(line) && [...refsOf(line)].some((ref) => refs.has(ref))) ||
-      wordSimilarity(words, keyWords(factText(line))) >= SALVAGE.overlap
+      wordSimilarity(words, keyWords(botMemoryLineFact(line).text)) >= SALVAGE.overlap
   )
   return hit?.line ?? null
 }
 
-function factText(line: string): string {
-  return parseBotMemoryFacts(line)[0]?.text ?? line.trim()
-}
-
 /** A line's date, when it opens with one. */
 export function salvageLineDate(line: string): string | null {
-  return parseBotMemoryFacts(line)[0]?.date ?? null
+  return botMemoryLineFact(line).date
 }
 
 const NUMBERS = /^\d+(?:(?:\s*,\s*|\s+and\s+|\s+)\d+)*$/

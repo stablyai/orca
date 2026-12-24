@@ -11,7 +11,10 @@ import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
   agentSessionCompactionRow
 } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import {
@@ -80,6 +83,23 @@ export function readAcpCompactionUpdate(
     return true
   }
   return update.sessionUpdate === 'agent_thought_chunk'
+}
+
+/** A compaction the agent ran on its own, reported as a tool call. Its row also makes a bot's next
+ *  turn restate its files. */
+export function acpOwnCompaction(
+  update: SessionUpdate | undefined,
+  dialect: Pick<AcpDialect, 'compactionUpdate'>,
+  join: ProviderTimelineJoin
+): ProviderTimelineEvent[] | undefined {
+  const isTool =
+    update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update'
+  const report = isTool ? dialect.compactionUpdate?.(update) : undefined
+  if (report?.status !== 'completed') {
+    return report && []
+  }
+  const item = `compaction:${report.compactionId}`
+  return [{ type: 'item.close', item, body: agentSessionCompactionRow(), join }]
 }
 
 /** Absorbs compaction output; true suppresses rendering the frame. */

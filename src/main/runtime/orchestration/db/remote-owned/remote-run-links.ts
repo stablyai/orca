@@ -10,6 +10,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { REMOTE_RUN_LINK_COLUMNS } from '../remote-row-column-lists'
 import { writtenRow } from './written-row'
 import { escalateWorkerFailure } from '../../workers/reports/worker-failure-escalation'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export type RemoteRunLinkRow = {
   conversation_id: string
@@ -296,7 +297,7 @@ export function noteRemoteRunLinkError(
     .prepare(
       `UPDATE remote_run_links SET last_error = ? WHERE conversation_id = ? AND state <> 'closed'`
     )
-    .run(error instanceof Error ? error.message : String(error), conversationId)
+    .run(errorMessage(error), conversationId)
 }
 
 /** The server answers again: every stop and cancel owed to it is due now instead of after its backoff. */

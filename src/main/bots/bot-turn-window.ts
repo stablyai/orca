@@ -86,6 +86,13 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
   }
 }
 
+/** The typist `readItem` found among the people the agent is shared with; a connector's is no typist. */
+function isSharedTeammate(reading: ItemReading): boolean {
+  return (
+    reading.kind === 'asker' && reading.asker.kind === 'person' && reading.asker.source === 'orca'
+  )
+}
+
 function stampedAsker(
   asker: NonNullable<Extract<AgentJournalItemBody, { kind: 'message' }>['asker']>,
   workspaceId: string | null
@@ -113,7 +120,9 @@ export function readTurnWindow(
   const carried = window.flatMap((item) =>
     carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   )
-  const typedByAnother = window.some(typedOnAnotherDevice)
+  const fromOtherDevices = readings.filter(({ item }) => typedOnAnotherDevice(item))
+  const typedByAnother = fromOtherDevices.length > 0
+  const typedByUnnamed = fromOtherDevices.some(({ reading }) => !isSharedTeammate(reading))
   const requestIds = readings.flatMap((entry) =>
     entry.reading.kind === 'request' ? entry.reading.messageIds : []
   )
@@ -157,6 +166,7 @@ export function readTurnWindow(
       requestIds,
       wokenAt: null,
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),
       ...(origin ? { origin } : {}),
       ...(originPlace ? { originPlace } : {})
@@ -223,6 +233,7 @@ export function readTurnWindow(
       ...(index === 0 ? originOf(openers.map((entry) => entry.reading.wokenAt ?? undefined)) : {}),
       ...(typedByOwner ? { typedByOwner: true as const } : {}),
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
       ...(sentByAgentCli ? { sentByAgentCli: true as const } : {}),
       ...(ran ? { automationRun: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),

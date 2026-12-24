@@ -113,16 +113,6 @@ export function latestNativeChatTurnItemIdSinceSend(
   )
 }
 
-/** The latest cut's automatic-continue identity, when its reset time is known. */
-export function latestUsageLimitContinueIdentity(snapshot: {
-  items: readonly AgentJournalRenderItem[]
-  submissions: readonly AgentJournalCardSubmission[]
-}): UsageLimitContinueIdentity | undefined {
-  return usageLimitContinueIdentity(
-    latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
-  )
-}
-
 /** What a Stop withdraws: the cut's automatic continue, or, with an unknown reset, the one an
  *  account switch can still give it. A cancel of a switched cut matches by turn, so its reset
  *  here is only a placeholder. */
