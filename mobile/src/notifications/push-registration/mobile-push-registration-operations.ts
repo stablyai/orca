@@ -65,14 +65,18 @@ export function pushTokenDigest({ platform, token }: MobilePushToken): string {
 
 export async function sendUnregister(
   client: UnvalidatedRpcRequestPort,
-  token: MobilePushToken | null,
+  token: MobilePushToken,
   timeoutMs: number
 ): Promise<boolean> {
   const reply = await pushRouteUnregister
-    .request(client, token ? { tokenDigest: pushTokenDigest(token) } : undefined, {
-      timeoutMs,
-      failWhenDisconnected: true
-    })
+    .request(
+      client,
+      { tokenDigest: pushTokenDigest(token) },
+      {
+        timeoutMs,
+        failWhenDisconnected: true
+      }
+    )
     .catch(() => null)
   return reply !== null && pushRouteUnregister.interpret(reply).accepted
 }

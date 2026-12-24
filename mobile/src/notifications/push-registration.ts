@@ -108,13 +108,13 @@ async function currentToken(): Promise<MobilePushToken | null> {
   return tokenPromise
 }
 
-// Several phones can share one pairing, so an opt-out names the phone it is for.
+// Several phones can share one pairing; an opt-out that names no phone could clear another's, so it waits.
 async function unregisterThisPhone(
   client: UnvalidatedRpcRequestPort,
   timeoutMs: number
 ): Promise<boolean> {
   const token = await pushTokenOrTimeout(currentToken()).catch(() => null)
-  return sendUnregister(client, token, timeoutMs)
+  return token !== null && sendUnregister(client, token, timeoutMs)
 }
 
 async function reconcileHost(hostId: string): Promise<void> {
@@ -159,7 +159,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   }
   if (!(await loadPushNotificationsEnabled())) {
     // Saved consent recovers a disable even if its pending-record write failed.
-    if (await unregisterThisPhone(client, REQUEST_TIMEOUT_MS)) {
+    if (value.registered.has(hostId) && (await unregisterThisPhone(client, REQUEST_TIMEOUT_MS))) {
       await mutateRecords((current) => {
         current.pending.delete(hostId)
         current.registered.delete(hostId)
@@ -180,15 +180,15 @@ async function reconcileHost(hostId: string): Promise<void> {
   ) {
     return
   }
+  // Recorded first so a lost reply still leaves an opt-out something to clear.
+  await mutateRecords((current) => current.registered.add(hostId))
   if (!(await sendRegister(client, token, filter)) || hostsById.get(hostId) !== state) {
     return
   }
   if (generation !== consentGeneration) {
     await mutateRecords((current) => current.pending.add(hostId))
     void enqueueReconcile(hostId)
-    return
   }
-  await mutateRecords((current) => current.registered.add(hostId))
 }
 
 function enqueueReconcile(hostId: string): Promise<void> {
@@ -278,7 +278,9 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
     state.capabilityProbeStop = null
   }
   await state?.chain
-  if (state?.connection.client && state.supported !== false) {
+  const { registered, pending } = await readRecords()
+  const mayBeRegistered = registered.has(hostId) || pending.has(hostId)
+  if (mayBeRegistered && state?.connection.client && state.supported !== false) {
     await unregisterThisPhone(state.connection.client, REMOVAL_TIMEOUT_MS)
   }
   await mutateRecords((current) => {
