@@ -33,6 +33,13 @@ export type ForegroundProcessProof = {
   validForMs: number
 }
 
+/** Only positive process replacement permits incarnation advance. Sends, turns, titles, transport loss and renderer-only
+ * foreground changes do not prove replacement. Contract for the rebind gate; not yet consumed by sequencers. */
+export type PaneReplacementProof =
+  | { kind: 'accepted-launch'; launchToken: string; ptyIncarnationId: string }
+  | { kind: 'process-replacement'; processIncarnation: string; authorityId: string }
+  | { kind: 'provider-session-attach'; providerSessionId: string }
+
 /** Future capability-negotiated host evidence, bounded and JSON-safe; old peers ignore it. Never infer it from bare agentIdentity. */
 export type PaneAgentIdentityEvidenceWire = {
   source: PaneAgentEvidenceSource
@@ -83,6 +90,9 @@ export type CanonicalPaneAgentIdentity = {
 
 /** Authority order, strongest first. This is the only place precedence is expressed. */
 const SOURCE_RANK: readonly PaneAgentEvidenceSource[] = PANE_AGENT_EVIDENCE_SOURCES
+
+/** Exported for the source/rank drift ratchet; the rank is the canonical source list itself. */
+export const PANE_AGENT_SOURCE_RANK = SOURCE_RANK
 
 /** Reject an unrecognised source instead of silently dropping it from the ranking loop. */
 function sourceRankIndex(source: PaneAgentEvidenceSource): number {
@@ -298,5 +308,27 @@ export function resolveCanonicalPaneAgentIdentity(
     titleOnly: resolved.source === 'title',
     ...(resolved.ambiguousAt ? { ambiguousAt: resolved.ambiguousAt } : {}),
     supersededSources: resolved.supersededSources
+  }
+}
+
+/** Projects the host-local sidecar onto the optional wire shape. Returns undefined when there is
+ *  nothing to publish — absence stays absence, and a bare `agentIdentity` with no sidecar is
+ *  never treated as covered proof by any consumer. */
+export function buildPaneAgentIdentityEvidenceWire(
+  identity: CanonicalPaneAgentIdentity,
+  run?: PaneAgentRunKey,
+  freshness?: { capturedAgeMs: number; validForMs: number }
+): PaneAgentIdentityEvidenceWire | undefined {
+  if (identity.agent === null || identity.source === null) {
+    return undefined
+  }
+  return {
+    source: identity.source,
+    coverage: identity.coverage,
+    ...(run ? { authorityId: run.authorityId, incarnation: run.incarnation } : {}),
+    ...(freshness ? { freshness } : {}),
+    ...(identity.coverage === 'uncovered' && identity.titleOnly
+      ? { titleOnlyActionFallback: true as const }
+      : {})
   }
 }
