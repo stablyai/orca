@@ -34262,6 +34262,11 @@
         "never": "なし",
         "title": "項目を停滞とみなすまでの期間"
       },
+      "autoCompact": {
+        "title": "自動コンパクト",
+        "default": "デフォルト",
+        "percent": "{{percent}}%"
+      },
       "memoryFiles_one": "{{count}} ファイル",
       "memoryFiles_other": "{{count}} ファイル",
       "lookAroundShort": {

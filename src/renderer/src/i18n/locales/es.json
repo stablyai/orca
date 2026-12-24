@@ -34841,6 +34841,11 @@
         "never": "Nunca",
         "title": "Marcar elementos como inactivos después de"
       },
+      "autoCompact": {
+        "title": "Compactación automática",
+        "default": "Predeterminado",
+        "percent": "{{percent}}%"
+      },
       "memoryFiles_one": "{{count}} archivo",
       "memoryFiles_other": "{{count}} archivos",
       "memoryFiles_many": "{{count}} archivos",

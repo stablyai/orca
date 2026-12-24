@@ -34633,6 +34633,11 @@
         "never": "Никогда",
         "title": "Помечать элементы устаревшими через"
       },
+      "autoCompact": {
+        "title": "Автосжатие",
+        "default": "По умолчанию",
+        "percent": "{{percent}}%"
+      },
       "lookAroundShort": {
         "every2h": "2 ч",
         "every4h": "4 ч",

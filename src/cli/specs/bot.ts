@@ -8,7 +8,9 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 import { BOT_CHATS_CLOSE_COMMAND_SPEC } from './bot-chats-close'
 
-const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
+export const BOT_NOTES = [
+  'A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.'
+]
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
