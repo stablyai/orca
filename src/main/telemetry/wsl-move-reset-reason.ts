@@ -37,7 +37,8 @@ const RESET_REASON_PATTERNS: readonly [RegExp, ResetReason][] = [
   [/^pause:/u, 'pause_failed']
 ]
 
-const CODE_IN_DETAIL = /(orcad_migration|wsl_move)_([a-z0-9_]+)/gu
+const OVER_LIMIT = /_(too_many|too_large|too_long|capacity_exceeded)$/u
+const CODE_IN_DETAIL = /(orcad_migration|wsl_move)_([A-Za-z0-9_]+)/gu
 
 // By the code after its `orcad_migration_` prefix; the first prefix that fits names the reason.
 const REASON_BY_MIGRATION_CODE: readonly [string, ResetReason][] = [
@@ -62,11 +63,11 @@ const REASON_BY_MIGRATION_CODE: readonly [string, ResetReason][] = [
   ['folder_workspace_project_group_missing', 'host_rejected'],
   ['project_group_parent_missing', 'host_rejected'],
   // Saved data that failed a check, by what has to be repaired.
-  ['dormant_automation_run_', 'saved_automation_runs_invalid'],
+  ['dormant_automation_run', 'saved_automation_runs_invalid'],
   ['automation_run_history_', 'saved_automation_runs_invalid'],
   ['dormant_automation', 'saved_automation_invalid'],
   ['dormant_workspace_session', 'saved_session_invalid'],
-  ['dormant_client_', 'saved_session_invalid'],
+  ['dormant_client_close_intent', 'saved_session_invalid'],
   ['close_intent_', 'saved_session_invalid'],
   ['dormant_lineage_', 'saved_lineage_invalid'],
   ['dormant_worktree_lineage', 'saved_lineage_invalid'],
@@ -79,11 +80,14 @@ const REASON_BY_MIGRATION_CODE: readonly [string, ResetReason][] = [
   ['terminal_history_', 'saved_history_invalid'],
   ['terminal_restore_', 'saved_history_invalid'],
   ['dormant_scrollback_', 'saved_history_invalid'],
-  ['dormant_ui_', 'saved_ui_invalid'],
-  ['dormant_mobile_selection', 'saved_ui_invalid'],
+  ['dormant_ui_', 'saved_window_state_invalid'],
+  ['dormant_client_state_', 'saved_window_state_invalid'],
+  ['dormant_mobile_selection', 'saved_window_state_invalid'],
   ['manifest_repositor', 'saved_project_invalid'],
   ['manifest_folder_workspace', 'saved_project_invalid'],
   ['manifest_project_group', 'saved_project_invalid'],
+  ['manifest_folderWorkspaces', 'saved_project_invalid'],
+  ['manifest_projectGroups', 'saved_project_invalid'],
   ['dormant_', 'saved_state_invalid'],
   ['manifest_', 'saved_state_invalid']
 ]
@@ -124,7 +128,7 @@ export function wslMoveResetReason(detail: string, errorCode?: string): ResetRea
     const reasons = family === 'wsl_move' ? REASON_BY_MOVE_CODE : REASON_BY_MIGRATION_CODE
     const reason = reasons.find(([prefix]) => code.startsWith(prefix))?.[1]
     if (reason) {
-      return reason
+      return reason.startsWith('saved_') && OVER_LIMIT.test(code) ? 'saved_limit_exceeded' : reason
     }
   }
   return isRecoverableRemoteRuntimeConnectionError({ code: errorCode, message: detail })

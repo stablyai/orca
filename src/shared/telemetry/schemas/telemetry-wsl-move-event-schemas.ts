@@ -61,8 +61,10 @@ export const WSL_MOVE_RESET_REASON_VALUES = [
   'saved_lineage_invalid',
   'saved_workspace_invalid',
   'saved_history_invalid',
-  'saved_ui_invalid',
+  'saved_window_state_invalid',
   'saved_project_invalid',
+  // More rows or bytes than a move carries, whatever the data.
+  'saved_limit_exceeded',
   'saved_state_invalid',
   'journal_failed',
   'host_rejected',
