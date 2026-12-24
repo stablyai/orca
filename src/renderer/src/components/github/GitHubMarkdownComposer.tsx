@@ -25,7 +25,6 @@ import {
 } from '@/components/editor/rich-markdown/links/RichMarkdownLinkBubble'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
-import { RECONCILE_SIZE_CAP_CODE_UNITS } from '@/components/editor/rich-markdown/document/rich-markdown-source-reconcile'
 import {
   createEditableMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble
@@ -69,9 +68,7 @@ type GitHubMarkdownComposerProps = GitHubMarkdownSourceComposerProps & {
 export function GitHubMarkdownComposer(props: GitHubMarkdownComposerProps): React.JSX.Element {
   // Why: as Markdown files open in code mode, text the rich editor would rewrite (footnotes, HTML it can't keep) stays source.
   const [sourceOnly] = useState(
-    () =>
-      props.value.length > RECONCILE_SIZE_CAP_CODE_UNITS ||
-      getMarkdownRichModeUnsupportedReason(props.value, { frontMatter: false }) !== null
+    () => getMarkdownRichModeUnsupportedReason(props.value, { frontMatter: false }) !== null
   )
   const Composer = sourceOnly ? GitHubMarkdownSourceComposer : GitHubRichMarkdownComposer
   return <Composer {...props} />

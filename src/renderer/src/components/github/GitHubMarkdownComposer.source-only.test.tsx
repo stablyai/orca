@@ -17,9 +17,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** Types `typed` at the start of whichever surface the composer shows; returns the text it would save. */
-async function typeAtStart(body: string, typed: string) {
-  const onChange = vi.fn<(value: string) => void>()
+/** Renders the composer once its rich editor, if it shows one, has taken over `body`. */
+async function openComposer(body: string, onChange: (value: string) => void) {
   const mergedMarkdownRef = createRef<() => string>()
   const { container } = render(
     <GitHubMarkdownComposer
@@ -30,14 +29,23 @@ async function typeAtStart(body: string, typed: string) {
     />
   )
   await act(async () => {})
+  const rich = container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')
+  if (rich && !rich.editor.isInitialized) {
+    await act(() => new Promise<void>((resolve) => rich.editor.on('create', () => resolve())))
+  }
+  return { mergedMarkdownRef, rich, textarea: container.querySelector('textarea') }
+}
+
+/** Types `typed` at the start of whichever surface the composer shows; returns the text it would save. */
+async function typeAtStart(body: string, typed: string) {
+  const onChange = vi.fn<(value: string) => void>()
+  const { mergedMarkdownRef, rich, textarea } = await openComposer(body, onChange)
   const changedOnOpen = onChange.mock.calls.length > 0
-  const textarea = container.querySelector('textarea')
-  const rich = container.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')
   act(() => {
     if (textarea) {
       fireEvent.change(textarea, { target: { value: typed + body } })
     } else {
-      rich?.editor?.commands.insertContentAt(1, typed)
+      rich?.editor.commands.insertContentAt(1, typed)
     }
   })
   const value = mergedMarkdownRef.current?.() ?? onChange.mock.calls.at(-1)?.[0]
@@ -148,17 +156,8 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     '1) a\n2) NEW\n3) b\n4) c'
   ]
 ])('%s', async (_name, body, edit, saved) => {
-  const mergedMarkdownRef = createRef<() => string>()
-  const { container } = render(
-    <GitHubMarkdownComposer
-      value={body}
-      onChange={vi.fn()}
-      placeholder="Description"
-      mergedMarkdownRef={mergedMarkdownRef}
-    />
-  )
-  await act(async () => {})
-  act(() => edit(container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!.editor))
+  const { mergedMarkdownRef, rich } = await openComposer(body, vi.fn())
+  act(() => edit(rich!.editor))
 
   expect(mergedMarkdownRef.current?.()).toBe(saved)
 })

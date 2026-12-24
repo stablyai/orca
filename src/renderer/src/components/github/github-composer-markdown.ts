@@ -1,9 +1,13 @@
 import type { Editor } from '@tiptap/react'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
-import { mergeRichMarkdownSource } from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
+import {
+  mergeRichMarkdownSource,
+  type LoadedRichMarkdown
+} from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
 import { registerRichMarkdownBlockSource } from '@/components/editor/rich-markdown/document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
+import { getRichMarkdownSerializationDocument } from '@/components/editor/rich-markdown/schema/rich-markdown-trailing-paragraph'
 import { toLf } from '../../../../shared/editor/saving/editor-line-endings'
 
 export type GitHubComposerMarkdown = {
@@ -24,20 +28,25 @@ export function createGitHubComposerMarkdown(
 ): GitHubComposerMarkdown {
   let applying = false
   let lastSynced = initialValue
-  let source = initialValue
-  let canonical = initialValue
+  let loaded: LoadedRichMarkdown | undefined
 
   const load = (editor: Editor, value: string, setContent?: () => void): void => {
     applying = true
+    let unsplit: LoadedRichMarkdown['unsplit']
     try {
       setContent?.()
+      unsplit = getRichMarkdownSerializationDocument(editor)
       normalizeSoftBreaks(editor)
     } finally {
       applying = false
     }
     lastSynced = value
-    source = value
-    canonical = editor.getMarkdown()
+    loaded = {
+      source: value,
+      canonical: editor.getMarkdown(),
+      unsplit,
+      document: getRichMarkdownSerializationDocument(editor)
+    }
   }
 
   return {
@@ -50,10 +59,13 @@ export function createGitHubComposerMarkdown(
         return null
       }
       const edited = editor.getMarkdown()
-      lastSynced = edited === canonical ? source : edited
+      lastSynced = edited === loaded?.canonical ? loaded.source : edited
       return lastSynced
     },
-    merge: (editor) => mergeRichMarkdownSource(editor, source, canonical, editor.getMarkdown()),
+    merge: (editor) => {
+      const edited = editor.getMarkdown()
+      return loaded ? mergeRichMarkdownSource(editor, loaded, edited) : edited
+    },
     sync: (editor, value) => {
       // Reset on the parent’s post-submit empty value so a successfully posted draft cannot linger.
       if (!value.trim()) {

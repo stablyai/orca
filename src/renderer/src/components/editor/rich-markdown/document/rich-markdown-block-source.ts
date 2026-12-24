@@ -3,7 +3,6 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays } from 'diff'
-import { toLf } from '../../../../../../shared/editor/saving/editor-line-endings'
 import { joinsParagraphs } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -23,23 +22,38 @@ function widestSeparator(blocks: SourceBlock[]): string {
   return (blocks.find((block) => block.separator.includes('\n\n')) ?? blocks[0]).separator
 }
 
-/** The edited text with untouched lines as in `originalSource`, for an editor that splits soft breaks. */
+// The merge blocks Save; up to here dense Markdown stays within a 16 ms frame.
+const MERGE_SIZE_CAP_CODE_UNITS = 8_000
+
+/** A text an editor was given, and what the editor made of it. */
+export type LoadedRichMarkdown = {
+  source: string
+  canonical: string
+  /** Before each line of a paragraph became its own. */
+  unsplit: ProseMirrorNode
+  document: ProseMirrorNode
+}
+
+/** The edited text with untouched lines as in `loaded.source`, for an editor that splits soft breaks. */
 export function mergeRichMarkdownSource(
   editor: Editor,
-  originalSource: string,
-  baseCanonical: string,
+  loaded: LoadedRichMarkdown,
   edited: string
 ): string {
+  const { source: originalSource, canonical: baseCanonical } = loaded
   const context = sourceContexts.get(editor)
   if (edited === baseCanonical) {
     return originalSource
   }
-  if (!edited || !context) {
+  if (
+    !edited ||
+    !context ||
+    Math.max(originalSource.length, edited.length) > MERGE_SIZE_CAP_CODE_UNITS
+  ) {
     return restoreMarkdownSourceEol(edited, originalSource)
   }
   try {
     const shown = getRichMarkdownSerializationDocument(editor)
-    const original = parseUnsplit(editor, context, toLf(originalSource))
     let reopened: ProseMirrorNode | undefined
     const proves = (candidate: string): boolean => {
       const parsed = parseUnsplit(editor, context, candidate)
@@ -47,12 +61,12 @@ export function mergeRichMarkdownSource(
       if (!split.eq(shown) && !split.eq((reopened ??= parse(editor, context, edited)))) {
         return false
       }
-      return !joinsParagraphs(original, parsed)
+      return !joinsParagraphs(loaded.unsplit, parsed)
     }
     // Blocks first: only their separators tell where a paragraph ended in the original.
     return (
       reconcileRichMarkdownBlockSource(editor, originalSource, edited, {
-        original: splitSoftBreakParagraphs(original),
+        original: loaded.document,
         baseCanonical,
         proves
       }) ??
@@ -142,9 +156,10 @@ export function reconcileRichMarkdownBlockSource(
         for (const [index, block] of change.value.entries()) {
           const previous = removed.length === change.count ? removed[index] : undefined
           const canonical =
-            'proves' in proof
+            previous &&
+            ('proves' in proof
               ? canonicalBlocks?.[originalIndex - removed.length + index].source
-              : previous && proof.roundTrip(previous.source)
+              : proof.roundTrip(previous.source))
           const source =
             previous && typeof canonical === 'string'
               ? reconcileSerializedMarkdown({

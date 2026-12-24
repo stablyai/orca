@@ -9,7 +9,7 @@ import { createTablePaddingMatcher } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
 // Bound UTF-16 length so the throwaway safety parse stays within the serialization debounce budget.
-export const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
+const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
 
 // Bound replacement-heavy diffs; canonical fallback handles edits that exceed this budget.
 const RECONCILE_DIFF_TIMEOUT_MS = 10
