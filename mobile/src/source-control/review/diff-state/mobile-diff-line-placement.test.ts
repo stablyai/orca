@@ -50,6 +50,6 @@ it('follows picked lines through a reload and never lands on other code', () => 
   expect(place(6, 6, parse, reset)).toBeNull()
   expect(place(3, 3, parse, reset)).toBeNull()
   expect(place(6, 6, edited, parse, reset)).toBeNull()
-  // The picked line was rewritten here and written anew in `parse`, above the same `}`.
-  expect(place(5, 5, edited, parse.with(4, total[4]), reset)).toBeNull()
+  // The picked line was rewritten, and `parse` now has its old text between the same lines.
+  expect(place(5, 5, parse.with(4, total[4]), edited, reset)).toBeNull()
 })
