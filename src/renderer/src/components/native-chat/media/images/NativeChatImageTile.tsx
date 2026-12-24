@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Image as ImageIcon, ImageOff } from 'lucide-react'
 import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
@@ -45,6 +45,7 @@ export function NativeChatImageTile({
   onRemoteImageLoaded,
   swapVersion,
   remoteLoaded = false,
+  inline = false,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -56,6 +57,7 @@ export function NativeChatImageTile({
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
   remoteLoaded?: boolean
+  inline?: boolean
   className?: string
   imageClassName?: string
 }): React.JSX.Element | null {
@@ -84,6 +86,7 @@ export function NativeChatImageTile({
             stagedScope={stagedScope}
             onOpen={onOpen}
             preview={preview}
+            inline={inline}
             className={className}
             imageClassName={imageClassName}
           />
@@ -99,6 +102,7 @@ export function NativeChatImageTile({
       onOpen={onOpen}
       preview={preview}
       swapVersion={swapVersion}
+      inline={inline}
       className={className}
       imageClassName={imageClassName}
     />
@@ -112,6 +116,7 @@ function NativeChatImageTileContent({
   onOpen,
   preview,
   swapVersion,
+  inline,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -121,6 +126,7 @@ function NativeChatImageTileContent({
   onOpen: () => void
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
+  inline: boolean
   className?: string
   imageClassName?: string
 }): React.JSX.Element | null {
@@ -133,7 +139,11 @@ function NativeChatImageTileContent({
     width: number
     height: number
   } | null>(null)
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLElement>(null)
+  const setRoot = useCallback((element: HTMLElement | null) => {
+    ref.current = element
+  }, [])
+  const Root = inline ? 'span' : 'div'
   if (!paneVisible && near) {
     setNear(false)
   }
@@ -234,8 +244,11 @@ function NativeChatImageTileContent({
   }, [key, register, verdict])
 
   if (!source) {
+    if (inline) {
+      return <span>{label}</span>
+    }
     return (
-      <div ref={ref} className="min-w-0">
+      <div ref={setRoot} className="min-w-0">
         <ImageLabelChip label={label} />
       </div>
     )
@@ -252,12 +265,13 @@ function NativeChatImageTileContent({
   // Offscreen or loading keeps the tile's box so scrolling never rewraps the row.
   if (!showPreview) {
     return (
-      <div
-        ref={ref}
+      <Root
+        ref={setRoot}
         className={cn(
           'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
           uploadFailed ? 'border-destructive/70' : 'border-border',
-          className
+          className,
+          inline && 'inline-flex align-middle'
         )}
         title={tooltip}
       >
@@ -268,11 +282,14 @@ function NativeChatImageTileContent({
         )}
         <span className="max-w-full truncate">{unavailableLabel ?? label}</span>
         {uploadOverlay}
-      </div>
+      </Root>
     )
   }
   return (
-    <div ref={ref} className={cn('relative shrink-0', className)}>
+    <Root
+      ref={setRoot}
+      className={cn('relative shrink-0', className, inline && 'inline-block align-middle')}
+    >
       <button
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}
@@ -305,6 +322,6 @@ function NativeChatImageTileContent({
         {imageExport.dragSource}
       </button>
       {uploadOverlay}
-    </div>
+    </Root>
   )
 }

@@ -94,8 +94,8 @@ type NativeChatMarkdownProps = Omit<
   slackMentions?: boolean
   /** False keeps the fade's word elements (a held selection's) but animates nothing. */
   fadeAnimates?: boolean
-  /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
-  renderImages?: boolean
+  /** False keeps images as links. A component takes over Markdown images for a scoped surface. */
+  renderImages?: boolean | NonNullable<CommentMarkdownExtension['components']['img']>
 }
 
 const NO_NAMES: readonly string[] = []
@@ -257,10 +257,12 @@ function createNativeChatImageExtension(
   everyone: boolean,
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
-  renderImages: boolean,
+  renderImages: NonNullable<NativeChatMarkdownProps['renderImages']>,
   documentVariant: boolean
 ): CommentMarkdownExtension {
-  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
+  const autoLoad = renderImages === true
+  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, autoLoad).a
+  const Image = renderImages === true ? NativeChatDeferredMarkdownImage : renderImages
   const chat = withFileDestinations(
     visualExtension,
     mentionNames,
@@ -280,12 +282,9 @@ function createNativeChatImageExtension(
     components: {
       ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
       ...base.components,
-      img: ({ src, alt }) =>
-        renderImages ? (
-          <NativeChatDeferredMarkdownImage src={src} alt={alt} />
-        ) : (
-          <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
-        ),
+      img:
+        Image ||
+        (({ src, alt }) => <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />),
       a: (props) => {
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
@@ -298,7 +297,7 @@ function createNativeChatImageExtension(
             <NativeChatLinkPeek
               href={props.href}
               markdownLink={props.node}
-              imageShown={renderImages && 'data-native-chat-image-previewed' in props}
+              imageShown={autoLoad && 'data-native-chat-image-previewed' in props}
             >
               {anchor}
             </NativeChatLinkPeek>
@@ -403,7 +402,7 @@ export function NativeChatMarkdown({
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
-        value={!renderImages ? false : renderNativeChatCarouselImage}
+        value={renderImages === true && renderNativeChatCarouselImage}
       >
         <CommentMarkdown
           {...props}

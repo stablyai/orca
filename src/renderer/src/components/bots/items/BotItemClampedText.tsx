@@ -20,6 +20,7 @@ export function BotItemClampedText({
   text,
   clampClassName,
   onToggle,
+  inlineImages,
   variant = 'default'
 }: {
   text: string
@@ -27,6 +28,8 @@ export function BotItemClampedText({
   clampClassName: string
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void
+  /** For comments, whether opening reveals attached images as well as text. */
+  inlineImages?: boolean
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
   variant?: 'default' | 'underlined'
 }): React.JSX.Element {
@@ -82,9 +85,12 @@ export function BotItemClampedText({
         }
         className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
       >
-        <BotItemMarkdown text={text} />
+        <BotItemMarkdown
+          text={text}
+          commentImages={inlineImages === undefined ? undefined : open ? 'inline' : 'compact'}
+        />
       </div>
-      {clamped || open ? (
+      {clamped || open || inlineImages ? (
         variant === 'underlined' ? (
           <button
             type="button"
