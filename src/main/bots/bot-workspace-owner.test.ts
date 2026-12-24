@@ -205,7 +205,7 @@ function makeInMemoryStore(init?: {
   return { store, metas, folders, worktreeLineage, workspaceLineage }
 }
 
-describe('durable workspace botOwner (step 1)', () => {
+describe('durable workspace botOwner', () => {
   it('stamps top-level worker creates without forced nesting, inherits on sub-workers, and hides/reveals them', async () => {
     const workerId = 'repo-demo::/work/wt-worker'
     const topLevelId = 'repo-demo::/work/wt-top-level'

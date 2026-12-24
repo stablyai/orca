@@ -10,7 +10,8 @@ export async function completePreservedBranchCleanup({
   removalResult,
   worktreeBeforeRemoval,
   branchCleanupOptions,
-  suppressToast
+  suppressToast,
+  canDelete
 }: {
   get: AppStoreGet
   worktreeId: string
@@ -18,6 +19,7 @@ export async function completePreservedBranchCleanup({
   worktreeBeforeRemoval: Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
   branchCleanupOptions: NonNullable<Parameters<WorktreeSlice['forceDeletePreservedBranch']>[3]>
   suppressToast: boolean
+  canDelete?: () => boolean
 }): Promise<boolean> {
   const preservedBranch = removalResult?.preservedBranch
   if (!preservedBranch) {
@@ -41,7 +43,9 @@ export async function completePreservedBranchCleanup({
       : false
   if (!autoDeleted && !suppressToast) {
     showPreservedBranchToast(
-      removalResult,
+      canDelete?.() === false
+        ? { ...removalResult, preservedBranch: { ...preservedBranch, head: undefined } }
+        : removalResult,
       worktreeBeforeRemoval,
       (branch, expectedHead) => {
         void get().forceDeletePreservedBranch(
