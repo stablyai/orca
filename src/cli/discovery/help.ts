@@ -23,8 +23,10 @@ function formatHelp(specs: CommandSpec[], commandPath: string[]): string {
     return withInvokedCliCommand(formatCommandHelp(exactSpec))
   }
 
-  if (isCommandGroup(specs, commandPath)) {
-    return withInvokedCliCommand(formatGroupHelp(specs, commandPath))
+  // An unknown path is repeated below, and after `settings` that can hold a secret VALUE.
+  const group = commandPath[0] === 'settings' ? ['settings'] : commandPath
+  if (isCommandGroup(specs, group)) {
+    return withInvokedCliCommand(formatGroupHelp(specs, group))
   }
 
   if (commandPath.length > 0) {

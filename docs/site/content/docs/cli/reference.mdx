@@ -626,6 +626,18 @@ orca agent hooks on --json
 orca agent hooks off --json
 ```
 
+Host settings:
+
+```bash
+orca settings get --json
+orca settings get agentDefaultArgs.claude
+orca settings set compactWorktreeCards true
+orca settings set agentDefaultArgs.claude '"--verbose"'
+orca settings set hostNotifications.terminalBell false --environment <selector> --json
+```
+
+These read and change the settings of the running Orca, here or on a paired server. The value is JSON, so quote text twice. A nested key changes one entry and keeps the others. Values in `agentDefaultEnv` print as `<hidden>`. Some settings can only be changed in the Orca app, and the command says so.
+
 ## Agent habits
 
 - Prefer `--json` for automation and agent calls.
