@@ -127,7 +127,6 @@ function SamplePicker() {
     <ThreadDestinationPicker
       store={{
         repos,
-        repoMap: new Map(repos.map((repo) => [repo.id, repo])),
         worktreesByRepo: Object.fromEntries(
           repos.map((repo) => [repo.id, worktrees.filter((tree) => tree.repoId === repo.id)])
         ),

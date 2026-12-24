@@ -16,6 +16,7 @@ import {
   type NativeChatComposerWorkspaceTarget
 } from './native-chat-composer-workspace'
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
+import { ThreadHomeDestinationPicker } from './ThreadHomeDestinationPicker'
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
 import { NativeChatAntigravityAuthChip } from '../../antigravity-auth/NativeChatAntigravityAuthChip'
 
@@ -57,7 +58,8 @@ export function NativeChatComposerWorkspace({
     checkout,
     path,
     branch,
-    head
+    head,
+    threadHome
   } = useAppStore(useShallow(selector))
   const parsedHost = hostId ? parseExecutionHostId(hostId) : null
   const probedMachineName = useRuntimeHostStatusSelector(
@@ -173,6 +175,7 @@ export function NativeChatComposerWorkspace({
           </TooltipContent>
         </Tooltip>
       )}
+      {threadHome && <ThreadHomeDestinationPicker />}
       <span role="status" className="sr-only">
         {checkoutCopy.status === 'copied' && copiedLabel}
       </span>

@@ -36169,6 +36169,7 @@
     "port": "1에서 65535 사이의 포트 번호를 입력하세요."
   },
   "threads": {
+    "pickProjectBranch": "프로젝트 및 브랜치 선택…",
     "untitled": "새 스레드",
     "error": "스레드를 시작할 수 없습니다",
     "reopenError": "스레드를 다시 열 수 없습니다",

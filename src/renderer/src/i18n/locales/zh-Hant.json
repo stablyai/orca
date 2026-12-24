@@ -36269,6 +36269,7 @@
     "port": "請輸入 1 到 65535 之間的連接埠號碼。"
   },
   "threads": {
+    "pickProjectBranch": "選擇專案和分支…",
     "untitled": "新討論串",
     "error": "無法建立討論串",
     "reopenError": "無法重新開啟討論串",

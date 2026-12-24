@@ -36208,6 +36208,7 @@
     "port": "请输入 1 到 65535 之间的端口号。"
   },
   "threads": {
+    "pickProjectBranch": "选择项目和分支…",
     "untitled": "新对话",
     "error": "无法发起对话",
     "reopenError": "无法重新打开对话",

@@ -36859,6 +36859,7 @@
     "port": "Insira uma porta entre 1 e 65535."
   },
   "threads": {
+    "pickProjectBranch": "Escolher projeto e rama…",
     "untitled": "Nova thread",
     "error": "Não foi possível iniciar a thread",
     "reopenError": "Não foi possível reabrir a thread",

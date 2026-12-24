@@ -36186,6 +36186,7 @@
     "port": "1 ile 65535 arasında bir bağlantı noktası girin."
   },
   "threads": {
+    "pickProjectBranch": "Proje ve dal seç…",
     "untitled": "Yeni ileti dizisi",
     "error": "İleti dizisi başlatılamadı",
     "reopenError": "İleti dizisi yeniden açılamadı",

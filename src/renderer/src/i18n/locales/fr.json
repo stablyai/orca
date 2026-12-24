@@ -36849,6 +36849,7 @@
     "port": "Saisissez un port entre 1 et 65535."
   },
   "threads": {
+    "pickProjectBranch": "Choisir un projet et une branche…",
     "untitled": "Nouveau fil",
     "error": "Impossible de démarrer le fil",
     "reopenError": "Impossible de rouvrir le fil",

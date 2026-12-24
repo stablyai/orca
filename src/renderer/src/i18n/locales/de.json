@@ -36183,6 +36183,7 @@
     "port": "Gib einen Port zwischen 1 und 65535 ein."
   },
   "threads": {
+    "pickProjectBranch": "Projekt und Branch auswählen…",
     "untitled": "Neuer Thread",
     "error": "Thread konnte nicht gestartet werden",
     "reopenError": "Thread konnte nicht erneut geöffnet werden",

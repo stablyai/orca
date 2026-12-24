@@ -36849,6 +36849,7 @@
     "port": "Introduce un puerto entre 1 y 65535."
   },
   "threads": {
+    "pickProjectBranch": "Elegir proyecto y rama…",
     "untitled": "Nuevo hilo",
     "error": "No se pudo iniciar el hilo",
     "reopenError": "No se pudo volver a abrir el hilo",

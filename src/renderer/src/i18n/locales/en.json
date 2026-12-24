@@ -36292,6 +36292,7 @@
     "port": "Enter a port from 1 to 65535."
   },
   "threads": {
+    "pickProjectBranch": "Choose project and branch…",
     "untitled": "New thread",
     "error": "Could not start thread",
     "reopenError": "Could not reopen thread",

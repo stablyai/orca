@@ -7,6 +7,8 @@ import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { resolvePaneWslDistro } from '@/components/terminal-pane/host-state/terminal-pane-wsl-distro'
 import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { THREAD_HOME_GROUP_PREFIX } from '../../../../../../shared/folder-workspaces/thread-home'
 import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -71,6 +73,7 @@ export function createNativeChatComposerWorkspaceSelector(
     path?: string
     branch?: string
     head?: string
+    threadHome?: boolean
   } = {}
   return (state: AppState) => {
     const pendingOwner = creationId ? pendingChatAccountOwner(state, creationId) : undefined
@@ -168,6 +171,7 @@ export function createNativeChatComposerWorkspaceSelector(
         repoName !== identity.branchName
           ? repoName
           : row?.displayName
+      const threadHome = projectGroupIdFromRepoId(row?.repoId)?.startsWith(THREAD_HOME_GROUP_PREFIX)
       presentation = {
         worktreeId: row?.id,
         repoId: repo?.id,
@@ -175,7 +179,8 @@ export function createNativeChatComposerWorkspaceSelector(
         kind,
         path: path ?? undefined,
         branch: row?.branch,
-        head: row?.head
+        head: row?.head,
+        threadHome: threadHome === true
       }
     }
     const machine = selectMachine(state, context)
