@@ -43,6 +43,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -114,6 +115,7 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    checkpointFolder: wslMovedChatCheckpointFolder,
     ...(deps.createWorkspacePathResolver
       ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
       : {}),

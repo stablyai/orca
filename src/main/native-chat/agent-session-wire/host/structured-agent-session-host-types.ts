@@ -215,6 +215,8 @@ export type StructuredAgentSessionHostDeps = {
   isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+  /** Where checkpoints of a chat running in `folder` belong; null refuses them, absent: `folder`. */
+  checkpointFolder?: (location: AgentSessionRecord['location'], folder: string) => string | null
   /** Scoped incremental path resolver sharing one repo/folder/metadata lookup across calls. */
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   /** Whether Orca no longer has the workspace a chat ran in; absent: never. */
