@@ -1,21 +1,19 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import {
-  acpNotificationEnvelopeSchema,
-  readAcpSessionEvent,
-  type AcpSessionEvent
-} from '../protocol/acp-session-events'
+import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
-import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import { AcpBackgroundTaskTimeline, type AcpLocalPidProbe } from './acp-background-task-timeline'
 import { AcpIdleWork } from './acp-idle-work'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import { acpRowNotification } from '../acp-dialects/acp-update-normalization-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
 
-import { translateAcpRequest } from '../requests/acp-timeline-requests'
+import { acpSteerReadRequest, translateAcpRequest } from '../requests/acp-timeline-requests'
+import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpUrlElicitations } from '../requests/acp-url-elicitation'
 import {
   acpExtensionSideEvents,
@@ -41,6 +39,8 @@ export type AcpTimelineTranslatorOptions = {
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
    *  replay rewrites the rows it saved. */
   numbersMessages?: boolean
+  /** Present only when the provider child shares this OS PID namespace. */
+  probeLocalPid?: AcpLocalPidProbe
 }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
@@ -58,10 +58,12 @@ export class AcpTimelineTranslator {
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  private readonly context = new AcpContextTimeline()
+  readonly context = new AcpContextTimeline()
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void
+  /** Runs for a card this session's own agent opens live, before the card joins a turn. */
+  beforeRequest?: (request: AcpSteerReadRequest) => void
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
 
@@ -70,17 +72,13 @@ export class AcpTimelineTranslator {
     this.ownership = new AcpTimelineOwnership(this.dialect)
     this.providerSessionId = options.sessionId
     this.injectsPromptIdentity = this.dialect.injectedPromptIdentity === true
+    const { sessionId, agentName } = options
     const activeTurn = () => this.prompts.current?.turn ?? this.activeTurn
-    this.failures = new AcpTurnFailures(
-      options.sessionId,
-      this.dialect,
-      options.agentName,
-      activeTurn
-    )
+    this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
     const tools = this.ownership.tools
-    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools)
-    this.prompts = new AcpPromptTurns(options.sessionId, this.dialect, options.agentName)
-    this.children = new AcpChildSessions(options.sessionId, this.dialect, this.subagents, tools)
+    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.probeLocalPid)
+    this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
+    this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
     this.updateContext = {
       ownership: this.ownership,
@@ -117,6 +115,7 @@ export class AcpTimelineTranslator {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
     const prompt = this.prompts.open(clientMessageId, at, open[0], open[1])
+    this.backgroundTasks.touchWakePinned(at)
     this.ownership.messages.opened(prompt.promptId, this.options.numbersMessages === true, open[2])
     this.agentTurns.resume()
     if (this.prompts.current?.opened) {
@@ -212,15 +211,15 @@ export class AcpTimelineTranslator {
       return []
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
-    const read = method === 'session/update' ? readAcpSessionEvent(params) : null
-    const standard = read?.kind === 'known' ? read.notification : undefined
+    const standard =
+      method === 'session/update' ? acpRowNotification(params, this.dialect) : undefined
     const update = standard?.update
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
     if (markedReplay || (extension?.replay === undefined && loading)) {
       return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
     }
-    this.beforeUpdate?.(update)
+    this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
     const opens =
       (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||
@@ -246,8 +245,9 @@ export class AcpTimelineTranslator {
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
-    if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
-      return events
+    const absorbed = settledCommand ? [] : this.prompts.absorb(owner.turn, extension, update, join)
+    if (absorbed) {
+      return [...events, ...absorbed]
     }
     const failure = this.failures.resolveNotification(
       { turn, at, standard, update, extension, join },
@@ -274,13 +274,15 @@ export class AcpTimelineTranslator {
   }
 
   request(method: string, params: unknown, id: string | number) {
-    return this.elicitations.track(
-      translateAcpRequest(method, params, id, {
-        sessionId: this.options.sessionId,
-        dialect: this.dialect,
-        tools: this.ownership.tools
-      })
-    )
+    const { sessionId } = this.options
+    const options = { sessionId, dialect: this.dialect, tools: this.ownership.tools }
+    const translated = translateAcpRequest(method, params, id, options)
+    // A card the session's own agent opens live, never on load, before the card joins a turn.
+    const read = this.beforeRequest && acpSteerReadRequest(method, params, translated, options)
+    if (read && !this.context.loading) {
+      this.beforeRequest?.(read)
+    }
+    return this.elicitations.track(translated)
   }
 
   /** The running prompt whose end abandons this request, when the agent never withdraws it. */

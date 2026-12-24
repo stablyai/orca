@@ -1,9 +1,11 @@
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { DEFAULT_GITLAB_HOSTS, normalizeGitLabHost } from './project-ref-parser'
+import { parseGlabAuthStatusHostHeader, parseGlabHostSubfolders } from './glab-auth-status-parsing'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type LocalGitExecOptions = {
@@ -22,6 +24,10 @@ const knownHostsFailureBackoff = new Map<
   { retryAt: number; delayMs: number; hosts: readonly string[] }
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
+// Relative URL roots per host, read from the same auth status output as the host inventory.
+const hostSubfoldersByExecutionContext = new BoundedMap<string, ReadonlyMap<string, string>>({
+  maxEntries: KNOWN_HOSTS_CACHE_MAX_ENTRIES
+})
 const unauthenticatedHostExpiries = new Map<string, number>()
 
 function knownHostsExecutionKey(
@@ -39,17 +45,8 @@ export function _resetKnownHostsCache(): void {
   knownHostsCacheByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
   knownHostsFailureBackoff.clear()
+  hostSubfoldersByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _resetGlabUnauthenticatedHosts(): void {
-  unauthenticatedHostExpiries.clear()
-}
-
-/** @internal - exposed for cache-bound tests only. */
-export function _getKnownHostsCacheSize(): number {
-  return knownHostsCacheByExecutionContext.size
 }
 
 function trimKnownHostsCache(): void {
@@ -112,6 +109,46 @@ export function rememberGlabKnownHost(
   localGitOptions: LocalGitExecOptions = {}
 ): void {
   rememberGlabKnownHosts([host], connectionId, localGitOptions)
+}
+
+export function getGlabHostSubfolder(
+  host: string,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): string | undefined {
+  return hostSubfoldersByExecutionContext
+    .get(knownHostsExecutionKey(connectionId, localGitOptions))
+    ?.get(normalizeGitLabHost(host))
+}
+
+export function rememberGlabHostSubfolders(
+  authStatusOutput: string,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): void {
+  const parsed = parseGlabHostSubfolders(authStatusOutput)
+  if (parsed.size === 0) {
+    return
+  }
+  const key = knownHostsExecutionKey(connectionId, localGitOptions)
+  const subfolders = new Map(hostSubfoldersByExecutionContext.peek(key))
+  for (const [host, subfolder] of parsed) {
+    // A host block without a subfolder means the instance is now served from the root.
+    if (subfolder) {
+      subfolders.set(host, subfolder)
+    } else {
+      subfolders.delete(host)
+    }
+  }
+  hostSubfoldersByExecutionContext.set(key, subfolders)
+}
+
+// A completed push must not wait for another glab auth probe.
+export function isCachedGlabHost(host: string, localGitOptions: LocalGitExecOptions): boolean {
+  const key = knownHostsExecutionKey(undefined, localGitOptions)
+  const hosts =
+    knownHostsCacheByExecutionContext.get(key) ?? knownHostsFailureBackoff.get(key)?.hosts
+  return hosts?.includes(normalizeGitLabHost(host)) ?? false
 }
 
 export function getGlabPartialHosts(
@@ -195,7 +232,8 @@ async function probeGlabKnownHosts(
         : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
     })
-    const hosts = parseGlabAuthStatusHosts(`${stdout}\n${stderr}`)
+    const output = `${stdout}\n${stderr}`
+    const hosts = parseGlabAuthStatusHosts(output)
     const remembered = knownHostsCacheByExecutionContext.get(key) ?? []
     const partial = knownHostsFailureBackoff.get(key)?.hosts ?? []
     const merged = Array.from(
@@ -205,15 +243,18 @@ async function probeGlabKnownHosts(
       knownHostsFailureBackoff.delete(key)
       knownHostsCacheByExecutionContext.set(key, merged)
       trimKnownHostsCache()
+      rememberGlabHostSubfolders(output, connectionId, localGitOptions)
     }
     return merged
   } catch (error) {
     if (ownsKey()) {
       const { stdout, stderr } = extractExecError(error)
-      const hosts = isCompletedGlabFailure(error)
-        ? parseGlabAuthenticatedHosts(`${stdout}\n${stderr}`)
-        : []
-      rememberKnownHostsFailure(key, hosts)
+      const completed = isCompletedGlabFailure(error)
+      const output = `${stdout}\n${stderr}`
+      rememberKnownHostsFailure(key, completed ? parseGlabAuthenticatedHosts(output) : [])
+      if (completed) {
+        rememberGlabHostSubfolders(output, connectionId, localGitOptions)
+      }
     }
     return knownHostsCacheByExecutionContext.get(key) ?? [...DEFAULT_GITLAB_HOSTS]
   }
@@ -268,15 +309,10 @@ function rememberKnownHostsFailure(key: string, hosts: readonly string[]): void 
 
 export function parseGlabAuthStatusHosts(output: string): string[] {
   const hosts = new Set(parseGlabAuthenticatedHosts(output))
-  // Preserve non-default web ports so same-host services retain distinct identity.
   for (const line of stripAnsiEscapeSequences(output).split(/\r?\n/)) {
-    const bareLine = line.trim()
-    const hostLine = bareLine.endsWith(':') ? bareLine.slice(0, -1) : bareLine
-    if (
-      line === bareLine &&
-      /^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?(?::\d+)?$/.test(hostLine)
-    ) {
-      hosts.add(hostLine.toLowerCase())
+    const host = parseGlabAuthStatusHostHeader(line)
+    if (host) {
+      hosts.add(host)
     }
   }
   return Array.from(hosts)

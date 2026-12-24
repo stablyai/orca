@@ -82,7 +82,7 @@ describe('a structured worker whose agent is slow to start', () => {
     // Held for the whole stop: the acquire never settles while the stop runs.
     // A close before the acquire begins cancels the start before any spawn; this case needs it held.
     await eventually(() => expect(current.starts).toHaveBeenCalled())
-    const closed = await closeStructuredAgentSessionChild(SESSION)
+    const closed = await closeStructuredAgentSessionChild(SESSION, { evictedBy: 'worker-stop' })
     expect(closed).toMatchObject({
       stopped: false,
       closeAttempted: true,
@@ -103,7 +103,7 @@ describe('a structured worker whose agent is slow to start', () => {
     expect(await sendBrief(current)).toBe('starting')
     // A close before the acquire begins cancels the start before any spawn; this case needs it held.
     await eventually(() => expect(current.starts).toHaveBeenCalled())
-    const closed = await closeStructuredAgentSessionChild(SESSION)
+    const closed = await closeStructuredAgentSessionChild(SESSION, { evictedBy: 'worker-stop' })
     expect(closed.stopped).toBe(false)
     // The acquire ignored the abort and returns a live child after the close.
     release()

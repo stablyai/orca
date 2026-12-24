@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { parseClaudeModelList } from './claude-model-list-probe'
+import { claudeModelListing } from './claude-model-list.test-fixture'
 import { modelPickerSections } from './legacy-agent-models'
 import {
   searchAgentPickerModels,
@@ -22,6 +24,23 @@ const CODEX_MODELS = [
 ] as const
 
 describe('modelPickerSections', () => {
+  it('compares Claude releases across ID formats without promoting redirected aliases', () => {
+    const models = parseClaudeModelList(
+      claudeModelListing([
+        { value: 'claude-3-5-sonnet-20241022' },
+        { value: 'claude-sonnet-5' },
+        { value: 'claude-opus-5', resolvedModel: 'claude-opus-5' },
+        { value: 'claude-opus-5-5', resolvedModel: 'claude-opus-5' }
+      ])
+    )
+    const { rows, legacy } = modelPickerSections({ agent: 'claude', models, expanded: true })
+    expect(rows.map((row) => row.id)).toEqual(['claude-sonnet-5', 'claude-opus-5'])
+    expect(legacy?.rows.map((row) => row.id)).toEqual([
+      'claude-3-5-sonnet-20241022',
+      'claude-opus-5-5'
+    ])
+  })
+
   it('hides covered aliases unless current, folds legacy rows while browsing, and expands them on demand', () => {
     const collapsed = modelPickerSections({
       agent: 'claude',
@@ -49,6 +68,21 @@ describe('modelPickerSections', () => {
     ])
   })
 
+  it('never folds provider-routed Claude models as legacy aliases', () => {
+    const ids = [
+      'claude-sonnet-5-5',
+      'provider-a/claude-sonnet-5-5',
+      'provider-b/claude-sonnet-5-5'
+    ]
+    const sections = modelPickerSections({
+      agent: 'claude',
+      models: ids.map((id) => ({ id, resolvedModel: 'claude-sonnet-5-5' })),
+      expanded: false
+    })
+    expect(sections.rows.map((row) => row.id)).toEqual(ids)
+    expect(sections.legacy).toBeNull()
+  })
+
   it('orders legacy rows last with legacy: true and drops the fold when searching', () => {
     const searched = modelPickerSections({
       agent: 'codex',
@@ -61,6 +95,33 @@ describe('modelPickerSections', () => {
       { id: 'gpt-6.2-sol', legacy: undefined },
       { id: 'gpt-6-sol', legacy: true },
       { id: 'gpt-5-mini', legacy: true }
+    ])
+  })
+
+  it('never folds a Codex model newer than the oldest one it keeps', () => {
+    // Codex's own model/list order; new launches carry no configured default.
+    const listed = [
+      'gpt-6.2-sol',
+      'gpt-6.2-astra',
+      'gpt-6.1-terra',
+      'gpt-6.1-sol',
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-6-luna',
+      'gpt-5.6-luna'
+    ].map((id) => ({ id }))
+    const sections = modelPickerSections({ agent: 'codex', models: listed, expanded: true })
+    expect(sections.rows.map((row) => row.id)).toEqual([
+      'gpt-6.2-sol',
+      'gpt-6.2-astra',
+      'gpt-6.1-terra',
+      'gpt-6.1-sol',
+      'gpt-6-luna'
+    ])
+    expect(sections.legacy?.rows.map((row) => row.id)).toEqual([
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-5.6-luna'
     ])
   })
 
@@ -112,12 +173,12 @@ describe('modelPickerSections', () => {
   it('produces the same searched order across modelPickerSections, native chat snapshot, and launch/switcher search', () => {
     const interleaved = [
       { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', isDefault: true, efforts: [] },
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol', isDefault: false, efforts: [] },
+      { id: 'gpt-6-sol', label: 'GPT-6-Sol', isDefault: false, efforts: [] },
       { id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: false, efforts: [] },
       { id: 'gpt-5.6-sol', label: 'GPT-5.6-Sol', isDefault: false, efforts: [] }
     ]
-    const expectedOrder = ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-5.6-sol']
-    const selectedLegacy = 'gpt-6.1-sol'
+    const expectedOrder = ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6-sol', 'gpt-5.6-sol']
+    const selectedLegacy = 'gpt-6-sol'
 
     // 1. Direct modelPickerSections (launch settings, mobile bot page, single-agent setup)
     const direct = modelPickerSections({
@@ -128,7 +189,7 @@ describe('modelPickerSections', () => {
     })
     expect(direct.rows.map((row) => row.id)).toEqual(expectedOrder)
     expect(direct.rows.filter((row) => row.legacy).map((row) => row.id)).toEqual([
-      'gpt-6.1-sol',
+      'gpt-6-sol',
       'gpt-5.6-sol'
     ])
 
@@ -164,7 +225,7 @@ describe('modelPickerSections', () => {
     })
     expect(chatSections.rows.map((row) => row.value)).toEqual(expectedOrder)
     expect(chatSections.rows.filter((row) => row.legacy).map((row) => row.value)).toEqual([
-      'gpt-6.1-sol',
+      'gpt-6-sol',
       'gpt-5.6-sol'
     ])
     // Browsing with a selected legacy model keeps it in legacy (never hidden, never promoted above current).
@@ -176,7 +237,7 @@ describe('modelPickerSections', () => {
     expect(chatBrowsing.rows.map((row) => row.value)).toEqual(['gpt-6.2-sol', 'gpt-6-luna'])
     expect(chatBrowsing.legacy?.rows.map((row) => ({ id: row.value, legacy: row.legacy }))).toEqual(
       [
-        { id: 'gpt-6.1-sol', legacy: true },
+        { id: 'gpt-6-sol', legacy: true },
         { id: 'gpt-5.6-sol', legacy: true }
       ]
     )
@@ -196,7 +257,7 @@ describe('modelPickerSections', () => {
     const pickerMatches = searchAgentPickerModels([entry], 'gpt')
     expect(pickerMatches.map((setup) => setup.model.id)).toEqual(expectedOrder)
     expect(pickerMatches.filter((setup) => setup.model.isLegacy).map((s) => s.model.id)).toEqual([
-      'gpt-6.1-sol',
+      'gpt-6-sol',
       'gpt-5.6-sol'
     ])
     const omniboxMatches = searchAgentPickerSetups([entry], 'gpt')
@@ -217,7 +278,7 @@ describe('modelPickerSections', () => {
         fetchedAt: 1,
         models: [
           { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol', isDefault: true, efforts: [] },
-          { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol', isDefault: false, efforts: [] },
+          { id: 'gpt-6-sol', label: 'GPT-6-Sol', isDefault: false, efforts: [] },
           { id: 'gpt-6-luna', label: 'GPT-6-Luna', isDefault: false, efforts: [] }
         ]
       },
@@ -237,7 +298,7 @@ describe('modelPickerSections', () => {
     expect(results.map((setup) => `${setup.entry.agent}:${setup.model.id}`)).toEqual([
       'codex:gpt-6.2-sol',
       'codex:gpt-6-luna',
-      'codex:gpt-6.1-sol',
+      'codex:gpt-6-sol',
       'cursor:gpt-5.3-codex'
     ])
   })

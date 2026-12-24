@@ -1,9 +1,16 @@
+import {
+  isWslDistroNotRunningRefusal,
+  wslStoppedRefusalWithoutRetry
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { basename } from 'node:path'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceCleanupScanError } from '../../../shared/workspace-cleanup/workspace-cleanup'
 
 export const WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS = 8_000
+export const WORKTREE_SCAN_CONCURRENCY = 3
+// Overlap repo scans to avoid summing SSH listing round-trip latency.
+export const REPO_SCAN_CONCURRENCY = 2
 
 export class WorkspaceCleanupScanCancelledError extends Error {
   constructor() {
@@ -99,6 +106,10 @@ export function createWorkspaceCleanupScanError(
 // Git errors can expose paths/output; map causes without leaking local or remote filesystem details.
 export function toSafeWorkspaceCleanupRepoScanError(error: unknown): string {
   const message = toWorkspaceCleanupErrorMessage(error)
+  // A stopped distro's refusal (E9) says how to start it; a rescan is background, a terminal isn't.
+  if (isWslDistroNotRunningRefusal(error)) {
+    return wslStoppedRefusalWithoutRetry(error) ?? message
+  }
   if (message === 'Timed out listing SSH worktrees.') {
     return 'Timed out listing remote worktrees.'
   }

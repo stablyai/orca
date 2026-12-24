@@ -1,8 +1,7 @@
 import type { Worker } from 'node:worker_threads'
-import { app, MessageChannelMain, utilityProcess } from 'electron'
+import { app, MessageChannelMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
   UtilityWorkerHostCrashLoop,
   type UtilityWorkerHostCrashCap
@@ -15,6 +14,7 @@ import {
   queueHostAck,
   recordHostHeapSample,
   scheduleHostIdleExit,
+  spawnUtilityWorkerHostProcess,
   stopChild,
   type Host
 } from './utility-worker-host-process'
@@ -154,13 +154,7 @@ export class UtilityWorkerHost {
     if (this.host && !this.host.retired) {
       return this.host
     }
-    const child = utilityProcess.fork(this.entryPath(), [], {
-      serviceName: this.serviceName,
-      // Thin IPC relay host (worker_threads inside already cap young-gen at 4 MB); Electron utilityProcess requires --js-flags.
-      execArgv: ['--js-flags=--max-semi-space-size=4'],
-      ...withInheritedWorkerCompileCacheEnv(),
-      stdio: ['ignore', 'ignore', 'pipe']
-    })
+    const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
     const host: Host = {
       child,
       ready: false,

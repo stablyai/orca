@@ -235,6 +235,8 @@ describe('the director stays authoritative for moves', () => {
     expect((await e.object().adminDrain()).outcome).toBe('idle')
     await expect(assign(e)).rejects.toThrow('fetch failed')
     await expect(resolve(e)).rejects.toThrow('fetch failed')
+    // Recorded apart from a host not held here, so a hold that never clears is visible.
+    expect(e.metrics.filter((m) => m.startsWith('front_door_director'))).toEqual(['front_door_director:assign:held', 'front_door_director:resolve:held'])
     await e.object().adminAssign({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 8 })
     expect(await assign(e)).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 8 })
   })
@@ -260,5 +262,20 @@ describe('the director stays authoritative for moves', () => {
     const e = edge()
     expect((await e.object().adminDrain()).outcome).toBe('idle')
     expect(await e.object()['ctx'].storage.get('frontDoorHold')).toBeUndefined()
+  })
+
+  it('an assignment that finds no hold writes nothing to clear it (steady state stays write-free)', async () => {
+    const e = edge()
+    await e.push(7)
+    const storage = e.object()['ctx'].storage as { delete: (key: string) => Promise<boolean> }
+    const deleted: string[] = []
+    const realDelete = storage.delete
+    storage.delete = async (key: string) => (deleted.push(key), realDelete(key))
+    await e.object().adminAssign({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 8 })
+    await e.object().directorAssign({ userId: USER, relayHostId: HOST, cellUrl: EDGE_URL })
+    expect(deleted).toEqual([])
+    await e.object().adminDrain()
+    await e.object().adminAssign({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 9 })
+    expect(deleted).toEqual(['frontDoorHold'])
   })
 })

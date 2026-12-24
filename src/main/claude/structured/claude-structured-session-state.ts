@@ -22,12 +22,15 @@ import type { AgentSessionFastModeState } from '../../../shared/agent-session/ag
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
+import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
+import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeNamingInputs } from '../conversation-naming/claude-naming-invocation'
+import type { ClaudeAccountOverrideNotice } from './startup/claude-account-override-notice'
 import type { ClaudeInitializeFacts } from './startup/claude-structured-session-startup'
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
@@ -54,6 +57,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
+  resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   bindAccountRateLimits?: (
     home: string,
@@ -82,6 +86,8 @@ export type ClaudeStructuredSessionAdapterDeps = {
     fence: number
   }) => Promise<void>
   logger?: StructuredAgentSessionLogger
+  /** Host opt-in for Claude native precompute compaction; read at startup and before fresh turns. */
+  backgroundCompaction?: () => boolean
   /** Advance the durable resume point in place at a turn end; bookkeeping, never a turn failure. */
   persistResumePoint?: (input: {
     sessionId: string
@@ -165,6 +171,16 @@ export type ClaudeSession = {
   liveFullAccess?: ClaudeLiveFullAccess
   /** Fast was omitted from launch settings and must be applied before message input. */
   fastModeAtStart: boolean
+  /** Read-only look-around sessions never toggle background compaction. */
+  readOnly?: boolean
+  /** Last `precomputeCompactionEnabled` value applied to this process, when known. */
+  backgroundCompactionApplied?: boolean
+  /** True when user/project/policy Claude settings explicitly disabled precompute compaction. */
+  backgroundCompactionOptedOut?: boolean
+  /** Serializes startup and turn-boundary `applyFlagSettings` writes for background compaction. */
+  backgroundCompactionSync?: Promise<void>
+  /** Value for which `applyFlagSettings` last failed, preventing per-turn retry stalls until toggled. */
+  backgroundCompactionFailedFor?: boolean
   /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
    *  next root status, a result or idle. */
   compacting?: boolean
@@ -177,11 +193,14 @@ export type ClaudeSession = {
   capabilities: readonly string[]
   backgroundTasks: ClaudeBackgroundTaskTracker
   childWork: ClaudeChildWorkDecoder
+  schedules: ClaudeLiveSchedules
   /** Commands seeded by init and updated by later init or commands_changed frames. */
   commands: ClaudeSlashCommandCatalog
   mcpSkills?: ClaudeMcpSkills
   /** Monotonic fence advanced when a dispatch starts, including unresolved dispatches. */
   dispatchSequence: number
+  /** Latest dispatch Claude echoed or answered; stdin is ordered, so it has read every earlier one. */
+  latestReadDispatchSequence: number
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
   settingsObservation?: { pending: boolean }
   optionMutationSequence: number
@@ -203,12 +222,18 @@ export type ClaudeSession = {
   unbindReadingControl?: () => void
   /** Provider identity and initialize proof retained for the host-awaited open. */
   link: AgentSessionProviderHandleLink
+  /** True when Claude routes through a custom endpoint, 3P provider, or external credential. */
+  usesExternalAuth?: boolean
+  /** Says an environment credential won over the saved account; taken by the first turn. */
+  accountOverrideNotice?: ClaudeAccountOverrideNotice | null
   initialization: {
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']
     /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
     launchSendsCustomAuthHeader: boolean
+    /** Launch-time non-secret external-auth flags; settings env overrides once read. */
+    launchExternalAuth: ClaudeLaunchExternalAuth
     accountRecipe?: ClaudeStructuredLaunch['accountRecipe']
     resumesTranscript: boolean
     /** The account home the child writes its transcript in, pinned at launch. */
@@ -254,10 +279,7 @@ export type ClaudeAcquisitionAttempt = {
 export function createClaudeAcquisitionAttempt(
   prompts: ClaudePromptRegistry
 ): ClaudeAcquisitionAttempt {
-  let finish = (): void => {}
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const { promise: finished, resolve } = Promise.withResolvers<void>()
   const attempt: ClaudeAcquisitionAttempt = {
     connection: null,
     prompts,
@@ -266,7 +288,7 @@ export function createClaudeAcquisitionAttempt(
     cancelled: false,
     exitProven: false,
     finished,
-    finish
+    finish: resolve
   }
   return attempt
 }
@@ -282,10 +304,7 @@ export class ClaudeAcquisitionRegistry {
   start(
     sessionId: string,
     prompts: ClaudePromptRegistry
-  ): {
-    previous: ClaudeAcquisitionAttempt | undefined
-    attempt: ClaudeAcquisitionAttempt
-  } {
+  ): { previous: ClaudeAcquisitionAttempt | undefined; attempt: ClaudeAcquisitionAttempt } {
     if (this.closing) {
       throw new Error('claude structured session adapter is closing')
     }
@@ -366,4 +385,6 @@ export type ClaudeAcquireCallbacks = {
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void
   trackBackgroundWrite?: (write: Promise<void>) => void
   settleExit: (sessionId: string, exit: ClaudeSessionExit) => Promise<void>
+  /** Whether a reader shows the session's prompt suggestions, or its creator just started it. */
+  promptSuggestionsRead?: (sessionId: string) => boolean
 }

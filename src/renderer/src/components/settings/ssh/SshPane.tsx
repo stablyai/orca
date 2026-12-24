@@ -2,6 +2,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { SshTargetList } from './targets/SshTargetList'
@@ -24,7 +25,7 @@ import { useSshBulkRemove } from './targets/use-ssh-bulk-remove'
 import { SshTargetForm } from './targets/SshTargetForm'
 import { EMPTY_FORM, getEditingTargetForSshTarget } from '../../ssh-host-form/ssh-target-draft'
 import type { EditingTarget } from '../../ssh-host-form/ssh-target-draft'
-import { buildSshTargetSavePayload } from './targets/ssh-target-save-payload'
+import type { SshTargetSavePayload } from './targets/ssh-target-save-payload'
 import { formatSshUserFacingError } from './targets/ssh-user-facing-error'
 import { HostRemoveDialog } from '../../sidebar/host-lifecycle/HostRemoveDialog'
 import {
@@ -40,6 +41,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useSshAddTargetIntent } from './targets/use-ssh-add-target-intent'
 import { syncSshConfigTargetsPassively } from '../../../runtime/hosts/ssh/ssh-config-passive-sync'
 import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { appStoreActions } from '@/store/actions'
 
 type SshPaneProps = { addTargetIntentSignal?: number }
 
@@ -47,14 +49,15 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   const t = useTranslate()
   const [targets, setTargets] = useState<SshTarget[]>([])
   // Reuse globally hydrated SSH state instead of duplicate listeners and per-target IPC reads.
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<EditingTarget>(EMPTY_FORM)
   // Guard both clicks and Enter so one draft cannot create duplicate writes.
   const [saving, setSaving] = useState(false)
-  const { testingIds, testOne, testMany, bulkTesting } = useSshTargetTests()
+  const { testingIds, passedIds, passedStatusRegion, testOne, testMany, bulkTesting } =
+    useSshTargetTests()
   // Use the shared workspace-aware removal dialog so users choose whether to delete or keep owned workspaces.
   const [hostRemoveTarget, setHostRemoveTarget] = useState<{
     targetId: string
@@ -82,7 +85,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   }
   const totalBySource = useMemo(() => countSshTargetsBySource(targets), [targets])
 
-  const setSshTargetsMetadata = useAppStore((s) => s.setSshTargetsMetadata)
+  const setSshTargetsMetadata = appStoreActions.setSshTargetsMetadata
 
   const loadTargets = useCallback(
     async (opts?: { signal?: AbortSignal }) => {
@@ -126,12 +129,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   useSshAddTargetIntent(addTargetIntentSignal, openAddTargetForm)
   const { syncing, sync } = useSshConfigSync(loadTargets)
 
-  const handleSave = async (): Promise<void> => {
-    const savePayload = buildSshTargetSavePayload(form)
-    if (!savePayload.ok) {
-      toast.error(savePayload.error)
-      return
-    }
+  const handleSave = async (payload: SshTargetSavePayload): Promise<void> => {
     if (saving) {
       return
     }
@@ -139,9 +137,9 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
 
     try {
       if (editingId) {
-        await window.api.ssh.updateTarget({ id: editingId, updates: savePayload.payload.updates })
+        await window.api.ssh.updateTarget({ id: editingId, updates: payload.updates })
       } else {
-        const result = await window.api.ssh.addTarget({ target: savePayload.payload.target })
+        const result = await window.api.ssh.addTarget({ target: payload.target })
         useAppStore.getState().recordSshRepoReadoptions(result.repoReadoptions)
       }
       recordFeatureInteraction('ssh')
@@ -264,6 +262,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
 
   return (
     <div id={SSH_SETTING_ANCHORS.hosts} className="space-y-3">
+      {passedStatusRegion}
       <SshHostsHeaderPortal>
         <SshHostsHeaderActions
           syncing={syncing}
@@ -310,6 +309,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
                 totalBySource={totalBySource}
                 connectionStates={sshConnectionStates}
                 testingIds={testingIds}
+                passedIds={passedIds}
                 busyActionForTarget={busyActionForTarget}
                 selection={selection}
                 onConnect={handleConnect}
@@ -343,7 +343,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
         form={form}
         saving={saving}
         onFormChange={setForm}
-        onSave={() => void handleSave()}
+        onSave={(payload) => void handleSave(payload)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             cancelForm()

@@ -12,7 +12,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
 export function hasDefaultWorktreeHostChoice(input: {
@@ -47,19 +47,16 @@ export const getDefaultWorktreeHostSearchEntry = createLocalizedCatalog(
     ),
     description: translate(
       'settings.general.defaultWorktreeHost.description',
-      'Pre-selected in Run on when creating a worktree, if the project is set up there.'
+      'Default host for new worktrees when the project is available there.'
     ),
-    keywords: [
-      ...translateSearchKeyword('settings.general.defaultWorktreeHost.keywordHost', 'default host'),
-      ...translateSearchKeyword(
-        'settings.general.defaultWorktreeHost.keywordRemote',
-        'remote host'
-      ),
-      ...translateSearchKeyword('settings.general.defaultWorktreeHost.keywordRunOn', 'run on'),
-      ...translateSearchKeyword('auto.components.settings.general.search.df10666259', 'worktree'),
-      ...translateSearchKeyword('auto.components.settings.general.search.7baf524b04', 'workspace'),
-      ...translateSearchKeyword('settings.general.defaultWorktreeHost.keywordSsh', 'ssh'),
-      ...translateSearchKeyword('settings.general.defaultWorktreeHost.keywordServer', 'server')
-    ]
+    keywords: searchKeywords([
+      ['settings.general.defaultWorktreeHost.keywordHost', 'default host'],
+      ['settings.general.defaultWorktreeHost.keywordRemote', 'remote host'],
+      ['settings.general.defaultWorktreeHost.keywordRunOn', 'run on'],
+      ['auto.components.settings.general.search.df10666259', 'worktree'],
+      ['auto.components.settings.general.search.7baf524b04', 'workspace'],
+      ['settings.general.defaultWorktreeHost.keywordSsh', 'ssh'],
+      ['settings.general.defaultWorktreeHost.keywordServer', 'server']
+    ])
   })
 )

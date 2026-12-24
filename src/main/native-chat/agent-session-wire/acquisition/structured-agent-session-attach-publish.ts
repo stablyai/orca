@@ -31,6 +31,8 @@ export type BoundAttach = {
   accountHome?: AgentSessionAccountHome
   /** The saved account it launched on, when its adapter reports one. */
   accountKey?: string
+  /** The selection it was prepared for, when a failed restore leaves `accountKey` elsewhere. */
+  accountTarget?: string
   owner: AttachedOwner
   fence: number
   journal: AgentSessionJournal
@@ -87,6 +89,7 @@ export async function publishAttachedChild(
     owner === 'acquired' ? attempt.startup?.permissionMode : current?.permissionMode
   const accountHome = owner === 'acquired' ? bound.accountHome : current?.accountHome
   const accountKey = owner === 'acquired' ? bound.accountKey : current?.accountKey
+  const accountTarget = owner === 'acquired' ? bound.accountTarget : current?.accountTarget
   const startedFor = owner === 'acquired' ? input.startedFor : current?.startedFor
   const child =
     owner === 'acquired'
@@ -100,7 +103,8 @@ export async function publishAttachedChild(
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...(accountHome === undefined ? {} : { accountHome }),
-          ...(accountKey === undefined ? {} : { accountKey })
+          ...(accountKey === undefined ? {} : { accountKey }),
+          ...(accountTarget === undefined ? {} : { accountTarget })
         }
       : owner === 'kept' && current
         ? current
@@ -118,7 +122,7 @@ export async function publishAttachedChild(
     )
   }
   if (input.fenceBefore !== null && fence !== input.fenceBefore) {
-    context.subscribers.snapshot(sessionId, attached.journal, fence)
+    context.subscribers.rebaseFence(sessionId, attached.journal, fence)
   } else {
     context.subscribers.publish(sessionId, attached.journal)
   }

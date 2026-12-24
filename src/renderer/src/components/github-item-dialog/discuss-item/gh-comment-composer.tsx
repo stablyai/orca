@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import React, { useCallback, useState } from 'react'
 import { LoaderCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,10 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { addIssueCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
@@ -18,6 +16,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function GHCommentComposer({
   className,
@@ -49,16 +48,7 @@ export function GHCommentComposer({
       return
     }
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.GitHubItemDialog.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready') {
       return
     }
     setSubmitting(true)
@@ -90,9 +80,8 @@ export function GHCommentComposer({
     } catch (err) {
       if (mountedRef.current) {
         toast.error(
-          err instanceof Error
-            ? err.message
-            : translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
+          readIpcErrorDetail(err) ??
+            translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
         )
       }
     } finally {
@@ -112,34 +101,38 @@ export function GHCommentComposer({
     prRepo,
     onCommentAdded
   ])
-  const canSubmitComment = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   return (
     <div className={cn('relative', className)}>
-      <GitHubMarkdownComposer
-        imageUploadAddress={githubCommentImageUploadAddress({
-          repoPath,
-          repoId,
-          sourceContext,
-          type: itemType,
-          prRepo
-        })}
-        onImageUploadPendingChange={setUploading}
-        value={body}
-        onChange={setBody}
-        placeholder={t('auto.components.GitHubItemDialog.c5c117270e', 'Add a comment…')}
-        disabled={submitting}
-        minHeightClassName="min-h-28 pb-14 pr-14"
-        className="w-full"
-        onSubmitShortcut={() => void handleSubmit()}
-      />
+      {field.hint}
+      <div className={cn('rounded-md', field.hint && 'ring-1 ring-destructive')}>
+        <GitHubMarkdownComposer
+          errorId={field.props['aria-describedby']}
+          imageUploadAddress={githubCommentImageUploadAddress({
+            repoPath,
+            repoId,
+            sourceContext,
+            type: itemType,
+            prRepo
+          })}
+          onImageUploadPendingChange={setUploading}
+          value={body}
+          onChange={setBody}
+          placeholder={t('auto.components.GitHubItemDialog.c5c117270e', 'Add a comment…')}
+          disabled={submitting}
+          minHeightClassName="min-h-28 pb-14 pr-14"
+          className="w-full"
+          onSubmitShortcut={() => void handleSubmit()}
+        />
+      </div>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             type="button"
             size="icon-sm"
             onClick={handleSubmit}
-            disabled={!canSubmitComment || submitting || uploading}
+            disabled={!field.canSubmit || submitting || uploading}
             className="absolute bottom-3 right-3 shadow-sm"
             aria-label={t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
           >

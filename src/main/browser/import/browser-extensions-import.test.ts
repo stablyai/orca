@@ -158,10 +158,46 @@ describe('classifyChromiumProfileExtensions', () => {
 
   it('rejects path traversal and absolute candidates in isSafeRelativeSubpath', () => {
     const root = join(tmpdir(), 'profile', 'Extensions')
+    expect(isSafeRelativeSubpath(root, '..')).toBeNull()
     expect(isSafeRelativeSubpath(root, '../Preferences')).toBeNull()
     expect(isSafeRelativeSubpath(root, 'a/../../Preferences')).toBeNull()
     expect(isSafeRelativeSubpath(root, join(tmpdir(), 'outside'))).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext\0/1.0')).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext/1.0_0')).toBe(join(root, 'ext', '1.0_0'))
+    expect(isSafeRelativeSubpath(root, '..extra')).toBe(join(root, '..extra'))
+    expect(isSafeRelativeSubpath(root, '..local/1.0_0')).toBe(join(root, '..local', '1.0_0'))
+  })
+
+  it('resolves localized extension names from UTF-8 BOM-prefixed messages.json', async () => {
+    const profileDir = await mkdtemp(join(tmpdir(), 'orca-ext-import-bom-'))
+    tempDirs.push(profileDir)
+
+    const bomExtId = 'abcdefghijklmnopabcdefghijklmnop'
+    const localeDir = join(profileDir, 'Extensions', bomExtId, '2.0_0', '_locales', 'en')
+    await mkdir(localeDir, { recursive: true })
+    await writeFile(
+      join(localeDir, 'messages.json'),
+      `\uFEFF${JSON.stringify({ extName: { message: 'BOM Localized Extension' } })}`
+    )
+    const classified = await classifyChromiumProfileExtensions(
+      {
+        [bomExtId]: {
+          disable_reasons: [],
+          location: 1,
+          from_webstore: true,
+          path: `${bomExtId}/2.0_0`,
+          manifest: {
+            name: '__MSG_extName__',
+            default_locale: 'en',
+            manifest_version: 3,
+            update_url: 'https://clients2.google.com/service/update2/crx'
+          }
+        }
+      },
+      profileDir
+    )
+    expect(classified).toEqual([
+      { kind: 'installable', id: bomExtId, name: 'BOM Localized Extension' }
+    ])
   })
 })

@@ -31,7 +31,8 @@ function makeFleetHeadlessRig(workspaceCount: number) {
     name: 'Server Bot',
     folderWorkspaceId: FOLDER_ID,
     agent: 'codex',
-    chatSessionId: HOME
+    chatSessionId: HOME,
+    chatAgent: 'codex'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Bot fields read by bots.chat.open and botHomeMailSession.
   const bot = botFields as unknown as Bot
@@ -85,7 +86,8 @@ function makeFleetHeadlessRig(workspaceCount: number) {
     getWorkspaceSessionHostIds: () => ['local'],
     getMobileClientTabSelections: () => clientSelections,
     getRepo: () => undefined,
-    getRepos: () => []
+    getRepos: () => [],
+    getProjectGroups: () => []
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal profile store stub for headless OrcaRuntimeService perf contract.
   const runtime = new OrcaRuntimeService(storeStub as never)

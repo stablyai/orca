@@ -3,8 +3,9 @@ import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import React, { useState, useMemo, useRef, useCallback } from 'react'
+import { useReviewerInput } from '@/components/github/use-reviewer-input'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import {
@@ -41,7 +42,7 @@ export function PRReviewCell({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [reviewerInput, setReviewerInput] = useState('')
+  const { reviewerInput, setReviewerInput, reviewerField, setReviewerError } = useReviewerInput()
   const [localReviewRequests, setLocalReviewRequests] = useState<GitHubAssignableUser[]>(
     () => item.reviewRequests ?? []
   )
@@ -236,6 +237,7 @@ export function PRReviewCell({
     reviewRepo,
     reviewerCandidates,
     reviewerInput,
+    setReviewerError,
     selectedReviewerLogins,
     setLocalReviewRequests,
     setOpen,
@@ -317,6 +319,7 @@ export function PRReviewCell({
         repo={repo}
         requestReviewer={requestReviewer}
         reviewerInput={reviewerInput}
+        reviewerField={reviewerField}
         reviewerMetadataError={reviewerMetadata.error}
         reviewerMetadataLoading={reviewerMetadata.loading}
         reviewerPickerMaxHeight={reviewerPickerMaxHeight}

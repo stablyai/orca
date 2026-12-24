@@ -75,6 +75,7 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
   'config/tsconfig',
   'src/packages/',
   'native/windows-notifications/package.json',
+  'native/windows-power/package.json',
   'native/windows-registry/package.json',
   'native/windows-security/package.json'
 ]
@@ -147,9 +148,7 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/rpc-contract/agent-launch/agent-launch-params',
   'src/shared/agent-session/agent-session-wire',
   'src/shared/agent-session/view/structured-agent-session-projection.ts',
-  'src/shared/agent-session/lifecycle/records/agent-session-record-stored-form.test.ts',
   'src/shared/agent-session/lifecycle/records/agent-session-record-stored-form.ts',
-  'src/shared/agent-session/lifecycle/records/agent-session-record.test-fixture.ts',
   'src/shared/agent-session/lifecycle/agent-session-record.ts',
   'src/shared/agent-session/lifecycle/records/agent-session-turn-record.ts',
   'src/shared/agent-session/lifecycle/operations/agent-session-mutation-envelope.ts',
@@ -223,8 +222,20 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/remote-runtime/remote-runtime-client-capabilities.ts',
   // An older app opening a newer orchestration database (orchestration-delivery-downgrade).
   'src/main/runtime/orchestration/db/',
-  'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew'
+  'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew',
+  // Layout frames, layout.apply wire samples, and release-load saved-session compatibility (v1.4.304).
+  'config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs',
+  'src/shared/workspace-layout/',
+  'src/shared/rpc-contract/workspace-layout/',
+  'src/shared/__fixtures__/layout-owner-written-session',
+  'src/shared/workspace-session/'
 ]
+
+// Live wire-sample producers imported by check-wire-samples-with-release.mjs despite their test-fixture suffix.
+const CROSS_VERSION_WIRE_EXPLICIT_TEST_INPUTS = new Set([
+  'src/shared/workspace-layout/wire-samples/wire-sample-scenario.test-fixture.ts',
+  'src/shared/workspace-layout/commands/workspace-layout-command.test-fixture.ts'
+])
 
 const MANAGED_HOOK_PREFIXES = [
   'config/scripts/smoke-process-host-node18',
@@ -275,6 +286,7 @@ const NATIVE_CACHE_PREFIXES = [
   'config/patches/@vscode__windows-process-tree',
   // The vendored addons' sources: build/ and bin/ beside them are ignored, so nothing else lands here.
   'native/windows-notifications/',
+  'native/windows-power/',
   'native/windows-registry/',
   'native/windows-security/'
 ]
@@ -287,6 +299,14 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-ios-release.yml',
   '.github/workflows/mobile-android-release.yml'
 ]
+
+// The main and preload builds read these from inside otherwise skipped trees.
+const MAIN_BUNDLE_PREFIXES = [
+  'src/renderer/src/i18n/locales/',
+  'cloud/packages/connector-contract/'
+]
+
+const MAIN_BUNDLE_IRRELEVANT_PREFIXES = [...DESKTOP_IRRELEVANT_PREFIXES, 'src/renderer/', 'tests/']
 
 const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
   'lint:js-plugins',
@@ -410,6 +430,9 @@ export function classifyPrJobs(
   jobs.static_analysis =
     jobs.static_analysis ||
     changedFiles.some((file) => isStaticAnalysisScannedPath(file) || isFormatCheckedPath(file))
+  // code quality hosts the main bundle build, so it must run whenever the build does.
+  const mainBundle = forceAll || changedFiles.some(isMainBundleInput)
+  jobs.static_analysis = jobs.static_analysis || mainBundle
   // Page-bundle gate must bypass desktop should_run or mobile-only diffs skip the very build they change.
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
   return {
@@ -420,6 +443,7 @@ export function classifyPrJobs(
       (forceAll ||
         changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
+    main_bundle: mainBundle,
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
@@ -436,7 +460,7 @@ function jobDetector(job) {
     case 'mobile_web_app':
       return changesMobileWebApp
     case 'cross-version-wire':
-      return (files) => files.some((file) => matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES))
+      return (files) => files.some(isCrossVersionWireInput)
     case 'managed_hook_node18':
       return (files) => files.some((file) => matchesPrefix(file, MANAGED_HOOK_PREFIXES))
     case 'package':
@@ -452,31 +476,42 @@ function jobDetector(job) {
   }
 }
 
+function isCrossVersionWireInput(file) {
+  if (
+    file.startsWith('tests/e2e/cross-version-wire/') ||
+    CROSS_VERSION_WIRE_EXPLICIT_TEST_INPUTS.has(file)
+  ) {
+    return true
+  }
+  return !isTestFile(file) && matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES)
+}
+
+function isMainBundleInput(file) {
+  if (isTestFile(file) || isDocsOnlyPath(file)) {
+    return false
+  }
+  return (
+    matchesPrefix(file, MAIN_BUNDLE_PREFIXES) ||
+    !matchesPrefix(file, MAIN_BUNDLE_IRRELEVANT_PREFIXES)
+  )
+}
+
 function isPackageInput(file, prefixes) {
   return !isTestFile(file) && matchesPrefix(file, prefixes)
 }
 
-// These shared fixtures are consumed only by unit tests.
+// Fixtures, harnesses, and test-support modules consumed only by unit tests or component galleries.
+const UNIT_TEST_SUPPORT_RE =
+  /(?:^|\/)(?:test-support\/|testing\/[^/]+-fixtures?\.[cm]?[jt]sx?$|[^/]+[.-](?:test-fixtures?|test-fixture-contract|test-harness|test-helpers?|test-support|test-utils)\.[cm]?[jt]sx?$|[^/]+\.fixture\.[cm]?[jt]sx?$)/
+
 export function isUnitTestSupportSource(file) {
-  return (
-    file === 'src/renderer/src/store/slices/editor/editor-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/browser/browser-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/linear/linear-slice-test-harness.ts' ||
-    file ===
-      'src/renderer/src/runtime/hosted-terminals/creation/testing/web-runtime-terminal-create.test-fixture.ts' ||
-    file ===
-      'src/renderer/src/runtime/sync-runtime-graph/testing/sync-runtime-graph-test-harness.ts' ||
-    file ===
-      'src/renderer/src/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture.ts' ||
-    file ===
-      'src/renderer/src/components/native-chat/surfaces/integration/NativeChatStructuredSession.test-harness.tsx'
-  )
+  return UNIT_TEST_SUPPORT_RE.test(file)
 }
 
-function isTestFile(file) {
+export function isTestFile(file) {
   return (
     isUnitTestSupportSource(file) ||
-    /\.(?:test|spec)\.(?:js|cjs|mjs|ts|tsx)$/.test(file) ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file) ||
     file.includes('/__tests__/')
   )
 }

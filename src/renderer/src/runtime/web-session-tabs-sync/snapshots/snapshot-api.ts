@@ -87,17 +87,6 @@ export function applyWebSessionTabsSnapshots(
   return Object.keys(mergedPatch).length === 0 ? state : mergedPatch
 }
 
-export function applyFreshWebSessionTabsSnapshot(
-  state: WebSessionTabsSyncState,
-  snapshot: RuntimeMobileSessionTabsResult,
-  environmentId: string,
-  now = Date.now()
-): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
-  return shouldApplyWebSessionTabsSnapshot(snapshot, environmentId)
-    ? applyWebSessionTabsSnapshot(state, snapshot, environmentId, now)
-    : state
-}
-
 export function applyFreshWebSessionTabsSnapshots(
   state: WebSessionTabsSyncState,
   snapshots: readonly RuntimeMobileSessionTabsResult[],

@@ -9,10 +9,7 @@ vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
 
 import { refreshGitStatusForWorktree } from './git-status-refresh'
 import { useWslStatusRecovery } from './use-refresh-on-host-contact'
-import {
-  resetWslStatusRefusalsForTests,
-  trackedWslStatusRefusalCountForTests
-} from './wsl-status-refusals'
+import { wslStatusRefusals } from './wsl-status-refusals'
 import { wslDistroStoppedMessage } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -34,7 +31,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   listeners.clear()
-  resetWslStatusRefusalsForTests()
+  wslStatusRefusals.resetForTests()
   getRuntimeGitStatus.mockReset()
 })
 
@@ -72,7 +69,7 @@ it("records no refusal from a remote runtime's read, which main's signal never s
   const refreshNow = observe()
   await expect(refresh({ kind: 'environment', environmentId: 'env-1' })).rejects.toThrow()
 
-  expect(trackedWslStatusRefusalCountForTests()).toBe(0)
+  expect(wslStatusRefusals.trackedCountForTests()).toBe(0)
   listeners.forEach((listener) => listener('orca-qa-f4'))
   expect(refreshNow).not.toHaveBeenCalled()
 })

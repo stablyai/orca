@@ -16,7 +16,6 @@ import { registerStructuredSelectionCatalogStore } from '../options/structured-a
 import { resetStructuredAgentLaunchRegistryForTests } from './structured-agent-session-launch-registry'
 import { resetStructuredAgentLaunchPersistenceForTests } from './structured-agent-session-launch-persistence'
 import { resetStructuredAgentSessionSendsForTests } from '../../../components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import '../../../components/native-chat/session/structured/read/structured-agent-session-read-owner'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../../../components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 import { resetHostModelCatalogSnapshotsForTests } from '../../../runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { startStructuredAgentLaunch } from './structured-agent-session-launch'
@@ -59,12 +58,6 @@ const mocks: CreateMessageFixtureMocks = vi.hoisted(() => {
     runtimeStatusByEnvironmentId: new Map()
   }
 })
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
 // This machine's host closes the chat's tab when asked.
 vi.mock('../../../runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.rpc
@@ -129,7 +122,6 @@ export function resetCreateMessageFixture() {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.runtimeStatusByEnvironmentId.clear()
-  layoutOwner.isMain = false
   mocks.hostBusy = false
   mocks.tabs = []
   localStorage.clear()
@@ -247,7 +239,6 @@ function startLegacyActionLaunch(
 
 export {
   mocks,
-  layoutOwner,
   deferred,
   createParams,
   submission,

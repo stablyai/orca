@@ -15,10 +15,12 @@ import type {
   WorkspacePortHostScanResult
 } from '../../../../../shared/workspace/ports/workspace-ports'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalPortSection } from './local-port-section'
 import { LocalPortDetailsDialog } from './local-port-details-dialog'
+import { PortScanUnavailableNote } from './port-scan-unavailable-note'
 
 const HOST_SCOPED_PORT_SCAN_INTERVAL_MS = 30_000
 
@@ -52,7 +54,7 @@ export function HostScopedPortsPanel({
       const next = await scanWorkspacePortsOnExecutionHost(host)
       setScanned({ key: hostKey, scan: next })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       setScanned({
         key: hostKey,
         scan: {
@@ -95,7 +97,7 @@ export function HostScopedPortsPanel({
         port: port.port
       }).catch((error: unknown) => ({
         ok: false as const,
-        reason: error instanceof Error ? error.message : String(error)
+        reason: errorMessage(error)
       }))
       if (!result.ok) {
         toast.error(result.reason)
@@ -144,13 +146,7 @@ export function HostScopedPortsPanel({
       </div>
 
       {scan?.unavailableReason ? (
-        <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border">
-          {t(
-            'auto.components.right.sidebar.PortsPanel.f59c783b7a',
-            'Port scan unavailable on {{value0}}: {{value1}}',
-            { value0: hostLabel, value1: scan.unavailableReason }
-          )}
-        </div>
+        <PortScanUnavailableNote subject={hostLabel} reason={scan.unavailableReason} />
       ) : scan && ports.length === 0 ? (
         <div className="flex flex-col items-center justify-center flex-1 px-4 text-center text-muted-foreground">
           <Server size={32} className="mb-3 opacity-50" />

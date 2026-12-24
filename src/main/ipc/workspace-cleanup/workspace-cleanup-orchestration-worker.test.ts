@@ -4,16 +4,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { buildWorkspaceCleanupCandidate } from './workspace-cleanup-candidate'
-import { WorkspaceCleanupGitEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
-import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import { createCleanupRepoReads } from './workspace-cleanup-companion-evidence'
+import { createWorkspaceCleanupListing } from './workspace-cleanup-worktree-listing'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import {
+  WorkspaceCleanupGitEvidenceReuse,
+  type WorkspaceCleanupGitEvidencePass
+} from './workspace-cleanup-git-evidence-reuse'
 
 const NOW = 1_800_000_000_000
 const OLD = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -24,7 +32,8 @@ const POLICY = {
   rules: {
     ...getDefaultWorkspaceCleanupRules(),
     botWorkspaces: { enabled: false },
-    orchestrationWorkers: { enabled: true }
+    orchestrationWorkers: { enabled: true },
+    keepWhen: 'any-local-files' as const
   }
 }
 const BASE_WT: Omit<Worktree, 'id' | 'repoId' | 'path' | 'head' | 'branch' | 'baseRef'> = {
@@ -85,7 +94,7 @@ function createRepo(withRemote: boolean): { root: string; repo: Repo } {
   return { root, repo: { id: 'r', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 } }
 }
 
-function scan(
+async function scan(
   repo: Repo,
   path: string,
   branch: string,
@@ -93,29 +102,60 @@ function scan(
   opts: {
     baseRef?: string
     released?: boolean
-    reuse?: ReturnType<ReturnType<WorkspaceCleanupGitEvidenceReuse['beginPass']>['forRepo']>
+    reuse?: WorkspaceCleanupGitEvidencePass
+    coordinatorBranch?: string
+    companion?: { repo: Repo; checkoutPath: string; baseRef?: string }
+    prCache?: PRCacheView<PRInfo>
   } = {}
 ) {
+  const { companion, prCache = {} } = opts
+  const repos = companion ? [repo, companion.repo] : [repo]
+  const taskFolderMembers =
+    companion &&
+    [{ repo, checkoutPath: path, baseRef: opts.baseRef }, companion].map(
+      ({ repo: { id, path: sourcePath }, checkoutPath, baseRef }): TaskFolderMemberCheckout => ({
+        memberId: id,
+        displayName: id,
+        kind: 'git',
+        repoId: id,
+        sourcePath,
+        checkoutPath,
+        relativePath: id,
+        baseRef
+      })
+    )
+  const worktree = {
+    ...BASE_WT,
+    id: `${repo.id}::${path}`,
+    repoId: repo.id,
+    path,
+    head,
+    branch,
+    baseRef: opts.baseRef ?? 'origin/main',
+    taskFolderMembers
+  }
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getRepos: () => repos,
+    getRepoForHost: (id) => repos.find((candidate) => candidate.id === id),
+    getSettings: () => ({})
+  })
+  const listing = createWorkspaceCleanupListing(store)
+  const repoReads = createCleanupRepoReads(store, listing, prCache, opts.reuse)
   return buildWorkspaceCleanupCandidate({
     repo,
-    worktree: {
-      ...BASE_WT,
-      id: `${repo.id}::${path}`,
-      repoId: repo.id,
-      path,
-      head,
-      branch,
-      baseRef: opts.baseRef ?? 'origin/main'
-    },
+    worktree,
+    lockedByGit: false,
     scannedAt: NOW,
     route: { kind: 'local', hostId: LOCAL_EXECUTION_HOST_ID },
-    prCache: {},
+    prCache,
     skipGit: false,
     forceGitCheck: true,
     findAutomationRun: () => undefined,
-    releasedWorker: opts.released === false ? undefined : { coordinatorBranch: null },
-    repoRefs: createWorkspaceCleanupRepoRefs(repo),
-    gitEvidenceReuse: opts.reuse
+    releasedWorker:
+      opts.released === false ? undefined : { coordinatorBranch: opts.coordinatorBranch ?? null },
+    repoReads,
+    companions: await repoReads.companionsOf(worktree)
   })
 }
 
@@ -189,9 +229,7 @@ describe('released orchestration worker remote-head cleanup invariants', () => {
     const memo = new WorkspaceCleanupGitEvidenceReuse()
     const runPass = async () => {
       const pass = memo.beginPass({ reuse: true, now: NOW })
-      const c = await scan(repo, wtPath, '', head, {
-        reuse: pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
-      })
+      const c = await scan(repo, wtPath, '', head, { reuse: pass })
       pass.commit([c.worktreeId])
       return c
     }
@@ -202,5 +240,63 @@ describe('released orchestration worker remote-head cleanup invariants', () => {
     const afterDelete = await runPass()
     expect(afterDelete.reasons).not.toContain('orchestration-worker')
     expect(afterDelete.blockers).toContain('unpushed-commits')
+  })
+
+  it('calls a multi-repo workspace merged only once every repo reached its own base branch', async () => {
+    const [web, api] = [
+      { id: 'web', baseRef: 'main' },
+      { id: 'api', baseRef: 'develop' }
+    ].map(({ id, baseRef }) => {
+      const { root, repo } = createRepo(false)
+      const checkoutPath = join(root, 'wt')
+      git(repo.path, ['checkout', '-B', baseRef])
+      commitFile(repo.path, `${baseRef}.txt`)
+      git(repo.path, ['worktree', 'add', '-b', 'worker', checkoutPath, baseRef])
+      return { repo: { ...repo, id }, checkoutPath, baseRef }
+    })
+    commitFile(api.checkoutPath, 'api.txt')
+    git(api.repo.path, ['branch', 'coordinator', 'worker'])
+    const scanBoth = (prCache?: PRCacheView<PRInfo>) => {
+      const head = git(web.checkoutPath, ['rev-parse', 'HEAD'])
+      return scan(web.repo, web.checkoutPath, 'refs/heads/worker', head, {
+        baseRef: web.baseRef,
+        coordinatorBranch: 'coordinator',
+        companion: api,
+        prCache
+      })
+    }
+    const landingReasons = async (prCache?: PRCacheView<PRInfo>) =>
+      (await scanBoth(prCache)).reasons.filter((reason) => reason !== 'inactive')
+    const squashIntoBase = (repo: Repo) => {
+      git(repo.path, ['merge', '--squash', 'worker'])
+      git(repo.path, ['commit', '-m', 'squash'])
+    }
+    expect(await landingReasons()).toEqual(['orchestration-worker'])
+    expect((await scanBoth()).git.merge?.anchorUnchanged).toBe(true)
+
+    commitFile(web.checkoutPath, 'web.txt')
+    squashIntoBase(web.repo)
+    expect(await landingReasons()).toEqual(['orchestration-worker'])
+
+    squashIntoBase(api.repo)
+    expect(await landingReasons()).toEqual(['merged', 'orchestration-worker'])
+
+    // Only the review tells a merge commit's branch, now 0 ahead, from an unchanged one.
+    git(web.checkoutPath, ['reset', '--hard', 'main'])
+    git(api.repo.path, ['merge', '--no-ff', '-m', 'merge', 'worker'])
+    const mergedReview: PRInfo = {
+      number: 7,
+      title: 'api',
+      state: 'merged',
+      url: 'https://example.invalid/7',
+      checksStatus: 'success',
+      updatedAt: '',
+      mergeable: 'UNKNOWN',
+      headSha: git(api.checkoutPath, ['rev-parse', 'HEAD'])
+    }
+    expect(await landingReasons({ 'api::worker': { data: mergedReview } })).toEqual([
+      'merged',
+      'orchestration-worker'
+    ])
   })
 })

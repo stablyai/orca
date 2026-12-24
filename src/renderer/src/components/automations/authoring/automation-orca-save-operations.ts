@@ -104,10 +104,12 @@ export function resolveAutomationEditDestination(
     return {
       ok: false,
       notice: {
+        // Language packs written before {{host}} still use {host}.
         message: t(
           'auto.components.automations.createDestination.projectStale',
-          '{host} changed while this form was open. Choose the project again before saving.'
-        ).replace('{host}', revalidated.entry.label),
+          '{{host}} changed while this form was open. Choose the project again before saving.',
+          { host: revalidated.entry.label }
+        ).replace('{host}', () => revalidated.entry.label),
         recovery: 'retry',
         severity: 'owner'
       }
@@ -177,7 +179,12 @@ export async function moveAutomationToDestination(
     await createAutomationAtDestination(
       target.authority,
       // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
-      { ...input, rrule: withoutIgnoredRruleParts(input.rrule), creationKey },
+      {
+        ...input,
+        timezoneExplicit: source.timezoneExplicit,
+        rrule: withoutIgnoredRruleParts(input.rrule),
+        creationKey
+      },
       target.destination
     )
   )
@@ -276,9 +283,11 @@ export function showAutomationSavedToast(
 ): void {
   toast.success(
     moveTarget
-      ? translate(
+      ? // Language packs written before {{host}} still use {host}.
+        translate(
           'auto.components.automations.AutomationsPage.moved',
-          'Automation moved to {host}.'
+          'Automation moved to {{host}}.',
+          { host: moveTarget.entry.authorityLabel }
         ).replace('{host}', () => moveTarget.entry.authorityLabel)
       : editingAutomationId !== null
         ? translate('auto.components.automations.AutomationsPage.244727e655', 'Automation updated.')
