@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
+  AgentSessionStatusSummary,
   AgentSessionNamingError,
   AgentSessionConversationName
 } from '../../../../../shared/agent-session/agent-session-wire'
@@ -130,30 +131,45 @@ function useStructuredSessionSummaryField<T>(
   )
 }
 
+type ChatTabSource = Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
+
+function useTabOwner(tab: ChatTabSource) {
+  return useAppStateValue((state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null))
+}
+
+// A retained summary from a disconnected host cannot attest that its workers still run.
+export function useStructuredChatTabWorkerActivity(
+  tab: ChatTabSource
+): AgentSessionStatusSummary['workerTabActivity'] | null {
+  const owner = useTabOwner(tab)
+  const id = tab?.entityId
+  return useStructuredSessionSummaryField(owner, id, (_, feed) => {
+    if (!id || feed.getSessionObservation(id) !== 'live') {
+      return null
+    }
+    const value = feed.getSnapshot().get(id)?.workerTabActivity
+    return value === 'running' || value === 'needs-you' || value === 'running-and-needs-you'
+      ? value
+      : null
+  })
+}
+
 /** The saved name for the chat an open tab shows, from the host recorded on that tab. */
-export function useStructuredChatTabConversationName(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
-): string | null {
+export function useStructuredChatTabConversationName(tab: ChatTabSource): string | null {
   return useStructuredChatTabNaming(tab).name
 }
 
 /** The open tab's shown name and fork mark, from the host recorded on that tab. */
-export function useStructuredChatTabNaming(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
-): StructuredChatNaming {
-  const owner = useAppStateValue((state) =>
-    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
-  )
+export function useStructuredChatTabNaming(tab: ChatTabSource): StructuredChatNaming {
+  const owner = useTabOwner(tab)
   return useStructuredChatNaming(owner, tab?.entityId)
 }
 
 /** The tab's chat, its owning host and its naming failure, for the tab's hover card. */
 export function useStructuredChatTabNamingFailure(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
+  tab: ChatTabSource
 ): StructuredChatTabNamingFailure | null {
-  const owner = useAppStateValue((state) =>
-    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
-  )
+  const owner = useTabOwner(tab)
   const error = useStructuredConversationNamingError(owner, tab?.entityId)
   const sessionId = tab?.entityId
   return useMemo(
@@ -169,12 +185,8 @@ export type StructuredChatTabNamingFailure = {
 }
 
 /** Next-turn agent staged on a pre-work empty chat tab (`summary.status === null`), or null. */
-export function useStructuredChatTabPreWorkStagedAgent(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
-): string | null {
-  const owner = useAppStateValue((state) =>
-    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
-  )
+export function useStructuredChatTabPreWorkStagedAgent(tab: ChatTabSource): string | null {
+  const owner = useTabOwner(tab)
   const sessionId = tab?.entityId
   const viewActive = useAppStateViewActive()
   const feed = useMemo(() => {

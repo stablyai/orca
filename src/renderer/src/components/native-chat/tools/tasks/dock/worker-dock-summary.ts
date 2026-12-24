@@ -1,3 +1,4 @@
+import { workerDockRunning } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { Translate } from '@/i18n/use-translate'
 import {
   workerDockBackgroundCommandCount,
@@ -68,7 +69,7 @@ export function workerDockSummary(
       failures++
     } else if (row.state === 'needs-you') {
       needsYou++
-    } else if (row.state === 'running' || row.state === 'starting' || row.state === 'stopping') {
+    } else if (workerDockRunning(row.state)) {
       running++
     }
   }

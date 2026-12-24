@@ -1,3 +1,4 @@
+import { agentStateLabel } from '../../agent/status/AgentStateDot'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
@@ -25,6 +26,7 @@ import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
+  chatTabActivityStatus,
   isTerminalTabActivityLive,
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
@@ -69,6 +71,7 @@ export default function SortableTab({
   onToggleViewMode,
   canSplitTerminal = true,
   nativeChat,
+  workerActivity = null,
   namingFailure,
   closable = true,
   canPin = true,
@@ -97,11 +100,25 @@ export default function SortableTab({
         unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
       })
   )
-  const { activityStatus, programProgress } = useTerminalTabActivity({
+  const { activityStatus: paneStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
     title: signalTitle ?? tab.title,
     launchAgent: tab.launchAgent
   })
+
+  const activityStatus = chatTabActivityStatus(paneStatus, workerActivity)
+  const backgroundLabel =
+    workerActivity === 'running' ||
+    workerActivity === 'running-and-needs-you' ||
+    (nativeChat && paneStatus === 'monitoring')
+      ? agentStateLabel('monitoring', t)
+      : undefined
+  const statusLabel =
+    backgroundLabel &&
+    (activityStatus === 'permission' || activityStatus === 'failed' || activityStatus === 'working')
+      ? [agentStateLabel(activityStatus, t), backgroundLabel].join(' · ')
+      : (backgroundLabel ??
+        (workerActivity === 'needs-you' ? agentStateLabel('permission', t) : undefined))
 
   // Why: shellOverride is stamped at create time, so changing the default shell later won't repaint existing tabs.
   const shellForIcon = tab.shellOverride
@@ -144,7 +161,7 @@ export default function SortableTab({
   })
   // Why: a live working/needs-input state is newer than a prior-turn unread, so it owns the icon until the turn ends.
   const showUnreadActivity =
-    hasUnreadActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
+    hasUnreadActivity && !workerActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
 
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'terminal',
@@ -203,7 +220,11 @@ export default function SortableTab({
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
       // The drag handle's describedby owns the description, so the names join the tab's name.
-      aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
+      aria-label={
+        identityDetail || statusLabel
+          ? [tabTitle, identityDetail, statusLabel].filter(Boolean).join(', ')
+          : undefined
+      }
       {...attributes}
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
@@ -327,17 +348,20 @@ export default function SortableTab({
           ) : (
             <TabHoverCard
               title={displayTitle}
-              showWhenUnclipped={identityDetail !== undefined}
-              programNameIsProse={identityDetail !== undefined}
+              showWhenUnclipped={identityDetail !== undefined || !!statusLabel}
+              programNameIsProse={identityDetail !== undefined || !!statusLabel}
               {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}
-              programName={
+              programName={[
                 identityDetail ??
-                (tabAgent
-                  ? getAgentLabel(tabAgent)
-                  : shellForIcon
-                    ? basename(shellForIcon)
-                    : t('tabHoverCard.terminal', 'Terminal'))
-              }
+                  (tabAgent
+                    ? getAgentLabel(tabAgent)
+                    : shellForIcon
+                      ? basename(shellForIcon)
+                      : t('tabHoverCard.terminal', 'Terminal')),
+                statusLabel
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               icon={
                 <TabLeadingIcon spec={{ ...leadingIcon, showUnreadActivity: false }} isActive />
               }

@@ -61,6 +61,10 @@ export const WorkerDockEntry = lazyZodSchema(() =>
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>
+export function workerDockRunning(state: WorkerDockEntry['state']): boolean {
+  return state === 'running' || state === 'starting' || state === 'stopping'
+}
+
 export const WorkerDockIdentity = lazyZodSchema(() =>
   WorkerDockEntry.pick({
     id: true,

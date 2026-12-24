@@ -35,7 +35,6 @@ import type { AgentSessionStatusPermissionFields } from './options/permissions/a
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
-export type { AgentSessionAwaitedQuestion }
 
 import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
 export type {
@@ -44,7 +43,7 @@ export type {
   AgentSessionTurnRetryKind,
   AgentSessionTurnRetryReason
 } from './agent-session-turn-activity-wire'
-export type { AgentSessionNamingError }
+export type { AgentSessionAwaitedQuestion, AgentSessionNamingError }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
 export type AgentSessionPromptSuggestion = { id: string; text: string }
@@ -314,6 +313,8 @@ export type AgentSessionStatusSummary = {
   launchDirectory?: string
   /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
   keepRunningOnClose?: true
+  /** Desktop tab decoration only. A dispatched worker does not hold the coordinator's turn open. */
+  workerTabActivity?: 'running' | 'needs-you' | 'running-and-needs-you'
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number

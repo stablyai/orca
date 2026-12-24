@@ -12,6 +12,7 @@ import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
 import { chatTabLabel, getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
+  useStructuredChatTabWorkerActivity,
   useStructuredChatTabNaming,
   useStructuredChatTabNamingFailure,
   useStructuredChatTabPreWorkPresentation
@@ -108,13 +109,10 @@ function TabBarItemRow({
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
   )
-  const hasLiveLabel =
-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
-  const liveTabLabel = useLiveTabLabel(
-    hasLiveLabel ? item.unifiedTabId : null,
-    hasLiveLabel ? item.data.label : ''
-  )
+  const live = item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
+  const liveTabLabel = useLiveTabLabel(live ? item.unifiedTabId : null, live ? item.data.label : '')
   const chatTabItem = item.type === 'agent-session' ? item.data : undefined
+  const workerActivity = useStructuredChatTabWorkerActivity(chatTabItem)
   const chatNaming = useStructuredChatTabNaming(chatTabItem)
   const namingFailure = useStructuredChatTabNamingFailure(chatTabItem)
   const bot = useBotForChatTab(worktreeId, chatTabItem?.executionHostId)
@@ -277,6 +275,7 @@ function TabBarItemRow({
         onToggleExpand={() => {}}
         canSplitTerminal={false}
         nativeChat={nativeChat}
+        workerActivity={workerActivity}
         // A tab the user named does not show the generated name, so neither does its failure.
         namingFailure={customLabel || chatNaming.userNamed ? null : namingFailure}
         fork={fork}
