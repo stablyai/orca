@@ -413,6 +413,22 @@ it('keeps credentialed MCP definitions intact across settings and global and pro
   }
 })
 
+it('keeps MCP servers added on the account when the default state refreshes', async () => {
+  const fixture = profileFixture()
+  const target = join(fixture.profileHome, '.claude.json')
+  const wrap = (mcpServers: unknown): string =>
+    JSON.stringify({ mcpServers, projects: { repo: { mcpServers } } })
+  writeFileSync(join(fixture.userHome, '.claude.json'), wrap({ shared: { command: 'new' } }))
+  writeFileSync(target, wrap({ added: { command: 'mine' }, shared: { command: 'old' } }))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } },
+    projects: {
+      repo: { mcpServers: { added: { command: 'mine' }, shared: { command: 'new' } } }
+    }
+  })
+})
+
 it.skipIf(process.platform === 'win32')(
   'syncs preferences and both settings files despite a looping backup link',
   async () => {

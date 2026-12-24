@@ -128,7 +128,12 @@ function mergeProjects(current: unknown, source: Record<string, unknown>): unkno
         ...own,
         ...entry,
         ...(isPlainRecord(entry.mcpServers)
-          ? { mcpServers: mergeSharedServers(own?.mcpServers, entry.mcpServers) }
+          ? {
+              mcpServers: {
+                ...(isPlainRecord(own?.mcpServers) ? own.mcpServers : {}),
+                ...mergeSharedServers(own?.mcpServers, entry.mcpServers)
+              }
+            }
           : {}),
         ...(own?.hasTrustDialogAccepted === true ? { hasTrustDialogAccepted: true } : {})
       }
