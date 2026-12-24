@@ -138,6 +138,9 @@ export type RuntimeRpcDispatchObservation = {
 export type RuntimeRequestSelection = {
   paramsForStatus: (status: unknown) => unknown
   onDispatch?: () => void
+  /** Set when an older replacement host would misread the request: a route that reads status on
+   *  another socket refuses it with this text, unsent. */
+  separateSocketRefusal?: string
 }
 
 /** Internal guard; false retries preparation when its inputs changed before the owned effect. */
