@@ -3,7 +3,10 @@ import { uptime } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { runProcess } from '@orca/process-host'
-import { setBunAotHelpersHeld } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  resolveDesktopBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import {
   pickAllowedEnv,
@@ -23,7 +26,7 @@ function bootedAtMs(): number {
   return Date.now() - uptime() * 1000
 }
 
-async function describeBinary(binaryPath: string): Promise<string> {
+export async function describeBinary(binaryPath: string): Promise<string> {
   const info = await stat(binaryPath)
   return [binaryPath, info.dev, info.ino, info.size, info.mtimeMs].join('\0')
 }
@@ -56,11 +59,10 @@ export async function isFirstRunScanPending(
 
 export async function recordFirstRunScan(
   userDataPath: string,
-  binaryPath: string,
+  binary: string,
   bootedAt = bootedAtMs()
 ): Promise<void> {
   const markerPath = scanMarkerPath(userDataPath)
-  const binary = await describeBinary(binaryPath)
   await mkdir(dirname(markerPath), { recursive: true })
   await writeFile(markerPath, JSON.stringify({ binary, bootedAt }))
 }
@@ -77,17 +79,26 @@ export async function holdBunAotHelpersForFirstRunScan(
     return
   }
   setBunAotHelpersHeld(true)
-  const timer = setTimeout(() => {
-    void runProcess({
+  const scan = async (): Promise<void> => {
+    // The kill switch, an opt-out or repeated failures may have withdrawn Bun since startup.
+    if (resolveDesktopBunAotRuntimePath() !== binaryPath) {
+      return
+    }
+    // Described before the run, so a file swapped in meanwhile still counts as unscanned.
+    const binary = await describeBinary(binaryPath)
+    const result = await runProcess({
       program: binaryPath,
       args: ['--version'],
       timeoutMs: SCAN_TIMEOUT_MS,
       maxOutputBytes: 8192,
       env: pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
     })
-      .then((result) =>
-        result.code === 0 ? recordFirstRunScan(userDataPath, binaryPath) : undefined
-      )
+    if (result.code === 0) {
+      await recordFirstRunScan(userDataPath, binary)
+    }
+  }
+  const timer = setTimeout(() => {
+    void scan()
       .catch(() => {})
       // A runtime that cannot start must still reach the helpers' own failure handling.
       .finally(() => setBunAotHelpersHeld(false))

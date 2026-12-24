@@ -123,7 +123,11 @@ const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
 
 /** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read.
  *  Passes lineage stores so stamped and cross-machine workers match the phone's Bots list. */
-export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallationId?: string) {
+export function workersByHome(
+  info: HostWorktreeInfo | undefined,
+  botCount: number,
+  ownInstallationId?: string
+) {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const homes = new Map(
@@ -133,7 +137,8 @@ export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallatio
     rows,
     ownInstallationId ? { ownInstallationId, servers: [] } : undefined,
     hostOf,
-    new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
+    new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]]),
+    botCount
   )
   return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
     const home = homes.get(homeWorktreeId)

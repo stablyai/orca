@@ -285,6 +285,9 @@ export function classifyRelayChannelError(error: Error): {
     close: {
       code,
       reason: error.message,
+      ...(error instanceof RelayOuterError && error.closeReason
+        ? { wireReason: error.closeReason }
+        : {}),
       ...(error instanceof RelayOuterError && error.rejectedByRelayHello
         ? { rejectedByRelayHello: true }
         : {})

@@ -12,6 +12,22 @@ import { chatPromptReads } from './external-conversation-prompt-standing'
 import { conversationWorkerActivities } from './external-conversation-workers'
 import { handleUnwatchedLocalTurnEnd } from './local-turn-reply-queue'
 
+export function followUnwatchedSeam(
+  deps: Pick<ExternalConversationSeamDeps, 'store' | 'enqueueLocalTurnReply'>,
+  chatDeliveries: ChatDeliveries,
+  chatHost: ExternalConversationSeamDeps['unwatchedChatHost'],
+  signal: AbortSignal
+): void {
+  const { store, enqueueLocalTurnReply } = deps
+  chatDeliveries.followUnwatched(
+    chatHost,
+    enqueueLocalTurnReply
+      ? (news, origin) =>
+          handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
+      : undefined
+  )
+}
+
 export function createSeamEvents(
   deps: ExternalConversationSeamDeps,
   chatDeliveries: ChatDeliveries,
@@ -26,17 +42,9 @@ export function createSeamEvents(
     onAgentPaneChange: deps.onAgentPaneChange,
     agentOf: (id) => sessionProviderOf(host.chat, id),
     ...chatPromptReads(host.chat),
-    onChatNews: (fn) => (host.chat ? watchChatNews(host.chat, fn) : () => {}),
-    onWatchDisposed: () => {
-      const { store, enqueueLocalTurnReply } = deps
-      chatDeliveries.followUnwatched(
-        host.chat ?? deps.unwatchedChatHost,
-        enqueueLocalTurnReply
-          ? (news, origin) =>
-              handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
-          : undefined
-      )
-    },
+    onChatNews: (fn, onPlan) => (host.chat ? watchChatNews(host.chat, fn, onPlan) : () => {}),
+    onWatchDisposed: () =>
+      followUnwatchedSeam(deps, chatDeliveries, host.chat ?? deps.unwatchedChatHost, signal),
     chatTurnOrigin: (id, at) => chatDeliveries.origin(id, at),
     ...(deps.actsForOf ? { actsForOf: deps.actsForOf } : {}),
     chatTurnDelivered: facts.delivered,
