@@ -1,12 +1,15 @@
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export const MOBILE_EMULATOR_SETTING_ANCHORS = {
   availability: 'mobile-emulator-availability',
   opening: 'mobile-emulator-opening',
   agentControl: 'mobile-emulator-agent-control',
-  androidClipboard: 'mobile-emulator-android-clipboard'
+  androidClipboard: 'mobile-emulator-android-clipboard',
+  iosBootCommand: 'mobile-emulator-ios-boot-command'
 } as const
 
 export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
@@ -104,5 +107,22 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
       ['emulator.clipboard.keywordCopy', 'copy'],
       ['emulator.clipboard.keywordAndroid', 'android']
     ])
-  }
+  },
+  // Only the Mac app renders the row, so nothing else may offer it in search.
+  ...(getShortcutPlatform() === 'darwin' && !isWebClientLocation()
+    ? [
+        {
+          targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.iosBootCommand,
+          title: translate('emulator.boot.iosCommand', 'iOS Simulator boot command'),
+          description: translate(
+            'emulator.boot.iosCommandSearch',
+            'Boot iOS simulators with your own command on macOS.'
+          ),
+          keywords: searchKeywords([
+            ['emulator.boot.keywordBoot', 'boot'],
+            ['emulator.boot.keywordScript', 'script']
+          ])
+        }
+      ]
+    : [])
 ])

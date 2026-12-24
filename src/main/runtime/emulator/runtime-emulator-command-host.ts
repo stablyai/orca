@@ -9,6 +9,7 @@ export type EmulatorHostSettings = Pick<
   | 'mobileEmulatorEnabled'
   | 'mobileEmulatorDefaultDeviceUdid'
   | 'androidSdkPath'
+  | 'iosSimulatorBootCommand'
   | 'mobileEmulatorOpeningMode'
   | 'mobileEmulatorRecentDevices'
 >

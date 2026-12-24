@@ -1,6 +1,11 @@
 import { execFile } from 'node:child_process'
 import type { ExecFileException } from 'node:child_process'
 import { platform } from 'node:os'
+import {
+  hasSimulatorBootCommand,
+  runSimulatorBootCommand,
+  simulatorBootCommandError
+} from './simulator-boot-command'
 import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { execServeSimCommand, type ServeSimExecutable } from './serve-sim-execution'
@@ -162,8 +167,11 @@ export async function resolveSimulatorUdid(
   return deviceOrName
 }
 
-/** True only when this call's `simctl boot` actually starts the boot. */
-export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
+/** `onBootStarted` runs only when this call's boot (`simctl boot`, or the user's command) starts it, even if the call then fails. */
+export async function ensureSimulatorBooted(
+  udid: string,
+  onBootStarted: () => void = () => {}
+): Promise<void> {
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
@@ -176,15 +184,32 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
     )
   }
   if (device.state === 'Booted') {
-    return false
+    return
   }
 
-  const startedBoot = await new Promise<boolean>((resolve) => {
-    execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error) => {
-      // Boot can already be in progress or finished; the poll below is the source of truth.
-      resolve(!error)
+  const customBoot = hasSimulatorBootCommand()
+  if (!customBoot) {
+    await new Promise<void>((resolve) => {
+      execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error) => {
+        // Boot can already be in progress or finished; the poll below is the source of truth.
+        if (!error) {
+          onBootStarted()
+        }
+        resolve()
+      })
     })
-  })
+  } else if (device.state !== 'Booting') {
+    try {
+      await runSimulatorBootCommand(udid)
+    } catch (error) {
+      // A wrapper can boot the simulator and then fail or time out in a later step.
+      if (await isBootingOrBooted(udid)) {
+        onBootStarted()
+      }
+      throw error
+    }
+    onBootStarted()
+  }
 
   const deadline = Date.now() + 22_000
   while (Date.now() < deadline) {
@@ -192,13 +217,23 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
     try {
       const fresh = await listSimulatorDevices()
       if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
-        return startedBoot
+        return
       }
     } catch {
       // Ignore transient simctl failures while CoreSimulator is booting.
     }
   }
-  return startedBoot
+  if (customBoot) {
+    // Going on would let serve-sim boot the device itself, bypassing the user's command.
+    throw simulatorBootCommandError('the simulator did not finish booting')
+  }
+}
+
+async function isBootingOrBooted(udid: string): Promise<boolean> {
+  const devices = await listSimulatorDevices().catch(() => [])
+  return devices.some(
+    (device) => device.udid === udid && (device.state === 'Booting' || device.state === 'Booted')
+  )
 }
 
 export async function shutdownSimulatorDevice(udid: string): Promise<void> {

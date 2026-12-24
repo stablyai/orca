@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ChildProcess from 'node:child_process'
 import type * as NodeOs from 'node:os'
+import { setConfiguredSimulatorBootCommand } from './simulator-boot-command'
 import { SimulatorBootOwnership } from './simulator-boot-ownership'
 
 const UDID = '6F1C2A3B-4D5E-4F60-8172-93A4B5C6D7E8'
@@ -61,6 +62,7 @@ describe('SimulatorBootOwnership', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    setConfiguredSimulatorBootCommand(null)
   })
 
   it.each([
@@ -94,5 +96,19 @@ describe('SimulatorBootOwnership', () => {
     await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
 
     expect(simctl.commands).toContain('shutdown')
+  })
+
+  it.each([
+    { result: 'booted the simulator', state: 'Booted', owned: true },
+    { result: 'refused to boot it', state: 'Shutdown', owned: false }
+  ])('after a boot command that $result and then failed', async ({ state, owned }) => {
+    simctl.states = ['Shutdown', state]
+    setConfiguredSimulatorBootCommand(`"${process.execPath}" -e "process.exit(1)"`)
+    const ownership = new SimulatorBootOwnership()
+
+    await expect(ownership.boot(UDID)).rejects.toThrow('boot command')
+    await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
+
+    expect(simctl.commands.includes('shutdown')).toBe(owned)
   })
 })

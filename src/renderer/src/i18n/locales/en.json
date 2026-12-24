@@ -31114,6 +31114,7 @@
       "requiresMacos14": "iOS Simulator requires macOS 14 or later.",
       "requiresMacosXcode": "iOS Simulator requires macOS with Xcode Command Line Tools.",
       "simulatorNotFound": "Simulator {{udid}} not found. Create one via Xcode > Window > Devices and Simulators.",
+      "simulatorBootCommandFailed": "The iOS Simulator boot command in Settings > Mobile Emulator failed: {{detail}}",
       "serveSimUnavailable": "serve-sim is unavailable.",
       "serveSimNoEndpoints": "serve-sim did not return stream endpoints.",
       "serveSimEndpointUnreachable": "serve-sim started but its stream endpoint is not reachable.",
@@ -31182,6 +31183,13 @@
       "recent": "Recent links",
       "clearRecent": "Clear",
       "invalid": "Enter a full link without spaces, such as https://example.com or myapp://path."
+    },
+    "boot": {
+      "iosCommand": "iOS Simulator boot command",
+      "iosCommandDescription": "Runs on this Mac instead of `xcrun simctl boot`, with the simulator’s UDID as the last argument. Use full paths; shell syntax isn’t supported. If it fails, Orca shows its error and doesn’t boot the simulator.",
+      "iosCommandSearch": "Boot iOS simulators with your own command on macOS.",
+      "keywordBoot": "boot",
+      "keywordScript": "script"
     }
   },
   "ephemeralVm": {

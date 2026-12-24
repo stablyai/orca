@@ -425,6 +425,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   mobileEmulatorDefaultDeviceUdid?: string | null
   /** Explicit Android SDK root for when auto-discovery (ANDROID_HOME / default path) fails; null (default) auto-discovers. */
   androidSdkPath?: string | null
+  /** Runs instead of `xcrun simctl boot`, with the simulator's UDID as its last argument. */
+  iosSimulatorBootCommand?: string | null
   /** Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s–60min. */
   mobileAutoRestoreFitMs: number | null
   /** New QR pairing: absent/automatic allows Relay + local; local-only restricts to same network. */

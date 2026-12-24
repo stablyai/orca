@@ -32187,6 +32187,7 @@
       "requiresMacos14": "Симулятору iOS требуется macOS 14 или новее.",
       "requiresMacosXcode": "Симулятор iOS требует macOS с Xcode Command Line Tools.",
       "simulatorNotFound": "Симулятор {{udid}} не найден. Создайте симулятор через Xcode > Window > Devices and Simulators.",
+      "simulatorBootCommandFailed": "Команда загрузки iOS Simulator из раздела Настройки > Mobile Emulator завершилась с ошибкой: {{detail}}",
       "serveSimUnavailable": "serve-sim недоступен.",
       "serveSimNoEndpoints": "serve-sim не вернул конечные точки потоковой передачи.",
       "serveSimEndpointUnreachable": "serve-sim запущен, но его конечная точка потоковой передачи недоступна.",
@@ -32263,6 +32264,13 @@
       "recent": "Недавние ссылки",
       "clearRecent": "Очистить",
       "invalid": "Введите полную ссылку без пробелов, например https://example.com или myapp://path."
+    },
+    "boot": {
+      "iosCommand": "Команда загрузки iOS Simulator",
+      "iosCommandDescription": "Выполняется на этом Mac вместо `xcrun simctl boot`; последним аргументом передаётся UDID симулятора. Указывайте полные пути; синтаксис оболочки не поддерживается. При сбое Orca покажет ошибку и не загрузит симулятор.",
+      "iosCommandSearch": "Загружать симуляторы iOS собственной командой на macOS.",
+      "keywordBoot": "загрузка",
+      "keywordScript": "скрипт"
     }
   },
   "ephemeralVm": {

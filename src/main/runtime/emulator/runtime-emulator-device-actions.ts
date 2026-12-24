@@ -1,6 +1,7 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { setConfiguredAndroidSdkPath } from '../../emulator/android/android-sdk-host-discovery'
+import { setConfiguredSimulatorBootCommand } from '../../emulator/simulator-boot-command'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type {
   EmulatorCaptureChunk,
@@ -21,7 +22,9 @@ export class RuntimeEmulatorDeviceActions {
     if (!bridge) {
       throw new EmulatorError('emulator_no_active', emulatorFailureText('noSession'))
     }
-    setConfiguredAndroidSdkPath(this.host.getSettings().androidSdkPath ?? null)
+    const settings = this.host.getSettings()
+    setConfiguredAndroidSdkPath(settings.androidSdkPath ?? null)
+    setConfiguredSimulatorBootCommand(settings.iosSimulatorBootCommand)
     return bridge
   }
 

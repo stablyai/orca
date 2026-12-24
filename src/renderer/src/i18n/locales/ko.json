@@ -30865,6 +30865,7 @@
       "requiresMacos14": "iOS 시뮬레이터를 사용하려면 macOS 14 이상이 필요합니다.",
       "requiresMacosXcode": "iOS 시뮬레이터를 사용하려면 macOS와 Xcode Command Line Tools가 필요합니다.",
       "simulatorNotFound": "{{udid}} 시뮬레이터를 찾을 수 없습니다. Xcode > Window > Devices and Simulators에서 생성하세요.",
+      "simulatorBootCommandFailed": "설정 > Mobile Emulator의 iOS Simulator 부팅 명령이 실패했습니다: {{detail}}",
       "serveSimUnavailable": "serve-sim을 사용할 수 없습니다.",
       "serveSimNoEndpoints": "serve-sim이 스트림 엔드포인트를 반환하지 않았습니다.",
       "serveSimEndpointUnreachable": "serve-sim이 시작되었지만 스트림 엔드포인트에 연결할 수 없습니다.",
@@ -30958,6 +30959,13 @@
       "recent": "최근 링크",
       "clearRecent": "지우기",
       "invalid": "https://example.com 또는 myapp://path처럼 공백 없는 전체 링크를 입력하세요."
+    },
+    "boot": {
+      "iosCommand": "iOS Simulator 부팅 명령",
+      "iosCommandDescription": "이 Mac에서 `xcrun simctl boot` 대신 실행되며, 시뮬레이터의 UDID가 마지막 인수로 전달됩니다. 전체 경로를 사용하세요. 셸 구문은 지원되지 않습니다. 실패하면 Orca가 오류를 표시하고 시뮬레이터를 부팅하지 않습니다.",
+      "iosCommandSearch": "macOS에서 직접 지정한 명령으로 iOS 시뮬레이터를 부팅합니다.",
+      "keywordBoot": "부팅",
+      "keywordScript": "스크립트"
     }
   },
   "ephemeralVm": {

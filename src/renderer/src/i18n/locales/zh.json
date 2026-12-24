@@ -30829,6 +30829,7 @@
       "requiresMacos14": "iOS 模拟器需要 macOS 14 或更高版本",
       "requiresMacosXcode": "iOS 模拟器需要安装了 Xcode Command Line Tools 的 macOS",
       "simulatorNotFound": "未找到模拟器 {{udid}}。请通过 Xcode > Window > Devices and Simulators 创建一个",
+      "simulatorBootCommandFailed": "设置 > Mobile Emulator 中的 iOS Simulator 启动命令失败：{{detail}}",
       "serveSimUnavailable": "serve-sim 不可用",
       "serveSimNoEndpoints": "serve-sim 未返回流端点",
       "serveSimEndpointUnreachable": "serve-sim 已启动，但无法访问其流端点",
@@ -30922,6 +30923,13 @@
       "recent": "最近的链接",
       "clearRecent": "清除",
       "invalid": "请输入不含空格的完整链接，例如 https://example.com 或 myapp://path"
+    },
+    "boot": {
+      "iosCommand": "iOS Simulator 启动命令",
+      "iosCommandDescription": "在此 Mac 上代替 `xcrun simctl boot` 运行，并将模拟器的 UDID 作为最后一个参数。请使用完整路径；不支持 shell 语法。如果失败，Orca 会显示错误，且不会启动模拟器。",
+      "iosCommandSearch": "在 macOS 上使用自定义命令启动 iOS 模拟器",
+      "keywordBoot": "启动",
+      "keywordScript": "脚本"
     }
   },
   "ephemeralVm": {

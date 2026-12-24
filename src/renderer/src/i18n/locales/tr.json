@@ -30738,6 +30738,7 @@
       "requiresMacos14": "iOS Simulator için macOS 14 veya üzeri gerekir.",
       "requiresMacosXcode": "iOS Simulator için macOS ve Xcode Command Line Tools gerekir.",
       "simulatorNotFound": "Simülatör {{udid}} bulunamadı. Xcode > Window > Devices and Simulators üzerinden bir tane oluşturun.",
+      "simulatorBootCommandFailed": "Ayarlar > Mobile Emulator bölümündeki iOS Simulator başlatma komutu başarısız oldu: {{detail}}",
       "serveSimUnavailable": "serve-sim kullanılamıyor.",
       "serveSimNoEndpoints": "serve-sim, akış uç noktalarını döndürmedi.",
       "serveSimEndpointUnreachable": "serve-sim başladı ancak akış uç noktasına erişilemiyor.",
@@ -30831,6 +30832,13 @@
       "recent": "Son bağlantılar",
       "clearRecent": "Temizle",
       "invalid": "https://example.com veya myapp://path gibi boşluksuz tam bir bağlantı girin."
+    },
+    "boot": {
+      "iosCommand": "iOS Simulator başlatma komutu",
+      "iosCommandDescription": "Bu Mac'te `xcrun simctl boot` yerine, son bağımsız değişken olarak simülatörün UDID'siyle çalışır. Tam yollar kullanın; kabuk söz dizimi desteklenmez. Başarısız olursa Orca hatayı gösterir ve simülatörü başlatmaz.",
+      "iosCommandSearch": "macOS'te iOS simülatörlerini kendi komutunuzla başlatın.",
+      "keywordBoot": "başlat",
+      "keywordScript": "betik"
     }
   },
   "ephemeralVm": {

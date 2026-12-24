@@ -32,6 +32,14 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
       ? null
       : translate('emulator.errors.simulatorNotFound', EN.simulatorNotFound, { udid })
   },
+  simulatorBootCommandFailed: (param) => {
+    const detail = param('detail')
+    return detail === null
+      ? null
+      : translate('emulator.errors.simulatorBootCommandFailed', EN.simulatorBootCommandFailed, {
+          detail
+        })
+  },
   serveSimUnavailable: () =>
     translate('emulator.errors.serveSimUnavailable', EN.serveSimUnavailable),
   serveSimNoEndpoints: () =>

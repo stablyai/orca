@@ -23,13 +23,13 @@ const sim = vi.hoisted(() => ({
 vi.mock('../../emulator/simctl-simulator-devices', async (importOriginal) => ({
   ...(await importOriginal<typeof SimctlSimulatorDevices>()),
   resolveSimulatorUdid: async (device: string) => device,
-  ensureSimulatorBooted: async (udid: string) => {
+  ensureSimulatorBooted: async (udid: string, onBootStarted: () => void) => {
     if (sim.booted.has(udid)) {
-      return false
+      return
     }
     sim.booted.add(udid)
+    onBootStarted()
     await sim.bootPolled
-    return true
   },
   shutdownSimulatorDevice: async (udid: string) => {
     sim.booted.delete(udid)
