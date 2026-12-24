@@ -5,6 +5,7 @@ import {
   Link,
   Loader2,
   Power,
+  RectangleVertical,
   RotateCcw,
   RotateCw,
   Vibrate,
@@ -18,12 +19,19 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { EmulatorPlatform, EmulatorRotateDirection } from '../session/emulator-rotation'
+import {
+  EmulatorFrameRadioGroup,
+  type EmulatorFrameSelection
+} from '../frame/emulator-frame-radio-group'
 import { EmulatorOpenUrlForm } from './emulator-open-url-form'
 
 export type EmulatorDeviceActions = {
@@ -43,12 +51,14 @@ type EmulatorMoreActionsMenuProps = {
   platform: EmulatorPlatform
   disabled: boolean
   actions: EmulatorDeviceActions
+  frameSelection: EmulatorFrameSelection
 }
 
 export function EmulatorMoreActionsMenu({
   platform,
   disabled,
-  actions
+  actions,
+  frameSelection
 }: EmulatorMoreActionsMenuProps) {
   const t = useTranslate()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -143,6 +153,16 @@ export function EmulatorMoreActionsMenu({
               </DropdownMenuItem>
             </>
           )}
+          <DropdownMenuSeparator />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <RectangleVertical />
+              {t('emulator.frame.label', 'Device frame')}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <EmulatorFrameRadioGroup {...frameSelection} />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
         </DropdownMenuContent>
       </DropdownMenu>
       <PopoverContent

@@ -19172,6 +19172,7 @@
           "description": "它會登出 Orca，且無法再開啟你的電腦。",
           "remove": "移除",
           "removedHere": "已從這台電腦移除",
+          "signOutUnsaved": "Orca 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Orca 會繼續嘗試，但你結束 Orca 後就會停止。",
           "stillSignedIn": "Orca 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Orca 會繼續嘗試。",
           "pairedDescription": "重新配對之前，它無法連線。",
           "removed": "手機已移除",
@@ -23900,10 +23901,8 @@
         "retryReasonNetworkError": "網路錯誤"
       },
       "backgroundTasks": {
-        "monitoring": "監控背景任務",
         "stop": "停止",
         "stopTask": "停止 {{value0}}",
-        "stopAll": "停止背景任務",
         "agent": "背景代理程式",
         "workflow": "背景工作流程",
         "command": "背景命令",
@@ -23911,7 +23910,6 @@
         "task": "背景任務",
         "outputFile": "輸出：{{value0}}",
         "detailsUnavailable": "無法取得此工作階段的任務詳細資訊。",
-        "countShellCommandOne": "1 個 Shell 命令",
         "stateWorking": "工作中",
         "stateMonitoring": "監控中",
         "stateWaiting": "等待",
@@ -23926,41 +23924,7 @@
         "groupMonitors": "監控項目",
         "groupWorkflows": "工作流程",
         "groupTasks": "任務",
-        "countAgents_other": "{{count}} 個代理程式",
-        "countShell_other": "{{count}} 個 Shell",
-        "countMonitors_other": "{{count}} 個監控項目",
-        "countWorkflows_other": "{{count}} 個工作流程",
-        "countTasks_other": "{{count}} 個任務",
-        "headerTotal_other": "{{count}} 個背景任務",
-        "stateWorkingCount_other": "處理中：{{value0}}",
-        "stateMonitoringCount_other": "監控中：{{value0}}",
-        "stateWaitingCount_other": "等待中：{{value0}}",
-        "stateBlockedCount_other": "受阻：{{value0}}",
-        "stateDoneCount_other": "已完成：{{value0}}",
-        "stateIdleCount_other": "已停止：{{value0}}",
-        "stateUnverifiableCount_other": "狀態不可用：{{value0}}",
-        "headerTotal": "{{value0}} 個背景任務",
-        "stateBlockedCount": "受阻：{{value0}}",
-        "stateDoneCount": "已完成：{{value0}}",
-        "stateIdleCount": "已停止：{{value0}}",
-        "stateMonitoringCount": "監控中：{{value0}}",
-        "stateUnverifiableCount": "狀態不可用：{{value0}}",
-        "stateWaitingCount": "等待中：{{value0}}",
-        "stateWorkingCount": "處理中：{{value0}}",
-        "openAgent": "開啟 {{value0}}",
-        "countAgents_one": "{{count}} 個代理程式",
-        "countShell_one": "{{count}} 個 Shell",
-        "countMonitors_one": "{{count}} 個監控項目",
-        "countWorkflows_one": "{{count}} 個工作流程",
-        "countTasks_one": "{{count}} 個任務",
-        "headerTotal_one": "{{count}} 個背景任務",
-        "stateWorkingCount_one": "處理中：{{value0}}",
-        "stateMonitoringCount_one": "監控中：{{value0}}",
-        "stateWaitingCount_one": "等待中：{{value0}}",
-        "stateBlockedCount_one": "受阻：{{value0}}",
-        "stateDoneCount_one": "已完成：{{value0}}",
-        "stateIdleCount_one": "已停止：{{value0}}",
-        "stateUnverifiableCount_one": "狀態不可用：{{value0}}"
+        "openAgent": "開啟 {{value0}}"
       },
       "jumpToLatest": "跳到最新訊息",
       "newRowsAnnouncement": "你離開期間有新訊息",
@@ -27195,6 +27159,23 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "若要將手機與此伺服器配對，請開啟終端機並執行 `orca pair --mobile`。"
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "已安裝 {{name}}",
+        "addedToPhotos": "已將 {{name}} 加入照片",
+        "savedToDownloads": "已將 {{name}} 儲存到下載項目",
+        "adding": "正在加入到 {{device}}…",
+        "addingFile": "正在加入 {{name}}…",
+        "addingFileOfMany": "正在加入 {{name}}…（{{position}}/{{total}}）",
+        "unknownSource": "請從檔案總管拖曳這些檔案以加入。",
+        "serverCannotReceive": "無法將檔案複製到執行此裝置的電腦。不支援 SSH 主機上的工作區。",
+        "otherComputer": "這些檔案與此裝置不在同一部電腦上，因此無法加入。",
+        "addedCount": "已加入 {{count}} 個檔案",
+        "addedCount_one": "已加入 {{count}} 個檔案",
+        "addedCount_other": "已加入 {{count}} 個檔案",
+        "moreFailures": "…還有 {{count}} 個"
       }
     }
   },
@@ -31005,7 +30986,14 @@
       "scrcpyDownloadFailed": "無法下載 scrcpy 伺服器：{{detail}}",
       "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。",
       "simulatorNotResponding": "模擬器已停止回應（simctl {{command}} 逾時）。請重新啟動模擬器，然後再試一次。",
-      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。"
+      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。",
+      "foldersUnsupported": "無法將資料夾加入裝置。",
+      "uninstallableFile": "無法在此安裝 {{extension}} 檔案。",
+      "androidAppOnIos": "Android 應用程式無法在 iOS Simulator 上執行。",
+      "iosAppOnAndroid": "iOS 應用程式無法在 Android 模擬器上執行。",
+      "droppedFileMissing": "找不到檔案。",
+      "noFilesStorage": "此模擬器沒有「檔案」儲存空間。",
+      "mediaScanFailed": "已儲存 {{name}}，但媒體掃描失敗，照片中可能不會顯示。"
     },
     "pane": {
       "listDevicesFailed": "無法列出模擬器裝置。",
@@ -31084,6 +31072,13 @@
       "recent": "最近的連結",
       "clearRecent": "清除",
       "invalid": "請輸入不含空格的完整連結，例如 https://example.com 或 myapp://path。"
+    },
+    "frame": {
+      "label": "裝置外框",
+      "match": "符合裝置",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "無外框"
     },
     "repair": {
       "title": "修復 {{device}} 的輸入？",
