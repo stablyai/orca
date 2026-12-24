@@ -32,7 +32,8 @@ describe('rich markdown typed urls left unlinked', () => {
     'Ticket https://example.com/browse/some_ticket_id',
     'See https://github.com/a/b/tree/fix_the_bug, then test',
     'https://example.com/wiki/Foo_(a_b)_c',
-    'https://example.com/a\\_b\\c',
+    'https://example.com/x.html#object.__init__',
+    '看https://example.com/a_b，再看',
     'www.example.com/_drafts_/~b?q[0]=x'
   ])('saves %j as typed', (text) => {
     expect(typed(text)).toBe(text)
@@ -42,7 +43,14 @@ describe('rich markdown typed urls left unlinked', () => {
   it.each([
     ['https://example.com/a*b*c', 'https://example.com/a\\*b\\*c'],
     ['https://例子.测试/_a_/z', 'https://例子.测试/\\_a\\_/z'],
-    ['https://example.com/a(_b_', 'https://example.com/a(\\_b\\_']
+    ['http://my_app:80/a_b/_c_/d', 'http://my_app:80/a_b/\\_c\\_/d'],
+    ['https://example.com/a(_b_', 'https://example.com/a(\\_b\\_'],
+    ['https://example.com/a_b。_c_', 'https://example.com/a_b。\\_c\\_'],
+    ['https://example.com/a\\*b', 'https://example.com/a\\\\\\*b'],
+    [
+      'https://example.com/a_, https://example.com/_b_',
+      'https://example.com/a\\_, https://example.com/\\_b\\_'
+    ]
   ])('keeps the escapes %j needs', (text, saved) => {
     expect(typed(text)).toBe(saved)
   })

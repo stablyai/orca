@@ -1,5 +1,6 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import { memoizeStringResult } from '../../../../../../shared/collections/string-result-cache'
+import { splitAtProseUrlTerminators } from '../../../../../../shared/text/prose-url-boundary'
 import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scanning/html-character-reference-decoder'
 
 // Literal `&` only parses differently before an entity name, `<` unless spaced (HTML, autolinks, MDX JSX), and `>` at a
@@ -7,10 +8,42 @@ import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scannin
 const REDUNDANT_ENTITY = /&amp;(?!#?[A-Za-z0-9]+;|$)|&lt;(?=[ \t])|(?<=[^\s*+\-.)][ \t]+)&gt;/g
 const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>' }
 
+// What every reader links, up to an unmatched parenthesis or trailing punctuation, and any `_` or `~` right after it.
 const BARE_URL =
-  /(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)(?=[a-z\d-])(?:[^\s<()]|\([^\s<()]*\))*(?:[^\s<()?!.,:;*_'"~&\\]|\([^\s<()]*\))/giu
-const ESCAPED_URL_CHARACTER = /\\([\\_[\]~])/g
+  /(?:(?<![a-z\d])https?:\/\/|(?<![\p{L}\p{N}])www\.)(?=[a-z\d-])(?:[^\s<()]|\([^\s<()]*\))*(?:[^\s<()?!.,:;*_'"~&\\]|\([^\s<()]*\))(?:\\[_~])*/giu
+// `\\` and `\*` stay: `*` could close bold or italic around the url. So does a final `[`, which could join a link after it.
+const URL_ESCAPE = /\\\\|\\([_\]~]|\[(?!$))/g
+// GitHub does not link a url with an underscore in its host name, so there only underscores inside a word are safe.
+const UNDERSCORED_HOST = /^(?:https?:\/\/)?[^/?#]*\\_/i
+const WORD_UNDERSCORE = /\\\\|\\(_)(?=[\p{L}\p{N}])(?<=[\p{L}\p{N}]\\_)/gu
+// Inside a link label no url is linked, and inside struck text `~` could close it.
 const ESCAPED_URL_MARKS = new Set(['link', 'strike'])
+
+/** Backslashes count as text inside a bare url, so an escape there breaks the link. */
+function unescapeBareUrls(markdown: string): string {
+  if (!/:\/\/|www\./i.test(markdown)) {
+    return markdown
+  }
+  let urls = 0
+  let looseMarks = false
+  const unescaped = splitAtProseUrlTerminators(markdown)
+    .map((piece) =>
+      piece.replace(BARE_URL, (url) => {
+        urls++
+        looseMarks ||= /[_~]$/.test(url)
+        // `[[name]]` would become a document link.
+        return url.includes('\\[\\[')
+          ? url
+          : url.replace(
+              UNDERSCORED_HOST.test(url) ? WORD_UNDERSCORE : URL_ESCAPE,
+              (escaped, character) => character ?? escaped
+            )
+      })
+    )
+    .join('')
+  // A `_` or `~` that ends a url is read as text and could pair with one in another url.
+  return looseMarks && urls > 1 ? markdown : unescaped
+}
 
 /** Keep typed `&`, `<` and `>` literal where encoding them cannot change how the Markdown parses. */
 export function preserveLiteralProseEntities(editor: Editor): void {
@@ -29,10 +62,9 @@ export function preserveLiteralProseEntities(editor: Editor): void {
       encoded === text
         ? encoded
         : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
-    const urls =
+    const keepsEscapes =
       encoded === text || node.marks?.some((mark) => ESCAPED_URL_MARKS.has(mark.type))
-        ? prose
-        : prose.replace(BARE_URL, (url) => url.replace(ESCAPED_URL_CHARACTER, '$1'))
+    const urls = keepsEscapes ? prose : unescapeBareUrls(prose)
     return losesMarkedEdgeSpaces(node, parentNode) ? encodeEdgeSpaces(urls) : urls
   }
 }
