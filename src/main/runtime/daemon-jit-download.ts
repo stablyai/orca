@@ -1,17 +1,29 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, createReadStream, createWriteStream } from 'node:fs'
-import { access, chmod, mkdir, open, rename, rm, statfs } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  statfs,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createZstdDecompress } from 'node:zlib'
 import { runProcess } from '@orca/process-host'
 import { DAEMON_JIT_RUNTIME_NAME } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST
 } from '../ai-vault/scan-service/session-scanner-service-env'
+import { describeBinary } from './bun-aot-first-run-scan'
 import { fetchChecksumText, parseSha256Line } from './bun-aot-runtime-checksum'
 import { bunAotRuntimeInstallPath, releaseAssetUrl } from './bun-aot-runtime-download'
 import {
@@ -89,19 +101,52 @@ async function unpack(packedPath: string, outPath: string, signal: AbortSignal):
   return hash.digest('hex')
 }
 
-/** Proves on this computer that the file runs and is this version's build for this platform. */
+const checkedMarkerPath = (binaryPath: string): string => `${binaryPath}.checked`
+
+/** The file that passed the self-check, unchanged since. Needs no run, so a launch can wait for it. */
+export async function isCheckedDaemonJitRuntime(binaryPath: string): Promise<boolean> {
+  try {
+    const [marker, binary] = await Promise.all([
+      readFile(checkedMarkerPath(binaryPath), 'utf8'),
+      describeBinary(binaryPath),
+      access(binaryPath, constants.X_OK)
+    ])
+    return marker === binary
+  } catch {
+    return false
+  }
+}
+
+export async function removeDaemonJitRuntime(binaryPath: string): Promise<void> {
+  await rm(checkedMarkerPath(binaryPath), { force: true })
+  await rm(binaryPath, { force: true })
+}
+
+/** Proves on this computer that the file runs, is this version's build, and loads the whole daemon. */
 async function selfCheck(binaryPath: string, appVersion: string): Promise<void> {
   const expected = `${normalizeTagToVersion(appVersion)} ${process.platform}-${process.arch}`
-  let answer: string
-  try {
+  const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
+  const run = async (args: string[], extraEnv: Record<string, string>): Promise<string> => {
     const result = await runProcess({
       program: binaryPath,
-      args: ['--identity'],
+      args,
       timeoutMs: SELF_CHECK_TIMEOUT_MS,
       maxOutputBytes: 4096,
-      env: pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
+      env: { ...env, ...extraEnv }
     })
-    answer = result.code === 0 ? result.stdout.trim() : `exit ${String(result.code)}`
+    return result.code === 0 && !result.timedOut
+      ? result.stdout.trim()
+      : `exit ${String(result.code)}${result.timedOut ? ' after a timeout' : ''}`
+  }
+  let answer: string
+  try {
+    answer = await run(['--identity'], {})
+    if (answer === expected) {
+      const loaded = await run(buildOrcaInternalChildArgs('daemon-entry', []), {
+        ORCA_DAEMON_ENTRY_LOAD_CHECK: '1'
+      })
+      answer = loaded === '' ? expected : loaded
+    }
   } catch (error) {
     answer = error instanceof Error ? error.message : String(error)
   }
@@ -174,7 +219,7 @@ export async function installDaemonJitRuntime(options: {
       throw new BunAotDownloadError('aborted', 'The runtime is no longer wanted.')
     }
     await rename(unpackedPath, installPath)
-    await access(installPath, constants.X_OK)
+    await writeFile(checkedMarkerPath(installPath), await describeBinary(installPath))
     return { downloadedBytes }
   } catch (error) {
     if (tooLarge) {

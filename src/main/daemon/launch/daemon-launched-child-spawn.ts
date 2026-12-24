@@ -43,24 +43,10 @@ import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admiss
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
 
 export { JIT_DAEMON_MEMORY_ENV, resolveAotDaemonExecutablePath }
+export { DAEMON_CHILD_STARTUP_TIMEOUT_MS } from './daemon-startup-timeout'
 
 // Cap young generation so idle polling does not grow into a 32-64 MB semi-space pair.
 export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
-/** Default readiness IPC budget; callers may allow longer. */
-export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
-/** Extended Windows readiness budget; cold starts under antivirus can exceed 10 s. */
-export const WINDOWS_DAEMON_STARTUP_TIMEOUT_MS = 30_000
-
-export function resolveDaemonStartupTimeoutMs(
-  startupTimeoutMs?: number,
-  platform: NodeJS.Platform = process.platform
-): number {
-  return (
-    startupTimeoutMs ??
-    (platform === 'win32' ? WINDOWS_DAEMON_STARTUP_TIMEOUT_MS : DAEMON_CHILD_STARTUP_TIMEOUT_MS)
-  )
-}
-
 export type DaemonChildSpawnOptions = {
   entryPath: string
   forkEntryPath: string

@@ -1,16 +1,22 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, readdir, readFile, rm, truncate } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { daemonJitInstallPath, installDaemonJitRuntime } from './daemon-jit-download'
+import {
+  daemonJitInstallPath,
+  installDaemonJitRuntime,
+  isCheckedDaemonJitRuntime
+} from './daemon-jit-download'
 
 const VERSION = '1.4.322'
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const program = (version: string): Buffer =>
-  Buffer.from(`#!/bin/sh\necho "${version} ${process.platform}-${process.arch}"\n`)
+  Buffer.from(
+    `#!/bin/sh\n[ "$1" = --identity ] && echo "${version} ${process.platform}-${process.arch}"\nexit 0\n`
+  )
 const checksums = (packed: Buffer, unpacked: Buffer): string =>
   `${sha256(packed)}  a.zst\n${sha256(unpacked)}  a\n`
 
@@ -47,7 +53,7 @@ function install(isWanted = (): boolean => true) {
 }
 
 const installedFiles = (): Promise<string[]> =>
-  readdir(dirname(daemonJitInstallPath(root, VERSION)))
+  readdir(dirname(daemonJitInstallPath(root, VERSION))).then((names) => names.sort())
 
 describe.skipIf(process.platform === 'win32')('installDaemonJitRuntime', () => {
   const good = program(VERSION)
@@ -88,6 +94,18 @@ describe.skipIf(process.platform === 'win32')('installDaemonJitRuntime', () => {
     files = { '/a.zst': packed, '/a.zst.sha256': checksums(packed, good) }
     await Promise.all([install(), install(), install()])
     expect(await readFile(daemonJitInstallPath(root, VERSION))).toEqual(good)
-    expect(await installedFiles()).toEqual(['orca-daemon-runtime'])
+    expect(await installedFiles()).toEqual(['orca-daemon-runtime', 'orca-daemon-runtime.checked'])
+  })
+
+  it('no longer counts as checked once the file changed or cannot run', async () => {
+    files = { '/a.zst': packed, '/a.zst.sha256': checksums(packed, good) }
+    const path = daemonJitInstallPath(root, VERSION)
+    await install()
+    expect(await isCheckedDaemonJitRuntime(path)).toBe(true)
+    await chmod(path, 0o644)
+    expect(await isCheckedDaemonJitRuntime(path)).toBe(false)
+    await chmod(path, 0o755)
+    await truncate(path, 4)
+    expect(await isCheckedDaemonJitRuntime(path)).toBe(false)
   })
 })

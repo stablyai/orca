@@ -1,5 +1,4 @@
-import { constants } from 'node:fs'
-import { access, readdir, rm, rmdir } from 'node:fs/promises'
+import { access, readdir, rmdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -29,7 +28,9 @@ import {
 import {
   daemonJitDownloadUrl,
   daemonJitInstallPath,
-  installDaemonJitRuntime
+  installDaemonJitRuntime,
+  isCheckedDaemonJitRuntime,
+  removeDaemonJitRuntime
 } from './daemon-jit-download'
 
 const QUIET_DELAY_MS = 15_000
@@ -44,7 +45,7 @@ export async function prestageDaemonJitRuntime(nextVersion: string): Promise<voi
 }
 
 const isPresent = (path: string): Promise<boolean> =>
-  access(path, constants.X_OK).then(
+  access(path).then(
     () => true,
     () => false
   )
@@ -82,7 +83,7 @@ export async function removeUnselectedDaemonJitRuntimes(
   for (const path of candidates) {
     const inFolder = join(basename(dirname(path)), DAEMON_JIT_RUNTIME_NAME)
     if (!commands.some((command) => command?.includes(inFolder))) {
-      await rm(path, { force: true }).catch(() => {})
+      await removeDaemonJitRuntime(path).catch(() => {})
       await rmdir(dirname(path)).catch(() => {})
     }
   }
@@ -105,7 +106,7 @@ export function startDaemonJitDelivery(): void {
   const install = async (version: string, isWanted: () => boolean): Promise<void> => {
     const installPath = daemonJitInstallPath(userDataPath, version)
     if (
-      (await isPresent(installPath)) ||
+      (await isCheckedDaemonJitRuntime(installPath)) ||
       (await hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper)) ||
       !isWanted()
     ) {
@@ -170,7 +171,7 @@ export function startDaemonJitDelivery(): void {
     )
     const installPath = daemonJitInstallPath(userDataPath, current)
     await installOnce(current, () => daemonJitSelection() === 'on')
-    if (!stop.signal.aborted && (await isPresent(installPath))) {
+    if (!stop.signal.aborted && (await isCheckedDaemonJitRuntime(installPath))) {
       setInstalledDaemonJitPath(installPath)
     }
   }

@@ -14,12 +14,12 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
   daemonBunAotRole,
   resolveAotDaemonExecutablePath,
-  resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
 import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
 import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
+import { isJitDaemonStartupTimeout, resolveDaemonStartupTimeoutMs } from './daemon-startup-timeout'
 import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
@@ -145,7 +145,8 @@ async function launchDaemonChildInEitherScope(
     if (
       signal?.aborted ||
       error instanceof DaemonEndpointUnavailableError ||
-      error instanceof DaemonEndpointOwnershipError
+      error instanceof DaemonEndpointOwnershipError ||
+      isJitDaemonStartupTimeout(error, daemonBunAotRole(options))
     ) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
@@ -166,7 +167,8 @@ async function launchDaemonChildAttempt(
   signal?.throwIfAborted()
   options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
-  const healthProbe = startDaemonHealthProbe(options, daemonBunAotRole(options))
+  const bunRole = daemonBunAotRole(options)
+  const healthProbe = startDaemonHealthProbe(options, bunRole)
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
@@ -276,7 +278,7 @@ async function launchDaemonChildAttempt(
     }
     timer = setTimeout(
       () => void fail(new Error('Daemon startup timed out')),
-      resolveDaemonStartupTimeoutMs(options.startupTimeoutMs)
+      resolveDaemonStartupTimeoutMs(options.startupTimeoutMs, bunRole)
     )
 
     child.on('message', onReadyMessage)

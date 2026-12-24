@@ -31,7 +31,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
-import { daemonJitInstallPath } from './daemon-jit-download'
+import { daemonJitInstallPath, isCheckedDaemonJitRuntime } from './daemon-jit-download'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
@@ -98,16 +98,21 @@ export function onStagedBunAotPolicyFetched(listener: (() => void) | null): void
   onPolicyFetched = listener
 }
 
-async function firstExecutable(paths: readonly string[]): Promise<string | null> {
-  for (const path of paths) {
-    try {
-      await access(path, constants.X_OK)
-      return path
-    } catch {
-      // Not there; try the next place.
-    }
+/** A bundled file came with the app; a downloaded one counts only while it is what was checked. */
+async function findDaemonJitRuntime(
+  bundledPath: string | null,
+  installPath: string
+): Promise<string | null> {
+  const isBundled =
+    bundledPath !== null &&
+    (await access(bundledPath, constants.X_OK).then(
+      () => true,
+      () => false
+    ))
+  if (isBundled) {
+    return bundledPath
   }
-  return null
+  return (await isCheckedDaemonJitRuntime(installPath)) ? installPath : null
 }
 
 /** Runs before any helper launches, for installs the shared rollout already admits. */
@@ -135,10 +140,10 @@ export async function prepareStagedBunAotHelpers(options: {
     options.isPackaged
       ? readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
       : null,
-    firstExecutable([
-      ...(binaryPath ? [daemonJitRuntimePathBeside(binaryPath)] : []),
+    findDaemonJitRuntime(
+      binaryPath ? daemonJitRuntimePathBeside(binaryPath) : null,
       daemonJitInstallPath(userDataPath, appVersion)
-    ]),
+    ),
     ...roles.map(async ({ helper, role }) => {
       const breaker = new BunAotCircuitBreaker({
         tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper),
