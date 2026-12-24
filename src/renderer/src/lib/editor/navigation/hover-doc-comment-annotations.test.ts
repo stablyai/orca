@@ -42,7 +42,30 @@ const DOCUMENTED: readonly [string, LanguageFamilyId, string][] = [
   ['a Rust attribute', 'rust', '/// Doc.\n#[derive(\n    Debug,\n)]\npub struct Order {'],
   ['a PHP attribute', 'php', "/** Doc. */\n#[Table(\n    name: 'orders'\n)]\nclass Order {"],
   ['a C# attribute', 'csharp', '/// Doc.\n[HttpGet("orders")]\npublic int Find() {'],
-  ['a multi-line C# attribute', 'csharp', '/// Doc.\n[Route(\n    "orders")]\npublic int Find() {']
+  ['a multi-line C# attribute', 'csharp', '/// Doc.\n[Route(\n    "orders")]\npublic int Find() {'],
+  [
+    'a decorator whose template literal closes on the last line',
+    'ecmascript',
+    '/** Doc. */\n@decorate(\n  `first\nlast`)\nclass Example {'
+  ],
+  [
+    'an unbalanced paren in a Java text block',
+    'java',
+    '/** Doc. */\n@Query("""\n    select o from Order o where o.label like \'(draft%\'\n    """)\nList<Order> find();'
+  ],
+  [
+    'an unbalanced paren in a Python triple-quoted string',
+    'python',
+    '# Doc.\n@app.get("/orders", description="""\n  1) all orders\n""")\ndef find_orders():'
+  ],
+  [
+    'an unbalanced paren in a C# raw string',
+    'csharp',
+    '/// Doc.\n[Example("""\n    1) all orders\n    """)]\npublic int Find() {'
+  ],
+  ['a generic decorator', 'ecmascript', '/** Doc. */\n@Input<Order>()\norder() {'],
+  ['a chained decorator', 'python', '# Doc.\n@app.route("/orders").get\ndef find_orders():'],
+  ['an annotation with a trailing comment', 'java', '/** Doc. */\n@Override // note\nvoid next() {']
 ]
 
 const UNDOCUMENTED: readonly [string, LanguageFamilyId, string][] = [
@@ -53,6 +76,16 @@ const UNDOCUMENTED: readonly [string, LanguageFamilyId, string][] = [
     '/** Other. */\n@observable total = sum(\n  prices\n)\nnext() {'
   ],
   ['an array literal', 'ecmascript', '/** Other. */\n[\n  first\n]\nfunction next() {'],
+  [
+    'an annotated member on one line',
+    'java',
+    '/** Other. */\n@Column(name = "x") private String name;\nvoid next() {'
+  ],
+  [
+    'text inside a template literal',
+    'ecmascript',
+    'const text = `\n/** Other. */\n@fake(\n)`\nfunction next() {'
+  ],
   ['an unclosed annotation', 'java', '/** Other. */\n@Operation(\n    first\nvoid next() {']
 ]
 
