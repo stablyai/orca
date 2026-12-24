@@ -75,7 +75,7 @@ export type ClaudeJournalTranslator = {
   childTaskParent?: (taskId: string, run?: string) => string | undefined
   childToolOwner?: ClaudeChildToolQueries['childToolOwner']
   childActivity?: ClaudeChildToolQueries['childActivity']
-  taskOrigin?: ClaudeToolOriginRegistry['resolveOrigin']
+  launchedFrom?: ClaudeToolOriginRegistry['launchedFrom']
   retryPendingTaskRows?: () => StructuredAgentSessionSinkAdmission
   retryPendingCancellations?: () => StructuredAgentSessionSinkAdmission
   /** Streamed blocks awaiting final frames; settlement clears them. */

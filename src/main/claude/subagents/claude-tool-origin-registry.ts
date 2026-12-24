@@ -11,6 +11,7 @@ const MAX_CHILD_TOOL_ORIGINS = 512
 
 export class ClaudeToolOriginRegistry {
   private readonly topLevel = new Map<string, string | undefined>()
+  private readonly launches = new Map<string, string>()
   private readonly childOwnerRefs = new Map<string, string>()
   private readonly turnOrigins = new Map<string, string>()
 
@@ -64,12 +65,30 @@ export class ClaudeToolOriginRegistry {
     }
   }
 
-  /** Without a task id only the call itself matches, never the task's earlier runs. */
-  resolveOrigin = (taskId?: string, toolUseId?: string): string | undefined => {
-    const launch =
-      toolUseId !== undefined && this.topLevel.has(toolUseId)
-        ? this.topLevel.get(toolUseId)
-        : this.savedOrigin?.(taskId, toolUseId)
+  resolveOrigin = (taskId: string, toolUseId?: string): string | undefined =>
+    this.rootOf(this.launchTurn(toolUseId, taskId))
+
+  /** The turn whose own call started this run, remembered past the call cache so the run's
+   *  notification still finds it. */
+  launchedFrom = (toolUseId?: string): string | undefined => {
+    const launch = this.launchTurn(toolUseId)
+    if (toolUseId && launch) {
+      this.launches.set(toolUseId, launch)
+    }
+    return this.rootOf(launch)
+  }
+
+  private launchTurn(toolUseId?: string, taskId?: string): string | undefined {
+    if (toolUseId !== undefined) {
+      const known = this.launches.get(toolUseId)
+      if (known || this.topLevel.has(toolUseId)) {
+        return known ?? this.topLevel.get(toolUseId)
+      }
+    }
+    return this.savedOrigin?.(taskId, toolUseId)
+  }
+
+  private rootOf(launch: string | undefined): string | undefined {
     return launch ? (this.turnOrigins.get(launch) ?? launch) : undefined
   }
 
@@ -80,6 +99,7 @@ export class ClaudeToolOriginRegistry {
 
   clear(): void {
     this.topLevel.clear()
+    this.launches.clear()
     this.childOwnerRefs.clear()
     this.turnOrigins.clear()
   }

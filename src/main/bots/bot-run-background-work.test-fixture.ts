@@ -1,3 +1,7 @@
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { AgentJournalTurnScope } from '../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type Database from '../sqlite/sync-database'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
@@ -179,4 +183,61 @@ export function promptAdmission({
     )
     return { sessionId: target.sessionId, clientMessageId, fingerprint }
   }
+}
+
+export function runStatusFeed({
+  sessionId,
+  provider,
+  journal,
+  now,
+  turnScope
+}: {
+  sessionId: string
+  provider: 'claude' | 'codex' | 'acp'
+  journal: object
+  now: () => number
+  turnScope: () => AgentJournalTurnScope
+}) {
+  const server = new AgentHookServer()
+  const location = {
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    wslDistro: null,
+    workspaceId: 'ws-example-1',
+    workspaceKind: 'git-worktree'
+  } as const
+  const sessions = new Map([
+    [
+      sessionId,
+      {
+        params: { provider, location },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: harness journal stub satisfies status-feed publish without opening a worker thread
+        journal: journal as never
+      }
+    ]
+  ])
+  return createStructuredAgentSessionHostStatusFeed({
+    sessions,
+    now,
+    currentWork: async () => ({ turnScope }),
+    deps: () => ({
+      store: {
+        getConversation: () => null,
+        replacedRuntime: () => undefined,
+        listConversations: () => [],
+        isSessionTabRetired: () => false
+      },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      statusSink: {
+        publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
+        forget: (subject) => server.dropStructuredStatus(subject),
+        publishChildWork: (subject, evidence, p, authority) =>
+          server.ingestStructuredChildWork(subject, evidence, p, authority),
+        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
+        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
+        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+        readCommandDetail: (subject, childWorkId) =>
+          server.getStructuredCommandDetail(subject, childWorkId)
+      }
+    })
+  })
 }

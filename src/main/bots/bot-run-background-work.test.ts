@@ -16,8 +16,6 @@ import {
 import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-decoder'
 import { drainClaudeChildWork } from '../claude/child-work/claude-child-work-evidence'
@@ -34,6 +32,7 @@ import {
   makeDeliveryDeps,
   NOW,
   promptAdmission,
+  runStatusFeed,
   successResult,
   taskNotif,
   taskStarted
@@ -71,50 +70,15 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   let clock = NOW
   const admitPrompt = promptAdmission({ db, dir, target, identity, tick: () => clock++ })
   let childWork = new ClaudeChildWorkDecoder()
-  const server = new AgentHookServer()
-  const location = {
-    executionHostId: LOCAL_EXECUTION_HOST_ID,
-    wslDistro: null,
-    workspaceId: 'ws-example-1',
-    workspaceKind: 'git-worktree'
-  } as const
-  const sessions = new Map([
-    [
-      sessionId,
-      {
-        params: { provider, location },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: harness journal stub satisfies status-feed publish without opening a worker thread
-        journal: {
-          reads,
-          appendItem: async (...row: Parameters<typeof writeItem>) => writeItem(...row)
-        } as never
-      }
-    ]
-  ])
-  const statusFeed = createStructuredAgentSessionHostStatusFeed({
-    sessions,
+  const statusFeed = runStatusFeed({
+    sessionId,
+    provider,
+    journal: {
+      reads,
+      appendItem: async (...row: Parameters<typeof writeItem>) => writeItem(...row)
+    },
     now: () => clock,
-    currentWork: async () => ({ turnScope: () => translator.currentTurnScope() }),
-    deps: () => ({
-      store: {
-        getConversation: () => null,
-        replacedRuntime: () => undefined,
-        listConversations: () => [],
-        isSessionTabRetired: () => false
-      },
-      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
-      statusSink: {
-        publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
-        forget: (subject) => server.dropStructuredStatus(subject),
-        publishChildWork: (subject, evidence, p, authority) =>
-          server.ingestStructuredChildWork(subject, evidence, p, authority),
-        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
-        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
-        readCommandDetail: (subject, childWorkId) =>
-          server.getStructuredCommandDetail(subject, childWorkId)
-      }
-    })
+    turnScope: () => translator.currentTurnScope()
   })
   let operationReads = 0
   let emitCompletion: (event: {
@@ -632,10 +596,9 @@ describe('automation runs with late Claude background work', () => {
   })
 
   it.each([
-    { name: 'after Orca restarts', restart: true, calls: 0, message: 'Helper finished.' },
-    // The follow-up turn's own origin still falls back to the helper's first run here.
-    { name: 'after 520 more calls', restart: false, calls: 520, message: 'Helper is working.' }
-  ])('holds for a subagent its turn resumed, $name', async ({ restart, calls, message }) => {
+    { name: 'after Orca restarts', restart: true, calls: 0 },
+    { name: 'after 520 more calls', restart: false, calls: 520 }
+  ])('holds for a subagent its turn resumed, $name', async ({ restart, calls }) => {
     const h = createRunHarness()
     h.openUserTurn('person-msg-1', 'Ask a helper', 'u-person-1')
     h.frame(bgToolUse('a-helper-1', 'toolu_helper', 'Agent', { run_in_background: true }))
@@ -669,10 +632,78 @@ describe('automation runs with late Claude background work', () => {
     expect(settled).toBe(false)
 
     h.frame(taskNotif('tn-helper-2', 'agent_helper', 'toolu_resume'))
-    h.frame(assistantText('a-run-3', 'Helper finished.'))
+    h.launchCommand('next')
+    h.frame(assistantText('a-run-3', 'Helper finished; publishing.'))
     h.frame(successResult('r-run-2'))
     h.notifyTurnEnd()
-    expect(await ended).toEqual({ outcome: 'success', message })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(settled).toBe(false)
+
+    h.frame(taskNotif('tn-next', 'bash_next', 'toolu_next'))
+    h.frame(assistantText('a-run-4', 'Published.'))
+    h.frame(successResult('r-run-3'))
+    h.notifyTurnEnd()
+    expect(await ended).toEqual({ outcome: 'success', message: 'Published.' })
+  })
+
+  it('re-reads when its follow-up turn opens between the journal and background reads', async () => {
+    const h = createRunHarness()
+    h.openUserTurn('person-msg-1', 'Start the long build', 'u-person-1')
+    h.launchCommand('earlier')
+    h.frame(successResult('r-person-1'))
+    const send = h.openRunPrompt('run-race-1', 'Run checks', 'u-run-1')
+    h.launchCommand('own')
+    h.frame(assistantText('a-run-1', 'Checks running.'))
+    h.frame(successResult('r-run-1'))
+    let raced = false
+    h.host.currentWork = async () => {
+      if (!raced) {
+        raced = true
+        h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
+      }
+      return null
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const ended = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true }).next(send)
+    await vi.waitFor(() => expect(raced).toBe(true))
+    h.frame(assistantText('a-run-2', 'All checks passed.'))
+    h.frame(successResult('r-run-2'))
+    h.notifyTurnEnd()
+    expect(await ended).toEqual({ outcome: 'success', message: 'All checks passed.' })
+  })
+
+  it.each([
+    { name: 'a follow-up turn of unknown origin started', late: false },
+    { name: 'its turn started but a later turn first saved', late: true }
+  ])('holds for a command $name', async ({ late }) => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const send = h.openRunPrompt('run-hold-1', 'Run checks', 'u-run-1')
+    const call = bgToolUse('a-call-1', 'toolu_check', 'Bash', { command: 'check' })
+    if (late) {
+      h.frame(call)
+    }
+    h.frame(assistantText('a-run-1', 'Checks running.'))
+    h.frame(successResult('r-run-1'))
+    if (late) {
+      h.openUserTurn('person-msg-1', 'Anything new?', 'u-person-1')
+    } else {
+      h.frame(call)
+    }
+    h.frame(taskStarted('bash_check', 'toolu_check', 'local_bash'))
+    h.frame(successResult('r-later-1'))
+    if (late) {
+      await h.restartOrca(['bash_check'])
+    }
+    let settled = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const ended = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
+      .next(send)
+      .finally(() => (settled = true))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(settled).toBe(false)
+    h.setAgentExited()
+    expect(await ended).toEqual({ outcome: 'success', message: 'Checks running.' })
   })
 
   it('settles when its own work clears without a wake turn while earlier work stays live', async () => {

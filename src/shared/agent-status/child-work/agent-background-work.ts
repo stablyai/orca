@@ -48,16 +48,16 @@ function collectLiveBackgroundWork(
   return { count, blockingOrigins }
 }
 
-/** With a turn, only work it started, or whose turn is unknown, is `blocking`. */
+/** With turns, only work they started, or whose turn is unknown, is `blocking`. */
 export function summarizeLiveBackgroundWork(
   records: readonly AgentChildWorkRecord[] | undefined,
-  originTurnItemId?: string
+  originTurnItemIds?: readonly string[]
 ): LiveBackgroundWorkSummary {
   const { count, blockingOrigins } = collectLiveBackgroundWork(records)
   const blocking =
-    originTurnItemId === undefined
+    originTurnItemIds === undefined
       ? blockingOrigins.size > 0
-      : blockingOrigins.has(originTurnItemId) || blockingOrigins.has(undefined)
+      : [undefined, ...originTurnItemIds].some((origin) => blockingOrigins.has(origin))
   return { count, blocking }
 }
 
@@ -71,8 +71,8 @@ export class LiveBackgroundWorkSignal {
     private readonly onError?: (id: string, error: unknown) => void
   ) {}
 
-  read = (id: string, originTurnItemId?: string): LiveBackgroundWorkSummary =>
-    summarizeLiveBackgroundWork(this.readRecords(id), originTurnItemId)
+  read = (id: string, originTurnItemIds?: readonly string[]): LiveBackgroundWorkSummary =>
+    summarizeLiveBackgroundWork(this.readRecords(id), originTurnItemIds)
 
   subscribe = (fn: LiveBackgroundWorkListener, id?: string): (() => void) => {
     const entry = { fn, id }

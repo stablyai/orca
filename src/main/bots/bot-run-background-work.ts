@@ -35,19 +35,19 @@ export function createBackgroundWait(
   }
 ) {
   let cap: { expired: () => boolean; stop: () => void } | undefined
-  let waitingTurnItemId: string | undefined
+  let waitingTurnItemIds: readonly string[] | undefined
   const changed = (): void => {
-    const waiting = waitingTurnItemId !== undefined
-    if (!waiting || !reads?.readBackgroundWork?.(sessionId, waitingTurnItemId).blocking) {
+    const waiting = waitingTurnItemIds !== undefined
+    if (!waiting || !reads?.readBackgroundWork?.(sessionId, waitingTurnItemIds).blocking) {
       opts.onClear(waiting)
     }
   }
   const off = opts.enabled ? reads?.subscribeBackgroundWork?.(changed, sessionId) : undefined
   return {
     expired: () => cap?.expired() ?? false,
-    waitFor: (turnItemId: string | undefined) => {
-      waitingTurnItemId = turnItemId
-      if (cap || turnItemId === undefined) {
+    waitFor: (turnItemIds: readonly string[] | undefined) => {
+      waitingTurnItemIds = turnItemIds
+      if (cap || turnItemIds === undefined) {
         return
       }
       const clock = awakeClock(opts.power ?? { awakeNow })
@@ -59,11 +59,25 @@ export function createBackgroundWait(
   }
 }
 
+/** The turns whose background work holds the run: its own, and any the agent opened by itself
+ *  without a known origin, since that may be the run's. */
+function runWorkTurnItemIds(
+  items: AgentJournalSnapshot['items'],
+  sentTurnItemId: string
+): string[] {
+  const unattributed = items.filter((item) => {
+    const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
+    // A turn no message opened is anchored to its own row.
+    return turn?.userItemId === item.itemId && turn.originTurnItemId === undefined
+  })
+  return [sentTurnItemId, ...unattributed.map((item) => item.itemId)]
+}
+
 /** Resolve a settled Turn 1 against live background work and unsteered wake turns rooted at Turn 1. */
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
-  backgroundBlocking: boolean,
+  backgroundBlocking: (turnItemIds: readonly string[]) => boolean,
   capExpired: boolean
 ) {
   const { items } = journal
@@ -100,9 +114,11 @@ export function resolveRunBackgroundWork(
     }
     return ''
   }
-  const active = chain.some((e) => e.turn.state === 'running') || backgroundBlocking
+  const waitingTurnItemIds = runWorkTurnItemIds(items, sent.itemId)
+  const active =
+    chain.some((e) => e.turn.state === 'running') || backgroundBlocking(waitingTurnItemIds)
   if (active && !capExpired) {
-    return { waitingTurnItemId: sent.itemId }
+    return { waitingTurnItemIds }
   }
   const last = chain.at(-1)!
   const lastOutcome =

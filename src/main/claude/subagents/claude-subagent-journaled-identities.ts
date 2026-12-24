@@ -147,7 +147,10 @@ export class ClaudeJournaledSubagents {
 
   launchOrigin = (taskId?: string, toolUseId?: string): string | undefined => {
     const map = this.read()?.launchOriginByKey
-    return (toolUseId ? map?.get(toolUseId) : undefined) ?? (taskId ? map?.get(taskId) : undefined)
+    const launch = toolUseId ? map?.get(toolUseId) : undefined
+    // A subagent can run again from another turn, so an unmatched call never names an earlier run's.
+    const mayMatchTask = taskId !== undefined && !(toolUseId && this.isSubagent(taskId))
+    return launch ?? (mayMatchTask ? map?.get(taskId) : undefined)
   }
 
   /** Dereference the acquisition's current snapshot; a replacement swaps it whole. */

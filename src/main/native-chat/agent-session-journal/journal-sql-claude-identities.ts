@@ -106,12 +106,10 @@ export function readJournalDomainClaudeIdentities(
       backgroundSubagents.add(subagentId)
     }
     const runId = row.run_id === null ? undefined : String(row.run_id)
-    noteLaunch(row.turn_item_id, subagentId)
     // The row keeps its first run's turn, so a resumed run's turn comes from its own call.
-    noteLaunch(
-      toolCallRow(row.turn_item_id, runId)?.turn_item_id,
-      runId !== subagentId ? runId : undefined
-    )
+    const call = runId !== undefined && runId !== subagentId ? runId : undefined
+    const turn = call ? toolCallRow(row.turn_item_id, call)?.turn_item_id : row.turn_item_id
+    noteLaunch(turn, subagentId, call)
   }
   const parents = new Map<string, Map<string | undefined, AgentJournalProducerLinkage>>()
   for (const row of db
@@ -161,7 +159,9 @@ export function readJournalDomainClaudeIdentities(
     )
     backgrounds.set(taskId, index)
     if (!isWorkerStart(row.turn_item_id, toolUseId)) {
-      noteLaunch(row.turn_item_id, taskId, toolUseId)
+      // A task's row can first be saved in a later turn than its call.
+      const callTurn = toolCallRow(row.turn_item_id, toolUseId)?.turn_item_id
+      noteLaunch(callTurn ?? row.turn_item_id, taskId, toolUseId)
     }
   }
   const readOrigin = launchTurnByKey.size

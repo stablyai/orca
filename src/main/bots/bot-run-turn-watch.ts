@@ -90,7 +90,7 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | { waitingTurnItemId: string } | null> {
+): Promise<BotTurnEnd | { waitingTurnItemIds: string[] } | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null
@@ -148,7 +148,7 @@ async function readRunTurn(
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
-      host.reads?.readBackgroundWork?.(send.sessionId, sent.itemId).blocking ?? false,
+      (turns) => host.reads?.readBackgroundWork?.(send.sessionId, turns).blocking ?? false,
       capExpired
     )
   }
@@ -319,9 +319,10 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             waitForBackground,
             bgWait.expired()
           ).catch(() => unavailable('unread'))
-          const waiting = end !== null && 'waitingTurnItemId' in end
-          bgWait.waitFor(waiting ? end.waitingTurnItemId : undefined)
-          if (end && !waiting && !ended) {
+          const waiting = end !== null && 'waitingTurnItemIds' in end
+          bgWait.waitFor(waiting ? end.waitingTurnItemIds : undefined)
+          // Work that cleared during the read may have opened a follow-up turn the journal read missed.
+          if (end && !waiting && !ended && (!waitForBackground || seen() === before)) {
             return end
           }
           while (!ended && seen() === before) {

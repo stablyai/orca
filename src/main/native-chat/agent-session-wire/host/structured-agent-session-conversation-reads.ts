@@ -296,8 +296,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
     subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
     readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
-    readBackgroundWork: (id: string, originTurnItemId?: string) =>
-      context().clientDelivery.backgroundWork.read(id, originTurnItemId),
+    readBackgroundWork: (id: string, originTurnItemIds?: readonly string[]) =>
+      context().clientDelivery.backgroundWork.read(id, originTurnItemIds),
     subscribeBackgroundWork: (
       fn: Parameters<StructuredAgentSessionClientDelivery['backgroundWork']['subscribe']>[0],
       id?: string
