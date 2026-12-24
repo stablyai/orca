@@ -1,5 +1,5 @@
 import { isPermanentJournalFailure } from '../recovery/structured-agent-session-recovery-retry'
-import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
+import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage-client'
 // Open and settle the crash boundary before any reader, command or child: damaged journals fail;
 // handed-over sends remain permanently unknown. Unhanded personal text becomes a paused card,
 // other unhanded sends are rejected (journal-unsent-send-hold.ts / queued-message-pause.ts).
