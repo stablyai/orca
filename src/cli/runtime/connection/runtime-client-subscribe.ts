@@ -14,9 +14,12 @@ import { isProcessRunning } from './runtime-pid-liveness'
 import { runtimeNotRunningError } from './runtime-restarting-error'
 import type { RuntimeSourceFence } from './runtime-source-fence'
 import type { RemoteRuntimeCompatGate } from './remote-runtime-compat-gate'
+import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { recordRuntimeEnvironmentUsage } from '../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
 import { openLocalRuntimeStream } from './local-stream-transport'
+import { assertMachineRelays } from './relayed-wsl-route'
 import { loadWebSocketTransport } from '../client-lazy-loaders'
-import { RuntimeClientError } from './types'
+import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 
 export type RuntimeStreamCallbacks<TResult> = {
   onResponse: (response: RuntimeRpcResponse<TResult>) => void
@@ -71,15 +74,62 @@ export async function subscribeRuntimeClient<TResult>(args: {
       loadWebSocketTransport(),
       args.getRemote()
     ])
-    return await remoteCompat.subscribe<TResult>({
-      transport,
-      connection: connection!,
-      method: args.method,
-      params: args.params,
-      timeoutMs: args.timeoutMs,
-      signal: args.signal,
-      callbacks: args.callbacks
-    })
+    let target = await remoteCompat.subscriptionTarget(args.method, connection!)
+    if (target.needsStatusPreflight) {
+      const status = await remoteCompat.send<RuntimeStatus>({
+        transport,
+        connection: target.connection,
+        method: 'status.get',
+        params: undefined,
+        timeoutMs: args.timeoutMs,
+        signal: args.signal
+      })
+      if (status.ok === false) {
+        throw new RuntimeRpcFailureError(status)
+      }
+      if (!target.relayed) {
+        remoteCompat.noteVerifiedStatus(status.result)
+      }
+      // Status preflight may reconnect a direct WSL host and swap in fresh pairing credentials.
+      target = await remoteCompat.subscriptionTarget(args.method, target.connection)
+    }
+    const relayed = target.relayed
+    const machineName = relayed
+      ? ((await listEnvironments(args.userDataPath).catch(() => [])).find(
+          (saved) => saved.id === relayed.pairedEnvironmentId
+        )?.name ?? relayed.pairedEnvironmentId)
+      : ''
+    const handle = await transport.subscribeWebSocket<TResult>(
+      target.connection,
+      args.method,
+      args.params,
+      args.timeoutMs,
+      args.callbacks,
+      relayed
+        ? {
+            signal: args.signal,
+            envelope: { executionHost: relayed.executionHost },
+            beforeSubscribe: async (sendRequest) => {
+              // Verify machine relay support on the same authenticated socket before routing.
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get replies with RuntimeStatus.
+              const status = (await sendRequest(
+                'status.get',
+                undefined,
+                args.timeoutMs
+              )) as RuntimeRpcResponse<RuntimeStatus>
+              if (status.ok === false) {
+                throw new RuntimeRpcFailureError(status)
+              }
+              assertMachineRelays(status, machineName)
+              remoteCompat.noteVerifiedStatus(status.result)
+              recordRuntimeEnvironmentUsage(args.userDataPath, relayed.pairedEnvironmentId, {
+                runtimeId: status._meta.runtimeId
+              })
+            }
+          }
+        : { signal: args.signal }
+    )
+    return { unsubscribe: () => handle.close() }
   }
   const metadata = readMetadata(args.userDataPath)
   try {

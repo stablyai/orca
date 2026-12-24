@@ -29,14 +29,12 @@ import { RELAYED_WSL_WAKE_READ_METHOD } from '../../../shared/remote-runtime/rel
 
 import type {
   sendWebSocketRequest,
-  sendWebSocketRequestWithStatusPreflight,
-  subscribeWebSocket
+  sendWebSocketRequestWithStatusPreflight
 } from './websocket-transport'
 
 type WebSocketTransport = {
   sendWebSocketRequest: typeof sendWebSocketRequest
   sendWebSocketRequestWithStatusPreflight: typeof sendWebSocketRequestWithStatusPreflight
-  subscribeWebSocket?: typeof subscribeWebSocket
 }
 
 export class RemoteRuntimeCompatGate {
@@ -303,72 +301,11 @@ export class RemoteRuntimeCompatGate {
     )
   }
 
-  async subscribe<TResult>(args: {
-    transport: Required<WebSocketTransport>
-    connection: PairedRuntimeConnection
-    method: string
-    params: unknown
-    timeoutMs: number
-    signal?: AbortSignal
-    callbacks: Parameters<typeof subscribeWebSocket<TResult>>[4]
-  }): Promise<{ unsubscribe: () => void }> {
-    const connection = await this.resolveLiveConnection(args.method, args.connection)
-    if (this.relayed ? !this.relayedHostStatus : !this.checked) {
-      const status = await this.send<RuntimeStatus>({
-        ...args,
-        method: 'status.get',
-        params: undefined
-      })
-      if (status.ok === false) {
-        throw new RuntimeRpcFailureError(status)
-      }
-      if (!this.relayed) {
-        this.noteVerifiedStatus(status.result)
-      }
-    }
-    if (this.relayed) {
-      const route = this.relayed
-      const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
-      const handle = await args.transport.subscribeWebSocket<TResult>(
-        connection,
-        args.method,
-        args.params,
-        args.timeoutMs,
-        args.callbacks,
-        {
-          signal: args.signal,
-          envelope: { executionHost: route.executionHost },
-          beforeSubscribe: async (sendRequest) => {
-            // Verify machine relay support on the same authenticated socket before routing.
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get replies with RuntimeStatus.
-            const status = (await sendRequest(
-              'status.get',
-              undefined,
-              args.timeoutMs
-            )) as RuntimeRpcResponse<RuntimeStatus>
-            if (status.ok === false) {
-              throw new RuntimeRpcFailureError(status)
-            }
-            assertMachineRelays(status, name)
-            assertRuntimeCompatible(status.result)
-            recordRuntimeEnvironmentUsage(this.userDataPath, route.pairedEnvironmentId, {
-              runtimeId: status._meta.runtimeId
-            })
-            this.checked = true
-          }
-        }
-      )
-      return { unsubscribe: () => handle.close() }
-    }
-    const handle = await args.transport.subscribeWebSocket<TResult>(
-      connection,
-      args.method,
-      args.params,
-      args.timeoutMs,
-      args.callbacks,
-      { signal: args.signal }
-    )
-    return { unsubscribe: () => handle.close() }
+  async subscriptionTarget(method: string, fallback: PairedRuntimeConnection) {
+    const connection =
+      this.connectionAfterWake ?? (await this.resolveLiveConnection(method, fallback))
+    const needsStatusPreflight = this.relayed ? !this.relayedHostStatus : !this.checked
+    return { connection, needsStatusPreflight, relayed: this.relayed }
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {
