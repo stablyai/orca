@@ -218,3 +218,40 @@ it('gives slow proxied usage GETs the regular API timeout', async () => {
     vi.useRealTimers()
   }
 })
+
+it('routes usage through agentDefaultEnv.claude over global and inherited proxies, lets settings.json win, and keeps other schemes independent', async () => {
+  setPlatform('linux')
+  vi.stubEnv('https_proxy', 'http://127.0.0.1:9999')
+  writeSettings(join(configDir, 'settings.json'), {})
+  const withClaudeEnv = (claude: Record<string, string>) => ({
+    networkProxySettings: { ...orcaProxy.networkProxySettings, agentDefaultEnv: { claude } }
+  })
+
+  expect(
+    await routedProxies(
+      withClaudeEnv({ HTTPS_PROXY: 'http://127.0.0.1:8787', NO_PROXY: 'localhost,.local' })
+    )
+  ).toEqual([{ httpProxyUrl: 'http://127.0.0.1:8787', httpProxyBypassRules: 'localhost;.local' }])
+
+  // HTTP_PROXY-only leaves global HTTPS_PROXY intact for https://api.anthropic.com (#77164).
+  expect(await routedProxies(withClaudeEnv({ HTTP_PROXY: 'http://127.0.0.1:8787' }))).toEqual([])
+
+  // settings.json still wins over agentDefaultEnv.claude, matching Claude Code.
+  writeSettings(join(configDir, 'settings.json'), { https_proxy: 'http://127.0.0.1:7890' })
+  expect(await routedProxies(withClaudeEnv({ HTTPS_PROXY: 'http://127.0.0.1:8787' }))).toEqual([
+    { httpProxyUrl: 'http://127.0.0.1:7890', httpProxyBypassRules: '' }
+  ])
+
+  // Fails closed without fetchThroughProxy instead of leaking tokens onto the app-wide route.
+  writeSettings(join(configDir, 'settings.json'), {})
+  clearClaudeUsageAdmissionForTests()
+  const directFetch = vi.fn(async () => Response.json({ five_hour: { utilization: 12 } }))
+  setMainHttpClient({ fetch: directFetch, proxySession: () => null })
+  const blocked = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    ...withClaudeEnv({ HTTPS_PROXY: 'http://127.0.0.1:8787' }),
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+  })
+  expect(blocked.status).toBe('error')
+  expect(directFetch).not.toHaveBeenCalled()
+})

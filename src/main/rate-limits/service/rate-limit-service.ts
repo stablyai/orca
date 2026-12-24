@@ -34,7 +34,7 @@ import {
 } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { AccountStreamUsage } from './service-publication'
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 
@@ -174,7 +174,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     void this.syncAntigravityAccountsSnapshot().catch(() => {})
   }
 
-  setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
+  setNetworkProxySettingsResolver(resolver: () => ClaudeUsageProxySettings): void {
     this.networkProxySettingsResolver = resolver
   }
 

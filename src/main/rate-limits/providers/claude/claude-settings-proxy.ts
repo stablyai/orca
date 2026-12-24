@@ -5,10 +5,12 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import {
   buildConfiguredProxyEnv,
+  buildLaunchProxyEnv,
   normalizeNoProxyRules,
   normalizeProxyUrl,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 
 const settingsSchema = lazyZodSchema(() =>
@@ -24,6 +26,10 @@ const CLAUDE_PROXY_ENV_KEYS = new Set<string>([...CLAUDE_PROXY_KEYS, 'no_proxy',
 type Env = Record<string, string | undefined>
 
 export type ClaudeSettingsFile = { env: Record<string, string>; apiKeyHelper?: unknown }
+
+export type ClaudeUsageProxySettings = NetworkProxySettings & {
+  agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
+}
 
 /** The string env and apiKeyHelper of a Claude settings file; empty when missing or unreadable. */
 export async function readClaudeSettingsFile(path: string): Promise<ClaudeSettingsFile> {
@@ -69,29 +75,55 @@ function resolveClaudeProxy(env: Env): NetworkProxySettings {
   }
 }
 
-/** The proxy Claude uses when its settings env changes it from what Orca launches it with; null keeps the app-wide path. */
+function readClaudeAgentEnv(
+  settings: ClaudeUsageProxySettings | undefined
+): Record<string, string> | undefined {
+  const configured = settings?.agentDefaultEnv
+  const value: unknown = configured && Object.getOwnPropertyDescriptor(configured, 'claude')?.value
+  if (!value || typeof value !== 'object') {
+    return undefined
+  }
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string'
+  )
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined
+}
+
+/** The proxy Claude uses when its settings or agent env change it from the app-wide route; null keeps the app-wide path. */
 export async function readClaudeSettingsProxy(
   configDir: string,
-  networkProxySettings: NetworkProxySettings | undefined
+  networkProxySettings: ClaudeUsageProxySettings | undefined,
+  options?: { appWideAppliesConfiguredProxy?: boolean }
 ): Promise<NetworkProxySettings | null> {
   const [user, managed] = await Promise.all([
     readClaudeSettingsFile(join(configDir, 'settings.json')),
     readClaudeSettingsFile(claudeManagedSettingsFile())
   ])
   const settingsEnv = layerEnv(user.env, managed.env)
-  if (!Object.keys(settingsEnv).some((key) => CLAUDE_PROXY_ENV_KEYS.has(key))) {
+  const agentEnv = readClaudeAgentEnv(networkProxySettings)
+  const hasProxyKey = (env: Env | undefined): boolean =>
+    Boolean(env && Object.keys(env).some((key) => CLAUDE_PROXY_ENV_KEYS.has(proxyEnvKey(key))))
+  if (!hasProxyKey(settingsEnv) && !hasProxyKey(agentEnv)) {
     return null
   }
   // Claude applies settings env over the env Orca launches it with, managed settings last.
   // Read only the proxy names: spreading process.env costs O(n^2) getenv scans.
   const inheritedEnv = Object.fromEntries(
-    [...CLAUDE_PROXY_ENV_KEYS].map((key) => [key, process.env[key]])
+    [...CLAUDE_PROXY_ENV_KEYS].flatMap((key) =>
+      process.env[key] === undefined ? [] : [[key, process.env[key]]]
+    )
   )
-  const launchEnv = layerEnv(inheritedEnv, buildConfiguredProxyEnv(networkProxySettings))
+  const configuredProxy =
+    options?.appWideAppliesConfiguredProxy === false ? undefined : networkProxySettings
+  const appWideEnv = layerEnv(inheritedEnv, buildConfiguredProxyEnv(configuredProxy))
+  const launchEnv = layerEnv(
+    inheritedEnv,
+    buildLaunchProxyEnv(configuredProxy, agentEnv, process.platform)
+  )
   const proxy = resolveClaudeProxy(layerEnv(launchEnv, settingsEnv))
-  const inherited = resolveClaudeProxy(launchEnv)
+  const appWide = resolveClaudeProxy(appWideEnv)
   const unchanged =
-    proxy.httpProxyUrl === inherited.httpProxyUrl &&
-    proxy.httpProxyBypassRules === inherited.httpProxyBypassRules
+    proxy.httpProxyUrl === appWide.httpProxyUrl &&
+    proxy.httpProxyBypassRules === appWide.httpProxyBypassRules
   return proxy.httpProxyUrl && !unchanged ? proxy : null
 }
