@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { Duplex } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
@@ -93,7 +94,8 @@ export function spawnProxyCommand(
     proxy.kind === 'jump-host'
       ? // Spawn structured ProxyJump argv directly so values cannot escape through a shell.
         spawnProcess({
-          program: 'ssh',
+          // Resolved from the inherited PATH, so the merged one cannot select another ssh.
+          program: resolveWindowsPathExecutable('ssh'),
           args: jumpHostSpawnArgs(proxy.jumpHost, host, port),
           env: createSystemSshEnv()
         })

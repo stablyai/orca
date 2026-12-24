@@ -1,12 +1,13 @@
 import type { StdioOptions } from 'node:child_process'
 import { runProcess } from '@orca/process-host'
+import { resolveWindowsPathExecutableAsync } from '@orca/process-host/windows-path-executable'
 import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { homedir, userInfo } from 'node:os'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
-import { createSystemSshEnv } from '../system-transport/system-ssh-env'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -209,12 +210,13 @@ export async function resolveWithSshG(host: string): Promise<SshResolvedConfig |
 export async function runSshG(args: string[]): Promise<SshResolvedConfig | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
-    const env = createSystemSshEnv()
-    // Refresh the shared cache before synchronous SSH spawns read it on first connect.
+    const env = createWindowsAppPathSnapshot(process.env)
+    // Async only: a sync merge without the registry addon would cache an empty PATH for the ssh spawns that follow.
     await mergePersistedWindowsPathAsync(env)
     const result = await runProcess({
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
-      program: process.env.ORCA_SYSTEM_SSH_PATH || 'ssh',
+      // Resolved from the inherited PATH, so the merged one cannot select another ssh.
+      program: process.env.ORCA_SYSTEM_SSH_PATH || (await resolveWindowsPathExecutableAsync('ssh')),
       args,
       env,
       stdio: SSH_G_STDIO,

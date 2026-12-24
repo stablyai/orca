@@ -7,7 +7,8 @@ import { runSshG } from '../config/ssh-g-config-resolution'
 import { invalidatePersistedWindowsPathCache } from '../../pty/environment/windows-environment-path'
 import { spawnSystemSshCommand } from './system-ssh-command'
 
-const { runProcessMock, spawnMock } = vi.hoisted(() => ({
+const { readRegistryMock, runProcessMock, spawnMock } = vi.hoisted(() => ({
+  readRegistryMock: vi.fn(),
   runProcessMock: vi.fn(),
   spawnMock: vi.fn()
 }))
@@ -18,15 +19,17 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, spawn: spawnMock }
 })
 vi.mock('../../pty/environment/windows-path-registry-reader', () => ({
-  readWindowsPathRegistry: () => [
-    { failed: false, value: 'C:\\Windows\\System32;C:\\Program Files\\Git\\cmd' },
-    {
-      failed: false,
-      value: 'C:\\Users\\me\\.local\\bin;C:\\Users\\me\\AppData\\Local\\Programs\\Python\\Python312'
-    }
-  ]
+  readWindowsPathRegistry: readRegistryMock
 }))
 
+const target: SshTarget = {
+  id: 'test',
+  label: 'test',
+  host: 'example.test',
+  port: 22,
+  username: 'me'
+}
+const sshPath = 'C:\\Windows\\System32\\OpenSSH\\ssh.exe'
 const originalPlatform = process.platform
 const originalPathEntries = Object.entries(process.env).filter(
   ([key]) => key.toLowerCase() === 'path'
@@ -53,6 +56,7 @@ function createFakeChildProcess() {
 beforeEach(() => {
   runProcessMock.mockReset()
   spawnMock.mockReset()
+  readRegistryMock.mockReset()
   invalidatePersistedWindowsPathCache()
 })
 
@@ -73,6 +77,13 @@ it('merges persisted Windows user and machine PATH into system SSH child environ
   clearProcessPath()
   process.env.Path = 'C:\\Windows\\System32;C:\\Inherited\\bin'
   vi.stubEnv('KEEP_ME', '1')
+  readRegistryMock.mockReturnValue([
+    { failed: false, value: 'C:\\Windows\\System32;C:\\Program Files\\Git\\cmd' },
+    {
+      failed: false,
+      value: 'C:\\Users\\me\\.local\\bin;C:\\Users\\me\\AppData\\Local\\Programs\\Python\\Python312'
+    }
+  ])
   const expectedPath = [
     'C:\\Inherited\\bin',
     'C:\\Windows\\System32',
@@ -92,17 +103,37 @@ it('merges persisted Windows user and machine PATH into system SSH child environ
   expect(probeEnv).not.toBe(process.env)
 
   spawnMock.mockReturnValue(createFakeChildProcess())
-  const target = {
-    id: 'test',
-    label: 'test',
-    host: 'example.test',
-    port: 22,
-    username: 'me'
-  } as SshTarget
-  spawnSystemSshCommand(target, 'echo ok', { env: { SSH_ASKPASS: 'C:\\askpass.cmd' } })
+  spawnSystemSshCommand(target, 'echo ok', {
+    sshPath,
+    env: { SSH_ASKPASS: 'C:\\askpass.cmd' }
+  })
   const spawnOptions = spawnMock.mock.calls[0]?.[2]
   expect(spawnOptions?.env.Path).toBe(expectedPath)
   expect(spawnOptions?.env.SSH_ASKPASS).toBe('C:\\askpass.cmd')
   expect(spawnOptions?.env.KEEP_ME).toBe('1')
   expect(process.env.Path).toBe('C:\\Windows\\System32;C:\\Inherited\\bin')
+})
+
+it('supplies the persisted PATH through reg.exe when the native registry reader is missing', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  clearProcessPath()
+  process.env.Path = 'C:\\Inherited\\bin'
+  readRegistryMock.mockReturnValue(null)
+  runProcessMock.mockImplementation(async ({ args }: { args: string[] }) => ({
+    code: args[0] === 'query' ? 0 : 1,
+    stdout: '',
+    stdoutBytes: Buffer.from(
+      args[1] === 'HKCU\\Environment' ? '    Path    REG_SZ    C:\\Python312\r\n' : ''
+    ),
+    stderr: '',
+    timedOut: false
+  }))
+
+  await runSshG(['-G', '--', 'example.test'])
+  spawnMock.mockReturnValue(createFakeChildProcess())
+  spawnSystemSshCommand(target, 'echo ok', { sshPath })
+
+  const expectedPath = 'C:\\Inherited\\bin;C:\\Python312'
+  expect(runProcessMock.mock.lastCall?.[0]?.env.Path).toBe(expectedPath)
+  expect(spawnMock.mock.lastCall?.[2]?.env.Path).toBe(expectedPath)
 })
