@@ -105,7 +105,8 @@ export async function readClaudeSettingsProxy(
   const agentEnv = readClaudeAgentEnv(networkProxySettings)
   const hasProxyKey = (env: Env | undefined): boolean =>
     Boolean(env && Object.keys(env).some((key) => CLAUDE_PROXY_ENV_KEYS.has(proxyEnvKey(key))))
-  if (!hasProxyKey(settingsEnv) && !hasProxyKey(agentEnv)) {
+  const agentSetsProxy = hasProxyKey(agentEnv)
+  if (!hasProxyKey(settingsEnv) && !agentSetsProxy) {
     return null
   }
   // Claude applies settings env over the env Orca launches it with, managed settings last.
@@ -115,15 +116,16 @@ export async function readClaudeSettingsProxy(
       process.env[key] === undefined ? [] : [[key, process.env[key]]]
     )
   )
-  const appWideEnv = layerEnv(
-    inheritedEnv,
-    options?.appWideAppliesConfiguredProxy === false
-      ? {}
-      : buildConfiguredProxyEnv(networkProxySettings)
-  )
+  const appWideSettings =
+    options?.appWideAppliesConfiguredProxy === false ? undefined : networkProxySettings
+  const appWideEnv = layerEnv(inheritedEnv, buildConfiguredProxyEnv(appWideSettings))
   const launchEnv = layerEnv(
     inheritedEnv,
-    buildLaunchProxyEnv(networkProxySettings, agentEnv, process.platform)
+    buildLaunchProxyEnv(
+      agentSetsProxy ? networkProxySettings : appWideSettings,
+      agentEnv,
+      process.platform
+    )
   )
   const proxy = resolveClaudeProxy(layerEnv(launchEnv, settingsEnv))
   const appWide = resolveClaudeProxy(appWideEnv)

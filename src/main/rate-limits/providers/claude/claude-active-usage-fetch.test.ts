@@ -273,3 +273,13 @@ it('routes usage through agentDefaultEnv.claude over global and inherited proxie
   expect(blocked.status).toBe('error')
   expect(directFetch).not.toHaveBeenCalled()
 })
+
+it('keeps headless usage on the environment route when only settings.json has an unrelated NO_PROXY', async () => {
+  writeSettings(join(configDir, 'settings.json'), { NO_PROXY: 'corp.example' })
+  expect(
+    await routedProxies(
+      { networkProxySettings: { httpProxyUrl: 'socks5://127.0.0.1:1' } },
+      { appliesConfiguredProxy: false }
+    )
+  ).toEqual([])
+})
