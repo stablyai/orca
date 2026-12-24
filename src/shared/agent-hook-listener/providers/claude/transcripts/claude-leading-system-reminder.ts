@@ -2,6 +2,8 @@ import type { NativeChatBlock } from '../../../../native-chat/native-chat-types'
 
 const OPEN = '<system-reminder>'
 const CLOSE = '</system-reminder>'
+// Journal imports clip long blocks, which can cut off a reminder's closing tag.
+const CLIPPED = /\n\[Orca: output truncated \u2014 \d+ bytes total, digest [0-9a-f]+\]$/
 
 function withoutLeadingReminders(text: string): string {
   let rest = text.trimStart()
@@ -11,7 +13,7 @@ function withoutLeadingReminders(text: string): string {
   while (rest.startsWith(OPEN)) {
     const end = rest.indexOf(CLOSE, OPEN.length)
     if (end === -1) {
-      return rest
+      return CLIPPED.test(rest) ? '' : rest
     }
     rest = rest.slice(end + CLOSE.length).trimStart()
   }
