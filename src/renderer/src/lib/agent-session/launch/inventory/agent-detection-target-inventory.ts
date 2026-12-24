@@ -40,7 +40,7 @@ type DetectionActionState = Pick<
 >
 
 /** The agent a launch wants, when it names one; read after detection, beside which it may load. */
-export type WantedAgent = () =>
+type WantedAgent = () =>
   | TuiAgent
   | 'blank'
   | null
