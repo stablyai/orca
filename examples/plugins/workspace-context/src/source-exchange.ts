@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync } from 'node:fs'
+import { existsSync, type BigIntStats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 
@@ -20,10 +20,13 @@ export const exchangeAvailable = Boolean(python)
 export const exchangeWarning =
   'Inline saving requires Python 3 and atomic file exchange. Add the source folder to Orca to edit this file.'
 
+export function fileIdentity(info: BigIntStats) {
+  return [info.dev, info.ino, info.birthtimeNs].join(':')
+}
+
 export async function fileVersion(path: string) {
   const info = await lstat(path, { bigint: true })
-  const identity = [info.dev, info.ino].join(':')
-  return { identity, stamp: [identity, info.ctimeNs].join(':') }
+  return { identity: fileIdentity(info), stamp: [info.dev, info.ino, info.ctimeNs].join(':') }
 }
 
 async function matchingMacAttributes(target: string, alternate: string) {
@@ -80,7 +83,12 @@ try:
             result = libc.renamex_np(a, b, RENAME_SWAP)
         else:
             result = libc.renameat2(AT_FDCWD, a, AT_FDCWD, b, RENAME_EXCHANGE)
-        print('swapped' if result == 0 else 'unsupported')
+        if result != 0:
+            print('unsupported')
+        elif sys.platform == 'linux' and not same_attributes(live, alternate):
+            print('unverified')
+        else:
+            print('swapped')
 except FileNotFoundError:
     print('changed')
 except AttributeError:
@@ -134,11 +142,19 @@ export async function exchangeFiles(
   const outcome = (await execution).stdout.trim().split('\n').at(-1)
   if (
     outcome !== 'swapped' &&
+    outcome !== 'unverified' &&
     outcome !== 'changed' &&
     outcome !== 'unsupported' &&
     outcome !== 'permissions'
   ) {
     throw new Error('Could not confirm file exchange.')
+  }
+  if (
+    outcome === 'swapped' &&
+    process.platform === 'darwin' &&
+    !(await matchingMacAttributes(target, alternate))
+  ) {
+    return 'unverified'
   }
   return outcome
 }

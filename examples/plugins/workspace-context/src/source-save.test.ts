@@ -1,13 +1,10 @@
 import { existsSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { lstat, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
-import { saveSource } from './source-save'
+import { readDocument, saveSource } from './source-save'
 import { exchangeAvailable } from './source-exchange'
-
-const digest = createHash('sha256').update('Before\n').digest('hex')
 
 const supportsInlineSave =
   exchangeAvailable &&
@@ -20,6 +17,7 @@ if (!supportsInlineSave) {
     const target = join(root, 'AGENTS.md')
     try {
       await writeFile(target, 'Before\n')
+      const { digest } = await readDocument(target)
       await assert.rejects(
         saveSource({ entry: target, target, digest, text: 'After' }),
         /permissions|atomic file exchange/
@@ -36,11 +34,16 @@ if (!supportsInlineSave) {
     const entry = join(root, 'AGENTS.md')
     try {
       await writeFile(target, 'Before\n')
+      const { digest } = await readDocument(target)
       await symlink(target, entry, 'file')
-      await saveSource({ entry, target, digest, text: 'After\n' })
+      const saved = await saveSource({ entry, target, digest, text: 'After\n' })
       assert.ok((await lstat(entry)).isSymbolicLink())
-      await assert.rejects(saveSource({ entry, target, digest, text: 'Stale' }), /changed on disk/)
       assert.equal(await readFile(target, 'utf8'), 'After\n')
+      assert.equal(saved.digest, (await readDocument(target)).digest)
+      // The exchange installed a different file. Matching the first preview's text is not enough.
+      await writeFile(target, 'Before\n')
+      await assert.rejects(saveSource({ entry, target, digest, text: 'Stale' }), /changed on disk/)
+      assert.equal(await readFile(target, 'utf8'), 'Before\n')
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -51,6 +54,7 @@ if (!supportsInlineSave) {
     const target = join(root, 'AGENTS.md')
     try {
       await writeFile(target, 'Before\n')
+      const { digest } = await readDocument(target)
       const other = await open(target, 'r+')
       try {
         const saved = await saveSource({ entry: target, target, digest, text: 'Draft\n' })
@@ -70,6 +74,7 @@ if (!supportsInlineSave) {
     const target = join(root, 'AGENTS.md')
     try {
       await writeFile(target, 'Before\n')
+      const { digest } = await readDocument(target)
       await assert.rejects(
         saveSource({ entry: target, target, digest, text: 'Draft\n' }, async () => {
           assert.notEqual(await readFile(target, 'utf8'), 'Draft\n')
@@ -89,6 +94,7 @@ test('a draft that cannot round-trip as editable text leaves the original untouc
   const target = join(root, 'AGENTS.md')
   try {
     await writeFile(target, 'Before\n')
+    const { digest } = await readDocument(target)
     for (const text of ['before\0after', 'broken\ud800pair']) {
       await assert.rejects(saveSource({ entry: target, target, digest, text }))
       assert.equal(await readFile(target, 'utf8'), 'Before\n')

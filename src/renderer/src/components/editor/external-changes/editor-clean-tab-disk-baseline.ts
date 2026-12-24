@@ -25,6 +25,7 @@ function clearDraftUnlessWhitespaceOnly(
     draft !== undefined &&
     // Any disk change, even whitespace, outranks a preserved draft based on older bytes.
     tab.lastKnownDiskSignature === diskSignature &&
+    matchesEditorFileIdentity(tab, disk.fileIdentity) &&
     tab.language === 'markdown' &&
     !isEditorContentAtBaseline(draft, disk, false) &&
     isEditorContentAtBaseline(draft, disk, true)

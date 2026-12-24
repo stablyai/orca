@@ -194,6 +194,7 @@ export async function discover(
   const shared = [...codex, ...gemini, ...grok]
   await skills(join(home, '.agents', 'skills'), shared, 'User')
   await skills(join(claudeHome, 'skills'), [...claude, ...grok], 'User')
+  await skills(join(codexHome, 'skills'), codex, 'User')
   await skills(join(codexHome, 'skills', '.system'), codex, 'User')
   await skills(join(geminiHome, 'skills'), gemini, 'User')
   await skills(join(home, '.grok', 'skills'), grok, 'User')
@@ -227,6 +228,7 @@ export async function discover(
   await rules(join(root, '.claude', 'rules'), [...claude, ...grok], 'Project')
   await skills(join(root, '.agents', 'skills'), [...shared, ...hermes], 'Project')
   await skills(join(root, '.claude', 'skills'), [...claude, ...grok], 'Project')
+  await skills(join(root, '.codex', 'skills'), codex, 'Project')
   await skills(join(root, '.gemini', 'skills'), gemini, 'Project')
   await skills(join(root, '.grok', 'skills'), grok, 'Project')
   await skills(join(root, '.hermes', 'skills'), hermes, 'Project')

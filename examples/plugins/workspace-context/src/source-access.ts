@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import type { Stats } from 'node:fs'
+import type { BigIntStats } from 'node:fs'
 import { promisify } from 'node:util'
 import { exchangeAvailable, exchangeWarning } from './source-exchange'
 
@@ -34,13 +34,13 @@ export async function hasBasicPermissions(path: string): Promise<boolean> {
 export const accessWarning =
   'Cannot verify that saving will preserve access permissions. Add the source folder to Orca to edit this file.'
 
-export async function inlineRestriction(path: string, info: Stats) {
-  if (info.nlink !== 1) {
+export async function inlineRestriction(path: string, info: BigIntStats) {
+  if (info.nlink !== 1n) {
     return 'Add the source folder to Orca to edit this hard-linked file.'
   }
   if (
-    info.uid !== process.getuid?.() ||
-    (info.mode & 0o7000) !== 0 ||
+    Number(info.uid) !== process.getuid?.() ||
+    (info.mode & 0o7000n) !== 0n ||
     !(await hasBasicPermissions(path))
   ) {
     return accessWarning

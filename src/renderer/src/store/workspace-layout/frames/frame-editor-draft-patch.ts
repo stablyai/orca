@@ -43,6 +43,14 @@ function frameDraftBaselineOf(
   return content === undefined ? null : editorDraftSnapshot(file, content)
 }
 
+function followsFrameDraft(local: EditorDraft | null, previous: EditorDraft | null): boolean {
+  // Focusing an alias can tighten the guard without changing the transferred draft.
+  if (local?.guardAliasWrites && previous && !previous.guardAliasWrites) {
+    return sameEditorDraft(local, { ...previous, guardAliasWrites: true })
+  }
+  return sameEditorDraft(local, previous)
+}
+
 export function buildLayoutFrameEditorDraftPatch(params: {
   readonly state: FrameEditorDraftStoreState
   readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts'>
@@ -140,7 +148,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
       if (
         prevBaseline !== undefined &&
         !prevBaseline.locallyEdited &&
-        sameEditorDraft(localBaseline, prevBaseline.draft) &&
+        followsFrameDraft(localBaseline, prevBaseline.draft) &&
         !sameEditorDraft(nextBaseline, prevBaseline.draft)
       ) {
         const bufferPatch = {

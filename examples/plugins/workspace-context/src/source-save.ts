@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
-import { access, mkdtemp, open, realpath, rm } from 'node:fs/promises'
+import { constants, type BigIntStats } from 'node:fs'
+import { access, mkdtemp, open, realpath, rm, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { accessWarning, hasBasicPermissions, inlineRestriction } from './source-access'
-import { exchangeFiles, exchangeWarning, fileVersion } from './source-exchange'
+import { exchangeFiles, exchangeWarning, fileIdentity, fileVersion } from './source-exchange'
 import { inlineEditLimit, inlineSizeWarning, type Preview, type Selection } from './protocol'
+
+function previewDigest(data: Buffer, identity: string) {
+  return createHash('sha256').update(identity).update('\0').update(data).digest('hex')
+}
 
 export async function readDocument(target: string) {
   const handle = await open(
@@ -12,7 +16,7 @@ export async function readDocument(target: string) {
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | constants.O_NONBLOCK
   )
   try {
-    const info = await handle.stat()
+    const info = await handle.stat({ bigint: true })
     if (!info.isFile() || info.size > inlineEditLimit) {
       throw new Error(inlineSizeWarning)
     }
@@ -30,10 +34,25 @@ export async function readDocument(target: string) {
       throw new Error('This file is outside the editable text limit.')
     }
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data)
-    return { text, digest: createHash('sha256').update(data).digest('hex'), info }
+    return { text, digest: previewDigest(data, fileIdentity(info)), info }
   } finally {
     await handle.close()
   }
+}
+
+function sameOwner(file: BigIntStats, original: BigIntStats) {
+  return file.uid === original.uid && file.gid === original.gid && file.nlink === 1n
+}
+
+// Keep the new contents private until we have verified the file displaced by the exchange.
+async function verifyPrivateCopy(target: string, digest: string, original: BigIntStats) {
+  const live = await readDocument(target)
+  return (
+    live.digest === digest &&
+    sameOwner(live.info, original) &&
+    live.info.mode === (original.mode & ~0o077n) &&
+    (await hasBasicPermissions(target))
+  )
 }
 
 export async function saveSource(
@@ -59,30 +78,20 @@ export async function saveSource(
   }
   const staging = await mkdtemp(join(dirname(target), '.orca-context-'))
   const alternate = join(staging, 'alternate')
+  let handle: FileHandle | undefined
   let retain = false
   try {
     if (!(await hasBasicPermissions(staging))) {
       throw new Error(accessWarning)
     }
-    const handle = await open(alternate, 'wx', 0o600)
-    try {
-      const created = await handle.stat()
-      if (
-        created.uid !== original.info.uid ||
-        created.gid !== original.info.gid ||
-        !(await hasBasicPermissions(alternate))
-      ) {
-        throw new Error(accessWarning)
-      }
-      await handle.writeFile(bytes)
-      await handle.chmod(original.info.mode & 0o777)
-      if ((await handle.stat()).mode !== original.info.mode) {
-        throw new Error(accessWarning)
-      }
-      await handle.sync()
-    } finally {
-      await handle.close()
+    handle = await open(alternate, 'wx', 0o600)
+    const created = await handle.stat({ bigint: true })
+    if (!sameOwner(created, original.info) || !(await hasBasicPermissions(alternate))) {
+      throw new Error(accessWarning)
     }
+    await handle.writeFile(bytes)
+    await handle.chmod(Number(original.info.mode & 0o700n))
+    await handle.sync()
     const staged = await fileVersion(alternate)
     await checkOwnership?.()
     if ((await realpath(entry)) !== target) {
@@ -102,7 +111,7 @@ export async function saveSource(
         cause
       })
     })
-    if (result !== 'swapped') {
+    if (result !== 'swapped' && result !== 'unverified') {
       retain = false
       if (typeof result === 'object') {
         throw result.refused
@@ -114,27 +123,34 @@ export async function saveSource(
         result === 'changed' ? 'Source changed during save. Reload before saving.' : exchangeWarning
       )
     }
-    const savedDigest = createHash('sha256').update(bytes).digest('hex')
+    const savedDigest = previewDigest(bytes, staged.identity)
     try {
+      if (result === 'unverified') {
+        throw new Error(accessWarning)
+      }
       const displaced = await readDocument(alternate)
       if (
         displaced.digest !== digest ||
-        displaced.info.nlink !== 1 ||
+        !sameOwner(displaced.info, original.info) ||
         displaced.info.mode !== original.info.mode ||
-        displaced.info.uid !== original.info.uid ||
-        displaced.info.gid !== original.info.gid ||
-        displaced.info.ino !== original.info.ino ||
-        displaced.info.dev !== original.info.dev ||
-        !(await hasBasicPermissions(alternate))
+        !(await hasBasicPermissions(alternate)) ||
+        !(await verifyPrivateCopy(target, savedDigest, original.info))
       ) {
         throw new Error('Source changed during save.')
+      }
+      if (original.info.mode & 0o077n) {
+        await handle.chmod(Number(original.info.mode & 0o777n))
+        if ((await handle.stat({ bigint: true })).mode !== original.info.mode) {
+          throw new Error(accessWarning)
+        }
+        await handle.sync()
       }
     } catch (cause) {
       // Never trade a later writer's change for the displaced version.
       const restored = await restorePreviousFile(
         target,
         alternate,
-        staged,
+        original.info,
         savedDigest,
         checkOwnership
       ).catch(() => false)
@@ -146,6 +162,7 @@ export async function saveSource(
     }
     return { text, digest: savedDigest, recoveryPath: alternate }
   } finally {
+    await handle?.close()
     if (!retain) {
       await rm(staging, { recursive: true, force: true }).catch(() => undefined)
     }
@@ -155,12 +172,12 @@ export async function saveSource(
 async function restorePreviousFile(
   target: string,
   alternate: string,
-  staged: Awaited<ReturnType<typeof fileVersion>>,
+  original: BigIntStats,
   savedDigest: string,
   checkOwnership?: () => Promise<void>
 ) {
   const current = await fileVersion(target)
-  if (current.identity !== staged.identity || (await readDocument(target)).digest !== savedDigest) {
+  if (!(await verifyPrivateCopy(target, savedDigest, original))) {
     return false
   }
   return (
