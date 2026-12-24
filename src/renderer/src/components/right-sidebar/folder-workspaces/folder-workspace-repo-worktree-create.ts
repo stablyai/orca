@@ -1,3 +1,4 @@
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -61,6 +62,7 @@ export async function createFolderRepoWorktree(
     return
   }
   setPending(key, true)
+  refreshGitBashBeforeCreate()
   try {
     await createWhileStillInFolder(folderWorkspace, repo)
   } finally {
