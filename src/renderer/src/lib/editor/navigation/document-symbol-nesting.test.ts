@@ -3,9 +3,18 @@ import { nestDocumentSymbols, type CachedDocumentSymbol } from './document-symbo
 
 type Lines = [start: number, end: number]
 
-function symbol(name: string, [start, end]: Lines, nameLine: number, column = 1) {
+function symbol(
+  name: string,
+  [start, end]: Lines,
+  nameLine: number,
+  column = 1
+): CachedDocumentSymbol {
   return {
     name,
+    detail: '',
+    kind: 4,
+    tags: [],
+    outlineOnly: false,
     range: {
       startLineNumber: start,
       startColumn: column,
@@ -18,7 +27,7 @@ function symbol(name: string, [start, end]: Lines, nameLine: number, column = 1)
       endLineNumber: nameLine,
       endColumn: column + 1
     }
-  } as CachedDocumentSymbol
+  }
 }
 
 function outline(symbols: CachedDocumentSymbol[]): string {
