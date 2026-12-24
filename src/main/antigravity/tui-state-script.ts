@@ -4,7 +4,9 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../agent-hooks/installation/scripts/hook-process-capture'
 import {
-  buildWindowsHookEnvironmentGuardLines,
+  buildPosixPaneEarlyExitCommand,
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines,
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
@@ -19,10 +21,10 @@ export function getAntigravityTuiStateScript(
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
-      'if "%ORCA_PANE_KEY%"=="" exit /b 0',
+      buildWindowsCmdPaneEarlyExitLine(),
       `set "ORCA_ANTIGRAVITY_EVENT=${ANTIGRAVITY_TUI_CONVERSATION_EVENT}"`,
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" (`,
       `  "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" antigravity >nul 2>nul`,
       `  if errorlevel ${ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE} if not errorlevel ${ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE + 1} exit /b 0`,
@@ -42,7 +44,7 @@ export function getAntigravityTuiStateScript(
 
   return [
     '#!/bin/sh',
-    '[ -n "${ORCA_PANE_KEY:-}" ] || exit 0',
+    buildPosixPaneEarlyExitCommand(),
     'payload=',
     'while IFS= read -r orca_line || [ -n "$orca_line" ]; do payload="${payload}${orca_line}"; [ "${#payload}" -le 65536 ] || exit 0; done',
     'case "$payload" in *\'"agent_state":"idle"\'*|*\'"agent_state": "idle"\'*) ;; *) exit 0 ;; esac',
