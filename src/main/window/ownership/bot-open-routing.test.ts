@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registerAppWindow } from '../app-window-registry'
+import { pdfAuthority, setPendingBotOpen } from './bot-open-pending'
 import {
   consumePendingBotOpen,
   registerBotOpenRoutingIpc,
@@ -266,4 +267,28 @@ it('keeps an ordinary queued file across renderer crash and repeated reload', as
   owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
   owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
   expect(consumePendingBotOpen(owner.webContents)).toEqual(file)
+})
+
+it('keeps a citation through its expected first startup but falls back after replacement', () => {
+  const sender = Object.assign(new EventEmitter(), { id: 42 })
+  const handle = pdfAuthority.begin(sender, 1)
+  if (!handle) {
+    throw new Error('Expected a handle')
+  }
+  const file = {
+    ...request,
+    target: { kind: 'file' as const, path: '/synthetic/report.pdf', pdfPage: 14, confined: true },
+    pdfPageHandle: handle
+  }
+  setPendingBotOpen(owner.webContents, file, true)
+  owner.webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false })
+  owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+  owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(pdfAuthority.active(handle)).toBe(true)
+  owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(pdfAuthority.active(handle)).toBe(false)
+  expect(consumePendingBotOpen(owner.webContents)).toEqual({
+    ...request,
+    target: { kind: 'file', path: '/synthetic/report.pdf', confined: true }
+  })
 })
