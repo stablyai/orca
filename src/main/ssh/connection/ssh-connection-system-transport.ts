@@ -1,4 +1,5 @@
 import { getOrcaControlSocketPath } from '../system-transport/system-ssh-args'
+import { createSystemSshAskpassBridge } from '../system-transport/system-ssh-askpass'
 import {
   shouldUseSystemSshLoopbackRoute,
   startSystemSshLoopbackRoute
@@ -6,16 +7,42 @@ import {
 import { removeControlSocketPath } from '../system-transport/ssh-control-socket'
 import {
   isAuthError,
+  isClosedProxyProbeError,
   isPassphraseError,
   isDefiniteSystemSshHostFailure
 } from './reconnect/ssh-reconnect-error-classification'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import { spawnTrackedSystemSshChannel } from './channels/ssh-connection-session-channels'
+import type { SshCredentialKind } from './ssh-connection-callbacks'
 import { cloneResolvedConfig, waitForSystemSshProbe } from './ssh-system-ssh-probe'
 import { SshConnectionTeardown } from './ssh-connection-teardown'
 
 export abstract class SshConnectionSystemTransport extends SshConnectionTeardown {
+  /** Gate every credential rung by generation: stale verifier denials are deliberately unrecorded, so error shape cannot prevent orphan prompts. Undefined falls through to the original failure. */
+  protected async requestCredential(
+    kind: SshCredentialKind,
+    detail: string,
+    connectGeneration: number,
+    echo?: boolean
+  ): Promise<string | null | undefined> {
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      return undefined
+    }
+    this.openCredentialPrompts += 1
+    try {
+      return await this.callbacks.onCredentialRequest?.(
+        this.target.id,
+        kind,
+        detail,
+        echo,
+        this.credentialAbortController.signal
+      )
+    } finally {
+      this.openCredentialPrompts -= 1
+    }
+  }
+
   private async doSystemSshProbe(connectGeneration: number): Promise<void> {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
@@ -24,31 +51,59 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     this.client = null
     this.killProxy()
 
-    // Probe before platform detection: raw echo works in POSIX, cmd and PowerShell; /bin/sh wrapping does not.
-    const channel = spawnTrackedSystemSshChannel(
-      this.sessionChannelHost(),
-      'echo ORCA-SYSTEM-SSH-OK',
-      {
-        wrapCommand: false,
-        closeStdin: true
+    let interacted = false
+    let extendProbeTimeout: (() => void) | null = null
+    const askpassBridge = this.systemSshAskpassBridge
+    // Without askpass (Windows), OpenSSH cannot tell Orca that it asked for a security key touch.
+    const mayHideTouch = !askpassBridge && this.systemSshPath !== null
+    askpassBridge?.beginProbe({
+      onInteractionStart: () => {
+        interacted = true
+        extendProbeTimeout?.()
+      },
+      onInteractionComplete: () => {
+        interacted = true
+        extendProbeTimeout?.()
       }
-    )
+    })
+
     try {
+      // Probe before platform detection: raw echo works in POSIX, cmd and PowerShell; /bin/sh wrapping does not.
+      const channel = spawnTrackedSystemSshChannel(
+        this.sessionChannelHost(),
+        'echo ORCA-SYSTEM-SSH-OK',
+        {
+          wrapCommand: false,
+          closeStdin: true
+        }
+      )
       await waitForSystemSshProbe(channel, {
         target: this.target,
         resolvedConfig: () => this.systemSshResolvedConfig,
         isCurrentAttempt: () => this.isCurrentConnectAttempt(connectGeneration),
         onConnected: () => {
+          askpassBridge?.markConnected()
           this.setState('connected')
           this.startSystemSshLoopbackRoute(connectGeneration)
         },
-        untrackChannel: (probeChannel) => this.systemCommandChannels.delete(probeChannel)
+        untrackChannel: (probeChannel) => this.systemCommandChannels.delete(probeChannel),
+        bindExtendTimeout: (extend) => {
+          extendProbeTimeout = extend
+          if (interacted) {
+            extend()
+          }
+        },
+        wasCancelled: () => askpassBridge?.wasCancelled() === true
       })
     } catch (err) {
       // Stale probe cleanup must not strip its replacement's transport.
       if (this.isCurrentConnectAttempt(connectGeneration)) {
         this.useSystemSshTransport = false
         this.systemSshResolvedConfig = null
+        this.systemSshPath = null
+      }
+      if ((interacted || mayHideTouch) && err instanceof Error) {
+        Object.assign(err, { promptedUser: true })
       }
       throw err
     }
@@ -57,40 +112,74 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
   protected async doSystemSshProbeWithControlMasterRetry(
     connectGeneration: number,
     resolved: SshResolvedConfig | null,
-    gssapiOnly = false
+    gssapiOnly = false,
+    sshPath: string | null = null
   ): Promise<void> {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
+    void this.systemSshAskpassBridge?.dispose()
+    this.systemSshAskpassBridge = null
     this.systemSshResolvedConfig = cloneResolvedConfig(resolved)
     this.systemSshControlMasterDisabledForSession = false
     this.systemSshGssapiOnlyForSession = gssapiOnly
+    this.systemSshPath = sshPath
+
+    const askpassBridge =
+      !gssapiOnly && this.callbacks.onCredentialRequest
+        ? await createSystemSshAskpassBridge({
+            fallbackHostDetail: this.target.host || this.target.label,
+            requestCredential: (kind, detail, echo) =>
+              this.requestCredential(kind, detail, connectGeneration, echo)
+          }).catch((err: unknown) => {
+            console.warn('[ssh] Failed to start SSH_ASKPASS bridge:', err)
+            return null
+          })
+        : null
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      void askpassBridge?.dispose()
+      throw createCancelledConnectAttemptError()
+    }
+    this.systemSshAskpassBridge = askpassBridge
+
     const controlPath = getOrcaControlSocketPath(this.target, {
       resolvedConfig: this.systemSshResolvedConfig,
       gssapiOnly: this.systemSshGssapiOnlyForSession
     })
+    const clearFailedAskpass = (): void => {
+      if (this.systemSshAskpassBridge === askpassBridge) {
+        this.systemSshAskpassBridge = null
+      }
+      void askpassBridge?.dispose()
+    }
     try {
       await this.doSystemSshProbe(connectGeneration)
     } catch (err) {
       if (!controlPath || !this.isCurrentConnectAttempt(connectGeneration)) {
+        clearFailedAskpass()
         throw err
       }
       removeControlSocketPath(controlPath)
       // A stuck master can cause the first timeout; give it one retry before doubling ladder backoff.
       if (
         isDefiniteSystemSshHostFailure(err) ||
+        isClosedProxyProbeError(err) ||
         (err instanceof Error && (isAuthError(err) || isPassphraseError(err)))
       ) {
+        clearFailedAskpass()
         throw err
       }
       this.systemSshResolvedConfig = cloneResolvedConfig(resolved)
       this.systemSshControlMasterDisabledForSession = true
+      this.systemSshPath = sshPath
       try {
         await this.doSystemSshProbe(connectGeneration)
       } catch (retryErr) {
         if (this.isCurrentConnectAttempt(connectGeneration)) {
           this.systemSshControlMasterDisabledForSession = false
+          this.systemSshPath = null
         }
+        clearFailedAskpass()
         throw retryErr
       }
     }

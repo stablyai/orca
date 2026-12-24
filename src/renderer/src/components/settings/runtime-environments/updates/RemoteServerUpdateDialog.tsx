@@ -1,6 +1,6 @@
 import type React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,7 +14,10 @@ import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerBatchUpdatable,
+  type RemoteServerUpdateEntry
+} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
@@ -120,7 +123,9 @@ function ServerUpdateRow({
           <Button type="button" variant="outline" size="xs" onClick={onUpdate} disabled={disabled}>
             {entry.phase === 'failed'
               ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
-              : t('auto.components.settings.RemoteServerUpdateDialog.update', 'Update server')}
+              : entry.updateAnyway
+                ? t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')
+                : t('auto.components.settings.RemoteServerUpdateDialog.update', 'Update server')}
           </Button>
         ) : null}
       </div>
@@ -151,6 +156,33 @@ function ServerUpdateRow({
   )
 }
 
+// Held rows count toward the restart warning but not Update all; both hide when nothing is
+// batch-updatable. Update all also needs more than one offered row, as a lone row has its own button.
+export function getRemoteServerBatchState(entries: readonly RemoteServerUpdateEntry[]): {
+  eligible: RemoteServerUpdateEntry[]
+  liveTabCount: number
+  liveLeafCount: number
+  showUpdateAll: boolean
+  showRestartWarning: boolean
+} {
+  const offered = entries.filter((entry) => entry.phase === 'available' || entry.phase === 'failed')
+  const eligible = offered.filter(isRemoteServerBatchUpdatable)
+  const liveTabCount = offered.reduce((total, entry) => total + entry.liveTabCount, 0)
+  const liveLeafCount = offered.reduce((total, entry) => total + entry.liveLeafCount, 0)
+  return {
+    eligible,
+    liveTabCount,
+    liveLeafCount,
+    showUpdateAll: offered.length > 1 && eligible.length > 0,
+    showRestartWarning: eligible.length > 0 && (liveTabCount > 0 || liveLeafCount > 0)
+  }
+}
+
+function lockHeightToContent(content: HTMLElement): void {
+  content.style.height = ''
+  content.style.height = `${content.offsetHeight}px`
+}
+
 export function RemoteServerUpdateDialog(): React.JSX.Element {
   const t = useTranslate()
   const open = useAppStoreKey('remoteServerUpdateDialogOpen')
@@ -161,17 +193,14 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const running = useAppStoreKey('remoteServerUpdatesRunning')
   const refresh = appStoreActions.refreshRemoteServerUpdates
   const start = appStoreActions.startRemoteServerUpdates
-  const eligible = entries.filter(
-    (entry) => entry.phase === 'available' || entry.phase === 'failed'
-  )
+  const { eligible, liveTabCount, liveLeafCount, showUpdateAll, showRestartWarning } =
+    getRemoteServerBatchState(entries)
   const allCurrent =
     entries.length > 0 &&
     !checking &&
     !running &&
     entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated') &&
     !entries.some(isRemoteServerCurrentButOlderThanClient)
-  const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
-  const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
   const liveTabLabel =
     liveTabCount === 1
       ? t('auto.components.settings.RemoteServerUpdateDialog.liveTabOne', '1 live tab')
@@ -249,10 +278,28 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   }, [needsCheck, openingId, runRefresh])
   const updatesBlocked = currentCheck === null || checking || running
 
+  // Sized to its rows when it mounts (each opening), then held there so a row that grows scrolls
+  // in the list and the footer stays put. Re-measured once when this opening's check settles,
+  // since its results bring the restart warning and the Update all footer.
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const lockContentHeight = useCallback((content: HTMLDivElement | null): void => {
+    contentRef.current = content
+    if (content) {
+      lockHeightToContent(content)
+    }
+  }, [])
+  const checkSettled = currentCheck !== null || refreshFailed
+  useLayoutEffect(() => {
+    if (checkSettled && contentRef.current) {
+      lockHeightToContent(contentRef.current)
+    }
+  }, [checkSettled])
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="flex max-h-[min(720px,calc(100vh-2rem))] flex-col sm:max-w-2xl"
+        ref={lockContentHeight}
+        className="flex max-h-[min(36rem,calc(100dvh-2rem))] flex-col sm:max-w-2xl"
         onCloseAutoFocus={restoreUpdateDialogFocus}
       >
         <DialogHeader>
@@ -270,7 +317,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </DialogDescription>
         </DialogHeader>
 
-        {eligible.length > 0 && (liveTabCount > 0 || liveLeafCount > 0) ? (
+        {showRestartWarning ? (
           <div className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <p>
@@ -283,7 +330,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </div>
         ) : null}
 
-        <div className="scrollbar-sleek min-h-0 overflow-y-auto rounded-lg border border-border/50 bg-card/30">
+        <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto rounded-lg border border-border/50 bg-card/30">
           {entries.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-foreground">
               {checking ? (
@@ -311,7 +358,11 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                   disabled={updatesBlocked}
                   onUpdate={() => {
                     if (currentCheck) {
-                      void start([entry.environmentId], currentCheck)
+                      void start(
+                        [entry.environmentId],
+                        currentCheck,
+                        entry.updateAnyway ? { updateAnyway: true } : undefined
+                      )
                     }
                   }}
                 />
@@ -353,7 +404,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </p>
         ) : null}
 
-        {eligible.length > 1 ? (
+        {showUpdateAll ? (
           <DialogFooter>
             <Button
               type="button"

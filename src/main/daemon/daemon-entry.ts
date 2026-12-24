@@ -1,5 +1,8 @@
-import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import {
+  claimHostMallocTunables,
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -21,7 +24,7 @@ import {
   terminalHostOwnerFilePath
 } from './process-scopes/terminal-host-scope'
 import {
-  DAEMON_EXIT_ENDPOINT_OCCUPIED,
+  daemonEndpointUnavailableExitCode,
   DaemonEndpointUnavailableError
 } from './endpoint/publication/daemon-endpoint-ownership'
 import {
@@ -51,8 +54,13 @@ import { isWindowsProcessTableAvailable } from '../windows/windows-process-table
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
+import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 
 async function main(): Promise<void> {
+  withHostProcessBootstrap('daemon-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   setDaemonProcessName()
@@ -82,8 +90,7 @@ async function main(): Promise<void> {
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
   process.once('exit', () => daemonLog.close())
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
-  const log = (event: string, details?: Record<string, unknown>): void =>
-    daemonLog.log(event, details)
+  const log: typeof daemonLog.log = (event, details) => daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
   // Relayed chat agents join the terminal slice too, so a heavy one cannot starve the daemon.
   installProviderOwnerScope((file, args, env) => wrapProviderOwnerInTerminalScope(file, args, env))
@@ -302,6 +309,7 @@ async function main(): Promise<void> {
     void warmDetachedRustPtyHost()
   }
   warmWindowsConptyOnce()
+  startIdleMallocTrim()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {
     daemonLog.log('windows-process-table', { native: isWindowsProcessTableAvailable() })
@@ -313,10 +321,10 @@ const isDirectExecution = !process.env.VITEST && !process.env.ORCA_DAEMON_ENTRY_
 if (isDirectExecution) {
   main().catch((err) => {
     console.error('[daemon] Fatal:', err)
-    if (err instanceof DaemonEndpointUnavailableError && err.reason === 'occupied') {
-      // The launcher settles on exit, which can precede IPC delivery; carry occupied status in the exit code.
+    if (err instanceof DaemonEndpointUnavailableError) {
+      // The launcher settles on exit, which can precede IPC delivery; carry endpoint-race status in the exit code.
       process.send?.({ type: 'endpoint-unavailable', reason: err.reason })
-      process.exit(DAEMON_EXIT_ENDPOINT_OCCUPIED)
+      process.exit(daemonEndpointUnavailableExitCode(err.reason))
     }
     process.exit(1)
   })

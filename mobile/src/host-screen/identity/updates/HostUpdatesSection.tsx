@@ -9,6 +9,7 @@ import {
 import {
   agentCliUpdateBusy,
   agentCliUpdateHostRows,
+  agentCliUpdateOfferedRow,
   agentCliUpdateStartable,
   type AgentCliUpdateHostRow
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
@@ -22,7 +23,7 @@ import { OrcaLogo } from '../../../components/icons/OrcaLogo'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -48,6 +49,7 @@ import {
   checkHostAgentCliUpdates,
   forgetDoneHostAgentCliUpdates,
   runHostAgentCliUpdate,
+  subscribeHostAgentCliUpdateEvents,
   useHostAgentCliUpdates
 } from './host-agent-cli-updates'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -69,7 +71,7 @@ export function HostUpdatesSection(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copyAnnouncement } = useMobileCopyFeedback()
   // The host route already read status; reusing its gates keeps the last version across a drop.
   const { desktopAppVersion, hostCapabilities, hostPlatform, hostUpdateSupport } =
     useHostProtocolGates()
@@ -97,6 +99,13 @@ export function HostUpdatesSection(props: {
   useEffect(() => {
     forgetDoneHostAgentCliUpdates(hostId)
   }, [hostId])
+  // A check during an update answers from before it, so its end is read even under a pushed screen.
+  useEffect(() => {
+    if (!cliUpdates || !online || !client) {
+      return
+    }
+    return subscribeHostAgentCliUpdateEvents(hostId, client)
+  }, [cliUpdates, online, client, hostId])
   // Only while Edit computer is in front: a screen pushed over it must not re-check on a reconnect.
   useFocusEffect(
     useCallback(() => {
@@ -134,7 +143,8 @@ export function HostUpdatesSection(props: {
       shownRef.current = false
     }
   }, [])
-  const rows = cliUpdates ? agentCliUpdateHostRows(state) : []
+  const hostRows = cliUpdates ? agentCliUpdateHostRows(state) : []
+  const rows = hostRows.map(agentCliUpdateOfferedRow)
   // An update that landed on this visit keeps its place in the list as "Updated to".
   const listed = cliUpdates
     ? AGENT_CLI_UPDATE_AGENTS.flatMap((agent): ListedCli[] => {
@@ -172,12 +182,11 @@ export function HostUpdatesSection(props: {
   }
   const startRun = (agent: AgentCliUpdateAgent) => runUpdates([agent])
   const copy = (command: string) => {
-    void clipboard.writeText(command).then(
-      () => props.showToast(t('host.updates.commandCopied', 'Command copied')),
-      () => props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
+    void copyText(command, () =>
+      props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
     )
   }
-  const failureRow = rows.find((row) => row.agent === failureAgent)
+  const failureRow = hostRows.find((row) => row.agent === failureAgent)
   const failure: HostAgentCliUpdateFailure | null =
     failureRow?.run?.phase === 'failed'
       ? {
@@ -236,15 +245,20 @@ export function HostUpdatesSection(props: {
     return null
   }
   const updateSteps =
-    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, hostPlatform) ??
+    hostManualUpdateSteps(support, hostCapabilities, t, hostPlatform) ??
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
-    (props.openUpdate &&
-    (!automatic || (!orcaDue && orca.snapshot?.status.state !== 'not-available'))
-      ? t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
+    (props.openUpdate && (!automatic || !orcaDue)
+      ? support && support.installMode !== 'interactive'
+        ? t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
+        : t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
       : null)
   if (listed.length === 0 && !orcaDue && !servers.anyDue) {
-    const upToDate = orca.snapshot?.status.state === 'not-available'
+    const snapshotStatus = orca.snapshot?.status
+    const upToDate =
+      snapshotStatus?.state === 'not-available' &&
+      !snapshotStatus.delayedUpdate &&
+      support?.automatic === true
     return (
       <>
         <SettingsSection
@@ -264,6 +278,7 @@ export function HostUpdatesSection(props: {
   }
   return (
     <>
+      {copyAnnouncement}
       <SettingsSection
         title={t('host.updates.title', 'Updates')}
         separatorInset={LIST_LEADING_INSET}
@@ -330,6 +345,7 @@ export function HostUpdatesSection(props: {
             online={online}
             onUpdate={() => startRun(row.agent)}
             onCopy={copy}
+            copiedCommand={copiedText}
             onOpenFailure={() => setFailureAgent(row.agent)}
           />
         ))}
@@ -342,6 +358,7 @@ export function HostUpdatesSection(props: {
         online={online}
         onClose={() => setFailureAgent(null)}
         onCopy={copy}
+        copiedCommand={copiedText}
         onTryAgain={(agent) => {
           setFailureAgent(null)
           startRun(agent)

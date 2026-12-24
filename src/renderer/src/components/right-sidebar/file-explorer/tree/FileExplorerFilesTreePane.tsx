@@ -58,7 +58,7 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
@@ -69,15 +69,15 @@ export function FileExplorerFilesTreePane({
     deletion,
     dragDrop,
     inlineInputState,
+    inlineInputIndex,
     rowScrolling,
     handlers,
     nodeCommands,
     fileDropOwnerRef
   } = paneState
-  const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
-    inlineInputState
+  const { inlineInput, startNew, dismissInlineInput, handleInlineSubmit } = inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleDoubleClick } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -133,7 +133,6 @@ export function FileExplorerFilesTreePane({
       viewportRef={scrollRef}
       viewportTabIndex={-1}
       viewportClassName="h-full min-h-0 py-2"
-      onWheelCapture={handleWheelCapture}
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
       onDragOver={rootDragHandlers.onDragOver}
       onDragEnter={rootDragHandlers.onDragEnter}
@@ -204,7 +203,7 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
           canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}

@@ -37,7 +37,7 @@ export type { StampedGitConfigKey }
 
 /** Effective Git config of a worktree whose config inputs the host can stamp. */
 export type StampedGitConfig = {
-  /** Retained canonical keys; the last value wins, as in Git. A bare key reads as `true`. */
+  /** Retained canonical keys; the last value wins, as in Git. A bare boolean key reads as `true`. */
   values: ReadonlyMap<StampedGitConfigKey, string>
   /** Diff driver names that define a non-empty `diff.<driver>.textconv` command. */
   diffTextconvDrivers: ReadonlySet<string>

@@ -27,9 +27,12 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     }
     this.staleBundleRecheck.schedule(() => {
       if (!this.respawnAdoptionClosed) {
-        this.replaceStaleBundleDaemonBeforeNewPty().catch((error: unknown) =>
+        this.replaceStaleBundleDaemonBeforeNewPty().catch((error: unknown) => {
           console.warn('[daemon] Stale daemon recheck failed:', error)
-        )
+          if (!this.respawnAdoptionClosed) {
+            this.watchStaleBundleDaemon()
+          }
+        })
       }
     })
   }
@@ -165,9 +168,13 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
   /** Each PTY ends as host loss with its history kept, so its pane can cold-restore. */
   private endPreservedSessionsAsHostLoss(): void {
     const ids = [...this.activeSessionIds]
-    console.warn(
-      `[daemon] Terminal host v${this.protocolVersion} is gone - ending ${ids.length} session${ids.length === 1 ? '' : 's'} as host loss`
-    )
+    try {
+      console.warn(
+        `[daemon] Terminal host v${this.protocolVersion} is gone - ending ${ids.length} session${ids.length === 1 ? '' : 's'} as host loss`
+      )
+    } catch {
+      // Broken stderr must never block host-loss teardown.
+    }
     this.preservedEndpointLossDeclared = true
     this.endSessionsAsHostLoss(ids)
   }
@@ -181,11 +188,17 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     })
     // State is settled for every session first, so one throwing listener cannot strand the rest.
     for (const exit of exits) {
-      try {
-        emitPtyListeners(this.exitListeners, (listener) => listener(exit))
-      } catch (error) {
-        console.warn('[daemon] Host-loss exit listener failed:', exit.id, error)
-      }
+      emitPtyListeners(this.exitListeners, (listener) => {
+        try {
+          listener(exit)
+        } catch (error) {
+          try {
+            console.warn('[daemon] Host-loss exit listener failed:', exit.id, error)
+          } catch {
+            // Broken stderr must never block remaining host-loss exit notifications.
+          }
+        }
+      })
     }
   }
 }

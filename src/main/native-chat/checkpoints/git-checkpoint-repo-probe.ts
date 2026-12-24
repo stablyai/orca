@@ -96,26 +96,6 @@ export async function resolveLocalGitIndexPath(cwd: string): Promise<string | nu
   return gitDir ? path.join(gitDir, 'index') : null
 }
 
-/** Fast check for an active .git/index.lock without spawning Git. */
-export async function isLocalGitIndexLocked(
-  cwd: string,
-  wslDistro?: string | null
-): Promise<boolean> {
-  if (checkpointWslDistro(cwd, wslDistro)) {
-    return false
-  }
-  const indexPath = await resolveLocalGitIndexPath(cwd)
-  if (!indexPath) {
-    return false
-  }
-  try {
-    await stat(`${indexPath}.lock`)
-    return true
-  } catch {
-    return false
-  }
-}
-
 export async function isGitCheckpointRepository(target: CheckpointGitTarget): Promise<boolean> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   if (!wslDistro) {

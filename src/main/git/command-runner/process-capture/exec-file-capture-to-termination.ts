@@ -1,7 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import { applyGitEnvRecipe } from '../git-environment/git-process-env'
@@ -22,7 +22,7 @@ export async function execFileCaptureToTermination(
     onTreeTerminationVerified?: () => void
   },
   termination?: WslProcessGroupTermination
-): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> {
+): Promise<{ stdout: string | Buffer; stderr: string | Buffer; stdoutTruncated: boolean }> {
   // runProcess already reports spawn cost through spawnProcess.
   const env =
     options.env !== undefined
@@ -41,7 +41,7 @@ export async function execFileCaptureToTermination(
     options.onTreeTerminationVerified?.()
     throw error
   }
-  if (options.canStart?.() === false) {
+  if (options.canStart?.() === false || options.canDispatch?.() === false) {
     options.onChildTerminated?.()
     options.onTreeTerminationVerified?.()
     throw createAbortError()
@@ -112,7 +112,7 @@ export async function execFileCaptureToTermination(
     : (termination?.stripControlOutput(result.stderr) ?? result.stderr)
   const truncatedError = result.outputTruncated === true && !options.allowTruncatedOutput
   if (result.code === 0 && !result.timedOut && !truncatedError && !options.signal?.aborted) {
-    return { stdout, stderr }
+    return { stdout, stderr, stdoutTruncated: result.stdoutTruncated === true }
   }
   if (result.timedOut && !options.signal?.aborted) {
     options.onDeadlineKill?.()

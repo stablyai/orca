@@ -1,5 +1,4 @@
-// One native capturePage per target at a time, shared by Draw's page readback and the paint lease's
-// visibility-restore capture, so neither submits while the other is still pending.
+// One pending native capturePage per target, shared by Draw's page readback and offscreen captures.
 /** Anything that submits native page captures: a guest or a renderer's webContents. */
 export type NativeCaptureTarget = { capturePage: (...args: never[]) => Promise<unknown> }
 type Lane = { waiters: Set<() => void> }
