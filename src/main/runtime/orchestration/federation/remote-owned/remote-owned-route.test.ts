@@ -1,3 +1,8 @@
+import {
+  createOrcaSessionId,
+  formatOrcaSessionAddress
+} from '../../../../../shared/agent-session/identity/orca-session-address'
+import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { BotItemsStore } from '../../../../bots/bot-items-store'
@@ -11,8 +16,18 @@ import type { OrchestrationWorkerServer } from '../environment-transport'
 import { routeRemoteOwnedCall } from './remote-owned-route'
 
 vi.mock('../../../rpc/methods/bots-items-caller', () => ({
-  itemsWriter: (sessionId: string) => ({ bot: { id: sessionId ?? 'bot-1' } })
+  itemsWriter: () => ({ bot: { id: 'bot-1', codeWorkTip: 'shown' } })
 }))
+
+const sessionId = createOrcaSessionId(() => 'd1894eb1-96b9-4f1c-9bbe-98e4e551e04e')
+const caller: OrchestrationSessionCaller = {
+  address: formatOrcaSessionAddress(sessionId),
+  terminalHandle: null,
+  paneKey: null,
+  orcaSessionId: sessionId,
+  sessionId,
+  workspaceId: 'folder:home-1'
+}
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_studio',
@@ -112,15 +127,11 @@ describe('worker-start --item --on', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local bot session caller.
     const ctx = {
       runtime,
-      orchestrationCaller: {
-        kind: 'session',
-        sessionId: 'bot-1',
-        paneKey: null,
-        workspaceId: 'folder:home-1'
-      }
+      orchestrationCaller: caller
     } as unknown as RpcContext
     const params = {
-      from: 'orca_session_id:bot-1',
+      from: caller.address,
+      objective: 'Validate a remote worker on Studio',
       spec: 'run tests on Studio',
       on: 'Mac Studio',
       worktree: 'id:repo::/wt',
@@ -175,12 +186,7 @@ describe('worker-start --item --on', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local bot session caller.
     const ctx = {
       runtime,
-      orchestrationCaller: {
-        kind: 'session',
-        sessionId: 'bot-1',
-        paneKey: null,
-        workspaceId: 'folder:home-1'
-      }
+      orchestrationCaller: caller
     } as unknown as RpcContext
     const params = {
       from: 'term_bot',

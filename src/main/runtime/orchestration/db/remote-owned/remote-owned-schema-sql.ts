@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS remote_placements (
   creator_turn_source TEXT,
   -- 1 after a same-key resend once the server had answered: its next answer proves no asker.
   asker_unproven     INTEGER NOT NULL DEFAULT 0,
-  -- Local item origin (bot-item:<uid>), kept only on this Orca; never forwarded to the server.
+  /* Local item origin (bot-item:<uid>), kept here and never forwarded to the server. */
   origin_ref         TEXT
 );
 -- Closing a link visits only its own rows here and in remote_dispatches.
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   worktree_id        TEXT,
   -- Local item origin (bot-item:<uid>), inherited from its placement or followed-up Dispatch.
   origin_ref         TEXT,
-  -- The server's earlier Dispatch this one follows up, when known.
+  /* The server's earlier Dispatch this one follows up, when known. */
   follow_up_of_dispatch_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
