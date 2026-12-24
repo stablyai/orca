@@ -57,6 +57,7 @@ export class TerminalRunFactsRegister {
   private readonly lastInputAtByPtyId = new Map<string, number>()
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly heldMailNoticeAtByPtyId = new Map<string, number>()
+  private readonly typedMailNoticeByPtyId = new Map<string, string>()
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
@@ -112,6 +113,7 @@ export class TerminalRunFactsRegister {
       this.lastInputAtByPtyId.delete(commit.id)
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
+      this.typedMailNoticeByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
       this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
@@ -239,6 +241,15 @@ export class TerminalRunFactsRegister {
     return this.heldMailNoticeAtByPtyId.get(ptyId) ?? null
   }
 
+  /** The last mailbox notice Orca typed; its delivery can end with no Enter and leave it in the box. */
+  noteTypedMailNotice(ptyId: string, notice: string): void {
+    this.typedMailNoticeByPtyId.set(ptyId, notice)
+  }
+
+  readTypedMailNotice(ptyId: string): string | null {
+    return this.typedMailNoticeByPtyId.get(ptyId) ?? null
+  }
+
   /** Like readLastDrivingInputAt, but only input that can change what the program reads as text:
    *  pointer reports (hover, clicks, wheel) don't count. */
   readLastTypedInputAt(ptyId: string): number | null {
@@ -291,6 +302,7 @@ export class TerminalRunFactsRegister {
     this.lastInputAtByPtyId.delete(ptyId)
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.heldMailNoticeAtByPtyId.delete(ptyId)
+    this.typedMailNoticeByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)

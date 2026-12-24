@@ -15,7 +15,6 @@ import {
   markCommittedPtyShutdowns,
   settleDeferredPtyShutdownExits
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
-import '../../slices/agent-status/agent-status'
 import { removeSleepingRecordsReplacedByManualWorktreeSleep } from '../../slices/agent-status/sleep-recovery/agent-status-sleeping-records'
 import type { AgentStatusWorktreeShutdownReason } from '../../slices/agent-status/contracts/agent-status-contract'
 import { copyOnWriteRecord } from './terminal-shutdown-record'

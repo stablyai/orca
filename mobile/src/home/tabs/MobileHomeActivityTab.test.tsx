@@ -7,7 +7,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/e
 import { activityBotItemsQuery } from '../../activity/activity-bot-items-query'
 import type { ActivityEntry } from '../../activity/activity-entries'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
-import type { PhoneBot } from '../../bots/host-bots-operations'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import {
   createFakeRpcClient,
   rpcSuccess,
@@ -78,7 +78,7 @@ vi.mock('../../activity/MobileActivityUnreadToggle', () => ({
 vi.mock('../../activity/use-activity-projects', () => ({
   useActivityProjects: () => () => null
 }))
-vi.mock('../../bots/use-open-bot-home', () => ({
+vi.mock('../../bots/chats/use-open-bot-home', () => ({
   botPlaceClient: (client: unknown) => client,
   useOpenBotHome: () => () => {}
 }))
