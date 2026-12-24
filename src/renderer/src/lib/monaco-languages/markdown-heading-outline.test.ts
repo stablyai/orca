@@ -162,10 +162,7 @@ describe('buildMarkdownHeadingSections', () => {
       '### Usage',
       '<prefix>',
       '',
-      '## Next',
-      '<style>',
-      '',
-      '# unclosed'
+      '## Next'
     ])
 
     expect(
@@ -177,7 +174,38 @@ describe('buildMarkdownHeadingSections', () => {
       ])
     ).toEqual([
       ['Guide', 1, 14, ['Usage']],
-      ['Next', 15, 18, []]
+      ['Next', 15, 15, []]
+    ])
+  })
+
+  it('keeps headings after JSX and other tags that never close', () => {
+    const sections = buildMarkdownHeadingSections([
+      '# Intro',
+      '<Textarea placeholder="x" />',
+      '# Usage',
+      '<script src="a" />',
+      '# API',
+      '<script',
+      '  src="b"',
+      '/>',
+      '# Props',
+      '<script>',
+      '# literal',
+      '</script>',
+      '<Script>',
+      '# Variants',
+      '</Script>',
+      '<pre>',
+      '# Unclosed'
+    ])
+
+    expect(sections.map(({ title }) => title)).toEqual([
+      'Intro',
+      'Usage',
+      'API',
+      'Props',
+      'Variants',
+      'Unclosed'
     ])
   })
 })

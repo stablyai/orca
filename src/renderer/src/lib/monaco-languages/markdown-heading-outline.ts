@@ -18,8 +18,10 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
 const FENCE_OPEN = /^ {0,3}(`{3,}(?![^`]*`)|~{3,})/
 const FRONT_MATTER_FENCE = /^(---|\+\+\+)[ \t]*$/
 // HTML blocks that continue across blank lines until their closer (CommonMark §4.6).
-const HTML_BLOCK_OPEN = /^ {0,3}<(?:(!--)|(?:pre|script|style|textarea)(?:[ \t>]|$))/i
+const HTML_COMMENT_OPEN = /^ {0,3}<!--/
 const HTML_COMMENT_CLOSE = /-->/
+// Mixed case (<Script>) is a JSX component, not raw HTML.
+const RAW_HTML_OPEN = /^ {0,3}<(pre|script|style|textarea|PRE|SCRIPT|STYLE|TEXTAREA)(?=[ \t>]|$)/
 const RAW_HTML_CLOSE = /<\/(?:pre|script|style|textarea)>/i
 // Lines that cannot be a setext heading's text: they open their own block.
 const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|^(?: {4}|\t)/
@@ -47,6 +49,30 @@ function frontMatterEnd(lines: readonly string[]): number {
     }
   }
   return 0
+}
+
+// Why: self-closing JSX (<script src="a" />) and half-typed tags have no closer and must not hide the rest of the file.
+function isRawHtmlClosed(lines: readonly string[], index: number, open: RegExpMatchArray): boolean {
+  const sameTag = new RegExp(`<(?:(/)${open[1]}>|${open[1]}(?=[ \\t>/]|$))`)
+  let rest = lines[index].slice(open[0].length)
+  for (let next = index + 1; ; next += 1) {
+    const tag = rest.match(sameTag)
+    if (tag) {
+      return tag[1] !== undefined
+    }
+    if (next >= lines.length) {
+      return false
+    }
+    rest = lines[next]
+  }
+}
+
+function htmlBlockCloser(lines: readonly string[], index: number): RegExp | null {
+  if (HTML_COMMENT_OPEN.test(lines[index])) {
+    return HTML_COMMENT_CLOSE
+  }
+  const open = lines[index].match(RAW_HTML_OPEN)
+  return open && isRawHtmlClosed(lines, index, open) ? RAW_HTML_CLOSE : null
 }
 
 type FlatHeading = Omit<MarkdownHeadingSection, 'endLine' | 'children'>
@@ -80,10 +106,7 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
       previousIsParagraph = false
       continue
     }
-    const htmlOpen = htmlBlockClose ? null : line.match(HTML_BLOCK_OPEN)
-    if (htmlOpen) {
-      htmlBlockClose = htmlOpen[1] ? HTML_COMMENT_CLOSE : RAW_HTML_CLOSE
-    }
+    htmlBlockClose ??= htmlBlockCloser(lines, index)
     if (htmlBlockClose) {
       if (htmlBlockClose.test(line)) {
         htmlBlockClose = null
