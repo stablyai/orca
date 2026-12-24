@@ -16,6 +16,7 @@ import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 function viewWorktreeDiff(
   worktreeId: string,
@@ -226,7 +227,7 @@ export function runWorktreeDeleteWithToast(
         // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
         options.onForceDeleted?.(target)
       })
-      .catch((err: unknown) => failed(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => failed(readIpcErrorDetail(err) ?? String(err)))
   }
 
   const removal =
@@ -261,7 +262,7 @@ export function runWorktreeDeleteWithToast(
           'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
           'Failed to delete workspace'
         ),
-        { description: err instanceof Error ? err.message : String(err) }
+        { description: readIpcErrorDetail(err) ?? String(err) }
       )
       return false
     })
