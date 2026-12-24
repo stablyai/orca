@@ -7,6 +7,7 @@ import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
+import { GuestNetworkRecordRelease } from './guest-network-record-release'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
 import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
@@ -27,6 +28,9 @@ export class CdpDebuggerChannel {
   private preset?: { client: WebSocket | null; metrics?: DeviceMetrics; identity?: number }
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
+  private readonly networkRecords = new GuestNetworkRecordRelease((method, params, sessionId) =>
+    sendGuestCdpCommand(this.webContents, method, params, sessionId, { fromDebugger: true })
+  )
 
   constructor(
     private readonly webContents: WebContents,
@@ -61,6 +65,8 @@ export class CdpDebuggerChannel {
         Record<string, unknown>,
         string | undefined
       ]
+      // Counted without a client too: the domain stays enabled for as long as the debugger is attached.
+      this.networkRecords.noteEvent(method, params, sessionId || undefined)
       // Hide Orca-owned frame sessions that the client did not request.
       if (isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined)) {
         return
@@ -113,6 +119,7 @@ export class CdpDebuggerChannel {
     this.debuggerDetachHandler = null
     this.debuggerLease = null
     this.attached = false
+    this.networkRecords.clear()
     this.cancelPendingDescribeProbes()
     try {
       if (messageHandler) {
@@ -156,6 +163,7 @@ export class CdpDebuggerChannel {
       captured.touch = true
       return Promise.resolve({})
     }
+    this.networkRecords.noteCommand(method, params, sessionId)
     const options = { fromDebugger: true }
     const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
