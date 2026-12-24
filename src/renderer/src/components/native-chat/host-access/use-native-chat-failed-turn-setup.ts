@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readLocalFailureLaunchedAccountId } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
-import type { NativeChatHostSetup } from './native-chat-host-setup'
+import type { NativeChatHostSetup, NativeChatSignIn } from './native-chat-host-setup'
 import {
   activeManagedSignInAccountId,
   activeSignInAccountLabel,
@@ -13,6 +14,23 @@ import {
 } from './native-chat-sign-in-account'
 
 const LOCAL = { kind: 'local' } as const
+
+/** What a failed turn's row needs to sign in its own account; undefined off this computer. */
+export function useSavedAccountChat(
+  input: { agent: string; sessionId: string; target: RuntimeClientTarget; failure: unknown },
+  failureRows: number,
+  systemSignIn: NativeChatSignIn | null | undefined
+): NativeChatHostSetup['savedAccountChat'] {
+  const { agent, sessionId, failure } = input
+  const local = input.target.kind === 'local'
+  return useMemo(
+    () =>
+      local && (agent === 'claude' || agent === 'codex')
+        ? { agent, sessionId, failure, failureRows, systemSignIn }
+        : undefined,
+    [local, agent, sessionId, failure, failureRows, systemSignIn]
+  )
+}
 
 /** Asked of the host because the transcript never carries account ids: undefined until it answers,
  *  null when it recorded none. */
@@ -82,7 +100,7 @@ export function useNativeChatFailedTurnSetup(
   if (setup && saved?.agent === 'claude' && row.account === 'system' && selectedId) {
     return {
       ...setup,
-      signIn: setup.systemSignIn === undefined ? setup.signIn : setup.systemSignIn,
+      signIn: saved.systemSignIn === undefined ? setup.signIn : saved.systemSignIn,
       signInAccountLabel: systemLabel,
       nextAccountLabel: selectedLabel,
       switchedToSignInAccount: false

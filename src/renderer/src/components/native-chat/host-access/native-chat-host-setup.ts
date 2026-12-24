@@ -38,6 +38,7 @@ import {
   activeSignInAccountLabel
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
+import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
@@ -98,8 +99,6 @@ export type NativeChatHostSetup = {
   unresolvedFailureRows?: ReadonlySet<string>
   /** The composer's notice shows Sign in, so transcript rows only say what wasn't sent. */
   signInInComposer?: boolean
-  /** Signs in Claude's own login while `signIn` targets a saved account; null where no terminal can. */
-  systemSignIn?: NativeChatSignIn | null
   /** The saved account this chat's sign-in targets, when known. */
   signInAccountLabel?: string
   /** On a failed turn's row, the selection when that turn ran on another account: a person's next message uses it. */
@@ -110,6 +109,8 @@ export type NativeChatHostSetup = {
     sessionId: string
     failure: unknown
     failureRows: number
+    /** Signs in Claude's own login while `signIn` targets a saved account; null where no terminal can. */
+    systemSignIn?: NativeChatSignIn | null
   }
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
@@ -144,7 +145,7 @@ function useNativeChatSignIn(
   terminal: NativeChatHostCommandTerminal | null,
   accountId: string | null,
   signInFailureRows: number
-): Pick<NativeChatHostSetup, 'signIn' | 'systemSignIn'> {
+): { signIn: NativeChatSignIn | null; systemSignIn?: NativeChatSignIn | null } {
   const managedProvider = input.agent === 'codex' ? 'codex' : 'claude'
   const managed = useManagedAccountSignIn(
     managedProvider,
@@ -290,21 +291,9 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   const signInFailureRows = input.startFailures.filter((fact) =>
     isNativeChatSignInFailureKind(fact.kind)
   ).length
-  const { signIn, systemSignIn } = useNativeChatSignIn(
-    input,
-    terminal,
-    accountId,
-    signInFailureRows
-  )
-  const { agent, sessionId, failure } = input
-  const local = input.target.kind === 'local'
-  const savedAccountChat = useMemo<NativeChatHostSetup['savedAccountChat']>(
-    () =>
-      local && (agent === 'claude' || agent === 'codex')
-        ? { agent, sessionId, failure, failureRows: signInFailureRows }
-        : undefined,
-    [local, agent, sessionId, failure, signInFailureRows]
-  )
+  const signIns = useNativeChatSignIn(input, terminal, accountId, signInFailureRows)
+  const { signIn } = signIns
+  const savedAccountChat = useSavedAccountChat(input, signInFailureRows, signIns.systemSignIn)
   // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
   const signInAccountLabel =
     input.agent === 'antigravity' && signIn === null ? undefined : rawSignInAccountLabel
@@ -319,7 +308,6 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   return useMemo(
     () => ({
       signIn,
-      ...(systemSignIn === undefined ? {} : { systemSignIn }),
       install,
       update,
       host: input.target,
@@ -331,7 +319,6 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     }),
     [
       signIn,
-      systemSignIn,
       install,
       update,
       input.target,
