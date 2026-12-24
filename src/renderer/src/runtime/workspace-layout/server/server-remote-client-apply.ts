@@ -46,7 +46,7 @@ export type ServerRemoteClientCommand = Extract<
 
 const REMOTE_CLIENT_ROUTED: ReadonlySet<string> = new Set(SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS)
 
-// Note: closeTabs/closeEmptyGroup/setGroupRatios from tab windows stay direct-to-server; the window sends only what it draws and S5 prunes on the frame.
+// Note: closeTabs/closeEmptyGroup/setGroupRatios from tab windows stay direct-to-server; the window sends only what it draws and main prunes emptied claims on the frame.
 const SPLIT_OWNERSHIP_COMMANDS: ReadonlySet<string> = new Set([
   'splitGroup',
   'createEmptyGroup',
@@ -54,7 +54,7 @@ const SPLIT_OWNERSHIP_COMMANDS: ReadonlySet<string> = new Set([
   'moveTabs'
 ])
 
-/** Route group splits/moves on a split pure-client paired workspace through desktop main for S6/S7 claim joining and quiesce. */
+/** Route group splits/moves on a split pure-client paired workspace through desktop main for claim joining and quiesce. */
 export function routesSplitCommandThroughDesktopMain(
   environmentId: string,
   worktreeId: string,

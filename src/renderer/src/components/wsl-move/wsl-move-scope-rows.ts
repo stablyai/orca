@@ -177,11 +177,13 @@ export function wslMoveProjectOfWorkspace(
   return distro ? { ref, distro } : null
 }
 
-function isLocalRepo(repo: Pick<Repo, 'connectionId' | 'executionHostId'>): boolean {
+export function isLocalRepo(repo: Pick<Repo, 'connectionId' | 'executionHostId'>): boolean {
   return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
 }
 
-function isLocalFolder(folder: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>): boolean {
+export function isLocalFolder(
+  folder: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>
+): boolean {
   return (
     (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
     !folder.connectionId

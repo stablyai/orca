@@ -52,6 +52,15 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
+  'emulator tap': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label'
+  },
+  'emulator wait': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label',
+    gone: '--gone                 Wait until no element with the label is on screen'
+  },
   'emulator gesture': {
     points: '--points <json>        Touch points JSON (see Notes); also accepted positionally'
   },
@@ -144,6 +153,18 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'project setup-delete': {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
+  },
+  'emulator attach': {
+    split: '--split                Open the emulator tab in its own split'
+  },
+  'emulator kill': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator shutdown': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator close-tab': {
+    tab: '--tab <id>             Emulator tab id, from `orca emulator tabs`'
   },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',

@@ -1,5 +1,5 @@
 /**
- * C7/E9: persist WSL hosts and connect them. A stopped distro boots only for an explicit
+ * Persist WSL hosts and connect them. A stopped distro boots only for an explicit
  * Add/Connect, or when the user switches to one of its workspaces. After a confirmed stop the host is
  * parked: polls and visible work keep it down until the user acts or the distro runs again.
  */
@@ -82,7 +82,7 @@ export class WslHostService {
     return this.connector
   }
 
-  /** C5's `onChange`: persist what moved, then tell the UI. */
+  /** The connections' `onChange`: persist what moved, then tell the UI. */
   async handleConnectionChange(
     distro: string,
     connection: WslOrcadConnection | null,
@@ -167,7 +167,7 @@ export class WslHostService {
   /**
    * The setting governs new work only (Stage 1): turning it off refuses an add still in flight,
    * but saved hosts keep serving their projects, as in serve-only. Turning it on boots nothing.
-   * Once the bridge is offline, off means off (decision 4): connected hosts disconnect.
+   * Once the bridge is offline, off means off: connected hosts disconnect.
    */
   async enabledChanged(enabled: boolean): Promise<void> {
     this.disableGeneration += enabled ? 0 : 1
@@ -197,7 +197,7 @@ export class WslHostService {
     )
   }
 
-  /** A runtime call (a poll, a fetch) never boots a distro (E9); see ensureWslHostForRuntimeCall. */
+  /** A runtime call (a poll, a fetch) never boots a distro; see ensureWslHostForRuntimeCall. */
   async ensureForRuntimeCall(
     environmentId: string,
     isVisible: () => boolean = () => this.visible.has(environmentId),
@@ -235,7 +235,7 @@ export class WslHostService {
 
   /**
    * A workspace on this host became active: the user switched to it, or a launch restored it. That
-   * is navigation, never a start (E9): it re-checks a park and connects only to a running distro; a
+   * is navigation, never a start: it re-checks a park and connects only to a running distro; a
    * stopped one is published stopped, so its panes show Start. Start and a new terminal boot it.
    */
   async focusHost(environmentId: string | null): Promise<void> {
@@ -251,7 +251,7 @@ export class WslHostService {
     this.ensureForRuntimeCall(record.environmentId, () => true, true).catch(() => {})
   }
 
-  /** E9: an enabled automation came due with the host off; boots the distro once, lifting a park. */
+  /** An enabled automation came due with the host off; boots the distro once, lifting a park. */
   async wakeForAutomation(environmentId: string): Promise<void> {
     const record = await this.recordForEnvironment(environmentId)
     if (record && this.connector && this.mayWake(record)) {

@@ -4,6 +4,8 @@ export type MobileSessionTabReconciliationScope = Pick<
   MobileSessionMarkdownActionsModel,
   | 'hostId'
   | 'worktreeId'
+  | 'appliedSnapshotMarkerRef'
+  | 'pendingSelectionRef'
   | 'client'
   | 'connState'
   | 'sessionTabsRef'

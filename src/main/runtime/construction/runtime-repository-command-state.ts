@@ -29,6 +29,8 @@ import {
   LazyRuntimeGitHubReviewMutationCommands,
   LazyRuntimeGitHubReviewQueryCommands
 } from '../integrations/github/lazy-runtime-github-review-commands'
+import { RuntimeLinearCommandsLoader } from '../integrations/linear/runtime-linear-commands-loader'
+import type { RuntimeLinearCommands } from '../integrations/linear/runtime-linear-commands'
 import { ClientHostedBrowserRowPublisher } from '../browser/client-pages/client-hosted-browser-row-publication'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
@@ -72,7 +74,8 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
         ? {
             linkedIssue: meta.linkedIssue,
             linkedGitLabIssue: meta.linkedGitLabIssue,
-            linkedWorkItem: meta.linkedWorkItem
+            linkedWorkItem: meta.linkedWorkItem,
+            linkedItems: meta.linkedItems
           }
         : null
     },
@@ -304,4 +307,16 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   }
 
   protected readonly persistedClientHostedBrowserWorktreeIds = new Set<string>()
+
+  private readonly linearCommandsLoader = new RuntimeLinearCommandsLoader({
+    getStore: () => this.store,
+    showTerminal: (handle) => this.showTerminal(handle),
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    emitClientEvent: (event) => this.emitClientEvent(event)
+  })
+
+  loadLinearCommands(): Promise<RuntimeLinearCommands> {
+    return this.linearCommandsLoader.load()
+  }
 }
