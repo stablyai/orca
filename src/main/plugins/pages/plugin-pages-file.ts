@@ -1,4 +1,6 @@
 import { readdir } from 'node:fs/promises'
+import { isFileMissing } from '../../../shared/errors/errno-code'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
 import {
@@ -12,11 +14,8 @@ import {
 } from '../artifacts/plugin-contained-artifact'
 import { assertExactPathSpelling } from '../artifacts/plugin-path-spelling'
 
-const isMissing = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'ENOENT'
-
 const reasonOf = (error: unknown): string =>
-  isMissing(error) ? 'missing' : error instanceof Error ? error.message : String(error)
+  isFileMissing(error) ? 'missing' : errorMessage(error)
 
 /** The manifest with the pages `orca-pages.json` declares. Never fails the plugin: a page that
  *  cannot be shown is left out, since an Orca without pages would load the plugin as well. */
@@ -34,7 +33,9 @@ export async function readPluginPages<Manifest extends PluginManifest>(
   } catch (error) {
     return {
       manifest,
-      warnings: isMissing(error) ? [] : [`${PLUGIN_PAGES_FILENAME} isn't used: ${reasonOf(error)}`]
+      warnings: isFileMissing(error)
+        ? []
+        : [`${PLUGIN_PAGES_FILENAME} isn't used: ${reasonOf(error)}`]
     }
   }
   return mergePluginPages(manifest, text, async (entry) => {

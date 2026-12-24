@@ -1,3 +1,4 @@
+import { errorMessage } from '../../errors/error-message'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { PluginPanelContribution } from '../contributions/plugin-panel-contribution'
@@ -46,7 +47,7 @@ export async function mergePluginPages<Manifest extends PluginManifest>(
   try {
     raw = JSON.parse(text)
   } catch (error) {
-    return refuse(`invalid JSON: ${error instanceof Error ? error.message : String(error)}`)
+    return refuse(`invalid JSON: ${errorMessage(error)}`)
   }
   const file = pluginPagesFileSchema.safeParse(raw)
   if (!file.success) {
