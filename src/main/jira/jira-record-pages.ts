@@ -79,7 +79,7 @@ export async function fetchPagedRecords(
   key: JiraPageItemKey,
   pathForPage: (startAt: number, maxResults: number) => string,
   maxResults = 100,
-  options?: { signal?: AbortSignal; requireComplete?: boolean }
+  options?: { signal?: AbortSignal; requireComplete?: boolean; onPage?: () => void }
 ): Promise<JiraRecord[]> {
   const records: JiraRecord[] = []
   let startAt = 0
@@ -88,6 +88,7 @@ export async function fetchPagedRecords(
     const response = options?.signal
       ? await jiraRequest<JiraPagedResponse<JiraRecord>>(entry, path, { signal: options.signal })
       : await jiraRequest<JiraPagedResponse<JiraRecord>>(entry, path)
+    options?.onPage?.()
     if (
       options?.requireComplete &&
       !Array.isArray(response[key]) &&

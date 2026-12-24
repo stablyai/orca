@@ -6,11 +6,11 @@ export type JiraIssueSearchFailure = {
   auth: boolean
 }
 
-/** Bound a fully consumed read by caller cancellation and a deadline, then retire its signal. */
+/** Bound a fully consumed read by caller cancellation and a deadline, then retire its signal; paged reads restart it per page. */
 export async function withJiraDeadline<T>(
   signal: AbortSignal | undefined,
   timeoutMs: number,
-  run: (deadlineSignal: AbortSignal) => Promise<T>
+  run: (deadlineSignal: AbortSignal, restartDeadline: () => void) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController()
   const abort = (): void => controller.abort()
@@ -18,9 +18,13 @@ export async function withJiraDeadline<T>(
   if (signal?.aborted) {
     controller.abort()
   }
-  const timer = setTimeout(abort, timeoutMs)
+  let timer = setTimeout(abort, timeoutMs)
+  const restartDeadline = (): void => {
+    clearTimeout(timer)
+    timer = setTimeout(abort, timeoutMs)
+  }
   try {
-    return await run(controller.signal)
+    return await run(controller.signal, restartDeadline)
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', abort)

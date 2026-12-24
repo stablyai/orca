@@ -9,7 +9,14 @@ import {
   type JiraPagedResponse,
   type JiraRecord
 } from './jira-record-pages'
-import { requireStrictJiraSite, shouldSurfaceSiteFailure } from './jira-read-failure'
+import {
+  requireStrictJiraSite,
+  shouldSurfaceSiteFailure,
+  withJiraDeadline
+} from './jira-read-failure'
+
+// Below the 30 s RPC limit, so one stalled site cannot cost a paired host the other sites' projects.
+const PROJECT_PAGE_TIMEOUT_MS = 25_000
 
 function cloudProjectSearchPath(startAt: number, maxResults: number): string {
   const params = new URLSearchParams({ maxResults: String(maxResults), startAt: String(startAt) })
@@ -40,7 +47,8 @@ export async function readFirstCloudProjectPage(
 export async function readProjectsForClient(
   entry: JiraClientForSite,
   signal?: AbortSignal,
-  requireComplete = false
+  requireComplete = false,
+  onPage?: () => void
 ): Promise<JiraProject[]> {
   // Server/DC exposes the complete array through the classic project resource.
   const projects =
@@ -50,7 +58,8 @@ export async function readProjectsForClient(
         : await jiraRequest<JiraRecord[]>(entry, `${apiBasePath(entry.site)}/project`)
       : await fetchPagedRecords(entry, 'values', cloudProjectSearchPath, 100, {
           signal,
-          requireComplete
+          requireComplete,
+          onPage
         })
   return projects.map((project) => mapProject(project, entry.site))
 }
@@ -66,9 +75,19 @@ export async function listProjects(
   }
   const results = await Promise.all(
     entries.map(async (entry) => {
-      await acquire()
       try {
-        return await readProjectsForClient(entry)
+        return await withJiraDeadline(
+          undefined,
+          PROJECT_PAGE_TIMEOUT_MS,
+          async (signal, restartDeadline) => {
+            await acquire(signal)
+            try {
+              return await readProjectsForClient(entry, signal, false, restartDeadline)
+            } finally {
+              release()
+            }
+          }
+        )
       } catch (error) {
         if (isAuthError(error)) {
           await clearToken(entry)
@@ -82,8 +101,6 @@ export async function listProjects(
           throw error
         }
         return []
-      } finally {
-        release()
       }
     })
   )

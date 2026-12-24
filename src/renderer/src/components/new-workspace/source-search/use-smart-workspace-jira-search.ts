@@ -51,9 +51,6 @@ export function useSmartWorkspaceJiraSearch(
     }
     setJiraFailed(false)
     setJiraLoading(true)
-    if (waitingForProjects) {
-      return
-    }
     let stale = false
     const controller = new AbortController()
     const search = (jql: string, searchSiteId = siteId) =>
@@ -98,7 +95,7 @@ export function useSmartWorkspaceJiraSearch(
       })
       .finally(() => {
         if (!stale) {
-          setJiraLoading(false)
+          setJiraLoading(waitingForProjects)
         }
       })
     return () => {
