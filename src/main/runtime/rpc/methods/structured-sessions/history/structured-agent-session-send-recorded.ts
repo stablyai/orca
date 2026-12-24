@@ -1,3 +1,4 @@
+import { withdrawUnrecordedSend } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-withdraw-unrecorded-send'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 // A client that lost a send's reply asks here instead of searching the history pages it loaded.
 
@@ -37,7 +38,8 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     params: SendRecordedParams,
     handler: async ({ sessionId, clientMessageId }, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
-      const withdrawn = await host.withdrawUnrecordedSend(
+      const withdrawn = await withdrawUnrecordedSend(
+        host,
         sessionId,
         clientMessageId,
         structuredCallerFor(ctx).callerKey

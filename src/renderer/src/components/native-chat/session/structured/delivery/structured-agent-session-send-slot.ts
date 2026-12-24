@@ -20,9 +20,11 @@ import {
 } from './structured-agent-session-send-runtime'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
+  findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendsHeld,
+  updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
@@ -56,6 +58,7 @@ export type StructuredAgentSessionSendInput = {
   skills?: readonly AgentJournalSkillRef[]
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
+  annotationMessageId?: string
   onCreated?: (
     clientMessageId: string,
     body?: ReturnType<typeof structuredAgentSessionSendBody>
@@ -75,6 +78,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'callerKeepsText'
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
+  | 'annotationMessageId'
   | 'onCreated'
   | 'onIssued'
   | 'prepareAttachments'
@@ -97,8 +101,11 @@ export type StructuredAgentSessionReservedSend = {
   prepare: (
     input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
   ) => boolean
-  /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
-  send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null
+  /** Sends it once ready; null when the reservation was released or dropped meanwhile. */
+  send: (
+    target: RuntimeClientTarget,
+    options?: Pick<StructuredAgentSessionSendInput, 'delivery'>
+  ) => StructuredAgentSessionSent | null
   /** The same message, owned by create instead of a later send request. */
   create: (target: RuntimeClientTarget) => StructuredAgentSessionCreateSend | null
   release: () => void
@@ -124,7 +131,8 @@ export function takeStructuredAgentSessionSendSlot(
   }
   const attachments = input.attachments ?? []
   const entry: StructuredAgentSessionPendingSend = {
-    clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
+    clientMessageId:
+      input.annotationMessageId ?? createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),
@@ -155,4 +163,33 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.callerKeepsText ? {} : { notice: null })
   })
   return entry
+}
+
+/** Update a held send slot's body and previews after staged attachment preparation. */
+export function prepareStructuredAgentSessionSendSlot(
+  current: StructuredAgentSessionPendingSend | undefined,
+  input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+): boolean {
+  if (!current) {
+    return false
+  }
+  updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
+    body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
+    previewUris: (input.attachments ?? []).map((image) => image.previewUri)
+  })
+  return true
+}
+
+/** Apply a late-resolved delivery mode to a held send slot before dispatching it. */
+export function applyStructuredAgentSessionSendDelivery(
+  current: StructuredAgentSessionPendingSend | undefined,
+  options?: Pick<StructuredAgentSessionSendInput, 'delivery'>
+): StructuredAgentSessionPendingSend | undefined {
+  if (!current || !options || !('delivery' in options) || options.delivery === current.delivery) {
+    return current
+  }
+  updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
+    delivery: options.delivery
+  })
+  return findStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId)
 }

@@ -1,3 +1,5 @@
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createStructuredAgentSessionOperationId } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths,
@@ -25,8 +27,7 @@ import {
 import {
   SkillRefLimitError,
   agentSessionSendBodyFingerprint,
-  structuredAgentSessionSendBody,
-  structuredAgentSessionStoredText
+  structuredAgentSessionSendBody
 } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
@@ -47,14 +48,6 @@ export function nativeChatStructuredPrompt(
     draftText,
     attachments.map((attachment) => attachment.id)
   )
-}
-
-/** The words that prompt is stored as, and read back by Rewind and a queued edit. */
-export function nativeChatStructuredStoredPrompt(
-  draftText: string,
-  attachments: readonly Pick<NativeChatComposerImageAttachment, 'id'>[]
-): string {
-  return structuredAgentSessionStoredText(nativeChatStructuredPrompt(draftText, attachments))
 }
 
 export function classifyNativeChatStructuredSubmission(
@@ -102,6 +95,13 @@ export function nativeChatStructuredSendFailureNotice(
   )
 }
 
+type AnnotationReservation = {
+  reserveAnnotations?: (
+    body: ReturnType<typeof structuredAgentSessionSendBody>
+  ) => Promise<string | undefined>
+  admissionError?: () => string | undefined
+}
+
 export async function dispatchNativeChatStructuredComposerText(
   transport: NativeChatStructuredComposerTransport,
   draftText: string,
@@ -116,11 +116,12 @@ export async function dispatchNativeChatStructuredComposerText(
     | 'onSettled'
     | 'replyCustody'
     | 'targetSelection'
-  > & { interactionModeCommand?: string; admissionError?: () => string | undefined } = {},
+  > &
+    AnnotationReservation & { interactionModeCommand?: string } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
-  const { interactionModeCommand, admissionError, ...sendIntent } = intent
+  const { interactionModeCommand, admissionError, reserveAnnotations, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
       agentSessionInteractionCommand('codex', prompt) !== null &&
@@ -147,46 +148,67 @@ export async function dispatchNativeChatStructuredComposerText(
       revealsTranscript: false
     }
   }
-  if (interactionModeCommand) {
-    const modeCommand = await transport.dispatchCommand(interactionModeCommand, undefined, {
-      requireConfirmed: true
-    })
-    if (!modeCommand.handled || !modeCommand.accepted) {
-      return {
-        accepted: false,
-        error: modeCommand.error,
-        ...(modeCommand.refusedWhile ? { refusedWhile: modeCommand.refusedWhile } : {}),
-        revealsTranscript: false
-      }
+  // Reserve the exact revisions before a mode prefix can change the next turn.
+  const annotationMessageId = reserveAnnotations ? await reserveAnnotations(body) : undefined
+  if (reserveAnnotations && !annotationMessageId) {
+    return {
+      accepted: false,
+      error: admissionError?.() ?? agentSessionWriteNoticeText(['notDoneSend']),
+      revealsTranscript: false
     }
   }
-  const request = { ...(skills.length > 0 ? { skills } : {}), ...sendIntent }
-  const admission =
-    Object.keys(request).length > 0
-      ? transport.send(prompt, attachments, request)
-      : transport.send(prompt, attachments)
-  if (admission instanceof Promise) {
-    onPending?.()
-  }
-  const requiresSession =
-    attachments.length > 0 ||
-    sendIntent.onCreated !== undefined ||
-    sendIntent.prepareAttachments !== undefined ||
-    skills.length > 0
-  const accepted = await admission
-  return {
-    accepted: accepted !== false,
-    error:
-      accepted === false
-        ? (admissionError?.() ??
-          transport.sendBlockedReason ??
-          (requiresSession ? transport.sessionPendingNotice : undefined) ??
-          translate(
-            'components.native-chat.composer.sendTemporarilyBlocked',
-            "Can't send right now — wait for the current action to finish"
-          ))
-        : null,
-    revealsTranscript: accepted === true
+  let handedOff = false
+  try {
+    if (interactionModeCommand) {
+      const modeCommand = await transport.dispatchCommand(interactionModeCommand, undefined, {
+        requireConfirmed: true
+      })
+      if (!modeCommand.handled || !modeCommand.accepted) {
+        return {
+          accepted: false,
+          error: modeCommand.error,
+          ...(modeCommand.refusedWhile ? { refusedWhile: modeCommand.refusedWhile } : {}),
+          revealsTranscript: false
+        }
+      }
+    }
+    const request = {
+      ...(skills.length > 0 ? { skills } : {}),
+      ...(annotationMessageId ? { annotationMessageId } : {}),
+      ...sendIntent
+    }
+    const admission =
+      Object.keys(request).length > 0
+        ? transport.send(prompt, attachments, request)
+        : transport.send(prompt, attachments)
+    if (admission instanceof Promise) {
+      onPending?.()
+    }
+    const requiresSession =
+      attachments.length > 0 ||
+      sendIntent.onCreated !== undefined ||
+      sendIntent.prepareAttachments !== undefined ||
+      skills.length > 0
+    const accepted = await admission
+    handedOff = accepted !== false
+    return {
+      accepted: accepted !== false,
+      error:
+        accepted === false
+          ? (admissionError?.() ??
+            transport.sendBlockedReason ??
+            (requiresSession ? transport.sessionPendingNotice : undefined) ??
+            translate(
+              'components.native-chat.composer.sendTemporarilyBlocked',
+              "Can't send right now — wait for the current action to finish"
+            ))
+          : null,
+      revealsTranscript: accepted === true
+    }
+  } finally {
+    if (annotationMessageId && !handedOff) {
+      sendIntent.onSettled?.('dropped')
+    }
   }
 }
 
@@ -197,7 +219,8 @@ export function structuredDeliveryCallbacks(
 ): Pick<
   StructuredAgentSessionSendRequest,
   'onCreated' | 'onIssued' | 'onSettled' | 'prepareAttachments'
-> & { admissionError?: () => string | undefined } {
+> &
+  AnnotationReservation {
   if (!staged && !annotated?.hasAnnotations) {
     return {}
   }
@@ -212,20 +235,22 @@ export function structuredDeliveryCallbacks(
       prepareAttachments: (input, _, controls) => staged.prepare(input, transport, controls)
     }),
     ...(annotated?.hasAnnotations && {
-      onCreated: (id, body) => {
-        if (!annotated.reserve(id, { payloadFingerprint: fingerprintOf(body), unissued: true })) {
+      reserveAnnotations: async (body) => {
+        const id = createStructuredAgentSessionOperationId(createBrowserUuid)
+        const reserve = () =>
+          annotated.reserve(id, { payloadFingerprint: fingerprintOf(body), unissued: true })
+        const lock = `orca:native-chat-annotations:${annotated.scopeKey}`
+        const reserved = navigator.locks ? await navigator.locks.request(lock, reserve) : reserve()
+        if (!reserved) {
           reservationError = annotated.persistenceError() ?? 'Annotations could not be saved.'
-          return false
+          return undefined
         }
         messageId = id
-        return true
+        return id
       },
-      onIssued: (body) => {
-        if (messageId) {
-          return annotated.markIssued(messageId, fingerprintOf(body))
-        }
-        return true
-      },
+      onCreated: (id) => id === messageId,
+      onIssued: (body) =>
+        Boolean(messageId && annotated.markIssued(messageId, fingerprintOf(body))),
       admissionError: () => reservationError
     }),
     onSettled: (outcome) => {

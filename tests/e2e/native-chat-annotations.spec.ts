@@ -22,8 +22,11 @@ test('conversation annotations preserve quotes, highlight passages and collect e
   await orcaPage.emulateMedia({ reducedMotion: 'reduce' })
   // Settle the theme offer before the simulated Claude terminal can trigger it.
   await orcaPage.evaluate(async () => {
+    // The first-run notice covers the tray actions at narrow widths.
+    await window.api.agentCliAutoUpdate.answerCard('remind')
     await window.__store!.getState().updateSettings({
       nativeChatProviders: { claude: true, codex: true },
+      sidebarSectionsIntro: 'dismissed',
       claudeCodeThemeSyncOffer: 'settled',
       uiLanguage: 'en',
       theme: 'dark'

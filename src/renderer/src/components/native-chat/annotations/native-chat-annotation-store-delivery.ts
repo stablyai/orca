@@ -4,10 +4,15 @@ import {
   markNativeChatAnnotationDeliveryIssued,
   recoverReturnedNativeChatAnnotationEditor,
   settleNativeChatAnnotationDeliveryRecord,
+  withoutReservedNativeChatAnnotations,
   type NativeChatAnnotationDelivery,
   type nativeChatAnnotationDeliveryStorage
 } from './native-chat-annotation-delivery'
-import type { nativeChatAnnotationStorage } from './native-chat-annotation-storage'
+import {
+  nativeChatAnnotationRevision,
+  nativeChatAnnotationEditorRevision,
+  type nativeChatAnnotationStorage
+} from './native-chat-annotation-storage'
 import type { NativeChatAnnotationsStore } from './native-chat-annotations-store'
 
 export function createNativeChatAnnotationDeliveryActions(args: {
@@ -76,6 +81,25 @@ export function createNativeChatAnnotationDeliveryActions(args: {
         return false
       }
       try {
+        const available = withoutReservedNativeChatAnnotations(storage.read(), deliveries.read())
+        const missingNote = delivery.notes.some(
+          (note) =>
+            !available.notes.some(
+              (saved) =>
+                saved.id === note.id &&
+                nativeChatAnnotationRevision(saved) === nativeChatAnnotationRevision(note)
+            )
+        )
+        if (
+          missingNote ||
+          (delivery.editor &&
+            (!available.editor ||
+              nativeChatAnnotationEditorRevision(available.editor) !==
+                nativeChatAnnotationEditorRevision(delivery.editor)))
+        ) {
+          refresh()
+          return reportError(new Error('Saved annotations changed in another window.'))
+        }
         deliveries.write(delivery)
         refresh()
         return true

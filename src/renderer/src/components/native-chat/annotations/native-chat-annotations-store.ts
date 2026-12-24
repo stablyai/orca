@@ -76,6 +76,24 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
     let next: NativeChatAnnotationsSnapshot
     try {
       next = storage.read()
+      // The payload can be durable even if retiring a legacy seed failed afterwards.
+      for (const note of next.notes) {
+        const edit = pending.get(note.id)
+        if (
+          edit &&
+          nativeChatAnnotationRevision(note) === nativeChatAnnotationRevision(edit.note)
+        ) {
+          edit.baseRevision = nativeChatAnnotationRevision(note)
+        }
+      }
+      if (
+        pendingEditor &&
+        next.editor &&
+        nativeChatAnnotationEditorRevision(next.editor) ===
+          nativeChatAnnotationEditorRevision(pendingEditor.editor)
+      ) {
+        pendingEditor.baseRevision = nativeChatAnnotationEditorRevision(next.editor)
+      }
       savedEditorRevision = next.editor
         ? nativeChatAnnotationEditorRevision(next.editor)
         : undefined

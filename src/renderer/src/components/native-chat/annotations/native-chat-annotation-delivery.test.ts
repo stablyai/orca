@@ -545,7 +545,7 @@ it('settles an accepted delivery cleanly even when an unrelated pending edit con
   expect(reloaded.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Other window edit B'])
 })
 
-it('reports an unreadable receipt on markIssued while keeping missing receipts idempotent', async () => {
+it('refuses issuance after another read quarantines a receipt but keeps admission idempotent', async () => {
   const context = await open()
   context.store.add(anchor, 'Keep me.')
   const prepared = context.prepare('Prompt')
@@ -558,8 +558,8 @@ it('reports an unreadable receipt on markIssued while keeping missing receipts i
 
   expect(prepared.markIssued('corrupt-send')).toBe(false)
   expect(context.store.getSnapshot().persistenceError).toBe('Saved annotations could not be read.')
-  // Absent receipt remains a clean idempotent no-op.
-  expect(prepared.markIssued('missing-send')).toBe(true)
+  expect(prepared.markIssued('corrupt-send')).toBe(false)
+  expect(prepared.markAdmitted('corrupt-send')).toBe(true)
 })
 
 it('surfaces prior-boot attempted deliveries for explicit restore after host sync without silent double-send', async () => {
@@ -650,3 +650,42 @@ it('keeps notes reserved when admission wins during restore and consumes them on
   reopened.reconcile([submission('accepted')])
   expect(reopened.stored.read().notes).toEqual([])
 })
+
+it('rejects a second composer that captured the same revision before the first reservation', async () => {
+  const first = await open()
+  first.store.add(anchor, 'Single delivery')
+  vi.resetModules()
+  const second = await open()
+  const stale = second.prepare()
+  expect(first.prepare().reserve('first')).toBe(true)
+  expect(stale.reserve('second')).toBe(false)
+  expect(second.store.getSnapshot().notes).toEqual([])
+  first.reconcile([submission('accepted', { clientMessageId: 'first' })])
+  expect(stale.reserve('third')).toBe(false)
+})
+
+it.each([true, false])(
+  'recovers an editor once after a failed receipt write, existing note %s',
+  async (existing) => {
+    const context = await open()
+    const original = existing ? context.store.add(anchor, 'Before') : null
+    context.store.setEditor({ anchor, id: original?.id, comment: 'Return me' })
+    const prepared = context.prepare()
+    expect(prepared.reserve('send')).toBe(true)
+    context.store.setEditor({ anchor, comment: 'New draft' })
+    const write = localStorage.setItem.bind(localStorage)
+    const block = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key.endsWith(':delivery:send')) {
+        throw new Error('Full')
+      }
+      write(key, value)
+    })
+    expect(prepared.release('send')).toBe(false)
+    block.mockRestore()
+    vi.resetModules()
+    const restarted = await open()
+    expect(restarted.store.settleDelivery('send', 'returned')).toBe(true)
+    expect(restarted.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Return me'])
+    expect(restarted.store.getSnapshot().editor?.comment).toBe('New draft')
+  }
+)

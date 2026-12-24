@@ -171,3 +171,29 @@ it('retains the legacy copy if migration cannot save every record', async () => 
   expect(a.retryPersistence()).toBe(true)
   expect(a.getSnapshot().notes).toEqual([note])
 })
+
+it('does not resurrect either losing sibling when deleting the winning note and editor', async () => {
+  const { a, b } = await contexts('siblings')
+  const note = a.add(anchor, 'Base')!
+  a.setEditor({ anchor, comment: 'Base' })
+  const write = localStorage.setItem.bind(localStorage)
+  let writing = false
+  const interleave = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (!writing) {
+      writing = true
+      if (key.includes(':note:')) {
+        b.update(note.id, 'Sibling')
+      } else if (key.includes(':editor:')) {
+        b.setEditor({ anchor, comment: 'Sibling' })
+      }
+      writing = false
+    }
+    write(key, value)
+  })
+  a.update(note.id, 'Other')
+  a.setEditor({ anchor, comment: 'Other' })
+  interleave.mockRestore()
+  expect(a.clear()).toBe(true)
+  const restarted = await contexts('siblings')
+  expect(restarted.a.getSnapshot()).toEqual({ notes: [] })
+})

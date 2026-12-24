@@ -14,7 +14,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import type { ComposioAppSignIn } from '../../../../../shared/composio/composio-apps'
 import type { ComposioSetupCardRef } from '../../../../../shared/composio/composio-setup-card'
 import { GoogleSetupReceipt } from '../google/setup-cards/GoogleSetupCardParts'

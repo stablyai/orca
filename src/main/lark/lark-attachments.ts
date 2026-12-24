@@ -1,9 +1,6 @@
 // Lark inbound attachment adapter on the shared connector attachment pipeline.
 import type { Bot } from '../../shared/bot-types'
-import {
-  formatConnectorFileLine,
-  MAX_HISTORY_FILES_PER_MESSAGE
-} from '../../shared/connectors/connector-file-line'
+import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-response-body'
 import {
   formatInboundPromptWithAttachments,
@@ -12,7 +9,7 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatLarkMessageRef } from './lark-action-refs'
 import { replyLarkNote } from './lark-bridge-delivery'
 import {
@@ -88,8 +85,14 @@ export function canIncludeLarkMessageAttachments(
   }
   const bot = { members: scope.bot.members ?? [] }
   return scope.isGroup
-    ? localSenderRole(bot, 'lark', scope.appId, scope.ownerOpenId, msg.senderId) !== null ||
-        localGroupAllowed(bot, 'lark', scope.appId, scope.chatId)
+    ? canIncludeLocalGroupAttachments(
+        bot,
+        'lark',
+        scope.appId,
+        scope.ownerOpenId,
+        scope.chatId,
+        msg.senderId
+      )
     : msg.senderId === (scope.requesterOpenId ?? scope.ownerOpenId)
 }
 
@@ -114,8 +117,8 @@ export function formatLarkTopicAttachmentLines(
   const ref = downloadable
     ? formatLarkMessageRef(app.appId, chatId, msg.messageId, msg.threadId ?? event.threadId)
     : null
-  const lines = attachments.slice(0, MAX_HISTORY_FILES_PER_MESSAGE).map((item) =>
-    formatConnectorFileLine(
+  return formatConnectorFileLines(
+    attachments.map((item) =>
       item.kind === 'unsupported'
         ? { kind: item.name === 'sticker' ? 'sticker' : 'attachment' }
         : {
@@ -123,15 +126,11 @@ export function formatLarkTopicAttachmentLines(
             kind: item.kind,
             name: item.name !== item.kind ? item.name : undefined,
             type: item.mimeType
-          },
-      item.kind === 'unsupported' ? null : ref,
-      'lark'
-    )
+          }
+    ),
+    ref,
+    'lark'
   )
-  if (attachments.length > MAX_HISTORY_FILES_PER_MESSAGE) {
-    lines.push('[more files on this message than are listed here]')
-  }
-  return lines.join('\n')
 }
 
 export function mapLarkDownloadError(error: unknown): InboundAttachmentError {

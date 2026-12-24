@@ -60,6 +60,7 @@ export function isInterBlockWhitespace(node: Text, parent: Element, caches: Styl
 
 type SegmentCollector = {
   out: StableAnnotationSegment[]
+  passage?: Element
   pendingBreak: boolean
 }
 
@@ -124,7 +125,10 @@ function collectStableSegments(node: Node, caches: StyleCaches, collector: Segme
   if (isBreakElement) {
     collector.pendingBreak = true
   }
-  if (isClosedDetails(node)) {
+  if (
+    isClosedDetails(node) ||
+    (node.tagName === 'DETAILS' && !node.contains(collector.passage ?? null))
+  ) {
     const summary = firstDirectSummary(node, caches)
     if (summary) {
       collectStableSegments(summary, caches, collector)
@@ -141,9 +145,10 @@ function collectStableSegments(node: Node, caches: StyleCaches, collector: Segme
 
 export function stableSourceSegments(
   source: Element,
-  caches: StyleCaches
+  caches: StyleCaches,
+  passage?: Element
 ): StableAnnotationSegment[] {
-  const collector: SegmentCollector = { out: [], pendingBreak: false }
+  const collector: SegmentCollector = { out: [], pendingBreak: false, passage }
   for (let child = source.firstChild; child; child = child.nextSibling) {
     collectStableSegments(child, caches, collector)
   }

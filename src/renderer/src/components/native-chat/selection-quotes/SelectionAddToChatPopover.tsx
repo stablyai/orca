@@ -12,12 +12,13 @@ import { isSameSelection, readSelectionEnds } from './selection-ends'
 const DOUBLE_CLICK_SETTLE_MS = 500
 
 type QuoteRequest = {
+  canAddToChat: boolean
   annotate?: () => void
   text: string
   anchor: { getBoundingClientRect: () => DOMRect; contextElement?: Element }
 }
 
-export type QuotableSelection = { text: string; range: Range }
+export type QuotableSelection = { text: string; range: Range; canAddToChat?: boolean }
 
 /** Offers "Add to chat" beside a settled selection inside `rootRef` that `readQuotable` accepts. */
 export function SelectionAddToChatPopover({
@@ -33,7 +34,6 @@ export function SelectionAddToChatPopover({
   readQuotable: (root: HTMLElement) => QuotableSelection | null
   /** Runs once per changed selection, before the offer is read. */
   onSelectionSettled?: (root: HTMLElement) => void
-  /** `button` is where the offer was clicked, for a surface that opens a menu from it. */
   annotationAction?: (root: HTMLElement, range: Range) => (() => void) | undefined
   onAdd: (text: string, button: DOMRect) => void
 }): React.JSX.Element {
@@ -95,13 +95,19 @@ export function SelectionAddToChatPopover({
           show(null)
           return
         }
-        const { text, range } = quotable
+        const { text, range, canAddToChat = true } = quotable
+        const annotate = readAnnotation(root, range)
+        if (!canAddToChat && !annotate) {
+          show(null)
+          return
+        }
         const held = range.getBoundingClientRect()
         const end = [...range.getClientRects()].at(-1) ?? held
         const dx = (point?.x ?? end.right) - held.left
         const dy = (point?.y ?? end.top) - held.top
         show({
-          annotate: readAnnotation(root, range),
+          canAddToChat,
+          annotate,
           text,
           anchor: {
             getBoundingClientRect: () => {
@@ -171,18 +177,20 @@ export function SelectionAddToChatPopover({
           data-focus-behavior="page"
         >
           <div className="p-0.5">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={(event) => {
-                // Taken or not (the composer may have locked since), the offer is spent.
-                setRequest(null)
-                onAdd(request.text, event.currentTarget.getBoundingClientRect())
-              }}
-            >
-              <Quote />
-              {t('components.native-chat.addSelectionToChat', 'Add to chat')}
-            </Button>
+            {request.canAddToChat ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={(event) => {
+                  // Taken or not (the composer may have locked since), the offer is spent.
+                  setRequest(null)
+                  onAdd(request.text, event.currentTarget.getBoundingClientRect())
+                }}
+              >
+                <Quote />
+                {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+              </Button>
+            ) : null}
             {request.annotate ? (
               <Button
                 variant="ghost"

@@ -9,6 +9,8 @@ import type {
 import { structuredAgentSessionMessageText } from '../session/structured/delivery/structured-agent-session-message-hand-back'
 import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
 import {
+  currentNativeChatAnnotationTabBoot,
+  STALE_CROSS_TAB_DELIVERY_MS,
   isStaleUnissuedNativeChatAnnotationDelivery,
   isUnconfirmedPriorNativeChatAnnotationDelivery,
   nativeChatAnnotationDeliveryStorage,
@@ -127,50 +129,81 @@ export function useNativeChatAnnotationDelivery(scopeKey: string, state: Deliver
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const lastAttempt = useRef<string | undefined>(undefined)
   useEffect(() => {
-    try {
-      const deliveries = nativeChatAnnotationDeliveryStorage(scopeKey, store.reportReadError).read()
-      if (deliveries.length === 0) {
-        lastAttempt.current = undefined
-        store.setUnconfirmedDeliveries([])
-        return
+    let timer: number | undefined
+    const check = (): void => {
+      try {
+        const deliveries = nativeChatAnnotationDeliveryStorage(
+          scopeKey,
+          store.reportReadError
+        ).read()
+        if (deliveries.length === 0) {
+          lastAttempt.current = undefined
+          store.setUnconfirmedDeliveries([])
+          return
+        }
+        const now = Date.now()
+        const current = currentNativeChatAnnotationTabBoot()
+        let nextCheck = Infinity
+        if (hostSynced) {
+          for (const delivery of deliveries) {
+            const owner = delivery.attempted ?? delivery.unissued
+            if (!delivery.returned && owner?.at !== undefined && owner.tabId !== current?.tabId) {
+              const deadline = owner.at + STALE_CROSS_TAB_DELIVERY_MS
+              if (deadline > now) {
+                nextCheck = Math.min(nextCheck, deadline)
+              }
+            }
+          }
+        }
+        if (Number.isFinite(nextCheck)) {
+          timer = window.setTimeout(
+            () => {
+              lastAttempt.current = undefined
+              check()
+            },
+            Math.min(nextCheck - now, STALE_CROSS_TAB_DELIVERY_MS)
+          )
+        }
+        const matchedTexts = deliveries.map((delivery) => {
+          const submission = latestSubmissionForDelivery(submissions, delivery.messageId)
+          return submission ? acceptedMessageText(journalItems, submission) : undefined
+        })
+        const stateKey = JSON.stringify([
+          scopeKey,
+          cards,
+          submissions,
+          matchedTexts,
+          hostSynced === true,
+          snapshot.persistenceError
+        ])
+        const attempt = JSON.stringify([stateKey, deliveries])
+        if (lastAttempt.current === attempt) {
+          return
+        }
+        lastAttempt.current = attempt
+        reconcileNativeChatAnnotationDeliveries(scopeKey, {
+          cards,
+          submissions,
+          journalItems,
+          hostSynced
+        })
+      } catch {
+        const stateKey = JSON.stringify([
+          scopeKey,
+          cards,
+          submissions,
+          hostSynced === true,
+          snapshot.persistenceError
+        ])
+        if (lastAttempt.current === stateKey) {
+          return
+        }
+        lastAttempt.current = stateKey
+        // Store persistence reports unavailable storage through the annotation tray.
+        store.retryPersistence()
       }
-      const matchedTexts = deliveries.map((delivery) => {
-        const submission = latestSubmissionForDelivery(submissions, delivery.messageId)
-        return submission ? acceptedMessageText(journalItems, submission) : undefined
-      })
-      const stateKey = JSON.stringify([
-        scopeKey,
-        cards,
-        submissions,
-        matchedTexts,
-        hostSynced === true,
-        snapshot.persistenceError
-      ])
-      const attempt = JSON.stringify([stateKey, deliveries])
-      if (lastAttempt.current === attempt) {
-        return
-      }
-      lastAttempt.current = attempt
-      reconcileNativeChatAnnotationDeliveries(scopeKey, {
-        cards,
-        submissions,
-        journalItems,
-        hostSynced
-      })
-    } catch {
-      const stateKey = JSON.stringify([
-        scopeKey,
-        cards,
-        submissions,
-        hostSynced === true,
-        snapshot.persistenceError
-      ])
-      if (lastAttempt.current === stateKey) {
-        return
-      }
-      lastAttempt.current = stateKey
-      // Store persistence reports unavailable storage through the annotation tray.
-      store.retryPersistence()
     }
+    check()
+    return () => window.clearTimeout(timer)
   }, [scopeKey, snapshot, cards, submissions, journalItems, hostSynced, store])
 }

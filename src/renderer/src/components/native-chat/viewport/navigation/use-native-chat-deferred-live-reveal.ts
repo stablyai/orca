@@ -26,13 +26,19 @@ export function useNativeChatDeferredLiveReveal(args: {
     readerLeavesEnd
   } = args
   const pendingRef = useRef<DeferredLiveReveal | null>(null)
+  const revealRef = useRef<AbortController | null>(null)
   const beginNavigation = useCallback(() => {
+    revealRef.current?.abort()
+    revealRef.current = null
     pendingRef.current = null
     abortHistoryJump()
     cancelRailJump()
   }, [abortHistoryJump, cancelRailJump])
   useEffect(() => {
-    pendingRef.current = null
+    return () => {
+      revealRef.current?.abort()
+      pendingRef.current = null
+    }
   }, [ownerKey, isVisible])
   useEffect(() => {
     const pending = pendingRef.current
@@ -52,17 +58,20 @@ export function useNativeChatDeferredLiveReveal(args: {
   const revealItem = useCallback(
     (id: string, onFailed?: () => void, maxPages = 0) => {
       beginNavigation()
+      const controller = new AbortController()
+      revealRef.current = controller
       readerLeavesEnd()
       if (maxPages > 0 && returnToLive !== undefined) {
         pendingRef.current = { id, onFailed, maxPages }
         returnToLive()
-        return
+        return controller.signal
       }
       startHistoryJump({ kind: 'item', id, budget: { pages: maxPages } }, (result) => {
         if (result !== 'landed') {
           onFailed?.()
         }
       })
+      return controller.signal
     },
     [beginNavigation, readerLeavesEnd, returnToLive, startHistoryJump]
   )

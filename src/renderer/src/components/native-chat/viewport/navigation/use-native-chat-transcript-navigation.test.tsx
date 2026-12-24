@@ -360,7 +360,7 @@ it('waits for live transcript commit after returnToLive before paging a bounded 
     )
   }
 
-  const view = render(<WindowChat inOlderWindow={true} liveLoaded={false} />)
+  const view = render(<WindowChat inOlderWindow liveLoaded={false} />)
   // Zero-page Find stays synchronous and never calls returnToLive.
   act(() => {
     latestReveal?.('older', onFindFailed, 0)
@@ -382,7 +382,7 @@ it('waits for live transcript commit after returnToLive before paging a bounded 
   expect(onFailed).not.toHaveBeenCalled()
 
   livePage.resolve('applied')
-  view.rerender(<WindowChat inOlderWindow={false} liveLoaded={true} />)
+  view.rerender(<WindowChat inOlderWindow={false} liveLoaded />)
   await waitFor(() =>
     expect(view.container.firstElementChild?.getAttribute('data-reveal-index')).toBe('0')
   )

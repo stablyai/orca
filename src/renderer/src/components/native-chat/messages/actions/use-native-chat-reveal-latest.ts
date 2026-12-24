@@ -62,9 +62,9 @@ export type NativeChatMessageListHandle = {
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null, align?: 'center') => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
-  revealFindRow: (messageId: string, onFailed?: () => void) => void
+  revealFindRow: (messageId: string, onFailed?: () => void) => AbortSignal | void
   /** Scroll a message row into view, paging bounded older history if needed (e.g. saved annotations). */
-  revealMessageRow?: (messageId: string, onFailed?: () => void) => void
+  revealMessageRow?: (messageId: string, onFailed?: () => void) => AbortSignal | void
   /** Abort any pending history or rail navigation so late pages do not pull the reader away. */
   cancelNavigation?: () => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
@@ -128,7 +128,11 @@ export function useNativeChatMessageListHandle(
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
-      revealItem: (messageId: string, onFailed?: () => void, maxPages?: number) => void
+      revealItem: (
+        messageId: string,
+        onFailed?: () => void,
+        maxPages?: number
+      ) => AbortSignal | void
       returnToLive?: () => void
     }
     scrollToBottom: (reason: 'send') => void

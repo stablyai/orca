@@ -29,7 +29,7 @@ export function useNativeChatMediaHref({
   sessionId?: string | null
   active: boolean
   retryKey: number
-}): { href?: string; expectedEnvironmentPairingRevision?: number } {
+}): { href?: string; expectedEnvironmentPairingRevision?: number; settled: boolean } {
   const route = routeNativeChatHref(href)
   const pathText = route.kind === 'file' ? route.pathText : ''
   const resolve = Boolean(
@@ -99,5 +99,10 @@ export function useNativeChatMediaHref({
       })
     return () => controller.abort()
   }, [identity, active, runtimeContext, tabId, sessionId, pathText, retryKey, cwd])
-  return !resolve ? { href } : resolved?.identity === identity ? resolved : {}
+  // Settled once resolution finished, with or without a file; pending reads stay unsettled.
+  return !resolve
+    ? { href, settled: true }
+    : resolved?.identity === identity
+      ? { ...resolved, settled: true }
+      : { settled: false }
 }

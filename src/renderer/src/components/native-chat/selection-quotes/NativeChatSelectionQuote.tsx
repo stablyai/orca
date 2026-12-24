@@ -60,9 +60,11 @@ export function NativeChatSelectionQuote({
             }
           : undefined
       }
-      readQuotable={(root) =>
-        composerRef.current?.acceptsText() ? readNativeChatQuotableSelection(root) : null
-      }
+      readQuotable={(root) => {
+        const canAddToChat = composerRef.current?.acceptsText() === true
+        const selection = canAddToChat || onAnnotate ? readNativeChatQuotableSelection(root) : null
+        return selection ? { ...selection, canAddToChat } : null
+      }}
       onSelectionSettled={copyTranscriptSelectionOnSelect}
       onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
     />

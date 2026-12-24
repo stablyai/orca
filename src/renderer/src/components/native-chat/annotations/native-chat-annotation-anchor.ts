@@ -177,7 +177,13 @@ export function readNativeChatAnnotationAnchor(
   if (!quote) {
     return null
   }
-  const segments = stableSourceSegments(source, caches)
+  // A fold outside this passage contributes only its summary, open or closed.
+  const fold = first.parentElement?.closest('details')
+  const details =
+    fold && message.contains(fold) && !firstDirectSummary(fold, caches)?.contains(first)
+      ? fold
+      : undefined
+  const segments = stableSourceSegments(source, caches, details)
   const stableText = stableSegmentsText(segments)
   const localStart = offsetInStableSegments(
     root.ownerDocument,
@@ -201,7 +207,7 @@ export function readNativeChatAnnotationAnchor(
     if (previous === source) {
       break
     }
-    baseOffset += stableSegmentsText(stableSourceSegments(previous, caches)).length
+    baseOffset += stableSegmentsText(stableSourceSegments(previous, caches, details)).length
   }
   const startOffset = baseOffset + localStart + trimStart
   const endOffset = baseOffset + localEnd - trimEnd
@@ -212,12 +218,7 @@ export function readNativeChatAnnotationAnchor(
   if (raw.trim() !== quote || endOffset - startOffset !== quote.length) {
     anchor.endOffset = endOffset
   }
-  const details = first.parentElement?.closest('details')
-  if (
-    details &&
-    message.contains(details) &&
-    !firstDirectSummary(details, caches)?.contains(first)
-  ) {
+  if (details) {
     anchor.detailsIndex = Array.from(message.querySelectorAll('details')).indexOf(details)
   }
   return anchor
@@ -253,7 +254,7 @@ export function resolveNativeChatAnnotationRange(
     const entries: AnnotationSourceEntry[] = []
     let baseOffset = 0
     for (const source of messageSources(root, message)) {
-      const segments = stableSourceSegments(source, caches)
+      const segments = stableSourceSegments(source, caches, details)
       const text = stableSegmentsText(segments)
       const localOffset = anchor.startOffset - baseOffset
       if (

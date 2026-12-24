@@ -123,3 +123,48 @@ it('does not resurrect consumed legacy notes or editor when a paused migration f
   expect(afterA).toEqual({ notes: [] })
   expect(b.read()).toEqual({ notes: [] })
 })
+
+it.each(['retry', 'delete'])(
+  'can %s an already written edit when retiring its seed failed',
+  async (action) => {
+    const scope = `retire-${action}`
+    localStorage.setItem(
+      `orca:native-chat-annotations:v1:${scope}`,
+      JSON.stringify({ version: 1, notes: [note], editor })
+    )
+    const { getNativeChatAnnotationsStore } = await import('./native-chat-annotations-store')
+    const store = getNativeChatAnnotationsStore(scope)
+    const write = localStorage.setItem.bind(localStorage)
+    const block = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key.includes(':legacy-retired-')) {
+        throw new Error('Full')
+      }
+      write(key, value)
+    })
+    store.update(note.id, 'Updated')
+    expect(store.getSnapshot().persistenceError).toBe('Full')
+    block.mockRestore()
+    if (action === 'delete') {
+      store.remove(note.id)
+    } else {
+      expect(store.retryPersistence()).toBe(true)
+    }
+    const editorBlock = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key.includes(':legacy-retired-editor')) {
+        throw new Error('Full')
+      }
+      write(key, value)
+    })
+    store.setEditor({ ...editor, comment: 'Updated' })
+    expect(store.getSnapshot().persistenceError).toBe('Full')
+    editorBlock.mockRestore()
+    if (action === 'delete') {
+      store.setEditor(undefined)
+    } else {
+      expect(store.retryPersistence()).toBe(true)
+    }
+    const saved = nativeChatAnnotationStorage(scope).read()
+    expect(saved.notes.map((n) => n.comment)).toEqual(action === 'delete' ? [] : ['Updated'])
+    expect(saved.editor?.comment).toBe(action === 'delete' ? undefined : 'Updated')
+  }
+)

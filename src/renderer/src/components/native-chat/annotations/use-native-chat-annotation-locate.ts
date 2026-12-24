@@ -72,9 +72,10 @@ export function useNativeChatAnnotationLocate(
     if (!root || !enabled) {
       return
     }
+    let navigation: AbortSignal | void
     const reveal = (align?: 'center'): boolean => {
       const range = resolveNativeChatAnnotationRange(root, anchor)
-      if (!range?.startContainer.parentElement) {
+      if (navigation?.aborted || !range?.startContainer.parentElement) {
         return false
       }
       messageListRef?.current?.cancelNavigation?.()
@@ -135,6 +136,7 @@ export function useNativeChatAnnotationLocate(
     const frame = window.requestAnimationFrame(checkOrFailIfMounted)
     const cancel = (): void => {
       settled = true
+      navigation?.removeEventListener('abort', cancel)
       observer.disconnect()
       window.clearTimeout(timeout)
       window.cancelAnimationFrame(frame)
@@ -146,12 +148,17 @@ export function useNativeChatAnnotationLocate(
     }
     cancelRef.current = cancel
     observer.observe(root, { childList: true, subtree: true, characterData: true })
-    requested(anchor.messageId, () => {
+    navigation = requested(anchor.messageId, () => {
       if (!settled) {
         cancel()
         setMissingScope(scopeKey)
       }
     })
+    if (navigation?.aborted) {
+      cancel()
+    } else if (!settled) {
+      navigation?.addEventListener('abort', cancel, { once: true })
+    }
   }
   return {
     locate,

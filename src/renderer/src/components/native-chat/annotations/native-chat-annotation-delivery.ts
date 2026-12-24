@@ -1,4 +1,3 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
 import { formatNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import {
@@ -121,10 +120,7 @@ export function markNativeChatAnnotationDeliveryIssued(
   if (readError) {
     return { ok: false, error: readError }
   }
-  if (!delivery) {
-    return { ok: true }
-  }
-  if (delivery.returned) {
+  if (!delivery || delivery.returned) {
     return { ok: false }
   }
   const { unissued: _unissued, ...rest } = delivery
@@ -238,6 +234,11 @@ export function recoverReturnedNativeChatAnnotationEditor(args: {
   if (!comment) {
     return { notes: delivery.notes }
   }
+  const recoveryId = `returned:${delivery.messageId}`
+  const prior = saved.notes.find((note) => note.revision === recoveryId || note.id === recoveryId)
+  if (prior) {
+    return { notes: [...delivery.notes.filter((note) => note.id !== prior.id), prior] }
+  }
   const orig = returned.id ? delivery.notes.find((note) => note.id === returned.id) : undefined
   const savedMatch = returned.id ? saved.notes.find((note) => note.id === returned.id) : undefined
   if (
@@ -248,15 +249,15 @@ export function recoverReturnedNativeChatAnnotationEditor(args: {
     const updated: NativeChatAnnotation = {
       ...savedMatch,
       comment,
-      revision: createBrowserUuid()
+      revision: recoveryId
     }
     storage.writeNote(updated, nativeChatAnnotationRevision(orig))
     return { notes: delivery.notes.map((note) => (note.id === updated.id ? updated : note)) }
   }
   const recovered: NativeChatAnnotation = {
     ...returned.anchor,
-    id: createBrowserUuid(),
-    revision: createBrowserUuid(),
+    id: recoveryId,
+    revision: recoveryId,
     comment,
     createdAt: Math.max(Date.now(), ...saved.notes.map((entry) => entry.createdAt + 1))
   }
@@ -275,6 +276,7 @@ export function prepareNativeChatAnnotatedMessage(scopeKey: string | undefined, 
   }
   const annotations = formatNativeChatAnnotations(entries)
   return {
+    scopeKey,
     hasAnnotations: entries.length > 0,
     annotationText: annotations,
     text: annotations ? [text.trim(), annotations].filter(Boolean).join('\n\n') : text,

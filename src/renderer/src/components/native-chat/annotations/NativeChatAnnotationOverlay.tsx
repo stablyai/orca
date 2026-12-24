@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { Check, X } from 'lucide-react'
@@ -31,6 +31,7 @@ export function NativeChatAnnotationOverlay({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const composing = useRef(false)
   const [positions, setPositions] = useState<readonly { id: string; x: number; y: number }[]>([])
   const [editorRect, setEditorRect] = useState<DOMRect | null>(null)
   const markerNotes = useMemo(
@@ -48,7 +49,8 @@ export function NativeChatAnnotationOverlay({
       const viewport =
         root.querySelector('[data-native-chat-scroll]')?.getBoundingClientRect() ??
         root.getBoundingClientRect()
-      const next = markerNotes.flatMap((note) => {
+      const next: { id: string; x: number; y: number }[] = []
+      for (const note of markerNotes) {
         const range = resolveNativeChatAnnotationRange(root, note)
         const rect = range?.getBoundingClientRect?.()
         if (
@@ -57,16 +59,28 @@ export function NativeChatAnnotationOverlay({
           rect.bottom <= viewport.top ||
           rect.top >= viewport.bottom
         ) {
-          return []
+          continue
         }
-        return [
-          {
-            id: note.id,
-            x: Math.max(viewport.left + 12, Math.min(rect.right + 14, viewport.right - 16)),
-            y: Math.max(viewport.top + 12, rect.top)
+        const left = viewport.left + 12
+        const right = viewport.right - 16
+        const start = Math.max(left, Math.min(rect.right + 14, right))
+        const y = Math.max(viewport.top + 12, Math.min(rect.top, viewport.bottom - 12))
+        // Notes on the same passage need separate hit targets.
+        for (let offset = 0; offset <= right - left; offset += 24) {
+          const x = [start + offset, start - offset].find(
+            (candidate) =>
+              candidate >= left &&
+              candidate <= right &&
+              !next.some(
+                (other) => Math.abs(other.x - candidate) < 24 && Math.abs(other.y - y) < 24
+              )
+          )
+          if (x !== undefined) {
+            next.push({ id: note.id, x, y })
+            break
           }
-        ]
-      })
+        }
+      }
       setPositions((previous) =>
         JSON.stringify(previous) === JSON.stringify(next) ? previous : next
       )
@@ -183,6 +197,12 @@ export function NativeChatAnnotationOverlay({
             collisionPadding={12}
             className="w-80 max-w-[calc(100vw-1.5rem)]"
             onCloseAutoFocus={(event) => event.preventDefault()}
+            onEscapeKeyDown={(event) => {
+              if (composing.current || event.isComposing || event.keyCode === 229) {
+                event.preventDefault()
+              }
+              event.stopPropagation()
+            }}
             onInteractOutside={(event) => event.preventDefault()}
           >
             <form
@@ -201,8 +221,18 @@ export function NativeChatAnnotationOverlay({
                 variant="composite"
                 className="max-h-40 flex-1 field-sizing-content"
                 onChange={(event) => onChange({ ...editor, comment: event.target.value })}
+                onCompositionStart={() => {
+                  composing.current = true
+                }}
+                onCompositionEnd={() => {
+                  composing.current = false
+                }}
+                onBlur={() => {
+                  composing.current = false
+                }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) {
+                  event.stopPropagation()
+                  if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) {
                     return
                   }
                   if (event.key === 'Enter' && !event.shiftKey) {

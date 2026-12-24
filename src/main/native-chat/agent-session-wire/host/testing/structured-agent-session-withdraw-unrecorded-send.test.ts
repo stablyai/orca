@@ -1,3 +1,4 @@
+import { withdrawUnrecordedSend } from '../../delivery/structured-agent-session-withdraw-unrecorded-send'
 import { expect, it } from 'vitest'
 import { structuredAgentSessionMessageSendMutation } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -21,7 +22,7 @@ it('allows only one of restoring an interrupted send and admitting its delayed r
       expectedRuntimeFence: 1,
       body: hostTestMessage(text)
     })
-    const withdraw = (id: string) => rig.host.withdrawUnrecordedSend(sessionId, id, 'reopened')
+    const withdraw = (id: string) => withdrawUnrecordedSend(rig.host, sessionId, id, 'reopened')
     expect(await withdraw(original)).toBe(true)
     await rig.crashRestartHostFromDisk()
     expect(await withdraw(original)).toBe(true)

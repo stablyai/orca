@@ -1,4 +1,4 @@
-// Expose main-framed terminal ownership without importing frame sync into window-owned builds.
+// Expose main-framed terminal ownership without importing frame sync.
 
 import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 

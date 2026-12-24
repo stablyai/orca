@@ -438,6 +438,20 @@ describe('native chat annotation anchors', () => {
     expect(resolvedDouble?.endOffset).toBe(26)
   })
 
+  it('keeps a repeated passage after a fold at the same offset when the fold opens', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const source = reply(root, 'repeated', [])
+    source.innerHTML = '<details><summary>S</summary><p>same</p></details><p>same</p>'
+    const last = source.lastElementChild!.firstChild!
+    const range = document.createRange()
+    range.selectNodeContents(last)
+    const anchor = readNativeChatAnnotationAnchor(root, range)!
+    source.querySelector('details')!.setAttribute('open', '')
+    expect(readNativeChatAnnotationAnchor(root, range)).toEqual(anchor)
+    expect(resolveNativeChatAnnotationRange(root, anchor)?.startContainer).toBe(last)
+  })
+
   it('does not move a saved quote out of a collapsed details body', () => {
     const root = document.createElement('div')
     document.body.append(root)

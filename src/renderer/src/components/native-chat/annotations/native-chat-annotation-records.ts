@@ -186,12 +186,6 @@ export function selectLatestAnnotationRevision<T>(
   let winner: RevisionCandidate<T> | undefined
   for (const candidate of candidates) {
     if (superseded.has(candidate.revision)) {
-      if (candidate.revisionScoped) {
-        localStorage.removeItem(candidate.key)
-      }
-      continue
-    }
-    if (isConsumed(candidate.record)) {
       continue
     }
     if (
@@ -199,13 +193,21 @@ export function selectLatestAnnotationRevision<T>(
       Number(candidate.revisionScoped) > Number(winner.revisionScoped) ||
       (candidate.revisionScoped === winner.revisionScoped &&
         (candidate.savedAt > winner.savedAt ||
-          (candidate.savedAt === winner.savedAt &&
-            candidate.revision.localeCompare(winner.revision) > 0)))
+          (candidate.savedAt === winner.savedAt && candidate.revision > winner.revision)))
     ) {
       winner = candidate
     }
   }
-  return winner?.record
+  // Remove only revisions in this read. A later concurrent edit has its own immutable key.
+  if (!winner) {
+    return undefined
+  }
+  for (const candidate of candidates) {
+    if (candidate !== winner && candidate.revisionScoped) {
+      localStorage.removeItem(candidate.key)
+    }
+  }
+  return isConsumed(winner.record) ? undefined : winner.record
 }
 
 export function writeRevisionRecord<T>(args: {
