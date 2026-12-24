@@ -66,6 +66,7 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
           calendarActive={calendarActive}
           viewFilter={calendarActive ? undefined : table?.selectedView.filter}
           appliedOverride={currentAppliedOverride}
+          filterSuggestions={tableState.filterSuggestions}
           onApply={tableState.applyQuery}
         />
       ) : null}
@@ -116,11 +117,13 @@ function ProjectSearchInput({
   calendarActive,
   viewFilter,
   appliedOverride,
+  filterSuggestions,
   onApply
 }: {
   calendarActive: boolean
   viewFilter: string | undefined
   appliedOverride: string | undefined
+  filterSuggestions: readonly string[]
   onApply: (nextOverride: string | undefined) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -234,6 +237,24 @@ function ProjectSearchInput({
           {applied
             ? t('projectViews.calendar.scopeQuery', 'GitHub filter: {{query}}', { query: applied })
             : t('projectViews.calendar.scopeAll', 'No GitHub filter')}
+        </div>
+      ) : null}
+      {!dirty && filterSuggestions.length > 0 ? (
+        <div className="mt-1 flex flex-wrap gap-1">
+          {filterSuggestions.map((query) => (
+            <Button
+              key={query}
+              size="xs"
+              variant="outline"
+              className="max-w-full"
+              title={query}
+              onClick={() => apply(query)}
+            >
+              <span className="truncate">
+                {t('projectViews.calendar.scopeQuery', 'GitHub filter: {{query}}', { query })}
+              </span>
+            </Button>
+          ))}
         </div>
       ) : null}
     </div>

@@ -13,7 +13,12 @@ import type {
   GitHubProjectSettings,
   GitHubProjectViewSummary
 } from '../../../../../shared/github/projects/project-types'
-import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
+import {
+  projectQueryState,
+  retryOnReturn,
+  settleProjectRequest,
+  type TabRequest
+} from './project-view-query'
 import {
   githubProjectHost,
   githubProjectIdentityKey
@@ -27,13 +32,8 @@ import {
   type CachedVisibleProjectTable
 } from './project-visible-table-cache'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
+import { useCalendarFilterSuggestions } from './useCalendarFilterSuggestions'
 import { appStoreActions } from '@/store/actions'
-
-type TabRequest = { queryOverride: string | undefined } & (
-  | { status: 'loading' | 'ready' }
-  | { status: 'invalidated'; requestId: number }
-  | { status: 'failed'; failure: Extract<GetProjectViewTableResult, { ok: false }> }
-)
 
 export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
@@ -42,7 +42,8 @@ export function useProjectViewTable(
   const settings = useAppStoreKey('settings')
   const activeProject = settings?.githubProjects?.activeProject ?? null
   const lastViewByProject = settings?.githubProjects?.lastViewByProject ?? {}
-  const { lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()
+  const repoIndex = useRepoSlugIndex()
+  const { lookupSlugMatches, ready: slugIndexReady } = repoIndex
   const mountedRef = useMountedRef()
   const sourceScope = projectViewSourceScope(sourceTarget)
   const [requests, setRequests] = useState<Record<string, TabRequest>>({})
@@ -63,37 +64,38 @@ export function useProjectViewTable(
   const tabKey = calendarActive ? `calendar:${currentProjectViewKey}` : currentProjectViewKey
   const request = tabKey ? requests[tabKey] : undefined
   const currentAppliedOverride = request?.queryOverride ?? (calendarActive ? '' : undefined)
-  const currentCacheKey =
+  const cacheKeyFor = (queryOverride?: string) =>
     activeProject && viewId
       ? projectViewCacheKey(
           activeProject.ownerType,
           activeProject.owner,
           activeProject.number,
           viewId,
-          currentAppliedOverride,
+          queryOverride,
           sourceScope,
           activeProject.host
         )
       : null
+  const currentCacheKey = cacheKeyFor(currentAppliedOverride)
   const cached = useAppStoreEntry('projectViewCache', currentCacheKey)
   const table = useGitHubTaskProjectTable(
-    cached?.error && request?.status !== 'ready' ? null : (cached?.data ?? null),
+    cached?.error ? null : (cached?.data ?? null),
     sourceTarget
   )
-  const retryInvalidated =
-    request?.status === 'invalidated' && (!cached || cached.requestId <= request.requestId)
-  const error =
-    request?.status === 'failed' && !cached
-      ? request.failure
-      : cached?.error &&
-          request?.status !== 'ready' &&
-          request?.status !== 'loading' &&
-          !retryInvalidated
-        ? { error: cached.error, totalCount: cached.totalCount }
-        : null
-  const needsFetch =
-    !!currentCacheKey && (retryInvalidated || (!cached && !error && request?.status !== 'loading'))
-  const loading = needsFetch || request?.status === 'loading'
+  const state = projectQueryState(request, cached)
+  const retryInvalidated = state.status === 'invalidated'
+  const needsFetch = !!currentCacheKey && (retryInvalidated || state.status === 'missing')
+  const loading = needsFetch || state.status === 'loading'
+  const error = state.status === 'failed' ? state : null
+  const failure = error?.error
+  const filterSuggestions = useCalendarFilterSuggestions({
+    savedViewKey: calendarActive && failure?.type === 'too_large' ? cacheKeyFor() : null,
+    viewFilter: cached?.viewFilter ?? cached?.data?.selectedView.filter,
+    appliedQuery: currentAppliedOverride,
+    host: activeProject?.host,
+    repoIndex,
+    selectedRepoIds
+  })
 
   const load = useCallback(
     async (query: string | undefined, options: FetchOptions) => {
@@ -122,13 +124,7 @@ export function useProjectViewTable(
         if (previous[tabKey] !== pending) {
           return previous
         }
-        const next: TabRequest =
-          'invalidated' in result
-            ? { status: 'invalidated', queryOverride, requestId: result.requestId }
-            : result.ok
-              ? { status: 'ready', queryOverride }
-              : { status: 'failed', queryOverride, failure: result }
-        return { ...previous, [tabKey]: next }
+        return { ...previous, [tabKey]: settleProjectRequest(queryOverride, result) }
       })
     },
     [activeProject, calendarActive, mountedRef, sourceTarget, tabKey, viewId]
@@ -139,23 +135,19 @@ export function useProjectViewTable(
     const activated = loadedTab.current !== tabKey
     loadedSelection.current = selectionRevision
     loadedTab.current = tabKey
-    const stale =
-      cached &&
-      !cached.error &&
-      (cached.fetchedAt === 0 ||
-        (activated && Date.now() - cached.fetchedAt >= WORK_ITEMS_CACHE_TTL))
-    const recover =
+    const refreshOnReturn =
       activated &&
-      !calendarActive &&
-      (error?.error.type === 'network_error' || error?.error.type === 'unknown')
-    if (needsFetch || (request?.status !== 'loading' && (picked || stale || recover))) {
+      (failure
+        ? !calendarActive && retryOnReturn(failure, cached?.fetchedAt ?? 0)
+        : cached && Date.now() - cached.fetchedAt >= WORK_ITEMS_CACHE_TTL)
+    if (request?.status !== 'loading' && (needsFetch || picked || refreshOnReturn)) {
       void load(currentAppliedOverride, { force: picked, noCache: retryInvalidated })
     }
   }, [
     cached,
     calendarActive,
     currentAppliedOverride,
-    error?.error.type,
+    failure,
     load,
     needsFetch,
     request,
@@ -278,6 +270,7 @@ export function useProjectViewTable(
     currentProjectViewKey,
     currentCacheKey,
     currentAppliedOverride,
+    filterSuggestions,
     table,
     visibleTable,
     loading,

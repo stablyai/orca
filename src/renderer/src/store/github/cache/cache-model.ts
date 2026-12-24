@@ -49,6 +49,8 @@ export type GitHubPRFallbackSource = NonNullable<GitHubPRRefreshAlias['fallbackP
 
 export type ProjectViewCacheEntry<T> = {
   requestId: number
+  queryOverride?: string
+  viewFilter?: string
   data: T | null
   fetchedAt: number
   error?: GitHubProjectViewError

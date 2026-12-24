@@ -13,8 +13,9 @@ vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
     const nodes = issues.filter(
       (issue) => query === 'q=' || query === `q=is:${issue.content.state.toLowerCase()}`
     )
+    const totalCount = query === 'q=status:Todo' ? 501 : nodes.length
     const projectV2 = query
-      ? { items: { nodes, totalCount: nodes.length, pageInfo: { hasNextPage: false } } }
+      ? { items: { nodes, totalCount, pageInfo: { hasNextPage: false } } }
       : { id: 'project', views: { nodes: [view] } }
     return { stdout: JSON.stringify({ data: { organization: { projectV2 } } }), stderr: '' }
   }
@@ -37,5 +38,11 @@ it('keeps saved, cleared and replaced project filters distinct across RPC', asyn
   expect(await read({ queryOverride: 'is:closed' })).toMatchObject({
     ok: true,
     data: { rows: [{ id: 'b' }] }
+  })
+  expect(await read({ queryOverride: 'status:Todo' })).toMatchObject({
+    ok: false,
+    error: { type: 'too_large' },
+    totalCount: 501,
+    viewFilter: 'is:open'
   })
 })

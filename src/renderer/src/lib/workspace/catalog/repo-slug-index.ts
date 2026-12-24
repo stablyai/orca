@@ -16,6 +16,7 @@ import {
   type SlugIndex
 } from './repo-slug-cache'
 import {
+  githubHostFromIdentityKey,
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
 } from '../../../../../shared/github/repositories/repository-identity-key'
@@ -148,6 +149,7 @@ export type RepoSlugIndexState = {
   /** Best available matches: origin when anything owns the slug, else forks. */
   lookupSlug: (slug: string | null | undefined, host?: string) => Repo[]
   lookupSlugMatches: (slug: string | null | undefined, host?: string) => RepoSlugMatches
+  selectedSlugs: (ids: ReadonlySet<string>, host: string) => string[]
   ready: boolean
 }
 
@@ -204,6 +206,23 @@ export function useRepoSlugIndex(): RepoSlugIndexState {
     }
     return {
       lookupSlugMatches,
+      selectedSlugs(ids: ReadonlySet<string>, host: string) {
+        const target = host.toLowerCase()
+        const slugs = new Set<string>()
+        for (const entries of [index, upstreamIndex]) {
+          for (const [key, matches] of entries) {
+            const domain = githubHostFromIdentityKey(key)
+            if ((domain ?? 'github.com') !== target || !matches.some((repo) => ids.has(repo.id))) {
+              continue
+            }
+            const slug = domain ? key.slice(domain.length + 1) : key
+            if (/^[\w-]+\/[\w.-]+$/.test(slug)) {
+              slugs.add(slug)
+            }
+          }
+        }
+        return [...slugs].sort()
+      },
       // Prefer origin clones over forks; selection-filtered callers use lookupSlugMatches so unselected upstreams cannot shadow selected forks.
       lookupSlug: (slug: string | null | undefined, host?: string): Repo[] => {
         const { origin, upstream } = lookupSlugMatches(slug, host)

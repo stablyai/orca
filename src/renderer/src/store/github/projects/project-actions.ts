@@ -143,6 +143,7 @@ export const createProjectActions = (
         set((s) => ({
           projectViewCache: withBoundedCacheEntry(s.projectViewCache, key, {
             requestId,
+            queryOverride: args.queryOverride,
             data: table,
             fetchedAt: Date.now()
           })
@@ -152,6 +153,8 @@ export const createProjectActions = (
         set((s) => ({
           projectViewCache: withBoundedCacheEntry(s.projectViewCache, maybeKnownKey, {
             requestId,
+            queryOverride: args.queryOverride,
+            viewFilter: envelope.viewFilter,
             data: s.projectViewCache[maybeKnownKey]?.data ?? null,
             fetchedAt: Date.now(),
             error: envelope.error,

@@ -97,15 +97,18 @@ export function createProjectFieldActions(
       set((state) => {
         let updated: AppState['projectViewCache'] | undefined
         for (const [key, entry] of Object.entries(state.projectViewCache)) {
-          if (
-            key !== cacheKey &&
-            key.startsWith(`github-project:${projectScope}`) &&
-            entry.data &&
-            !entry.error
-          ) {
-            updated ??= { ...state.projectViewCache }
-            updated[key] = { ...entry, fetchedAt: 0 }
+          if (!key.startsWith(`github-project:${projectScope}`) || entry.fetchedAt === 0) {
+            continue
           }
+          const query = entry.queryOverride ?? entry.viewFilter ?? entry.data?.selectedView.filter
+          const affected = entry.error
+            ? entry.error.type === 'too_large' && query !== ''
+            : key !== cacheKey || Boolean(query)
+          if (!affected) {
+            continue
+          }
+          updated ??= { ...state.projectViewCache }
+          updated[key] = { ...entry, fetchedAt: 0 }
         }
         return updated ? { projectViewCache: updated } : state
       })

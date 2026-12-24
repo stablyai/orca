@@ -162,6 +162,7 @@ export async function getProjectViewTable(
     return {
       ok: false,
       error: items.error,
+      ...(items.error.type === 'too_large' ? { viewFilter: selectedView.filter } : {}),
       ...(typeof items.totalCount === 'number' ? { totalCount: items.totalCount } : {})
     }
   }
