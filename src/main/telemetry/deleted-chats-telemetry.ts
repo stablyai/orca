@@ -1,6 +1,20 @@
 import type { WorkspaceCleanupRunTrigger } from '../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type {
+  DeletedChatsDiscardFailureReason,
+  DeletedChatsDiscardStage
+} from '../../shared/telemetry/schemas/telemetry-deleted-chats-event-schemas'
+import { storageCapacityErrorCode } from '../../shared/errors/storage-capacity-error'
+import { isSqliteCorruption, isSqliteDriverError } from '../sqlite/sqlite-read-failure'
+import { JOURNAL_READER_START_TIMEOUT_CODE } from '../native-chat/agent-session-journal/journal-sql-failure'
+import { JournalIndeterminateWriteError } from '../native-chat/agent-session-journal/journal-sql-owner-worker'
+import {
+  JournalDamageError,
+  JournalUnreleasedSchemaError
+} from '../native-chat/agent-session-journal/replay/journal-open-failure'
+import { AgentSessionJournalError } from '../native-chat/agent-session-journal/writing/journal-write-guards'
 import { track } from './client'
+import { HEALTH_SAMPLE_RATE } from './event-sampling'
 
 type CleanupRunProps = EventProps<'chat_history_cleanup_run'>
 type CountBucket = CleanupRunProps['nested_parents_bucket']
@@ -121,9 +135,92 @@ export function reportChatHistoryCleanupRun(run: {
   })
 }
 
+const SQLITE_BUSY = 5
+const SQLITE_LOCKED = 6
+const SQLITE_DISK_ERRCODES = new Set([7, 8, 10, 14])
+const DISK_ERROR_CODES = new Set(['EIO', 'EROFS', 'EACCES', 'EPERM'])
+const MAX_CAUSE_DEPTH = 8
+
+function errorCode(error: unknown): string | undefined {
+  return error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : undefined
+}
+
+function sqlitePrimaryErrcode(error: unknown): number | null {
+  if (
+    !isSqliteDriverError(error) ||
+    typeof error !== 'object' ||
+    error === null ||
+    !('errcode' in error)
+  ) {
+    return null
+  }
+  const { errcode } = error
+  return typeof errcode === 'number' && Number.isFinite(errcode) ? errcode & 0xff : null
+}
+
+/** Classifies discard failures from error classes and codes only, never message text. */
+export function classifyDeletedChatsDiscardFailure(
+  stage: DeletedChatsDiscardStage,
+  error: unknown
+): DeletedChatsDiscardFailureReason {
+  if (storageCapacityErrorCode(error) !== null) {
+    return 'disk_full'
+  }
+  let sawIndeterminateWrite = false
+  let sawJournalClosed = false
+  let current: unknown = error
+  const seen = new Set<object>()
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current !== undefined; depth += 1) {
+    if (typeof current === 'object' && current !== null) {
+      if (seen.has(current)) {
+        break
+      }
+      seen.add(current)
+    }
+    const code = errorCode(current)
+    if (code === JOURNAL_READER_START_TIMEOUT_CODE) {
+      return 'reader_start_timeout'
+    }
+    if (
+      isSqliteCorruption(current) ||
+      current instanceof JournalDamageError ||
+      current instanceof JournalUnreleasedSchemaError
+    ) {
+      return 'database_damaged'
+    }
+    const primary = sqlitePrimaryErrcode(current)
+    if (primary === SQLITE_BUSY || primary === SQLITE_LOCKED) {
+      return 'database_busy'
+    }
+    if (
+      (primary !== null && SQLITE_DISK_ERRCODES.has(primary)) ||
+      (code !== undefined && DISK_ERROR_CODES.has(code))
+    ) {
+      return 'disk_error'
+    }
+    if (current instanceof JournalIndeterminateWriteError) {
+      sawIndeterminateWrite = true
+    } else if (current instanceof AgentSessionJournalError && current.code === 'journal_closed') {
+      sawJournalClosed = true
+    }
+    current = current instanceof Error ? current.cause : undefined
+  }
+  if (stage === 'find') {
+    return 'reader_stopped'
+  }
+  return sawIndeterminateWrite || sawJournalClosed ? 'writer_stopped' : 'unexpected'
+}
+
 /** One background pass deleting deleted chats' saved rows; reported once, if it did anything. */
 export class DeletedChatsDiscardPass {
-  failed = false
+  private failed = false
+  private stage: DeletedChatsDiscardStage | undefined
+  private failureReason: DeletedChatsDiscardFailureReason | undefined
   private chats = 0
   private bytes = 0
   private readonly startedAt = performance.now()
@@ -134,6 +231,12 @@ export class DeletedChatsDiscardPass {
     this.chats += !page.more && 'discarded' in page && page.discarded === true ? 1 : 0
   }
 
+  fail(stage: DeletedChatsDiscardStage, error: unknown): void {
+    this.failed = true
+    this.stage = stage
+    this.failureReason = classifyDeletedChatsDiscardFailure(stage, error)
+  }
+
   report(): void {
     if (this.chats === 0 && !this.failed) {
       return
@@ -142,6 +245,10 @@ export class DeletedChatsDiscardPass {
       chats_bucket: countBucket(this.chats),
       bytes_bucket: bytesBucket(this.bytes),
       failed: this.failed,
+      ...(this.failed && this.stage && this.failureReason
+        ? { stage: this.stage, failure_reason: this.failureReason }
+        : {}),
+      sample_rate: HEALTH_SAMPLE_RATE,
       elapsed_ms_bucket: durationBucket(performance.now() - this.startedAt)
     })
   }

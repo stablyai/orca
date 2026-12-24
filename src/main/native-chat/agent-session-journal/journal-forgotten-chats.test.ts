@@ -1,4 +1,8 @@
-import { afterEach, expect, it } from 'vitest'
+// @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalWriterEffect } from './journal-writer-effects'
@@ -6,6 +10,12 @@ import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 import { readJournalSqlDatabase } from './journal-sql-database-read'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalSqlActivity } from './journal-sql-activity'
+import { JournalSqlDatabase } from './database/journal-sql-database'
+import { journalDomainDatabasePath } from './database/journal-host-database'
+import {
+  journalSqlReaderPath,
+  journalSqlWorkerPath
+} from './journal-sql-worker-bundle.test-fixture'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
@@ -313,4 +323,160 @@ it.each(refusals)('keeps a chat when $name', ({ gone, arrange, location }) => {
   expect(count(db, "agent_session_records WHERE session_id='gone-chat'")).toBe(1)
   expect(count(db, "agent_session_tabs WHERE session_id='gone-chat'")).toBe(1)
   expect(count(db, "agent_session_store_meta WHERE key LIKE 'journal.forgotten-chat:%'")).toBe(0)
+})
+
+it('backs off failed sweeps across ordinary writes, then removes rows on the next minute after forgetChat commits', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(10_000_000)
+  const root = await mkdtemp(join(tmpdir(), 'orca-forgotten-backoff-'))
+  let readerFails = true
+  let sweepAttempts = 0
+  let database: JournalSqlDatabase | undefined
+  try {
+    // Seed a real on-disk journal DB with one idle chat and history rows.
+    const seedDb = new Database(journalDomainDatabasePath(root))
+    migrateJournalDomainSchema(seedDb)
+    const goneRecord = {
+      ...agentSessionRecordFixture({
+        sessionId: 'gone-chat',
+        createdAt: 5_000,
+        location: LOCATION
+      }),
+      updatedAt: 20_000,
+      lease: { ...RELEASED_LEASE, lastRenewedAt: 20_000 }
+    }
+    seedDb
+      .prepare('INSERT INTO agent_session_records(session_id,record_json) VALUES(?,?)')
+      .run('gone-chat', JSON.stringify(encodeAgentSessionRecord(goneRecord)))
+    seedDb
+      .prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_activity_at)
+         VALUES('gone-chat',?,'current',5000)`
+      )
+      .run(LOCATION.workspaceId)
+    seedDb
+      .prepare(
+        `INSERT INTO journal_items(session_id,epoch,item_id,ordinal,revision,
+         sequence,sequence_index,owner_fence,payload_json) VALUES('gone-chat','current','item-0',0,1,0,0,1,'{"text":"saved"}')`
+      )
+      .run()
+    seedDb.close()
+
+    database = await JournalSqlDatabase.open(root, {
+      writerPath: journalSqlWorkerPath(),
+      readerPath: journalSqlReaderPath(),
+      onMaintenanceError: () => {}
+    })
+
+    let discardDone = false
+    const realRead = database.readers.database.bind(database.readers)
+    vi.spyOn(database.readers, 'database').mockImplementation(async (operation, options) => {
+      if (operation.kind === 'forgotten-chats') {
+        if (operation.after === null) {
+          sweepAttempts += 1
+        }
+        if (readerFails) {
+          throw new Error('journal SQL reader exited (1)')
+        }
+        const result = await realRead(operation, options)
+        if (result.kind === 'forgotten-chats' && result.sessionIds.length === 0) {
+          discardDone = true
+        }
+        return result
+      }
+      return realRead(operation, options)
+    })
+
+    const ordinaryWrite = async (n: number): Promise<void> => {
+      await database!.openSession(
+        {
+          sessionId: `kept-${n}`,
+          workspaceId: LOCATION.workspaceId,
+          hostId: 'local',
+          agent: 'claude',
+          providerHandle: null
+        },
+        5_000 + n
+      )
+    }
+
+    const advanceMinute = async (): Promise<void> => {
+      vi.advanceTimersByTime(60_000)
+      for (let i = 0; i < 8; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+
+    // Initial startup sweep fails (#1 -> wait 1 min).
+    await database.startMaintenance()
+    expect(sweepAttempts).toBe(1)
+
+    // Minute 1: retries (#2 -> wait 2 min).
+    await ordinaryWrite(1)
+    await advanceMinute()
+    await vi.waitFor(() => expect(sweepAttempts).toBe(2))
+
+    // Minute 2: skipped during 2-min wait even with an ordinary write.
+    await ordinaryWrite(2)
+    await advanceMinute()
+    expect(sweepAttempts).toBe(2)
+
+    // Minute 3: retries (#3 -> wait 4 min, next retry would be minute 7).
+    await ordinaryWrite(3)
+    await advanceMinute()
+    await vi.waitFor(() => expect(sweepAttempts).toBe(3))
+
+    // Minute 4: skipped during 4-min wait even with an ordinary write.
+    await ordinaryWrite(4)
+    await advanceMinute()
+    expect(sweepAttempts).toBe(3)
+
+    // Reader recovers and forgetChat commits a real deletion while inside the 4-min wait.
+    readerFails = false
+    const forgotten = await database.forgetChat('gone-chat', async () => {
+      const [result] = await database!.effects([
+        {
+          kind: 'store',
+          mutation: {
+            input: {
+              kind: 'command',
+              command: {
+                kind: 'forget-idle',
+                sessionId: 'gone-chat',
+                location: LOCATION,
+                idleBefore: IDLE_BEFORE,
+                legacyTabIds: [],
+                tabless: true
+              }
+            }
+          }
+        }
+      ])
+      return typeof result === 'object' && result !== null && 'value' in result
+        ? result.value === true
+        : false
+    })
+    expect(forgotten).toBe(true)
+
+    // Minute 5 (only 1 min later, 2 min before backoff expiry): noteDeletion lets the next tick sweep.
+    await advanceMinute()
+    await vi.waitFor(() => expect(discardDone).toBe(true))
+    expect(sweepAttempts).toBe(4)
+    await database.close()
+    database = undefined
+
+    const verifyDb = new Database(journalDomainDatabasePath(root), { readonly: true })
+    databases.push(verifyDb)
+    expect(count(verifyDb, "journal_items WHERE session_id='gone-chat'")).toBe(0)
+    expect(count(verifyDb, "journal_chat_state WHERE session_id='gone-chat'")).toBe(0)
+    expect(
+      count(verifyDb, "agent_session_store_meta WHERE key LIKE 'journal.forgotten-chat:%'")
+    ).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    if (database && !database.isClosed) {
+      await database.close()
+    }
+    await rm(root, { recursive: true, force: true })
+  }
 })

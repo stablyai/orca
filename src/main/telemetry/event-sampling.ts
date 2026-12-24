@@ -1,6 +1,20 @@
+import { createHash } from 'node:crypto'
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import type { Store } from '../persistence/loading-store/store'
+
+export const HEALTH_SAMPLE_RATE = 0.05
+const HEALTH_SAMPLE_THRESHOLD = 500
+const HEALTH_SAMPLE_BUCKETS = 10_000
+
+/** Stable 5% per-install sample, salted with `health:` so it stays independent of other cohorts. */
+export function isHealthSampled(installId: string | null | undefined): boolean {
+  if (!installId) {
+    return false
+  }
+  const digest = createHash('sha256').update(`health:${installId}`).digest()
+  return digest.readUInt32BE(0) % HEALTH_SAMPLE_BUCKETS < HEALTH_SAMPLE_THRESHOLD
+}
 
 // Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
 const PROTECTED_MILESTONE_EVENTS: ReadonlySet<string> = new Set<EventName>([
@@ -39,6 +53,24 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
+const deletedChatsDiscardFailuresSeen = new Set<string>()
+
+function deletedChatsDiscardFailureKey(props: unknown): string | null {
+  if (
+    props === null ||
+    typeof props !== 'object' ||
+    !('failed' in props) ||
+    props.failed !== true
+  ) {
+    return null
+  }
+  const stage = 'stage' in props && typeof props.stage === 'string' ? props.stage : ''
+  const reason =
+    'failure_reason' in props && typeof props.failure_reason === 'string'
+      ? props.failure_reason
+      : ''
+  return `${stage}:${reason}`
+}
 
 function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string | undefined {
   if (props === null || typeof props !== 'object') {
@@ -83,6 +115,13 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
+  if (name === 'deleted_chats_discard') {
+    if (!isHealthSampled(savedTelemetry()?.installId)) {
+      return 0
+    }
+    const failureKey = deletedChatsDiscardFailureKey(props)
+    return failureKey !== null && deletedChatsDiscardFailuresSeen.has(failureKey) ? 0 : 1
+  }
   return 1
 }
 
@@ -95,6 +134,13 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (name === 'deleted_chats_discard') {
+    const failureKey = deletedChatsDiscardFailureKey(props)
+    if (failureKey !== null) {
+      deletedChatsDiscardFailuresSeen.add(failureKey)
+    }
     return
   }
   if (name !== 'native_chat_message_sent') {
@@ -125,4 +171,5 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
+  deletedChatsDiscardFailuresSeen.clear()
 }

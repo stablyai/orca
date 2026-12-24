@@ -2,12 +2,16 @@ import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlMaintenance } from './journal-sql-maintenance'
 
 const RECLAIM_STEPS_PER_TICK = 1024
+const SWEEP_RETRY_BASE_MS = 60_000
+const SWEEP_RETRY_MAX_MS = 60 * 60_000
 
 /** Tracks whether periodic background maintenance has real work to do so idle SQL workers can exit. */
 export class JournalMaintenanceIdleGate {
   private compactionCompletedAt: number | null | undefined
   private reclaimNeeded = true
   private sweepNeeded = true
+  private sweepFailures = 0
+  private nextSweepAt = 0
   private lastMutationGeneration = -1
 
   constructor(private readonly compactionIntervalMs: number) {}
@@ -37,11 +41,34 @@ export class JournalMaintenanceIdleGate {
   }
 
   get needsSweep(): boolean {
-    return this.sweepNeeded
+    return this.sweepNeeded && (this.nextSweepAt === 0 || Date.now() >= this.nextSweepAt)
   }
 
-  recordSweep(failed: boolean): void {
-    this.sweepNeeded = failed
+  recordSweep(failed: boolean, now = Date.now()): void {
+    if (!failed) {
+      this.sweepNeeded = false
+      this.sweepFailures = 0
+      this.nextSweepAt = 0
+      return
+    }
+    this.sweepNeeded = true
+    this.sweepFailures += 1
+    const waitMs = Math.min(
+      SWEEP_RETRY_BASE_MS * 2 ** Math.min(this.sweepFailures - 1, 6),
+      SWEEP_RETRY_MAX_MS
+    )
+    this.nextSweepAt = now + waitMs
+  }
+
+  recordSleptSweep(): void {
+    this.sweepNeeded = true
+    this.nextSweepAt = 0
+  }
+
+  noteDeletion(): void {
+    this.sweepFailures = 0
+    this.nextSweepAt = 0
+    this.sweepNeeded = true
   }
 
   async runPeriodicPages(
