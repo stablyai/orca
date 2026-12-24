@@ -11,6 +11,8 @@ import { jsonBytes } from '../agent-session-wire/publication/history/json-string
 
 const CUT_COUNTS_BYTES = 64
 const MAX_CUT_LINE_CHARS = 2_000
+// Desktop and phone cards mark changed words only in lines up to this long.
+const MAX_MARKED_LINE_CHARS = 300
 const MAX_UNCUT_PHONE_ROWS = 400
 
 /** Resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
@@ -104,7 +106,8 @@ export function claudeJournalEditPatch(
     : patch
 }
 
-/** Whether the call's snippets show the change better: a cut lost some of it, or its tabs are gone. */
+/** Whether the call's snippets show the change better: the patch lost its tabs or some rows, or
+ *  buries the change in lines too long for the card to mark the changed words. */
 function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult: unknown) {
   const call = asRecord(input)
   const multiple = Array.isArray(call?.edits)
@@ -116,11 +119,20 @@ function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult
   if (!fileKnown && JSON.stringify(input).includes('\\t')) {
     return true
   }
-  // A replace_all call names one place of many, so its cut patch still shows more unless a line was clipped.
+  const rows = patch.hunks.flatMap((hunk) => hunk.lines)
+  if (edits.some((edit) => edit?.replace_all === true)) {
+    // The call names one place of many, so even a cut patch shows more unless a line was clipped.
+    return patch.cut !== undefined && rows.some((row) => row.length > MAX_CUT_LINE_CHARS)
+  }
+  const snippets = edits.flatMap((edit) =>
+    [edit?.old_string, edit?.new_string].flatMap((text) =>
+      typeof text === 'string' ? text.split('\n') : []
+    )
+  )
   return (
-    patch.cut !== undefined &&
-    (edits.every((edit) => edit?.replace_all !== true) ||
-      patch.hunks.some((hunk) => hunk.lines.some((line) => line.length > MAX_CUT_LINE_CHARS)))
+    patch.cut !== undefined ||
+    (rows.some((row) => /^[+-]/.test(row) && row.length > MAX_MARKED_LINE_CHARS) &&
+      snippets.every((line) => line.length <= MAX_MARKED_LINE_CHARS))
   )
 }
 
@@ -165,7 +177,8 @@ function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChat
       const clipped = line.length > lineLimit
       const row = clipped ? `${sliceAtCodeUnitLimit(line, lineLimit)}…` : line
       cut ||= clipped
-      rowsLeft -= 1
+      // The card draws no row for `\ No newline at end of file`.
+      rowsLeft -= Number(!line.startsWith('\\'))
       bytesLeft -= maxBytes === undefined ? 0 : jsonBytes(row) + 1
       if (bytesLeft >= 0) {
         lines.push(row)
