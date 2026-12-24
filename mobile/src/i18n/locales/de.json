@@ -7087,6 +7087,11 @@
                 "message": "Die Codex-Nutzung wird beim nächsten Start von Codex aktualisiert."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Noch keine Nutzung in diesem Zeitfenster"
+              }
+            },
             "1804cd8c3f": "Anmeldung wird aktualisiert",
             "bf2e739f18": "Anmeldung nicht verfügbar",
             "f8f0f9d8cc": "Netzwerkproblem",
@@ -7133,6 +7138,9 @@
           },
           "StatusBar": {
             "c676918adc": "Systemstandard"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Früherer Stand vom {{time}}"
           }
         }
       }
@@ -7233,6 +7241,7 @@
           "museApiKeySignIn": "Muse-Nutzung ist nicht verfügbar. Muse ist mit einem API-Schlüssel und nicht mit einem Abonnement angemeldet.",
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto verfügt über kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
+          "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
           "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
           "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",

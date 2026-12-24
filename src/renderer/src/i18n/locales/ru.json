@@ -5038,6 +5038,7 @@
           "museApiKeySignIn": "Использование Muse недоступно. Вход в Muse выполнен по ключу API, а не по подписке.",
           "museNoAllowance": "Использование Muse недоступно. У этой учётной записи нет лимита подписки Muse.",
           "museAllowanceNotReported": "Использование Muse недоступно. Muse не сообщил лимит подписки.",
+          "museUsageNotReported": "Muse ещё не сообщил об использовании в этом окне. Данные появятся после следующего использования Muse.",
           "opencodeGoFailedStatus": "Ошибка запроса использования OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Ошибка запроса использования OpenCode Go (ошибка сети)",
           "opencodeGoFailedErrorName": "Ошибка запроса использования OpenCode Go ({{errorName}})",
@@ -8224,6 +8225,11 @@
                 "message": "Данные об использовании Codex обновятся при следующем запуске Codex."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "В этом окне использования пока нет"
+              }
+            },
             "justNow": "только что",
             "minutesAgo": "{{minutes}} мин назад",
             "hoursAgo": "{{hours}} ч назад",
@@ -8280,6 +8286,7 @@
             "detailed": "Подробно",
             "compact": "Компактно",
             "notChecked": "Данных пока нет",
+            "earlierReading": "Более ранние данные: {{time}}",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
             "resetsIn": "Сброс через {{duration}}",
             "resetsNow": "Сброс сейчас",

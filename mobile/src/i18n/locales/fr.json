@@ -7260,6 +7260,11 @@
                 "message": "L'utilisation de Codex se met à jour la prochaine fois que Codex s'exécute."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Pas encore d'utilisation dans cette fenêtre"
+              }
+            },
             "1804cd8c3f": "Actualisation de la connexion",
             "bf2e739f18": "Connexion indisponible",
             "f8f0f9d8cc": "Problème de réseau",
@@ -7306,6 +7311,9 @@
           },
           "StatusBar": {
             "c676918adc": "Valeur par défaut du système"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Relevé antérieur du {{time}}"
           }
         }
       }
@@ -7406,6 +7414,7 @@
           "museApiKeySignIn": "L’utilisation de Muse est indisponible. Muse est connecté avec une clé API, et non avec un abonnement.",
           "museNoAllowance": "L’utilisation de Muse est indisponible. Ce compte ne dispose d’aucun quota d’abonnement Muse.",
           "museAllowanceNotReported": "L’utilisation de Muse est indisponible. Muse n’a signalé aucun quota d’abonnement.",
+          "museUsageNotReported": "Muse n'a pas encore signalé d'utilisation dans cette fenêtre. Elle s'affichera après votre prochaine utilisation de Muse.",
           "opencodeGoFailedStatus": "Échec de la demande d’utilisation OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Échec de la demande d’utilisation OpenCode Go (erreur réseau)",
           "opencodeGoFailedErrorName": "Échec de la demande d’utilisation OpenCode Go ({{errorName}})",

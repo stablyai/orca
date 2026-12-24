@@ -3656,6 +3656,7 @@
           "museApiKeySignIn": "Muse の使用量を利用できません。Muse はサブスクリプションではなく API キーでサインインしています。",
           "museNoAllowance": "Muse の使用量を利用できません。このアカウントには Muse サブスクリプションの利用枠がありません。",
           "museAllowanceNotReported": "Muse の使用量を利用できません。Muse からサブスクリプションの利用枠が報告されませんでした。",
+          "museUsageNotReported": "Muse はこの期間の使用量をまだ報告していません。次に Muse を使用すると表示されます。",
           "opencodeGoFailedStatus": "OpenCode Go の使用量リクエストに失敗しました ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go の使用量リクエストに失敗しました (ネットワークエラー)",
           "opencodeGoFailedErrorName": "OpenCode Go の使用量リクエストに失敗しました ({{errorName}})",
@@ -6725,6 +6726,11 @@
                 "message": "Codex の使用状況は、次に Codex を実行したときに更新されます。"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "この期間の使用量はまだありません"
+              }
+            },
             "remoteOwnerNotConfigured": "未設定",
             "remoteOwnerSignInSavedHere": "サインイン情報はこのコンピュータにのみ保存されています。",
             "claudeNoUsageFromHost": "{{server}} の使用状況はありません",
@@ -6788,6 +6794,7 @@
             "detailed": "詳細",
             "compact": "コンパクト",
             "notChecked": "使用量データはまだありません",
+            "earlierReading": "{{time}} 時点の以前の値",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
             "resetsNow": "今リセット",
