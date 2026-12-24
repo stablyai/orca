@@ -8,6 +8,7 @@ import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
 import { readOmpContextReport } from './omp-context-report'
 import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
+import { ompGoalNotification } from './omp-goal-updates'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -201,7 +202,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
     text: (value) => `/model ${value}`,
     reply: modelCommandReply
   },
-  notification: ompFailureNotification,
+  notification: (method, params, at) =>
+    ompFailureNotification(method, params, at) ?? ompGoalNotification(method, params),
   promptFailure: ompPromptFailure,
   authenticationRequired: reportsNoApiKey,
   // A timed-out cancel cleanup closes the session; later prompts get "Unsupported ACP session".

@@ -2,10 +2,8 @@
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { AcpDialectNotification, AcpThreadGoalReport } from './acp-dialect'
-
-const GOAL_META = 'opencode/goal'
+import { sessionInfoGoalNotification } from './acp-session-info-goal'
 
 const goalSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -16,9 +14,6 @@ const goalSchema = lazyZodSchema(() =>
 )
 
 function goalReport(value: unknown): AcpThreadGoalReport | undefined {
-  if (value === null) {
-    return { goal: null }
-  }
   const goal = goalSchema.safeParse(value).data
   if (!goal) {
     return undefined
@@ -40,20 +35,5 @@ export function openCodeGoalNotification(
   method: string,
   params: unknown
 ): AcpDialectNotification | undefined {
-  // Plain checks first: this runs on every streamed update, and most carry no goal.
-  if (
-    method !== 'session/update' ||
-    !isRecord(params) ||
-    !isRecord(params.update) ||
-    params.update.sessionUpdate !== 'session_info_update'
-  ) {
-    return undefined
-  }
-  const meta = params.update._meta
-  const threadGoal =
-    isRecord(meta) && Object.hasOwn(meta, GOAL_META) ? goalReport(meta[GOAL_META]) : undefined
-  if (!threadGoal) {
-    return undefined
-  }
-  return { disposition: 'map', threadGoal }
+  return sessionInfoGoalNotification(method, params, 'opencode/goal', goalReport)
 }
