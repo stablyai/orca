@@ -80,7 +80,7 @@ export function connectorFailure(
         )
       : undefined
   return {
-    category: (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error',
+    category: (fact && !fact.modelMayWork && CATEGORY_OF[fact.kind]) || 'agent_error',
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
     ...(timeZone ? { timeZone } : {})

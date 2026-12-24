@@ -12,7 +12,6 @@ import type { QueuedMessageRow } from '../../agent-session-journal/queued-messag
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { withChatModel } from '../../../../shared/agent-session/options/selection/with-chat-model'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import {
@@ -172,7 +171,16 @@ function queuedSendOptions(
     row.state === 'returned' &&
     (Boolean(session?.model) ||
       readAgentSessionFailureFact(row.returnedRejection)?.kind === 'modelUnavailable')
-  return followsSession ? withChatModel(base, session) : base
+  if (!followsSession) {
+    return base
+  }
+  const { model: _model, effort: _effort, ...rest } = base ?? {}
+  const next: Record<string, string> = {
+    ...rest,
+    ...(session?.model ? { model: session.model } : {}),
+    ...(session?.effort ? { effort: session.effort } : {})
+  }
+  return Object.keys(next).length > 0 ? next : undefined
 }
 
 /** Only a returned message follows the staged switch on Retry. Commands act on the current chat. */

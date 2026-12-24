@@ -388,7 +388,8 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(failure.retry).toBe('never')
     expect(failure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'Gemini 3 Flash (low)', audience: 'log' }
+      detail: { text: 'Gemini 3 Flash (low)', audience: 'log' },
+      modelMayWork: true
     })
   })
 })

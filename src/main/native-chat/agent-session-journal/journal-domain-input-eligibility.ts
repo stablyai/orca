@@ -106,8 +106,8 @@ export function selectJournalEligibleQueueCard(
 ): JournalDomainQueuePick & {
   steer: boolean
   command: boolean
-  /** The chat's saved options, read in the same transaction as the card. */
-  chatOptions?: Readonly<Record<string, string>>
+  /** The chat's record, read in the same transaction as the card. */
+  chat?: ReturnType<typeof journalDomainInputRecord>
 } {
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
@@ -140,7 +140,7 @@ export function selectJournalEligibleQueueCard(
       state.context.inputHead
     ),
     steer,
-    ...(state.record?.options ? { chatOptions: state.record.options } : {}),
+    chat: state.record,
     command: state.activeTurnId?.startsWith('compact:') === true
   }
 }

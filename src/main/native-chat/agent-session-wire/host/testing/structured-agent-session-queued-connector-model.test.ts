@@ -2,12 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
+  hostTestOperationId,
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -198,4 +200,84 @@ it('runs on the new agent’s model when the chat changed agent while the messag
   await current.settleAccepted(switched, 'switched')
   await runsOn(current, 'WAITED', onCodex)
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+})
+
+/** What the composer sends when a person picks one option. */
+const pickOne = (current: QueuedMessageTestRig, key: string, value: string) =>
+  current.host.setOption(QUEUED_RIG_CALLER, {
+    envelope: {
+      ...current.envelope({ key, value }, 'agentSession.setOption', hostTestOperationId()),
+      expectedRuntimeFence: fenceOf(current)
+    },
+    key,
+    value
+  })
+
+const optionsOf = (current: QueuedMessageTestRig, text: string) =>
+  current.dispatch.mock.calls.find(([input]) => JSON.stringify(input).includes(text))?.[0]
+    .executionOptions
+
+it('runs a waiting chat app message on everything a new one would get, Fast included', async () => {
+  const current = await chat()
+  await pick(current, { ...OLD, fastMode: 'true' })
+  const failed = await current.workingSend()
+  await waiting(current, 'WAITED', CONNECTOR)
+  await failTurn(current, failed)
+  // The chat's Fast pick is gone with the old model.
+  await pick(current, NEW)
+  await current.resume()
+  await runsOn(current, 'WAITED', NEW)
+  const waited = current.dispatch.mock.calls.at(-1)![0].clientMessageId
+  await turnOf(current, waited, 'success')
+  await current.settleAccepted(waited, 'waited')
+  await current.send('ARRIVES NOW', undefined, CONNECTOR).result
+  await runsOn(current, 'ARRIVES NOW', NEW)
+  expect(optionsOf(current, 'WAITED')).toEqual({ ...NEW, fastMode: 'false' })
+  expect(optionsOf(current, 'ARRIVES NOW')).toEqual({ ...NEW, fastMode: 'false' })
+})
+
+it('runs the second message that asked for another agent on the model picked after the switch', async () => {
+  const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
+  const current = await chat({
+    agent: 'claude',
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => codexHome
+    }
+  })
+  const running = await current.workingSend()
+  const asked = { model: 'codex-asked', effort: 'high' }
+  const onCodex = { ...CONNECTOR, targetSelection: { agent: 'codex', options: asked } } as const
+  await waiting(current, 'FIRST', onCodex)
+  await waiting(current, 'SECOND', onCodex)
+  await turnOf(current, running, 'success')
+  await current.settleAccepted(running, 'done')
+  await runsOn(current, 'FIRST', asked)
+  const first = current.dispatch.mock.calls.at(-1)![0].clientMessageId
+  await pick(current, NEW)
+  await turnOf(current, first, 'success')
+  await current.settleAccepted(first, 'first')
+  await runsOn(current, 'SECOND', NEW)
+})
+
+it('lets no pick land while Send now is under way', async () => {
+  const current = await chat()
+  const failed = await current.workingSend()
+  const card = await waiting(current, 'WAITED', CONNECTOR)
+  await failTurn(current, failed)
+  const journal = current.journal()
+  const append = journal.appendSubmission.bind(journal)
+  let picked: ReturnType<typeof pickOne> | undefined
+  let saved: string | undefined
+  vi.spyOn(journal, 'appendSubmission').mockImplementation(async (...args) => {
+    picked = pickOne(current, 'model', 'picked-late')
+    const submission = await append(...args)
+    saved = current.store.getRecord(SESSION)?.options?.model
+    return submission
+  })
+  expect(await current.sendNow(card)).toMatchObject({ ok: true })
+  expect(saved).toBe(OLD.model)
+  expect(await picked).toMatchObject({ ok: true })
+  await runsOn(current, 'WAITED', OLD)
+  expect(current.store.getRecord(SESSION)?.options?.model).toBe('picked-late')
 })
