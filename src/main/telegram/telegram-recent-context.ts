@@ -13,7 +13,7 @@ import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegra
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
-export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 1000
+export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 2000
 
 export type TelegramRecentMessage = {
   messageId: number
@@ -26,11 +26,6 @@ export type TelegramRecentMessage = {
   migrated?: true
   timestampSec: number
 }
-
-const clippedText = (text: string): string =>
-  text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
-    ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
-    : text
 
 function ringKey(chatId: number, topicId?: number): string {
   return `${chatId}:${topicId ?? 0}`
@@ -84,8 +79,17 @@ export class TelegramRecentContext {
     const existing = rings.get(key) ?? []
     // Refresh LRU order by re-inserting.
     rings.delete(key)
-    const kept = existing.filter((m) => m.messageId !== entry.messageId)
-    const next = [...kept, { ...entry, attachments, text }].slice(-this.maxMessages)
+    const clipped: TelegramRecentMessage = {
+      ...entry,
+      attachments,
+      text:
+        text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
+          ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
+          : text
+    }
+    const next = [...existing.filter((m) => m.messageId !== clipped.messageId), clipped].slice(
+      -this.maxMessages
+    )
     rings.set(key, next)
     while (rings.size > this.maxRings) {
       const oldestKey = rings.keys().next().value
@@ -127,7 +131,7 @@ export class TelegramRecentContext {
     ownerUserId: string | null | undefined,
     afterMessageId?: number,
     chainRootId?: number,
-    /** Catching up in a topic the bot follows: texts stay whole, and a restart adds no note. */
+    /** Catching up in a topic the bot follows: a restart adds no note. */
     following = false
   ): ConnectorContextItem[] {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
@@ -175,7 +179,7 @@ export class TelegramRecentContext {
         {
           userId: m.senderId,
           name: m.senderName,
-          text: [following ? m.text : clippedText(m.text), files].filter(Boolean).join('\n\n')
+          text: [m.text, files].filter(Boolean).join('\n\n')
         },
         localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
       )

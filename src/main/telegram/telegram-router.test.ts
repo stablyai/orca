@@ -815,7 +815,8 @@ describe('TelegramRouter', () => {
       text
     })
     const photo = [{ file_id: 'p', file_unique_id: 'p', width: 10, height: 10 }]
-    const log = `Safari 17: ${'x'.repeat(2_000)}`
+    const log = `Safari 17: ${'x'.repeat(3_000)}`
+    const cut = (text: string) => `${text.slice(0, 1_999)}…`
 
     expect(await send('Maya', { text: '@scout_a8f29c10fe_bot look at the login bug' })).toEqual([])
     expect(await send('Maya', { text: '@daniel which browser?' })).toBe('ignore')
@@ -824,11 +825,17 @@ describe('TelegramRouter', () => {
     expect(await send('Nora', { photo })).toBe('ignore')
     expect(await send('Maya', { text: 'fix it for that browser' })).toEqual([
       from('earlier', 'Maya', '@daniel which browser?'),
-      from('earlier', 'Daniel', `@maya ${log}`),
-      from('no_access', 'Nora', log),
+      from('earlier', 'Daniel', cut(`@maya ${log}`)),
+      from('no_access', 'Nora', cut(log)),
       from('no_access', 'Nora', '[image: photo-205.jpg, image/jpeg]')
     ])
     expect(await send('Daniel', { text: 'and add a test' })).toEqual([])
+
+    // Turned away, yet the next request shows what they asked.
+    expect(await send('Nora', { text: '@scout_a8f29c10fe_bot close it' })).toBe('notice')
+    expect(await send('Maya', { text: 'carry on' })).toEqual([
+      from('no_access', 'Nora', '@scout_a8f29c10fe_bot close it')
+    ])
 
     // Off the list by the time it is handed over: no longer someone who may ask.
     expect(await send('Daniel', { text: '@maya drop the database' })).toBe('ignore')
@@ -843,6 +850,9 @@ describe('TelegramRouter', () => {
       getBot: () => bots[0]!,
       now: () => nowRef.value
     })
-    expect(await send('Maya', { text: 'and now?' }, restarted)).toEqual([])
+    expect(await send('Nora', { text: 'it is back' }, restarted)).toBe('ignore')
+    expect(await send('Maya', { text: 'and now?' }, restarted)).toEqual([
+      from('no_access', 'Nora', 'it is back')
+    ])
   })
 })
