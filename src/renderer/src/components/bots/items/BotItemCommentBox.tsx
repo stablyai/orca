@@ -295,7 +295,7 @@ function BotItemCommentField({
   // Chat's keys: the `@` and `/` lists' arrows and picks, Enter sends, Shift+Enter adds a line.
   const keyDown = useNativeChatComposerKeyDown({
     autocomplete: mentions.autocomplete,
-    mentionFiles: mentions.mentionFiles,
+    mentionFiles: mentions.listed,
     completeMention: mentions.chooseMention,
     mentionKey: mentions.handleKey,
     activeSuggestion,

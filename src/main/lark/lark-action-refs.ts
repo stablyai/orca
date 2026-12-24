@@ -126,7 +126,11 @@ export function stripNothingSent(message: string): string {
 
 const NOT_IN_CHAT_CODES = new Set([230002, 230027])
 const NOT_FOUND_CODES = new Set([230011, 230004])
+const UNKNOWN_REACTION_CODE = 231001
 const EDIT_LIMIT_CODES = new Set([230072, 230073])
+
+export const NO_SUCH_LARK_REACTION =
+  'Feishu / Lark has no such reaction. Try 👍 👎 ❤️ 🎉 🔥 💯 or a Feishu reaction name.'
 
 const VERB_COPY: Readonly<
   Record<string, { nothingDone: string; fallback: (place: string) => string }>
@@ -169,6 +173,9 @@ export function mapLarkActionError(
           ? 'Reading group history in Feishu / Lark needs admin approval for the im:message.group_msg permission. Ask your owner to approve it in Feishu / Lark settings.'
           : `Feishu / Lark refused this action because the app is missing an approved permission. Ask your owner to approve it in Feishu / Lark settings.${nothingDone}`
       return { ok: false, refusal: 'needs_approval', message: readHint }
+    }
+    if (error.code === UNKNOWN_REACTION_CODE) {
+      return { ok: false, refusal: 'invalid_args', message: NO_SUCH_LARK_REACTION }
     }
     if (error.code !== null && EDIT_LIMIT_CODES.has(error.code)) {
       return {
