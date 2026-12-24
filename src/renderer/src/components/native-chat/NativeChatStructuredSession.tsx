@@ -46,6 +46,7 @@ import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowAc
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -185,6 +186,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller,
     surface.find.isOpen
   )
+  useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
