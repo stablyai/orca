@@ -94,13 +94,6 @@ export function servedHere(client: BridgeRpcClient, target: string): boolean {
   return declared.grants.every((grant) => held.includes(grant))
 }
 
-export function acceptsPeerHere(client: BridgeRpcClient, target: string): boolean {
-  return acceptsWorkspacePeerHref(
-    target,
-    (client.getShellSession()?.grants.native ?? []).includes(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT)
-  )
-}
-
 // 'local' leaves the navigation to the caller; anything else has already gone to the shell or been refused.
 export function handOffRoute(
   client: BridgeRpcClient,
@@ -108,7 +101,12 @@ export function handOffRoute(
   report: (reason: RouteHandoffRefusal, target: string) => void,
   replace = false
 ): RouteHandoffOutcome {
-  if (!acceptsPeerHere(client, target)) {
+  if (
+    !acceptsWorkspacePeerHref(
+      target,
+      (client.getShellSession()?.grants.native ?? []).includes(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT)
+    )
+  ) {
     report('shell-refused', target)
     return 'refused'
   }

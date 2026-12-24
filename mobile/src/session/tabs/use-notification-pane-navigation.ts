@@ -68,15 +68,6 @@ export function useNotificationPaneNavigation({
     ) {
       return
     }
-    // A rebuilt screen's pane is what it last showed, not a tap: it wakes and reopens nothing.
-    if (request.restored) {
-      if (tab) {
-        applied.current = request
-        optimisticAttemptRef.current += 1
-        switchSessionTab(tab, { intent: 'automatic' })
-      }
-      return
-    }
     // A pre-reconnect inventory can predate the pane named by the push.
     if (tab) {
       applied.current = request
