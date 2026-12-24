@@ -51,6 +51,8 @@ export const pluginsApi = {
     editorId: string
     theme?: PluginFrameTheme
   }): Promise<PluginFrameEntry | null> => ipcRenderer.invoke('plugins:readCustomEditorEntry', args),
+  readChatBlock: (args: { pluginKey: string; language: string }): Promise<Uint8Array | null> =>
+    ipcRenderer.invoke('plugins:readChatBlock', args),
   readNewFileTemplate: (args: { pluginKey: string; newFileId: string }): Promise<string | null> =>
     ipcRenderer.invoke('plugins:readNewFileTemplate', args),
   invokeCommand: (args: {

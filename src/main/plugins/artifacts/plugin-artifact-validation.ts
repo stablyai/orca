@@ -1,5 +1,6 @@
 import { readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { PLUGIN_CHAT_BLOCK_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-chat-block-contribution'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES,
@@ -50,6 +51,9 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
           )
         ]
       : []),
+    ...c.chatBlocks.flatMap((block) =>
+      declaredFile(`chat block "${block.language}"`, block.entry, PLUGIN_CHAT_BLOCK_MAX_BYTES)
+    ),
     ...declaredFile('worker entry', manifest.main, PLUGIN_WORKER_ENTRY_MAX_BYTES),
     ...c.panels.flatMap((panel) =>
       declaredFile(`panel "${panel.id}" entry`, panel.entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)

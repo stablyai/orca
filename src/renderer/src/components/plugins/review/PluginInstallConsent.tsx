@@ -7,6 +7,7 @@ import { isPluginReplacedActionDisclosed } from '@/lib/plugins/commands/plugin-c
 import { useId, useState } from 'react'
 import {
   AlertTriangle,
+  Blocks,
   Check,
   ChevronDown,
   ChevronRight,
@@ -15,7 +16,6 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { Button } from '../../ui/button'
@@ -28,7 +28,12 @@ import { formatKeybindingList } from '../../../../../shared/keybindings/formatti
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PluginTrust } from '../presentation/plugin-access-profile'
-import { pluginTrustLabel, pluginTrustWarnings } from '../presentation/plugin-consent-copy'
+import {
+  formatFileTypeList,
+  pluginChatBlockAccess,
+  pluginTrustLabel,
+  pluginTrustWarnings
+} from '../presentation/plugin-consent-copy'
 import { PluginConsentProvenance, type PluginConsentSource } from './PluginConsentProvenance'
 import { shadowedKeybindingTitles } from '../presentation/plugin-keybinding-conflicts'
 import { PluginVmRecipeConsentPreview } from './PluginVmRecipeConsentPreview'
@@ -53,6 +58,7 @@ type PluginInstallConsentProps = {
   replacements?: readonly PluginPageReplacement[] | null
   /** Dotted file suffixes its custom editors open and edit. */
   editorFileTypes?: readonly string[] | null
+  chatBlocks?: PluginHostListEntry['chatBlocks']
   /** Its files are still being read; no verdict until they are. */
   reading?: boolean
   /** A newer release replaced the one read; its verdict waits for the page to show it. */
@@ -70,18 +76,6 @@ type PluginInstallConsentProps = {
   changed: boolean
 }
 
-function formatFileTypeList(fileTypes: readonly string[]): string {
-  // Join in the sentence's own language: plugin packs cannot translate this protected copy.
-  const intlLocale = getIntlLocaleForCopy(
-    'auto.components.settings.PluginInstallConsent.editsFileTypes'
-  )
-  try {
-    return new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(fileTypes)
-  } catch {
-    return fileTypes.join(', ')
-  }
-}
-
 /**
  * What a plugin that runs code or instructions may do: a one-line verdict, the areas it touches,
  * and every permission one click away. On the host's security surface so a plugin theme cannot
@@ -93,6 +87,7 @@ export function PluginInstallConsent({
   shortcuts,
   replacements,
   editorFileTypes,
+  chatBlocks,
   reading = false,
   stale = false,
   failed = false,
@@ -131,6 +126,10 @@ export function PluginInstallConsent({
     isPluginReplacedActionDisclosed(replacement.action, floatingWorkspaceInSettings)
   )
   const warnings = pluginTrustWarnings(trust, t)
+  const chatAccess = pluginChatBlockAccess(chatBlocks, t)
+  if (chatAccess) {
+    warnings.push(chatAccess)
+  }
   const editorOnly = !trust.worker && !trust.declarative && (editorFileTypes?.length ?? 0) > 0
   // Why settled: an unread listing's worker flag is the catalog's word, not the files'.
   const fullAccess = trust.worker && settled
@@ -175,7 +174,8 @@ export function PluginInstallConsent({
       : [])
   ]
   const fileTypes = editorFileTypes ?? []
-  const permissionCount = (capabilities?.length ?? 0) + (fileTypes.length > 0 ? 1 : 0)
+  const permissionCount =
+    (capabilities?.length ?? 0) + (fileTypes.length > 0 ? 1 : 0) + (chatAccess ? 1 : 0)
   const tags =
     settled && capabilities
       ? pluginAccessAreaTags(
@@ -296,6 +296,7 @@ export function PluginInstallConsent({
                   )}
                 </PermissionRow>
               ) : null}
+              {chatAccess ? <PermissionRow icon={Blocks}>{chatAccess}</PermissionRow> : null}
               {capabilities.map((capability) => (
                 <PermissionRow
                   key={capability.kind}

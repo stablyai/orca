@@ -172,7 +172,7 @@ export const pluginManifestV2Object = z
       .meta(pluginFieldDoc('Manifest format. Use 2 for new plugins.', NEXT)),
     execution: pluginExecutionProfileSchema.meta(
       pluginFieldDoc(
-        'Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation.',
+        'Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels, editors and chat previews), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation.',
         NEXT,
         ['data']
       )
@@ -207,7 +207,16 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
   return z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
-      pluginManifestV1Object.superRefine(validatePluginManifestContributions),
+      pluginManifestV1Object.superRefine((manifest, ctx) => {
+        validatePluginManifestContributions(manifest, ctx)
+        if (manifest.contributes.chatBlocks.length) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['contributes', 'chatBlocks'],
+            message: 'chat blocks require manifestVersion 2'
+          })
+        }
+      }),
       pluginManifestV2Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
         validatePluginExecutionProfile(manifest, ctx)

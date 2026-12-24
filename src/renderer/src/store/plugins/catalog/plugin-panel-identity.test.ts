@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import { collectActivePluginPanels } from './plugin-contribution-catalog'
+import {
+  collectActivePluginChatBlocks,
+  collectActivePluginPanels
+} from './plugin-contribution-catalog'
 
 function plugin(pluginKey: string, name: string, publisher: string): PluginHostListEntry {
   return {
@@ -37,4 +40,22 @@ it('keeps the publisher on a named plugin that clashes with another plugin', () 
     plugin('beta.db', 'Dashboard', 'beta')
   ])
   expect(panels.map((panel) => panel.pluginName)).toEqual(['Dashboard (acme)', 'Dashboard (beta)'])
+})
+
+it('selects a chat renderer only when exactly one approved plugin claims the language', () => {
+  const renderer = (publisher: string) => ({
+    ...plugin(`${publisher}.time`, 'Timeline', publisher),
+    chatBlocks: [{ language: 'timeline' }]
+  })
+  const first = renderer('acme')
+  const other = renderer('beta')
+  expect(
+    collectActivePluginChatBlocks([first, other, renderer('third')]).get('timeline')
+  ).toBeNull()
+  expect(
+    collectActivePluginChatBlocks([first, { ...other, needsReconsent: true }]).get('timeline')
+  ).toMatchObject({
+    pluginKey: 'acme.time',
+    pluginName: 'Timeline (acme)'
+  })
 })

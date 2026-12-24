@@ -33,6 +33,7 @@ type ContributionValidationManifest = {
     customEditors: (IdentifiedContribution & PluginFileMatch)[]
     newFiles: IdentifiedContribution[]
     settings: { key: string }[]
+    chatBlocks: { language: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
   }
@@ -172,6 +173,13 @@ export function validatePluginManifestContributions(
     identities.forEach((identity) => keybindingIdentities.add(identity))
   }
 
+  rejectDuplicateValues(
+    manifest.contributes.chatBlocks.map((block) => block.language),
+    String,
+    'chatBlocks',
+    'chat block language',
+    ctx
+  )
   validatePluginStatusBarItems(manifest.contributes, ctx)
   const commands = new Map(manifest.contributes.commands.map((command) => [command.id, command]))
   for (const [index, command] of manifest.contributes.commands.entries()) {

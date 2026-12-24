@@ -574,6 +574,7 @@
             "customEditors",
             "newFiles",
             "settings",
+            "chatBlocks",
             "statusBarItems",
             "mcpServers"
           ],

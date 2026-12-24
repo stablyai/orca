@@ -111,17 +111,16 @@ export function CommentMarkdownDocumentPre({
       return <MarkdownImageCarousel images={images} renderImage={renderCarouselImage} />
     }
   }
-  const fenceClosed =
-    isConfirmed !== null &&
-    parsedCode?.type === 'element' &&
-    parsedCode.properties[MARKDOWN_CLOSING_FENCE] === 'true' &&
-    isConfirmed(node?.position)
+  const hasClosingFence =
+    parsedCode?.type === 'element' && parsedCode.properties[MARKDOWN_CLOSING_FENCE] === 'true'
+  const fenceClosed = hasClosingFence && isConfirmed !== null && isConfirmed(node?.position)
   // Render as a component so its hooks cannot join this early-returning component’s hook order.
   const CodeBlock = renderCodeBlock
   const code = CodeBlock ? (
     <CodeBlock
       language={language}
       sourceLine={blockLine === undefined ? undefined : blockStartLine + blockLine - 1}
+      hasClosingFence={hasClosingFence}
       fenceClosed={fenceClosed}
     >
       {children}

@@ -1,6 +1,8 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { chatBlockLanguageSchema } from '../../../shared/plugins/contributions/plugin-chat-block-contribution'
+import { readApprovedChatBlock } from '../../plugins/contributions/plugin-chat-block'
 import type { Store } from '../../persistence/loading-store/store'
 import { getUserPluginsDir } from '../../plugins/discovery/plugin-discovery'
 import {
@@ -22,6 +24,13 @@ import { listPluginsForClients } from '../../plugins/discovery/plugin-client-lis
 import type { PluginService } from '../../plugins/plugin-service'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+
+const chatBlockArgsSchema = lazyZodSchema(() =>
+  z.strictObject({
+    pluginKey: z.string().refine(isQualifiedPluginKey),
+    language: chatBlockLanguageSchema
+  })
+)
 
 const readNewFileTemplateArgsSchema = lazyZodSchema(() =>
   z.object({
@@ -66,6 +75,12 @@ export function registerPluginManagementHandlers(
   pluginService: PluginService,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  ipc.handle('plugins:readChatBlock', async (_event, args: unknown) => {
+    const { pluginKey, language } = chatBlockArgsSchema.parse(args)
+    await pluginService.whenReady()
+    return readApprovedChatBlock(pluginService, pluginKey, language)
+  })
+
   ipc.handle('plugins:readNewFileTemplate', async (_event, args: unknown) => {
     const parsed = readNewFileTemplateArgsSchema.parse(args)
     await pluginService.whenReady()

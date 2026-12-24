@@ -181,6 +181,7 @@ export type PluginsApi = {
     editorId: string
     theme?: PluginFrameTheme
   }) => Promise<PluginFrameEntry | null>
+  readChatBlock?: (args: { pluginKey: string; language: string }) => Promise<Uint8Array | null>
   /** A new file's starting text (its template, or empty); null if the plugin is off or lacks it. */
   readNewFileTemplate?: (args: { pluginKey: string; newFileId: string }) => Promise<string | null>
   invokeCommand: (args: {

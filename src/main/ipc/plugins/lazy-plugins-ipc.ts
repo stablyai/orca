@@ -32,6 +32,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:editorSaveHook',
   'plugins:getSettings',
   'plugins:setSetting',
+  'plugins:readChatBlock',
   'plugins:readNewFileTemplate',
   'plugins:panelImage',
   'plugins:resolveGitSource',
