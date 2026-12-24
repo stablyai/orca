@@ -58,7 +58,6 @@ vi.mock('./connector-token-mint', () => ({
   })
 }))
 vi.mock('../google/google-connect', () => ({ getGoogleConnect: () => null }))
-vi.mock('../google/google-credential-store', () => ({ onGoogleAccountWritten: () => () => {} }))
 vi.mock('../runtime/rpc/methods/bots-composio-upkeep', () => ({
   installComposioUpkeep: () => ({ soon: () => {}, stop: () => {} })
 }))
@@ -66,6 +65,8 @@ vi.mock('../lark/lark-host-install', () => ({
   installLarkHost: () => ({ stop: () => {}, ensureStarted: async () => null })
 }))
 vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  isActiveCloudFlagOff: () => false,
+  onTeamCapabilitiesInvalidated: () => () => {},
   onTeamFeatureBlockChanged: () => () => {}
 }))
 vi.mock('../bots/bot-access-request-watch', () => ({
@@ -146,6 +147,7 @@ it('retries a 404 avatar upload immediately when PUT /hello succeeds through ins
     onBotsWritten: () => () => {},
     onBotShareHostKeyReady: () => () => {},
     notifyBotsChanged: () => {},
+    notifyConnectorStatusChanged: () => {},
     notifyBotAccessRequestsChanged: () => {},
     readMachineName: () => 'Test Mac',
     machineNameReady: async () => {},

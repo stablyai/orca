@@ -1,30 +1,16 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
-import {
-  readClaudeLiveEffort,
-  readClaudeLivePermissionMode
-} from '../agent-session/lifecycle/resume/provider-session-live-settings'
-import {
-  extractAgentProviderSession,
-  readPathFromKeys,
-  type AgentProviderSessionMetadata
-} from '../agent-session/lifecycle/agent-session-resume'
+import * as live from '../agent-session/lifecycle/resume/provider-session-live-settings'
+import * as session from '../agent-session/lifecycle/agent-session-resume'
 import { readFirstString } from './interactive-tool'
 import type { HookListenerState } from './listener-state'
 import type { AgentHookEventPayload } from './listener-event'
-import {
-  isDroidWorkerSession,
-  openDroidRootTurn,
-  rememberDroidWorkerSession
-} from './providers/droid/droid-worker-sessions'
+import * as droid from './providers/droid/droid-worker-sessions'
 import { isGrokSubagentEvent } from './providers/grok/grok-tool-fields'
 import { isDshSubagentProviderSession } from './providers/dsh/dsh-events'
 import { isHermesRootSessionEvent, withHermesPaneSessionId } from './providers/hermes/hermes-events'
 import { readString } from './tool-input-preview'
 import { readFirstTranscriptRecord } from './transcript-reader'
-import {
-  ANTIGRAVITY_TUI_CONVERSATION_EVENT,
-  resolveAntigravityPaneSession
-} from './providers/antigravity/antigravity-event-rules'
+import * as agy from './providers/antigravity/antigravity-event-rules'
 import {
   antigravityTranscriptReadsPrefetched,
   classifyAndCacheAntigravityTranscriptOrigin,
@@ -48,8 +34,8 @@ export function readPaneSessionContext(
 ) {
   const { paneKey, hookPayloadRecord } = envelope
   const antigravityTranscriptPath =
-    source === 'antigravity' && eventName !== ANTIGRAVITY_TUI_CONVERSATION_EVENT
-      ? readPathFromKeys(hookPayloadRecord, ['transcriptPath', 'transcript_path'])
+    source === 'antigravity' && eventName !== agy.ANTIGRAVITY_TUI_CONVERSATION_EVENT
+      ? session.readPathFromKeys(hookPayloadRecord, ['transcriptPath', 'transcript_path'])
       : undefined
   const cachedAntigravityOrigin = antigravityTranscriptPath
     ? state.antigravityTranscriptCache.origins.get(antigravityTranscriptPath)
@@ -64,6 +50,11 @@ export function readPaneSessionContext(
             antigravityTranscriptPath,
             readFirstTranscriptRecord(antigravityTranscriptPath)
           )))
+  const isMainClaudeSessionStart =
+    source === 'claude' &&
+    eventName === 'SessionStart' &&
+    readFirstString(hookPayloadRecord, ['agent_id', 'agentId']) === undefined
+  const continuesOwnerSession = isMainClaudeSessionStart && hookPayloadRecord.source === 'clear'
   return {
     providerSession: readPaneProviderSession(
       state,
@@ -71,17 +62,19 @@ export function readPaneSessionContext(
       paneKey,
       hookPayloadRecord,
       eventName,
-      antigravityTranscriptOrigin
+      antigravityTranscriptOrigin,
+      continuesOwnerSession || (isMainClaudeSessionStart && hookPayloadRecord.source === 'compact')
     ),
     statusAdmissionSession: hasSeparateHookSessionAdmission(source)
-      ? extractAgentProviderSession(
+      ? session.extractAgentProviderSession(
           source,
           source === 'hermes'
             ? withHermesPaneSessionId(state, paneKey, hookPayloadRecord)
             : hookPayloadRecord
         )?.id
       : undefined,
-    antigravityTranscriptOrigin
+    antigravityTranscriptOrigin,
+    continuesOwnerSession: continuesOwnerSession ? (true as const) : undefined
   }
 }
 
@@ -92,8 +85,9 @@ function readPaneProviderSession(
   paneKey: string,
   hookPayload: Record<string, unknown>,
   eventName: unknown,
-  antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown'
-): AgentProviderSessionMetadata | null {
+  antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown',
+  continuesOwnerSession = false
+): session.AgentProviderSessionMetadata | null {
   if (
     source === 'mistral-vibe' &&
     (eventName === 'child_turn_start' || eventName === 'child_turn_end')
@@ -122,7 +116,7 @@ function readPaneProviderSession(
   ) {
     return null
   }
-  const providerSession = extractAgentProviderSession(source, hookPayload)
+  const providerSession = session.extractAgentProviderSession(source, hookPayload)
   if (!providerSession) {
     return null
   }
@@ -131,16 +125,17 @@ function readPaneProviderSession(
     const owner = previous?.payload.agentType === 'droid' ? previous.providerSession : undefined
     if (
       owner?.id !== providerSession.id &&
-      (isDroidWorkerSession(state, paneKey, providerSession.id) || isDroidSubSession(hookPayload))
+      (droid.isDroidWorkerSession(state, paneKey, providerSession.id) ||
+        isDroidSubSession(hookPayload))
     ) {
       // Sub-droids inherit the pane, so a worker's hook keeps the orchestrator's session.
       if (owner) {
-        rememberDroidWorkerSession(state, paneKey, providerSession.id)
+        droid.rememberDroidWorkerSession(state, paneKey, providerSession.id)
       }
       return owner ?? null
     }
     if (eventName === 'UserPromptSubmit') {
-      openDroidRootTurn(state, paneKey)
+      droid.openDroidRootTurn(state, paneKey)
     }
   }
   if (source === 'dsh') {
@@ -149,41 +144,44 @@ function readPaneProviderSession(
       return owner
     }
   }
-  if (source === 'antigravity') {
-    const resolved = resolveAntigravityPaneSession(
-      eventName,
-      antigravityTranscriptOrigin,
-      providerSession
-    )
-    if (!resolved || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
-      return resolved
-    }
-  }
   const continued = continuedProviderSession(
     state,
     source,
     paneKey,
     providerSession.id,
-    hookPayload
+    continuesOwnerSession
   )
+  if (source === 'antigravity') {
+    const resolved = agy.resolveAntigravityPaneSession(
+      eventName,
+      antigravityTranscriptOrigin,
+      providerSession
+    )
+    if (eventName === agy.ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+      return resolved
+    }
+    if (!resolved) {
+      if (antigravityTranscriptOrigin !== 'unknown' || !continued) {
+        return null
+      }
+      const liveModel = live.readAntigravityLiveModel(hookPayload, continued.model)
+      return liveModel && liveModel !== continued.model ? { ...continued, model: liveModel } : null
+    }
+  }
   const cwd = readAgentCwd(source, hookPayload, continued)
-  const effort =
-    source === 'claude' ? readClaudeLiveEffort(hookPayload, continued?.effort) : undefined
-  const permissionMode =
-    source === 'claude'
-      ? readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
-      : undefined
   return {
     ...providerSession,
     ...(cwd ? { cwd } : {}),
-    ...(effort ? { effort } : {}),
-    ...(permissionMode ? { permissionMode } : {})
+    ...live.readHookLiveProviderSettings(source, hookPayload, continued)
   }
 }
 
 /** Droid marks a sub-session only in its transcript's first record. */
 function isDroidSubSession(hookPayload: Record<string, unknown>): boolean {
-  const transcriptPath = readPathFromKeys(hookPayload, ['transcriptPath', 'transcript_path'])
+  const transcriptPath = session.readPathFromKeys(hookPayload, [
+    'transcriptPath',
+    'transcript_path'
+  ])
   const origin = transcriptPath ? readFirstTranscriptRecord(transcriptPath) : undefined
   return (
     typeof origin === 'object' &&
@@ -200,14 +198,10 @@ function continuedProviderSession(
   source: AgentHookSource,
   paneKey: string,
   sessionId: string,
-  hookPayload: Record<string, unknown>
-): AgentProviderSessionMetadata | undefined {
+  continuesOwnerSession: boolean
+): session.AgentProviderSessionMetadata | undefined {
   const previous = state.lastStatusByPaneKey.get(paneKey)
-  const continues =
-    previous?.providerSession?.id === sessionId ||
-    (source === 'claude' &&
-      hookPayload.hook_event_name === 'SessionStart' &&
-      (hookPayload.source === 'clear' || hookPayload.source === 'compact'))
+  const continues = previous?.providerSession?.id === sessionId || continuesOwnerSession
   // Launch seeds and terminal status rows carry Claude's session without a hook `source`.
   const sameAgent =
     previous?.source === source || (source === 'claude' && previous?.source === undefined)
@@ -218,16 +212,16 @@ function continuedProviderSession(
 function readAgentCwd(
   source: AgentHookSource,
   hookPayload: Record<string, unknown>,
-  continued: AgentProviderSessionMetadata | undefined
+  continued: session.AgentProviderSessionMetadata | undefined
 ): string | undefined {
   if (source === 'mistral-vibe') {
-    const reported = readPathFromKeys(hookPayload, ['cwd'])
+    const reported = session.readPathFromKeys(hookPayload, ['cwd'])
     return hookPayload.hook_event_name === 'session_start' ? reported : (continued?.cwd ?? reported)
   }
   if (source !== 'claude' && source !== 'codex') {
     return undefined
   }
-  const reported = readPathFromKeys(hookPayload, ['cwd'])
+  const reported = session.readPathFromKeys(hookPayload, ['cwd'])
   if (source === 'codex') {
     return continued?.cwd ?? reported
   }
@@ -259,7 +253,12 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
   incoming: T,
   fromHook: boolean
 ) {
-  const { statusAdmissionSession: _statusAdmissionSession, ...event } = incoming
+  const {
+    statusAdmissionSession: _statusAdmissionSession,
+    continuesOwnerSession,
+    continuesFromSession,
+    ...event
+  } = incoming
   // Relays use scoped session bytes only to compare this hook, never to initialize ownership.
   const ownershipEvent =
     fromHook && event.agentPresence && hasSeparateHookSessionAdmission(event.agentPresence.agent)
@@ -278,7 +277,10 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
     statusAdmissionSession:
       fromHook && hasSeparateHookSessionAdmission(incoming.payload.agentType)
         ? readHookStatusSession(incoming)
-        : rootEvent.providerSession?.id
+        : rootEvent.providerSession?.id,
+    continuesOwnerSession: fromHook && continuesOwnerSession === true,
+    continuesFromSession:
+      fromHook && continuesOwnerSession === true ? continuesFromSession : undefined
   }
 }
 
@@ -287,7 +289,7 @@ export function retainHookRootContext(
   previous: AgentHookEventPayload | undefined,
   fromHook: boolean,
   sameTerminalOwner: boolean,
-  returningProviderSession: AgentProviderSessionMetadata | undefined
+  returningProviderSession: session.AgentProviderSessionMetadata | undefined
 ): AgentHookEventPayload {
   const previousRoot =
     previous &&

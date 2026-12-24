@@ -1,26 +1,21 @@
 import { RateLimitServiceMistralVibeUsage } from './service-mistral-vibe-usage'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
-import {
-  settleSiblingProviderResult,
-  settleOpenCodeUsageResult
-} from './service-sibling-provider-result'
+import * as sibling from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
-import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
-import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
+import * as museUsage from './service-muse-usage-fetch'
+import * as deepSeekUsage from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
-import type { GatedUsageProvider } from './service-types'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceMistralVibeUsage {
-  protected async runFetchAllCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
-    const mistralTask = this.fetchMistralVibeUsage(signal).catch(() => {})
+  protected async runFetchAllCycle(signal: AbortSignal, options?: FullFetchOptions): Promise<void> {
+    const vibeCycle = this.startMistralVibeCycle(signal)
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
     const museCycle = new AbortController()
-    const museResultPromise = startMuseUsageFetch({
+    const museResultPromise = museUsage.startMuseUsageFetch({
       signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),
       enabled: museEnabled,
       previous: museBeforeFetch,
@@ -31,7 +26,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const deepseekBeforeFetch = this.state.deepseek
     const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
     const deepseekCycle = new AbortController()
-    const deepseekTask = startDeepSeekUsageFetch({
+    const deepseekTask = deepSeekUsage.startDeepSeekUsageFetch({
       signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
       enabled: this.isProviderUsageEnabled('deepseek'),
       rateLimitedUntilMs: !options?.force
@@ -52,7 +47,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
     let prepared
     try {
-      prepared = await this.prepareFetchAllCycle(signal, options)
+      prepared = await this.prepareFetchAllCycle(signal, {
+        ...options,
+        managedMistralVibe: vibeCycle.managed
+      })
     } finally {
       if (!prepared) {
         museCycle.abort()
@@ -84,11 +82,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
 
-    const claude = settleSiblingProviderResult('claude', claudeResult)
-    const codex = settleSiblingProviderResult('codex', codexResult)
-    const opencodeGo = settleOpenCodeUsageResult(opencodeGoResult)
-    const kimi = settleSiblingProviderResult('kimi', kimiResult)
-    const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
+    const claude = sibling.settleSiblingProviderResult('claude', claudeResult)
+    const codex = sibling.settleSiblingProviderResult('codex', codexResult)
+    const opencodeGo = sibling.settleOpenCodeUsageResult(opencodeGoResult)
+    const kimi = sibling.settleSiblingProviderResult('kimi', kimiResult)
+    const miniMax = sibling.settleSiblingProviderResult('minimax', miniMaxResult)
 
     const isCurrent = (provider: GatedUsageProvider) =>
       !providerSignals[provider].aborted && this.isProviderUsageEnabled(provider)
@@ -138,14 +136,17 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       isCurrent('minimax') &&
       prepared.miniMaxGeneration === this.minimaxFetchGeneration
 
+    const nextClaude = shouldApplyClaude
+      ? this.resolveClaudeFetchApply(claude, previousState.claude)
+      : this.state.claude
+    const claudeChanged =
+      shouldApplyClaude && !isIdenticalClaudeObservation(this.state.claude, nextClaude)
     if (shouldApplyClaude) {
       this.trackWatchedProviderSettlement('claude', claude)
-      this.rememberUsageReadingAccount(
-        'claude',
-        claudeTarget,
-        prepared.claudeAuthPreparation?.configDir,
-        claudeProvenance
-      )
+    }
+    if (claudeChanged) {
+      const dir = prepared.claudeAuthPreparation?.configDir
+      this.rememberUsageReadingAccount('claude', claudeTarget, dir, claudeProvenance)
     }
     if (shouldApplyCodex) {
       this.trackWatchedProviderSettlement('codex', codex)
@@ -169,9 +170,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Both generation and provenance must match before an in-flight Codex result can publish.
     this.updateState({
       ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude,
+      claude: claudeChanged ? nextClaude : this.state.claude,
       codex: shouldApplyCodex
         ? this.applyStalePolicy(codex, previousState.codex)
         : codexBecameUnavailable
@@ -214,9 +213,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       !prepared.zcodeSkipped &&
       isCurrent('zcode') &&
       prepared.zcodeGeneration === this.zcodeFetchGeneration
-    const gemini = settleSiblingProviderResult('gemini', geminiSettled)
-    const cursor = settleSiblingProviderResult('cursor', cursorSettled)
-    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
+    const gemini = sibling.settleSiblingProviderResult('gemini', geminiSettled)
+    const cursor = sibling.settleSiblingProviderResult('cursor', cursorSettled)
+    const settledZcode = sibling.settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
       shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
         ? {
@@ -228,8 +227,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             error: 'ZCode Coding Plan account changed during refresh'
           }
         : settledZcode
-    // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
-    const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
     const sameZcodeAccount =
       previousZcodeAccount !== undefined &&
@@ -249,37 +246,36 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? this.applyStalePolicy(gemini, previousState.gemini)
         : this.state.gemini,
       cursor: shouldApplyCursor
-        ? cursorAccountChanged
+        ? hasKnownProvenanceChange(previousState.cursor, cursor)
           ? cursor
           : this.applyStalePolicy(cursor, previousState.cursor)
         : this.state.cursor,
       zcode: !shouldApplyZcode
         ? this.state.zcode
-        : prepared.zcodeConfigChanged
+        : prepared.zcodeConfigChanged || (zcode.status === 'error' && !sameZcodeAccount)
           ? zcode
-          : zcode.status === 'error' && !sameZcodeAccount
-            ? zcode
-            : this.applyStalePolicy(zcode, previousState.zcode)
+          : this.applyStalePolicy(zcode, previousState.zcode)
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [grokSettled, museSettled, deepseekFetch, copilotSettled] = await Promise.all([
+    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe] = await Promise.all([
       prepared.grokResultPromise,
       museResultPromise,
       deepseekTask.promise,
-      copilotTask.promise
+      copilotTask.promise,
+      prepared.mistralVibeResultPromise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
     const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
-    const grok = settleSiblingProviderResult('grok', grokSettled)
+    const grok = sibling.settleSiblingProviderResult('grok', grokSettled)
     if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
+      this.trackWatchedProviderSettlement('grok', grok)
     }
     const applyStalePolicy = this.applyStalePolicy.bind(this)
-    const muse = resolveMuseCycleState({
+    const muse = museUsage.resolveMuseCycleState({
       museEnabledAtStart: museEnabled,
       museEnabledNow: this.isProviderUsageEnabled('muse'),
       aborted: museProviderSignal.aborted,
@@ -290,7 +286,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       applyStalePolicy,
       onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
-    const deepseek = resolveDeepSeekCycleState({
+    const deepseek = deepSeekUsage.resolveDeepSeekCycleState({
       enabledNow: this.isProviderUsageEnabled('deepseek'),
       aborted: deepseekProviderSignal.aborted,
       currentGeneration: this.deepseekFetchGeneration,
@@ -303,9 +299,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       applyStalePolicy,
       onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
     })
+    const mistralVibe = vibeCycle.resolve(vibe, prepared)
     const copilot = copilotTask.resolve(copilotSettled)
     const nextGrok = shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : this.state.grok
-    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot })
-    await mistralTask
+    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot, mistralVibe })
+    await vibeCycle.task
   }
 }

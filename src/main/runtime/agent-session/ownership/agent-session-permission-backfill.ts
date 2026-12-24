@@ -1,4 +1,4 @@
-import { newChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { configuredChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStoreTransactions } from '../records/agent-session-store-transactions'
 
@@ -30,9 +30,10 @@ export function applyAgentSessionPermissionBackfill(
     const legacyMode = record.provider === 'mistral-vibe' && saved === 'auto' ? 'ask' : saved
     const permissionMode =
       legacyMode ??
-      newChatPermissionMode(
+      configuredChatPermissionMode(
         record.provider,
-        fullAccess.get(record.provider) ? 'full-access' : 'ask'
+        fullAccess.get(record.provider) ? 'full-access' : 'ask',
+        null
       )
     if (permissionMode) {
       records.set(id, { ...record, ...(saved !== undefined ? { options } : {}), permissionMode })

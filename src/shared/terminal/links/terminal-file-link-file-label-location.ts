@@ -7,6 +7,9 @@ const PUPPET_LOCATION_SUFFIX_REGEX = /, line: (\d+)(?:, column: (\d+))?\)/y
 // Tcl appends `(file "path" line 12)` to a failing command; only that label names the script.
 const TCL_FILE_PREFIX = '(file "'
 const TCL_LINE_SUFFIX_REGEX = /" line (\d+)\)/y
+// gdb breakpoints and BSD/MSVC assert print `file a.c, line 12.`
+const FILE_PREFIX = 'file '
+const FILE_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)/y
 
 function withLocationInFileLabel(
   link: ParsedTerminalFileLink,
@@ -23,16 +26,21 @@ function withLocationInFileLabel(
   return location.line === null ? link : { ...link, ...location }
 }
 
-/** Reads the line (and column) a tool prints in a `(file ...)` label around the link path. */
+/** Reads the line (and column) a tool prints in a `file` label around the link path. */
 export function withFileLabelLocation(
   link: ParsedTerminalFileLink,
   lineText: string
 ): ParsedTerminalFileLink {
-  const resolved = withLocationInFileLabel(
+  let resolved = withLocationInFileLabel(
     link,
     lineText,
     PUPPET_FILE_PREFIX,
     PUPPET_LOCATION_SUFFIX_REGEX
   )
-  return withLocationInFileLabel(resolved, lineText, TCL_FILE_PREFIX, TCL_LINE_SUFFIX_REGEX)
+  resolved = withLocationInFileLabel(resolved, lineText, TCL_FILE_PREFIX, TCL_LINE_SUFFIX_REGEX)
+  // `profile a.c, line 3` ends in `file ` without being a `file` label.
+  const charBeforeLabel = lineText[link.startIndex - FILE_PREFIX.length - 1] ?? ''
+  return /\w/.test(charBeforeLabel)
+    ? resolved
+    : withLocationInFileLabel(resolved, lineText, FILE_PREFIX, FILE_LINE_SUFFIX_REGEX)
 }

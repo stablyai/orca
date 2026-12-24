@@ -1,10 +1,12 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isNonRetryableScheduledFailure } from './service-claude-freshness'
 import {
   activeProviderReadings,
   ACTIVE_FAILURE_REFETCH_MS,
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   MAX_ACTIVE_FAILURE_REFETCH_MS,
   MIN_REFETCH_MS,
+  resolveProviderRefreshScope,
   type ActiveProviderState,
   type ActiveRateLimitProvider,
   type ActiveWindowRefreshPlan,
@@ -48,30 +50,25 @@ export function planActiveWindowRefresh(args: {
     if (provider === 'antigravity' && args.isAntigravityLaneBusy) {
       continue
     }
-    if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
+    const isDelegatedKimiError =
+      provider === 'kimi' &&
+      limits?.status === 'error' &&
+      limits.usageMetadata?.failureKind === 'delegated-refresh-required'
+    const scope = isDelegatedKimiError
+      ? 'none'
+      : resolveProviderRefreshScope({
+          provider,
+          limits,
+          now: args.now,
+          checkedAt: limits ? args.providerCheckedAt(provider, limits) : null,
+          skipAutomated: limits ? args.shouldSkipAutomatedFetch(provider, limits) : false,
+          retryAfterActive: limits ? args.isRetryAfterActive(limits) : false,
+          failureRetryDue: args.failureRetryDue(provider)
+        })
+    if (scope === 'full') {
       return { kind: 'full' }
     }
-    if (limits.status === 'ok' || limits.status === 'unavailable') {
-      if (args.shouldSkipAutomatedFetch(provider, limits)) {
-        continue
-      }
-      const checkedAt = args.providerCheckedAt(provider, limits)
-      if (checkedAt === null || args.now < checkedAt || args.now - checkedAt >= MIN_REFETCH_MS) {
-        return { kind: 'full' }
-      }
-      continue
-    }
-    if (
-      limits.status === 'error' &&
-      !args.isRetryAfterActive(limits) &&
-      !(
-        provider === 'kimi' && limits.usageMetadata?.failureKind === 'delegated-refresh-required'
-      ) &&
-      args.failureRetryDue(provider)
-    ) {
-      if (!INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)) {
-        return { kind: 'full' }
-      }
+    if (scope === 'provider') {
       retryableFailures.push(provider)
     }
   }
@@ -101,13 +98,7 @@ function isEligibleScheduledFailureRetry(
   if (isRetryAfterActive(limits) || shouldSkipAutomatedFetch(provider, limits)) {
     return false
   }
-  const kind = limits.usageMetadata?.failureKind
-  return (
-    kind !== 'missing-scope' &&
-    kind !== 'no-subscription' &&
-    kind !== 'usage-unavailable' &&
-    !(provider === 'kimi' && kind === 'delegated-refresh-required')
-  )
+  return !isNonRetryableScheduledFailure(provider, limits)
 }
 
 export function dueScheduledFailureRetryProviders(args: {
@@ -295,5 +286,7 @@ export function shouldRefreshAntigravityReading(args: {
       args.now - args.checkedAt >= MIN_REFETCH_MS
     )
   }
-  return limits.status === 'error' && !args.isRetryAfterActive && args.failureRetryDue
+  const delegated =
+    limits.provider === 'kimi' && limits.usageMetadata?.failureKind === 'delegated-refresh-required'
+  return limits.status === 'error' && !args.isRetryAfterActive && !delegated && args.failureRetryDue
 }

@@ -3,11 +3,12 @@ import type { NativeChatSubagentState } from '../../shared/native-chat/native-ch
 import { readAcpSessionEvent } from '../acp/protocol/acp-session-events'
 import { vibeObject, vibeString, vibeNumber } from './vibe-wire-values'
 import { z } from 'zod'
+import { ACP_EXTENSION_SESSION_STEERING } from '../acp/acp-dialects/acp-steering-dialect'
 
 export const VIBE_DIALECT: AcpDialect = {
   messageSnapshots: true,
   withheldCommands: ['clear', 'new', 'resume', 'fork'],
-  sessionSteering: () => true,
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, supported: () => true },
   injectedPromptIdentity: true,
   childSessionStop: { supported: () => true },
   reactiveWakeups: true,

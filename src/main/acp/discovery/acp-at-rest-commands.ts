@@ -22,7 +22,7 @@ import {
   createAcpAgentConnection,
   type AcpAgentConnectionOptions
 } from '../process/acp-agent-connection'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import { enterAcpListingAccount } from './acp-listing-account'
 import { acpListingSessionDiscard } from './acp-listing-session-discard'
@@ -223,7 +223,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   env: { ...launch.env, ...skill?.env },
                   args: [...invocation.prefixArgs, ...args]
                 },
-                { clientInfo: acpClientInfo(launchSpec) }
+                acpConnectionProtocolOptions(launchSpec)
               )
             )
             owned = connection

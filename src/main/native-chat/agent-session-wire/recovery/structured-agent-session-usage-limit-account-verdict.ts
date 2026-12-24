@@ -1,8 +1,6 @@
-import {
-  rateLimitShowsRoom,
-  rateLimitSpentUntil
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type {
@@ -10,10 +8,19 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 
+type QRec = { provider: string; options?: { model?: string } } | null | undefined
+export const recordQuotaDemand = (r: QRec, group?: string) => {
+  const [p, model] = [r?.provider, r?.options?.model]
+  return p === 'claude' || p === 'codex' || p === 'antigravity'
+    ? demandEval.deriveAccountQuotaDemand({ provider: p, model, group: group || undefined })
+    : undefined
+}
+
 export type UsageLimitAccountHold = {
   cut: string
   scope?: string
   account?: string
+  demand?: string
   heldUntil?: number
   unknownReset?: boolean
   spentSeenAt?: number
@@ -32,6 +39,7 @@ export function accountHoldVerdict({
   relaunched,
   scope,
   hold,
+  demand,
   now,
   roomAt
 }: {
@@ -41,27 +49,37 @@ export function accountHoldVerdict({
   relaunched: boolean
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
+  demand?: demandEval.AccountQuotaDemand
   now: number
   roomAt: (
     account: string | undefined,
-    reading: ProviderRateLimits | null | undefined
+    reading: ProviderRateLimits | null | undefined,
+    demand?: demandEval.AccountQuotaDemand
   ) => number | undefined
 }): UsageLimitAccountVerdict {
+  const dk = demand ? `${demand.provider}:${demand.scope}:${demand.integration ?? ''}` : undefined
+  if (dk !== undefined && hold.demand !== undefined && hold.demand !== dk) {
+    hold.heldUntil = hold.unknownReset = hold.spentSeenAt = hold.refreshedFor = undefined
+    hold.bootstrapSince = undefined
+  }
+  hold.demand = dk ?? hold.demand
   const account = scope?.account
   const reading = account?.read()
+  const currentReading = reading ? withoutResetWindows(reading, now) : reading
   const fresh = (since: number) =>
     reading?.status === 'ok' &&
     reading.usageMetadata?.source !== 'live-session' &&
     reading.updatedAt >= since
-  const covering =
-    account && reading && fresh(cut.resetsAt) && rateLimitSpentUntil(reading, cut.resetsAt)
+  const spent = (r: ProviderRateLimits | null | undefined, at?: number) =>
+    account && r && demandEval.demandReadingSpentUntil(r, demand, at)
+  const covering = fresh(cut.resetsAt) && spent(reading, cut.resetsAt)
   const anchor = Math.max(
     cut.resetsAt,
     hold.heldUntil ?? cut.resetsAt,
     (hold.unknownReset && hold.spentSeenAt) || cut.resetsAt,
     typeof covering === 'number' ? covering : cut.resetsAt
   )
-  const spentUntil = account && reading && rateLimitSpentUntil(reading)
+  const spentUntil = spent(currentReading)
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -96,6 +114,8 @@ export function accountHoldVerdict({
       }
       hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
     } else if (
+      currentReading &&
+      !demandEval.hasOnlyElapsedDemandWindows(reading, currentReading, demand) &&
       fresh(cut.resetsAt) &&
       reading.updatedAt > (hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
     ) {
@@ -107,13 +127,14 @@ export function accountHoldVerdict({
   }
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
+    !relaunched &&
     movedCut &&
-    reading &&
+    currentReading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
-    now - reading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    rateLimitShowsRoom(reading)
-      ? reading.updatedAt
-      : roomAt(account?.key, reading)
+    now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
+    demandEval.demandReadingShowsRoom(currentReading, demand, now)
+      ? currentReading.updatedAt
+      : roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.
   if (relaunched && room !== undefined) {
     hold.unknownReset = false

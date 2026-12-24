@@ -19,6 +19,7 @@ import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-str
 import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
 import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
+import { WindowMembershipScan } from './runtime-window-ownership-catalog-rows'
 import {
   prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan,
@@ -29,6 +30,9 @@ import {
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
+import { resolveBrowserTargetOwnerWindowKey } from './browser-target-window-owner'
+import { applyPureClientRemoteLayoutCommand } from './runtime-pure-client-layout-command'
 import type {
   RuntimeLayoutApplyRun,
   WindowLayoutCommand
@@ -89,6 +93,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)
     )
     this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
+    const membershipScan = new WindowMembershipScan()
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) => {
@@ -96,17 +101,17 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
         reportedEditorFiles: (key, id) => this.windowPublishers.views.editorFilesForWindow(key, id),
+        isOutdatedHost: this.remoteServerLayouts.isOutdatedHost,
         ...this.splitWorkspaces.layoutPort()
       },
       catalog: createRuntimeWindowOwnershipCatalog({
+        membershipScan,
         getStore: () => this.store,
         getWorkspaceRows: () => this.getOwnershipWorkspaceRows(),
         getPairedServerRows: () => this.getOwnershipPairedServerRows(),
         getRemoteServerLayouts: () => this.remoteServerLayouts,
         getCachedResolvedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
-        refreshResolvedWorktrees: async () => {
-          await this.listResolvedWorktrees()
-        },
+        refreshResolvedWorktrees: () => this.listResolvedWorktrees(),
         getPendingCreatedWorktrees: () => this.pendingCreatedWorktrees,
         getOwnInstallationId: () => this.ownStoreInstallationId,
         areBotsEnabled: () => this.bots.enabled(),
@@ -123,6 +128,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       stopMembershipWatches?.()
       stopMembershipWatches = null
       if (!hasClaims) {
+        membershipScan.clear()
         this.pendingCreatedWorktrees.clear()
         return
       }
@@ -135,6 +141,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         })
         void workspaceRows.ready()
       } else {
+        // A scan can finish and be invalidated again before the queued reconcile sees it.
+        this.resolvedWorktrees.onInvalidate = (rows) => membershipScan.read(rows)
         unsubRows = watchFallbackOwnershipRows({
           listResolvedWorktrees: () => this.listResolvedWorktrees(),
           hasResolvedWorktrees: () => Boolean(this.resolvedWorktrees.peek()),
@@ -148,6 +156,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         this.windowOwnership.scheduleMembershipReconcile()
       )
       const unsubGone = onOwnershipItemGone((event) => {
+        if (!workspaceRows) {
+          membershipScan.remove(event, this.resolvedWorktrees.peek()?.worktrees, this.store)
+        }
         prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
         this.windowOwnership.itemGone(event)
       })
@@ -163,6 +174,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
       const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
       stopMembershipWatches = () => {
+        this.resolvedWorktrees.onInvalidate = undefined
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
@@ -221,27 +233,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   ): Promise<LayoutApplyReply> {
     return (
       this.splitWorkspaces.route(command, run) ??
-      this.applyPureClientRemoteCommand(command) ??
+      applyPureClientRemoteLayoutCommand(
+        this.remoteServerLayouts,
+        (key) => this.resolveWorkspaceIdentity(key),
+        command
+      ) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
-    )
-  }
-
-  // Only S4 window group commands route via desktop main for split pure-client workspaces; other desktop-main
-  // callers (titles, launch tabs, restored placement) stay untouched here until PR 4 freezes runtime:* partitions.
-  private applyPureClientRemoteCommand(
-    command: WindowLayoutCommand
-  ): Promise<LayoutApplyReply> | null {
-    if (
-      command.type !== 'splitGroup' &&
-      command.type !== 'createEmptyGroup' &&
-      command.type !== 'moveTab' &&
-      command.type !== 'moveTabs'
-    ) {
-      return null
-    }
-    return this.remoteServerLayouts.applyDirect(
-      this.resolveWorkspaceIdentity(command.workspace),
-      command
     )
   }
 
@@ -300,6 +297,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   override ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
     return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
   }
+
+  override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
+    resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
   override focusLaunchedChatInHostWindow(
     worktreeId: string,

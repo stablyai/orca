@@ -8,7 +8,10 @@ export type AcpOwnMcpServersLoader = (input: {
   version: string | null
 }) => Promise<McpServer[]>
 import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { pathEnvRelativeTo } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  isWindowsExtensionlessPath,
+  pathEnvRelativeTo
+} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 
 /** An MCP server as a bot or an agent's config file names it. */
 export type AcpMcpServerSource =
@@ -62,8 +65,16 @@ export async function withAbsoluteMcpCommands(
   const homePath = process.platform === 'win32' ? env.USERPROFILE : env.HOME
   const resolved = await Promise.all(
     servers.map(async (server) => {
-      if (!isStdioMcpServer(server) || isAbsolute(server.command)) {
+      if (!isStdioMcpServer(server)) {
         return server
+      }
+      if (isAbsolute(server.command)) {
+        if (!isWindowsExtensionlessPath(process.platform, server.command)) {
+          return server
+        }
+        const target = resolve(cwd, server.command)
+        const command = await resolveExecutableCommandAsync(target, { homePath })
+        return command ? { ...server, command } : server
       }
       const relative = /[\\/]/.test(server.command) && !/^~[\\/]/.test(server.command)
       const target = relative ? resolve(cwd, server.command) : server.command

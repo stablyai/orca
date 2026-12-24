@@ -1,3 +1,4 @@
+import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { RuntimeTerminalSend } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -28,6 +29,7 @@ export type RuntimeAgentPromptWriteOptions = Omit<
   expectedBinding?: AgentPromptExpectedBinding
   /** Leave the paste unsent when a dialog shows after it, rather than answer the dialog with Enter. */
   withholdSubmitOnDialog?: boolean
+  manualContinuation?: () => void
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
   /** Receives the held-prompt retry an OpenCode or OMP send leaves running after it resolves; keep
@@ -36,3 +38,13 @@ export type RuntimeAgentPromptWriteOptions = Omit<
 }
 
 export type AgentPromptExpectedBinding = { ptyId: string; processIncarnation: string }
+
+export type HeldAgentPrompt = {
+  baseline: AgentPromptActivity
+  readActivity: () => AgentPromptActivity
+  /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
+  assertWritable?: () => void
+  prompt: string | undefined
+  inputStillCurrent?: () => boolean
+  heldBudgetMs: number
+}

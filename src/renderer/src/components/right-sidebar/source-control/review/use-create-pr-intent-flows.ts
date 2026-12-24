@@ -37,7 +37,7 @@ export function useSourceControlCreatePrIntentFlows(
     setGitBranchCompareResult,
     setGitStatus,
     setHostedReviewCreationState,
-    setIsExecutingBulk,
+    bulkOperation,
     setUpstreamStatus,
     updateCommitDraft,
     updateWorktreeGitIdentity,
@@ -77,6 +77,7 @@ export function useSourceControlCreatePrIntentFlows(
     updateWorktreeGitIdentity
   })
   const createPrIntentRun = useSourceControlCreatePrIntentRun({
+    initialHead: foundation.activeGitStatusHead,
     activeRepo,
     activeWorktreeId,
     branchName,
@@ -99,7 +100,7 @@ export function useSourceControlCreatePrIntentFlows(
     refreshGitStatusForCreatePrIntent: createPrIntentProbes.refreshGitStatusForCreatePrIntent,
     remoteStatus,
     runRemoteAction,
-    setIsExecutingBulk,
+    bulkOperation,
     updateCommitDraft,
     worktreePath
   })

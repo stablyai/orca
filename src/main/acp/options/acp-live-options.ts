@@ -26,7 +26,8 @@ export async function readAcpLiveOptions(
   const acceptsImages = await acpSessionAcceptsImages(session)
   // Only startup establishes config resolution; later reads may reflect changed picks.
   const options = withLiveCatalogListing(session.options.read())
-  const steering: 'inject' | 'queue' = session.turns?.steersMail ? 'inject' : 'queue'
+  const steering: 'inject' | 'queue' =
+    session.turns?.steersMail || session.options.hasSteerCommand ? 'inject' : 'queue'
   const vibe = session.spec.agent === 'mistral-vibe'
   const readPermissions = () => {
     const modes = permissionModes ?? session.permissionModes

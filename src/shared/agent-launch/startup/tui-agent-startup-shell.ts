@@ -1,12 +1,6 @@
 import { canChangeShellWord } from '../../shell/launch/literal-command-word'
-import {
-  tokenizeCustomCommandTemplate,
-  type CommandTokenSpan
-} from '../../source-control/ai/generation/commit-message-prompt'
-import {
-  POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
-  quotePowerShellLiteral
-} from '../../shell/launch/powershell-native-argument'
+import * as commandTokens from '../../source-control/ai/generation/commit-message-prompt'
+import * as ps from '../../shell/launch/powershell-native-argument'
 
 /** posix output must parse identically across Unix shells including fish; remote/WSL shell detection is not reliable enough to choose a separate dialect. */
 export type AgentStartupShell = 'posix' | 'powershell' | 'cmd'
@@ -19,7 +13,7 @@ export function isPosixStartupShell(shell: AgentStartupShell): boolean {
 }
 
 export type StartupCommandTokens =
-  | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
+  | { ok: true; tokens: string[]; spans: commandTokens.CommandTokenSpan[] }
   | { ok: false; error: string }
 
 /** Odd backslashes make the quote literal to CommandLineToArgvW, so cmd/tokenizer word boundaries diverge. */
@@ -37,10 +31,11 @@ function tokenizeWindowsStartupCommand(
   rejectExpansions: boolean
 ): StartupCommandTokens {
   const tokens: string[] = []
-  const spans: CommandTokenSpan[] = []
+  const spans: commandTokens.CommandTokenSpan[] = []
   let token = ''
   let tokenStart = 0
   let divergesFromShell = false
+  let shellExpands = false
   let quote: "'" | '"' | null = null
   let tokenStarted = false
   for (let index = 0; index < value.length; index += 1) {
@@ -91,12 +86,14 @@ function tokenizeWindowsStartupCommand(
         quote === '"' &&
         char === '$' &&
         (value[index + 1] === '(' || value[index + 1] === '{')
-      // quotePowerShellLiteral doubles ‘ ’ ‚ ‛; a lone one stays text so typed smart apostrophes still launch.
+      // cmd expands %VAR% inside quotes too; ! stays literal, as Orca's cmd quoting assumes delayed expansion is off.
+      shellExpands ||= shell === 'cmd' ? char === '%' : quote === '"' && char === '$'
+      // ps.quotePowerShellLiteral doubles ‘ ’ ‚ ‛; a lone one stays text so typed smart apostrophes still launch.
       if (
         shell === 'powershell' &&
         quote === "'" &&
-        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(char) &&
-        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(value[index + 1])
+        ps.POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(char) &&
+        ps.POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(value[index + 1])
       ) {
         token += value[index + 1]
         index += 1
@@ -144,10 +141,11 @@ function tokenizeWindowsStartupCommand(
     } else if (/\s/.test(char)) {
       if (tokenStarted) {
         tokens.push(token)
-        spans.push({ start: tokenStart, end: index, divergesFromShell })
+        spans.push({ start: tokenStart, end: index, divergesFromShell, shellExpands })
         token = ''
         tokenStarted = false
         divergesFromShell = false
+        shellExpands = false
       }
     } else {
       if (!tokenStarted) {
@@ -162,6 +160,8 @@ function tokenizeWindowsStartupCommand(
           ('(){}'.includes(char) ||
             (char === '#' && !tokenStarted) ||
             (char === '$' && (value[index + 1] === '(' || value[index + 1] === '{'))))
+      shellExpands ||=
+        shell === 'cmd' ? char === '%' : char === '$' || (char === '@' && !tokenStarted)
       token += char
       tokenStarted = true
     }
@@ -171,7 +171,7 @@ function tokenizeWindowsStartupCommand(
   }
   if (tokenStarted) {
     tokens.push(token)
-    spans.push({ start: tokenStart, end: value.length, divergesFromShell })
+    spans.push({ start: tokenStart, end: value.length, divergesFromShell, shellExpands })
   }
   return { ok: true, tokens, spans }
 }
@@ -184,7 +184,7 @@ export function tokenizeStartupCommand(
   const rejectExpansions = options?.rejectExpansions === true
   // Unix settings text is tokenized once then re-quoted, so workspace shells must not change its meaning. Windows shells reparse the built line separately.
   return shell === 'posix'
-    ? tokenizeCustomCommandTemplate(value, 'escape', rejectExpansions)
+    ? commandTokens.tokenizeCustomCommandTemplate(value, 'escape', rejectExpansions)
     : tokenizeWindowsStartupCommand(value, shell, rejectExpansions)
 }
 
@@ -244,7 +244,7 @@ function quoteCmdStartupArg(value: string): string {
 
 export function quoteStartupArg(value: string, shell: AgentStartupShell): string {
   if (shell === 'powershell') {
-    return quotePowerShellLiteral(value)
+    return ps.quotePowerShellLiteral(value)
   }
   if (shell === 'cmd') {
     return quoteCmdStartupArg(value)

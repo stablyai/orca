@@ -4,6 +4,7 @@ import {
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { joinPath, getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -148,22 +149,30 @@ export async function openQuickOpenFile(
   }
   assertCurrent()
   const store = useAppStore.getState()
-  const fileId = store.openFile({
-    filePath,
-    relativePath,
-    worktreeId,
-    runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
-    ...(route.connectionId && getRelativePathInsideRoot(filePath, root) === null
-      ? { externalSshTargetId: route.connectionId }
-      : {}),
-    ...(terminalArtifactGrantId
-      ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
-      : {}),
-    language: detectLanguage(filePath),
-    mode: 'edit'
-  })
+  const opened = store.openFile(
+    {
+      filePath,
+      relativePath,
+      worktreeId,
+      runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
+      ...(route.connectionId && getRelativePathInsideRoot(filePath, root) === null
+        ? { externalSshTargetId: route.connectionId }
+        : {}),
+      ...(terminalArtifactGrantId
+        ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
+        : {}),
+      language: detectLanguage(filePath),
+      mode: 'edit'
+    },
+    { requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+  )
   if (!literalSelected && navigation.line !== undefined) {
-    if (detectLanguage(filePath) === 'markdown') {
+    const fileId = typeof opened === 'string' ? opened : await opened
+    assertCurrent()
+    if (!fileId) {
+      return
+    }
+    if (lineRevealNeedsSourceView(filePath, detectLanguage(filePath))) {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }
     scheduleEditorLineReveal(

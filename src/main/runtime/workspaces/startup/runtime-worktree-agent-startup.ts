@@ -1,33 +1,26 @@
+import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { resolveWorktreeStartupDraftAgent } from './runtime-worktree-draft-agent'
+export { resolveWorktreeStartupDraftAgent } from './runtime-worktree-draft-agent'
 import {
   prepareWorktreeModelStartupInputs,
   type WorktreeModelStartupEnvironment
 } from './runtime-worktree-model-startup'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
 import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import { repoIsRemote } from '../../../../shared/agent-launch/startup/agent-launch-remote'
-import { getRepoSshConnectionId } from '../../../../shared/execution-host/execution-host'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  isTuiAgentEnabled,
-  pickTuiAgent
-} from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
-import {
-  buildAgentDraftLaunchPlan,
-  buildAgentStartupPlan
-} from '../../../../shared/agent-launch/startup/tui-agent-startup'
+import * as startup from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { planStartupWithPromptCandidate } from '../../../../shared/agent-launch/startup/startup-line-prompt-carry'
 import {
   launchHostProvesAgentInFront,
   nameLocalTypedLineShell
 } from '../../terminal/launch/agent-launch-typed-line-shell'
-import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection'
-import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 
@@ -56,38 +49,6 @@ type StartupEnvironment = WorktreeModelStartupEnvironment & {
   suppressStartupUpdatePrompt?: boolean
   /** Caller-supplied telemetry attribution, validated leniently at the host boundary. */
   launchSource?: string
-}
-
-/** Choose requested, default or execution-host-detected agent; null means no agent. */
-export async function resolveWorktreeStartupDraftAgent(
-  environment: Pick<StartupEnvironment, 'repo' | 'settings'> & { requestedAgent?: TuiAgent }
-): Promise<TuiAgent | null> {
-  const { repo, settings } = environment
-  const preferredAgent = environment.requestedAgent ?? settings.defaultTuiAgent
-  // Blank explicitly requests a shell; linked drafts must not auto-pick an agent.
-  if (preferredAgent === 'blank') {
-    return null
-  }
-  if (isTuiAgent(preferredAgent) && isTuiAgentEnabled(preferredAgent, settings.disabledTuiAgents)) {
-    return preferredAgent
-  }
-  let detected: string[] = []
-  // Detect on the execution host; raw connectionId misses executionHostId-only SSH repos.
-  const sshConnectionId = getRepoSshConnectionId(repo)
-  try {
-    // Sparse launch environments may lack host detection dependencies.
-    // Disabled agents cannot be picked here, so background detection never probes them (#34635).
-    detected = await detectAgentsOnHost(
-      sshConnectionId ? { kind: 'ssh', connectionId: sshConnectionId } : { kind: 'local' },
-      {
-        disabledTuiAgents: settings.disabledTuiAgents,
-        ...agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
-      }
-    )
-  } catch {
-    detected = []
-  }
-  return pickTuiAgent(null, detected.filter(isTuiAgent), settings.disabledTuiAgents)
 }
 
 export async function buildWorktreeStartupForDraft(
@@ -127,7 +88,7 @@ export async function buildWorktreeStartupForDraft(
       : {})
   })
   const prepared = await prepareWorktreeModelStartupInputs(
-    resolvedInputs,
+    await withAntigravityAgentViewOnStart(resolvedInputs),
     launchRuntime,
     environment
   )
@@ -135,7 +96,7 @@ export async function buildWorktreeStartupForDraft(
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
   const draftPlan = prepared.launchConfig
     ? null
-    : buildAgentDraftLaunchPlan({ ...launchArgs, draft: content })
+    : startup.buildAgentDraftLaunchPlan({ ...launchArgs, draft: content })
   if (draftPlan) {
     return {
       agent,
@@ -146,15 +107,17 @@ export async function buildWorktreeStartupForDraft(
           ? { startupCommandDelivery: draftPlan.startupCommandDelivery }
           : {}),
         ...(draftPlan.env ? { env: draftPlan.env } : {}),
+        ...(draftPlan.sessionOptions ? { sessionOptions: draftPlan.sessionOptions } : {}),
         telemetry
       },
       launchRuntime
     }
   }
-  const startupPlan = buildAgentStartupPlan({
+  const startupPlan = startup.buildAgentStartupPlan({
     ...launchArgs,
     prompt: '',
-    allowEmptyPromptLaunch: true
+    allowEmptyPromptLaunch: true,
+    pastesPromptAfterStart: true
   })
   if (!startupPlan) {
     return null
@@ -168,6 +131,7 @@ export async function buildWorktreeStartupForDraft(
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry
     },
     draftPaste: { agent, content },
@@ -182,7 +146,7 @@ export async function buildWorktreeStartupForAgent(
     launchPreferences?: AgentLaunchPreferences
     toSessionOptions: (
       preferences?: AgentLaunchPreferences
-    ) => Parameters<typeof buildAgentStartupPlan>[0]['sessionOptions'] | undefined
+    ) => Parameters<typeof startup.buildAgentStartupPlan>[0]['sessionOptions'] | undefined
     /** Caller delivers any uncarried prompt; report typed-line carry. Absent preserves CLI behavior. */
     onPromptCarry?: (carried: boolean) => void
     /** Plan the full line at any size; onPromptCarry still reports a prompt the plan moved after startup. */
@@ -212,13 +176,13 @@ export async function buildWorktreeStartupForAgent(
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   })
   const prepared = await prepareWorktreeModelStartupInputs(
-    resolvedInputs,
+    await withAntigravityAgentViewOnStart(resolvedInputs),
     launchRuntime,
     environment
   )
   const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
-  let startupPlan: ReturnType<typeof buildAgentStartupPlan>
+  let startupPlan: ReturnType<typeof startup.buildAgentStartupPlan>
   if (environment.onPromptCarry && !environment.forceLine) {
     const offered = planStartupWithPromptCandidate(planInputs, prompt, {
       shellName: nameLocalTypedLineShell({
@@ -237,7 +201,11 @@ export async function buildWorktreeStartupForAgent(
       environment.onPromptCarry(offered.promptCarried)
     }
   } else {
-    startupPlan = buildAgentStartupPlan({ ...planInputs, prompt, allowEmptyPromptLaunch: true })
+    startupPlan = startup.buildAgentStartupPlan({
+      ...planInputs,
+      prompt,
+      allowEmptyPromptLaunch: true
+    })
     if (startupPlan && prompt.trim()) {
       environment.onPromptCarry?.(startupPlan.followupPrompt === null)
     }
@@ -254,6 +222,7 @@ export async function buildWorktreeStartupForAgent(
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },
     launchRuntime,

@@ -1,11 +1,9 @@
-import {
-  fetchMistralVibeUsage,
-  mistralVibeUsageAccountId
-} from '../../mistral-vibe/mistral-vibe-usage-fetcher'
-import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import { installMistralVibeUsageSource } from './provider-mistral-vibe-usage'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import * as hookProof from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
@@ -54,16 +52,10 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  void agentView.reconcile(store.getSettings())
+  const reconcileAgentView = createAgentViewReconciler(store, agentView)
+  reconcileAgentView(hookProof.ensureAgentHookBirthProof(store))
   const rateLimits = new RateLimitService()
-  rateLimits.setMistralVibeUsageSource({
-    accountId: mistralVibeUsageAccountId,
-    read: fetchMistralVibeUsage
-  })
-  getManagedDataAccountService().onChanged(() => {
-    rateLimits.invalidateMistralVibeUsage()
-    void rateLimits.refreshMistralVibe().catch(() => {})
-  })
+  installMistralVibeUsageSource(rateLimits)
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
   }
@@ -79,12 +71,38 @@ export function createProviderAccountServices(
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
-  const codexAccounts = new CodexAccountService(
-    store,
-    rateLimits,
-    codexRuntimeHome,
-    options.codexAccountLifecycle
-  )
+  const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
+    ...options.codexAccountLifecycle,
+    // Reauthenticating a managed Codex account rewrites auth.json in place; recycle stale app-servers.
+    onAccountReauthenticated: async (account) => {
+      try {
+        await options.codexAccountLifecycle?.onAccountReauthenticated?.(account)
+      } catch (error: unknown) {
+        console.warn('[accounts] Codex reauthentication lifecycle hook failed:', error)
+      }
+      try {
+        const [
+          { retireCodexAuthForHome },
+          { releaseIdleChatsOnOtherAccount },
+          { normalizeRuntimePathForComparison }
+        ] = await Promise.all([
+          import('../../codex/structured/launch/codex-auth-retirement'),
+          import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'),
+          import('../../../shared/file-access/cross-platform-path')
+        ])
+        retireCodexAuthForHome(account.codexHome, account.accountId)
+        const targetHome = normalizeRuntimePathForComparison(account.codexHome)
+        await releaseIdleChatsOnOtherAccount(
+          getStructuredAgentSessionHost(),
+          'codex',
+          () => true,
+          (homePath) => normalizeRuntimePathForComparison(homePath) === targetHome
+        )
+      } catch (error: unknown) {
+        console.warn('[accounts] Failed to recycle Codex chats after reauthentication:', error)
+      }
+    }
+  })
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
@@ -118,7 +136,7 @@ export function createProviderAccountServices(
       .then(({ noteChatNotMovedToAccount }) =>
         noteChatNotMovedToAccount(getStructuredAgentSessionHost(), {
           ...chat,
-          to: AGY_HOST_SELECTION.label(chat.to) ?? 'the selected account'
+          to: AGY_HOST_SELECTION.label(chat.to)
         })
       )
       .catch((error: unknown) => {
@@ -142,7 +160,14 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    void agentView.reconcile(settings)
+    reconcileAgentView(hookProof.pendingAgentHookBirthProof(), settings)
+    if (
+      'agentHookAdmission' in updates ||
+      'agentStatusHooksEnabled' in updates ||
+      'disabledTuiAgents' in updates
+    ) {
+      claudeRuntimeAuth.router.resumeDeferredHooks()
+    }
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||

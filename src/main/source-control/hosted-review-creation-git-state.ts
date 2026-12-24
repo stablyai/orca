@@ -13,7 +13,6 @@ import {
   resolveConfiguredRemoteBranchName,
   resolveLocalBranchName
 } from '../git/refs/snapshot/branch-ref-snapshot-data'
-import { gitOptionalLocksDisabledEnv } from '../git/command-runner/git-environment/git-process-env'
 import {
   parsePorcelainV1Records,
   type PorcelainV1Record
@@ -28,6 +27,7 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
+import { iterateLines } from '../../shared/text/line-iteration'
 
 export function stripRefPrefix(ref: string): string {
   return normalizeHostedReviewHeadRef(ref)
@@ -48,24 +48,6 @@ type HostedReviewGitRun = (
   options?: HostedReviewGitRunOptions
 ) => Promise<{ stdout: string }>
 
-function* iterateGitOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
-}
-
 function parseSuffixRemoteRefs(
   output: string,
   base: string,
@@ -73,7 +55,7 @@ function parseSuffixRemoteRefs(
   allowRemoteShorthand: boolean
 ): string[] {
   const refs = new Set<string>()
-  for (const line of iterateGitOutputLines(output)) {
+  for (const line of iterateLines(output)) {
     const separator = line.indexOf(' ')
     if (separator === -1) {
       continue
@@ -273,11 +255,9 @@ export async function hasUncommittedChanges(
 ): Promise<boolean> {
   requireReachableGitRoute(executionHostId)
   // NUL-delimited raw paths keep Git quoting from defeating shared-link matching.
-  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z'], {
+  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z', '--no-renames'], {
     cwd: repoPath,
-    ...getHostedReviewLocalGitOptions(options),
-    // Avoid optional index locks while users run Git commands.
-    env: gitOptionalLocksDisabledEnv()
+    ...getHostedReviewLocalGitOptions(options)
   })
   const records = parsePorcelainV1Records(stdout)
   if (records.length === 0) {
@@ -309,5 +289,9 @@ export async function getHostedReviewUpstreamStatus(
   options: HostedReviewExecutionOptions = {}
 ): Promise<GitUpstreamStatus> {
   requireReachableGitRoute(executionHostId)
-  return getUpstreamStatus(repoPath, undefined, getHostedReviewLocalGitOptions(options))
+  // Review creation only inspects hasUpstream/ahead/behind, never exact twin diffs.
+  return getUpstreamStatus(repoPath, undefined, {
+    ...getHostedReviewLocalGitOptions(options),
+    divergedProbeMode: 'fast'
+  })
 }

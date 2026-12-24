@@ -1,5 +1,6 @@
 mod canary;
 mod directory_names;
+mod file_watch;
 mod filter;
 #[cfg(target_os = "linux")]
 mod linux_inotify;

@@ -11,22 +11,9 @@ import type {
 import { captureDataAccountCredentials } from './credential-capture'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
 import { ManagedDataAccountCredentialBaselines } from './credential-baselines'
+import { managedDataAccountStateSchema } from './managed-data-account-state'
 
 import { mistralVibeAccountEnvironment } from '../../shared/agent-launch/environment/mistral-vibe-account-environment'
-
-const stateSchema = z.object({
-  accounts: z
-    .array(
-      z.object({
-        id: z.uuid(),
-        label: z.string().min(1).max(120),
-        integrations: z.array(z.string()).max(64),
-        createdAt: z.number()
-      })
-    )
-    .max(64),
-  activeAccountId: z.uuid().nullable()
-})
 
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()
@@ -41,7 +28,7 @@ export class ManagedDataAccountService {
     this.profileRemoval = new ManagedDataAccountProfileRemoval(
       root,
       (path) => this.assertOwned(path),
-      (contents) => stateSchema.parse(JSON.parse(contents)),
+      (contents) => managedDataAccountStateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
     if (existsSync(root)) {
@@ -114,15 +101,33 @@ export class ManagedDataAccountService {
     })
   }
 
+  /** With `when`, selects only while it holds for the current selection, so a person's pick wins. */
   select(
     provider: ManagedDataAccountProvider,
-    accountId: string | null
+    accountId: string | null,
+    when?: (activeAccountId: string | null) => boolean
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
+      const moves = when?.(state.activeAccountId) !== false
       const activeAccountId =
         accountId === null ? null : this.requireAccount(provider, accountId).id
-      return this.persist(provider, { ...state, activeAccountId })
+      return moves ? this.persist(provider, { ...state, activeAccountId }) : state
+    })
+  }
+
+  /** Marks a profile signed out after a sign-in failed on it; no `at` clears the mark. */
+  markSignedOut(provider: ManagedDataAccountProvider, id: string, at?: number): Promise<unknown> {
+    return this.mutate(async () => {
+      const state = this.list(provider)
+      const accounts: ManagedDataAccountsState['accounts'] = state.accounts.map(
+        ({ signedOutAt: prior, ...rest }) => {
+          const signedOutAt = rest.id.toLowerCase() === id.toLowerCase() ? at : prior
+          return signedOutAt === undefined ? rest : { ...rest, signedOutAt }
+        }
+      )
+      const changed = accounts.some((a, i) => a.signedOutAt !== state.accounts[i]?.signedOutAt)
+      return changed ? this.persist(provider, { ...state, accounts }) : state
     })
   }
 
@@ -142,11 +147,8 @@ export class ManagedDataAccountService {
   }
 
   launchEnvironment(provider: ManagedDataAccountProvider): Record<string, string> {
-    const state = this.list(provider)
-    if (!state.activeAccountId) {
-      return {}
-    }
-    return this.environmentForAccount(provider, state.activeAccountId)
+    const { activeAccountId } = this.list(provider)
+    return activeAccountId ? this.environmentForAccount(provider, activeAccountId) : {}
   }
 
   transcriptEnvironments(provider: ManagedDataAccountProvider): Record<string, string>[] {
@@ -230,14 +232,14 @@ export class ManagedDataAccountService {
 
   private readState(path: string): ManagedDataAccountsState {
     this.assertOwned(path)
-    return stateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+    return managedDataAccountStateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
   }
 
   private writeState(
     provider: ManagedDataAccountProvider,
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
-    const checked = stateSchema.parse(state)
+    const checked = managedDataAccountStateSchema.parse(state)
     const path = join(this.root, provider, 'accounts.json')
     if (existsSync(path)) {
       this.assertOwned(path)

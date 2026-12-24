@@ -1,16 +1,20 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { mistralVibeUsageUnavailable } from '../../mistral-vibe/mistral-vibe-usage-response'
+import type { SettledProviderResult } from './service-sibling-provider-result'
+import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type {
   ProviderRateLimits,
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceMistralVibeUsage extends RateLimitServiceFullCyclePreparation {
+  protected abstract fetchAll(options?: { force?: boolean }): Promise<void>
   private mistralUsagePending: Promise<void> | null = null
   private mistralUsageGeneration = 0
   private mistralUsageCancelled = false
   private mistralUsageSource: {
+    ownsDefault?: boolean
     accountId: () => string | null
     read: (signal: AbortSignal) => Promise<ProviderRateLimits>
   } | null = null
@@ -22,7 +26,27 @@ export abstract class RateLimitServiceMistralVibeUsage extends RateLimitServiceF
   }
 
   protected hasMistralVibeUsageSource(): boolean {
-    return this.mistralUsageSource !== null
+    return (
+      this.mistralUsageSource !== null &&
+      (this.mistralUsageSource.ownsDefault !== false || this.mistralAccountId() !== null)
+    )
+  }
+
+  protected startMistralVibeCycle(signal: AbortSignal) {
+    const generation = this.mistralUsageGeneration
+    const managed = this.hasMistralVibeUsageSource()
+    const task = managed ? this.fetchMistralVibeUsage(signal).catch(() => {}) : undefined
+    return {
+      managed,
+      task,
+      resolve: (
+        settled: SettledProviderResult | null,
+        cycle: Pick<FetchAllCyclePrepared, 'previousState' | 'providerSignals'>
+      ) =>
+        managed || generation !== this.mistralUsageGeneration
+          ? this.state.mistralVibe
+          : this.resolveMistralVibeFetch(settled, cycle)
+    }
   }
 
   private mistralAccountId(): string | null | undefined {
@@ -38,6 +62,9 @@ export abstract class RateLimitServiceMistralVibeUsage extends RateLimitServiceF
     RateLimitState,
     'mistralVibe' | 'mistralVibeAuthConfigured'
   > {
+    if (!this.hasMistralVibeUsageSource()) {
+      return { mistralVibe: this.state.mistralVibe }
+    }
     const accountId = this.mistralAccountId()
     const reading = this.state.mistralVibe
     const mistralVibe =
@@ -67,7 +94,9 @@ export abstract class RateLimitServiceMistralVibeUsage extends RateLimitServiceF
   }
 
   async refreshMistralVibe(): Promise<RateLimitState> {
-    await this.fetchMistralVibeUsage()
+    await (this.hasMistralVibeUsageSource()
+      ? this.fetchMistralVibeUsage()
+      : this.fetchAll({ force: true }))
     return this.getState()
   }
 

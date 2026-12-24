@@ -15,8 +15,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
+  isAgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
@@ -343,8 +343,10 @@ export function NativeChatComposerPermissionPicker({
       unconfirmed={!switchSupport && descriptor.valueSource === 'unknown'}
       appearance="icon"
       modes={modes}
-      activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
-      agent={agent ?? descriptor.kind.settingsAgent ?? null}
+      activeValue={
+        !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
+      }
+      agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
       disabled={!descriptor.settable}
       onSelect={(mode) => {
         // The report can match a new explicit pick while the chat still follows agent settings.

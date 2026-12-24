@@ -16,6 +16,13 @@ export type SessionSearchFileRow = {
   failedMtimeMs: number | null
   sessionRowId?: number | null
   cwdMissing?: boolean
+  /** Antigravity rows only: its renames never touch the transcript, so passes compare titles. */
+  title?: string | null
+}
+
+export type AntigravityColumnUpdate = {
+  column: 'cwd' | 'title'
+  values: readonly (readonly [path: string, value: string])[]
 }
 
 export type SessionSearchResumableCursor = TranscriptResumableCursor
@@ -47,7 +54,7 @@ export type SessionSearchIndexStore = Pick<
   | 'setRetentionCutoffMs'
 > & {
   readonly acceptingReads?: boolean
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean>
+  updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean>
   prepare?(): Promise<void>
   flush?(): Promise<void>
 }

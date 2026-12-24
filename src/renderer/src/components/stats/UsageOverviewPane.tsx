@@ -1,22 +1,19 @@
 import type { UsageProviderId } from './usage-overview-types'
-import { UsageOverviewProviders } from './UsageOverviewProviders'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
-import { CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
-import { useAppStore } from '../../store'
+import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview } from './usage-overview-model'
-import { formatCostWithCoverage, formatTokens } from './usage-formatters'
-import { DailyIntensityGrid, TokenMixBar } from './usage-overview-sections'
-import { getIntlLocale, translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatCostWithCoverage, formatTokens, formatUpdatedAt } from './usage-formatters'
+import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-
-const RECENT_DAY_COUNT = 42
 
 function formatPercent(value: number | null): string {
   if (value === null) {
@@ -25,42 +22,29 @@ function formatPercent(value: number | null): string {
   return `${Math.round(value * 100)}%`
 }
 
-function formatUpdatedAt(
-  timestamp: number | null,
-  t: Translate = translate,
-  intlLocale: string = getIntlLocale()
-): string {
-  if (!timestamp) {
-    return t('auto.components.stats.usageFormatters.notScannedYet', 'Not scanned yet')
-  }
-  return t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
-    time: new Date(timestamp).toLocaleString(intlLocale)
-  })
-}
-
 export function UsageOverviewPane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const claudeFailure = useAppStore((state) => state.claudeUsageFailure)
-  const claudeScanState = useAppStore((state) => state.claudeUsageScanState)
-  const claudeSummary = useAppStore((state) => state.claudeUsageSummary)
-  const claudeDaily = useAppStore((state) => state.claudeUsageDaily)
-  const codexFailure = useAppStore((state) => state.codexUsageFailure)
-  const codexScanState = useAppStore((state) => state.codexUsageScanState)
-  const codexSummary = useAppStore((state) => state.codexUsageSummary)
-  const codexDaily = useAppStore((state) => state.codexUsageDaily)
-  const openCodeFailure = useAppStore((state) => state.openCodeUsageFailure)
-  const openCodeScanState = useAppStore((state) => state.openCodeUsageScanState)
-  const openCodeSummary = useAppStore((state) => state.openCodeUsageSummary)
-  const openCodeDaily = useAppStore((state) => state.openCodeUsageDaily)
-  const mistralVibeFailure = useAppStore((state) => state.mistralVibeUsageFailure)
-  const museFailure = useAppStore((state) => state.museUsageFailure)
-  const mistralVibeScanState = useAppStore((state) => state.mistralVibeUsageScanState)
-  const museScanState = useAppStore((state) => state.museUsageScanState)
-  const mistralVibeSummary = useAppStore((state) => state.mistralVibeUsageSummary)
-  const museSummary = useAppStore((state) => state.museUsageSummary)
-  const mistralVibeDaily = useAppStore((state) => state.mistralVibeUsageDaily)
-  const museDaily = useAppStore((state) => state.museUsageDaily)
+  const claudeFailure = useAppStoreKey('claudeUsageFailure')
+  const claudeScanState = useAppStoreKey('claudeUsageScanState')
+  const claudeSummary = useAppStoreKey('claudeUsageSummary')
+  const claudeDaily = useAppStoreKey('claudeUsageDaily')
+  const codexFailure = useAppStoreKey('codexUsageFailure')
+  const codexScanState = useAppStoreKey('codexUsageScanState')
+  const codexSummary = useAppStoreKey('codexUsageSummary')
+  const codexDaily = useAppStoreKey('codexUsageDaily')
+  const openCodeFailure = useAppStoreKey('openCodeUsageFailure')
+  const openCodeScanState = useAppStoreKey('openCodeUsageScanState')
+  const openCodeSummary = useAppStoreKey('openCodeUsageSummary')
+  const openCodeDaily = useAppStoreKey('openCodeUsageDaily')
+  const museFailure = useAppStoreKey('museUsageFailure')
+  const museScanState = useAppStoreKey('museUsageScanState')
+  const museSummary = useAppStoreKey('museUsageSummary')
+  const museDaily = useAppStoreKey('museUsageDaily')
+  const mistralVibeFailure = useAppStoreKey('mistralVibeUsageFailure')
+  const mistralVibeScanState = useAppStoreKey('mistralVibeUsageScanState')
+  const mistralVibeSummary = useAppStoreKey('mistralVibeUsageSummary')
+  const mistralVibeDaily = useAppStoreKey('mistralVibeUsageDaily')
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
@@ -131,10 +115,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       openCodeSummary
     ]
   )
-  const recentDays = useMemo(
-    () => getRecentUsageDays(overview.daily, RECENT_DAY_COUNT),
-    [overview.daily]
-  )
+  const recentDays = useMemo(() => getRecentUsageDays(overview), [overview])
   const isScanning = overview.providers.some((provider) => provider.isScanning)
 
   const failures = [
@@ -308,7 +289,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                 )}
               </div>
             ) : overview.hasAnyData ? (
-              <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+              <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
                 <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
                 <TokenMixBar overview={overview} />
               </div>
@@ -317,17 +298,56 @@ export function UsageOverviewPane(): React.JSX.Element {
         ) : null}
       </section>
 
-      <UsageOverviewProviders
-        overview={overview}
-        knownProviders={{
-          claude: !!claudeScanState,
-          codex: !!codexScanState,
-          opencode: !!openCodeScanState,
-          'mistral-vibe': !!mistralVibeScanState,
-          muse: !!museScanState
-        }}
-        onEnable={handleEnable}
-      />
+      <section className="@container space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-semibold text-foreground">
+              {t('auto.components.stats.UsageOverviewPane.33f7b043d2', 'Providers')}
+            </h4>
+            <p className="text-xs text-muted-foreground">
+              {allProvidersKnown
+                ? t(
+                    'auto.components.stats.UsageOverviewPane.providersEnabledWithData',
+                    '{{enabled}} enabled - {{withData}} with data',
+                    { enabled: overview.enabledProviderCount, withData: overview.dataProviderCount }
+                  )
+                : '—'}
+            </p>
+          </div>
+          <Badge variant="outline" className="gap-1">
+            <Activity className="size-3" />
+            {t('auto.components.stats.UsageOverviewPane.sessionCount', '{{formatted}} sessions', {
+              count: overview.sessions,
+              formatted: overview.sessions.toLocaleString(intlLocale),
+              defaultValue_one: '{{formatted}} session'
+            })}
+          </Badge>
+        </div>
+        <div className="grid gap-3 @min-[580px]:grid-cols-2">
+          {overview.providers.map((provider) => (
+            <ProviderUsageRow
+              key={provider.id}
+              provider={provider}
+              totalTokens={overview.totalTokens}
+              stateKnown={!!knownProviders[provider.id]}
+              onEnable={() => {
+                recordFeatureInteraction('usage-tracking')
+                if (provider.id === 'claude') {
+                  void enableClaudeUsage()
+                } else if (provider.id === 'codex') {
+                  void enableCodexUsage()
+                } else if (provider.id === 'opencode') {
+                  void enableOpenCodeUsage()
+                } else if (provider.id === 'mistral-vibe') {
+                  void enableMistralVibeUsage()
+                } else {
+                  void enableMuseUsage()
+                }
+              }}
+            />
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

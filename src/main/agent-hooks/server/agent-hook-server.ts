@@ -317,6 +317,10 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       ? row.payload
       : null
   }
+
+  getHydratedLaunchTokenHashForPaneKey(paneKey: string): string | undefined {
+    return this.hydratedLaunchTokenHashByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
+  }
 }
 
 export const agentHookServer = new AgentHookServer()

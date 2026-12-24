@@ -27,6 +27,8 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
+  canKeepUsageSourceCache,
+  loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
   writeUsageSourceCache,
@@ -121,13 +123,22 @@ async function runScan(
       }
     }
     case 'codex': {
+      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
+        request.sourceCache,
+        'batched',
+        request.worktrees
+      )
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache, request.worktrees),
+        previous.sources,
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'codex',
@@ -175,14 +186,21 @@ async function runScan(
       }
     }
     case 'muse': {
+      const previous = await loadUsageSourceCache<MuseUsagePersistedFile>(
+        request.sourceCache,
+        'batched',
+        request.worktrees
+      )
       const result = await scanMuseUsageFiles(
         request.worktrees,
-        normalizeMuseUsagePersistedFiles(
-          await readUsageSourceCache<MuseUsagePersistedFile>(request.sourceCache, request.worktrees)
-        ),
+        normalizeMuseUsagePersistedFiles(previous.sources),
         onFilesScanned
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'muse',

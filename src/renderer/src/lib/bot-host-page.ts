@@ -1,7 +1,6 @@
-// Where a sign-in page for a host's bots opens. This app's own bots: as before. A paired server's
-// bots: always in that server's own page in Orca's browser, whatever the link setting says, so the
-// page has the server's own logins and its traffic, a 127.0.0.1 return included, goes through the
-// server. The link setting still picks foreground or background there.
+// Opens a bot host's page in this computer's browser for local bots, or in a paired server's own
+// Orca browser tab when a caller explicitly routes through the server's session (or falls back on
+// an older host). The link setting still picks foreground or background there.
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -15,7 +14,7 @@ import {
 import { getWorkspaceClientCreationActionPolicy } from './workspace/creation/surface-policy/client-creation-action-policy'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
 import type { AppState } from '@/store/types'
-import { openBotToolSignInPage } from '@/components/bots/bot-tool-sign-in-state'
+import { openBotToolSignInPage } from '@/components/bots/tools/bot-tool-sign-in-state'
 import { openAppHttpLink } from './browser/navigation/app-http-link-open'
 import type { OpenHttpLinkOptions } from './browser/navigation/http-link-destinations'
 import {

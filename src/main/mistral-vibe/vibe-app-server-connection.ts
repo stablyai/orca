@@ -93,7 +93,7 @@ export class VibeAppServerConnection extends AcpAgentConnection {
       schema,
       this.options.onAuthAnswered,
       received,
-      options?.rejected
+      options
     )
     let response: unknown
     try {

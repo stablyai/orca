@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  encodeTerminalStreamText,
-  TerminalStreamOpcode
+  TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY,
+  TerminalStreamOpcode,
+  decodeTerminalStreamFrame,
+  encodeTerminalStreamFrame,
+  encodeTerminalStreamText
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RuntimeTerminalWriter } from '../../../terminal/input/runtime-terminal-writer'
@@ -17,8 +20,9 @@ afterEach(() => {
 function unsequencedInputSender(
   runtime: unknown,
   terminal: string,
-  client?: TerminalViewportClient
-): (text: string) => void {
+  client?: TerminalViewportClient,
+  opts?: { supportsQueryReplyInputFlag?: boolean }
+): (text: string, flags?: number) => void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unsequenced input from a desktop stream only calls `runtime` and `notifyStreamWriteUnavailable`.
   const state = {
     runtime,
@@ -31,15 +35,17 @@ function unsequencedInputSender(
     client,
     isMobile: false,
     inputSessionId: null,
+    supportsQueryReplyInputFlag: opts?.supportsQueryReplyInputFlag ?? false,
     unsequencedInputTail: Promise.resolve(),
     desktopClaimTail: Promise.resolve(true)
   } as unknown as TerminalMultiplexStream
   const ledger = new TerminalInputSequenceLedger()
-  return (text) =>
+  return (text, flags) =>
     handleMultiplexInputFrame(state, ledger, stream, {
       opcode: TerminalStreamOpcode.Input,
       streamId: 1,
       seq: 0,
+      ...(flags ? { flags } : {}),
       payload: encodeTerminalStreamText(text)
     })
 }
@@ -164,5 +170,79 @@ describe('handleMultiplexInputFrame', () => {
     } finally {
       await runtime.onPtyExit('pty-1', 0)
     }
+  })
+
+  it('drops flagged synthetic replies while preserving user-typed modified F3 and legacy fallback', async () => {
+    const encodedReply = encodeTerminalStreamFrame({
+      opcode: TerminalStreamOpcode.Input,
+      streamId: 1,
+      seq: 7,
+      flags: TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY,
+      payload: encodeTerminalStreamText('\x1b[1;2R')
+    })
+    expect(encodedReply[3]).toBe(TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY)
+    expect(decodeTerminalStreamFrame(encodedReply)).toMatchObject({
+      opcode: TerminalStreamOpcode.Input,
+      streamId: 1,
+      seq: 7,
+      flags: TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY
+    })
+    const encodedKey = encodeTerminalStreamFrame({
+      opcode: TerminalStreamOpcode.Input,
+      streamId: 1,
+      seq: 8,
+      payload: encodeTerminalStreamText('\x1b[1;2R')
+    })
+    expect(encodedKey[3]).toBe(0)
+    expect(decodeTerminalStreamFrame(encodedKey)?.flags).toBeUndefined()
+
+    const sent: string[] = []
+    const runtime = {
+      isHostPaneTerminalQueryOwner: () => true,
+      sendTerminal: async (_handle: string, action: { text: string }) => {
+        sent.push(action.text)
+        return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+      }
+    }
+    const acks: { seq: number; kind: string }[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sequenced input exercises only runtime, ack emission, and stream fields.
+    const state = {
+      runtime,
+      notifyStreamWriteUnavailable: vi.fn(),
+      sendInputAck: (_stream: unknown, seq: number, kind: string) => acks.push({ seq, kind })
+    } as unknown as TerminalMultiplexConnection
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sequenced desktop stream reads only these fields.
+    const flaggedStream = {
+      terminal: 'terminal-1',
+      ptyId: 'pty-1',
+      isMobile: false,
+      inputSessionId: 'sess-1',
+      supportsQueryReplyInputFlag: true,
+      unsequencedInputTail: Promise.resolve(),
+      desktopClaimTail: Promise.resolve(true)
+    } as unknown as TerminalMultiplexStream
+    const ledger = new TerminalInputSequenceLedger()
+    handleMultiplexInputFrame(
+      state,
+      ledger,
+      flaggedStream,
+      decodeTerminalStreamFrame(encodedReply)!
+    )
+    handleMultiplexInputFrame(state, ledger, flaggedStream, decodeTerminalStreamFrame(encodedKey)!)
+    await vi.waitFor(() =>
+      expect(acks).toEqual([
+        { seq: 7, kind: 'applied' },
+        { seq: 8, kind: 'applied' }
+      ])
+    )
+    expect(sent).toEqual(['\x1b[1;2R'])
+
+    // Older viewers without inputQueryReplyFlag still drop byte-shaped replies.
+    const legacySend = unsequencedInputSender(runtime, 'terminal-1', undefined, {
+      supportsQueryReplyInputFlag: false
+    })
+    legacySend('\x1b[?1;2c')
+    legacySend('ok')
+    await vi.waitFor(() => expect(sent).toEqual(['\x1b[1;2R', 'ok']))
   })
 })

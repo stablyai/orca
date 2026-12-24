@@ -1,4 +1,4 @@
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslGitForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -14,6 +14,7 @@ import {
   buildRuntimeSetupReceipt,
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
+import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -25,9 +26,13 @@ import { waitForStructuredSetup } from '../../rpc/methods/agent-launch/agent-lau
 
 import { throwCreatedModelRefusal } from '../startup/worktree-model-startup-refusal'
 
-export type RuntimeGroupFolderCreateInput = FolderWorkspaceCreateInput &
+export type RuntimeGroupFolderCreateInput = Omit<
+  FolderWorkspaceCreateInput,
+  'startupSessionOptions'
+> &
   Pick<
     RuntimeManagedWorktreeCreateArgs,
+    | 'startupSessionOptions'
     | 'startupCwd'
     | 'startupPaneKey'
     | 'startupAccountEnv'
@@ -56,6 +61,7 @@ export async function prepareGroupFolderCreation(args: {
   group: ProjectGroup
   workspace: FolderWorkspace
   settings: ReturnType<RuntimeStore['getSettings']>
+  trust?: UnattendedSetupTrustContext
   ports: RuntimeLocalWorktreeTerminalPorts
   startupEnvironment: Parameters<typeof resolveManagedWorktreeCreateStartup>[1]
   wait: (handle: string, signal: AbortSignal) => Promise<{ exitCode: number | null }>
@@ -70,7 +76,7 @@ export async function prepareGroupFolderCreation(args: {
       if (
         !groupFolderCreationIsUserAct(input) &&
         input.setupDecision !== 'run' &&
-        (await blockedWslDistroForPath(owner.path))
+        (await blockedWslGitForPath(owner.path))
       ) {
         throw new Error('The group’s WSL distro is not running.')
       }
@@ -84,6 +90,7 @@ export async function prepareGroupFolderCreation(args: {
           workspacePath: workspace.folderPath
         },
         settings: args.settings,
+        trust: args.trust,
         runtimeTarget: undefined,
         shouldUseSetupRunner: true
       })

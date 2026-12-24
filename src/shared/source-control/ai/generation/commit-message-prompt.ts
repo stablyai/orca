@@ -104,6 +104,9 @@ export type CommandTokenSpan = {
   start: number
   end: number
   divergesFromShell: boolean
+  /** The shell would expand part of it (a variable, substitution, glob, or cmd `%VAR%`), so the
+   *  argv it yields at runtime can differ from the token. */
+  shellExpands: boolean
   /** A SHELL_SYNTAX character outside quotes and escapes; only tokenizeCustomCommandTemplate records it. */
   unquotedShellSyntax?: boolean
 }
@@ -131,6 +134,7 @@ export function tokenizeCustomCommandTemplate(
   let tokenStart = 0
   let divergesFromShell = false
   let unquotedShellSyntax = false
+  let shellExpands = false
   let quote: '"' | "'" | null = null
   let i = 0
 
@@ -150,6 +154,7 @@ export function tokenizeCustomCommandTemplate(
       // Expansion bodies can reopen nested shell quotes, invalidating tokenizer word boundaries.
       divergesFromShell ||=
         quote === '"' && (ch === '`' || (ch === '$' && '({'.includes(template[i + 1] ?? '\0')))
+      shellExpands ||= quote === '"' && (ch === '$' || ch === '`')
       if (ch === quote) {
         quote = null
         i++
@@ -187,11 +192,18 @@ export function tokenizeCustomCommandTemplate(
     if (/\s/.test(ch)) {
       if (inToken) {
         tokens.push(current)
-        spans.push({ start: tokenStart, end: i, divergesFromShell, unquotedShellSyntax })
+        spans.push({
+          start: tokenStart,
+          end: i,
+          divergesFromShell,
+          shellExpands,
+          unquotedShellSyntax
+        })
         current = ''
         inToken = false
         divergesFromShell = false
         unquotedShellSyntax = false
+        shellExpands = false
       }
       i++
       continue
@@ -207,6 +219,7 @@ export function tokenizeCustomCommandTemplate(
       (ch === '#' && !inToken) ||
       (ch === '$' && '({\'"'.includes(template[i + 1] ?? '\0'))
     unquotedShellSyntax ||= SHELL_SYNTAX.test(ch)
+    shellExpands ||= '$`*?['.includes(ch)
     current += ch
     inToken = true
     i++
@@ -217,7 +230,13 @@ export function tokenizeCustomCommandTemplate(
   }
   if (inToken) {
     tokens.push(current)
-    spans.push({ start: tokenStart, end: template.length, divergesFromShell, unquotedShellSyntax })
+    spans.push({
+      start: tokenStart,
+      end: template.length,
+      divergesFromShell,
+      shellExpands,
+      unquotedShellSyntax
+    })
   }
   return { ok: true, tokens, spans }
 }

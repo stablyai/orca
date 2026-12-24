@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
@@ -6,12 +6,13 @@ import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { recomputeOn } from '../../hooks/recompute-on'
+import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
@@ -19,15 +20,18 @@ import { MobileMediaPlayback } from '../media/MobileMediaPlayback'
 import { MobileDocumentPreview } from '../media/MobileDocumentPreview'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { isOfficeDocumentMime, mobileFileMediaMime } from '../media/mobile-file-media'
-import { createMobileMediaSink } from '../media/mobile-media-preview-cache'
+import {
+  assertMobileImagePreviewWithinLimits,
+  createMobileMediaSink
+} from '../media/mobile-media-preview-cache'
 import {
   isProgressiveMp4Candidate,
   prepareProgressiveMp4Stream,
   type MobileProgressiveMediaStream
 } from '../media/mobile-progressive-media-source'
 import {
-  createMobileChatAttachmentReader,
-  TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+  TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
+  useMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
 import {
   attachmentBase64Ranges,
@@ -35,22 +39,10 @@ import {
 } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
 import { attachmentTextChunkSchema } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
-import {
-  assertRasterImagePreviewWithinLimits,
-  RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
-} from '../../../../src/shared/file-preview/raster-image-preview-limits'
+import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
-import {
-  filePreviewForPath,
-  isRasterImagePath
-} from '../../../../src/shared/file-preview/file-preview-kind'
-import {
-  nativeChatAttachmentPreviewKind,
-  type NativeChatAttachmentPreviewKind
-} from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
-import { MobileChatAttachmentPreview } from './MobileChatAttachmentPreview'
-import { MobileChatAttachmentMarkdownPreview } from './MobileChatAttachmentMarkdownPreview'
-import { isMarkdownPath } from '../explorer/file-tree'
+import { filePreviewForPath } from '../../../../src/shared/file-preview/file-preview-kind'
+import type { NativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
@@ -61,28 +53,14 @@ type State =
   | { status: 'ready'; uri?: string; stream?: MobileProgressiveMediaStream; size: number }
   | { status: 'error'; error: unknown }
 
-export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
-  const path = params.absolutePath ?? ''
-  const kind = nativeChatAttachmentPreviewKind(path)
-  // Markdown attachments render as prose with a Preview/Source switch and workspace-resolved file links.
-  if (kind === 'text' && isMarkdownPath(path)) {
-    return <MobileChatAttachmentMarkdownPreview params={params} />
-  }
-  // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be
-  // checked before decoding (AVIF) gets the no-preview state.
-  return kind === 'text' ||
-    kind === 'csv' ||
-    filePreviewForPath(path)?.mimeType === 'image/svg+xml' ? (
-    <MobileChatAttachmentPreview params={params} />
-  ) : (
-    <MobileChatAttachmentFilePreview
-      params={params}
-      kind={kind === 'image' && !isRasterImagePath(path) ? 'none' : kind}
-    />
+function isSettledChatAttachmentState(state: State): boolean {
+  return (
+    state.status === 'ready' ||
+    (state.status === 'error' && state.error instanceof AttachmentOverSizeLimitError)
   )
 }
 
-function MobileChatAttachmentFilePreview({
+export function MobileChatAttachmentFilePreview({
   params,
   kind
 }: {
@@ -99,34 +77,42 @@ function MobileChatAttachmentFilePreview({
   const name = chatTextAttachmentName(path)
   const mimeType = filePreviewForPath(path)?.mimeType ?? 'application/octet-stream'
   const viewable = kind === 'image' || kind === 'audio' || kind === 'video'
-  const connectedAt = client?.getLastConnectedAt()
-  const generation = client?.getGeneration?.()
-  const read = useMemo(
-    () =>
-      recomputeOn([connectedAt, generation, clientState], () =>
-        createMobileChatAttachmentReader(client)
-      ),
-    [client, connectedAt, generation, clientState]
-  )
+  const read = useMobileChatAttachmentReader(client, clientState)
   const [attempt, setAttempt] = useState(0)
   const [fullDownloadPath, setFullDownloadPath] = useState<string | null>(null)
   const fallbackSeedRef = useRef<{
     path: string
-    read: typeof read
     size: number
     snapshot: string
     firstBytes: Uint8Array
   } | null>(null)
   const forceFullDownload = fullDownloadPath === path
   const [state, setState] = useState<State>({ status: 'loading', bytes: 0, total: 0 })
+  const ready = client !== null && clientState === 'connected'
+  const readRef = useRef(read)
+  const readyRef = useRef(ready)
+  useEffect(() => {
+    readRef.current = read
+    readyRef.current = ready
+  })
+  // Keep downloaded attachments across drops; retry when connected again if the load did not settle.
+  useRetryOnReadyResource(
+    ready && viewable ? read : null,
+    isSettledChatAttachmentState(state),
+    () => setAttempt((value) => value + 1)
+  )
   useEffect(() => {
     if (!viewable) {
+      return
+    }
+    setState({ status: 'loading', bytes: 0, total: 0 })
+    if (!readyRef.current) {
       return
     }
     const controller = new AbortController()
     const sink = createMobileMediaSink(path, mimeType)
     let activeStream: MobileProgressiveMediaStream | null = null
-    setState({ status: 'loading', bytes: 0, total: 0 })
+    const activeRead = readRef.current
     void (async () => {
       const ATTACHMENT_CHANGED_ERROR = 'Attachment changed while it was loading.'
       const readSnapshotChunk = async (
@@ -136,7 +122,7 @@ function MobileChatAttachmentFilePreview({
         signal: AbortSignal
       ): Promise<Uint8Array> => {
         const reply = attachmentTextChunkSchema.parse(
-          await read({ path, offset, length, expectedSnapshot: snapshot }, signal)
+          await readRef.current({ path, offset, length, expectedSnapshot: snapshot }, signal)
         )
         const bytes = decodeCanonicalBase64Bytes(reply.contentBase64)
         if (
@@ -173,7 +159,7 @@ function MobileChatAttachmentFilePreview({
       }
       const savedSeed = fallbackSeedRef.current
       fallbackSeedRef.current = null
-      if (forceFullDownload && savedSeed && savedSeed.path === path && savedSeed.read === read) {
+      if (forceFullDownload && savedSeed && savedSeed.path === path) {
         return finishFromSnapshot(savedSeed.snapshot, savedSeed.size, savedSeed.firstBytes)
       }
       if (
@@ -186,7 +172,10 @@ function MobileChatAttachmentFilePreview({
         try {
           // First read learns size + snapshot and fetches chunk 0 in one round trip (no 1-byte probe).
           const first = attachmentTextChunkSchema.parse(
-            await read({ path, offset: 0, length: ATTACHMENT_RANGE_CHUNK_BYTES }, controller.signal)
+            await activeRead(
+              { path, offset: 0, length: ATTACHMENT_RANGE_CHUNK_BYTES },
+              controller.signal
+            )
           )
           if (first.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
             throw new AttachmentOverSizeLimitError()
@@ -235,7 +224,7 @@ function MobileChatAttachmentFilePreview({
           return null
         }
         if (stream && firstRead) {
-          fallbackSeedRef.current = { path, read, ...firstRead }
+          fallbackSeedRef.current = { path, ...firstRead }
           activeStream = stream
           return { stream, size: firstRead.size }
         }
@@ -249,9 +238,10 @@ function MobileChatAttachmentFilePreview({
       let size = 0
       // Each range is decoded and handed on as it arrives; no whole-file base64 is ever held.
       for await (const range of attachmentBase64Ranges(
-        (request) => read(request, controller.signal),
+        (request) => activeRead(request, controller.signal),
         path,
-        AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+        { concurrency: 2, slowRangeMs: 4_000 }
       )) {
         const bytes = decodeCanonicalBase64Bytes(range.base64)
         if (!bytes) {
@@ -269,13 +259,7 @@ function MobileChatAttachmentFilePreview({
       }
       // The header must pass the preview pixel limit before the phone decodes the image.
       if (kind === 'image') {
-        const joined = new Uint8Array(headerBytes)
-        let at = 0
-        for (const bytes of header) {
-          joined.set(bytes, at)
-          at += bytes.length
-        }
-        assertRasterImagePreviewWithinLimits(joined, mimeType)
+        assertMobileImagePreviewWithinLimits(header, headerBytes, mimeType)
       }
       if (controller.signal.aborted) {
         return null
@@ -284,10 +268,13 @@ function MobileChatAttachmentFilePreview({
     })().then(
       (ready) => ready && !controller.signal.aborted && setState({ status: 'ready', ...ready }),
       (error: unknown) => {
-        sink.dispose()
         if (!controller.signal.aborted) {
           setState({ status: 'error', error })
+          // Releases the waiter of a range still in flight.
+          controller.abort()
         }
+        // Releases the collected bytes, also when the load was already aborted.
+        sink.dispose()
       }
     )
     return () => {
@@ -295,7 +282,7 @@ function MobileChatAttachmentFilePreview({
       activeStream?.dispose()
       sink.dispose()
     }
-  }, [attempt, forceFullDownload, kind, mimeType, path, read, viewable])
+  }, [attempt, forceFullDownload, kind, mimeType, path, viewable])
 
   const size = state.status === 'ready' ? state.size : state.status === 'loading' ? state.total : 0
   const type = (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? 'file').toUpperCase()
@@ -332,10 +319,10 @@ function MobileChatAttachmentFilePreview({
         <MobileLoadErrorState
           error={
             state.error instanceof AttachmentOverSizeLimitError
-              ? new Error(
-                  t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
-                )
-              : state.error
+              ? t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
+              : state.error instanceof Error
+                ? formatAttachmentPreviewError(state.error.message, t)
+                : state.error
           }
           onRetry={() => setAttempt(attempt + 1)}
         />
@@ -363,9 +350,16 @@ function MobileChatAttachmentFilePreview({
           mimeType={mimeType}
           title={name}
           onStreamFallback={() => setFullDownloadPath(path)}
+          onStreamError={(message) => setState({ status: 'error', error: new Error(message) })}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )
+  } else if (!ready) {
+    body = (
+      <View style={styles.state}>
+        <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
+      </View>
+    )
   } else {
     const progressPercent =
       state.total > 0 ? Math.min(100, Math.round((state.bytes / state.total) * 100)) : 0

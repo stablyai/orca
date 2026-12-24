@@ -1,9 +1,4 @@
-import {
-  awaitProviderChildSpawn,
-  directOwnerUnreaped,
-  ignoreProviderTransportError,
-  type ProviderChild
-} from './provider-child'
+import * as childState from './provider-child'
 import { ProviderStderrTail, STDERR_TAIL_MAX_CHARS } from './provider-stderr-tail'
 import { DirectProviderChild } from './direct-provider-child'
 import { registerAgentProcess } from '../memory/agent-process-registry'
@@ -24,17 +19,16 @@ import {
 } from './provider-process-teardown'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { providerSpawnAbsence, type ProviderSpawnAbsence } from './provider-executable-missing'
-import {
-  acceptProviderWriterClose,
-  closeProviderProcess,
-  rootOnlyProviderClosePolicy,
-  type ProviderProcessCloseOptions,
-  type ProviderProcessClosePolicy,
-  type ProviderProcessCloseResult,
-  type ProviderProcessTree
-} from './provider-process-close'
+import type { ProviderRelayFailure } from '../daemon/protocol/daemon-provider-relay-protocol'
+import * as closing from './provider-process-close'
 
 export { STDERR_TAIL_MAX_CHARS }
+
+export type ProviderRelayStopReason =
+  | ProviderRelayFailure
+  | 'idle-stopped'
+  | 'cap-stopped'
+  | 'closed'
 
 export type ProviderProcessExit = {
   code: number | null
@@ -42,12 +36,16 @@ export type ProviderProcessExit = {
   processless: boolean
   /** Root absence is known independently of the missing CLI wait status. */
   outcomeLost?: true
+  /** The CLI's native owner ended without reporting it, as when both are killed from outside Orca. */
+  ownerLost?: true
+  /** Why the terminal daemon stopped a relayed agent itself; absent for the agent's own exit. */
+  relayStop?: ProviderRelayStopReason
 }
 
 type ManagedProviderProcessOptions = {
   site: string
   /** Defaults to the root-only policy; only a provider with its own reaper overrides it. */
-  policy?: (supervised: boolean) => ProviderProcessClosePolicy
+  policy?: (supervised: boolean) => closing.ProviderProcessClosePolicy
   spawnImpl?: ProviderProcessSpawner
   /** False keeps the launch in this app even where the agent host is available. */
   allowHost?: boolean
@@ -56,7 +54,7 @@ type ManagedProviderProcessOptions = {
   platform?: NodeJS.Platform
   inheritedEnv?: NodeJS.ProcessEnv
   /** Defaults to accepting root exit or delivered writer termination without descendant proof. */
-  acceptClose?: (result: ProviderProcessCloseResult) => boolean
+  acceptClose?: (result: closing.ProviderProcessCloseResult) => boolean
   /** Defaults to `session`; a one-shot's stdin end completes its request instead of stopping it. */
   lifetime?: ProviderSupervisorLifetime
   onOutput?: () => void
@@ -67,7 +65,7 @@ type ManagedProviderProcessOptions = {
 }
 
 export type ManagedProviderProcess = {
-  child: ProviderChild
+  child: childState.ProviderChild
   supervised: boolean
   /** The spawn failed before a process existed: absence is proven, but no exit was observed. */
   readonly processless: boolean
@@ -76,7 +74,7 @@ export type ManagedProviderProcess = {
   /** A real CLI exit status was observed; absence or a processless spawn is not an outcome. */
   readonly rootExitObserved: boolean
   /** Retained close evidence on this handle; a late root event keeps its earlier diagnostic. */
-  readonly lastCloseResult: ProviderProcessCloseResult | null
+  readonly lastCloseResult: closing.ProviderProcessCloseResult | null
   /** First exit observation, including processless spawn failure; null before either is observed. */
   readonly exitStatus: ProviderProcessExit | null
   readonly exitPromise: Promise<void>
@@ -92,14 +90,14 @@ export type ManagedProviderProcess = {
   terminateTree(): Promise<ProviderProcessTeardownVerdict>
   /** A close joining one already in flight shares that close's grace. */
   close(
-    tree?: ProviderProcessTree,
-    options?: ProviderProcessCloseOptions
-  ): Promise<ProviderProcessCloseResult>
+    tree?: closing.ProviderProcessTree,
+    options?: closing.ProviderProcessCloseOptions
+  ): Promise<closing.ProviderProcessCloseResult>
   /** Writer retirement can finish while explicitly stricter tree cleanup remains retryable. */
   closeWriter(
-    tree: ProviderProcessTree,
-    options?: ProviderProcessCloseOptions
-  ): Promise<ProviderProcessCloseResult>
+    tree: closing.ProviderProcessTree,
+    options?: closing.ProviderProcessCloseOptions
+  ): Promise<closing.ProviderProcessCloseResult>
 }
 
 export function spawnManagedProviderProcess(
@@ -124,7 +122,7 @@ function manageProviderProcess(
   classifySpawnFailure?: typeof providerSpawnAbsence
 ): ManagedProviderProcess {
   const platform = options.platform ?? process.platform
-  const closePolicy = options.policy ?? rootOnlyProviderClosePolicy
+  const closePolicy = options.policy ?? closing.rootOnlyProviderClosePolicy
   const spec = createProviderSpawnSpec(
     launch,
     options.inheritedEnv ?? processEnvWithoutAgentSession(platform),
@@ -149,8 +147,10 @@ function manageProviderProcess(
   let observed: ProviderProcessExit | null = null
   let spawnFailed = false
   let spawnError: unknown = null
-  let lastCloseResult: ProviderProcessCloseResult | null = null
-  const exitProof = new RetryableProcessExitProof(options.acceptClose ?? acceptProviderWriterClose)
+  let lastCloseResult: closing.ProviderProcessCloseResult | null = null
+  const exitProof = new RetryableProcessExitProof(
+    options.acceptClose ?? closing.acceptProviderWriterClose
+  )
   let stderrDetached = false
   const stderr = new ProviderStderrTail(child, options)
   let resolveExit = (): void => {}
@@ -170,7 +170,8 @@ function manageProviderProcess(
       code,
       signal,
       processless: false,
-      ...(child.outcomeLost ? { outcomeLost: true } : {})
+      // Only a native owner loses an outcome; Orca never signals it, and it ignores TERM, INT and HUP.
+      ...(child.outcomeLost ? { outcomeLost: true, ownerLost: true } : {})
     })
   const onChildError = (error: unknown): void => {
     spawnFailed ||= child.pid === undefined
@@ -184,8 +185,8 @@ function manageProviderProcess(
   }
   const releaseChildErrorListener = (): void => {
     child.off('error', onChildError)
-    child.off('error', ignoreProviderTransportError)
-    child.on('error', ignoreProviderTransportError)
+    child.off('error', childState.ignoreProviderTransportError)
+    child.on('error', childState.ignoreProviderTransportError)
   }
   const observeExit = (exit: ProviderProcessExit): void => {
     if (observed) {
@@ -213,7 +214,7 @@ function manageProviderProcess(
   }
   child.on('exit', onChildExit).on('error', onChildError).on('close', onChildClose)
   // Hosted launches publish their pid only once the agent host starts them.
-  void awaitProviderChildSpawn(child).then(() => {
+  void childState.awaitProviderChildSpawn(child).then(() => {
     // A chat running Orca's copy holds that release until it exits.
     void noteRuntimeReleaseUser([spec.command, ...spec.args], child.pid)
     if (child.pid !== undefined && !agentMemoryRetired && !child.numericIdentityRetired) {
@@ -224,7 +225,9 @@ function manageProviderProcess(
         (child instanceof DirectProviderChild ? child.raw.pid : undefined) ?? child.pid,
         child.pid,
         () =>
-          (child instanceof DirectProviderChild ? directOwnerUnreaped(child.raw) : undefined) ??
+          (child instanceof DirectProviderChild
+            ? childState.directOwnerUnreaped(child.raw)
+            : undefined) ??
           (child.leaderExited !== true && child.numericIdentityRetired !== true)
       )
     }
@@ -250,7 +253,9 @@ function manageProviderProcess(
       supervised: spec.supervised
     })
 
-  const knownWriterClose = (tree?: ProviderProcessTree): ProviderProcessCloseResult | null => {
+  const knownWriterClose = (
+    tree?: closing.ProviderProcessTree
+  ): closing.ProviderProcessCloseResult | null => {
     if (!lastCloseResult?.killDelivered && tree?.killDelivered) {
       lastCloseResult = { root: rootVerdict(), tree: tree.treeVerdict, killDelivered: true }
     }
@@ -258,20 +263,20 @@ function manageProviderProcess(
   }
 
   const close = (
-    tree?: ProviderProcessTree,
-    closeOptions?: ProviderProcessCloseOptions
-  ): Promise<ProviderProcessCloseResult> =>
+    tree?: closing.ProviderProcessTree,
+    closeOptions?: closing.ProviderProcessCloseOptions
+  ): Promise<closing.ProviderProcessCloseResult> =>
     exitProof.run(async () => {
       const known = knownWriterClose(tree)
       if (known && !options.acceptClose) {
         return known
       }
       if (observed && !tree) {
-        const result: ProviderProcessCloseResult = { root: 'exited', tree: null }
+        const result: closing.ProviderProcessCloseResult = { root: 'exited', tree: null }
         lastCloseResult ??= result
         return result
       }
-      const result = await closeProviderProcess({
+      const result = await closing.closeProviderProcess({
         child,
         exitPromise,
         rootVerdict,

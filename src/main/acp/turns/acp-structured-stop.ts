@@ -30,7 +30,7 @@ function acpTurnInFlight(session: AcpStoppableSession): boolean {
 
 /** Stop reaches a running turn, held steers, or requests from the agent's own work. */
 export function acpStopHasWork(session: AcpStoppableSession): boolean {
-  return acpTurnInFlight(session) || session.turns.holdsSteers || session.prompts.size > 0
+  return acpTurnInFlight(session) || session.turns.holdsSteers() || session.prompts.size > 0
 }
 
 export async function cancelAcpTurn(
@@ -141,7 +141,7 @@ export async function settleAcpPermissionTransition(
     !session.ended &&
     !session.closeRequested &&
     !session.turns.running &&
-    !session.turns.holdsSteers &&
+    !session.turns.holdsSteers() &&
     session.lane.openTurnId === null
   // A kept or live-switchable agent takes the chat's mode in place where it can.
   if (acpModeTakesLive(session, input.mode)) {

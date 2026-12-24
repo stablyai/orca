@@ -11,6 +11,8 @@ import { openPinnedRegularFile } from './pinned-regular-file'
 import { WslTranscriptFsProcessOperations } from './wsl-transcript-fs-process-operations'
 import {
   forkWslTranscriptFsProcess,
+  resolveWslTranscriptFsAotTarget,
+  type WslTranscriptFsLaunch,
   resolveWslTranscriptFsProcessEntryPath
 } from './wsl-transcript-fs-process-spawn'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -31,26 +33,38 @@ function runInProcess<T>(request: WslTranscriptFsReusableProcessCall): Promise<T
     .then((value) => decodeWslTranscriptFsProcessValue(request.operation, value)) as Promise<T>
 }
 
-const clientsByLane = new Map<string, Promise<WslTranscriptFsProcessClient>>()
+type Lane = { client: WslTranscriptFsProcessClient; launch: WslTranscriptFsLaunch }
+const clientsByLane = new Map<string, Lane>()
+let nodeEntry: Promise<string> | undefined
 
-function getLaneClient(
+function resolveNodeEntry(): Promise<string> {
+  nodeEntry ??= resolveWslTranscriptFsProcessEntryPath().catch((error: unknown) => {
+    nodeEntry = undefined
+    throw wslTranscriptFsProcessFailureError(error)
+  })
+  return nodeEntry
+}
+
+async function getLaneClient(
   laneKey: string,
   signal: AbortSignal
 ): Promise<WslTranscriptFsProcessClient> {
   signal.throwIfAborted()
-  let client = clientsByLane.get(laneKey)
-  if (!client) {
-    client = resolveWslTranscriptFsProcessEntryPath()
-      .then(
-        (entryPath) => new WslTranscriptFsProcessClient(() => forkWslTranscriptFsProcess(entryPath))
-      )
-      .catch((error: unknown) => {
-        clientsByLane.delete(laneKey)
-        throw wslTranscriptFsProcessFailureError(error)
-      })
-    clientsByLane.set(laneKey, client)
+  const launch =
+    resolveWslTranscriptFsAotTarget() ??
+    (await waitForPromiseWithSignal(resolveNodeEntry(), signal))
+  const existing = clientsByLane.get(laneKey)
+  if (existing) {
+    // The installed runtime can change between spawns while a lane still owns file handles.
+    existing.launch = launch
+    return existing.client
   }
-  return waitForPromiseWithSignal(client, signal)
+  const lane: Lane = {
+    launch,
+    client: new WslTranscriptFsProcessClient(() => forkWslTranscriptFsProcess(lane.launch))
+  }
+  clientsByLane.set(laneKey, lane)
+  return lane.client
 }
 
 export async function runWslTranscriptFsProcess<T>(

@@ -1,11 +1,31 @@
 diff --git a/src/CellColorResolver.ts b/src/CellColorResolver.ts
-index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0424ee513 100644
+index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..0d9f9d96d7f7e8dbfd549e3624381c5583cfdef5 100644
 --- a/src/CellColorResolver.ts
 +++ b/src/CellColorResolver.ts
-@@ -18,6 +18,15 @@ let $isSelected = false;
+@@ -2,7 +2,7 @@ import { ISelectionRenderModel } from 'browser/renderer/shared/Types';
+ import { ICoreBrowserService, IThemeService } from 'browser/services/Services';
+ import { ReadonlyColorSet } from 'browser/Types';
+ import { Attributes, BgFlags, ExtFlags, FgFlags, NULL_CELL_CODE, UnderlineStyle } from 'common/buffer/Constants';
+-import { IDecorationService, IOptionsService } from 'common/services/Services';
++import { IDecorationService, IInternalDecoration, IOptionsService } from 'common/services/Services';
+ import { ICellData } from 'common/buffer/Types';
+ import { Terminal } from '@xterm/xterm';
+ import { rgba } from 'common/Color';
+@@ -18,6 +18,26 @@ let $isSelected = false;
  let $colors: ReadonlyColorSet | undefined;
  let $variantOffset = 0;
  
++function applyDecorationColors(d: IInternalDecoration): void {
++  if (d.backgroundColorRGB) {
++    $bg = d.backgroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
++    $hasBg = true;
++  }
++  if (d.foregroundColorRGB) {
++    $fg = d.foregroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
++    $hasFg = true;
++  }
++}
++
 +function isTranslucentDefaultBackground(bg: number, colors: ReadonlyColorSet): boolean {
 +  const mode = bg & Attributes.CM_MASK;
 +  if (mode === Attributes.CM_DEFAULT || (colors.background.rgba & 0xFF) === 0xFF) {
@@ -18,7 +38,7 @@ index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0
  export class CellColorResolver {
    /**
     * The shared result of the {@link resolve} call. This is only safe to use immediately after as
-@@ -59,6 +68,12 @@ export class CellColorResolver {
+@@ -59,6 +79,12 @@ export class CellColorResolver {
      $colors = this._themeService.colors;
      $variantOffset = 0;
  
@@ -31,11 +51,212 @@ index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..384f4db6f22d0691f66938d42333d1b0
      const code = cell.getCode();
      if (code !== NULL_CELL_CODE && cell.extended.underlineStyle === UnderlineStyle.DOTTED) {
        const lineWidth = Math.max(1, Math.floor(this._optionService.rawOptions.fontSize * this._coreBrowserService.dpr / 15));
+@@ -68,16 +94,7 @@ export class CellColorResolver {
+       $variantOffset = ((x * deviceCellWidth) % 2) * 2 + ((y * deviceCellHeight) % 2);
+     }
+     // Apply decorations on the bottom layer
+-    this._decorationService.forEachDecorationAtCell(x, y, 'bottom', d => {
+-      if (d.backgroundColorRGB) {
+-        $bg = d.backgroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasBg = true;
+-      }
+-      if (d.foregroundColorRGB) {
+-        $fg = d.foregroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasFg = true;
+-      }
+-    });
++    this._decorationService.forEachDecorationAtCell(x, y, 'bottom', applyDecorationColors);
+ 
+     // Apply the selection color if needed
+     $isSelected = this._selectionRenderModel.isCellSelected(this._terminal, x, y);
+@@ -175,16 +192,7 @@ export class CellColorResolver {
+     }
+ 
+     // Apply decorations on the top layer
+-    this._decorationService.forEachDecorationAtCell(x, y, 'top', d => {
+-      if (d.backgroundColorRGB) {
+-        $bg = d.backgroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasBg = true;
+-      }
+-      if (d.foregroundColorRGB) {
+-        $fg = d.foregroundColorRGB.rgba >> 8 & Attributes.RGB_MASK;
+-        $hasFg = true;
+-      }
+-    });
++    this._decorationService.forEachDecorationAtCell(x, y, 'top', applyDecorationColors);
+ 
+     // Convert any overrides from rgba to the fg/bg packed format. This resolves the inverse flag
+     // ahead of time in order to use the correct cache key
+diff --git a/src/CursorBlinkStateManager.ts b/src/CursorBlinkStateManager.ts
+index 688aee7b74b0275a11f52e6c55ed6d9df6a4191d..7a767ad1e9ed0f348c8240766453f08b0c427802 100644
+--- a/src/CursorBlinkStateManager.ts
++++ b/src/CursorBlinkStateManager.ts
+@@ -17,6 +17,7 @@ export class CursorBlinkStateManager {
+   public isCursorVisible: boolean;
+ 
+   private _animationFrame: number | undefined;
++  private _animationWindow: Window | undefined;
+   private _blinkStartTimeout: number | undefined;
+   private _blinkInterval: number | undefined;
+   private _idleTimeout: number | undefined;
+@@ -51,10 +52,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     if (this._idleTimeout) {
+       this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+       this._idleTimeout = undefined;
+@@ -72,11 +70,29 @@ export class CursorBlinkStateManager {
+     this._animationTimeRestarted = Date.now();
+     // Force a cursor render to ensure it's visible and in the correct position
+     this.isCursorVisible = true;
+-    if (!this._animationFrame) {
+-      this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-        this._renderCallback();
+-        this._animationFrame = undefined;
+-      });
++    this._requestFrame();
++  }
++
++  private _requestFrame(): void {
++    const window = this._coreBrowserService.window;
++    // Hidden windows stop delivering frames while blink timers can still fire.
++    if (this._animationWindow === window) {
++      return;
++    }
++    this._cancelFrame();
++    this._animationWindow = window;
++    this._animationFrame = window.requestAnimationFrame(() => {
++      this._animationFrame = undefined;
++      this._animationWindow = undefined;
++      this._renderCallback();
++    });
++  }
++
++  private _cancelFrame(): void {
++    if (this._animationFrame !== undefined) {
++      this._animationWindow?.cancelAnimationFrame(this._animationFrame);
++      this._animationFrame = undefined;
++      this._animationWindow = undefined;
+     }
+   }
+ 
+@@ -105,10 +121,7 @@ export class CursorBlinkStateManager {
+ 
+       // Hide the cursor
+       this.isCursorVisible = false;
+-      this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-        this._renderCallback();
+-        this._animationFrame = undefined;
+-      });
++      this._requestFrame();
+ 
+       // Setup the blink interval
+       this._blinkInterval = this._coreBrowserService.window.setInterval(() => {
+@@ -124,10 +137,7 @@ export class CursorBlinkStateManager {
+ 
+         // Invert visibility and render
+         this.isCursorVisible = !this.isCursorVisible;
+-        this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-          this._renderCallback();
+-          this._animationFrame = undefined;
+-        });
++        this._requestFrame();
+       }, Constants.BLINK_INTERVAL);
+     }, timeToStart);
+   }
+@@ -143,10 +153,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     if (this._idleTimeout) {
+       this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+       this._idleTimeout = undefined;
+@@ -192,10 +199,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     // Clear the idle timeout as we've already acted on it
+     this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+     this._idleTimeout = undefined;
 diff --git a/src/GlyphRenderer.ts b/src/GlyphRenderer.ts
-index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e553b38dcd6 100644
+index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..59304420bdec10430e9948108e26fdfc815b1bf8 100644
 --- a/src/GlyphRenderer.ts
 +++ b/src/GlyphRenderer.ts
-@@ -61,6 +61,8 @@ function createFragmentShaderSource(maxFragmentShaderTextureUnits: number): stri
+@@ -7,23 +7,49 @@ import { IRenderDimensions } from 'browser/renderer/shared/Types';
+ import { NULL_CELL_CODE } from 'common/buffer/Constants';
+ import { Disposable, toDisposable } from 'common/Lifecycle';
+ import { Terminal } from '@xterm/xterm';
+-import { IRenderModel, IWebGL2RenderingContext, IWebGLVertexArrayObject, type IRasterizedGlyph, type ITextureAtlas } from './Types';
++import { IRenderModel, IWebGL2RenderingContext, IWebGLVertexArrayObject, type IRasterizedGlyph, type ITextureAtlas, type ITextureAtlasPage } from './Types';
+ import { createProgram, GLTexture, PROJECTION_MATRIX } from './WebglUtils';
+ import type { ILogService, IOptionsService } from 'common/services/Services';
+ import { allowRescaling, throwIfFalsy } from 'browser/renderer/shared/RendererUtils';
+ 
+ interface IVertices {
+   attributes: Float32Array;
+-  /**
+-   * These buffers are the ones used to bind to WebGL, the reason there are
+-   * multiple is to allow double buffering to work as you cannot modify the
+-   * buffer while it's being used by the GPU. Having multiple lets us start
+-   * working on the next frame.
+-   */
+-  attributesBuffers: Float32Array[];
+   count: number;
+ }
+ 
++class UploadStaging {
++  public readonly buffer: Float32Array;
++  public busy = false;
++
++  constructor(public readonly size: number) {
++    this.buffer = new Float32Array(size);
++  }
++}
++
++// A new tab may pass through a different grid before it fits the viewport.
++const recentStaging: WeakRef<UploadStaging>[] = [];
++
++function getUploadStaging(size: number): UploadStaging {
++  if (typeof WeakRef === 'undefined') {
++    return new UploadStaging(size);
++  }
++  for (let i = 0; i < recentStaging.length; i++) {
++    const ref = recentStaging[i];
++    const staging = ref.deref();
++    if (staging?.size === size) {
++      recentStaging.splice(i, 1);
++      recentStaging.unshift(ref);
++      return staging;
++    }
++  }
++  const staging = new UploadStaging(size);
++  recentStaging.unshift(new WeakRef(staging));
++  if (recentStaging.length > 4) {
++    recentStaging.pop();
++  }
++  return staging;
++}
++
+ const enum VertexAttribLocations {
+   UNIT_QUAD = 0,
+   CELL_POSITION = 1,
+@@ -61,6 +87,8 @@ function createFragmentShaderSource(maxFragmentShaderTextureUnits: number): stri
    for (let i = 1; i < maxFragmentShaderTextureUnits; i++) {
      textureConditionals += ` else if (v_texpage == ${i}) { outColor = texture(u_texture[${i}], v_texcoord); }`;
    }
@@ -44,7 +265,7 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e55
    return (`#version 300 es
  precision lowp float;
  
-@@ -74,7 +76,7 @@ out vec4 outColor;
+@@ -74,7 +102,7 @@ out vec4 outColor;
  void main() {
    if (v_texpage == 0) {
      outColor = texture(u_texture[0], v_texcoord);
@@ -53,15 +274,140 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e55
  }`);
  }
  
-@@ -102,6 +104,7 @@ export class GlyphRenderer extends Disposable {
+@@ -102,14 +130,16 @@ export class GlyphRenderer extends Disposable {
    private _atlas: ITextureAtlas | undefined;
    private _lastSeenPageLayoutVersion: number = -1;
    private _pageOverflowWarned: boolean = false;
+-  private _activeBuffer: number = 0;
 +  private _uploadedTextureCount: number = 0;
-   private _activeBuffer: number = 0;
++  private _firstDirtyRow = 0;
++  private _lastDirtyRow = 0;
++  private _gapStart = 0;
++  private _gapEnd = 0;
++  private _uploadedLength = 0;
++  #staging = new UploadStaging(0);
    private readonly _vertices: IVertices = {
      count: 0,
-@@ -388,6 +391,15 @@ export class GlyphRenderer extends Disposable {
+-    attributes: new Float32Array(0),
+-    attributesBuffers: [
+-      new Float32Array(0),
+-      new Float32Array(0)
+-    ]
++    attributes: new Float32Array(0)
+   };
+ 
+   constructor(
+@@ -223,13 +253,48 @@ export class GlyphRenderer extends Disposable {
+     if (!this._atlas) {
+       return true;
+     }
++    this._atlas.beginFrame();
+     if (this._atlas.pageLayoutVersion !== this._lastSeenPageLayoutVersion) {
+       this._lastSeenPageLayoutVersion = this._atlas.pageLayoutVersion;
++      this._rebindMovedPages(this._atlas);
+       return true;
+     }
+     return false;
+   }
+ 
++  private _rebindMovedPages(atlas: ITextureAtlas): void {
++    // Removing merged pages shifts surviving pages left. Their pixels are already on the GPU.
++    const gl = this._gl;
++    const textures = this._atlasTextures;
++    const count = Math.min(atlas.pages.length, this._uploadedTextureCount);
++    for (let i = 0; i < count; i++) {
++      const version = atlas.pages[i].version;
++      if (textures[i].version === version) {
++        continue;
++      }
++      for (let j = i + 1; j < this._uploadedTextureCount; j++) {
++        if (textures[j].version !== version) {
++          continue;
++        }
++        const previous = textures[i];
++        textures[i] = textures[j];
++        textures[j] = previous;
++        gl.activeTexture(gl.TEXTURE0 + i);
++        gl.bindTexture(gl.TEXTURE_2D, textures[i].texture);
++        gl.activeTexture(gl.TEXTURE0 + j);
++        gl.bindTexture(gl.TEXTURE_2D, textures[j].texture);
++        break;
++      }
++    }
++  }
++
++  public markRowsDirty(start: number, end: number, gapStart = 0, gapEnd = 0): void {
++    this._gapStart = this._lastDirtyRow < 0 ? gapStart : 0;
++    this._gapEnd = this._lastDirtyRow < 0 ? gapEnd : 0;
++    this._firstDirtyRow = Math.min(this._firstDirtyRow, start);
++    this._lastDirtyRow = Math.max(this._lastDirtyRow, end);
++  }
++
+   public updateCell(x: number, y: number, code: number, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
+     // Since this function is called for every cell (`rows*cols`), it must be very optimized. It
+     // should not instantiate any variables unless a new glyph is drawn to the cache where the
+@@ -308,22 +373,22 @@ export class GlyphRenderer extends Disposable {
+     const terminal = this._terminal;
+     const newCount = terminal.cols * terminal.rows * Constants.INDICES_PER_CELL;
+ 
++    this._firstDirtyRow = 0;
++    this._lastDirtyRow = terminal.rows - 1;
++    this._gapStart = this._gapEnd = 0;
++
+     // Clear vertices
+     if (this._vertices.count !== newCount) {
+       this._vertices.attributes = new Float32Array(newCount);
++      this.#staging = getUploadStaging(newCount);
+     } else {
+       this._vertices.attributes.fill(0);
+-    }
+-    let i = 0;
+-    for (; i < this._vertices.attributesBuffers.length; i++) {
+-      if (this._vertices.count !== newCount) {
+-        this._vertices.attributesBuffers[i] = new Float32Array(newCount);
+-      } else {
+-        this._vertices.attributesBuffers[i].fill(0);
++      if (!this.#staging.busy) {
++        this.#staging.buffer.fill(0);
+       }
+     }
+     this._vertices.count = newCount;
+-    i = 0;
++    let i = 0;
+     for (let y = 0; y < terminal.rows; y++) {
+       for (let x = 0; x < terminal.cols; x++) {
+         this._vertices.attributes[i + 9] = x / terminal.cols;
+@@ -351,28 +416,7 @@ export class GlyphRenderer extends Disposable {
+     gl.useProgram(this._program);
+     gl.bindVertexArray(this._vertexArrayObject);
+ 
+-    // Alternate buffers each frame as the active buffer gets locked while it's in use by the GPU
+-    this._activeBuffer = (this._activeBuffer + 1) % 2;
+-    const activeBuffer = this._vertices.attributesBuffers[this._activeBuffer];
+-
+-    // Copy data for each cell of each line up to its line length (the last non-whitespace cell)
+-    // from the attributes buffer into activeBuffer, which is the one that gets bound to the GPU.
+-    // The reasons for this are as follows:
+-    // - So the active buffer can be alternated so we don't get blocked on rendering finishing
+-    // - To copy either the normal attributes buffer or the selection attributes buffer when there
+-    //   is a selection
+-    // - So we don't send vertices for all the line-ending whitespace to the GPU
+-    let bufferLength = 0;
+-    for (let y = 0; y < renderModel.lineLengths.length; y++) {
+-      const si = y * this._terminal.cols * Constants.INDICES_PER_CELL;
+-      const sub = this._vertices.attributes.subarray(si, si + renderModel.lineLengths[y] * Constants.INDICES_PER_CELL);
+-      activeBuffer.set(sub, bufferLength);
+-      bufferLength += sub.length;
+-    }
+-
+-    // Bind the attributes buffer
+-    gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
+-    gl.bufferData(gl.ARRAY_BUFFER, activeBuffer.subarray(0, bufferLength), gl.STREAM_DRAW);
++    this._uploadVertices(renderModel.lineLengths);
+ 
+     // Bind the atlas page texture if they have changed. AtlasPage.version is globally
+     // monotonic, so a page object swap at the same index (which happens after a page merge)
+@@ -388,15 +432,96 @@ export class GlyphRenderer extends Disposable {
          this._bindAtlasPageTexture(gl, this._atlas, i);
        }
      }
@@ -76,9 +422,154 @@ index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..3a7aee9f041e2ed3ccaf0f35b4220e55
 +    this._uploadedTextureCount = pageCount;
  
      // Draw the viewport
-     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, bufferLength / Constants.INDICES_PER_CELL);
+-    gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, bufferLength / Constants.INDICES_PER_CELL);
++    gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, this._uploadedLength / Constants.INDICES_PER_CELL);
++  }
++
++  private _uploadVertices(lineLengths: Uint32Array): void {
++    if (this._lastDirtyRow < 0) {
++      return;
++    }
++    let first = this._firstDirtyRow;
++    let last = this._lastDirtyRow;
++    let length = 0;
++    let offset = 0;
++    for (let y = 0; y < lineLengths.length; y++) {
++      if (y === first) {
++        offset = length;
++      }
++      length += lineLengths[y] * Constants.INDICES_PER_CELL;
++    }
++
++    // A different total shifts the packed rows below the edit, so replace the entire buffer.
++    if (length !== this._uploadedLength) {
++      first = 0;
++      last = lineLengths.length - 1;
++      offset = 0;
++    }
++
++    const gl = this._gl;
++    gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
++    // Keep re-entrant WebGL wrappers from overwriting an upload in progress.
++    const staging = this.#staging.busy ? new UploadStaging(this._vertices.count) : this.#staging;
++    const activeBuffer = staging.buffer;
++    staging.busy = true;
++    try {
++      if (this._gapEnd > 0 && length === this._uploadedLength) {
++        let skippedCells = 0;
++        for (let y = this._gapStart; y < this._gapEnd; y++) {
++          skippedCells += lineLengths[y];
++        }
++        // Bound the number of writes and keep short gaps in one upload.
++        if (skippedCells >= 1024) {
++          offset += this._uploadRows(activeBuffer, lineLengths, first, this._gapStart - 1, offset, length);
++          offset += skippedCells * Constants.INDICES_PER_CELL;
++          first = this._gapEnd;
++        }
++      }
++      this._uploadRows(activeBuffer, lineLengths, first, last, offset, length);
++    } finally {
++      staging.busy = false;
++    }
++    this._uploadedLength = length;
++    this._firstDirtyRow = lineLengths.length;
++    this._lastDirtyRow = -1;
++  }
++
++  private _uploadRows(activeBuffer: Float32Array, lineLengths: Uint32Array, first: number, last: number, offset: number, length: number): number {
++    const gl = this._gl;
++    // WebGL copies the fully overwritten prefix synchronously. No pane reads a previous upload.
++    let count = 0;
++    for (let y = first; y <= last; y++) {
++      const start = y * this._terminal.cols * Constants.INDICES_PER_CELL;
++      const row = this._vertices.attributes.subarray(start, start + lineLengths[y] * Constants.INDICES_PER_CELL);
++      activeBuffer.set(row, count);
++      count += row.length;
++    }
++
++    if (count === length) {
++      gl.bufferData(gl.ARRAY_BUFFER, activeBuffer.subarray(0, count), gl.STREAM_DRAW);
++    } else if (count > 0) {
++      gl.bufferSubData(gl.ARRAY_BUFFER, offset * Float32Array.BYTES_PER_ELEMENT, activeBuffer.subarray(0, count));
++    }
++    return count;
+   }
+ 
+   public setAtlas(atlas: ITextureAtlas): void {
++    // A grid resize clears the drawing buffer, but keeps the context's textures.
++    if (this._atlas !== atlas) {
++      this.invalidateAtlasTextures();
++    }
+     this._atlas = atlas;
+     this._lastSeenPageLayoutVersion = -1;
+-    this.invalidateAtlasTextures();
+   }
+ 
+   public invalidateAtlasTextures(): void {
+@@ -406,14 +531,54 @@ export class GlyphRenderer extends Disposable {
+   }
+ 
+   private _bindAtlasPageTexture(gl: IWebGL2RenderingContext, atlas: ITextureAtlas, i: number): void {
++    const page = atlas.pages[i];
++    const texture = this._atlasTextures[i];
+     gl.activeTexture(gl.TEXTURE0 + i);
+-    gl.bindTexture(gl.TEXTURE_2D, this._atlasTextures[i].texture);
+-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas.pages[i].canvas);
+-    this._atlasTextures[i].version = atlas.pages[i].version;
++    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
++    if (!this._tryUploadNewGlyphs(gl as WebGL2RenderingContext, page, texture)) {
++      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
++      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
++      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
++      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
++      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, page.canvas);
++    }
++    texture.version = page.version;
++    texture.pageGeneration = page.generation;
++    texture.uploadedGlyphs = page.glyphs.length;
++  }
++
++  private _tryUploadNewGlyphs(gl: WebGL2RenderingContext, page: ITextureAtlasPage, texture: GLTexture): boolean {
++    // Hidden panes can shrink a texture to 1x1 and mark it invalid while the shared page grows.
++    if (texture.version === -1 || texture.pageGeneration !== page.generation || texture.uploadedGlyphs >= page.glyphs.length) {
++      return false;
++    }
++
++    const { width, height } = page.canvas;
++    let left = width;
++    let top = height;
++    let right = 0;
++    let bottom = 0;
++    for (let i = texture.uploadedGlyphs; i < page.glyphs.length; i++) {
++      const { texturePosition, size } = page.glyphs[i];
++      left = Math.min(left, texturePosition.x);
++      top = Math.min(top, texturePosition.y);
++      right = Math.max(right, texturePosition.x + size.x);
++      bottom = Math.max(bottom, texturePosition.y + size.y);
++    }
++    // putImageData clips at the canvas edge, but WebGL rejects out-of-bounds subimages.
++    if (left < 0 || top < 0 || right > width || bottom > height || right <= left || bottom <= top) {
++      return false;
++    }
++
++    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, left);
++    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, top);
++    try {
++      gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, right - left, bottom - top, gl.RGBA, gl.UNSIGNED_BYTE, page.canvas);
++    } finally {
++      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
++      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
++    }
++    return true;
+   }
+ 
+   public setDimensions(dimensions: IRenderDimensions): void {
 diff --git a/src/RectangleRenderer.ts b/src/RectangleRenderer.ts
-index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871db1bce653 100644
+index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..5d0e86b0b0fc42ab5ac8a58aad4a51870389fdf7 100644
 --- a/src/RectangleRenderer.ts
 +++ b/src/RectangleRenderer.ts
 @@ -147,7 +147,14 @@ export class RectangleRenderer extends Disposable {
@@ -97,36 +588,41 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871d
      this._renderVertices(this._vertices);
    }
  
-@@ -155,7 +162,7 @@ export class RectangleRenderer extends Disposable {
+@@ -155,8 +162,14 @@ export class RectangleRenderer extends Disposable {
      this._renderVertices(this._verticesCursor);
    }
  
 -  private _renderVertices(vertices: Vertices): void {
+-    const gl = this._gl;
 +  private _renderVertices(vertices: Vertices, startIndex = 0, count = vertices.count): void {
-     const gl = this._gl;
++    const gl = this._gl as WebGL2RenderingContext;
++    gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
++    if (count === 0) {
++      // The cursor shares the background buffer. Drop its storage even on a hidden cursor.
++      gl.bufferData(gl.ARRAY_BUFFER, 0, gl.DYNAMIC_DRAW);
++      return;
++    }
  
      gl.useProgram(this._program);
-@@ -166,8 +173,17 @@ export class RectangleRenderer extends Disposable {
  
-     // Bind attributes buffer and draw
-     gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
+@@ -164,10 +177,12 @@ export class RectangleRenderer extends Disposable {
+ 
+     gl.uniformMatrix4fv(this._projectionLocation, false, PROJECTION_MATRIX);
+ 
+-    // Bind attributes buffer and draw
+-    gl.bindBuffer(gl.ARRAY_BUFFER, this._attributesBuffer);
 -    gl.bufferData(gl.ARRAY_BUFFER, vertices.attributes, gl.DYNAMIC_DRAW);
 -    gl.drawElementsInstanced(this._gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, vertices.count);
++    // The array retains its peak capacity even after a full-screen TUI closes.
 +    gl.bufferData(
-+      gl.ARRAY_BUFFER,
-+      startIndex === 0
-+        ? vertices.attributes
-+        : vertices.attributes.subarray(
-+          startIndex * INDICES_PER_RECTANGLE,
-+          (startIndex + count) * INDICES_PER_RECTANGLE
-+        ),
-+      gl.DYNAMIC_DRAW
++      gl.ARRAY_BUFFER, vertices.attributes, gl.DYNAMIC_DRAW,
++      startIndex * INDICES_PER_RECTANGLE, count * INDICES_PER_RECTANGLE
 +    );
 +    gl.drawElementsInstanced(this._gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, count);
    }
  
    public handleResize(): void {
-@@ -226,7 +242,9 @@ export class RectangleRenderer extends Disposable {
+@@ -226,7 +241,9 @@ export class RectangleRenderer extends Disposable {
          inverse = !!(fg & FgFlags.INVERSE);
          if (bg !== currentBg || (fg !== currentFg && (currentInverse || inverse))) {
            // A rectangle needs to be drawn if going from non-default to another color
@@ -137,7 +633,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871d
              offset = rectangleCount++ * INDICES_PER_RECTANGLE;
              this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, x, y);
            }
-@@ -237,7 +255,7 @@ export class RectangleRenderer extends Disposable {
+@@ -237,7 +254,7 @@ export class RectangleRenderer extends Disposable {
          }
        }
        // Finish rectangle if it's still going
@@ -147,7 +643,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..941287373a07652e440f7a2ded9f871d
          this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, terminal.cols, y);
        }
 diff --git a/src/TextureAtlas.ts b/src/TextureAtlas.ts
-index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810e9434a08 100644
+index bad0be5dade246bc3b0003265e18e8991eb58e9e..0cde4f4d8f037eedaf3d7a58c6c8790efa5e5e73 100644
 --- a/src/TextureAtlas.ts
 +++ b/src/TextureAtlas.ts
 @@ -3,6 +3,7 @@
@@ -158,7 +654,52 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
  import { IColorContrastCache } from 'browser/Types';
  import { DIM_OPACITY, TEXT_BASELINE } from './Constants';
  import { tryDrawCustomGlyph } from './customGlyphs/CustomGlyphRasterizer';
-@@ -114,21 +115,26 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -13,7 +14,7 @@ import { FourKeyMap } from 'common/MultiKeyMap';
+ import { IdleTaskQueue } from 'common/TaskQueue';
+ import { IColor } from 'common/Types';
+ import { AttributeData } from 'common/buffer/AttributeData';
+-import { Attributes, DEFAULT_COLOR, DEFAULT_EXT, UnderlineStyle } from 'common/buffer/Constants';
++import { Attributes, DEFAULT_COLOR, DEFAULT_EXT, ExtFlags, FgFlags, UnderlineStyle } from 'common/buffer/Constants';
+ import { ILogService, IUnicodeService } from 'common/services/Services';
+ import { Emitter } from 'common/Event';
+ 
+@@ -42,7 +43,9 @@ const enum Constants {
+    * is enforced to ensure uploading the texture still finishes in a reasonable amount of time. A
+    * 4096 squared image takes up 16MB of GPU memory.
+    */
+-  FORCED_MAX_TEXTURE_SIZE = 4096
++  FORCED_MAX_TEXTURE_SIZE = 4096,
++  // Several rows of joined text cost 8 MiB at a 16K texture width.
++  INITIAL_OVERFLOW_HEIGHT = 128
+ }
+ 
+ interface ICharAtlasActiveRow {
+@@ -58,12 +61,14 @@ export class TextureAtlas implements ITextureAtlas {
+   private _didWarmUp: boolean = false;
+   private _warmUpQueue: InstanceType<typeof IdleTaskQueue> | undefined;
+ 
++  private readonly _blankSpaceBackgrounds = new Map<number, number>();
++  private _spaceBlankThisFrame = false;
+   private _cacheMap: FourKeyMap<number, number, number, number, IRasterizedGlyph> = new FourKeyMap();
+   private _cacheMapCombined: FourKeyMap<string, number, number, number, IRasterizedGlyph> = new FourKeyMap();
+ 
+   // The texture that the atlas is drawn to
+   private _pages: AtlasPage[] = [];
+-  public get pages(): { canvas: HTMLCanvasElement, version: number }[] { return this._pages; }
++  public get pages(): AtlasPage[] { return this._pages; }
+ 
+   // The set of atlas pages that can be written to
+   private _activePages: AtlasPage[] = [];
+@@ -107,28 +112,33 @@ export class TextureAtlas implements ITextureAtlas {
+   public dispose(): void {
+     this._warmUpQueue?.clear();
+     this._tmpCanvas.remove();
+-    for (const page of this.pages) {
+-      page.canvas.remove();
++    for (const page of this._pages) {
++      page.dispose();
+     }
+     this._onAddTextureAtlasCanvas.dispose();
      this._onRemoveTextureAtlasCanvas.dispose();
    }
  
@@ -189,7 +730,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
            this._cacheMap.set(i, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_EXT, rasterizedGlyph);
          }
        });
-@@ -138,6 +144,12 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -138,13 +148,29 @@ export class TextureAtlas implements ITextureAtlas {
    private _pageLayoutVersion = 0;
    public get pageLayoutVersion(): number { return this._pageLayoutVersion; }
  
@@ -199,22 +740,192 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
 +  public fontProbeMismatchCount = 0;
 +  public fontProbeLastMismatch: { desired: string, actual: string } | undefined;
 +
++  public beginFrame(): void {
++    // A font can load between renders. Recheck the first new space in each one.
++    this._spaceBlankThisFrame = false;
++  }
++
    public clearTexture(): void {
      if (this._pages.every(page => page.glyphs.length === 0)) {
        return;
-@@ -164,7 +176,7 @@ export class TextureAtlas implements ITextureAtlas {
+     }
+-    for (const page of this._pages) {
+-      page.clear();
++    // Keep one writable page. Merged or oversized pages would leave blank textures in every pane.
++    if (this._pages.length > 1 || this._overflowSizePage) {
++      this._evictAllPages();
++      this._createNewPage();
++      return;
+     }
++    this._pages[0].clear();
++    this._blankSpaceBackgrounds.clear();
+     this._cacheMap.clear();
+     this._cacheMapCombined.clear();
+     this._didWarmUp = false;
+@@ -163,8 +189,9 @@ export class TextureAtlas implements ITextureAtlas {
+     if (TextureAtlas.maxAtlasPages && this._pages.length >= Math.max(4, TextureAtlas.maxAtlasPages)) {
        // Find the set of the largest 4 images, below the maximum size, with the highest
        // percentages used
++      const maxMergedSize = Math.min(TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE, Constants.FORCED_MAX_TEXTURE_SIZE);
        const pagesBySize = this._pages.filter(e => {
 -        return e.glyphs.length > 0 && e.canvas.width * 2 <= (TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE);
-+        return e.glyphs.length > 0 && e.canvas.width * 2 <= Math.min(TextureAtlas.maxTextureSize || Constants.FORCED_MAX_TEXTURE_SIZE, Constants.FORCED_MAX_TEXTURE_SIZE);
++        return e !== this._overflowSizePage && e.glyphs.length > 0 && e.canvas.width * 2 <= maxMergedSize;
        }).sort((a, b) => {
          if (b.canvas.width !== a.canvas.width) {
            return b.canvas.width - a.canvas.width;
-@@ -468,6 +480,36 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -227,7 +254,7 @@ export class TextureAtlas implements ITextureAtlas {
+ 
+   private _mergePages(mergingPages: AtlasPage[], mergedPageIndex: number): AtlasPage {
+     const mergedSize = mergingPages[0].canvas.width * 2;
+-    const mergedPage = new AtlasPage(this._document, mergedSize, mergingPages);
++    const mergedPage = new AtlasPage(this._document, mergedSize, mergedSize, mergingPages);
+     for (const [i, p] of mergingPages.entries()) {
+       const xOffset = i * p.canvas.width % mergedSize;
+       const yOffset = Math.floor(i / 2) * p.canvas.height;
+@@ -243,6 +270,7 @@ export class TextureAtlas implements ITextureAtlas {
+       }
+ 
+       this._onRemoveTextureAtlasCanvas.fire(p.canvas);
++      p.dispose();
+ 
+       // Remove the merging page from active pages if it was there
+       const index = this._activePages.indexOf(p);
+@@ -256,24 +284,74 @@ export class TextureAtlas implements ITextureAtlas {
+   private _deletePage(pageIndex: number): void {
+     this._pages.splice(pageIndex, 1);
+     for (let j = pageIndex; j < this._pages.length; j++) {
++      // Only the sampler index moves. Keep the version tied to the pixels.
+       const adjustingPage = this._pages[j];
+       for (const g of adjustingPage.glyphs) {
+         g.texturePage--;
+       }
+-      adjustingPage.version = ++AtlasPage.nextVersion;
+     }
+   }
+ 
++  private _getOverflowPage(width: number, height: number): AtlasPage {
++    const limit = this._config.deviceMaxTextureSize;
++    let page = this._overflowSizePage;
++    if (page) {
++      const row = page.currentRow;
++      if (row.x + width >= limit) {
++        row.x = 0;
++        row.y += row.height;
++        row.height = 0;
++      }
++      if (row.y + height <= page.canvas.height) {
++        return page;
++      }
++      if (row.y + height > limit) {
++        this._evictAllPages();
++        page = undefined;
++      }
++    } else if (TextureAtlas.maxAtlasPages && this._pages.length >= TextureAtlas.maxAtlasPages) {
++      this._evictAllPages();
++    }
++
++    // Grow vertically as joined runs arrive. A 16K square for one RTL line costs 1 GiB.
++    const bottom = (page?.currentRow.y ?? 0) + height;
++    let nextHeight = page?.canvas.height ?? Constants.INITIAL_OVERFLOW_HEIGHT;
++    while (nextHeight < bottom) {
++      nextHeight *= 2;
++    }
++    const next = new AtlasPage(this._document, limit, Math.min(limit, nextHeight));
++    if (page) {
++      // Preserve texel positions. Only the normalized vertical coordinates change.
++      next.ctx.drawImage(page.canvas, 0, 0);
++      next.currentRow = page.currentRow;
++      for (const glyph of page.glyphs) {
++        glyph.texturePositionClipSpace.y = glyph.texturePosition.y / next.canvas.height;
++        glyph.sizeClipSpace.y = glyph.size.y / next.canvas.height;
++        next.addGlyph(glyph);
++      }
++      this._pages[this._pages.indexOf(page)] = next;
++      this._onRemoveTextureAtlasCanvas.fire(page.canvas);
++      page.dispose();
++    } else {
++      this._pages.push(next);
++    }
++    this._overflowSizePage = next;
++    this._pageLayoutVersion++;
++    this._onAddTextureAtlasCanvas.fire(next.canvas);
++    return next;
++  }
++
+   private _evictAllPages(): void {
+     const startTime = performance.now();
+     const pageCount = this._pages.length;
+     for (const page of this._pages) {
+       this._onRemoveTextureAtlasCanvas.fire(page.canvas);
+-      page.canvas.remove();
++      page.dispose();
+     }
+     this._pages.length = 0;
+     this._activePages.length = 0;
+     this._overflowSizePage = undefined;
++    this._blankSpaceBackgrounds.clear();
+     this._cacheMap.clear();
+     this._cacheMapCombined.clear();
+     this._didWarmUp = false;
+@@ -286,9 +364,35 @@ export class TextureAtlas implements ITextureAtlas {
+   }
+ 
+   public getRasterizedGlyph(code: number, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
++    if (code === 32 && ext === DEFAULT_EXT && (bg & ~Attributes.RGB_MASK) === Attributes.CM_RGB &&
++        !(fg & ~(Attributes.CM_MASK | Attributes.RGB_MASK))) {
++      return this._getSpaceOnRgbBackground(bg, fg, restrictToCellHeight, domContainer);
++    }
+     return this._getFromCacheMap(this._cacheMap, code, bg, fg, ext, restrictToCellHeight, domContainer);
+   }
+ 
++  private _getSpaceOnRgbBackground(bg: number, fg: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
++    // Pack the 26-bit foreground above the 21-bit background group. Each bit records one exact pair.
++    const key = fg * 0x200000 + (bg >>> 5);
++    const bit = 1 << (bg & 31);
++    const mask = this._blankSpaceBackgrounds.get(key) ?? 0;
++    if (mask & bit) {
++      return NULL_RASTERIZED_GLYPH;
++    }
++    const cached = this._cacheMap.get(32, bg, fg, DEFAULT_EXT);
++    if (cached) {
++      return cached;
++    }
++    const glyph = this._spaceBlankThisFrame ? NULL_RASTERIZED_GLYPH :
++      this._drawToCache(32, bg, fg, DEFAULT_EXT, restrictToCellHeight, domContainer, true);
++    if (glyph === NULL_RASTERIZED_GLYPH) {
++      this._blankSpaceBackgrounds.set(key, mask | bit);
++    } else {
++      this._cacheMap.set(32, bg, fg, DEFAULT_EXT, glyph);
++    }
++    return glyph;
++  }
++
+   /**
+    * Gets the glyphs texture coords, drawing the texture if it's not already
+    */
+@@ -301,6 +405,17 @@ export class TextureAtlas implements ITextureAtlas {
+     restrictToCellHeight: boolean,
+     domContainer: HTMLElement | undefined
+   ): IRasterizedGlyph {
++    if (fg & FgFlags.INVISIBLE) {
++      // Preserve scratch width for later joined glyphs without saving canvas state or caching invisible colors.
++      if (typeof key === 'string') {
++        this._ensureCanvasWidth(key.length);
++      }
++      return NULL_RASTERIZED_GLYPH;
++    }
++    // SGR 24 hides the underline but keeps its color. Preserve atlas positions for translucent sampling.
++    if (ext && !this._config.allowTransparency && !(fg & FgFlags.UNDERLINE) && !(ext & ExtFlags.UNDERLINE_STYLE)) {
++      ext &= ~(Attributes.CM_MASK | Attributes.RGB_MASK);
++    }
+     $glyph = cacheMap.get(key, bg, fg, ext);
+     if (!$glyph) {
+       $glyph = this._drawToCache(key, bg, fg, ext, restrictToCellHeight, domContainer);
+@@ -468,7 +583,48 @@ export class TextureAtlas implements ITextureAtlas {
      return this._config.colors.contrastCache;
    }
  
+-  private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
 +  /**
 +   * Orca diagnostic. Canvas ignores a font assignment it cannot parse and silently keeps the
 +   * previous value, so a bad family or weight rasterizes every glyph at a stale weight. Record
@@ -245,37 +956,284 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..7425b2f3fbbfb0df0128481588f66810
 +    }
 +  }
 +
-   private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
++  private _ensureCanvasWidth(length: number): number {
++    // Allow 1 cell width per character, with a minimum of 2 (CJK), plus some padding. This is used
++    // to draw the glyph to the canvas as well as to restrict the bounding box search to ensure
++    // giant ligatures (eg. =====>) don't impact overall performance.
++    const allowedWidth = Math.min(this._config.deviceCellWidth * Math.max(length, 2) + TMP_CANVAS_GLYPH_PADDING * 2, this._config.deviceMaxTextureSize);
++    if (this._tmpCanvas.width < allowedWidth) {
++      this._tmpCanvas.width = allowedWidth;
++    }
++    return allowedWidth;
++  }
++
++  private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined, checkSpace = false): IRasterizedGlyph {
      const chars = typeof codeOrChars === 'number' ? String.fromCharCode(codeOrChars) : codeOrChars;
  
-@@ -538,7 +580,8 @@ export class TextureAtlas implements ITextureAtlas {
+     // Uncomment for debugging
+@@ -482,13 +638,7 @@ export class TextureAtlas implements ITextureAtlas {
+       domContainer.append(this._tmpCanvas);
+     }
+ 
+-    // Allow 1 cell width per character, with a minimum of 2 (CJK), plus some padding. This is used
+-    // to draw the glyph to the canvas as well as to restrict the bounding box search to ensure
+-    // giant ligatures (eg. =====>) don't impact overall performance.
+-    const allowedWidth = Math.min(this._config.deviceCellWidth * Math.max(chars.length, 2) + TMP_CANVAS_GLYPH_PADDING * 2, this._config.deviceMaxTextureSize);
+-    if (this._tmpCanvas.width < allowedWidth) {
+-      this._tmpCanvas.width = allowedWidth;
+-    }
++    const allowedWidth = this._ensureCanvasWidth(chars.length);
+     // Include line height when drawing glyphs
+     const allowedHeight = Math.min(this._config.deviceCellHeight + TMP_CANVAS_GLYPH_PADDING * 4, this._textureSize);
+     if (this._tmpCanvas.height < allowedHeight) {
+@@ -500,11 +650,6 @@ export class TextureAtlas implements ITextureAtlas {
+     this._workAttributeData.bg = bg;
+     this._workAttributeData.extended.ext = ext;
+ 
+-    const invisible = !!this._workAttributeData.isInvisible();
+-    if (invisible) {
+-      return NULL_RASTERIZED_GLYPH;
+-    }
+-
+     const bold = !!this._workAttributeData.isBold();
+     const inverse = !!this._workAttributeData.isInverse();
+     const dim = !!this._workAttributeData.isDim();
+@@ -527,18 +672,31 @@ export class TextureAtlas implements ITextureAtlas {
+ 
+     // draw the background
+     const backgroundColor = this._getBackgroundColor(bgColorMode, bgColor, inverse, dim);
+-    // Use a 'copy' composite operation to clear any existing glyph out of _tmpCtxWithAlpha,
+-    // regardless of transparency in backgroundColor
+-    this._tmpCtx.globalCompositeOperation = 'copy';
+-    this._tmpCtx.fillStyle = backgroundColor.css;
+-    this._tmpCtx.fillRect(0, 0, this._tmpCanvas.width, this._tmpCanvas.height);
+-    this._tmpCtx.globalCompositeOperation = 'source-over';
++    // The scratch canvas retains the widest joined run. Include the bounds scan's right padding.
++    const rasterWidth = Math.min(this._tmpCanvas.width, allowedWidth + TMP_CANVAS_GLYPH_PADDING * 2);
++    if (this._config.allowTransparency) {
++      this._tmpCtx.clearRect(0, 0, rasterWidth, this._tmpCanvas.height);
++    } else {
++      this._tmpCtx.fillStyle = backgroundColor.css;
++      this._tmpCtx.fillRect(0, 0, rasterWidth, this._tmpCanvas.height);
++    }
+ 
+     // draw the foreground/glyph
      const fontWeight = bold ? this._config.fontWeightBold : this._config.fontWeight;
      const fontStyle = italic ? 'italic' : '';
      this._tmpCtx.font =
 -      `${fontStyle} ${fontWeight} ${this._config.fontSize * this._config.devicePixelRatio}px ${this._config.fontFamily}`;
 +      `${fontStyle} ${fontWeight} ${this._config.fontSize * this._config.devicePixelRatio}px ${this._config.fontFamily}`.trim();
 +    this._probeRasterizationFontWeight(fontWeight);
++    if (checkSpace) {
++      // Some fonts draw a visible space. Only skip contrast resolution and readback when it has no ink.
++      const metrics = this._tmpCtx.measureText(chars);
++      if (metrics.actualBoundingBoxLeft === 0 && metrics.actualBoundingBoxRight === 0 &&
++          metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent === 0) {
++        this._spaceBlankThisFrame = true;
++        this._tmpCtx.restore();
++        return NULL_RASTERIZED_GLYPH;
++      }
++    }
      this._tmpCtx.textBaseline = TEXT_BASELINE;
  
      const powerlineGlyph = chars.length === 1 && isPowerlineGlyph(chars.charCodeAt(0));
+@@ -751,7 +909,7 @@ export class TextureAtlas implements ITextureAtlas {
+         for (let offset = 1; offset <= 5; offset++) {
+           this._tmpCtx.save();
+           this._tmpCtx.fillStyle = backgroundColor.css;
+-          this._tmpCtx.fillRect(0, 0, this._tmpCanvas.width, this._tmpCanvas.height);
++          this._tmpCtx.fillRect(0, 0, rasterWidth, this._tmpCanvas.height);
+           this._tmpCtx.restore();
+           this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight - offset);
+           isBeyondCellBounds = clearColor(this._tmpCtx.getImageData(padding, padding, this._config.deviceCellWidth, this._config.deviceCellHeight), backgroundColor, foregroundColor, enableClearThresholdCheck);
+@@ -776,11 +934,7 @@ export class TextureAtlas implements ITextureAtlas {
+ 
+     this._tmpCtx.restore();
+ 
+-    // clear the background from the character to avoid issues with drawing over the previous
+-    // character if it extends past it's bounds
+-    const imageData = this._tmpCtx.getImageData(
+-      0, 0, this._tmpCanvas.width, this._tmpCanvas.height
+-    );
++    const imageData = this._tmpCtx.getImageData(0, 0, rasterWidth, this._tmpCanvas.height);
+ 
+     // Clear out the background color and determine if the glyph is empty.
+     let isEmpty: boolean;
+@@ -801,6 +955,12 @@ export class TextureAtlas implements ITextureAtlas {
+     let activePage: AtlasPage;
+     let activeRow: ICharAtlasActiveRow;
+     while (true) {
++      if (rasterizedGlyph.size.x > this._textureSize) {
++        activePage = this._getOverflowPage(rasterizedGlyph.size.x, rasterizedGlyph.size.y);
++        activeRow = activePage.currentRow;
++        break;
++      }
++
+       // If there are no active pages (the last smallest 4 were merged), create a new one
+       if (this._activePages.length === 0) {
+         const newPage = this._createNewPage();
+@@ -835,31 +995,6 @@ export class TextureAtlas implements ITextureAtlas {
+         }
+       }
+ 
+-      // Create a new page for oversized glyphs as they come up
+-      if (rasterizedGlyph.size.x > this._textureSize) {
+-        if (!this._overflowSizePage) {
+-          // Make room for the oversized page without exceeding texture capacity.
+-          if (TextureAtlas.maxAtlasPages && this._pages.length >= TextureAtlas.maxAtlasPages) {
+-            this._evictAllPages();
+-          }
+-          this._overflowSizePage = new AtlasPage(this._document, this._config.deviceMaxTextureSize);
+-          this.pages.push(this._overflowSizePage);
+-
+-          // Invalidate renderer models so all texture pages are refreshed.
+-          this._pageLayoutVersion++;
+-          this._onAddTextureAtlasCanvas.fire(this._overflowSizePage.canvas);
+-        }
+-        activePage = this._overflowSizePage;
+-        activeRow = this._overflowSizePage.currentRow;
+-        // Move to next row if necessary
+-        if (activeRow.x + rasterizedGlyph.size.x >= activePage.canvas.width) {
+-          activeRow.x = 0;
+-          activeRow.y += activeRow.height;
+-          activeRow.height = 0;
+-        }
+-        break;
+-      }
+-
+       // Create a new page if too much vertical space would be wasted or there is not enough room
+       // left in the page. The previous active row will become fixed in the process as it now has a
+       // fixed height
+@@ -983,10 +1118,11 @@ export class TextureAtlas implements ITextureAtlas {
+     boundingBox.top = 0;
+     const height = restrictedGlyph ? this._config.deviceCellHeight : this._tmpCanvas.height;
+     const width = restrictedGlyph ? this._config.deviceCellWidth : allowedWidth;
++    const stride = imageData.width * 4;
+     let found = false;
+     for (let y = 0; y < height; y++) {
+       for (let x = 0; x < width; x++) {
+-        const alphaOffset = y * this._tmpCanvas.width * 4 + x * 4 + 3;
++        const alphaOffset = y * stride + x * 4 + 3;
+         if (imageData.data[alphaOffset] !== 0) {
+           boundingBox.top = y;
+           found = true;
+@@ -1001,7 +1137,7 @@ export class TextureAtlas implements ITextureAtlas {
+     found = false;
+     for (let x = 0; x < padding + width; x++) {
+       for (let y = 0; y < height; y++) {
+-        const alphaOffset = y * this._tmpCanvas.width * 4 + x * 4 + 3;
++        const alphaOffset = y * stride + x * 4 + 3;
+         if (imageData.data[alphaOffset] !== 0) {
+           boundingBox.left = x;
+           found = true;
+@@ -1016,7 +1152,7 @@ export class TextureAtlas implements ITextureAtlas {
+     found = false;
+     for (let x = padding + width - 1; x >= padding; x--) {
+       for (let y = 0; y < height; y++) {
+-        const alphaOffset = y * this._tmpCanvas.width * 4 + x * 4 + 3;
++        const alphaOffset = y * stride + x * 4 + 3;
+         if (imageData.data[alphaOffset] !== 0) {
+           boundingBox.right = x;
+           found = true;
+@@ -1031,7 +1167,7 @@ export class TextureAtlas implements ITextureAtlas {
+     found = false;
+     for (let y = height - 1; y >= 0; y--) {
+       for (let x = 0; x < width; x++) {
+-        const alphaOffset = y * this._tmpCanvas.width * 4 + x * 4 + 3;
++        const alphaOffset = y * stride + x * 4 + 3;
+         if (imageData.data[alphaOffset] !== 0) {
+           boundingBox.bottom = y;
+           found = true;
+@@ -1084,6 +1220,8 @@ class AtlasPage {
+    */
+   public static nextVersion: number = 0;
+   public version = ++AtlasPage.nextVersion;
++  // Glyphs are append-only within a generation. A clear starts a new one on the same canvas.
++  public generation = this.version;
+ 
+   // Texture atlas current positioning data. The texture packing strategy used is to fill from
+   // left-to-right and top-to-bottom. When the glyph being written is less than half of the current
+@@ -1104,10 +1242,11 @@ class AtlasPage {
+ 
+   constructor(
+     document: Document,
+-    size: number,
++    width: number,
++    height = width,
+     sourcePages?: AtlasPage[]
+   ) {
+-    this.canvas = createCanvas(document, size, size);
++    this.canvas = createCanvas(document, width, height);
+     // The canvas needs alpha because we use clearColor to convert the background color to alpha.
+     // It might also contain some characters with transparent backgrounds if allowTransparency is
+     // set.
+@@ -1136,6 +1275,12 @@ class AtlasPage {
+     }
+   }
+ 
++  public dispose(): void {
++    this.canvas.remove();
++    // Retired pages can otherwise retain GPU memory until garbage collection.
++    this.canvas.width = 0;
++  }
++
+   public clear(): void {
+     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+     this._glyphs.length = 0;
+@@ -1145,6 +1290,7 @@ class AtlasPage {
+     this.currentRow.height = 0;
+     this.fixedRows.length = 0;
+     this.version = ++AtlasPage.nextVersion;
++    this.generation = this.version;
+   }
+ }
+ 
 diff --git a/src/Types.ts b/src/Types.ts
-index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..0bd283ea7b2bb72d5d3f20b6e7e11e7cc44f283f 100644
+index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..dc31998bae93ad3efa7bb134bb8a506ec32c87be 100644
 --- a/src/Types.ts
 +++ b/src/Types.ts
-@@ -65,7 +65,7 @@ export interface ITextureAtlas extends IDisposable {
+@@ -56,8 +56,15 @@ export interface ICharAtlasConfig {
+   colors: IColorSet;
+ }
+ 
++export interface ITextureAtlasPage {
++  readonly canvas: HTMLCanvasElement;
++  readonly version: number;
++  readonly generation: number;
++  readonly glyphs: ReadonlyArray<IRasterizedGlyph>;
++}
++
+ export interface ITextureAtlas extends IDisposable {
+-  readonly pages: { canvas: HTMLCanvasElement, version: number }[];
++  readonly pages: ITextureAtlasPage[];
+ 
+   onAddTextureAtlasCanvas: IEvent<HTMLCanvasElement>;
+   onRemoveTextureAtlasCanvas: IEvent<HTMLCanvasElement>;
+@@ -65,7 +72,8 @@ export interface ITextureAtlas extends IDisposable {
    /**
     * Warm up the texture atlas, adding common glyphs to avoid slowing early frame.
     */
 -  warmUp(): void;
 +  warmUp(domContainer?: HTMLElement): void;
++  beginFrame(): void;
  
    /**
     * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910531547d3 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..625baaf8bab6c77fd4dcdbb4bdeb182f52ad59db 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
-@@ -327,7 +327,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -130,6 +130,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       // other terminals may share the atlas. Retire it now so no terminal acquires the wiped
+       // atlas from here on, including one opened before the context is restored.
+       retireTerminalAtlas(this._terminal);
++      // Once restored, the new context cannot delete handles from the lost context.
++      this._glyphRenderer.clear();
++      this._rectangleRenderer.clear();
+       // Wait a few seconds to see if the 'webglcontextrestored' event is fired.
+       // If not, dispatch the onContextLoss notification to observers.
+       this._contextRestorationTimeout = setTimeout(() => {
+@@ -327,7 +330,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
        );
      }
      this._charAtlas = atlas;
@@ -284,20 +1242,27 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910
      this._glyphRenderer.value?.setAtlas(this._charAtlas);
    }
  
-@@ -397,7 +397,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
-     // page's version, so re-run the update and force a full texture rebind.
-     let merged = false;
+@@ -393,21 +396,39 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       this._updateModel(start, end);
+     }
+ 
+-    // A mid-update atlas page merge invalidates vertex data and may not bump the host
+-    // page's version, so re-run the update and force a full texture rebind.
+-    let merged = false;
++    // A merge invalidates vertex coordinates. Changed pages get unique versions for upload.
      let mergeRetries = 0;
 -    while (this._charAtlas && this._glyphRenderer.value.beginFrame() && mergeRetries++ < Constants.MERGE_RETRY_LIMIT) {
+-      merged = true;
 +    // Test the retry budget before beginFrame: beginFrame latches the page layout version it
 +    // observed, so tripping the limit after consuming it would strand a stale model with no
 +    // later frame able to notice it needs rebuilding.
 +    while (this._charAtlas && mergeRetries++ < Constants.MERGE_RETRY_LIMIT && this._glyphRenderer.value.beginFrame()) {
-       merged = true;
        this._clearModel(true);
        this._updateModel(0, this._terminal.rows - 1);
-@@ -407,7 +410,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
      }
+-    if (merged) {
+-      this._glyphRenderer.value.invalidateAtlasTextures();
+-    }
  
      // Render
 -    this._rectangleRenderer.value.renderBackgrounds();
@@ -326,10 +1291,77 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910
      this._glyphRenderer.value.render(this._model);
      if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
        this._rectangleRenderer.value.renderCursor();
-@@ -618,6 +642,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -463,24 +484,31 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       !this._coreService.isCursorHidden &&
+       (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible);
+     this._model.cursor = undefined;
+-    let modelUpdated = false;
++    let firstChangedRow = end + 1;
++    let lastChangedRow = -1;
++    let gapStart = 0;
++    let gapEnd = 0;
++    let stableOffsets = true;
+ 
+     for (y = start; y <= end; y++) {
+       row = y + terminal.buffer.ydisp;
+       const bufferLine = terminal.buffer.lines.get(row);
+       if (!bufferLine) {
++        stableOffsets = false;
++        firstChangedRow = Math.min(firstChangedRow, y);
++        lastChangedRow = y;
+         this._model.lineLengths[y] = 0;
+         for (x = 0; x < terminal.cols; x++) {
+           j = ((y * terminal.cols) + x) * RenderModelConstants.INDICIES_PER_CELL;
+-          modelUpdated = true;
+           this._nullModelCell(x, y, j, 0, 0, 0);
+         }
+         this._setRowBlinkState(y, false);
+         continue;
        }
+       line = bufferLine;
++      let lineLength = 0;
++      let rowUpdated = false;
+       let rowHasBlinkingCells = false;
+-      this._model.lineLengths[y] = 0;
+       isCursorRow = cursorY === row;
+       skipJoinedCheckUntilX = 0;
+       joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
+@@ -575,7 +603,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+         }
+ 
+         if (code !== NULL_CELL_CODE) {
+-          this._model.lineLengths[y] = x + 1;
++          lineLength = x + 1;
+         }
+ 
+         // Nothing has changed, no updates needed
+@@ -586,7 +614,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
+           continue;
+         }
+ 
+-        modelUpdated = true;
++        rowUpdated = true;
+ 
+         // Flag combined chars with a bit mask so they're easily identifiable
+         if (chars.length > 1) {
+@@ -616,9 +644,43 @@ export class WebglRenderer extends Disposable implements IRenderer {
+           x--; // Go back to the previous update cell for next iteration
+         }
+       }
++      if (rowUpdated) {
++        // A change in packed row lengths can move an otherwise untouched interval.
++        if (stableOffsets && lastChangedRow >= 0 && y - lastChangedRow - 1 > gapEnd - gapStart) {
++          gapStart = lastChangedRow + 1;
++          gapEnd = y;
++        }
++        stableOffsets &&= lineLength === this._model.lineLengths[y];
++        firstChangedRow = Math.min(firstChangedRow, y);
++        lastChangedRow = y;
++      }
++      this._model.lineLengths[y] = lineLength;
        this._setRowBlinkState(y, rowHasBlinkingCells);
      }
+-    if (modelUpdated) {
 +    // Orca: partial-row refreshes that omit viewportRelativeCursorY previously left _model.cursor
 +    // undefined and wiped bar/underline/outline cursor vertices on updateCursor().
 +    if (
@@ -352,9 +1384,24 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910
 +        };
 +      }
 +    }
-     if (modelUpdated) {
++    if (lastChangedRow !== -1) {
++      this._glyphRenderer.value!.markRowsDirty(firstChangedRow, lastChangedRow, gapStart, gapEnd);
        this._rectangleRenderer.value!.updateBackgrounds(this._model);
      }
+     this._rectangleRenderer.value!.updateCursor(this._model);
+diff --git a/src/WebglUtils.ts b/src/WebglUtils.ts
+index 9944c6bd34157a52806851be8d48beb615949959..51e12e0ea9fb9eca3320ef2817cfb77b8164aa22 100644
+--- a/src/WebglUtils.ts
++++ b/src/WebglUtils.ts
+@@ -56,6 +56,8 @@ export function expandFloat32Array(source: Float32Array, max: number): Float32Ar
+ export class GLTexture {
+   public texture: WebGLTexture;
+   public version: number;
++  public pageGeneration = -1;
++  public uploadedGlyphs = 0;
+ 
+   constructor(texture: WebGLTexture) {
+     this.texture = texture;
 diff --git a/src/renderLayer/BaseRenderLayer.ts b/src/renderLayer/BaseRenderLayer.ts
 index 5b11615328957b6f5d41a174284c11e061910d91..00f299659106716258ad7b02c2bfdddcc53e91fe 100644
 --- a/src/renderLayer/BaseRenderLayer.ts
@@ -431,3 +1478,63 @@ index 5b11615328957b6f5d41a174284c11e061910d91..00f299659106716258ad7b02c2bfdddc
    }
  
    public abstract reset(terminal: Terminal): void;
+diff --git a/src/renderLayer/LinkRenderLayer.ts b/src/renderLayer/LinkRenderLayer.ts
+index faceac44fad59157790092e4421d233820df3f43..495b8fbb65bfb5508958545315916a2a7ae402c8 100644
+--- a/src/renderLayer/LinkRenderLayer.ts
++++ b/src/renderLayer/LinkRenderLayer.ts
+@@ -13,6 +13,7 @@ import { Terminal } from '@xterm/xterm';
+ import { BaseRenderLayer } from './BaseRenderLayer';
+ 
+ export class LinkRenderLayer extends BaseRenderLayer {
++  private _dimensions: IRenderDimensions | undefined;
+   private _state: ILinkifierEvent | undefined;
+ 
+   constructor(
+@@ -32,6 +33,18 @@ export class LinkRenderLayer extends BaseRenderLayer {
+ 
+   public resize(terminal: Terminal, dim: IRenderDimensions): void {
+     super.resize(terminal, dim);
++    const canvas = this._ctx.canvas;
++    const { device, css } = dim;
++    // Fitting to the width preserves vertical scale only when rounding affects both axes equally.
++    if (device.canvas.width * css.canvas.height === device.canvas.height * css.canvas.width && device.canvas.height > 0) {
++      this._dimensions = dim;
++      canvas.height = Math.min(device.canvas.height, 2 * device.cell.height);
++      canvas.style.objectFit = 'contain';
++    } else {
++      this._dimensions = undefined;
++      canvas.style.objectFit = '';
++    }
++    canvas.style.objectPosition = '';
+     // Resizing the canvas discards the contents of the canvas so clear state
+     this._state = undefined;
+   }
+@@ -52,7 +65,28 @@ export class LinkRenderLayer extends BaseRenderLayer {
+     }
+   }
+ 
++  private _positionUnderline(e: ILinkifierEvent): void {
++    if (!this._dimensions) {
++      return;
++    }
++    const { device, css } = this._dimensions;
++    const canvas = this._ctx.canvas;
++    const bounds = canvas.getBoundingClientRect();
++    // Scaled screens need the full texture for identical edge filtering.
++    const unscaled = bounds.width === css.canvas.width && bounds.height === css.canvas.height;
++    const height = unscaled ? Math.min(device.canvas.height, (e.y2 - e.y1 + 1) * device.cell.height) : device.canvas.height;
++    // Grow only for longer wraps, so moving between links reuses the backing.
++    if (height > canvas.height) {
++      canvas.height = height;
++    }
++    // The full CSS box remains the hit target even when only a few rows have pixels.
++    const top = Math.min(Math.max(0, e.y1 * device.cell.height), device.canvas.height - canvas.height);
++    canvas.style.objectPosition = `0 ${top * css.canvas.height / device.canvas.height}px`;
++    this._ctx.setTransform(1, 0, 0, 1, 0, -top);
++  }
++
+   private _handleShowLinkUnderline(e: ILinkifierEvent): void {
++    this._positionUnderline(e);
+     if (e.fg === INVERTED_DEFAULT_COLOR) {
+       this._ctx.fillStyle = this._themeService.colors.background.css;
+     } else if (e.fg !== undefined && is256Color(e.fg)) {

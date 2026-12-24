@@ -61,6 +61,12 @@ export type UsageOverviewDailyPoint = {
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
+export type UsageHeatmapDay = UsageOverviewDailyPoint | { day: string; totalTokens: null }
+
+type UsageSummary = NonNullable<
+  NonNullable<UsageOverviewInput[keyof UsageOverviewInput]>['summary']
+>
+
 export type UsageOverviewModel = {
   providers: UsageProviderOverview[]
   enabledProviderCount: number
@@ -79,6 +85,7 @@ export type UsageOverviewModel = {
   hasPartialCost: boolean
   cacheShare: number | null
   daily: UsageOverviewDailyPoint[]
+  loadedRanges: { range: UsageSummary['range']; rangeStartDay?: string }[]
   bestDay: UsageOverviewDailyPoint | null
   lastUpdatedAt: number | null
 }

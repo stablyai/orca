@@ -6,7 +6,7 @@ import type {
 import type { SessionFileWalkOptions } from '../session-scanner-types'
 import { wslGatedReaddir } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import { isMissingTranscriptPathError } from './session-path-absence'
+import { isAbsentForUserError, isMissingTranscriptPathError } from './session-path-absence'
 
 /** Collecting form for callers that want every match; bounded scans stream. */
 export async function walkSessionFiles(
@@ -40,10 +40,8 @@ export async function forEachSessionFile(
   } catch (error) {
     options.signal?.throwIfAborted()
     // Propagate gate refusal so stalled distros are not reported as empty trees.
-    if (
-      error instanceof WslTranscriptFsError ||
-      (options.strictErrors && !isMissingTranscriptPathError(error))
-    ) {
+    const ignorable = depth > 0 ? isAbsentForUserError(error) : isMissingTranscriptPathError(error)
+    if (error instanceof WslTranscriptFsError || (options.strictErrors && !ignorable)) {
       throw error
     }
     return

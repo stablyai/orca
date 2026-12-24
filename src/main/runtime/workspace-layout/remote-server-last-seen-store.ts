@@ -1,7 +1,7 @@
-// Display-only offline "last seen" tab list for layout.remoteClient.v1 paired servers.
+// Offline "last seen" tab list for layout.remoteClient.v1 paired servers.
 // Persisted debounced and at quit outside profile-state.db; never indexed by TerminalSurfaceIndex or
-// WorkspaceLayoutProjection, never carries live pane bindings, never written back to the server,
-// and updates incrementally per workspace (O(changed workspaces)).
+// WorkspaceLayoutProjection, strips server-local/transient pane state while retaining live terminalHandle
+// for offline reattach, never written back to the server, and updates incrementally per workspace.
 
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { PerServerJsonFile } from './per-server-json-file'
@@ -12,6 +12,7 @@ import {
   stripLivePaneBindings,
   type LastSeenProjectionResult
 } from './remote-server-last-seen-projection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
   mergeDesktopOverlayIntoSession,
@@ -27,10 +28,6 @@ const LAST_SEEN_VERSION = 1
 type PersistedLastSeenEntry = {
   savedAt: number
   workspaces: Record<string, PublishedWorkspaceLayout>
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isPublishedLayoutLike(value: unknown): value is PublishedWorkspaceLayout {

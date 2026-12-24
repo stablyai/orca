@@ -9,6 +9,7 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const GOOGLE_HOST_COPY = path.join('src', 'shared', 'host-copy', 'google-host-copy-text.ts')
 const REPORTED_SKILL_COPY = path.join(
   'src',
   'shared',
@@ -16,6 +17,14 @@ const REPORTED_SKILL_COPY = path.join(
   'input',
   'composer',
   'native-chat-reported-skill.ts'
+)
+const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
+  'src',
+  'shared',
+  'native-chat',
+  'input',
+  'commands',
+  'antigravity-slash-command-descriptions.ts'
 )
 const NATIVE_CHAT_SHARED_FORMATTERS = [
   path.join('src', 'shared', 'bots', 'bot-memory-updated-note.ts'),
@@ -58,6 +67,8 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-usage-limit-stop.ts'),
+      path.join('src', 'shared', 'bots', 'bot-group-limit-line.ts'),
+      path.join('src', 'shared', 'bots', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-status-name.ts'),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
@@ -81,6 +92,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
+      ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY,
       path.join(
         'src',
         'shared',
@@ -91,17 +103,22 @@ export const LOCALIZATION_SURFACES = {
       ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY,
+      GOOGLE_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
-      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts')
+      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
+      path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts')
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English (pinned equal to
-    // en.json by bot-template-text.test.ts); omit from boot JSON.
+    // en.json by bot-template-text.test.ts and native-chat-slash-command-descriptions.test.ts);
+    // omit from boot JSON.
     sourceDefaultedKeys: [
       /^bots\.templates\.(?!category\.)[^.]+\./,
-      /^bots\.templateSkills\.lines\./
+      /^bots\.templateSkills\.lines\./,
+      /^components\.native-chat\.slashCommandDescriptions\.(?:omp|opencode)[A-Z]/,
+      /^components\.native-chat\.builtinSkillDescriptions\./
     ],
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
     fillsPluralForms: true,
@@ -119,7 +136,9 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-sidebar-tree.ts'),
       path.join('src', 'shared', 'bots', 'bot-chat-tree-view.ts'),
       path.join('src', 'shared', 'bots', 'bot-row-line.ts'),
+      path.join('src', 'shared', 'bots', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'bots', 'bot-usage-limit-stop.ts'),
+      path.join('src', 'shared', 'bots', 'bot-group-limit-line.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-note-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
@@ -130,6 +149,12 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'bot-group-remote-ask-lines.ts'),
+      path.join('src', 'shared', 'bots', 'bot-group-mentions.ts'),
+      path.join('src', 'shared', 'bots', 'bot-item-actor-name.ts'),
+      path.join('src', 'shared', 'bots', 'bot-item-snooze.ts'),
+      path.join('src', 'shared', 'bots', 'bot-memory-history-copy.ts'),
+      path.join('src', 'shared', 'connectors', 'slack-mirror-state.ts'),
+      path.join('src', 'shared', 'connectors', 'slack-mirror-post-line.ts'),
       path.join('src', 'shared', 'bots', 'bot-app-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-tool-draft.ts'),
       path.join('src', 'shared', 'bot-tools.ts'),
@@ -147,6 +172,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
+      ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY,
       path.join(
         'src',
         'shared',
@@ -157,6 +183,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY,
+      GOOGLE_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),

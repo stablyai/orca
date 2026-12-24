@@ -4,9 +4,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import type { BotItemWaitingLine } from '../../../../../shared/bots/bot-item-question-answers'
 import type { BotItemReplyMarkState } from '../../../../../shared/bots/bot-item-reply-target'
+import type { NativeChatComposerInput } from '../../native-chat/composer/editor/native-chat-composer-input'
 import {
   glowNativeChatComposer,
   useNativeChatComposerGlow
@@ -17,12 +20,31 @@ export type BotItemWaitingQuestion = BotItemWaitingLine & {
   asker: string
 }
 
+type BotItemReplyKey = Pick<
+  React.KeyboardEvent,
+  | 'key'
+  | 'metaKey'
+  | 'ctrlKey'
+  | 'altKey'
+  | 'shiftKey'
+  | 'repeat'
+  | 'keyCode'
+  | 'nativeEvent'
+  | 'preventDefault'
+  | 'stopPropagation'
+>
+type BotItemReplyCaret = Pick<NativeChatComposerInput, 'selectionStart' | 'selectionEnd'>
+
 export type BotItemReplyMark = {
   quote: BotItemWaitingQuestion | null
   hide: () => void
   show: () => void
   reveal: () => void
   glowing: boolean
+  /** Backspace at the text's start selected the mark: Backspace or Delete again hides it. */
+  selected: boolean
+  /** The mark's own keys; true when it took `event`. `composing`: the box's IME is composing. */
+  keyDown: (event: BotItemReplyKey, text: BotItemReplyCaret | null, composing?: boolean) => boolean
   placeholder: string
   /** The question's placeholder fits only with the text on its own row, so the box stacks. */
   crowded: boolean
@@ -57,13 +79,86 @@ export function useBotItemReplyMark(
   // Typing carries on in the box.
   const focusText = (): void =>
     box.current?.querySelector<HTMLElement>('[contenteditable]')?.focus()
+  const quote = question && !closed.hidden ? question : null
+  // Held as the mark it selected, so another question, item or a hidden mark is never selected.
+  const markKey = quote ? `${scopeKey}\n${quote.id}` : null
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  // A selection whose mark left is dropped, so the mark coming back is never selected.
+  if (selectedKey !== null && selectedKey !== markKey) {
+    setSelectedKey(null)
+  }
+  const selected = markKey !== null && selectedKey === markKey
+  // A click anywhere, the mark and its × too, deselects before it acts, as does leaving the box.
+  useEffect(() => {
+    if (!selected) {
+      return
+    }
+    const clear = (): void => setSelectedKey(null)
+    document.addEventListener('pointerdown', clear, true)
+    document.addEventListener('focusout', clear, true)
+    return () => {
+      document.removeEventListener('pointerdown', clear, true)
+      document.removeEventListener('focusout', clear, true)
+    }
+  }, [selected])
+  const hide = (): void => {
+    setSelectedKey(null)
+    closed.hide()
+    focusText()
+  }
   return {
-    quote: question && !closed.hidden ? question : null,
-    hide: () => {
-      closed.hide()
-      focusText()
+    quote,
+    hide,
+    selected,
+    keyDown: (event, text, composing) => {
+      // An IME's keys are its own, though they end the selection as typing does.
+      const ime = composing || isImeOwnedKeyboardEvent(event)
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !ime
+      const erase = event.key === 'Backspace' || event.key === 'Delete'
+      if (selected) {
+        if (MODIFIER_KEYS.has(event.key)) {
+          return false
+        }
+        // A held Backspace that selected the mark keeps it until the key is pressed again.
+        if (plain && erase && event.repeat) {
+          event.preventDefault()
+          return true
+        }
+        setSelectedKey(null)
+        if (ime) {
+          return false
+        }
+        if (plain && erase) {
+          event.preventDefault()
+          hide()
+          return true
+        }
+        // Plain Escape and arrows only leave the selection, the caret where it was.
+        if (plain && (event.key === 'Escape' || event.key.startsWith('Arrow'))) {
+          event.preventDefault()
+          event.stopPropagation()
+          return true
+        }
+        return false
+      }
+      if (
+        markKey &&
+        plain &&
+        !event.repeat &&
+        event.key === 'Backspace' &&
+        text?.selectionStart === 0 &&
+        text.selectionEnd === 0
+      ) {
+        event.preventDefault()
+        setSelectedKey(markKey)
+        return true
+      }
+      return false
     },
-    show: closed.show,
+    show: () => {
+      setSelectedKey(null)
+      closed.show()
+    },
     reveal: () => {
       if (question) {
         onReveal?.(question.eventId)
@@ -76,6 +171,8 @@ export function useBotItemReplyMark(
   }
 }
 
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
+
 export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.JSX.Element | null {
   const t = useTranslate()
   if (!mark.quote) {
@@ -84,8 +181,11 @@ export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.J
   const question = mark.quote.line
   return (
     // Two sibling buttons: the mark shows the question, its × hides the mark. The dot and × sit on the
-    // + and send buttons' centers, and the mark's edges on theirs.
-    <div className="mb-1 flex h-[22px] max-w-full min-w-0 items-center gap-1 self-start rounded-md bg-foreground/[0.06] pr-[7px] text-xs text-muted-foreground">
+    // + and send buttons' centers, and the mark's edges on theirs. Selected, it takes the caret's place.
+    <div
+      data-selected={mark.selected || undefined}
+      className="mb-1 flex h-[22px] max-w-full min-w-0 items-center gap-1 self-start rounded-md bg-foreground/[0.06] pr-[7px] text-xs text-muted-foreground data-[selected=true]:ring-1 data-[selected=true]:ring-ring data-[selected=true]:[&~*]:caret-transparent"
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -183,16 +283,14 @@ function usePlaceholderRoom(
         last.inline === inline && last.ownRow === ownRow ? last : { inline, ownRow }
       )
     }
-    const observer = new ResizeObserver(measure)
-    observer.observe(frame)
-    observer.observe(slot)
+    const stopObserving = observeElementsResize([frame, slot], measure)
     measure()
     // A web font that lands later changes the text's width, not the box's.
     let live = true
     void document.fonts?.ready.then(() => live && measure())
     return () => {
       live = false
-      observer.disconnect()
+      stopObserving()
     }
   }, [box, field, text])
   return room

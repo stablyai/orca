@@ -6,6 +6,7 @@ import {
 import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-session'
 import type { CodexTerminalStopSupport } from './codex-background-task-tracker'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { resolveCodexSubagentEfforts } from './codex-subagent-effort'
 import type {
   CodexSession,
   CodexStructuredSessionAdapterDeps
@@ -213,7 +214,7 @@ export function startCodexTerminalStopProbe(
   })
 }
 
-/** Ends backgrounded commands without a process ID that Codex no longer lists (openai/codex#53488). */
+/** Ends backgrounded commands that Codex no longer lists (openai/codex#53488). */
 export function settleCodexUnprovenCommands(
   sessions: ReadonlyMap<string, CodexSession>,
   sessionId: string,
@@ -225,7 +226,10 @@ export function settleCodexUnprovenCommands(
       .then((terminals) => {
         // A Codex that can't list terminals can't prove any command ended.
         if (terminals && sessions.get(sessionId) === session && !session.ended) {
-          const listed = new Set(terminals.flatMap(({ itemId }) => itemId ?? []))
+          const listed = {
+            itemIds: new Set(terminals.flatMap(({ itemId }) => itemId ?? [])),
+            processIds: new Set(terminals.map(({ processId }) => processId))
+          }
           session.backgroundTasks.endUnlisted(threadId, itemIds, listed)
           session.backgroundTasks.publishChildWork()
         }
@@ -243,4 +247,16 @@ export function settleCodexUnprovenCommands(
         }
       })
   }
+}
+
+/** Runs async background-work probes after a frame's journal and child-work writes land. */
+export function runCodexBackgroundWorkProbes(
+  sessions: ReadonlyMap<string, CodexSession>,
+  sessionId: string,
+  session: CodexSession,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
+): void {
+  startCodexTerminalStopProbe(sessions, sessionId, session, deps)
+  settleCodexUnprovenCommands(sessions, sessionId, session, deps)
+  resolveCodexSubagentEfforts(sessions, sessionId, session, deps)
 }

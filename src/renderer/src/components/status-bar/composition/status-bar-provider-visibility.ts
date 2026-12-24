@@ -62,6 +62,14 @@ export function isProviderConfigured(
   if (provider == null) {
     return false
   }
+  // A failed keyring probe alone doesn't establish a Vibe account.
+  if (
+    provider.provider === 'mistral-vibe' &&
+    provider.usageMetadata?.failureKind === 'keychain-unavailable' &&
+    !provider.usageMetadata.credentialSource
+  ) {
+    return false
+  }
   // An API-key login with tracking on has today's spend to show in place of plan windows; chats
   // billing Google Cloud have that source to show.
   if (provider.status === 'unavailable') {
@@ -269,8 +277,8 @@ export function isUsageEmptyState(
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
-    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe)) ||
-    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
+    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
+    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
   ) {
     return false
   }
@@ -288,8 +296,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
-    !isProviderConfigured(providers.mistralVibe) &&
-    !isProviderConfigured(providers.deepseek)
+    !isProviderConfigured(providers.deepseek) &&
+    !isProviderConfigured(providers.mistralVibe)
   )
 }
 
@@ -306,7 +314,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
-    providers.mistralVibe,
-    providers.deepseek
+    providers.deepseek,
+    providers.mistralVibe
   ].some((provider) => provider?.status === 'fetching')
 }

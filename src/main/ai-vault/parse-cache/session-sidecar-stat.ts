@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+
 // Track sidecars separately so transcript byte offsets and read failures remain independent.
 
 export type SessionSidecarStat = {
@@ -37,10 +39,13 @@ export function sidecarUnchanged(
 
 // Older cache rows omit this field; reparse only when discovery finds a sidecar.
 export function parsePersistedSidecar(value: unknown): SessionSidecarObservation | undefined {
+  if (isPlainRecord(value) && typeof value.contentRevision === 'number') {
+    value = value.sidecar
+  }
   if (value === 'none' || value === 'unknown') {
     return value
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { path, mtimeMs, sizeBytes } = value
@@ -52,8 +57,4 @@ export function parsePersistedSidecar(value: unknown): SessionSidecarObservation
         ...(typeof value.revision === 'string' ? { revision: value.revision } : {})
       }
     : undefined
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
