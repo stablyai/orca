@@ -2752,6 +2752,8 @@
           "cleanup": {
             "9d6e531da6": "El espacio de trabajo ya no existe.",
             "changedSinceConfirmation": "El espacio de trabajo cambió después de la confirmación. Actualiza para revisarlo antes de eliminarlo.",
+            "hostCollisionUpdateNamedServer": "Este espacio de trabajo existe en varios hosts con la misma ruta. Para eliminarlo de forma segura, actualiza Orca en {{server}}.",
+            "hostCollisionUpdateServer": "Este espacio de trabajo existe en varios hosts con la misma ruta. Para eliminarlo de forma segura, actualiza Orca en el servidor vinculado.",
             "hostCollision": "Error: este espacio de trabajo existe en varios hosts en la misma ruta",
             "hostUnresolved": "Orca no sabe qué anfitrión es el propietario de este espacio de trabajo. Actualiza los proyectos y revísalos de nuevo.",
             "gitStatusUnavailable": "Orca no ha podido comprobar el estado Git de este espacio de trabajo. Inténtalo de nuevo o elimínalo de la barra lateral específica del anfitrión o de la lista de proyectos.",
@@ -36472,6 +36474,7 @@
           "nestedWorkspaceFailed": "No se pudo eliminar el espacio de trabajo anidado",
           "workspaceMissing": "El espacio de trabajo ya no existe",
           "forceNeedsApproval": "Requiere confirmación antes de forzar la eliminación",
+          "pairedServerUpdateRequired": "El servidor vinculado necesita una actualización",
           "hostOwnerUnclear": "Propietario del host incierto",
           "removalFailed": "Error al eliminar"
         },

@@ -3788,6 +3788,8 @@
           "cleanup": {
             "9d6e531da6": "Çalışma alanı artık mevcut değil.",
             "changedSinceConfirmation": "Onaydan sonra çalışma alanı değişti. Kaldırmadan önce incelemek için yenileyin.",
+            "hostCollisionUpdateNamedServer": "Bu çalışma alanı birden fazla sunucuda aynı yolda bulunuyor. Çalışma alanını güvenle kaldırmak için {{server}} üzerindeki Orca’yı güncelleyin.",
+            "hostCollisionUpdateServer": "Bu çalışma alanı birden fazla sunucuda aynı yolda bulunuyor. Çalışma alanını güvenle kaldırmak için eşleştirilmiş sunucudaki Orca’yı güncelleyin.",
             "hostCollision": "Hata: bu çalışma alanı aynı yolda birden fazla sunucuda mevcut",
             "hostUnresolved": "Orca, bu çalışma alanının hangi sunucuya ait olduğunu belirleyemiyor. Projeleri yenileyip tekrar inceleyin.",
             "gitStatusUnavailable": "Orca bu çalışma alanının git durumunu kontrol edemedi. Tekrar deneyin veya onu sunucuya özel kenar çubuğundan ya da proje listesinden silin.",
@@ -35819,6 +35821,7 @@
           "nestedWorkspaceFailed": "İç içe çalışma alanı kaldırılamadı",
           "workspaceMissing": "Çalışma alanı artık mevcut değil",
           "forceNeedsApproval": "Zorla silmeden önce onay gerekiyor",
+          "pairedServerUpdateRequired": "Eşleştirilmiş sunucunun güncellenmesi gerekiyor",
           "hostOwnerUnclear": "Ana makine sahibi belirsiz",
           "removalFailed": "Kaldırma başarısız oldu"
         }
