@@ -10,6 +10,7 @@ import {
 } from './native-chat/agent-session/open-mobile-structured-session'
 import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
+import { translate } from '../i18n/mobile-i18n'
 import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
@@ -23,6 +24,12 @@ export type OpenMobileNativeSessionOptions = {
   /** Returns true when a newer pane navigation request supersedes this open. */
   isCancelled?: () => boolean
 }
+
+/** Starts the chat to open; a tab picked before it settles wins over it. `refusal`: why the host
+ *  would not, null when it failed otherwise. */
+export type MobileNativeSessionStart = (
+  hostUpdate: string
+) => Promise<StructuredSessionOpenSource | { refusal: string | null }>
 
 export function useMobileStructuredSessionOpening(
   scope: Pick<
@@ -60,7 +67,10 @@ export function useMobileStructuredSessionOpening(
     }
   }, [owner])
   return useCallback(
-    async (source: StructuredSessionOpenSource, options?: OpenMobileNativeSessionOptions) => {
+    async (
+      opening: StructuredSessionOpenSource | MobileNativeSessionStart,
+      options?: OpenMobileNativeSessionOptions
+    ) => {
       if (!client || connState !== 'connected' || client.getState() !== 'connected') {
         return
       }
@@ -92,6 +102,17 @@ export function useMobileStructuredSessionOpening(
         (selected === null && failedTabId !== undefined
           ? true
           : scope.selectedSessionTabIdRef.current === selected)
+      const source = typeof opening === 'function' ? await opening(hostUpdate.message) : opening
+      if (!current()) {
+        return
+      }
+      if ('refusal' in source) {
+        showToast(
+          source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'),
+          3_000
+        )
+        return
+      }
       const result = await openMobileStructuredSession({
         client,
         source,
