@@ -17,8 +17,12 @@ import {
 import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   WSL_MOVE_CUTOVER_PHASES,
+  wslMoveCutoverScope,
   type WslMoveCutover
 } from '../../shared/wsl-move/wsl-move-cutover'
+import { isDrivePath } from '../../shared/file-access/host-browse-paths'
+import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { splitWorktreeId } from '../../shared/worktree/id'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
@@ -37,6 +41,7 @@ export type WslUsageMoveState = Pick<
   | 'move_journal_readable'
   | 'move_journals_precommit'
   | 'move_journals_committed_unretained'
+  | 'moved_drive_workspaces_with_tabs'
   | 'moved_chat_record'
   | 'moved_row_purge'
 >
@@ -114,10 +119,47 @@ export async function gatherWslUsageMoveState(
             cutovers.filter(
               (cutover) => phaseAt(cutover) >= COMMITTED_FROM && cutover.phase !== 'retained'
             ).length
+          ),
+          moved_drive_workspaces_with_tabs: bucketWslUsageCount(
+            driveWorkspacesWithTabs(
+              cutovers.filter((cutover) => phaseAt(cutover) >= COMMITTED_FROM)
+            )
           )
         }
       : {}),
     moved_chat_record: 'failure' in record ? record.failure : record.absent ? 'missing' : 'ok',
     ...(purge ? { moved_row_purge: purge } : {})
   }
+}
+
+/** Workspaces a committed move sent to the host under their `C:` path, which the host never lists. */
+function driveWorkspacesWithTabs(cutovers: readonly Readonly<WslMoveCutover>[]): number {
+  const found = new Set<string>()
+  for (const cutover of cutovers) {
+    const { payload } = cutover.manifest
+    const session = payload.dormantState?.workspaceSession
+    // A folder project never showed such a workspace.
+    const folderRepoIds = new Set(payload.repositories.filter(isFolderRepo).map(({ id }) => id))
+    const repoIds = new Set(
+      wslMoveCutoverScope(cutover).repoIds.filter((id) => !folderRepoIds.has(id))
+    )
+    for (const tabsByWorktree of [
+      session?.tabsByWorktree,
+      session?.openFilesByWorktree,
+      session?.browserTabsByWorktree
+    ]) {
+      for (const [worktreeId, tabs] of Object.entries(tabsByWorktree ?? {})) {
+        const worktree = splitWorktreeId(worktreeId)
+        if (
+          tabs.length > 0 &&
+          worktree &&
+          repoIds.has(worktree.repoId) &&
+          isDrivePath(worktree.worktreePath)
+        ) {
+          found.add(worktreeId)
+        }
+      }
+    }
+  }
+  return found.size
 }
