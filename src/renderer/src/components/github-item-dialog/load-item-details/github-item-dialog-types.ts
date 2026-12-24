@@ -21,7 +21,7 @@ export type GitHubWorkItemDetailsArgs = {
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]
   ) => void
-  /** A dialog (not the PR page): its user's open act may start a stopped WSL distro (E9). */
+  /** An explicit user open may start a stopped WSL distro (E9). */
   wakeOnOpen?: boolean
   /** The user's open act that showed this item; each new act wakes once. */
   openAct?: GitHubItemOpenAct
