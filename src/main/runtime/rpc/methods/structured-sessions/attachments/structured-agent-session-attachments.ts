@@ -75,6 +75,10 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
         if (isRemoteExecutionHostPtyId(ptyId)) {
           throw new Error('Files can’t be attached to a terminal on another machine yet')
         }
+        // The returned path is this host's; a WSL agent would need it translated to its own mount.
+        if (ctx.runtime.isLocalWslPty(ptyId)) {
+          throw new Error('Files can’t be attached to a WSL terminal yet')
+        }
         const { store, callerKey } = await requireStore(ctx)
         return store.stageUpload({ callerKey, name: params.name, byteLength: params.byteLength })
       }

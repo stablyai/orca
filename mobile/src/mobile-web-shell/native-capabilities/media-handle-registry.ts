@@ -130,10 +130,12 @@ export class MediaHandleRegistry {
       return
     }
     if (this.awaySince !== null) {
-      const awayFor = this.deps.now() - this.awaySince
+      const now = this.deps.now()
+      const awayFor = now - this.awaySince
       this.awaySince = null
+      // Capped at now: a handle minted or touched while away has no idle time to keep.
       for (const record of this.live.values()) {
-        record.touchedAt += awayFor
+        record.touchedAt = Math.min(record.touchedAt + awayFor, now)
       }
     }
   }

@@ -55,6 +55,12 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     return false
   }
 
+  /** A local WSL terminal: its guest can't use this host's file paths as written. */
+  isLocalWslPty(ptyId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    return this.wslDistroByPtyId.has(ptyId) || !!pty?.isWsl || !!pty?.wslDistro
+  }
+
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
   /** The live terminals `viewer` sees (`ptysVisibleTo`): an owner-facing reader's view of the
