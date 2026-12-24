@@ -89,7 +89,7 @@ function countLinesFreed(paired, gone) {
 }
 
 /** Functions over the cap that grew by more than the allowance and by more than long functions lost. */
-export function findGrownFunctions(before, now) {
+function findGrownFunctions(before, now) {
   const { earlier, edited } = dropUntouched(before, now)
   const { paired, gone } = pairByName(earlier, edited)
   let freed = countLinesFreed(paired, gone)

@@ -3,15 +3,16 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { runGit, wasInFileBefore } from './changed-sources.mjs'
+import { runGit } from './changed-sources.mjs'
+import { dropReverts } from './revert-history.mjs'
 
 let directory
 beforeEach(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'orca-changed-sources-'))
+  directory = mkdtempSync(path.join(tmpdir(), 'orca-revert-history-'))
 })
 afterEach(() => rmSync(directory, { recursive: true, force: true }))
 
-it('recognizes a revert of text older than a shallow clone', () => {
+it('recognizes a revert older than a shallow clone, and says when history cannot tell', () => {
   const origin = path.join(directory, 'origin')
   runGit(directory, ['init', '--quiet', origin])
   runGit(origin, ['config', 'uploadpack.allowFilter', 'true'])
@@ -25,10 +26,19 @@ it('recognizes a revert of text older than a shallow clone', () => {
   const clone = path.join(directory, 'clone')
   runGit(directory, ['clone', '--quiet', '--depth=1', pathToFileURL(origin).href, clone])
   const base = runGit(clone, ['rev-parse', 'HEAD']).trim()
-  const wasBefore = (text, fetchHistory) =>
-    wasInFileBefore(clone, base, 'a.ts', text, { fetchHistory })
+  const findings = ['removed long ago', 'never there'].map((text) => ({
+    text,
+    restores: [{ file: 'a.ts', text }]
+  }))
+  const kept = (mayFetch) =>
+    dropReverts(clone, base, findings, { mayFetch }).map(({ text, isRevert }) => [text, isRevert])
+  const unknown = [
+    ['removed long ago', null],
+    ['never there', null]
+  ]
 
-  expect(wasBefore('removed long ago', false)).toBe(false)
-  expect(wasBefore('never there', true)).toBe(false)
-  expect(wasBefore('removed long ago', true)).toBe(true)
+  expect(kept(false)).toEqual(unknown)
+  expect(kept(true)).toEqual([['never there', false]])
+  runGit(clone, ['remote', 'set-url', 'origin', path.join(directory, 'unreachable')])
+  expect(kept(true)).toEqual(unknown)
 })

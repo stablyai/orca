@@ -96,41 +96,6 @@ export function readChangedSources(root, comparisonBase, includePath) {
   return changes.map((change) => ({ ...change, baseSource: sources.get(change.basePath) ?? null }))
 }
 
-/** Whether this file held exactly this text before the change, so putting it back is a revert. */
-export function wasInFileBefore(root, comparisonBase, file, text, { fetchHistory }) {
-  // A text too long for the command line finds nothing.
-  const isFound = () => {
-    const args = ['log', '-1', '--format=%h', `-S${text}`, comparisonBase, '--', file]
-    const { status, stdout } = spawnSync('git', args, {
-      cwd: root,
-      encoding: 'utf8',
-      windowsHide: true
-    })
-    return status === 0 && stdout.trim() !== ''
-  }
-  return isFound() || (fetchHistory && fetchFileHistory(root, comparisonBase, file) && isFound())
-}
-
-/** Gives a shallow clone every commit, then every version of `file` at once: git would fetch them one by one. */
-function fetchFileHistory(root, comparisonBase, file) {
-  const fetchObjects = (args, input) =>
-    spawnSync('git', ['fetch', '--no-tags', '--no-write-fetch-head', ...args], {
-      cwd: root,
-      input,
-      stdio: ['pipe', 'ignore', 'inherit'],
-      windowsHide: true
-    }).status === 0
-  if (
-    runGit(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' &&
-    !fetchObjects(['--unshallow', '--filter=blob:none', 'origin', comparisonBase])
-  ) {
-    return false
-  }
-  const onlyBlobs = ['--filter=object:type=blob', '--filter-provided-objects', '--no-object-names']
-  const versions = runGit(root, ['rev-list', '--objects', ...onlyBlobs, comparisonBase, '--', file])
-  return versions !== '' && fetchObjects(['--no-filter', '--stdin', 'origin'], versions)
-}
-
 function readBaseSourceBatch(root, comparisonBase, files) {
   // Git 2.25 supports --batch; its newline protocol cannot represent newline paths.
   if (files.some((file) => /[\r\n]/.test(`${comparisonBase}:${file}`))) {

@@ -9,9 +9,9 @@ import {
   listChangedFiles,
   readChangedSources,
   resolveComparisonBase,
-  runGit,
-  wasInFileBefore
+  runGit
 } from '../../git/pr-diff-base/changed-sources.mjs'
+import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanFunctionGrowth } from './function-length-growth.mjs'
@@ -497,37 +497,30 @@ export function main(
     )
   }
 
-  const growthScans = {
-    'function length': () =>
-      scanFunctionGrowth({
-        root,
-        // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
-        files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
-        baseSources,
-        runOxlintScan
-      })
-  }
   const enforced = isGrowthEnforced()
-  const isRevert = ({ restores }) =>
-    restores.every(({ file, text }) =>
-      wasInFileBefore(root, comparisonBase, file, text, { fetchHistory: enforced })
-    )
-  let grown = 0
-  for (const [label, scan] of Object.entries(growthScans)) {
-    const diagnostics = scan().filter((diagnostic) => !isRevert(diagnostic))
-    for (const diagnostic of diagnostics) {
-      printDiagnostic(diagnostic, root, enforced ? 'error' : 'warning')
-    }
-    grown += diagnostics.length
-    console.log(
-      `${label}: ${diagnostics.length} new finding(s) across ${files.length} changed file(s).`
-    )
+  const growth = [
+    ...scanFunctionGrowth({
+      root,
+      // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
+      files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
+      baseSources,
+      runOxlintScan
+    })
+  ]
+  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
+  for (const finding of grown) {
+    const fails = enforced && finding.isRevert === false
+    failures += Number(fails)
+    const message =
+      enforced && !fails
+        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
+        : finding.message
+    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
   }
-  if (enforced) {
-    failures += grown
-  } else if (grown > 0) {
+  console.log(`growth: ${grown.length} new finding(s) across ${files.length} changed file(s).`)
+  if (!enforced && grown.length > 0) {
     console.error(
-      `warning: The ${grown} warning(s) above do not fail this run. In CI they fail pull requests opened from ${ENFORCED_FROM} on.`
+      `warning: The ${grown.length} warning(s) above do not fail this run. In CI they fail pull requests opened from ${ENFORCED_FROM} on.`
     )
   }
 
