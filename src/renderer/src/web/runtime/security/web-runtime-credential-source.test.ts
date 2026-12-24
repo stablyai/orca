@@ -1,7 +1,11 @@
 import { webcrypto } from 'node:crypto'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryWebDeviceKeyStore, type WebDeviceKeyStore } from './web-device-key-store'
-import { createWebRuntimeCredentialSource } from './web-runtime-credential-source'
+import {
+  createWebRuntimeCredentialSource,
+  withWebRuntimeAuthPlan,
+  type WebRuntimeCredentialSource
+} from './web-runtime-credential-source'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node's webcrypto implements the SubtleCrypto surface the key helpers call.
 const subtle = webcrypto.subtle as unknown as SubtleCrypto
@@ -11,8 +15,7 @@ function sourceFor(args: {
   deviceToken: string
   pairingRevision: number
 }) {
-  const forgetPairing = vi.fn()
-  const source = createWebRuntimeCredentialSource({
+  return createWebRuntimeCredentialSource({
     environment: {
       environmentId: 'env-1',
       hostPublicKeyB64: 'host-key',
@@ -24,13 +27,12 @@ function sourceFor(args: {
     store: args.store,
     subtle,
     forgetStoredToken: vi.fn(),
-    forgetPairing
+    forgetPairing: vi.fn()
   })
-  return { source, forgetPairing }
 }
 
 async function migrateOnce(store: WebDeviceKeyStore, pairingRevision: number): Promise<void> {
-  const { source } = sourceFor({ store, deviceToken: 'old-code', pairingRevision })
+  const source = sourceFor({ store, deviceToken: 'old-code', pairingRevision })
   const plan = await source.nextPlan(true)
   if (plan.kind !== 'migrate') {
     throw new Error(`expected a migration plan, got ${plan.kind}`)
@@ -38,29 +40,40 @@ async function migrateOnce(store: WebDeviceKeyStore, pairingRevision: number): P
   await source.migrated(plan, 'keyed-1')
 }
 
-describe('browser credential plans', () => {
-  it('a forgotten token with no key left drops the pairing for re-pairing', async () => {
-    const { source, forgetPairing } = sourceFor({
-      store: createMemoryWebDeviceKeyStore(),
-      deviceToken: 'migrated:keyed-1',
-      pairingRevision: 1
-    })
-    expect(await source.nextPlan(true)).toEqual({
-      kind: 'legacy-token',
-      deviceToken: 'migrated:keyed-1'
-    })
-    expect(forgetPairing).toHaveBeenCalledTimes(1)
+async function openWith(source: WebRuntimeCredentialSource): Promise<string> {
+  return new Promise((resolve) =>
+    withWebRuntimeAuthPlan(
+      source,
+      true,
+      (plan) => resolve(plan.kind),
+      () => resolve('retry-later'),
+      (error) => resolve(error.reason)
+    )
+  )
+}
+
+describe('a migrated pairing whose code is already forgotten', () => {
+  const pairing = { deviceToken: 'migrated:keyed-1', pairingRevision: 1 }
+
+  beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => {}))
+  afterEach(() => vi.restoreAllMocks())
+
+  it('is refused without opening a socket once its key is gone', async () => {
+    const store = createMemoryWebDeviceKeyStore()
+    expect(await openWith(sourceFor({ store, ...pairing }))).toBe('device-revoked')
   })
 
-  it('a forgotten token whose key is still stored keeps signing in with it', async () => {
+  it('keeps signing in while its key is stored', async () => {
     const store = createMemoryWebDeviceKeyStore()
     await migrateOnce(store, 1)
-    const { source, forgetPairing } = sourceFor({
-      store,
-      deviceToken: 'migrated:keyed-1',
-      pairingRevision: 1
-    })
-    expect(await source.nextPlan(true)).toMatchObject({ kind: 'device-key', deviceId: 'keyed-1' })
-    expect(forgetPairing).not.toHaveBeenCalled()
+    expect(await openWith(sourceFor({ store, ...pairing }))).toBe('device-key')
+  })
+
+  it('retries when the key store cannot be read, since the key may still exist', async () => {
+    const store = {
+      ...createMemoryWebDeviceKeyStore(),
+      get: () => Promise.reject(new Error('IndexedDB open failed'))
+    }
+    expect(await openWith(sourceFor({ store, ...pairing }))).toBe('retry-later')
   })
 })

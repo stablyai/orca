@@ -17,6 +17,7 @@ import {
 } from './pairing/web-runtime-environment'
 import { installWebPreloadApi } from './web-preload-api'
 import { initWebDeviceKeySupport } from './runtime/security/web-device-key-support'
+import { hasStoredPairingLostItsKey } from './runtime/client/web-runtime-session'
 import { WebPairingSecurityNotice } from './pairing/WebPairingSecurityNotice'
 import { I18nProvider } from '../i18n/I18nProvider'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,7 +32,7 @@ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 installAppKeyboardRouter()
 const App = lazy(() => import('../App'))
 
-function WebRoot(): React.JSX.Element {
+function WebRoot({ pairingLostItsKey }: { pairingLostItsKey: boolean }): React.JSX.Element {
   const initialPairingInput = useMemo(() => readPairingInputFromLocation(window.location), [])
   // Why: current runtime links carry scope metadata. Runtime-scope offers keep
   // the instant save path; mobile/legacy-unknown offers must be shown/probed.
@@ -60,7 +61,8 @@ function WebRoot(): React.JSX.Element {
       )
       return true
     }
-    return startupDecision.kind === 'use-stored-environment'
+    // Why keep it stored: re-pairing reuses its id, which this browser's saved sessions are keyed by.
+    return startupDecision.kind === 'use-stored-environment' && !pairingLostItsKey
   })
 
   if (!hasEnvironment) {
@@ -89,7 +91,7 @@ function WebRoot(): React.JSX.Element {
   )
 }
 
-function WebRootBoundary(): React.JSX.Element {
+function WebRootBoundary(props: { pairingLostItsKey: boolean }): React.JSX.Element {
   const t = useTranslate()
   return (
     <RecoverableRenderErrorBoundary
@@ -101,18 +103,22 @@ function WebRootBoundary(): React.JSX.Element {
         'Retry the web client or reconnect to the paired runtime.'
       )}
     >
-      <WebRoot />
+      <WebRoot {...props} />
     </RecoverableRenderErrorBoundary>
   )
 }
 
 // Why await: where a new pairing may be stored depends on what this browser can keep secret.
 void initWebDeviceKeySupport()
-  .catch((error: unknown) => console.warn('[web] Device key probe failed', error))
-  .finally(() => {
+  .then(hasStoredPairingLostItsKey)
+  .catch((error: unknown) => {
+    console.warn('[web] Device key probe failed', error)
+    return false
+  })
+  .then((pairingLostItsKey) => {
     ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <I18nProvider>
-        <WebRootBoundary />
+        <WebRootBoundary pairingLostItsKey={pairingLostItsKey} />
       </I18nProvider>
     )
   })
