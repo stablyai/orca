@@ -662,4 +662,38 @@ describe('lark action review guards', () => {
       expect(partial.message).toContain('full comment file was already sent')
     }
   })
+
+  it('aborts before uploading the attachment when signal aborts during the oversized attach summary card', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-abort-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'report.txt')
+    writeFileSync(filePath, 'attached body')
+    const controller = new AbortController()
+    const { client, context } = makeRig({ signal: controller.signal })
+    client.sendMessage.mockImplementation(async (input) => {
+      if (input?.msgType === 'interactive') {
+        controller.abort()
+      }
+      return { messageId: `om_${input?.msgType ?? 'msg'}`, chatId: CHAT_ID }
+    })
+
+    const res = await larkChatActions.act(
+      {
+        verb: 'attach',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { filePath, text: 'B'.repeat(32_000), postId: 'p-att-abort-1' }
+      },
+      context
+    )
+    expect(res).toMatchObject({
+      ok: false,
+      refusal: 'request_aborted',
+      message: expect.stringContaining('The comment text was already posted; send only the file.')
+    })
+    if (!res.ok) {
+      expect(res.message).not.toContain('Nothing sent')
+    }
+    expect(client.uploadFile.mock.calls.map((call) => call[0]?.fileName)).toEqual(['reply.md'])
+    expect(client.sendMessage).toHaveBeenCalledTimes(2)
+  })
 })

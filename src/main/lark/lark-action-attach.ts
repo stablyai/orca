@@ -150,6 +150,9 @@ export async function handleLarkAttach(
       )
       recordLarkSentReply(note.messageId, text.plain)
       commentPosted = true
+      if (context.signal?.aborted) {
+        throw new LarkActionAbortedError()
+      }
     }
     const sendAs = async (
       asImage: boolean
@@ -160,11 +163,9 @@ export async function handleLarkAttach(
         if (!key) {
           throw new Error(asImage ? 'empty_image_key' : 'empty_file_key')
         }
-        if (!commentPosted) {
-          const abortedBeforeSend = abortedLarkAction(context.signal)
-          if (abortedBeforeSend) {
-            return abortedBeforeSend
-          }
+        const abortedBeforeSend = abortedLarkAction(context.signal)
+        if (abortedBeforeSend) {
+          return abortedBeforeSend
         }
         phase = 'send'
         sendAttempted = true
