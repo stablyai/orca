@@ -18,6 +18,8 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     | 'id'
     | 'title'
     | 'scheduledFor'
+    | 'createdAt'
+    | 'rerun'
     | 'status'
     | 'trigger'
     | 'runNumber'
@@ -42,6 +44,8 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     id: run.id,
     title: run.title,
     scheduledFor: run.scheduledFor,
+    createdAt: run.createdAt,
+    rerun: run.rerun,
     status: run.status,
     trigger: run.trigger,
     runNumber: run.runNumber,
@@ -171,17 +175,18 @@ export function countAutomationRunOutcomes(
   const weekAgo = now - 7 * 24 * 60 * 60 * 1000
   const counts = { successful24h: 0, failed24h: 0, successful7d: 0, failed7d: 0 }
   for (const entry of entries) {
+    const listedAt = getAutomationRunListedAt(entry.run)
     // A clock-skewed or future-dated run has not happened inside either window yet.
-    if (entry.run.scheduledFor > now) {
+    if (listedAt > now) {
       continue
     }
     const successful = entry.run.status === 'completed'
     const failed = entry.run.status === 'dispatch_failed'
-    if (entry.run.scheduledFor >= weekAgo) {
+    if (listedAt >= weekAgo) {
       counts.successful7d += successful ? 1 : 0
       counts.failed7d += failed ? 1 : 0
     }
-    if (entry.run.scheduledFor >= dayAgo) {
+    if (listedAt >= dayAgo) {
       counts.successful24h += successful ? 1 : 0
       counts.failed24h += failed ? 1 : 0
     }
