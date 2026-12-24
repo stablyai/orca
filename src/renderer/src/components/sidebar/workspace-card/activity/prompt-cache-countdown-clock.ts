@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 
 type Listener = () => void
@@ -6,12 +6,18 @@ type Listener = () => void
 let currentNow = Date.now()
 let timer: ReturnType<typeof setInterval> | null = null
 let stopVisibilityWatcher: (() => void) | null = null
-const listeners = new Set<Listener>()
+const listeners = new Map<Listener, number>()
 
 function publishTick(): void {
   currentNow = Date.now()
-  for (const listener of listeners) {
+  for (const [listener, expiresAt] of listeners) {
+    if (currentNow >= expiresAt) {
+      listeners.delete(listener)
+    }
     listener()
+  }
+  if (listeners.size === 0) {
+    stopClock()
   }
 }
 
@@ -24,7 +30,7 @@ function stopTimer(): void {
 }
 
 function startTimer(): void {
-  if (timer !== null || !isWindowVisible()) {
+  if (listeners.size === 0 || timer !== null || !isWindowVisible()) {
     return
   }
   timer = setInterval(publishTick, 1000)
@@ -60,11 +66,12 @@ function stopClock(): void {
   stopVisibilityWatcher = null
 }
 
-export function subscribePromptCacheCountdownClock(listener: Listener): () => void {
-  listeners.add(listener)
-  // Refresh on subscribe so a visible countdown never starts from a stale idle timestamp.
+function subscribePromptCacheCountdownClock(listener: Listener, expiresAt: number): () => void {
   currentNow = Date.now()
-  listener()
+  if (currentNow >= expiresAt) {
+    return () => {}
+  }
+  listeners.set(listener, expiresAt)
   startClock()
   return () => {
     listeners.delete(listener)
@@ -74,22 +81,11 @@ export function subscribePromptCacheCountdownClock(listener: Listener): () => vo
   }
 }
 
-function getPromptCacheCountdownNow(): number {
-  return currentNow
-}
-
-function subscribeInactivePromptCacheCountdown(): () => void {
-  return () => {}
-}
-
-function getInactivePromptCacheCountdownNow(): number {
-  return 0
-}
-
-export function usePromptCacheCountdownNow(active: boolean): number {
-  return useSyncExternalStore(
-    active ? subscribePromptCacheCountdownClock : subscribeInactivePromptCacheCountdown,
-    active ? getPromptCacheCountdownNow : getInactivePromptCacheCountdownNow,
-    active ? getPromptCacheCountdownNow : getInactivePromptCacheCountdownNow
+export function usePromptCacheRemainingMs(expiresAt: number): number {
+  const subscribe = useCallback(
+    (listener: Listener) => subscribePromptCacheCountdownClock(listener, expiresAt),
+    [expiresAt]
   )
+  const read = () => Math.max(0, expiresAt - currentNow)
+  return useSyncExternalStore(subscribe, read, read)
 }
