@@ -591,4 +591,20 @@ describe('orchestration db perf contracts', () => {
     expect(idsCall.result).toHaveLength(1)
     expect(idsCall.queries.every((q) => !q.sql.includes('SELECT *'))).toBe(true)
   })
+
+  it('finds urgent mail through its partial index, without reading the mail held beside it', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const { queries } = captureSelectPlans(db, () =>
+      db.getUndeliveredUnreadMessages('orca_session_id:chat', undefined, {
+        urgentOnly: true,
+        limit: 50
+      })
+    )
+    expect(queries).toHaveLength(1)
+    expect(queries[0]!.plan[0]).toBe(
+      'SEARCH messages USING INDEX idx_messages_undelivered_urgent (to_handle=?)'
+    )
+    expect(queries[0]!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+  })
 })
