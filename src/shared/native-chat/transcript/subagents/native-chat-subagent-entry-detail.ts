@@ -3,6 +3,7 @@
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { formatAgentToolPreviewLine } from '../../../agent-status/presentation/agent-tool-preview'
 import { createMarkdownCodeSpanScanner } from '../../../markdown/markdown-code-span-scanner'
+import { stripInlineMarkdown } from '../../../markdown/markdown-plain-inline'
 import { claudeListedModelLabel } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
 import {
   nativeChatSessionChoiceShortLabel,
@@ -35,15 +36,15 @@ export function subagentEntryDetail(entry: NativeChatSubagentEntry): string | nu
 /** What the subagent said, without the markdown marks a plain row or preview can't render. */
 export function subagentMessageText(markdown: string): string {
   const { masked, restore } = maskCodeSpans(markdown)
-  return restore(
-    masked
-      .replace(/^\s*(?:```|~~~).*$/gm, '')
-      // An address with no spaces may hold escaped parentheses or one balanced level, as in
-      // app/(marketing)/page.tsx; any other ends at its first `)`.
-      .replace(/!?\[([^[\]]*)\]\((?:(?:[^()\\\s]|\\.|\((?:[^()\\\s]|\\.)*\))*|[^)]*)\)/g, '$1')
-      .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
-      .replace(/[`*~]|__/g, '')
-  ).trim()
+  const unmarked = masked
+    .replace(/^\s*(?:```|~~~).*$/gm, '')
+    // An address with no spaces may hold escaped parentheses or one balanced level, as in
+    // app/(marketing)/page.tsx; any other ends at its first `)`.
+    .replace(/!?\[([^[\]]*)\]\((?:(?:[^()\\\s]|\\.|\((?:[^()\\\s]|\\.)*\))*|[^)]*)\)/g, '$1')
+    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
+    // Line separators keep the breaks, which stripInlineMarkdown would turn into spaces.
+    .replace(/\n/g, '\u2028')
+  return restore(stripInlineMarkdown(unmarked).replace(/\u2028/g, '\n')).trim()
 }
 
 // Code spans are literal, so each one becomes an opaque token the stripping passes cannot touch.
