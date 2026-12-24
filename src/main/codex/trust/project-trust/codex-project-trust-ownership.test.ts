@@ -18,6 +18,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { markCodexProjectTrusted } from '../../../agent-launch/trust/agent-trust-presets'
 import { removeOrcaCreatedProjectTrustEntries } from './codex-project-trust-worker-client'
+import {
+  syncSystemConfigIntoLegacySharedCodexHome,
+  syncSystemConfigIntoManagedCodexHome
+} from '../../configuration/settings/codex-config-mirror'
 import type * as TomlAtomicWrite from '../../configuration/toml/config-toml-atomic-write'
 
 // Runs just before each config publication, between the grant's read and its write.
@@ -117,18 +121,144 @@ describe('Orca-created project trust lifecycle', () => {
     writeFileSync(managedConfigPath, userTable)
     writeFileSync(accountConfigPath, userTable)
 
-    // The preflight grant still rewrites the trust line it always did…
+    // An explicit untrusted table is the user's decision, so the preflight grant leaves it alone.
     await markCodexProjectTrusted(PROJECT, [managedConfigPath])
 
-    // …but the worktree removal must not delete the pre-existing tables.
     await removeOrcaCreatedProjectTrustEntries(PROJECT)
 
+    expect(readFileSync(managedConfigPath, 'utf-8')).toBe(userTable)
+    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(userTable)
+    expect(existsSync(ledgerPath)).toBe(false)
+  })
+
+  it.each([
+    ['table', `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`],
+    ['inline entry', `[projects]\n"${PROJECT}" = { trust_level = "untrusted" }\n`],
+    ['inline projects', `projects = { "${PROJECT}" = { trust_level = "untrusted" } }\n`],
+    ['dotted key', `projects."${PROJECT}".trust_level = "untrusted"\n`],
+    ['triple-quoted value', `[projects."${PROJECT}"]\ntrust_level = """\nuntrusted"""\n`],
+    ['escaped value', `[projects."${PROJECT}"]\ntrust_level = "\\u0075ntrusted"\n`],
+    ['unparseable file', `[projects."${PROJECT}"]\ntrust_level = "untrusted"\nmodel = \n`]
+  ])('pre-trusts nothing when any config marks the folder untrusted: %s', async (_, refusal) => {
+    writeFileSync(accountConfigPath, refusal)
+
+    await markCodexProjectTrusted(PROJECT, [managedConfigPath, accountConfigPath, systemConfigPath])
+    await removeOrcaCreatedProjectTrustEntries(PROJECT)
+
+    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(refusal)
+    for (const untouched of [managedConfigPath, systemConfigPath, ledgerPath]) {
+      expect(existsSync(untouched)).toBe(false)
+    }
+  })
+
+  it('still pre-trusts a folder when only another folder is untrusted', async () => {
+    writeFileSync(managedConfigPath, `[projects."${OTHER}"]\ntrust_level = "untrusted"\n`)
+
+    await markCodexProjectTrusted(PROJECT, [managedConfigPath])
+
     expect(readFileSync(managedConfigPath, 'utf-8')).toBe(
-      [`[projects."${PROJECT}"]`, 'trust_level = "trusted"', ''].join('\n')
+      `[projects."${OTHER}"]\ntrust_level = "untrusted"\n\n[projects."${PROJECT}"]\ntrust_level = "trusted"\n`
     )
-    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(
-      [`[projects."${PROJECT}"]`, 'trust_level = "untrusted"', ''].join('\n')
+  })
+
+  it('pre-trusts nothing when any config cannot be read to rule out a refusal', async () => {
+    mkdirSync(systemConfigPath)
+
+    await expect(
+      markCodexProjectTrusted(PROJECT, [accountConfigPath, systemConfigPath])
+    ).rejects.toThrow()
+    expect(existsSync(accountConfigPath)).toBe(false)
+    expect(existsSync(ledgerPath)).toBe(false)
+  })
+
+  it('withdraws tables it already published when a later config turns untrusted mid-grant', async () => {
+    const refusal = `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`
+    const undecided = `[projects."${PROJECT}"]\n\n[tui]\ntheme = "dark"\n`
+    writeFileSync(managedConfigPath, 'model = "o3"\n')
+    writeFileSync(accountConfigPath, undecided)
+    beforePublish.run = (configPath) => {
+      if (configPath !== systemConfigPath) {
+        return
+      }
+      beforePublish.run = null
+      expect(readFileSync(accountConfigPath, 'utf-8')).toContain('trust_level = "trusted"')
+      // A newer edit beside a published table must survive the withdrawal.
+      const granted = readFileSync(managedConfigPath, 'utf-8')
+      expect(granted).toContain('trust_level = "trusted"')
+      writeFileSync(managedConfigPath, `personality = "friendly"\n${granted}`)
+      writeFileSync(systemConfigPath, refusal)
+    }
+
+    await markCodexProjectTrusted(PROJECT, [managedConfigPath, accountConfigPath, systemConfigPath])
+
+    expect(readFileSync(systemConfigPath, 'utf-8')).toBe(refusal)
+    expect(readFileSync(managedConfigPath, 'utf-8').trimEnd()).toBe(
+      'personality = "friendly"\nmodel = "o3"'
     )
+    expect(readFileSync(accountConfigPath, 'utf-8')).toBe(undecided)
+    expect(readLedger()).toEqual({})
+  })
+
+  it.each([
+    ['trusting the folder', 'untrusted', `[projects."${PROJECT}"]\ntrust_level = "trusted"\n`],
+    ['removing the entry', 'untrusted', ''],
+    ['removing an escaped entry', '\\u0075ntrusted', ''],
+    ['removing a triple-quoted entry', '""\nuntrusted""', '']
+  ])('grants again once ~/.codex lifts a mirrored refusal by %s', async (_, spelling, lifted) => {
+    const homes = {
+      runtimeHomePath: join(accountConfigPath, '..'),
+      systemHomePath: join(systemConfigPath, '..')
+    }
+    const configs = [accountConfigPath, systemConfigPath]
+    const refusal = (path: string): string => `[projects."${path}"]\ntrust_level = "${spelling}"\n`
+    // Another account's grant trusted OTHER in ~/.codex, which must not lift this account's refusal.
+    const otherGrant = `[projects."${OTHER}"]\ntrust_level = "trusted"\n`
+    writeFileSync(accountConfigPath, `model = "o3"\n\n${refusal(OTHER)}`)
+    writeFileSync(systemConfigPath, `model = "o3"\n\n${otherGrant}\n${refusal(PROJECT)}`)
+
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    await markCodexProjectTrusted(PROJECT, configs)
+    const refused = readFileSync(accountConfigPath, 'utf-8')
+    expect(refused).toContain(refusal(PROJECT))
+    expect(refused).toContain(refusal(OTHER))
+    expect(refused).not.toContain('trust_level = "trusted"')
+
+    writeFileSync(systemConfigPath, `model = "o3"\n\n${otherGrant}\n${lifted}`)
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    await markCodexProjectTrusted(PROJECT, configs)
+    await markCodexProjectTrusted(OTHER, configs)
+
+    const account = readFileSync(accountConfigPath, 'utf-8')
+    expect(account).toContain(`[projects."${PROJECT}"]\ntrust_level = "trusted"\n`)
+    expect(account).not.toContain(refusal(PROJECT))
+    expect(account).toContain(refusal(OTHER))
+    expect(account).not.toContain(otherGrant)
+  })
+
+  it.each([
+    ['managed', syncSystemConfigIntoManagedCodexHome],
+    ['legacy shared', syncSystemConfigIntoLegacySharedCodexHome]
+  ])('never lifts a refusal it did not copy, in the %s home', (_, sync) => {
+    const homes = {
+      runtimeHomePath: join(accountConfigPath, '..'),
+      systemHomePath: join(systemConfigPath, '..')
+    }
+    const refused = `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`
+    const trusted = `[projects."${PROJECT}"]\ntrust_level = "trusted"\n`
+    // A baseline from before Orca recorded the refusals it copied.
+    writeFileSync(
+      join(homes.runtimeHomePath, '.orca-config-settings-baseline.json'),
+      JSON.stringify({ version: 3, settings: {}, mcpServers: [] })
+    )
+    writeFileSync(accountConfigPath, refused)
+
+    for (const systemConfig of [trusted, refused, trusted]) {
+      writeFileSync(systemConfigPath, systemConfig)
+      sync(homes)
+      const account = readFileSync(accountConfigPath, 'utf-8')
+      expect(account).toContain(refused)
+      expect(account).not.toContain(trusted)
+    }
   })
 
   it('does not delete a table the user replaced after Orca created the original', async () => {
@@ -267,7 +397,7 @@ describe('Orca-created project trust lifecycle', () => {
   })
 
   it('records a table a redo creates before it publishes the next config', async () => {
-    writeFileSync(managedConfigPath, `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`)
+    writeFileSync(managedConfigPath, `[projects."${PROJECT}"]\n`)
     let ledgerWhenSystemPublished: Record<string, unknown> | null = null
     beforePublish.run = (configPath) => {
       if (configPath === managedConfigPath && ledgerWhenSystemPublished === null) {
