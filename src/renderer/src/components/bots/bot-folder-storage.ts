@@ -164,12 +164,16 @@ export function saveFolders(
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
+const foldRevisions = new Map<string, number>()
+export const readBotFolderFoldRevision = (id: string): number => foldRevisions.get(id) ?? 0
+
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
   }
+  foldRevisions.set(id, readBotFolderFoldRevision(id) + 1)
   const edit = (layout: FolderLayout): FolderLayout => ({
     ...layout,
     folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))

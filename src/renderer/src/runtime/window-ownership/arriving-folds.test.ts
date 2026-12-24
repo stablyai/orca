@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BOT_FOLDER_KEY } from '@/components/bots/bot-folder-preference'
-import { readBotFolders } from '@/components/bots/bot-folder-storage'
+import { readBotFolders, saveFolders, toggleBotFolder } from '@/components/bots/bot-folder-storage'
+import { moveToFolder } from '@/components/bots/bot-sidebar-folders'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -325,5 +326,99 @@ it.each(['lock', 'write'])(
           .map(({ id }) => id)
       ).toEqual(['team', 'backend', 'api'])
     )
+  }
+)
+
+it.each([
+  { choice: 'opens', folded: false },
+  { choice: 'folds', folded: true }
+])('keeps retrying other folders after the user $choice one', async ({ folded }) => {
+  const { layout, arrival } = returnCrew()
+  layout.folders.find(({ id }) => id === 'team')!.folded = folded
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  const snapshot = folded
+    ? { ...arrival, ...from('win-2', ['bot-folder:backend', 'bot-folder:api']) }
+    : arrival
+  let rejectNext = true
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (_key: string, run: () => boolean) => {
+        if (rejectNext) {
+          rejectNext = false
+          throw new Error('Lock unavailable')
+        }
+        return run()
+      }
+    }
+  })
+
+  const team = () => readBotFolders().find(({ id }) => id === 'team')!
+  applyOwnershipSnapshot(snapshot)
+  toggleBotFolder(team())
+  await vi.waitFor(() => expect(team().folded).toBe(!folded))
+  toggleBotFolder(team())
+  await vi.waitFor(() => expect(team().folded).toBe(folded))
+
+  applyOwnershipSnapshot(snapshot)
+  await vi.waitFor(() =>
+    expect(Object.fromEntries(readBotFolders().map(({ id, folded }) => [id, folded]))).toEqual({
+      team: folded,
+      backend: true,
+      api: true,
+      other: false
+    })
+  )
+})
+
+it.each(['queued save', 'retry after failure'])(
+  'preserves a new parent outside the original handoff on %s',
+  async (attempt) => {
+    const { layout, arrival } = returnCrew()
+    layout.folders.push({ id: 'destination', name: 'Destination', folded: true, keys: [] })
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+    const lock = Promise.withResolvers<void>()
+    let queue: Promise<unknown> = lock.promise
+    let rejectNext = attempt === 'retry after failure'
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_key: string, run: () => boolean) => {
+          if (rejectNext) {
+            rejectNext = false
+            return Promise.reject(new Error('Lock unavailable'))
+          }
+          const next = queue.then(run)
+          queue = next
+          return next
+        }
+      }
+    })
+
+    if (attempt === 'retry after failure') {
+      applyOwnershipSnapshot(arrival)
+    }
+    const moved = saveFolders((current) =>
+      moveToFolder(current, ['folder:backend'], { folder: 'destination' })
+    )
+    if (attempt === 'queued save') {
+      applyOwnershipSnapshot(arrival)
+    }
+    lock.resolve()
+    await expect(moved).resolves.toBe(true)
+    if (attempt === 'retry after failure') {
+      applyOwnershipSnapshot(arrival)
+    }
+
+    await vi.waitFor(() =>
+      expect(Object.fromEntries(readBotFolders().map(({ id, folded }) => [id, folded]))).toEqual({
+        team: false,
+        backend: true,
+        api: true,
+        other: false,
+        destination: true
+      })
+    )
+    expect(readBotFolders().find(({ id }) => id === 'destination')?.keys).toEqual([
+      'folder:backend'
+    ])
   }
 )

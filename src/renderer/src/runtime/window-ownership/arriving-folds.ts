@@ -7,7 +7,11 @@ import {
   isMainWindow,
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotFolders, saveFolders } from '@/components/bots/bot-folder-storage'
+import {
+  readBotFolderFoldRevision,
+  readBotFolders,
+  saveFolders
+} from '@/components/bots/bot-folder-storage'
 import type { BotFolder } from '@/components/bots/bot-sidebar-folders'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
@@ -71,9 +75,43 @@ function heldByBotFolder(folders: readonly BotFolder[]): Map<string, string[]> {
   return held
 }
 
-const pendingBotFolds = new Map<string, ReadonlySet<string>>()
+type ArrivingBotFold = { foldedBefore: boolean; folded: boolean; revision: number }
+type ArrivingBotFolds = ReadonlyMap<string, ArrivingBotFold>
+const pendingBotFolds = new Map<string, ArrivingBotFolds>()
 let savingBotFolds = false
 let botFoldSaveRequested = false
+
+function rememberBotFoldArrivals(
+  leftFrom: ReadonlyMap<string, string>,
+  foldsByWindow: NonNullable<WindowOwnershipSnapshot['foldsByWindow']>,
+  folders: readonly BotFolder[],
+  held: ReadonlyMap<string, readonly string[]>
+): void {
+  const arrivals = new Map(
+    [...leftFrom].map(([workspace, from]) => [
+      workspace,
+      {
+        collapsed: new Set(foldsByWindow[from]?.collapsedGroups),
+        folders: new Map<string, ArrivingBotFold>()
+      }
+    ])
+  )
+  for (const { id, folded: foldedBefore } of folders) {
+    const key = botFolderFoldKey(id)
+    const workspaces = held.get(key)
+    if (!workspaces?.every((workspace) => arrivals.has(workspace))) {
+      continue
+    }
+    const revision = readBotFolderFoldRevision(id)
+    for (const workspace of workspaces) {
+      const arrival = arrivals.get(workspace)!
+      arrival.folders.set(id, { foldedBefore, folded: arrival.collapsed.has(key), revision })
+    }
+  }
+  for (const [workspace, arrival] of arrivals) {
+    pendingBotFolds.set(workspace, arrival.folders)
+  }
+}
 
 function savePendingBotFolds(): void {
   if (!pendingBotFolds.size) {
@@ -84,19 +122,25 @@ function savePendingBotFolds(): void {
     return
   }
   savingBotFolds = true
-  let handled: Map<string, ReadonlySet<string>> | undefined
+  let handled: Map<string, ArrivingBotFolds> | undefined
   let changed = false
   void saveFolders((layout) => {
     const arrivals = new Map(pendingBotFolds)
     handled = arrivals
     const held = heldByBotFolder(layout.folders)
     const folders = layout.folders.map((folder) => {
-      const key = botFolderFoldKey(folder.id)
-      const workspaces = held.get(key)
-      if (!workspaces?.every((workspace) => arrivals.has(workspace))) {
+      const choices = held
+        .get(botFolderFoldKey(folder.id))
+        ?.map((workspace) => arrivals.get(workspace)?.get(folder.id))
+      const revision = readBotFolderFoldRevision(folder.id)
+      if (
+        !choices?.every(
+          (choice) => choice?.foldedBefore === folder.folded && choice.revision === revision
+        )
+      ) {
         return folder
       }
-      const folded = workspaces.some((workspace) => arrivals.get(workspace)?.has(key))
+      const folded = choices.some((choice) => choice?.folded)
       if (folded === folder.folded) {
         return folder
       }
@@ -121,8 +165,8 @@ function savePendingBotFolds(): void {
 }
 
 /** What this window holds under each heading, however grouped. */
-function heldByHeading(): Map<string, string[]> {
-  const held = heldByBotFolder(readBotFolders())
+function heldByHeading(folders: readonly BotFolder[]): Map<string, string[]> {
+  const held = heldByBotFolder(folders)
   const add = (key: string, workspace: string): void => {
     held.set(key, held.get(key) ?? [])
     held.get(key)?.push(workspace)
@@ -169,6 +213,8 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
       : []
   )
   setWindowOwnershipSnapshot(next, { hydrated: true })
+  const botFolders = leftFrom.size ? readBotFolders() : []
+  const held = leftFrom.size ? heldByHeading(botFolders) : new Map<string, string[]>()
   if (!hydrated || !isMainWindow()) {
     pendingBotFolds.clear()
   } else {
@@ -177,8 +223,8 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
         pendingBotFolds.delete(workspace)
       }
     }
-    for (const [workspace, from] of leftFrom) {
-      pendingBotFolds.set(workspace, new Set(foldsByWindow[from]!.collapsedGroups))
+    if (leftFrom.size) {
+      rememberBotFoldArrivals(leftFrom, foldsByWindow, botFolders, held)
     }
     savePendingBotFolds()
   }
@@ -187,8 +233,9 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   }
 
   const arrived = new Map(
-    [...heldByHeading()].filter(
-      ([key, held]) => !isWholeListGroupKey(key) && held.every((ws) => leftFrom.has(ws))
+    [...held].filter(
+      ([key, workspaces]) =>
+        !isWholeListGroupKey(key) && workspaces.every((workspace) => leftFrom.has(workspace))
     )
   )
   for (const workspace of leftFrom.keys()) {
