@@ -245,8 +245,8 @@ function validateManifestInvariants(
   }
 }
 
-/** Strict desktop writer with literal schemaVersion; loose, version-unpinned phone readers allow additive optional fields
- * (docs/reference/remote-wire-compatibility.md). Unknown keys may survive loose reads; removals or meaning changes require a schemaVersion bump. */
+/** Strict desktop writer with literal schemaVersion; loose, version-unpinned phone readers allow additive optional fields.
+ * Unknown keys may survive loose reads; removals or meaning changes require a schemaVersion bump. */
 export const MobileWebBundleManifestSchema = lazyZodSchema(() =>
   z
     .object({
