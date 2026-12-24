@@ -25,8 +25,8 @@ import {
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import {
-  detectQuotedSpacedPathRanges,
   growSpacedPathStartRanges,
+  quotedPathLinks,
   type SpacedPathGrowthStart
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
@@ -257,18 +257,12 @@ export function extractTerminalFileLinkReadings(
     options?.trimmedLineStart !== true
   )
   const withLine = createTerminalLineSuffixReader(markdown.remainingText)
-  // Growth already reads a quoted path whose first word has a separator.
-  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...spacedPaths,
       ...bare.guesses,
-      ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
-        grownRanges.has(`${range.startIndex}:${range.endIndex}`)
-          ? []
-          : (toParsedTerminalFileLink(range) ?? [])
-      )
+      ...quotedPathLinks(markdown.remainingText, { claimingLinks, spacedPaths, ...bare })
     ].map(withLine),
     repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
       withLine

@@ -26,4 +26,18 @@ describe('terminal spaced path candidates', () => {
       { pathText: '/tmp/a.ts', line: null, column: null }
     ])
   })
+
+  it('reads a shell-quoted filename from ls that has no plain filename token', () => {
+    for (const [line, name] of [
+      [`-rw-rw-r-- 1 user user 0 Dec 25 04:23 "it's.md"`, "it's.md"],
+      [`-rw-rw-r-- 1 user user 0 Dec 25 04:23 'a!b.md'`, 'a!b.md'],
+      [`-rw-rw-r-- 1 user user 0 Dec 25 04:23 'a&b.md'`, 'a&b.md']
+    ] as const) {
+      expect(readingsAt(line, line.indexOf(name))).toContainEqual({
+        pathText: name,
+        line: null,
+        column: null
+      })
+    }
+  })
 })
