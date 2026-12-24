@@ -119,12 +119,7 @@ export async function launchDaemonChild(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         error instanceof Error ? error.message : String(error)
       )
-      recordClassifiedDaemonBunAotFallback(
-        error,
-        attemptStartedAt,
-        options.forkEntryPath,
-        bunRole
-      )
+      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, options.forkEntryPath, bunRole)
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
