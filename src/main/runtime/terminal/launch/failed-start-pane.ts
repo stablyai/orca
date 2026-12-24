@@ -88,9 +88,12 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   /** Starts and live pane moves must agree on whether a terminal is still running. */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
     if (command.type === 'sleep') {
-      return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) =>
-        this.markPtyStopRequested(id)
-      )
+      return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) => {
+        // An exit already spent its mark; a new one would make startPane drop the session it restores.
+        if (this.ptysById.get(id)?.connected) {
+          this.markPtyStopRequested(id)
+        }
+      })
     }
     const movesPane = command.type === 'movePaneToTab'
     if (command.type === 'renameTabs' || (!movesPane && !startsPanes(command))) {
