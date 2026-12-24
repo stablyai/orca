@@ -78,6 +78,7 @@ export function NativeChatEffortControl({
   busy,
   reason,
   part,
+  modelLabel,
   onSet
 }: {
   descriptor: SessionOptionDescriptor
@@ -86,6 +87,8 @@ export function NativeChatEffortControl({
   reason: string | null
   /** Each part renders in its own slot, so focus order follows the footer left to right. */
   part: 'slider' | 'ultracode'
+  /** The model these levels belong to, named in the slider's tab while a level is picked. */
+  modelLabel?: string
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
@@ -143,6 +146,7 @@ export function NativeChatEffortControl({
                 : undefined
         }
         unsetText={agentDefault ? effortDefault() : undefined}
+        contextLabel={modelLabel}
         disabled={off}
         dimmed={ultracodeOn}
         busy={busy}
