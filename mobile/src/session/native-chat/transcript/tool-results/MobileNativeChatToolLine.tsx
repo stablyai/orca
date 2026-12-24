@@ -42,13 +42,12 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
   mobileNativeChatLoadedSkill,
   mobileNativeChatStepCommandDetail,
-  mobileNativeChatStepDescription,
   mobileNativeChatStepDuration,
   mobileNativeChatStepExitCode,
   mobileNativeChatStepHasHiddenCommand,
   mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
-import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
 
 function subagentPrompt(input: unknown): string | null {
   if (typeof input !== 'object' || input === null) {
@@ -208,22 +207,14 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  // A shell step says what it was for, and a skill which one it loaded, never its raw input. Without a
-  // description, a command is cut to what it runs; the whole command is in the details.
+  // A skill's step says which one it loaded, never its raw input.
   const skill = call ? mobileNativeChatLoadedSkill(call.name, call.input) : null
-  const description =
-    call && label?.command
-      ? mobileNativeChatStepDescription(call.input)
-      : skill
-        ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
-        : null
-  const target = description
-    ? description
-    : label
-      ? label.command
-        ? nativeChatTidyCommand(label.target)
-        : label.target
-      : resultPreview
+  const description = label?.described
+    ? label.target
+    : skill
+      ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
+      : null
+  const target = description ?? label?.target ?? resultPreview
   const commandAlone = label?.command === true && verb !== null && target.length > 0
   // A step that left a task running reads as that task: its row says how the task stands.
   const task = useMobileNativeChatLaunchedTask(call?.callId, t)
@@ -259,6 +250,11 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
           onPress={() => (canOpenDetail ? setSheet('open') : openFile ? openFile() : undefined)}
           disabled={!canOpenDetail && !openFile}
           accessibilityRole="button"
+          accessibilityValue={
+            label?.fullCommand && label.fullCommand !== target
+              ? { text: truncateToolDetail(label.fullCommand) }
+              : undefined
+          }
           accessibilityHint={
             canOpenDetail
               ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details')

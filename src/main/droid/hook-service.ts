@@ -15,7 +15,7 @@ import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   readHooksJsonRemoteWithRaw,
@@ -50,9 +50,9 @@ function getManagedScriptPath(): string {
 }
 
 function getManagedCommand(scriptPath: string): string {
-  // Factory runs hooks through cmd.exe, so inline pane checks avoid a second cmd.exe or PowerShell outside Orca.
+  // Factory runs hooks through cmd.exe, where unquoted profile spaces split the path.
   return process.platform === 'win32'
-    ? wrapWindowsGuardedBatchHookCommand(scriptPath, { quoting: 'cmd-inline' })
+    ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
 }
 

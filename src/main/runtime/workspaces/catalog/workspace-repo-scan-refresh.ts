@@ -13,7 +13,14 @@ import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-import { getRepoSshConnectionId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoSshConnectionId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from './workspace-selector-candidates'
+import { outdateRowsMissingCheckout } from './missed-checkout-refresh'
 import {
   blockedWslDistroForPath,
   wslDistroForPath
@@ -275,5 +282,34 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
   notifyFolderWorkspaceChanged(): void {
     this.invalidateResolvedWorktreeCache()
     this.notifyReposChanged()
+  }
+
+  protected override async resolveGitWorktreeSelector(
+    selector: string,
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
+  ): Promise<ResolvedWorktree> {
+    try {
+      return await super.resolveGitWorktreeSelector(selector, requiredHostId, reads)
+    } catch (error) {
+      if (!(error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND)) {
+        throw error
+      }
+      const worktreeId = await outdateRowsMissingCheckout({
+        selector,
+        requiredHostId,
+        repos: this.store?.getRepos() ?? [],
+        peek: (repo) => this.peekRepoWorktreeObservation(repo),
+        onOutdated: () => this.invalidateResolvedWorktreeCache()
+      })
+      // Read only the owning repo, without `reads`, whose rows predate the refresh.
+      const found =
+        worktreeId &&
+        (await this.resolveExplicitWorktreeIdScoped(worktreeId, LOCAL_EXECUTION_HOST_ID))
+      if (!found) {
+        throw error
+      }
+      return found
+    }
   }
 }

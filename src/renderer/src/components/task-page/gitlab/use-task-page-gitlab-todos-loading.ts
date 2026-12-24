@@ -12,7 +12,7 @@ type GitLabTodosLoadingInput = Pick<
   TaskPageProviderMetadataModel,
   | 'taskSource'
   | 'gitlabView'
-  | 'gitlabRefreshNonce'
+  | 'gitlabReloads'
   | 'primaryRepo'
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
@@ -23,7 +23,7 @@ type GitLabTodosLoadingInput = Pick<
 export function useTaskPageGitLabTodosLoading({
   taskSource,
   gitlabView,
-  gitlabRefreshNonce,
+  gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce },
   primaryRepo,
   setGitlabTodos,
   setGitlabTodosLoading,
@@ -113,6 +113,7 @@ export function useTaskPageGitLabTodosLoading({
     taskSource,
     gitlabView,
     gitlabRefreshNonce,
+    gitlabItemsChangedNonce,
     primaryRepoKey,
     setGitlabTodos,
     setGitlabTodosError,

@@ -9,7 +9,6 @@
 3 src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx:wildcard
 6 src/renderer/src/app-shell/chrome/use-app-chrome-layout.ts:wildcard
 1 src/renderer/src/app-shell/chrome/use-rail-page-focus-recovery.ts:wildcard
-2 src/renderer/src/app-shell/chrome/window-move-back-action.ts:wildcard
 2 src/renderer/src/app-shell/storage/use-app-session-persistence.ts:wildcard
 1 src/renderer/src/app-shell/storage/use-persisted-ui-writer.ts:wildcard
 2 src/renderer/src/attention/unread/UnreadDockBadgeSync.tsx:wildcard
@@ -48,7 +47,6 @@
 1 src/renderer/src/components/bots/BotHoverDetails.tsx:wildcard
 1 src/renderer/src/components/bots/BotPanelHeader.tsx:wildcard
 1 src/renderer/src/components/bots/BotRowActivityLine.tsx:wildcard
-1 src/renderer/src/components/bots/BotSidebarEntry.tsx:wildcard
 1 src/renderer/src/components/bots/SidebarBotsSectionContent.tsx:wildcard
 3 src/renderer/src/components/bots/WorkerActivityRow.tsx:wildcard
 1 src/renderer/src/components/bots/avatar-generation-capability-store.ts:wildcard
@@ -67,7 +65,6 @@
 1 src/renderer/src/components/bots/slack/SlackSetupMount.tsx:wildcard
 1 src/renderer/src/components/bots/use-bot-access-place.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-chat-composer-room.tsx:wildcard
-1 src/renderer/src/components/bots/use-bot-chat-identity.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-chat-tree.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-group-room-read.ts:wildcard
 3 src/renderer/src/components/bots/use-bot-home-status.ts:wildcard
@@ -75,10 +72,10 @@
 1 src/renderer/src/components/bots/use-bot-host-read.ts:wildcard
 4 src/renderer/src/components/bots/use-bot-listed-worktree-identities.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-panel-memory.ts:wildcard
-4 src/renderer/src/components/bots/use-bot-sidebar-arrangement.ts:wildcard
+3 src/renderer/src/components/bots/use-bot-sidebar-arrangement.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-sidebar-entry-workspaces.ts:wildcard
 2 src/renderer/src/components/bots/use-bot-sidebar-older-chats.ts:wildcard
-5 src/renderer/src/components/bots/use-bot-worker-statuses.ts:wildcard
+3 src/renderer/src/components/bots/use-bot-worker-statuses.ts:wildcard
 2 src/renderer/src/components/bots/use-worktree-bot.ts:wildcard
 1 src/renderer/src/components/browser-pane/assemble-chrome/address-bar/use-browser-address-bar-switch-to-tab.ts:wildcard
 1 src/renderer/src/components/browser-pane/assemble-chrome/browser-page-toolbar.tsx:wildcard
@@ -143,7 +140,6 @@
 1 src/renderer/src/components/editor/panel/header/EditorFileLocationMenuItems.tsx:wildcard
 1 src/renderer/src/components/editor/panel/open-editor-html-preview.ts:wildcard
 1 src/renderer/src/components/editor/review-note-delivery/NotesSendMenu.tsx:wildcard
-3 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx:wildcard
 2 src/renderer/src/components/editor/rich-markdown/citations/useRichMarkdownSuperscriptLinkSetup.ts:wildcard
 2 src/renderer/src/components/editor/save/bytes/editor-bytes-documents.ts:wildcard
 1 src/renderer/src/components/emulator-pane/session/use-configured-default-emulator-udid.ts:wildcard
@@ -169,7 +165,6 @@
 1 src/renderer/src/components/languages/use-ui-language-selection.ts:wildcard
 1 src/renderer/src/components/managed-runtime/ManagedRuntimeRemoveDialog.tsx:wildcard
 1 src/renderer/src/components/native-chat/NativeChatBotCreateOfferCard.tsx:wildcard
-1 src/renderer/src/components/native-chat/NativeChatResolvedView.tsx:wildcard
 2 src/renderer/src/components/native-chat/NativeChatSignInOffer.tsx:wildcard
 1 src/renderer/src/components/native-chat/automation-run/NativeChatAutomationRunBody.tsx:wildcard
 1 src/renderer/src/components/native-chat/composer/controls/NativeChatComposerWorkspace.tsx:wildcard
@@ -177,18 +172,14 @@
 1 src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-image-check.ts:wildcard
 4 src/renderer/src/components/native-chat/host-access/native-chat-host-setup.ts:wildcard
 1 src/renderer/src/components/native-chat/host-access/use-native-chat-host-outage.ts:wildcard
-1 src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-context.ts:wildcard
-1 src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-existence.tsx:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-link-preview.ts:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-repo.ts:wildcard
-1 src/renderer/src/components/native-chat/media/images/native-chat-image-runtime-context.ts:wildcard
 1 src/renderer/src/components/native-chat/messages/actions/NativeChatRowActionsProvider.tsx:wildcard
 1 src/renderer/src/components/native-chat/messages/actions/native-chat-side-chat-placement.ts:wildcard
 1 src/renderer/src/components/native-chat/messages/agent-senders/use-cross-host-sender-bot.ts:wildcard
 1 src/renderer/src/components/native-chat/messages/notices/use-native-chat-structured-pane-notices.ts:wildcard
 1 src/renderer/src/components/native-chat/pane/actions/NativeChatPaneHeader.tsx:wildcard
 1 src/renderer/src/components/native-chat/pane/actions/NativeChatResumeInCliButton.tsx:wildcard
-1 src/renderer/src/components/native-chat/pane/ownership/use-native-chat-tab-owner.ts:wildcard
 2 src/renderer/src/components/native-chat/pane/ownership/use-structured-agent-session-host-label.ts:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/NativeChatSurfaceHost.tsx:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer.tsx:wildcard
@@ -201,7 +192,6 @@
 1 src/renderer/src/components/onboarding/landing/landing-preflight-runtime.ts:wildcard
 2 src/renderer/src/components/onboarding/use-onboarding-agent-surface.ts:wildcard
 1 src/renderer/src/components/onboarding/use-onboarding-flow.ts:wildcard
-1 src/renderer/src/components/pet/PetOverlay.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginAddsSection.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginContributionActionNewFile.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginContributionActionPanel.tsx:wildcard
@@ -350,7 +340,6 @@
 3 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/focused-agent-row-highlight.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts:wildcard
-1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-statuses.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-agent-send-targets.ts:wildcard
 3 src/renderer/src/components/sidebar/workspace-card/controller/use-worktree-card-host-status.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeMetaDialog.tsx:wildcard

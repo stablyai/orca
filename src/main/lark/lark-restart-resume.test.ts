@@ -66,10 +66,7 @@ function openSqliteJournal(dir: string) {
      VALUES('ws-1',?,'e',10,1)`
   ).run(SESSION_ID)
   const journal: ConnectorReplyCutJournal = {
-    read: async (sessionId) =>
-      readJournalConnectorReplies(db).filter(
-        (row) => sessionId === undefined || row.sessionId === sessionId
-      ),
+    read: async (sessionId, options) => readJournalConnectorReplies(db, sessionId, options),
     readOwed: async (account, after, limit) =>
       readOwedJournalConnectorReplies(db, account, after, limit),
     fillOutcomes: async (fills) => fillJournalConnectorReplies(db, fills, NOW) > 0,

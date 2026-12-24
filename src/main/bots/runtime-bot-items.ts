@@ -1,4 +1,5 @@
 // The runtime's items host, wired to its stores, chat records and bots.
+import { onBotItemMail } from './bot-item-comment-mail'
 import type { Bot } from '../../shared/bot-types'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
@@ -75,6 +76,10 @@ export function runtimeBotItems(runtime: {
     notify: runtime.notify,
     sendMail: runtime.sendMail
   })
+  const stopMailNotices = onBotItemMail(
+    () => runtime.workRuntime.getOrchestrationDb(),
+    runtime.notify
+  )
   // Which item numbers an agent's link may name; a profile without an items file has none.
   const numbers = new BotItemNumbers(async () => {
     const opened = await access(botItemsStoreFile(getProfileUserDataPath())).then(
@@ -87,6 +92,7 @@ export function runtimeBotItems(runtime: {
     fetchLiveBotItemPrState(ref, runtime.store(), Date.now, signal)
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
+    stopMailNotices()
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
