@@ -1,7 +1,10 @@
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { useCallback, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { EmulatorDeviceVisualOrientation } from '../frame/emulator-device-frame-layout'
+import type {
+  EmulatorDeviceVisualOrientation,
+  EmulatorStreamOrientation
+} from '../frame/emulator-device-frame-layout'
 import type { EmulatorGesturePoint } from '../input/emulator-screen-gesture'
 
 export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
@@ -41,23 +44,30 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     [worktreeId]
   )
 
-  const sendRotate = useCallback(async () => {
-    const orientation = nextRotateOrientationRef.current
-    const epoch = visualOrientationEpochRef.current
-    await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
-      orientation,
-      worktree: worktreeId
-    })
-    if (visualOrientationEpochRef.current !== epoch) {
-      return null
-    }
-    const nextVisualOrientation = orientation === 'landscape_left' ? 'landscape' : 'portrait'
-    setVisualOrientation(nextVisualOrientation)
-    nextRotateOrientationRef.current =
-      orientation === 'landscape_left' ? 'portrait' : 'landscape_left'
-    onRotateSettled?.()
-    return nextVisualOrientation
-  }, [onRotateSettled, worktreeId])
+  const sendRotate = useCallback(
+    async (view?: EmulatorStreamOrientation) => {
+      const orientation = view
+        ? view === 'landscape_left' || view === 'landscape_right'
+          ? 'portrait'
+          : 'landscape_left'
+        : nextRotateOrientationRef.current
+      const epoch = visualOrientationEpochRef.current
+      await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
+        orientation,
+        worktree: worktreeId
+      })
+      if (view || visualOrientationEpochRef.current !== epoch) {
+        return null
+      }
+      const nextVisualOrientation = orientation === 'landscape_left' ? 'landscape' : 'portrait'
+      setVisualOrientation(nextVisualOrientation)
+      nextRotateOrientationRef.current =
+        orientation === 'landscape_left' ? 'portrait' : 'landscape_left'
+      onRotateSettled?.()
+      return nextVisualOrientation
+    },
+    [onRotateSettled, worktreeId]
+  )
 
   const resetVisualOrientation = useCallback(() => {
     visualOrientationEpochRef.current += 1

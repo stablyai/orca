@@ -61,16 +61,44 @@ export function resolveVisualScreenAspectRatio(
   return resolveVisualStreamGeometry(streamSize, visualOrientation).aspectRatio
 }
 
+export const orientationDegrees = {
+  portrait: 0,
+  landscape_left: 90,
+  portrait_upside_down: 180,
+  landscape_right: -90
+} as const
+
+// The inner panel is mounted a quarter turn clockwise relative to the cover.
+const innerDegrees = {
+  portrait: 90,
+  landscape_left: 180,
+  portrait_upside_down: -90,
+  landscape_right: 0
+} as const
+
+function duoRotation(
+  size: StreamSize,
+  hinge: number,
+  view: EmulatorStreamOrientation
+): VisualStreamGeometry['streamRotation'] {
+  // The hinge can cross 90° before the video switches panels. H.264 can round odd dimensions.
+  const inner = Math.abs(size.width - 2007) <= 1 && Math.abs(size.height - 2853) <= 1
+  const cover = size.width === 1398 && size.height === 2034
+  return inner || (!cover && hinge >= 90) ? innerDegrees[view] : orientationDegrees[view]
+}
+
 export function resolveVisualStreamGeometry(
   streamSize: StreamSize | null,
   visualOrientation: EmulatorDeviceVisualOrientation,
-  reportedOrientation?: EmulatorStreamOrientation | null
+  reportedOrientation?: EmulatorStreamOrientation | null,
+  duo?: { hingeDegrees: number; view: EmulatorStreamOrientation }
 ): VisualStreamGeometry {
   if (streamSize && reportedOrientation) {
     const { width, height } = streamSize
     // Landscape-sized frames already carry upright pixels, matching serve-sim's own preview.
-    const streamRotation =
-      reportedOrientation === 'portrait_upside_down'
+    const streamRotation = duo
+      ? duoRotation(streamSize, duo.hingeDegrees, duo.view)
+      : reportedOrientation === 'portrait_upside_down'
         ? 180
         : width <= height && reportedOrientation === 'landscape_left'
           ? 90

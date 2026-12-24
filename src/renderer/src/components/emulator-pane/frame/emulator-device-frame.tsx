@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   fitDeviceFrameToPane,
+  orientationDegrees,
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
   type EmulatorDeviceVisualOrientation,
@@ -26,6 +27,7 @@ import {
 } from '../input/emulator-screen-gesture'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
+import type { DuoState } from '../streaming/serve-sim-config'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
 import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
 import { useElementSize } from '@/hooks/use-element-size'
@@ -38,6 +40,7 @@ type EmulatorDeviceFrameProps = {
   deviceId?: string
   previewUrl?: string
   wsUrl?: string
+  onDuoChange: (state: DuoState | null) => void
   streamKey?: string
   deviceName?: string
   loading: boolean
@@ -62,6 +65,7 @@ export function EmulatorDeviceFrame({
   deviceId,
   previewUrl,
   wsUrl,
+  onDuoChange,
   streamKey,
   deviceName,
   loading,
@@ -88,14 +92,28 @@ export function EmulatorDeviceFrame({
   }
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
-  const { connected, reportedOrientation, sendTouch } = controlStream
+  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId, onDuoChange)
+  const { connected, config, sendTouch } = controlStream
+  const reportedOrientation = config?.orientation
+  const hinge = config?.hingeDegrees
+  const view = config?.duoViewOrientation
   const visualStreamGeometry = useMemo(
-    () => resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),
-    [reportedOrientation, streamSize, visualOrientation]
+    () =>
+      resolveVisualStreamGeometry(
+        streamSize,
+        visualOrientation,
+        reportedOrientation,
+        hinge !== undefined && view ? { hingeDegrees: hinge, view } : undefined
+      ),
+    [hinge, reportedOrientation, streamSize, view, visualOrientation]
   )
   // serve-sim takes touches in raw panel coordinates, so input undoes the picture's turn.
   const inputRotation = scrcpyDeviceId ? 0 : visualStreamGeometry.streamRotation
+  // A locked app keeps its home indicator on the UI bottom even when the device turns.
+  const homeRotation =
+    hinge !== undefined && view && reportedOrientation
+      ? orientationDegrees[reportedOrientation]
+      : inputRotation
   const {
     enableKeyboardCapture,
     handleBlur,
@@ -158,7 +176,7 @@ export function EmulatorDeviceFrame({
       activePointerIdRef.current = event.pointerId
       pointerSamplesRef.current = [{ clientX: event.clientX, clientY: event.clientY }]
       lastTouchPointRef.current = point
-      liveTouchEdgeRef.current = resolveEmulatorHomeIndicatorEdge(point, inputRotation)
+      liveTouchEdgeRef.current = resolveEmulatorHomeIndicatorEdge(point, homeRotation)
       // Send touch phases live; iOS gesture recognizers can ignore whole drags replayed only on pointer-up.
       liveTouchRef.current = sendTouch(
         buildEmulatorGesturePoint(point, 'begin', liveTouchEdgeRef.current)
@@ -171,7 +189,7 @@ export function EmulatorDeviceFrame({
       cancelWheelGesture,
       canInteract,
       enableKeyboardCapture,
-      inputRotation,
+      homeRotation,
       mapEventToScreenPoint,
       sendTouch
     ]
@@ -254,7 +272,8 @@ export function EmulatorDeviceFrame({
         event.currentTarget.getBoundingClientRect(),
         visualStreamGeometry.size,
         undefined,
-        inputRotation
+        inputRotation,
+        homeRotation
       )
       if (!action) {
         return
@@ -267,6 +286,7 @@ export function EmulatorDeviceFrame({
     },
     [
       canInteract,
+      homeRotation,
       inputRotation,
       mapEventToScreenPoint,
       onTap,
