@@ -46,13 +46,17 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
   const next = { ...warning, messageId: 'step-6' }
   const replay = { ...prose, messageId: warning.messageId }
   const newStart = { ...start, compactionId: 'new' }
+  expect(finish([newStart, completed, start, prose]).at(-1)).toMatchObject(success)
+  expect(
+    finish([start, warning, completed, newStart], new AcpAgentError(-32603, 'admitted_turn_failed'))
+  ).toMatchObject(refusal)
   const thought = { ...replay, sessionUpdate: 'agent_thought_chunk' }
   expect(finish([start, thought, completed, replay, newStart])[0]).toMatchObject(unconfirmed)
   const later = {
     ...next,
     content: { type: 'text', text: warning.content.text.replace('30s', '60s') }
   }
-  expect(finish([warning, later, completed, newStart])[0]).toMatchObject({
+  expect(finish([warning, later, completed, start, newStart])[0]).toMatchObject({
     body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 60_002 } } }
   })
   expect(finish([replay, next, replay])).toMatchObject(refusal)

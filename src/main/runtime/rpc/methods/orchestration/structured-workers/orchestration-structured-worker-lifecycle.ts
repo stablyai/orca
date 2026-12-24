@@ -283,7 +283,7 @@ export function readArchivedStructuredJournal(args: {
     start: cursor?.position,
     limit: args.limit,
     archived: true,
-    // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
+    // Archives precede close and prove no exit; only settled release can certify death (docs/agents-md-refs/ssh-execution-boundary.md).
     liveness: args.releaseState === 'released' ? 'exited' : 'unverifiable'
   })
 }

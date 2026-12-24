@@ -184,11 +184,10 @@ export function useNativeChatComposerAttachments({
         acceptsImages &&
         (!pendingName ||
           isAgentInlineImagePath(pendingName) ||
-          isAgentConvertibleImagePath(pendingName))
+          isAgentConvertibleImagePath(pendingName)) &&
+        (!gesture || !entry?.image(id))
       ) {
-        if (!gesture || !entry?.image(id)) {
-          insertImageReferences(destinationScope(), gesture ? null : input, [id])
-        }
+        insertImageReferences(destinationScope(), gesture ? null : input, [id])
       }
       return id
     },

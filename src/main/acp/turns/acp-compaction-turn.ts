@@ -11,7 +11,10 @@ import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
   agentSessionCompactionRow
 } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import {
@@ -25,6 +28,7 @@ import {
   recordCompactionFailure,
   type AcpCompactionFailures
 } from './acp-compaction-failures'
+import { isProviderBillingRefusal } from '../acp-dialects/provider-billing-refusal'
 import { acpUsedEstimate } from '../timeline/acp-context-usage'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 
@@ -36,7 +40,7 @@ export type AcpCompaction = AcpCompactionFailures & {
   reply: string
   startedId?: string
   completedId?: string
-  cancelledIds?: Set<string>
+  endById?: Map<string, 'completed' | 'cancelled'>
   // null means the notice preceded the first completion.
   completionAtNotice?: string | null
   messageOrder?: Map<string, number>
@@ -124,10 +128,12 @@ export function readAcpCompactionUpdate(
       compaction.completedThrough = compaction.messageOrder?.size
       compaction.noticeOrder = undefined
     }
-    if (report.status === 'cancelled') {
-      // A start can arrive after its cancellation or after a patch for another ID.
-      const cancelled = (compaction.cancelledIds ??= new Set())
-      cancelled.add(report.compactionId)
+    if (report.status === 'cancelled' || report.status === 'completed') {
+      // A late start can name a different command. Its result must not discard pending warnings.
+      const ends = (compaction.endById ??= new Map())
+      if (ends.get(report.compactionId) !== 'cancelled') {
+        ends.set(report.compactionId, report.status === 'cancelled' ? 'cancelled' : 'completed')
+      }
     }
     // Agents report a failed compaction here and still end the prompt normally.
     if (report.status === 'failed') {
@@ -145,6 +151,23 @@ export function readAcpCompactionUpdate(
     return true
   }
   return update.sessionUpdate === 'agent_thought_chunk'
+}
+
+/** A compaction the agent ran on its own, reported as a tool call. Its row also makes a bot's next
+ *  turn restate its files. */
+export function acpOwnCompaction(
+  update: SessionUpdate | undefined,
+  dialect: Pick<AcpDialect, 'compactionUpdate'>,
+  join: ProviderTimelineJoin
+): ProviderTimelineEvent[] | undefined {
+  const isTool =
+    update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update'
+  const report = isTool ? dialect.compactionUpdate?.(update) : undefined
+  if (report?.status !== 'completed') {
+    return report && []
+  }
+  const item = `compaction:${report.compactionId}`
+  return [{ type: 'item.close', item, body: agentSessionCompactionRow(), join }]
 }
 
 /** Absorbs compaction output; true suppresses rendering the frame. */
@@ -205,28 +228,9 @@ export function acpCompactionEnd(
     ...(outcome === undefined ? {} : { outcome }),
     ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs })
   })
-  const reply =
-    stopReason === 'end_turn' ? input.dialect.compactionReply?.(compaction.reply) : undefined
-  if (reply?.outcome === 'skipped') {
-    const text = providerDiagnostic(reply.detail, 'person')?.text ?? 'Nothing to compact'
-    return [
-      {
-        type: 'item.close',
-        item: `compaction:${turn}`,
-        body: {
-          kind: 'status',
-          tone: 'warning',
-          text,
-          presentation: AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION
-        },
-        join
-      },
-      end('success')
-    ]
-  }
-  const cancelled =
-    compaction.startedId !== undefined &&
-    compaction.cancelledIds?.has(compaction.startedId) === true
+  const matched =
+    compaction.startedId === undefined ? undefined : compaction.endById?.get(compaction.startedId)
+  const cancelled = matched === 'cancelled'
   const failed = acpStopReasonFailed(stopReason)
   if (failed) {
     // After a matched cancellation only the RPC itself can establish a provider failure.
@@ -243,13 +247,38 @@ export function acpCompactionEnd(
       end('failure')
     ]
   }
-  const words = reply?.detail ?? (compaction.failure?.text || input.failureDetail)
+  const reply =
+    stopReason === 'end_turn' ? input.dialect.compactionReply?.(compaction.reply) : undefined
+  if (
+    reply?.outcome === 'skipped' &&
+    !cancelled &&
+    !isProviderBillingRefusal(compaction.failure?.text ?? '')
+  ) {
+    const text = providerDiagnostic(reply.detail, 'person')?.text ?? 'Nothing to compact'
+    return [
+      {
+        type: 'item.close',
+        item: `compaction:${turn}`,
+        body: {
+          kind: 'status',
+          tone: 'warning',
+          text,
+          presentation: AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION
+        },
+        join
+      },
+      end('success')
+    ]
+  }
+  const words =
+    reply?.outcome === 'failed' ? reply.detail : compaction.failure?.text || input.failureDetail
   const detail = words === undefined ? undefined : providerDiagnostic(words, 'person')
   const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
   const completed =
-    compaction.completedId !== undefined &&
-    compaction.completedId !== compaction.completionAtNotice &&
-    (compaction.startedId === undefined || compaction.completedId === compaction.startedId)
+    (matched === 'completed' && compaction.completionAtNotice === undefined) ||
+    (compaction.completedId !== undefined &&
+      compaction.completedId !== compaction.completionAtNotice &&
+      (compaction.startedId === undefined || compaction.completedId === compaction.startedId))
   const endedNormally =
     stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled
   const unconfirmed =

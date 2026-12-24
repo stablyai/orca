@@ -10,6 +10,7 @@ function unfocusedDesktop() {
     readNotificationSettings: () => ({ ...getDefaultNotificationSettings(), terminalBell: true }),
     findActiveWindow: () => null,
     isWindowVisible: () => true,
+    isAppFocused: () => false,
     setTrayAttention: () => {},
     isNotificationSupported: () => true,
     dispatchMobileNotification: () => {},

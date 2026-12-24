@@ -259,7 +259,7 @@ function restartAction(target: RuntimeClientTarget, restartable: number, busy = 
 
 // The bot tools client and its connector reads load only for this rare failure.
 function showRestartFailureToast(error: unknown): void {
-  void import('@/components/bots/bot-tools-client').then(
+  void import('@/components/bots/tools/bot-tools-client').then(
     ({ botToolErrorMessage }) => toast.error(botToolErrorMessage(error)),
     () => toast.error(error instanceof Error ? error.message : String(error))
   )

@@ -2,6 +2,7 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
+  acpOwnCompaction,
   consumeEarlierCompactionChunk,
   type AcpCompaction
 } from '../turns/acp-compaction-turn'
@@ -17,7 +18,7 @@ import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
 import {
   discardedCompactionFailures,
   isAcpStatusOnly429,
-  mergeCompactionFailure,
+  recordCompactionFailure,
   settleCompactionFailures
 } from '../turns/acp-compaction-failures'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -55,6 +56,12 @@ export class AcpPromptTurns {
     private readonly dialect: AcpDialect,
     private readonly agentName?: string
   ) {}
+
+  dispose(): void {
+    this.current?.compaction?.notices.dispose()
+    this.current?.compaction?.messageOrder?.clear()
+    this.current?.compaction?.endById?.clear()
+  }
 
   failure(
     clientMessageId: string,
@@ -127,28 +134,26 @@ export class AcpPromptTurns {
   }
 
   compacting(turn: string | undefined): AcpPromptTurn | undefined {
-    return turn !== undefined && this.current?.turn === turn && this.current.compaction
-      ? this.current
-      : undefined
+    return this.current?.turn === turn && this.current?.compaction ? this.current : undefined
   }
 
-  /** True suppresses rendering the compaction's frame. */
-  absorbCompaction(
+  /** What a compaction's frame renders instead of itself; undefined for any other frame. */
+  absorb(
     prompt: AcpPromptTurn | undefined,
     input: Parameters<AcpProvisionalFailureNotices['resolve']>[0]
-  ): boolean {
+  ): ProviderTimelineEvent[] | undefined {
     if (!prompt?.compaction) {
-      return false
+      return acpOwnCompaction(input.update, this.dialect, input.join)
     }
     const { extension, update } = input
     const mapped = extension?.disposition === 'map' ? extension : undefined
     const { compaction } = prompt
-    const { notices, completedId, onRejection } = compaction
+    const { notices, completedId } = compaction
     if (
       consumeEarlierCompactionChunk(compaction, update, mapped, this.dialect) ||
       (mapped?.provisionalFailure && notices.repeats(prompt.turn, update))
     ) {
-      return true
+      return []
     }
     if (mapped?.provisionalFailure) {
       compaction.completionAtNotice = completedId ?? null
@@ -169,10 +174,9 @@ export class AcpPromptTurns {
     if (handled) {
       // Older OMP rejects with a status alone, even after streaming additional details.
       if (held && mapped?.commitOnlyOnFailure && mapped.failure) {
-        const prior = onRejection ?? compaction.failure
-        compaction.onRejection = mergeCompactionFailure(prior, mapped.failure)
+        recordCompactionFailure(compaction, mapped.failure, 'onRejection')
       }
-      return true
+      return []
     }
     if (
       (update?.sessionUpdate === 'compaction_update' && update.status === 'failed') ||
@@ -184,13 +188,8 @@ export class AcpPromptTurns {
     if (compaction.completedId !== completedId) {
       const discarded = notices.take(prompt.turn)
       notices.clearTurn(prompt.turn)
-      compaction.beforeStart =
-        compaction.startedId === undefined
-          ? discardedCompactionFailures(discarded, onRejection)
-          : undefined
+      compaction.beforeCompletion = discardedCompactionFailures(discarded, compaction)
       compaction.onRejection = undefined
-    } else if (compaction.beforeStart && compaction.startedId === compaction.completedId) {
-      compaction.beforeStart = undefined
     }
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
@@ -199,7 +198,7 @@ export class AcpPromptTurns {
     if (update && !leadingWhitespace && !mapped?.failure && !mapped?.failureDetail) {
       notices.observeEmitted(prompt.turn, update, true)
     }
-    return consumed
+    return consumed ? [] : undefined
   }
 
   private appendCompactionNoticeText(
@@ -222,6 +221,10 @@ export class AcpPromptTurns {
     compaction.noticeOrder = undefined
     for (const entry of compaction.notices.take(prompt.turn)) {
       const { extension, standard } = entry
+      // A status-only rejection already includes these notices in arrival order.
+      if (extension.commitOnlyOnFailure && compaction.statusOnly429) {
+        continue
+      }
       if (extension.commitOnlyOnFailure && !failed) {
         this.appendCompactionNoticeText(prompt, entry)
         continue
