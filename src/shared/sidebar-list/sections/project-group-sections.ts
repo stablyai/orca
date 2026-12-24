@@ -4,7 +4,7 @@ import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { getDistinctProjectGroups } from '../../project/groups/project-groups'
 import { getProjectGroupHeaderKey } from './group-keys'
-import { appendOrderedGroups } from './group-sections'
+import { appendOrderedGroups, appendWorkspaceLane } from './group-sections'
 import type { SectionAppendContext } from './group-sections'
 import type { OrderedGroupEntry } from './worktree-group-entry'
 import { appendWorktreeRows } from './row-builders'
@@ -24,17 +24,26 @@ export function appendProjectGroupSections(
   }
 ): void {
   const { result, collapsedGroups } = ctx
-  // Folder membership is already resolved above grouping; only count here (#15362).
-  const folderCountByGroupId = new Map<string, number>()
-  for (const pair of args.folderWorkspaces) {
-    const groupId = pair.folderWorkspace.projectGroupId
-    folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
+  const directWorkspaceCounts = new Map<string, number>()
+  const flat = ctx.groupBy === 'none'
+  if (flat) {
+    for (const { id } of args.projectGroups) {
+      directWorkspaceCounts.set(
+        id,
+        ctx.occurrencePlan.bySection.get(getProjectGroupHeaderKey(id))?.length ?? 0
+      )
+    }
+  } else {
+    for (const pair of args.folderWorkspaces) {
+      const groupId = pair.folderWorkspace.projectGroupId
+      directWorkspaceCounts.set(groupId, (directWorkspaceCounts.get(groupId) ?? 0) + 1)
+    }
   }
   walkProjectGroupTree(
     {
-      entries: args.orderedGroups,
+      entries: flat ? [] : args.orderedGroups,
       projectGroups: args.projectGroups,
-      folderCountByGroupId,
+      directWorkspaceCounts,
       hideEmptyGroups: args.hideEmptyGroups,
       hiddenGroupIds: args.hiddenGroupIds,
       projectOrderBy: args.projectOrderBy,
@@ -55,11 +64,10 @@ export function appendProjectGroupSections(
         if (collapsedGroups.has(key)) {
           return false
         }
-        // The group's folders, with whatever is nested under them, precede its projects.
         appendWorktreeRows(result, ctx.repoOf, ctx.occurrencePlan, {
           collapsedGroups,
           groupDepth: depth + 1,
-          sectionKey: getFolderLaneSectionKey(projectGroup.id),
+          sectionKey: flat ? key : getFolderLaneSectionKey(projectGroup.id),
           hostContextLabelByWorktreeIdentity: ctx.mixedWorktreeHostContextLabels,
           folderPairByIdentity: ctx.folderPairByIdentity
         })
@@ -68,6 +76,13 @@ export function appendProjectGroupSections(
       projects: (entries, depth) => appendOrderedGroups(ctx, entries, depth)
     }
   )
+  if (flat) {
+    const key = getProjectGroupHeaderKey(null)
+    const ungrouped = args.orderedGroups.find(([id]) => id === key)
+    if (ungrouped) {
+      appendWorkspaceLane(ctx, key, ungrouped[1].items, [])
+    }
+  }
 }
 
 /** The same group parents used by section emission, including missing-parent roots. */

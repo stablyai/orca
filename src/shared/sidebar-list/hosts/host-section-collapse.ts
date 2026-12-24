@@ -3,6 +3,7 @@ import type { Row } from '../row-types'
 import type { HostSectionRow } from './host-section-rows'
 import {
   ALL_GROUP_KEY,
+  FOLDERS_GROUP_KEY,
   PINNED_GROUP_KEY,
   isProjectGroupHeaderKey,
   isProjectSectionGroupKey
@@ -12,6 +13,7 @@ export function isHostLaneSectionKey(key: string): boolean {
   return (
     key === PINNED_GROUP_KEY ||
     key === ALL_GROUP_KEY ||
+    key === FOLDERS_GROUP_KEY ||
     key.startsWith('pr:') ||
     key.startsWith('workspace-status:')
   )

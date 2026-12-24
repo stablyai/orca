@@ -1,4 +1,5 @@
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -28,6 +29,7 @@ import type {
 } from '../../../../../../shared/sidebar-list/row-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { occurrenceRevealKeys } from './worktree-reveal-group-keys'
 
 function findFolderWorkspaceByKey(
   worktreeId: string,
@@ -94,6 +96,7 @@ export function getFolderWorkspaceRevealGroupKeys(
   projectGroups: readonly ProjectGroup[],
   options?: {
     groupBy?: WorktreeGroupBy
+    occurrencePlan?: WorktreeOccurrencePlan<Worktree>
     pinnedDisplayPolicy?: PinnedWorktreeDisplayPolicy
     workspaceStatuses?: readonly WorkspaceStatusDefinition[]
     defaultHostId?: ExecutionHostId
@@ -108,6 +111,14 @@ export function getFolderWorkspaceRevealGroupKeys(
   )
   if (!folderWorkspace) {
     return []
+  }
+
+  const occurrence = options?.occurrencePlan?.preferredByIdentity.get(
+    getFolderWorkspaceHostIdentity(folderWorkspace)
+  )
+  if (occurrence && options?.defaultHostId) {
+    const hostId = occurrence.row.hostId ?? options.defaultHostId
+    return occurrenceRevealKeys(occurrence, hostId, options.hostScopedGroups === true)
   }
 
   const groupsById = new Map(

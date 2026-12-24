@@ -201,6 +201,7 @@ export function computeRenderedSidebarRows(
   }
   const plan = planSidebarRows({
     groupBy: state.groupBy,
+    showProjectGroups: state.showProjectGroups,
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
     repoMap,

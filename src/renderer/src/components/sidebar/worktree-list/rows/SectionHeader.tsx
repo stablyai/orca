@@ -6,7 +6,10 @@ import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import {
+  FOLDERS_GROUP_KEY,
+  PINNED_GROUP_KEY
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
@@ -33,6 +36,7 @@ import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordan
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -78,10 +82,15 @@ export function renderWorktreeSectionHeaderRow(
     : WORKTREE_SECTION_HEADER_PADDING_LEFT
   const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
-  const label = translateWorkspaceStatusHeaderLabel(
-    headerWorkspaceStatus,
-    row.label ?? headerVisual.label ?? ''
-  )
+  const label =
+    row.projectGroup?.id === null
+      ? translate('auto.components.sidebar.worktree.list.groups.ungrouped', 'Ungrouped')
+      : row.key === FOLDERS_GROUP_KEY
+        ? translate('auto.components.sidebar.worktree.list.groups.folders', 'Folders')
+        : translateWorkspaceStatusHeaderLabel(
+            headerWorkspaceStatus,
+            row.label ?? headerVisual.label ?? ''
+          )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
   const repoHeaderColor = resolveProjectGroupHeaderColor({
@@ -166,7 +175,7 @@ export function renderWorktreeSectionHeaderRow(
             style={{
               // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
               paddingLeft:
-                isRepoHeader || isProjectGroupHeader
+                isRepoHeader || row.projectGroup
                   ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
                   : sectionPaddingLeft
             }}

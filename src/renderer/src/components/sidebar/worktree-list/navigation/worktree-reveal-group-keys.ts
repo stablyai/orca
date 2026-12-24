@@ -11,7 +11,10 @@ import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
+import type {
+  WorktreeOccurrence,
+  WorktreeOccurrencePlan
+} from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
@@ -76,6 +79,16 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   if (!occurrence) {
     return []
   }
+  return occurrenceRevealKeys(occurrence, hostId, args.hostScopedGroups).filter((key) =>
+    args.collapsedGroups.has(key)
+  )
+}
+
+export function occurrenceRevealKeys(
+  occurrence: WorktreeOccurrence<Worktree>,
+  hostId: ExecutionHostId,
+  hostScopedGroups: boolean
+): string[] {
   const keys = [`host:${hostId}`]
   let ancestor = occurrence.parent
   while (ancestor) {
@@ -84,8 +97,8 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   }
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
-    keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)
+    keys.push(hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)
     path = path.parent
   }
-  return [...new Set(keys)].filter((key) => args.collapsedGroups.has(key))
+  return [...new Set(keys)]
 }

@@ -99,8 +99,9 @@ export function useWorktreeSidebarHeaderDrag(args: {
   } = args
   const preview = useContext(ProjectOrderPreview)
   const hasProjectGroups = projectGroups.length > 0
+  const showProjectGroups = useAppStoreKey('showProjectGroups')
   const canReorderRepoHeaders = groupBy === 'repo' && projectOrderBy === 'manual'
-  const canReorderProjectGroupHeaders = groupBy === 'repo' && hasProjectGroups
+  const canReorderProjectGroupHeaders = groupBy === 'repo' && hasProjectGroups && showProjectGroups
   const rootProjectHeaderKeys = useMemo(
     () =>
       hasProjectGroups
@@ -244,7 +245,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     sidebarRepoHeaderIdsByBucket,
     repoById: repoMap,
     getLiveRepos: readLiveRepos,
-    usesProjectGroupOrdering: hasProjectGroups,
+    usesProjectGroupOrdering: hasProjectGroups && showProjectGroups,
     onCommitRepoOrder: commitRepoReorder,
     onCommitProjectGroupOrder: commitProjectGroupOrder,
     rootProjectHeaderKeys,

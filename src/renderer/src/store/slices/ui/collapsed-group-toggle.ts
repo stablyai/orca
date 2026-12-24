@@ -46,6 +46,8 @@ export function changedCollapsedGroupKeys(
 
 export function createGroupPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
+    showProjectGroups: true,
+    setShowProjectGroups: (value) => set({ showProjectGroups: value }),
     groupBy: 'repo',
     setGroupBy: (groupBy) => {
       const { groupBy: current, collapsedGroups } = get()

@@ -1,4 +1,5 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import { FolderTree } from 'lucide-react'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
@@ -40,6 +41,7 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
+import { FilterToggleRow } from './FilterToggleRow'
 import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
 import {
   WORKTREE_CARD_STYLES,
@@ -119,11 +121,24 @@ function HostsOptionItem({
 
 function GroupByOptionItem(): JSX.Element {
   const groupBy = useAppStoreKey('groupBy')
-  const { setGroupBy } = appStoreActions
+  const t = useTranslate()
+  const hasGroups = useAppStoreKey('projectGroups', (groups) => groups.length > 0)
+  const showProjectGroups = useAppStoreKey('showProjectGroups')
+  const { setGroupBy, setShowProjectGroups } = appStoreActions
   return (
-    <div className="px-2 pt-0.5 pb-1">
-      <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
-    </div>
+    <>
+      <div className="px-2 pt-0.5 pb-1">
+        <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
+      </div>
+      {hasGroups && (groupBy === 'repo' || groupBy === 'none') && (
+        <FilterToggleRow
+          icon={<FolderTree className="size-3.5" />}
+          label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.showGroups', 'Show groups')}
+          checked={showProjectGroups}
+          onChange={setShowProjectGroups}
+        />
+      )}
+    </>
   )
 }
 
