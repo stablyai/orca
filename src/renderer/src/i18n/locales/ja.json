@@ -6761,7 +6761,6 @@
             "earlierReading": "{{time}} 時点の以前の値",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
-            "resetsNow": "今リセット",
             "refreshProvider": "{{provider}} の使用状況を更新",
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
@@ -6929,8 +6928,6 @@
             "accounts": "アカウント"
           },
           "InlineUsageBars": {
-            "now": "今",
-            "resetsNow": "今リセット",
             "resetsIn": "{{duration}}後にリセット"
           },
           "UsageDisplayToggle": {

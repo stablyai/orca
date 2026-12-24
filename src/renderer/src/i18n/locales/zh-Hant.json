@@ -7960,7 +7960,6 @@
             "earlierReading": "較早的讀數：{{time}}",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
             "resetsIn": "{{duration}}後重設",
-            "resetsNow": "現在重設",
             "refreshProvider": "重新整理 {{provider}} 用量",
             "refreshing": "重新整理中…",
             "apiSpendTokens": "{{tokens}} token",
@@ -8130,8 +8129,6 @@
             "accounts": "帳戶"
           },
           "InlineUsageBars": {
-            "now": "現在",
-            "resetsNow": "現在重設",
             "resetsIn": "{{duration}}後重設"
           },
           "UsageDisplayToggle": {
