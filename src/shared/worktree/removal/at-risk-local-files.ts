@@ -8,6 +8,8 @@ export type WorktreeAtRiskLocalFiles = {
   paths?: string[]
   /** False when a time or size cap or a failure cut the check short, so more files may be at risk. */
   complete: boolean
+  /** The checkout's orca.yaml names an Archive script its removal won't run; absent on older hosts. */
+  archiveHookOnlyInCheckout?: true
 }
 
 export function hasWorktreeAtRiskLocalFiles(files: WorktreeAtRiskLocalFiles): boolean {

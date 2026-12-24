@@ -102,24 +102,41 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
     'shift 2',
     "nl='",
     "'",
-    // A path with a newline can't be one line of the sent list, so it is always sent.
+    // Sent paths live in shell variables named by device and inode, so a lookup starts no process.
+    // Hard links share a name, so the path must match too; any miss only sends the text again.
     'sent_before() {',
-    '  [ -n "$sent_file" ] || return 1',
-    '  case $1 in *"$nl"*) return 1 ;; esac',
-    '  grep -Fxq -- "$1" "$sent_file"',
+    '  [ -n "$file_key" ] || return 1',
+    '  eval "[ \\"\\${sent_$file_key-}\\" = \\"\\$1\\" ]"',
     '}',
     'remember_sent() {',
+    '  [ -n "$file_key" ] || return 0',
+    '  eval "sent_$file_key=\\$1"',
     '  [ -n "$sent_file" ] || return 0',
+    // A path with a newline can't be one line of the sent list, so later batches send it again.
     '  case $1 in *"$nl"*) return 0 ;; esac',
-    `  printf '%s\\n' "$1" >> "$sent_file"`,
+    `  printf '%s %s\\n' "$file_key" "$1" >> "$sent_file"`,
     '}',
+    // Earlier batches ran in other shells; load what they sent.
+    'if [ -s "$sent_file" ]; then',
+    '  set -f',
+    '  IFS=$nl',
+    '  for sent_line in $(cat -- "$sent_file"); do',
+    '    eval "sent_${sent_line%% *}=\\${sent_line#* }"',
+    '  done',
+    '  unset IFS',
+    '  set +f',
+    'fi',
     ...nameFilterHelpers,
     'for skill_file do',
     '  directory_path=${skill_file%/*}',
     ...nameFilterBody,
     // No `--`: busybox realpath takes no options, and find paths always start with the absolute root.
     `  canonical_path=$(realpath "$skill_file" 2>/dev/null || printf '%s' "$skill_file")`,
-    `  updated_at=$(stat -c '%Y' -- "$skill_file" 2>/dev/null || true)`,
+    `  file_stats=$(stat -c '%Y %d_%i' -- "$skill_file" "$canonical_path" 2>/dev/null || true)`,
+    '  updated_at=${file_stats%% *}',
+    // The second line is the link target's; its absence leaves no key.
+    '  case $file_stats in *"$nl"*) file_key=${file_stats##* } ;; *) file_key=\'\' ;; esac',
+    "  case $file_key in *[!0-9_]*) file_key='' ;; esac",
     // Roots often link one library: send each file's text once, and empty text for repeats.
     '  if sent_before "$canonical_path"; then',
     "    encoded_markdown=''",

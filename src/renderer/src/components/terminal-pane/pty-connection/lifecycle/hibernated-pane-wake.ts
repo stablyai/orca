@@ -1,3 +1,4 @@
+import * as wakes from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { useAppStore } from '@/store'
 import { parseLegacyNumericPaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isWorkspaceSleepRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -5,7 +6,7 @@ import { getProviderSessionClaimKey } from '../../../../../../shared/agent-sessi
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentTurnEndedUncleanly } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getEagerPtyBufferHandle } from '../../pty-transport/delivery/pty-dispatcher'
+import { runRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { pendingSpawnByPaneKey } from '../spawn/pending-pane-spawn'
 import { releaseHiddenAgentResumeHold } from '../spawn/hidden-agent-resume-deferral'
 import { attachExistingLivePanePty } from '../reattach/deferred-session-reattach-choice'
@@ -48,6 +49,19 @@ function isRemoteAttachOrRecoveryActive(session: ConnectPanePtySession): boolean
   return phase === 'connecting' || phase === 'recovering' || phase === 'backoff'
 }
 
+export type HibernatedWakeTarget = {
+  ptyId: string | null
+  record: SleepingAgentSessionRecord
+  wake?: () => Promise<string | null>
+}
+
+export type HibernatedPaneWake = {
+  hibernatedWakeInFlightClaimKey: string | null
+  consumeHibernatedAgentWake: (claimed?: Set<string>, requested?: boolean) => string | null
+  hibernatedWakeTarget: HibernatedWakeTarget | null
+  pendingHibernatedWakeTarget: HibernatedWakeTarget | null
+}
+
 export function installHibernatedPaneWake(session: ConnectPanePtySession): void {
   // Suppressed hidden hibernation exits still owe a wake; retain the exact PTY/record so a later session cannot be adopted.
   session.hibernatedWakeTarget = null
@@ -57,7 +71,10 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
   // Claim the provider session throughout async replacement spawn so repeated mobile activation cannot duplicate resume.
   session.hibernatedWakeInFlightClaimKey = null
   // Share guarded wake consumption between reveal and arm-time visibility checks so a reveal racing kill resumes exactly once.
-  session.consumeHibernatedAgentWake = (claimedProviderSessions?: Set<string>): string | null => {
+  session.consumeHibernatedAgentWake = (
+    claimedProviderSessions?: Set<string>,
+    requested = false
+  ): string | null => {
     const target = session.hibernatedWakeTarget
     if (!target || session.disposed) {
       return null
@@ -78,7 +95,7 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
       state.terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ??
       null
     const tabLivePtyIds = state.ptyIdsByTabId[session.deps.tabId] ?? []
-    // Main may have already woken this pane for mobile; attach only to a proven live PTY instead of resuming a second agent.
+    // Main may have already woken this pane for mobile: attach first, never resume a second agent.
     if (
       !session.transport.isConnected() &&
       layoutPtyId &&
@@ -93,10 +110,14 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
       releaseHiddenAgentResumeHold(session)
       session.hiddenAgentResumeReleased = true
       if (!isRemoteAttachOrRecoveryActive(session)) {
-        if (isRemoteRuntimePtyId(layoutPtyId) || getEagerPtyBufferHandle(layoutPtyId)) {
+        if (isRemoteRuntimePtyId(layoutPtyId)) {
           attachExistingLivePanePty(session, layoutPtyId, true)
         } else {
-          startDeferredSessionReattach(session, layoutPtyId, { afterMainStart: true })
+          // Launch lists saved ids before their terminals are proven live, so a gone one still starts.
+          startDeferredSessionReattach(session, layoutPtyId, {
+            afterMainStart: true,
+            startIfGone: true
+          })
         }
       }
       return claimKey
@@ -122,12 +143,14 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     }
     // Claim synchronously before spawn because one wake visits multiple aliases of the same provider session.
     claimedProviderSessions?.add(claimKey)
+    const host = session.executionHostId
+    const explicit = wakes.takeSleepingAgentWakeRequest(currentRecord, true, host)
     session.hibernatedWakeTarget = null
     session.pendingHibernatedWakeTarget = null
     session.hibernatedWakeInFlightClaimKey = claimKey
     // Reveal must resume the recorded session or fresh shell behind the otherwise frozen frame.
     const wake: () => Promise<string | null> = target.wake ?? session.wakeHibernatedAgentPane
-    void wake()
+    void (explicit || requested ? runRequestedPaneWake(session, wake) : wake())
       .then((spawnedPtyId) => {
         if (!spawnedPtyId && !session.deferredSpawn) {
           // On transient spawn failure (not host deferral), re-arm the exact retained record so later wakes can retry.
@@ -190,7 +213,10 @@ export function wakeHibernatedPaneIfArmed(
     return session.hibernatedWakeInFlightClaimKey
   }
   const hadArmedTarget = session.hibernatedWakeTarget !== null
-  const consumedClaimKey = session.consumeHibernatedAgentWake(claimedProviderSessions)
+  const consumedClaimKey = session.consumeHibernatedAgentWake(
+    claimedProviderSessions,
+    !skipDeferredRetry
+  )
   if (consumedClaimKey) {
     return consumedClaimKey
   }
@@ -226,7 +252,7 @@ export function wakeHibernatedPaneIfArmed(
         session.hiddenAgentResumeReleased = true
       } else if (!skipDeferredRetry) {
         session.hiddenAgentResumeReleased = true
-        void session.resumeDeferredSpawn()
+        void runRequestedPaneWake(session, session.resumeDeferredSpawn)
       }
       return claimKey
     }
@@ -237,7 +263,7 @@ export function wakeHibernatedPaneIfArmed(
       session.hibernatedWakeTarget === null
     ) {
       session.hibernatedWakeTarget = { ptyId: currentPtyId ?? '', record: recordEntry.record }
-      return session.consumeHibernatedAgentWake(claimedProviderSessions)
+      return session.consumeHibernatedAgentWake(claimedProviderSessions, !skipDeferredRetry)
     }
   }
   if (
@@ -255,6 +281,10 @@ export function wakeHibernatedPaneIfArmed(
       return null
     }
     claimedProviderSessions?.add(claimKey)
+    // A delete can start and fail before the suppressed PTY exit arrives.
+    if (!skipDeferredRetry) {
+      wakes.requestPaneWake(recordEntry.record, recordEntry.paneKey, session.executionHostId)
+    }
     session.pendingHibernatedWakeTarget = { ptyId: currentPtyId, record: recordEntry.record }
     return claimKey
   }

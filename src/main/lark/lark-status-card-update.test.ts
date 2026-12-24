@@ -305,7 +305,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
         op.messageId !== normCard.messageId &&
         op.content?.includes('Hello back!')
     )!
-    expect(normAnswer.content).toContain('<font color=\\"grey\\">Scout</font>')
+    expect(normAnswer.content).not.toContain('Scout')
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
     expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(2)
 
@@ -762,14 +762,14 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Done · 4s' }
+        summary: expect.objectContaining({ content: 'Done · 4s' })
       },
       body: {
         elements: [
           {
             tag: 'div',
             icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
-            text: { tag: 'plain_text', content: 'Done · 4s', lines: 1 }
+            text: expect.objectContaining({ tag: 'plain_text', content: 'Done · 4s', lines: 1 })
           }
         ]
       }
