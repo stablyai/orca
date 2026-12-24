@@ -1,6 +1,7 @@
 import { parseLineColumn } from '../../file-links/file-link-location'
 import { decodeGitCQuotedPath } from '../../git/paths/git-cquoted-path'
 import type { DetectedTerminalFileLinkRange } from './terminal-file-link-detection-ranges'
+import { readGitDiffUnprefixedRange } from './terminal-git-diff-header-path'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 const NON_ASCII_OCTAL_BYTE = /\\[23][0-7]{2}/
@@ -9,13 +10,10 @@ const GIT_QUOTED_PATH_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])("(?:[^"\\\r\n]|\\.)+")(?:([:=-])(\d+)(?::(\d+))?\2)?/gu
 
 /** Names git's default `core.quotePath` prints as octal bytes (`"docs/\303\251.md"`), decoded. */
-export function detectGitOctalPathLinks(
-  lineText: string,
-  readRepoRootRange: (
-    lineText: string,
-    range: DetectedTerminalFileLinkRange
-  ) => DetectedTerminalFileLinkRange | null
-): { fromCwd: ParsedTerminalFileLink[]; fromRepoRoot: ParsedTerminalFileLink[] } {
+export function detectGitOctalPathLinks(lineText: string): {
+  fromCwd: ParsedTerminalFileLink[]
+  fromRepoRoot: ParsedTerminalFileLink[]
+} {
   const fromCwd: ParsedTerminalFileLink[] = []
   const fromRepoRoot: ParsedTerminalFileLink[] = []
   if (!NON_ASCII_OCTAL_BYTE.test(lineText)) {
@@ -38,7 +36,7 @@ export function detectGitOctalPathLinks(
     })
     // Why the quote's index: git's header words end there, as before an unquoted path.
     const asWritten = { text, startIndex: match.index, endIndex }
-    const repoRootRange = readRepoRootRange(lineText, asWritten)
+    const repoRootRange = readGitDiffUnprefixedRange(lineText, asWritten)
     fromCwd.push(toLink(asWritten))
     if (repoRootRange) {
       fromRepoRoot.push(toLink(repoRootRange))
