@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { makeTestBot } from './bot.test-fixture'
+import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import {
   botHome,
   botHomeOfSession,
@@ -36,6 +37,7 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_LOCATION,
+  HOST_TEST_NOW,
   HOST_TEST_SESSION,
   hostTestAttachParams,
   hostTestOperationId
@@ -43,9 +45,23 @@ import {
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
 import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { botChatSessions } from './bot-chat-session'
-import { saveBotHomeChange, type BotStore } from './bot-controller-store'
+import { syncCreatedBotHomePermission } from './bot-created-home-permission'
+import { registerCreatedHomePermissionCases } from './bot-created-home-permission.test-fixture'
+import { setAgentFullAccessPolicy } from '../../shared/agent-launch/permissions/agent-full-access-policy'
+import { updateBot } from '../runtime/rpc/methods/bots-update'
+import type { RpcContext } from '../runtime/rpc/core'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionMode
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  saveBotHomeChange,
+  homesFollowed,
+  type BotHomeFollowChanges,
+  type BotStore
+} from './bot-controller-store'
 import { localBotHomeFilesystem } from './bot-home'
-import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -71,6 +87,8 @@ describe('a Home Chat for each person', () => {
   let rig: QueuedMessageTestRig | undefined
   let botsRoot: string | undefined
   afterEach(async () => {
+    vi.restoreAllMocks()
+    setAgentFullAccessPolicy(() => false)
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     rig = undefined
@@ -112,7 +130,11 @@ describe('a Home Chat for each person', () => {
         }
       })
     }
-    const attach = async (sessionId: string, provider: Bot['agent'] = 'codex') => {
+    const attach = async (
+      sessionId: string,
+      provider: Bot['agent'] = 'codex',
+      options?: Record<string, string>
+    ) => {
       const attached = await current.host.attach(
         QUEUED_RIG_CALLER,
         hostTestAttachParams(null, {
@@ -123,6 +145,7 @@ describe('a Home Chat for each person', () => {
             payloadFingerprint: ''
           },
           providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` },
+          ...(options ? { options } : {}),
           // In the agent's home, as its chats are.
           location: { ...HOST_TEST_LOCATION, workspaceId: 'folder:home', workspaceKind: 'folder' }
         })
@@ -157,6 +180,9 @@ describe('a Home Chat for each person', () => {
     })
     let createFails = false
     let homeSavesFail = false
+    let beforeCloseReturns: (() => Promise<void>) | undefined
+    let beforeCreateReturns: ((sessionId: string) => Promise<void>) | undefined
+    let beforeHandover: ((sessionId: string) => void) | undefined
     if (botsRoot) {
       rmSync(botsRoot, { recursive: true, force: true })
     }
@@ -174,6 +200,35 @@ describe('a Home Chat for each person', () => {
       updateFolderWorkspace: () => null,
       flushPendingOrThrowAsync: async () => {}
     }
+    let defaultPermission: Bot['permissionMode'] = 'ask'
+    const runtime = {
+      bots: {
+        list: () => [bot],
+        update: async (
+          _id: string,
+          edit: BotHostUpdates | ((current: Bot) => BotHostUpdates | null)
+        ) => {
+          const updates = typeof edit === 'function' ? edit(bot) : edit
+          if (updates) {
+            save(applyBotUpdates(bot, updates))
+          }
+          return bot
+        },
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          const changes = byBot.get(bot.id)
+          if (changes) {
+            save({ ...bot, homePermissionFollowed: homesFollowed(bot, changes) })
+          }
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => {
+        setStructuredAgentSessionHost(host)
+      },
+      getExistingOrchestrationDbForReceipts: () => null,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: defaultPermission }) })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: actual updateBot needs only this runtime subset.
+    const owner = { runtime } as unknown as RpcContext
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
@@ -193,22 +248,33 @@ describe('a Home Chat for each person', () => {
         }
       },
       host: async () => host,
-      createChat: async (_bot, sessionId, of) => {
+      createChat: async (selected, sessionId, of) => {
         if (createFails) {
           throw new Error('agent_unavailable')
         }
         created.push({ sessionId, of })
-        await attach(sessionId)
+        const mode = newChatPermissionMode(selected.agent, selected.permissionMode)
+        await attach(sessionId, selected.agent, {
+          ...botLaunchSeedOptions(selected.launch),
+          ...(mode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: mode } : {})
+        })
+        await beforeCreateReturns?.(sessionId)
       },
+      syncCreatedPermission: (botId, of, sessionId) =>
+        syncCreatedBotHomePermission(owner.runtime, botId, of, sessionId),
       showTab,
       isTabActive: (_bot, sessionId) => activeTab === sessionId,
       activateTab,
       closeChat: async (sessionId) => {
         await current.host.close(sessionId, 'user-close')
+        await beforeCloseReturns?.()
         if (activeTab === sessionId) {
           activeTab = 'side-chat'
         }
         return { stopped: true }
+      },
+      handOverRuns: async (_bot, _of, _old, next) => {
+        beforeHandover?.(next)
       },
       moveRunChat: async () => {},
       dropUnreadMail: async () => {}
@@ -231,6 +297,26 @@ describe('a Home Chat for each person', () => {
       failHomeSaves: () => {
         homeSavesFail = true
       },
+      beforeCloseReturns: (work: () => Promise<void>) => {
+        beforeCloseReturns = work
+      },
+      beforeCreateReturns: (work: (sessionId: string) => Promise<void>) => {
+        beforeCreateReturns = work
+      },
+      beforeHandover: (work: (sessionId: string) => void) => {
+        beforeHandover = work
+      },
+      setDefaultPermission: (mode: Bot['permissionMode']) => {
+        defaultPermission = mode
+      },
+      updatePermission: async (permissionMode: Bot['permissionMode']) => {
+        vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+        setStructuredAgentSessionHost(host)
+        await updateBot(
+          { botId: 'bot-1', updates: { permissionMode: permissionMode ?? null } },
+          owner
+        )
+      },
       retitled,
       bot: () => bot,
       // The bots becoming readable, through the save that signals their share rows' titles.
@@ -240,7 +326,7 @@ describe('a Home Chat for each person', () => {
         list: () => [bot],
         update: async (
           _id: string,
-          edit: (saved: Bot) => Partial<Pick<Bot, 'shares' | 'agent'>>
+          edit: (saved: Bot) => Partial<Pick<Bot, 'shares' | 'agent' | 'launch'>>
         ): Promise<void> => {
           save(applyBotUpdates(bot, edit(bot)))
         }
@@ -551,6 +637,48 @@ describe('a Home Chat for each person', () => {
     isTheirHomeTab(await chats.withChat('bot-1', ALICE, (sessionId) => sessionId))
     isTheirHomeTab(await chats.reset('bot-1', ALICE))
   })
+
+  it('starts a replacement with the most recent saved launch when defaults change during close', async () => {
+    const { chats, host, bot, bots, beforeCloseReturns } = await setup()
+    await bots.update('bot-1', () => ({
+      launch: { model: 'gpt-5.4', options: { effort: 'low' } }
+    }))
+    beforeCloseReturns(async () => {
+      await bots.update('bot-1', () => ({
+        launch: { model: 'gpt-5.6', options: { effort: 'high' } }
+      }))
+    })
+
+    const replacement = await chats.reset('bot-1', 'owner')
+
+    expect(botHome(bot(), 'owner')).toBe(replacement)
+    expect(host.deps.store.getRecord(replacement)?.options).toEqual({
+      model: 'gpt-5.6',
+      effort: 'high'
+    })
+  })
+
+  it('does not create a replacement after a teammate loses access during close', async () => {
+    const { chats, host, remove, beforeCloseReturns } = await setup()
+    const before = host.deps.store
+      .listRecords()
+      .map((record) => record.sessionId)
+      .sort()
+    beforeCloseReturns(async () => {
+      remove(ALICE.accountId)
+    })
+
+    await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
+
+    expect(
+      host.deps.store
+        .listRecords()
+        .map((record) => record.sessionId)
+        .sort()
+    ).toEqual(before)
+  })
+
+  registerCreatedHomePermissionCases(setup)
 
   it('makes the new Home active only where the old Home was the active tab', async () => {
     const { chats, activateTab, makeActive, activeTab } = await setup()

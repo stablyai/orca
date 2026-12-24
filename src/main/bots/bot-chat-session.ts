@@ -42,6 +42,7 @@ import {
 } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
+import { syncCreatedBotHomePermission } from './bot-created-home-permission'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
@@ -64,6 +65,8 @@ export type BotChatDependencies = BotHomeHandover & {
   /** Creates `sessionId` at rest, with its tab, in the agent's home, acting for the Home's person; its
    *  first message starts it. */
   createChat: (bot: Bot, sessionId: string, of: BotHomeOf) => Promise<void>
+  /** Grants the saved permission only after an Ask-staged Home is durably named. */
+  syncCreatedPermission?: (botId: string, of: BotHomeOf, sessionId: string) => Promise<void>
   /** Shows the owner's Home tab again if it was closed. */
   showTab: (bot: Bot, sessionId: string) => Promise<void>
   /** Whether the chat's tab is the one the agent's home has active. */
@@ -334,6 +337,8 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
         actsFor: { actsFor: botHomeActsFor(bot, of) }
       })
     },
+    syncCreatedPermission: (botId, of, sessionId) =>
+      syncCreatedBotHomePermission(runtime, botId, of, sessionId),
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
     isTabActive: (bot, sessionId) =>
       runtime.isActiveStructuredAgentSessionTab(

@@ -12,7 +12,10 @@ import {
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  isAgentChatPermissionChoice,
+  newChatPermissionMode
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotHomeSave } from './bot-controller-store'
 import type { MoveRunChat } from '../automations/run-history/run-writer'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
@@ -56,6 +59,7 @@ export function botHomeLifecycle(
     BotChatDependencies,
     | 'bots'
     | 'createChat'
+    | 'syncCreatedPermission'
     | 'showTab'
     | 'isTabActive'
     | 'activateTab'
@@ -96,14 +100,26 @@ export function botHomeLifecycle(
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
       }
     }
+    // Closing is asynchronous; the owner may have saved a new bot default, or a share may have ended.
+    const latest = deps.bots.list().find((entry) => entry.id === bot.id)
+    if (!latest) {
+      throw new Error('bot_not_found')
+    }
+    if (!botHomeOpenable(latest, of)) {
+      throw new Error('bot_not_shared')
+    }
     const sessionId = randomUUID()
     let saved: Bot
+    const staged = newChatPermissionMode(latest.agent, 'ask') === 'ask'
     try {
-      await deps.createChat(bot, sessionId, of)
+      // A permission change can finish while the replacement is not yet among the bot's Homes.
+      // Found it at Ask where the agent supports approval modes; the saved Home can then receive
+      // the current permission through the normal serialized sync, before any queued work moves.
+      await deps.createChat(staged ? { ...latest, permissionMode: 'ask' } : latest, sessionId, of)
       // Saved before anything else can fail, so the agent never loses a Home it made.
-      saved = await deps.bots.setHome(bot.id, of, {
+      saved = await deps.bots.setHome(latest.id, of, {
         sessionId,
-        agent: bot.agent,
+        agent: latest.agent,
         followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
       })
     } catch (error) {
@@ -112,6 +128,9 @@ export function botHomeLifecycle(
         await restore(bot, replaced).catch(() => undefined)
       }
       throw error
+    }
+    if (staged) {
+      await deps.syncCreatedPermission?.(saved.id, of, sessionId)
     }
     if (ownTurn) {
       await writeInChatThrough(
