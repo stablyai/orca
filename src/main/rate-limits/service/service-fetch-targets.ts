@@ -1,6 +1,6 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
-import { isSystemDefaultClaudeAuth, toErrorMessage } from './service-types'
+import { isSystemDefaultClaudeAuth } from './service-types'
 import { CursorUsage } from './sibling-providers/cursor-usage'
 import { DeepSeekUsage } from './sibling-providers/deepseek-usage'
 import { GrokUsage } from './sibling-providers/grok-usage'
@@ -21,6 +21,7 @@ import type {
   CodexRateLimitResetOutcome,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { CredentialWatchedProvider } from './credential-change-fingerprint'
 
 const CODEX_RESET_REFRESH_RETRIES = 3
@@ -195,7 +196,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
           session: null,
           weekly: null,
           updatedAt: Date.now(),
-          error: toErrorMessage(error),
+          error: errorMessage(error),
           status: 'error'
         }
       } finally {

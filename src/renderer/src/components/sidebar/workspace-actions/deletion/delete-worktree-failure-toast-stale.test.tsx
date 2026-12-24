@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 // A failure toast must not outlive its workspace: removed another way, its buttons act on nothing.
 import type React from 'react'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useAppStore } from '@/store'
 import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
+import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {
   const shown: { description?: React.ReactNode } = {}
@@ -62,4 +63,31 @@ it('keeps a folder workspace failure toast, whose workspace is never a worktree 
   show('folder:fw1')
   render(<>{sonner.shown.description}</>)
   expect(sonner.dismiss).not.toHaveBeenCalled()
+})
+
+it('never force deletes a replacement that took the refused workspace path', async () => {
+  const removeWorktree = vi.fn(async () => ({ ok: false as const, error: 'dirty' }))
+  useAppStore.setState({
+    removeWorktree,
+    worktreesByRepo: { 'repo-a': [{ ...row, instanceId: 'refused' }] },
+    deleteStateByWorktreeId: {
+      [ID]: {
+        isDeleting: false,
+        error: 'dirty',
+        canForceDelete: true,
+        forceDeleteReason: 'dirty',
+        executionHostId: 'local'
+      }
+    }
+  })
+  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'w3')
+  render(<>{sonner.shown.description}</>)
+  expect(sonner.dismiss).not.toHaveBeenCalled()
+
+  act(() =>
+    useAppStore.setState({ worktreesByRepo: { 'repo-a': [{ ...row, instanceId: 'replacement' }] } })
+  )
+  expect(sonner.dismiss).toHaveBeenCalledWith(`delete-worktree-failure:local|${ID}`)
+  fireEvent.click(screen.getByRole('button', { name: 'Force Delete' }))
+  expect(removeWorktree).toHaveBeenCalledTimes(1)
 })

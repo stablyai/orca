@@ -1,10 +1,7 @@
 import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from '../service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from '../service-sibling-provider-result'
-import {
-  toErrorMessage,
-  type DeepSeekRateLimitConfig,
-  type DeepSeekResolvedConfig
-} from '../service-types'
+import type { DeepSeekRateLimitConfig, DeepSeekResolvedConfig } from '../service-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
@@ -33,7 +30,7 @@ export class DeepSeekUsage {
         error: null
       }
     } catch (error) {
-      return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
+      return { config: { apiKey: '', source: null }, error: errorMessage(error) }
     }
   }
 

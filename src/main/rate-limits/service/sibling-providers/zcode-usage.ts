@@ -1,10 +1,7 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveZcodePlanCredential } from '../full-cycle-start-state'
-import {
-  toErrorMessage,
-  type ZcodePlanRateLimitConfig,
-  type ZcodePlanResolvedConfig
-} from '../service-types'
+import type { ZcodePlanRateLimitConfig, ZcodePlanResolvedConfig } from '../service-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
@@ -34,7 +31,7 @@ export class ZcodeUsage {
       }
     } catch (error) {
       // Key decryption failure affects ZCode only, not sibling refreshes.
-      return { config: { site: 'zai', apiKey: '' }, error: toErrorMessage(error) }
+      return { config: { site: 'zai', apiKey: '' }, error: errorMessage(error) }
     }
   }
 

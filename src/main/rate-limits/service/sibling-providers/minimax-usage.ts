@@ -1,8 +1,5 @@
-import {
-  toErrorMessage,
-  type MiniMaxRateLimitConfig,
-  type MiniMaxResolvedConfig
-} from '../service-types'
+import type { MiniMaxRateLimitConfig, MiniMaxResolvedConfig } from '../service-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
@@ -43,7 +40,7 @@ export class MiniMaxUsage {
           endpoint: 'overseas',
           apiKey: ''
         },
-        error: toErrorMessage(error)
+        error: errorMessage(error)
       }
     }
   }
