@@ -150,7 +150,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCaller,
         params
       )
-      const sentSessionRequest = capture && (await capture)
+      const sentSessionRequest = capture instanceof Promise ? await capture : capture
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,

@@ -1,17 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PtyFencedTerminationRequest } from '../../../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+import type {
+  PtyFencedTerminationOutcome,
+  PtyFencedTerminationRequest
+} from '../../../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { resourcePtyGroupKey, type ResourcePtyRow } from './resource-pty-view-model'
 import type { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { ResourcePtyActionStatus, type ResourcePtyEndError } from './resource-pty-action-status'
+import {
+  createEndAllTelemetryTracker,
+  trackTerminalEndAllNotStarted,
+  type EndAllTelemetryOptions,
+  type EndAllTelemetryTracker
+} from './resource-pty-end-all-telemetry'
 
 const COMPLETION_FLUSH_MS = 50
 const MAX_CONCURRENT_TERMINATIONS = 4
 
 type TerminationTarget = { identity: string; request: PtyFencedTerminationRequest }
-type TerminationBatch = { pending: number; unpublished: number; resolve: () => void }
+type TerminationBatch = {
+  pending: number
+  unpublished: number
+  resolve: () => void
+  endAll?: EndAllTelemetryTracker
+}
 type QueuedTermination = TerminationTarget & { batch: TerminationBatch; protectAgent: boolean }
 type TerminationCompletion = QueuedTermination & { remove: boolean; error?: ResourcePtyEndError }
 
@@ -58,8 +72,8 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
     active: 0
   })
   const mounted = useMountedRef()
-  const { removeSessions, invalidate, hasSession, subscribeRemoval } = inventory
-  const unverifiable = inventory.sessionsError || inventory.rereading
+  const { removeSessions, invalidate, hasSession, subscribeRemoval, rereading } = inventory
+  const unverifiable = inventory.sessionsError || rereading
   useEffect(
     () => subscribeRemoval(status.retireError, status.hasRefusals),
     [status, subscribeRemoval]
@@ -99,8 +113,10 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
   const terminate = useCallback(
     async (target: QueuedTermination): Promise<void> => {
       const completion: TerminationCompletion = { ...target, remove: false }
+      let outcome: PtyFencedTerminationOutcome | 'ipc_error' = 'ipc_error'
       try {
         const result = await window.api.pty.killFenced(target.request)
+        outcome = result
         if (
           result.outcome === 'ended' ||
           result.outcome === 'already_exited' ||
@@ -116,6 +132,12 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
       }
       completions.current.push(completion)
       target.batch.pending -= 1
+      if (target.batch.endAll) {
+        target.batch.endAll.record(outcome)
+        if (target.batch.pending === 0) {
+          target.batch.endAll.emit()
+        }
+      }
       if (mounted.current) {
         if (flushTimer.current === null) {
           flushTimer.current = setTimeout(flushCompletions, COMPLETION_FLUSH_MS)
@@ -157,9 +179,12 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
   const endMany = useCallback(
     async (
       rows: readonly ResourcePtyRow[],
-      options: { idle?: boolean; protectAgents?: boolean } = {}
+      options: { idle?: boolean; protectAgents?: boolean; endAll?: EndAllTelemetryOptions } = {}
     ): Promise<void> => {
       if (unverifiable || !mounted.current) {
+        if (options.endAll && unverifiable && rows.length > 0) {
+          trackTerminalEndAllNotStarted(rereading, options.endAll.askedFirst)
+        }
         return
       }
       const targets: TerminationTarget[] = []
@@ -195,7 +220,10 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
         const batch: TerminationBatch = {
           pending: targets.length,
           unpublished: targets.length,
-          resolve
+          resolve,
+          ...(options.endAll
+            ? { endAll: createEndAllTelemetryTracker(options.endAll.askedFirst) }
+            : {})
         }
         for (const target of targets) {
           queue.current.items.push({ ...target, batch, protectAgent })
@@ -203,7 +231,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
         drain()
       })
     },
-    [drain, mounted, unverifiable, status]
+    [drain, mounted, rereading, unverifiable, status]
   )
   const end = useCallback((row: ResourcePtyRow): void => void endMany([row]), [endMany])
   return { status, end, endMany }

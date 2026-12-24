@@ -336,7 +336,7 @@ describe('fenced daemon kill protocol', () => {
             attachments: { clearInput }
           }
         )
-      ).resolves.toEqual({ outcome: 'refused', reason: 'unverifiable' })
+      ).resolves.toEqual({ outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' })
       expect(activitySpy).not.toHaveBeenCalled()
       expect(cancelPreparation).not.toHaveBeenCalled()
       expect(clearInput).not.toHaveBeenCalled()
@@ -377,8 +377,68 @@ describe('fenced daemon kill protocol', () => {
     )
     expect(result).toEqual({
       accepted: false,
-      result: { outcome: 'refused', reason: 'unverifiable' }
+      result: { outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' }
     })
     expect(kill).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes still_running, host_no_answer and post-ended adapter errors on unverifiable outcomes', async () => {
+    const handle = createMockSubprocess()
+    harness = await startDaemonAdapterHarness(() => handle)
+    const created = await harness.adapter.spawn({ sessionId: 'pty', cols: 80, rows: 24 })
+    if (!created.incarnationId) {
+      throw new Error('Expected incarnation')
+    }
+    const request = {
+      id: 'pty',
+      expectedIncarnationId: created.incarnationId,
+      requireNoAgentOwner: false,
+      requireUnattached: false
+    }
+
+    const session = harness.server.host.fencedTerminationState.sessions.get('pty')
+    if (!session) {
+      throw new Error('Expected session')
+    }
+    const stubbornResult = beginTerminalHostFencedTermination(request, {
+      ...harness.server.host.fencedTerminationState,
+      kill: async () => {}
+    })
+    expect(stubbornResult.accepted).toBe(true)
+    if (stubbornResult.accepted) {
+      await expect(stubbornResult.completion).resolves.toEqual({
+        outcome: 'refused',
+        reason: 'unverifiable',
+        cause: 'still_running'
+      })
+    }
+
+    const adapter = harness.adapter as unknown as {
+      client: { request: (type: string, payload: unknown) => Promise<unknown> }
+      completeShutdownWithHistoryLock: (id: string, opts: unknown) => Promise<void>
+    }
+    const noAnswerSpy = vi
+      .spyOn(adapter.client, 'request')
+      .mockRejectedValueOnce(new Error('socket closed'))
+    await expect(harness.adapter.killFenced(request)).resolves.toEqual({
+      outcome: 'refused',
+      reason: 'unverifiable',
+      cause: 'host_no_answer'
+    })
+    noAnswerSpy.mockRestore()
+
+    const answeredEndedSpy = vi
+      .spyOn(adapter.client, 'request')
+      .mockResolvedValueOnce({ outcome: 'ended' })
+    const cleanupSpy = vi
+      .spyOn(adapter, 'completeShutdownWithHistoryLock')
+      .mockRejectedValueOnce(new Error('local cleanup failed'))
+    await expect(harness.adapter.killFenced(request)).resolves.toEqual({
+      outcome: 'refused',
+      reason: 'unverifiable',
+      cause: 'not_confirmed'
+    })
+    cleanupSpy.mockRestore()
+    answeredEndedSpy.mockRestore()
   })
 })

@@ -1,6 +1,7 @@
 import {
   formatOrcaSessionAddress,
-  isOrcaSessionId
+  isOrcaSessionId,
+  type OrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { agentMessageShownName } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import type { SentSessionRequest } from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
@@ -18,7 +19,11 @@ import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecyc
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { planWorkerFollowUp } from './worker-follow-up'
 import type { AgentStartDestination } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
-import { logPublicationFailure } from './sent-session-request-recovery'
+import type { ChatSentRequestRecordedResult } from '../../../../../../shared/telemetry/schemas/telemetry-end-all-sent-request-event-schemas'
+import {
+  logPublicationFailure,
+  trackChatSentRequestRecorded
+} from './sent-session-request-recovery'
 
 export type SentSessionRequestPublication = {
   destination: AgentStartDestination
@@ -34,35 +39,23 @@ type SentSessionRequestSource = {
   subject: string
 }
 
-function sentSessionRequestSource(
-  caller: OrchestrationEntryCaller | undefined,
-  { type, subject }: { type?: string; subject: string }
-): SentSessionRequestSource | null {
-  const session = sessionCallerOf(caller)
-  if (!session || (type !== 'question' && type !== 'handoff')) {
-    return null
-  }
-  try {
-    const { sessionId } = session
-    const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
-    return record
-      ? {
-          sessionId,
-          contextId: record.providerContextBoundary?.operationId ?? null,
-          purpose: type,
-          subject
-        }
-      : null
-  } catch (error) {
-    logPublicationFailure(error)
-    return null
-  }
-}
+type SentSessionRequestCaptureFailureResult = Exclude<
+  ChatSentRequestRecordedResult,
+  'written' | 'write_failed'
+>
 
-export type CapturedSentSessionRequest = {
-  source: SentSessionRequestSource
-  destination: SentSessionRequestPublication['destination']
-}
+export type CapturedSentSessionRequest =
+  | {
+      kind: 'captured'
+      source: SentSessionRequestSource
+      destination: SentSessionRequestPublication['destination']
+    }
+  | {
+      kind: 'failed'
+      purpose: SentSessionRequestPublication['card']['purpose']
+      sessionId: string
+      result: SentSessionRequestCaptureFailureResult
+    }
 
 export function sentSessionRequestRouting(
   runtime: OrcaRuntimeService,
@@ -80,7 +73,7 @@ export function sentSessionRequestRouting(
   return {
     capture,
     planFollowUp: (id: string) =>
-      !capture && preliminary?.id === id ? preliminary.result : plan(id)
+      !(capture instanceof Promise) && preliminary?.id === id ? preliminary.result : plan(id)
   }
 }
 
@@ -90,38 +83,85 @@ function captureSentSessionRequest(
   caller: OrchestrationEntryCaller | undefined,
   params: { type?: string; subject: string },
   planFollowUp: (dispatchId: string) => ReturnType<typeof planWorkerFollowUp>
-): Promise<CapturedSentSessionRequest | null> | null {
-  const source = sentSessionRequestSource(caller, params)
-  if (!source || isGroupAddress(to)) {
+): CapturedSentSessionRequest | Promise<CapturedSentSessionRequest> | null {
+  const session = sessionCallerOf(caller)
+  const purpose = params.type
+  if (!session || (purpose !== 'question' && purpose !== 'handoff') || isGroupAddress(to)) {
     return null
   }
-  const { sessionId, contextId } = source
+  const { sessionId } = session
+  const fail = (result: SentSessionRequestCaptureFailureResult): CapturedSentSessionRequest => ({
+    kind: 'failed',
+    purpose,
+    sessionId,
+    result
+  })
+  let failureStage: 'recipient_unreadable' | 'chat_read_failed' = 'recipient_unreadable'
   try {
     const address = isOrcaSessionId(to) ? formatOrcaSessionAddress(to) : to
-    if (!mayReachAnotherLocalChat(runtime, address, sessionId, planFollowUp)) {
+    const reach = mayReachAnotherLocalChat(runtime, address, sessionId, planFollowUp)
+    if (reach === 'no') {
       return null
     }
     const host = getStructuredAgentSessionHost()
-    const captured = host?.captureAgentStartDestination(sessionId)
+    if (!host) {
+      return fail('chat_host_not_ready')
+    }
+    if (reach === 'unverifiable') {
+      return fail('recipient_unreadable')
+    }
+    failureStage = 'chat_read_failed'
+    const record = host.deps.store.getConversation(sessionId)
+    if (!record) {
+      return fail('chat_not_found')
+    }
+    const contextId = record.providerContextBoundary?.operationId ?? null
+    const source: SentSessionRequestSource = {
+      sessionId,
+      contextId,
+      purpose,
+      subject: params.subject
+    }
+    const captured = host.captureAgentStartDestination(sessionId)
+    if (!captured) {
+      return fail('chat_not_found')
+    }
+    let cleared = false
     return captured
-      ? captured
-          .catch(() => {
-            const record = host?.deps.store.getConversation(sessionId)
-            return record && (record.providerContextBoundary?.operationId ?? null) === contextId
-              ? host?.captureAgentStartDestination(sessionId)
-              : null
-          })
-          .then((destination) =>
-            destination?.contextId === contextId ? { destination, source } : null
+      .catch(() => {
+        const current = host.deps.store.getConversation(sessionId)
+        if (!current) {
+          return null
+        }
+        if ((current.providerContextBoundary?.operationId ?? null) !== contextId) {
+          cleared = true
+          return null
+        }
+        return host.captureAgentStartDestination(sessionId)
+      })
+      .then((destination): CapturedSentSessionRequest => {
+        if (cleared) {
+          return fail('chat_cleared')
+        }
+        if (!destination) {
+          const current = host.deps.store.getConversation(sessionId)
+          return fail(
+            current && (current.providerContextBoundary?.operationId ?? null) !== contextId
+              ? 'chat_cleared'
+              : 'chat_not_found'
           )
-          .catch((error: unknown) => {
-            logPublicationFailure(error)
-            return null
-          })
-      : null
+        }
+        return destination.contextId === contextId
+          ? { kind: 'captured', destination, source }
+          : fail('chat_cleared')
+      })
+      .catch((error: unknown): CapturedSentSessionRequest => {
+        logPublicationFailure(error)
+        return fail('chat_read_failed')
+      })
   } catch (error) {
     logPublicationFailure(error)
-    return null
+    return fail(failureStage)
   }
 }
 
@@ -130,33 +170,54 @@ function mayReachAnotherLocalChat(
   address: string,
   sessionId: string,
   planFollowUp: (dispatchId: string) => ReturnType<typeof planWorkerFollowUp>
-): boolean {
+): 'yes' | 'no' | 'unverifiable' {
   const db = runtime.getOrchestrationDb()
   const dispatchId = address.startsWith('dispatch:') ? address.slice('dispatch:'.length) : null
   if (dispatchId && db.getFederatedDispatch(dispatchId)) {
-    return false
+    return 'no'
   }
-  if (localRecipientSession(runtime, address, sessionId)) {
-    return true
+  const direct = localRecipientSession(runtime, address, sessionId)
+  if (direct.kind === 'local_chat') {
+    return 'yes'
   }
   const followUp = dispatchId && planFollowUp(dispatchId)
   if (!followUp) {
-    return false
+    return direct.kind === 'unverifiable' ? 'unverifiable' : 'no'
   }
   if (followUp.kind === 'steer') {
-    return Boolean(localRecipientSession(runtime, `dispatch:${followUp.dispatchId}`, sessionId))
+    const steered = localRecipientSession(runtime, `dispatch:${followUp.dispatchId}`, sessionId)
+    return steered.kind === 'local_chat'
+      ? 'yes'
+      : steered.kind === 'unverifiable'
+        ? 'unverifiable'
+        : 'no'
   }
   const handle = followUp.resource?.terminal_handle
-  return Boolean(handle && (isStructuredWorkerHandle(handle) || chatAssigneeSessionId(handle)))
+  if (handle && (isStructuredWorkerHandle(handle) || chatAssigneeSessionId(handle))) {
+    return 'yes'
+  }
+  return direct.kind === 'unverifiable' ? 'unverifiable' : 'no'
 }
 
-function localRecipientSession(runtime: OrcaRuntimeService, mailbox: string, sender: string) {
+type LocalRecipientResolution =
+  | { kind: 'local_chat'; sessionId: OrcaSessionId }
+  | { kind: 'unverifiable' }
+  | { kind: 'not_local_chat' }
+
+function localRecipientSession(
+  runtime: OrcaRuntimeService,
+  mailbox: string,
+  sender: string
+): LocalRecipientResolution {
   const target = structuredMailboxCustody(mailbox, runtime.getOrchestrationDb())
+  if (target === 'unverifiable') {
+    return { kind: 'unverifiable' }
+  }
   return typeof target === 'object' &&
     target.sessionId !== sender &&
     isOrcaSessionId(target.sessionId)
-    ? target.sessionId
-    : null
+    ? { kind: 'local_chat', sessionId: target.sessionId }
+    : { kind: 'not_local_chat' }
 }
 
 export function prepareSentSessionRequest(
@@ -168,28 +229,46 @@ export function prepareSentSessionRequest(
   if (!captured) {
     return undefined
   }
-  const { destination, source } = captured
+  const purpose = captured.kind === 'captured' ? captured.source.purpose : captured.purpose
+  const senderSessionId =
+    captured.kind === 'captured' ? captured.source.sessionId : captured.sessionId
   try {
-    const target = localRecipientSession(runtime, mailbox, source.sessionId)
-    const recipient =
-      target &&
-      agentMessageShownName(
-        runtime.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
+    const target = localRecipientSession(runtime, mailbox, senderSessionId)
+    if (target.kind === 'not_local_chat') {
+      return undefined
+    }
+    if (captured.kind === 'failed') {
+      trackChatSentRequestRecorded(purpose, captured.result)
+      return undefined
+    }
+    if (target.kind === 'unverifiable') {
+      trackChatSentRequestRecorded(
+        purpose,
+        getStructuredAgentSessionHost() ? 'recipient_unreadable' : 'chat_host_not_ready'
       )
-    return recipient
-      ? {
-          destination,
-          messageId: message.id,
-          observedAt: Date.parse(message.created_at),
-          card: {
-            purpose: source.purpose,
-            recipient: sliceAtCodeUnitLimit(recipient, 200),
-            subject: sliceAtCodeUnitLimit(source.subject, 300)
-          }
-        }
-      : undefined
+      return undefined
+    }
+    const { destination, source } = captured
+    const recipient = agentMessageShownName(
+      runtime.orchestrationSenderNames.sender(formatOrcaSessionAddress(target.sessionId))
+    )
+    if (!recipient) {
+      trackChatSentRequestRecorded(purpose, 'recipient_unreadable')
+      return undefined
+    }
+    return {
+      destination,
+      messageId: message.id,
+      observedAt: Date.parse(message.created_at),
+      card: {
+        purpose: source.purpose,
+        recipient: sliceAtCodeUnitLimit(recipient, 200),
+        subject: sliceAtCodeUnitLimit(source.subject, 300)
+      }
+    }
   } catch (error) {
     logPublicationFailure(error)
+    trackChatSentRequestRecorded(purpose, 'recipient_unreadable')
     return undefined
   }
 }

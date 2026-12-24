@@ -65,7 +65,10 @@ export function beginTerminalHostFencedTermination(
   const idleCheckSinceMs = request.idleCheckSinceMs ?? Date.now()
   if (request.requireIdle) {
     if (!deps.idleEvidence) {
-      return { accepted: false, result: { outcome: 'refused', reason: 'unverifiable' } }
+      return {
+        accepted: false,
+        result: { outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' }
+      }
     }
     if (session.getCommandActivity(idleCheckSinceMs) !== 'idle') {
       return { accepted: false, result: { outcome: 'refused', reason: 'running_work' } }
@@ -86,14 +89,22 @@ export function beginTerminalHostFencedTermination(
     const completion = deps
       .kill(request.id, idleGuard ? { immediate: true, idleGuard } : { immediate: true })
       .then((): PtyFencedTerminationOutcome =>
-        session.isAlive ? { outcome: 'refused', reason: 'unverifiable' } : { outcome: 'ended' }
+        session.isAlive
+          ? { outcome: 'refused', reason: 'unverifiable', cause: 'still_running' }
+          : { outcome: 'ended' }
       )
-      .catch((error: unknown): PtyFencedTerminationOutcome => ({
-        outcome: 'refused',
-        reason: error instanceof IdlePtyTeardownRefusal ? error.reason : 'unverifiable'
-      }))
+      .catch((error: unknown): PtyFencedTerminationOutcome =>
+        error instanceof IdlePtyTeardownRefusal
+          ? error.reason === 'running_work'
+            ? { outcome: 'refused', reason: 'running_work' }
+            : { outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' }
+          : { outcome: 'refused', reason: 'unverifiable', cause: 'not_confirmed' }
+      )
     return { accepted: true, completion }
   } catch {
-    return { accepted: false, result: { outcome: 'refused', reason: 'unverifiable' } }
+    return {
+      accepted: false,
+      result: { outcome: 'refused', reason: 'unverifiable', cause: 'not_confirmed' }
+    }
   }
 }

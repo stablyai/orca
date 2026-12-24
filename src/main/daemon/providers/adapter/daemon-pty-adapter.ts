@@ -1,11 +1,10 @@
-import {
-  isPtyFencedTerminationOutcome,
-  type PtyFencedTerminationRequest,
-  type PtyFencedTerminationOutcome
+import type {
+  PtyFencedTerminationRequest,
+  PtyFencedTerminationOutcome
 } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
 import {
-  daemonFencedKillPayload,
+  executeDaemonFencedKill,
   supportsDaemonFencedTermination
 } from '../../protocol/daemon-fenced-kill-request'
 import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-emission'
@@ -47,35 +46,13 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   async killFenced(request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> {
-    const payload = daemonFencedKillPayload(request, this.protocolVersion)
-    if (!payload) {
-      return { outcome: 'refused', reason: 'unsupported' }
-    }
-    // Capture the checked identity before waiting on connection or lifecycle locks.
-    const { id, expectedIncarnationId } = request
-    try {
-      return await this.withHistorySpawnLock(id, async () => {
-        const incarnationBeforeKill = this.sessionIncarnations.get(id)
-        await this.ensureConnected()
-        const result = await this.client.request<unknown>('kill', payload)
-        if (!isPtyFencedTerminationOutcome(result)) {
-          return { outcome: 'refused', reason: 'unverifiable' }
-        }
-        const currentIncarnationId = this.sessionIncarnations.get(id)
-        if (
-          (result.outcome === 'ended' || result.outcome === 'already_exited') &&
-          (incarnationBeforeKill === undefined ||
-            incarnationBeforeKill === expectedIncarnationId) &&
-          (currentIncarnationId === undefined || currentIncarnationId === expectedIncarnationId)
-        ) {
-          // Exit may clear the incarnation first; hold the spawn lock through removal to protect replacement sessions.
-          await this.completeShutdownWithHistoryLock(id, {})
-        }
-        return result
-      })
-    } catch {
-      return { outcome: 'refused', reason: 'unverifiable' }
-    }
+    return executeDaemonFencedKill(request, this.protocolVersion, {
+      withLock: (id, fn) => this.withHistorySpawnLock(id, fn),
+      currentIncarnation: (id) => this.sessionIncarnations.get(id),
+      ensureConnected: () => this.ensureConnected(),
+      sendKill: (payload) => this.client.request<unknown>('kill', payload),
+      completeShutdown: (id) => this.completeShutdownWithHistoryLock(id, {})
+    })
   }
 
   async getAsyncIoHealth(): Promise<DaemonAsyncIoStatus> {
