@@ -159,7 +159,7 @@ export type WslMoveResult =
       outcome: 'reset'
       migrationId: string
       detail: string
-      /** The failure's own code, when it had one. */
+      /** The failure's own code, or its error class. */
       errorCode?: string
     }
   | {

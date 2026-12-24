@@ -10,7 +10,7 @@
  * Sleep runs before the export because the journal binds the manifest at `prepared` and never
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
-import { toRemoteRuntimeClientErrorLike } from '../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { wslMoveErrorCode } from '../../../shared/wsl-move/wsl-move-error-code'
 import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveCutover,
@@ -266,7 +266,7 @@ async function putBack(
   detail: string,
   cause?: unknown
 ): Promise<WslMoveResult> {
-  const failed = { migrationId, errorCode: toRemoteRuntimeClientErrorLike(cause).code }
+  const failed = { migrationId, errorCode: wslMoveErrorCode(cause) }
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>
   try {
     reset = await resetWslMoveToZero(

@@ -36,6 +36,19 @@ export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT =
  */
 const UNCOUNTED_FAILURES = new Set(['wsl_move_window_unavailable', 'wsl_move_already_in_flight'])
 
+/** The shortest a run of `retries` failures that paused nothing can have lasted. */
+function leastBackoffMs(retries: number): number {
+  const delays = WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS
+  return Array.from({ length: Math.max(0, retries - 1) }).reduce<number>(
+    (total, _, index) => total + delays[Math.min(index, delays.length - 1)],
+    0
+  )
+}
+
+export function wslMoveBackoffOverADay(state: WslMoveOrchestratorState): boolean {
+  return state.kind === 'backoff' && leastBackoffMs(state.retries ?? 0) >= 24 * 60 * 60_000
+}
+
 type Backoff = Extract<WslMoveOrchestratorState, { kind: 'backoff' }>
 type Moving = Extract<WslMoveOrchestratorState, { kind: 'moving' }>
 

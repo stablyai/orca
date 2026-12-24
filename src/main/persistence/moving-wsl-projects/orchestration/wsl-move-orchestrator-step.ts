@@ -5,7 +5,7 @@
  */
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
-import { toRemoteRuntimeClientErrorLike } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
 import type {
   WslMovePreview,
   WslMoveResult
@@ -102,7 +102,7 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
       outcome: 'reset',
       migrationId: '',
       detail: error instanceof Error ? error.message : 'orchestrator_error',
-      errorCode: toRemoteRuntimeClientErrorLike(error).code
+      errorCode: wslMoveErrorCode(error)
     }
   }
 }

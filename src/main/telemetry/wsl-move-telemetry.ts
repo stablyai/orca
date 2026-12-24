@@ -13,7 +13,8 @@ import type {
 import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
-import { wslMoveFailureReason, wslMoveResetReason } from './wsl-move-reset-reason'
+import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 type Props = EventProps<'wsl_move'>
 
@@ -183,7 +184,10 @@ export async function runTrackedWslMove(
       outcome: 'reset',
       refusal: 'none',
       phase: phaseValue(observed.phase),
-      reset_reason: wslMoveFailureReason(error),
+      reset_reason: wslMoveResetReason(
+        error instanceof Error ? error.message : String(error),
+        wslMoveErrorCode(error)
+      ),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
       initiator

@@ -85,6 +85,32 @@ describe("Stage 2's own failures", () => {
     expect(orchestrator.list()[0]).toMatchObject({ attempts: 0, state: { kind: 'backoff' } })
   })
 
+  it('report a preview that keeps failing for a day once, and again after it recovers', async () => {
+    const tooLong = () =>
+      vi
+        .mocked(ports.track)
+        .mock.calls.filter(([, , , event]) => event?.kind === 'backoff-over-a-day').length
+    const failFor = async (hours: number) => {
+      for (let step = 0; step < hours * 12; step++) {
+        await ports.advance(5 * MIN)
+      }
+    }
+    vi.mocked(ports.preview).mockRejectedValue(new Error('broken'))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await failFor(23)
+    expect(tooLong()).toBe(0)
+    await failFor(72)
+    expect(tooLong()).toBe(1)
+    vi.mocked(ports.preview).mockResolvedValueOnce({
+      outcome: 'refused',
+      code: 'wsl_move_nothing_new'
+    })
+    await failFor(7)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await failFor(30)
+    expect(tooLong()).toBe(2)
+  })
+
   it('count the waits of a start an earlier move holds up, and park it as stuck', async () => {
     failure = { outcome: 'refused', code: 'wsl_move_already_in_flight' }
     const times = startTimes()

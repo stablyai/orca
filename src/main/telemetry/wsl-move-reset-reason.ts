@@ -1,11 +1,27 @@
 /** Narrows why a WSL move or its preview failed onto the schema's codes; the text never leaves. */
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import {
-  isRecoverableRemoteRuntimeConnectionError,
-  toRemoteRuntimeClientErrorLike
-} from '../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { isRecoverableRemoteRuntimeConnectionError } from '../../shared/remote-runtime/remote-runtime-client-error-classification'
 
 type ResetReason = EventProps<'wsl_move'>['reset_reason']
+
+const REASON_BY_ERROR_CODE: ReadonlyMap<string, ResetReason> = new Map([
+  ['WslMoveKeyCollisionError', 'key_collision'],
+  ['WslMoveJournalUnreadableError', 'journal_failed'],
+  ...[
+    'EACCES',
+    'EPERM',
+    'EBUSY',
+    'EIO',
+    'ENOENT',
+    'EMFILE',
+    'ENOSPC',
+    'structured_agent_session_host_unavailable',
+    'distro_not_running',
+    'terminal_gone',
+    'renderer_unavailable',
+    'git_link_unreadable'
+  ].map((code) => [code, 'local_read_failed'] as const)
+])
 
 // Ordered: the first match names the reason, so specific codes come before generic ones.
 const RESET_REASON_PATTERNS: readonly [RegExp, ResetReason][] = [
@@ -18,42 +34,100 @@ const RESET_REASON_PATTERNS: readonly [RegExp, ResetReason][] = [
   [/orcad_migration_blob/u, 'blob_rejected'],
   [/wsl_move_commit_not_committed|orcad_migration_catalog_not_staged/u, 'commit_rejected'],
   [/destination_unreachable|ECONNREFUSED|ECONNRESET|EPIPE/u, 'host_unreachable'],
-  [/^pause:/u, 'pause_failed'],
-  [/wsl_move_window_unavailable/u, 'window_unavailable'],
-  [/orcad_migration_path_rewrite_key_collision/u, 'path_collision'],
-  [/Two keys name the same thing after the move/u, 'key_collision'],
-  [
-    /orcad_migration_source_(blob_|snapshot_|close_intent_)?changed|shell_history_read_failed/u,
-    'source_changed'
-  ],
-  [
-    /move journal cannot be read|wsl_move_(ledger_changed|restore_hints_changed|binding_changed|record_missing|id_in_use|must_extend_its_chain|already_in_flight|in_flight|phase_|superseded|rewrite_|committed|not_committed|not_prepared|owed_abort|cutover_)/u,
-    'journal_failed'
-  ],
-  // Codes only the host's own import raises.
-  [
-    /wsl_move_destination_(state|receipt)_mismatch|orcad_migration_(destination_|receipt_|snapshot_|staging_|client_state_conflict|id_reused|dormant_id_conflict|dormant_automation_run_(active|capacity|owner)|(repository|folder_workspace)_project_group_missing|project_group_parent_missing)/u,
-    'host_rejected'
-  ],
-  // The host checks the same rows again, so `phase` tells whose check failed.
-  [/orcad_migration_\w*(invalid|conflict|capacity|duplicate|too_|not_)/u, 'saved_state_invalid'],
-  [
-    /structured_agent_session_host_unavailable|distro_not_running|terminal_gone|renderer_unavailable|git_link_unreadable|\bE(ACCES|PERM|BUSY|IO|NOENT|MFILE|NOSPC)\b/u,
-    'local_read_failed'
-  ]
+  [/^pause:/u, 'pause_failed']
+]
+
+const CODE_IN_DETAIL = /(orcad_migration|wsl_move)_([a-z0-9_]+)/gu
+
+// By the code after its `orcad_migration_` prefix; the first prefix that fits names the reason.
+const REASON_BY_MIGRATION_CODE: readonly [string, ResetReason][] = [
+  ['path_rewrite_key_collision', 'path_collision'],
+  ['source_blob_changed', 'source_changed'],
+  ['source_snapshot_changed', 'source_changed'],
+  ['source_close_intent_changed', 'source_changed'],
+  ['source_changed', 'source_changed'],
+  ['shell_history_read_failed', 'source_changed'],
+  ['snapshot_', 'blob_rejected'],
+  // Only the host's own import, or its reply, raises these.
+  ['destination_', 'host_rejected'],
+  ['receipt_', 'host_rejected'],
+  ['staging_', 'host_rejected'],
+  ['client_state_conflict', 'host_rejected'],
+  ['id_reused', 'host_rejected'],
+  ['dormant_id_conflict', 'host_rejected'],
+  ['dormant_automation_run_active', 'host_rejected'],
+  ['dormant_automation_run_capacity', 'host_rejected'],
+  ['dormant_automation_run_owner_missing', 'host_rejected'],
+  ['repository_project_group_missing', 'host_rejected'],
+  ['folder_workspace_project_group_missing', 'host_rejected'],
+  ['project_group_parent_missing', 'host_rejected'],
+  // Saved data that failed a check, by what has to be repaired.
+  ['dormant_automation_run_', 'saved_automation_runs_invalid'],
+  ['automation_run_history_', 'saved_automation_runs_invalid'],
+  ['dormant_automation', 'saved_automation_invalid'],
+  ['dormant_workspace_session', 'saved_session_invalid'],
+  ['dormant_client_', 'saved_session_invalid'],
+  ['close_intent_', 'saved_session_invalid'],
+  ['dormant_lineage_', 'saved_lineage_invalid'],
+  ['dormant_worktree_lineage', 'saved_lineage_invalid'],
+  ['dormant_workspace_lineage', 'saved_lineage_invalid'],
+  ['dormant_worktree_', 'saved_workspace_invalid'],
+  ['dormant_workspace_key_', 'saved_workspace_invalid'],
+  ['dormant_sparse_preset', 'saved_workspace_invalid'],
+  ['dormant_retire', 'saved_workspace_invalid'],
+  ['shell_history_', 'saved_history_invalid'],
+  ['terminal_history_', 'saved_history_invalid'],
+  ['terminal_restore_', 'saved_history_invalid'],
+  ['dormant_scrollback_', 'saved_history_invalid'],
+  ['dormant_ui_', 'saved_ui_invalid'],
+  ['dormant_mobile_selection', 'saved_ui_invalid'],
+  ['manifest_repositor', 'saved_project_invalid'],
+  ['manifest_folder_workspace', 'saved_project_invalid'],
+  ['manifest_project_group', 'saved_project_invalid'],
+  ['dormant_', 'saved_state_invalid'],
+  ['manifest_', 'saved_state_invalid']
+]
+
+const REASON_BY_MOVE_CODE: readonly [string, ResetReason][] = [
+  ['window_unavailable', 'window_unavailable'],
+  ['destination_state_mismatch', 'host_rejected'],
+  ['destination_receipt_mismatch', 'host_rejected'],
+  ...[
+    'ledger_changed',
+    'restore_hints_changed',
+    'binding_changed',
+    'record_missing',
+    'id_in_use',
+    'must_extend_its_chain',
+    'already_in_flight',
+    'in_flight',
+    'phase_',
+    'superseded',
+    'rewrite_',
+    'committed',
+    'not_committed',
+    'not_prepared',
+    'owed_abort',
+    'cutover_'
+  ].map((prefix): [string, ResetReason] => [prefix, 'journal_failed'])
 ]
 
 export function wslMoveResetReason(detail: string, errorCode?: string): ResetReason {
-  const match = RESET_REASON_PATTERNS.find(([pattern]) => pattern.test(detail))
-  if (match) {
-    return match[1]
+  const known =
+    REASON_BY_ERROR_CODE.get(errorCode ?? '') ??
+    REASON_BY_ERROR_CODE.get(detail) ??
+    RESET_REASON_PATTERNS.find(([pattern]) => pattern.test(detail))?.[1]
+  if (known) {
+    return known
+  }
+  for (const [, family, code] of detail.matchAll(CODE_IN_DETAIL)) {
+    const reasons = family === 'wsl_move' ? REASON_BY_MOVE_CODE : REASON_BY_MIGRATION_CODE
+    const reason = reasons.find(([prefix]) => code.startsWith(prefix))?.[1]
+    if (reason) {
+      return reason
+    }
   }
   return isRecoverableRemoteRuntimeConnectionError({ code: errorCode, message: detail })
     ? 'host_call_dropped'
     : 'other'
-}
-
-export function wslMoveFailureReason(error: unknown): ResetReason {
-  const { message, code } = toRemoteRuntimeClientErrorLike(error)
-  return wslMoveResetReason(message, code)
 }

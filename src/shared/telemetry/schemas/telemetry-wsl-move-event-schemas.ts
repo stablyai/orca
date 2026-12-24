@@ -54,6 +54,15 @@ export const WSL_MOVE_RESET_REASON_VALUES = [
   'source_changed',
   'path_collision',
   'key_collision',
+  // Saved data that failed validation, by what has to be repaired; `saved_state_invalid` is the rest.
+  'saved_automation_invalid',
+  'saved_automation_runs_invalid',
+  'saved_session_invalid',
+  'saved_lineage_invalid',
+  'saved_workspace_invalid',
+  'saved_history_invalid',
+  'saved_ui_invalid',
+  'saved_project_invalid',
   'saved_state_invalid',
   'journal_failed',
   'host_rejected',
@@ -134,7 +143,9 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'notice_shown',
   'notice_seen',
   // Its re-check could not tell whether the distro runs (once a day while that lasts).
-  'host_unverified'
+  'host_unverified',
+  // A backoff that has failed for a day or more: at most once per distro per run while it lasts.
+  'backoff_over_24h'
 ] as const
 
 /** Why Orca's own move waited: input with the window shown, no idle time, or a fresh wake. */

@@ -66,7 +66,8 @@ const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transiti
   'away-wait': 'away_wait',
   'notice-shown': 'notice_shown',
   'notice-seen': 'notice_seen',
-  'host-unverified': 'host_unverified'
+  'host-unverified': 'host_unverified',
+  'backoff-over-a-day': 'backoff_over_24h'
 }
 
 function attemptBucket(attempts: number): Props['attempt_bucket'] {

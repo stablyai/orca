@@ -41,6 +41,7 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
   | { kind: 'host-unverified' }
+  | { kind: 'backoff-over-a-day' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }
