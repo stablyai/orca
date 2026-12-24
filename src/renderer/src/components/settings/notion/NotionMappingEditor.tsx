@@ -40,23 +40,31 @@ export function NotionMappingEditor({
     id: string
     schema: NotionDataSourceSchema
   } | null>(null)
-  const [busy, setBusy] = useState(true)
+  const [mappingRead, setMappingRead] = useState(false)
+  const [listing, setListing] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const readOnlyId = useId()
 
   useEffect(() => {
     let cancelled = false
-    setBusy(true)
+    setMappingRead(false)
+    setListing(true)
     setError(null)
-    void Promise.all([
-      notionGetTaskMappings(target, organisationId),
-      notionListDataSources(target, organisationId)
-    ])
-      .then(([mappings, list]) => {
+    // Notion can take seconds to list the databases; the saved choice must not wait for that.
+    void notionGetTaskMappings(target, organisationId)
+      .then((mappings) => {
+        if (!cancelled) {
+          setValue(repoId === null ? mappings.default : (mappings.repos[repoId] ?? null))
+          setMappingRead(true)
+        }
+      })
+      .catch((caught) => !cancelled && setError(errorText(caught)))
+    void notionListDataSources(target, organisationId)
+      .then((list) => {
         if (cancelled) {
           return
         }
-        setValue(repoId === null ? mappings.default : (mappings.repos[repoId] ?? null))
         if (list.ok) {
           setDataSources(list.dataSources)
           setTruncated(list.truncated)
@@ -65,12 +73,13 @@ export function NotionMappingEditor({
         }
       })
       .catch((caught) => !cancelled && setError(errorText(caught)))
-      .finally(() => !cancelled && setBusy(false))
+      .finally(() => !cancelled && setListing(false))
     return () => {
       cancelled = true
     }
   }, [target, organisationId, repoId])
 
+  const busy = saving || listing || !mappingRead
   const dataSourceId = value?.dataSourceId ?? null
   const schema = loadedSchema?.id === dataSourceId ? loadedSchema.schema : null
 
@@ -109,11 +118,11 @@ export function NotionMappingEditor({
   }
 
   const run = (task: () => Promise<void>): void => {
-    setBusy(true)
+    setSaving(true)
     setError(null)
     void task()
       .catch((caught) => setError(errorText(caught)))
-      .finally(() => setBusy(false))
+      .finally(() => setSaving(false))
   }
 
   const selectDataSource = (dataSource: NotionDataSourceSummary | null): void =>
@@ -139,7 +148,13 @@ export function NotionMappingEditor({
         dataSources={dataSources}
         schema={schema}
         value={value}
-        emptyLabel={emptyLabel}
+        emptyLabel={
+          mappingRead
+            ? emptyLabel
+            : error
+              ? t('components.NotionMappingEditor.unread', 'Not known')
+              : t('components.NotionMappingEditor.reading', 'Checking…')
+        }
         disabled={busy}
         onSelectDataSource={selectDataSource}
         onChange={(next) => run(() => save(next))}

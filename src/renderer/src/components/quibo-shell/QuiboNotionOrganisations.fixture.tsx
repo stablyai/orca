@@ -89,12 +89,15 @@ function shell({
   orgs = async () => [ACME, BIRCH],
   statuses,
   slow,
+  savedWhileListing = false,
   interact
 }: {
   orgs?: () => Promise<QuiboOrgSummary[]>
   statuses: Statuses
   /** This organisation's tasks answer late. */
   slow?: string
+  /** A database is saved, and Notion never answers with its list. */
+  savedWhileListing?: boolean
   interact: ComponentFixture['interact']
 }): ComponentFixture {
   const answers: Record<string, (params: NonNullable<CallArgs['params']>) => unknown> = {
@@ -123,12 +126,23 @@ function shell({
       markdown: 'Synthetic page text.',
       truncated: false
     }),
-    'notion.getTaskMappings': () => ({ default: null, repos: {} }),
-    'notion.listDataSources': () => ({
-      ok: true,
-      dataSources: [{ id: 'ds-1', name: 'Sample board' }],
-      truncated: false
-    })
+    'notion.getTaskMappings': () => ({
+      default: savedWhileListing
+        ? {
+            dataSourceId: 'ds-1',
+            dataSourceName: 'Sample board',
+            statusPropertyId: null,
+            assigneePropertyId: null,
+            priorityPropertyId: null,
+            statusBuckets: {}
+          }
+        : null,
+      repos: {}
+    }),
+    'notion.listDataSources': () =>
+      savedWhileListing
+        ? new Promise(() => {})
+        : { ok: true, dataSources: [{ id: 'ds-1', name: 'Sample board' }], truncated: false }
   }
   return defineFixture({
     width: 1100,
@@ -226,16 +240,30 @@ export const connectDialog = shell({
   }
 })
 
+async function openNotionSetup(): Promise<HTMLElement> {
+  await openTasks()
+  await text('Calibrate')
+  const view = await element('[data-testid="quibo-tasks-view"]')
+  const open = [...view.querySelectorAll<HTMLElement>('button')].find(
+    (button) => button.innerText.trim() === 'Notion'
+  )
+  open?.click()
+  return element('[data-testid="quibo-notion-setup"] [role="combobox"]')
+}
+
 export const chooseDatabase = shell({
   statuses: { 'org-a1': own('Acme'), 'org-b2': NOT_CONNECTED },
   interact: async () => {
-    await openTasks()
-    await text('Calibrate')
-    const open = [...document.querySelectorAll<HTMLElement>('button')].find(
-      (button) => button.innerText.trim() === 'Notion'
-    )
-    open?.click()
-    await element('[data-testid="quibo-notion-setup"] [role="combobox"]')
+    await openNotionSetup()
+  }
+})
+
+export const savedDatabaseBeforeList = shell({
+  statuses: { 'org-a1': own('Acme'), 'org-b2': NOT_CONNECTED },
+  savedWhileListing: true,
+  interact: async () => {
+    const picker = await openNotionSetup()
+    await until(() => picker.innerText.includes('Sample board'), 'the saved database')
   }
 })
 

@@ -3007,7 +3007,9 @@
       "truncated": "Only the first databases are listed. Share fewer with the integration to see the rest.",
       "empty": "No databases found. Share a database with your integration in Notion.",
       "readOnly": "Read-only",
-      "readOnlyHelp": "Quibo reads tasks but never changes their status or adds comments in Notion."
+      "readOnlyHelp": "Quibo reads tasks but never changes their status or adds comments in Notion.",
+      "unread": "Not known",
+      "reading": "Checking…"
     },
     "NotionMappingFields": {
       "notMapped": "Not mapped",
