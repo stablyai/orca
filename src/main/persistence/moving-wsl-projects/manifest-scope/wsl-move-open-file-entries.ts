@@ -8,7 +8,7 @@ export function withOneEntryPerOpenFile(
 ): OrcadMigrationCatalogPayload {
   const { dormantState } = payload
   const saved = dormantState?.workspaceSession
-  if (!saved?.openFilesByWorktree) {
+  if (!dormantState || !saved?.openFilesByWorktree) {
     return payload
   }
   const openFilesByWorktree = Object.fromEntries(
