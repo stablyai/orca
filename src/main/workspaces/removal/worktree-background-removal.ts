@@ -20,7 +20,7 @@ import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-re
 import { runWorktreeChangeInvalidators } from '../catalog/worktree-change-invalidators'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {
-  deferWorktreeRemovalResume,
+  resumeWorktreeRemovalUnlessStopped,
   waitForPendingWorktreeRemoval
 } from './worktree-removal-deferred-resume'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
@@ -205,13 +205,11 @@ export function resumeInterruptedWorktreeRemovals(
       resume(record)
       continue
     }
-    void stoppedDistroOf(record)
-      .catch(() => null)
-      .then((distro) =>
-        distro
-          ? deferWorktreeRemovalResume(distro, record.worktreeId, () => resume(record))
-          : resume(record)
-      )
+    void resumeWorktreeRemovalUnlessStopped(
+      record.worktreeId,
+      () => stoppedDistroOf(record),
+      () => resume(record)
+    )
   }
 }
 
