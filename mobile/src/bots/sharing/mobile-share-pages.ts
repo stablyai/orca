@@ -5,7 +5,7 @@ import { automationEventKind } from '../../../../src/shared/automation-event-tri
 import { formatAutomationSchedule } from '../../automations/automation-schedule-label'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { eventLabel } from '../mobile-bot-sheet-copy'
+import { eventLabel } from '../core/mobile-bot-sheet-copy'
 import type { PhoneShareCandidate, PhoneShareSelection } from './bot-share-operations'
 
 export type ShareList =

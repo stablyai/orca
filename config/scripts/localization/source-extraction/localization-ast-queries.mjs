@@ -105,3 +105,16 @@ export function isInsideConditionalConditionOrElementKey(node, isVisibleCall = (
     )
   )
 }
+
+/** The key and fallback of a searchKeywords([[key, fallback, options?]]) term. */
+export function isSearchKeywordTupleText(node) {
+  const tuple = node.parent
+  const terms = tuple?.parent
+  return (
+    ts.isArrayLiteralExpression(tuple) &&
+    tuple.elements.indexOf(node) < 2 &&
+    ts.isArrayLiteralExpression(terms) &&
+    ts.isCallExpression(terms.parent) &&
+    expressionNameText(terms.parent.expression) === 'searchKeywords'
+  )
+}

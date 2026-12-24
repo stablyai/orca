@@ -123,7 +123,11 @@ export function MobileNativeChatCard(props: MobileNativeChatCardProps): React.JS
     }
   }, [why, setOpen])
   const face =
-    settled != null && settled !== false ? 'settled' : later && !open ? 'later' : ('card' as const)
+    settled != null && settled !== false
+      ? 'settled'
+      : later && later.folds !== false && !open
+        ? 'later'
+        : ('card' as const)
   const cards = useContext(MobileNativeChatDisclosureContext)?.cards
   const newest = useMobileNativeChatNewestCard(
     cards,

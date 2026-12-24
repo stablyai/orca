@@ -7,7 +7,7 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
   readWorktreeMetaForHost,
   resolveWorktreeMetaOwner
