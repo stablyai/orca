@@ -50,6 +50,7 @@ import { AppWindowListCoordinator } from './app-window-list-coordinator'
 import {
   WindowListPersistence,
   parsePersistedWindowList,
+  serializePersistedWindowList,
   windowListFilePath
 } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
@@ -412,6 +413,29 @@ describe('window list persistence and sequenced restore', () => {
     })
     // Surviving tab window keeps pruned payload.
     expect(plan.secondaries[3]?.payload).toEqual({ tabs: ['live-tab'] })
+  })
+
+  it('drops the folds an older version saved for a project window without showing them', () => {
+    const ui = { collapsedGroups: ['project:repo:a', 'project-group:g', 'lineage:local|a::/w'] }
+    const record = (kind: 'project' | 'workspace') => ({
+      windowKey: `win-${kind}`,
+      kind,
+      bounds: null,
+      display: null,
+      ui
+    })
+    const windows = [record('project'), record('workspace')]
+    const folds = (raw: unknown) =>
+      parsePersistedWindowList(raw).map((saved) => saved.ui?.collapsedGroups)
+
+    expect(folds({ version: PERSISTED_WINDOW_LIST_VERSION, windows })).toEqual([
+      ['lineage:local|a::/w'],
+      ui.collapsedGroups
+    ])
+    expect(folds(JSON.parse(serializePersistedWindowList(windows)))).toEqual([
+      ui.collapsedGroups,
+      ui.collapsedGroups
+    ])
   })
 
   it('restores primary first, then secondaries one at a time after first paint, parents before children, and prunes disk state', async () => {
@@ -785,5 +809,50 @@ describe('window list persistence and sequenced restore', () => {
       'workspace',
       'tab'
     ])
+  })
+
+  it('persists updated kind metadata when a sidebar window changes primary claim kind and honors filter kind overrides on restore', async () => {
+    const profileDir = mkdtempSync(join(tmpdir(), 'orca-window-list-kind-sync-'))
+    const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    try {
+      await coordinator.initialize(profileDir)
+      const mainWin = new FakeBrowserWindow({ x: 0, y: 0, width: 1200, height: 800 })
+      const secondaryWin = new FakeBrowserWindow({ x: 100, y: 100, width: 960, height: 700 })
+      registerAppWindow(asBrowserWindow(mainWin), {
+        kind: 'main',
+        restore: 'window-list',
+        windowKey: 'main'
+      })
+      registerAppWindow(asBrowserWindow(secondaryWin), {
+        kind: 'bot',
+        restore: 'window-list',
+        windowKey: 'win-mixed'
+      })
+
+      coordinator.setWindowPayload('win-mixed', { v: 1 }, { kind: 'workspace' })
+      expect(coordinator.snapshot().find((row) => row.windowKey === 'win-mixed')?.kind).toBe(
+        'workspace'
+      )
+
+      const plan = planWindowRestore(
+        [
+          {
+            windowKey: 'win-mixed',
+            kind: 'bot',
+            bounds: { x: 100, y: 100, width: 960, height: 700 },
+            display: { id: 1 }
+          }
+        ],
+        {
+          supportedSecondaryKinds: new Set(['project', 'bot', 'workspace', 'tab']),
+          filter: () => ({ restorable: true, kind: 'workspace', payload: { v: 1 } })
+        }
+      )
+      expect(plan.secondaries).toHaveLength(1)
+      expect(plan.secondaries[0].kind).toBe('workspace')
+    } finally {
+      coordinator.dispose()
+      rmSync(profileDir, { recursive: true, force: true })
+    }
   })
 })
