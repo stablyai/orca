@@ -20,10 +20,10 @@ function saved(tag, dirs) {
 const drafts = () => js(`return {drafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).slice(-70),String(v).slice(0,40)]),open:(g().openFiles||[]).map(f=>[f.filePath,f.isDirty,f.worktreeId.replace(/^.*?::/,'')])}`)
 const openIt = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p);if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(7000);const t=(g().unifiedTabsByWorktree[w.id]||[]).find(t=>t.contentType==='editor');return {id:w.id,path:w.path,tab:t?.label,tabId:t?.id}`, { p: norm(p) })
 const text = () => js(`return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText)`)
-export async function run(tag = 'dr', w = 'w10', T = 'trees10', quick = false) {
+export async function run(tag = 'dr', w = 'w10', T = 'trees10', quick = false, ord = false) {
   const dirs = [`/${w}/`, `/${T}/`], rows = (t) => log(`STATE ROWS ${t}\n${saved(tag, dirs)}`), born = (t) => step(`window load time, ${t}`, () => js('return new Date(performance.timeOrigin).toISOString()'))
-  app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, T, 'one two', ''))
-  const U = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\`, P = [['cw', U + 'cw', `/home/u/${w}/cw`], ['one', `C:\\${T}\\one`, `/mnt/c/${T}/one`], ['two', `C:\\${T}\\two`, `/mnt/c/${T}/two`]]
+  app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, T, 'one two', '')); if (ord) log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'git', '-C', `/home/u/${w}/cw`, 'worktree', 'add', '-q', '-b', 'ord', `/home/u/${w}/ord`))
+  const U = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\`, P = [['cw', U + 'cw', `/home/u/${w}/cw`], ['one', `C:\\${T}\\one`, `/mnt/c/${T}/one`], ['two', `C:\\${T}\\two`, `/mnt/c/${T}/two`], ...(ord ? [['ord', U + 'ord', `/home/u/${w}/ord`]] : [])]
   await step('start app', () => q.startApp(tag)); await step('settings', q.basics)
   await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(1500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().fetchWorktrees(r.id);await zz(2500);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: U + 'cw' }))
   if (quick) await step('add host', () => q.addHost('qarun'), 300)
@@ -40,6 +40,7 @@ export async function run(tag = 'dr', w = 'w10', T = 'trees10', quick = false) {
   await step('move', () => q.moveAll('qarun'), 2500); await born('after the move'); rows('right after the move'); await q.leaveSettings(); await q.sleep(8000)
   log('after the move, nothing opened yet ' + JSON.stringify((await drafts()).drafts)); rows('8 s after the move')
   for (const [n, , l] of P) { await step('open ' + l, () => openIt(l)); await step('click its file tab', async () => { const c = await q.click(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt|Editor/.test(e.innerText));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`); await q.sleep(5000); return [c, await text()] }); await q.shot('moved-' + n) }
+  if (ord) { await step('type in the moved ord tab', async () => { const c = await q.click(q.rect(`[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`)); await q.type('SECOND '); return [c, await text()] }); await q.sleep(8000); rows('after typing SECOND in the moved ord tab') }
   log('after opening ' + JSON.stringify((await drafts()).drafts)); await step('kill', async () => { await q.sleep(5000); return (await q.killApp()).slice(0, 60) }); rows('after opening the files and quitting')
   await step('restart', () => q.startApp(tag)); await q.sleep(12000); log('after a restart ' + JSON.stringify((await drafts()).drafts)); rows('after a restart')
   for (const [n, , l] of P) { await step('open ' + l, () => openIt(l)); await step('text', text); await q.shot('restarted-' + n) }
