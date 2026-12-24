@@ -1,6 +1,7 @@
 import type { Worktree } from './workspace-list-types'
 
-const isFolderWorkspace = (row: Worktree): boolean => row.workspaceKind === 'folder-workspace'
+export const isFolderWorkspace = (row: Worktree): boolean =>
+  row.workspaceKind === 'folder-workspace'
 
 // Like desktop, a lane lists its folder workspaces after its worktrees, both in the list's sort order.
 export function withFolderWorkspacesLast(worktrees: readonly Worktree[]): readonly Worktree[] {
