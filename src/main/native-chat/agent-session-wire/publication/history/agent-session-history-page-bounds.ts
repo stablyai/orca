@@ -1,3 +1,4 @@
+import { botResultsDisplay } from '../../../../../shared/automation-bot-target'
 import {
   type AgentSessionHistoryDirection,
   type AgentSessionSubagentRosterEntry,
@@ -47,6 +48,17 @@ export function historyEntryBytes(
   return Buffer.byteLength(JSON.stringify(item), 'utf8') + (submissionBytes.get(item.itemId) ?? 0)
 }
 
+// Reserve the paired desktop label before admitting a sequence group. Stored forms stay canonical.
+const OWNER_LABEL_BYTES =
+  Buffer.byteLength(JSON.stringify(botResultsDisplay('owner'))) -
+  Buffer.byteLength(JSON.stringify('owner'))
+
+export function historyFormBytes({ item, bytes }: HistoryItemForm): number {
+  return item.body.kind === 'automation-saved' && item.body.resultsTo === 'owner'
+    ? bytes + OWNER_LABEL_BYTES
+    : bytes
+}
+
 /** Count removal IDs and submissions alongside the exact items sent to a reader. */
 export function historyContentBytes(
   items: readonly HistoryItemForm[],
@@ -55,7 +67,8 @@ export function historyContentBytes(
 ): number {
   return (
     items.reduce(
-      (total, { item, bytes }) => total + bytes + (submissionBytes.get(item.itemId) ?? 0),
+      (total, form) =>
+        total + historyFormBytes(form) + (submissionBytes.get(form.item.itemId) ?? 0),
       0
     ) +
     removedItemIds.reduce(
@@ -137,10 +150,7 @@ export function boundHistoryItemsByBytes(
   for (const stored of ordered) {
     const formed = stored.map(form)
     const group = formed.map(({ item }) => item)
-    const bytes = formed.reduce(
-      (sum, { item, bytes }) => sum + bytes + (submissionBytes.get(item.itemId) ?? 0),
-      0
-    )
+    const bytes = historyContentBytes(formed, [], submissionBytes)
     if (kept.length === 0 && bytes > maxBytes) {
       kept.push(group.map((item) => oversizedHistoryItem(item)))
       break

@@ -19,12 +19,20 @@ export type AutomationBotResultsTo =
   | 'none'
   | 'thread'
 
+// Older desktops read a place’s label but throw on an unknown string destination.
+export type BotResultsDisplay = AutomationBotResultsTo | { label: string }
+
+export function botResultsDisplay(resultsTo: AutomationBotResultsTo): BotResultsDisplay {
+  return resultsTo === 'owner' ? { label: botResultsPlace(resultsTo) } : resultsTo
+}
+
 /** The channel, Linear issue, or owner DM a result posts to, by its label where saved as a ref. */
-export function botResultsPlace(
-  resultsTo: Extract<AutomationBotResultsTo, object> | 'owner'
-): string {
+export function botResultsPlace(resultsTo: Extract<BotResultsDisplay, object> | 'owner'): string {
   if (resultsTo === 'owner') {
     return 'your DM'
+  }
+  if (!('channel' in resultsTo) && !('linearIssue' in resultsTo)) {
+    return resultsTo.label
   }
   return resultsTo.label ?? ('channel' in resultsTo ? resultsTo.channel : resultsTo.linearIssue)
 }
