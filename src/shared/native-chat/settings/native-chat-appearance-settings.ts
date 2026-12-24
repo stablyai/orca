@@ -1,3 +1,4 @@
+import type { NativeChatEscapeStopBehavior } from '../input/composer/native-chat-escape-stop'
 import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-shortcut'
 import type { NativeChatProviderChoices } from './native-chat-providers'
 import type { PromptSuggestionPredictorConfig } from '../prompt-suggestions/prompt-suggestion-predictor-config'
@@ -37,6 +38,8 @@ export type NativeChatGlobalSettings = {
   nativeChatScrollToLatestOnSend?: boolean
   /** With `mod-enter` or `shift-enter`, that chord sends and Enter adds a line. Absent means `enter`. */
   nativeChatSendShortcut?: NativeChatSendShortcut
+  /** What pressing Escape in the chat box does while a turn runs. Absent means `stop`. */
+  nativeChatEscapeToStop?: NativeChatEscapeStopBehavior
   /** The changed-files card under each turn that edited files. Absent means on. */
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */
