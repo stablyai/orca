@@ -73,11 +73,19 @@ export type JournalPromptMutationInput = {
   replacesProviderCancel?: true
 }
 
+/** Marks answered questions as handed to the provider; an item no longer resolved is left alone. */
+export type JournalPromptDeliveredInput = {
+  delivered: readonly string[]
+  options: JournalItemAppendOptions
+}
+
 export type AgentSessionJournalOptions = {
   identity: AgentSessionJournalIdentity
   database: JournalSqlDatabase
   now?: () => number
   mintEpoch?: () => string
+  /** Cancel a pending open. A recovery already submitted still drains on the database lane. */
+  signal?: AbortSignal
   recover?: { fence: number }
   /** The last run's writer is still running (kept by the terminal host), so its live work is too. */
   keptWriter?: true

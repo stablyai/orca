@@ -9,7 +9,6 @@ import type { WorkspaceCleanupReport } from '../../../../../shared/workspace-cle
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { Button } from '../../ui/button'
 import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 
@@ -233,14 +232,14 @@ export function WorkspaceCleanupAutomaticSection({
       {showHeading ? (
         <div className="space-y-3">
           {/* Search lands on the heading, which is shown whether rules are off, on or running. */}
-          <SearchableSetting {...search.status} forceVisible>
+          <div data-settings-search-title={search.status.title} className="scroll-mt-6">
             <SettingsGroupHeader
               title={title}
               description={description}
               action={action}
               wrapAction
             />
-          </SearchableSetting>
+          </div>
           {showRules ? (
             <SettingsGroup>
               {children}

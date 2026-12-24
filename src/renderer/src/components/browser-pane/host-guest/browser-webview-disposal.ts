@@ -1,9 +1,11 @@
+import { failedBrowserPageAttachments } from './lifecycle/browser-page-deferred-attach'
 import { retireBrowserGuestMetadata } from './metadata/browser-guest-metadata-cache'
 import { clearLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
 import {
   clearBrowserPageViewportPresetSize,
   removeBrowserPageViewport
 } from './viewport/browser-page-viewport'
+import { setBrowserPageAgentViewport } from './viewport/browser-page-agent-viewport'
 import {
   moveFocusToRendererBeforeWebviewDetach,
   registeredWebContentsIds,
@@ -15,6 +17,9 @@ function removePersistentWebview(
   browserTabId: string,
   { preserveViewport, replacement }: { preserveViewport: boolean; replacement: boolean }
 ): Promise<void> {
+  if (!replacement) {
+    setBrowserPageAgentViewport(browserTabId, null)
+  }
   const webview = webviewRegistry.get(browserTabId)
   if (!webview) {
     // A viewport can outlive its registry entry; explicit close must remove the parked shell too.
@@ -24,7 +29,7 @@ function removePersistentWebview(
     }
     registeredWebContentsIds.delete(browserTabId)
     clearLiveBrowserUrl(browserTabId)
-    if (!replacement) {
+    if (!replacement && typeof window !== 'undefined' && window.api?.browser?.unregisterGuest) {
       return window.api.browser.unregisterGuest({ browserPageId: browserTabId }).catch(() => {})
     }
     return Promise.resolve()
@@ -64,6 +69,7 @@ function removePersistentWebview(
 }
 
 export function closePersistentBrowserPage(browserTabId: string): Promise<void> {
+  failedBrowserPageAttachments.delete(browserTabId)
   return removePersistentWebview(browserTabId, { preserveViewport: false, replacement: false })
 }
 

@@ -8,7 +8,8 @@ import {
   savedChatPermissionMode
 } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useAppStore } from '@/store/index'
 import { recomputeOn } from '@/lib/recompute-on'
 import type {
   AgentLaunchSettings,
@@ -111,6 +112,13 @@ export function AgentLaunchSettingsCatalog({
     isRefreshing,
     refresh
   } = useDetectedAgents(detectionTarget, 'all')
+  const localWorktreeId = detectionTarget.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const isLocalTarget = detectionTarget.kind === 'local'
+  useEffect(() => {
+    if (isLocalTarget) {
+      void useAppStore.getState().refreshDetectedAgentsIfStale(localWorktreeId, true)
+    }
+  }, [isLocalTarget, localWorktreeId])
   const detectedIds = useMemo(() => (detected ? new Set(detected) : null), [detected])
   const hostAgentsVersion = useHostStructuredAgentsVersion()
   const installedHere = useAppStateValue(readNativeDetectedAgents)

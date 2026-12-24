@@ -30,6 +30,7 @@ import type {
   JournalDeadGenerationSettlementInput,
   JournalStaleSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalItemAppendInput,
@@ -74,6 +75,30 @@ export type JournalWriterOperation =
       steps: readonly JournalWriterStep[]
       dropped?: boolean
     }
+
+function assistantOutput(body: JournalItemAppendInput['body']): boolean {
+  return body.kind === 'message' && (body.role === 'assistant' || body.role === 'reasoning')
+}
+
+/** Unknown resolutions may open a prompt, settle a turn or change its inputs. */
+export function isAssistantOutputWrite(operation: JournalWriterOperation): boolean {
+  if (operation.kind === 'item') {
+    return assistantOutput(operation.body)
+  }
+  return (
+    operation.kind === 'steps' &&
+    operation.steps.every((step) => {
+      if (step.kind === 'item') {
+        return assistantOutput(step.body)
+      }
+      return (
+        step.kind === 'resolved-item' &&
+        (step.resolution.kind === 'text-snapshot' || step.resolution.kind === 'literal') &&
+        assistantOutput(step.resolution.body)
+      )
+    })
+  )
+}
 
 /** No callbacks, pre-folded outcomes, assigned revisions or host-chosen durability cross this port. */
 export type JournalWriterCommand = {
@@ -202,4 +227,4 @@ export type JournalWriterSettlementOperation =
   | { kind: 'dead-generation-settle'; input: JournalDeadGenerationSettlementInput }
   | { kind: 'unheld-turns-settle'; input: JournalUnheldTurnsSettlementInput }
   | { kind: 'start-failure-settle'; input: JournalStartFailureSettlementInput }
-  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput }
+  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput | JournalPromptDeliveredInput }

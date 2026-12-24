@@ -1,7 +1,10 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
+import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
+import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
+import { markdownHardBreaks } from './google-docs-hard-breaks'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
 type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
@@ -16,18 +19,15 @@ const LINK_LABEL = String.raw`\[((?:\\.|[^[\]\\])+)\]\(`
 const emphasisPattern = ({
   opener = '',
   closer = '',
-  boldStop = '',
-  italicStarGuard = ''
-}: { opener?: string; closer?: string; boldStop?: string; italicStarGuard?: string } = {}) =>
-  String.raw`\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|${italicStarGuard}\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)${closer}\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
+  boldStop = ''
+}: { opener?: string; closer?: string; boldStop?: string } = {}) =>
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
 const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
-// Why: labels add CommonMark's flanking guards so `[*.ts and *.js](url)` stays literal as before.
 const LABEL_INLINE = new RegExp(
   `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
     opener: String.raw`(?!\s)`,
     closer: String.raw`(?<!\s)`,
-    boldStop: String.raw`(?!\\?\s\*\*\S)`,
-    italicStarGuard: String.raw`(?<!\*)`
+    boldStop: String.raw`(?!\\?\s\*\*\S)`
   })}`,
   'gu'
 )
@@ -116,15 +116,29 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   return { text: text + line.slice(last), spans }
 }
 
-export function markdownToDocText(markdown: string): MarkdownText {
+/** Where a line's indentation ends, up to `limit` columns, with tabs at stops of four. */
+function indentation(line: string, limit = Infinity): { at: number; column: number } {
+  let at = 0
+  let column = 0
+  for (; column < limit && (line[at] === ' ' || line[at] === '\t'); at += 1) {
+    column = line[at] === '\t' ? column + 4 - (column % 4) : column + 1
+  }
+  return { at, column }
+}
+
+export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const hardBreaks = await markdownHardBreaks(lines)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
   let length = 0
-  let inCode = false
+  const fence = createMarkdownFenceTracker()
+  // A fence nested in a list item is indented; its code lines drop that many columns.
+  let fenceIndent = 0
   // A soft-wrapped line continues the paragraph above it.
   let open = false
+  let hardBreak: 'spaces' | 'backslash' | undefined
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -136,17 +150,24 @@ export function markdownToDocText(markdown: string): MarkdownText {
       spans.push({ start, end: length, code: true })
     }
   }
-  for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      inCode = !inCode
+  for (const [index, line] of lines.entries()) {
+    const trimmed = line.trim()
+    const inCode = fence.insideFence
+    if (!inCode || /^\s*(?:`{3,}|~{3,})[ \t]*$/.test(line)) {
+      // Docs accepts backticks at any indentation. Tildes follow the shared scanner.
+      fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
+    }
+    if (inCode !== fence.insideFence) {
+      fenceIndent = indentation(line).column
       open = false
       continue
     }
     if (inCode) {
-      push(line, {}, true)
+      const { at, column } = indentation(line, fenceIndent)
+      // A tab that crosses the fence's column keeps the rest of its width as spaces.
+      push(' '.repeat(Math.max(0, column - fenceIndent)) + line.slice(at), {}, true)
       continue
     }
-    const trimmed = line.trim()
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (
@@ -169,7 +190,12 @@ export function markdownToDocText(markdown: string): MarkdownText {
       })
       open = false
     } else if (open && !trimmed.startsWith('|')) {
-      const joined = inline(` ${trimmed.replace(/^>\s?/, '')}`, length)
+      if (hardBreak === 'backslash') {
+        out[out.length - 1] = out.at(-1)!.slice(0, -1)
+        length -= 1
+      }
+      // A vertical tab is Docs' line break inside the same paragraph.
+      const joined = inline(`${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`, length)
       out[out.length - 1] += joined.text
       length += joined.text.length
       const paragraph = paragraphs.at(-1)
@@ -181,13 +207,21 @@ export function markdownToDocText(markdown: string): MarkdownText {
       push(trimmed.replace(/^>\s?/, ''))
       open = !trimmed.startsWith('|')
     }
+    hardBreak = hardBreaks.get(index)
   }
   return { text: out.join('\n'), paragraphs, spans }
 }
 
 /** The batchUpdate requests that insert `markdown` at `index`, styled, after an optional new line. */
-export function appendRequests(markdown: string, index: number, newParagraph: boolean): unknown[] {
-  const converted = markdownToDocText(markdown)
+export async function appendRequests(
+  markdown: string,
+  index: number,
+  newParagraph: boolean
+): Promise<unknown[]> {
+  const converted = await markdownToDocText(markdown)
+  if (converted.text.length === 0) {
+    return []
+  }
   const base = index + (newParagraph ? 1 : 0)
   const all = { startIndex: base, endIndex: base + converted.text.length }
   const range = (part: { start: number; end: number }) => ({

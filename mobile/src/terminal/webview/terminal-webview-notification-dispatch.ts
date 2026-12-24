@@ -3,6 +3,7 @@ import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/f
 import { translate } from '../../i18n/mobile-i18n'
 import {
   parseTerminalKeyboardAvoidanceMetrics,
+  type TerminalFileTapFallback,
   type TerminalSelectionEvents
 } from './terminal-webview-contract'
 
@@ -71,7 +72,7 @@ export function dispatchTerminalWebViewNotification(
   } else if (msg.type === 'terminal-file-tap') {
     const candidates = parseFileTapCandidates(msg.candidates)
     if (candidates.length > 0) {
-      handlers.onFileTap?.(candidates)
+      handlers.onFileTap?.(candidates, parseFileTapFallback(msg.fallback))
     }
   } else if (msg.type === 'open-url') {
     const url = typeof msg.url === 'string' ? msg.url : ''
@@ -115,4 +116,25 @@ function parseFileTapCandidates(value: unknown): ParsedFileLinkLocation[] {
     candidates.push({ pathText, line, column })
   }
   return candidates
+}
+
+function parseFileTapFallback(value: unknown): TerminalFileTapFallback | undefined {
+  if (typeof value !== 'object' || value === null || !('type' in value)) {
+    return undefined
+  }
+  const guessOnly = 'guessOnly' in value && value.guessOnly === true ? true : undefined
+  if (value.type === 'tap') {
+    return guessOnly ? { type: 'tap', guessOnly } : { type: 'tap' }
+  }
+  if (
+    value.type === 'click' &&
+    'bytes' in value &&
+    typeof value.bytes === 'string' &&
+    value.bytes.length > 0
+  ) {
+    return guessOnly
+      ? { type: 'click', bytes: value.bytes, guessOnly }
+      : { type: 'click', bytes: value.bytes }
+  }
+  return undefined
 }

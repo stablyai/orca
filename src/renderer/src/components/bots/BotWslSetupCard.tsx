@@ -9,16 +9,16 @@ import { cn } from '@/lib/class-names'
 import { botWslSetupStepStates, type BotWslSetupStage } from './bot-wsl-setup-steps'
 import type { BotWslSetupState } from './use-bot-wsl-setup'
 
-function stepLabel(step: BotWslSetupStage, distro: string, t: Translate): string {
+function stepLabel(step: BotWslSetupStage, t: Translate): string {
   switch (step) {
     case 'starting-distro':
-      return t('bots.new.wslSetup.starting', 'Starting {{distro}}', { distro })
+      return t('bots.new.wslSetup.startingDistro', 'Starting the distro')
     case 'installing-server':
       return t('bots.new.wslSetup.installing', 'Installing Orca’s server in ~/.orca-remote')
     case 'connecting':
       return t('bots.new.wslSetup.connecting', 'Connecting')
     case 'finding-agents':
-      return t('bots.new.wslSetup.findingAgents', 'Looking for agents in {{distro}}', { distro })
+      return t('bots.new.wslSetup.checkingAgents', 'Looking for agents')
   }
 }
 
@@ -34,7 +34,6 @@ function SetupSteps({
   state: Extract<BotWslSetupState, { phase: 'running' | 'finding-agents' }>
 }) {
   const t = useTranslate()
-  const name = state.distro.name
   const stage = state.phase === 'finding-agents' ? 'finding-agents' : state.stage
   const steps = botWslSetupStepStates(stage, state.distro.state === 'running')
   return (
@@ -52,7 +51,7 @@ function SetupSteps({
             {STEP_ICON[stepState]}
           </span>
           <span className="min-w-0">
-            {stepLabel(step, name, t)}
+            {stepLabel(step, t)}
             {step === 'installing-server' && stepState === 'active' ? (
               <span className="block text-2xs text-muted-foreground">
                 {state.phase === 'running' && state.wait
@@ -153,26 +152,24 @@ export function BotWslSetupCard({
             {shown.phase === 'failed' ? (
               <FailedBody state={shown} onRetry={onRetry} onChooseAnother={onChooseAnother} />
             ) : (
-              <div className="flex items-start gap-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">
+              <div className="wrap-anywhere">
+                <div className="flex items-start gap-2.5">
+                  <p className="min-w-0 flex-1 text-sm font-medium">
                     {t('bots.new.wslSetup.title', 'Setting up {{distro}} as a host', {
                       distro: shown.distro.name
                     })}
                   </p>
-                  <p className="text-2xs text-muted-foreground">
-                    {t(
-                      'bots.new.wslSetup.subtitle',
-                      'About a minute the first time. Your Windows files and other distros aren’t touched.'
-                    )}
-                  </p>
-                  <SetupSteps state={shown} />
-                </div>
-                {shown.phase === 'running' || shown.phase === 'finding-agents' ? (
                   <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
                     {t('bots.new.wslSetup.cancel', 'Cancel')}
                   </Button>
-                ) : null}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t(
+                    'bots.new.wslSetup.subtitle',
+                    'About a minute the first time. Your Windows files and other distros aren’t touched.'
+                  )}
+                </p>
+                <SetupSteps state={shown} />
               </div>
             )}
           </div>

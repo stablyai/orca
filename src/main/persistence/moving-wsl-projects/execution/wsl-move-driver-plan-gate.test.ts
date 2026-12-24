@@ -46,7 +46,12 @@ function relaunchedDeps(inFlightAutomationRunIds: string[] = []) {
       environmentId: 'wsl:Ubuntu',
       name: 'Ubuntu',
       capabilities: [],
-      readHolding: async () => ({})
+      readHolding: async () => ({
+        repoIds: [],
+        folderWorkspaceIds: [],
+        highestGeneration: 0,
+        repos: []
+      })
     }),
     readCatalog: () => ({ repos: [], folderWorkspaces: [], projectGroups: [] }),
     exportManifest: () => ({
@@ -72,6 +77,7 @@ function relaunchedDeps(inFlightAutomationRunIds: string[] = []) {
             }
           ]
         : [],
+      chats: [],
       runningAutomationRunIds: [],
       activeDispatchIds: []
     })
@@ -105,6 +111,7 @@ describe("a planned move's terminal gate", () => {
         refreshTerminals: async () => true,
         gateInputs: async () => ({
           panes: [],
+          chats: [],
           runningAutomationRunIds: [],
           activeDispatchIds: []
         })

@@ -5,7 +5,7 @@ import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Check, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { Button } from '@/components/ui/button'
 import {
   NativeChatCardAvatar,
@@ -310,7 +310,7 @@ export function ComposioSetupChatCard({
   /** The host's line, for a bot this window can't read. */
   fallback: string
 }): React.JSX.Element {
-  useTranslation()
+  useUiLanguageRevision()
   const bot = useBots().find((entry) => entry.id === card.botId)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>

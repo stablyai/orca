@@ -39,7 +39,7 @@ function createBaseWorktreeRow(repo: Repo, worktree: Worktree, scannedAt: number
     isMainWorktree: worktree.isMainWorktree,
     isRemote: Boolean(repo.connectionId),
     isSparse: worktree.isSparse === true,
-    canDelete: !worktree.isMainWorktree,
+    canDelete: !worktree.isMainWorktree && !worktree.locked,
     lastActivityAt: worktree.lastActivityAt,
     scannedAt
   }
@@ -71,12 +71,13 @@ export function createScannedWorkspaceSpaceRow(
   scannedAt: number,
   scan: WorkspaceSpaceDirectoryScanResult
 ): WorkspaceSpaceWorktree {
+  const base = createBaseWorktreeRow(repo, worktree, scannedAt)
   return {
-    ...createBaseWorktreeRow(repo, worktree, scannedAt),
+    ...base,
     status: 'ok',
     error: null,
     sizeBytes: scan.sizeBytes,
-    reclaimableBytes: worktree.isMainWorktree ? 0 : scan.sizeBytes,
+    reclaimableBytes: base.canDelete ? scan.sizeBytes : 0,
     skippedEntryCount: scan.skippedEntryCount,
     topLevelItems: scan.topLevelItems,
     omittedTopLevelItemCount: scan.omittedTopLevelItemCount,

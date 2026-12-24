@@ -1,3 +1,4 @@
+import { updateWorkerObservation } from '../../../../../orchestration/db/worker-dispatch/worker-dispatch-outcome'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
@@ -156,12 +157,13 @@ describe('worker-start --retry-of launch preference rehydration', () => {
   it('rehydrates agent, model, and effort when omitted on --retry-of', async () => {
     const { db, runtime, callStart, startFailedAttempt, releaseWorker } = createRetryStartFixture()
     activeDb = db
-    const first = await startFailedAttempt({
-      agent: 'codex',
-      model: 'gpt-5.2-codex',
-      effort: 'high'
-    })
+    const launch = { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' }
+    const first = await startFailedAttempt(launch)
 
+    const runtimeProof = { source: 'admitted', model: 'fallback', effort: 'medium' }
+    updateWorkerObservation(db, first.dispatchId, (json) =>
+      JSON.stringify({ ...JSON.parse(json), runtime: runtimeProof })
+    )
     const retried = await callStart({
       task: first.taskId,
       from: 'term_coord',
@@ -171,10 +173,13 @@ describe('worker-start --retry-of launch preference rehydration', () => {
     expect(retried).toMatchObject({
       state: 'ready',
       launch: {
-        requested: { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' },
-        effective: { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' }
+        requested: launch,
+        effective: launch
       }
     })
+    expect(vi.mocked(runtime.sendTerminalAgentPrompt).mock.lastCall?.[1]).toContain(
+      'Configured model=gpt-5.2-codex effort=high. If asked, quote these settings without guessing.'
+    )
     expect(vi.mocked(runtime.createTerminal).mock.calls[1]?.[1]).toMatchObject({
       startupAgent: 'codex',
       launchPreferences: { model: 'gpt-5.2-codex', effort: 'high' }
@@ -220,7 +225,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
   it('treats model and effort as a unit when --model or --effort is passed', async () => {
     const { db, runtime, callStart, startFailedAttempt } = createRetryStartFixture()
     activeDb = db
-    // Claude opus accepts effort=high, whereas haiku accepts no effort levels at all.
+    // Haiku accepts effort=high too, so a carried-over level would launch instead of being refused.
     const first = await startFailedAttempt({
       agent: 'claude',
       model: 'opus',
@@ -432,7 +437,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
         effective: { agent: 'codex', model: null, effort: null }
       },
       warning:
-        'not carrying over model gpt-5.2-codex / effort high from the retried worker: Connected server older-peer does not support worker model or effort overrides.'
+        'not carrying over model gpt-5.2-codex / effort high from the earlier worker: Connected server older-peer does not support worker model or effort overrides.'
     })
     const attachCall = callPeer.mock.calls.find(
       ([, method]) => method === 'orchestration.federationAttachStart'
@@ -507,7 +512,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
         effective: { agent: 'opencode', model: null, effort: null }
       },
       warning:
-        'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: OpenCode model selection requires an existing worktree. Use --worktree current or an existing worktree selector, or omit --model.'
+        'not carrying over model anthropic/claude-sonnet-4-5 from the earlier worker: OpenCode model selection requires an existing worktree. Use --worktree current or an existing worktree selector, or omit --model.'
     })
     expect(createWorktree.mock.calls[0]?.[0]).not.toHaveProperty('startupLaunchPreferences')
   })
@@ -550,7 +555,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
         effective: { agent: 'opencode', model: null, effort: null }
       },
       warning:
-        'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
+        'not carrying over model anthropic/claude-sonnet-4-5 from the earlier worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
     })
     expect(probe).toHaveBeenCalledTimes(3)
   })
@@ -663,7 +668,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
         effective: { agent: 'opencode', model: null, effort: null }
       },
       warning:
-        'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
+        'not carrying over model anthropic/claude-sonnet-4-5 from the earlier worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
     })
 
     fallbackState = 'outcome_unknown'
@@ -688,7 +693,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
     expect(unknownFallbackRetry).toMatchObject({
       state: 'outcome_unknown',
       warning:
-        'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
+        'not carrying over model anthropic/claude-sonnet-4-5 from the earlier worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
     })
   })
 
@@ -801,7 +806,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
           effective: { agent: 'opencode', model: null, effort: null }
         },
         warning:
-          'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
+          'not carrying over model anthropic/claude-sonnet-4-5 from the earlier worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
       })
 
       const prechecked = await prepareRemoteOwnedRetryLaunch(
@@ -822,7 +827,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
           inheritedLaunchPreferences: true
         },
         warning:
-          'not carrying over model gpt-5.2-codex / effort high from the retried worker: Connected server older-owned-peer does not support worker model or effort overrides.'
+          'not carrying over model gpt-5.2-codex / effort high from the earlier worker: Connected server older-owned-peer does not support worker model or effort overrides.'
       })
       const fallback = await callRemoteStartWithRetryLaunchFallback({
         inherited: true,
@@ -837,7 +842,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
       expect(fallback).toMatchObject({
         result: 'ok',
         droppedWarning:
-          'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: Host rejected model.'
+          'not carrying over model anthropic/claude-sonnet-4-5 from the earlier worker: Host rejected model.'
       })
     } finally {
       peer.db.close()

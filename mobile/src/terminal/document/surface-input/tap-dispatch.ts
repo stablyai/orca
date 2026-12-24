@@ -244,6 +244,8 @@ function onDocumentTouchEnd(scope: TerminalDocumentScope, e: TouchEvent) {
       // Release can precede a queued row-scroll frame; cancelled-out movement remains a tap.
       !queuedNormalBufferScrollReachesRow(scope)
     ) {
+      // This capture listener runs before the surface touchend; a dispatched tap leaves no release velocity to coast.
+      scope.touchGesture.velY = 0
       notifyTerminalSurfaceTap(scope, scope.tapCandidate.x, scope.tapCandidate.y, true)
     }
     clearLongPress(scope)
