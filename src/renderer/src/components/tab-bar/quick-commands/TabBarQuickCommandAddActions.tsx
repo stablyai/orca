@@ -16,7 +16,14 @@ export function TabBarQuickCommandAddActions({
         <button
           key={host.hostId}
           type="button"
+          data-quick-command-add=""
           onClick={() => onAdd(host.hostId)}
+          onKeyDown={(event) => {
+            // cmdk's root cancels Enter, which would suppress this button's click.
+            if (event.key === 'Enter') {
+              event.stopPropagation()
+            }
+          }}
           className="flex w-full cursor-pointer items-center gap-2 rounded-[5px] px-2 py-1.5 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <Plus className="size-3.5" />

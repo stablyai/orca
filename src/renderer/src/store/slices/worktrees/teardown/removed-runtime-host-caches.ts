@@ -1,8 +1,13 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '../../../types'
 import {
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
+import {
+  isWorkspaceSpaceOwnedByEnvironments,
+  omitRemovedRuntimeHostsFromAnalysis
+} from '../../workspace-cleanup/workspace-space-scope'
 
 type RuntimeHostCacheState = Pick<
   AppState,
@@ -10,7 +15,18 @@ type RuntimeHostCacheState = Pick<
   | 'browserSessionProfilesByHostId'
   | 'worktreeCatalogVersionByRepoHost'
   | 'worktreeCatalogAuthorityByRepoHost'
->
+> &
+  Partial<
+    Pick<
+      AppState,
+      | 'workspaceSpaceAnalysis'
+      | 'workspaceSpaceScopeKey'
+      | 'workspaceSpaceScanProgress'
+      | 'workspaceSpaceScanError'
+      | 'workspaceSpaceScanning'
+      | 'workspaceSpaceMeasurements'
+    >
+  >
 
 /** `record` without the keys `drop` names, or the same object when it names none. */
 function omitKeysWhere<R extends object>(record: R, drop: (key: string) => boolean): R {
@@ -67,6 +83,29 @@ export function pruneRemovedRuntimeHostCaches(
     state.worktreeCatalogAuthorityByRepoHost,
     removedRepoHost
   )
+  const workspaceSpaceHasRemovedHost = isWorkspaceSpaceOwnedByEnvironments(
+    state,
+    removedEnvironmentIds
+  )
+  const workspaceSpacePatch = workspaceSpaceHasRemovedHost
+    ? isWebClientLocation()
+      ? {
+          workspaceSpaceAnalysis: null,
+          workspaceSpaceScopeKey: null,
+          workspaceSpaceScanProgress: null,
+          workspaceSpaceScanError: null,
+          workspaceSpaceScanning: false,
+          workspaceSpaceMeasurements: []
+        }
+      : {
+          workspaceSpaceAnalysis: state.workspaceSpaceAnalysis
+            ? omitRemovedRuntimeHostsFromAnalysis(
+                state.workspaceSpaceAnalysis,
+                removedEnvironmentIds
+              )
+            : null
+        }
+    : {}
   const patch: Partial<RuntimeHostCacheState> = {
     ...(agentSenderPublicationsByHost !== state.agentSenderPublicationsByHost
       ? { agentSenderPublicationsByHost }
@@ -79,7 +118,8 @@ export function pruneRemovedRuntimeHostCaches(
       : {}),
     ...(worktreeCatalogAuthorityByRepoHost !== state.worktreeCatalogAuthorityByRepoHost
       ? { worktreeCatalogAuthorityByRepoHost }
-      : {})
+      : {}),
+    ...workspaceSpacePatch
   }
   return Object.keys(patch).length > 0 ? patch : null
 }

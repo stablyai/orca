@@ -1,3 +1,4 @@
+import type * as Owner from '../../../shared/backend/desktop-core-owner-switch'
 import type * as AppWindowRouting from '../../window/app-window-routing'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -34,6 +35,12 @@ const {
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
   }
 })
+
+vi.mock('../../../shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<typeof Owner>()),
+  ORCA_DESKTOP_CORE_OWNER: 'backend',
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+}))
 
 vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
   broadcastWhenWslDistroRunning
@@ -93,6 +100,7 @@ import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import { registerGitHubPRRefreshHandlers } from '../source-control/github-pr-refresh-handlers'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
@@ -128,7 +136,46 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   afterEach(() => {
+    resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
+  })
+
+  it('forwards senderWindow for non-worktree channels from registered full windows', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ totalSessions: 1 }))
+    const coreForwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    coreForwarder.register()
+
+    const sender = createFakeSender(88)
+    registerAppWindow(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents.id and window lifecycle hooks.
+      {
+        webContents: sender,
+        isDestroyed: () => false,
+        on: vi.fn(),
+        once: vi.fn(),
+        off: vi.fn()
+      } as unknown as Electron.BrowserWindow,
+      { kind: 'workspace', windowKey: 'ws-win-2', restore: 'window-list' }
+    )
+
+    try {
+      await ipcHandles.get('stats:summary')!({ sender, senderFrame: sender.mainFrame })
+      expect(callRuntimeControl).toHaveBeenCalledWith(
+        BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+        {
+          channel: 'stats:summary',
+          args: [],
+          senderId: 88,
+          senderWindow: { kind: 'workspace', windowKey: 'ws-win-2' }
+        },
+        expect.any(AbortSignal)
+      )
+    } finally {
+      coreForwarder.dispose()
+    }
   })
 
   it('refreshes full windows on catalog changes while progress stays with its sender', async () => {

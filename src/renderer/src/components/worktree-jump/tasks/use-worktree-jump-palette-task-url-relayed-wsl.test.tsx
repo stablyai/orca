@@ -37,9 +37,10 @@ describe('a Cmd+J task link’s default checkout', () => {
     useAppStore.setState(relayedWslDefaultHostState())
     const taskSourceUrl = parseCmdJTaskSourceUrl(URL)
     const createLookupGuard = createWorktreePaletteRequestGuard()
+    const openSession = {}
     const { result } = renderHook(() =>
       useWorktreeJumpPaletteTaskUrl({
-        visible: true,
+        openSession,
         createWorktreeName: URL,
         taskSourceUrl,
         createLookupGuard

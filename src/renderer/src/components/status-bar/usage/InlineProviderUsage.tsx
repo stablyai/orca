@@ -7,6 +7,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
   getDisplayedUsagePercentage,
@@ -14,6 +15,7 @@ import {
   clampUsedPercent
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
+import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { usageBarClass } from './usage-health-tone'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
@@ -96,9 +98,10 @@ export function InlineUsageBars({
       : null
   ].filter((window): window is InlineUsageWindow => window !== null)
   const blocked = getBlockedUsageWindows(limits)
+  const showSpend = isSpendWithoutLimit(limits.extraUsage)
   // Why: a lapsed token or failed refresh is not a sign-out; ask for a sign-in only when one is confirmed.
   const emptyState =
-    usageWindows.length === 0 && limits.status === 'error'
+    usageWindows.length === 0 && !showSpend && limits.status === 'error'
       ? getUsageRosterRowState(limits, false, t)
       : null
 
@@ -106,6 +109,11 @@ export function InlineUsageBars({
     <div
       className={`grid w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
+      {showSpend ? (
+        <span className="col-span-full text-3xs tabular-nums text-muted-foreground">
+          {formatCompactExtraUsage(limits.extraUsage, t)}
+        </span>
+      ) : null}
       {usageWindows.map((window) => {
         const resetsAt =
           window.resetsAt != null && Number.isFinite(new Date(window.resetsAt).getTime())

@@ -6,14 +6,14 @@ import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/g
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import { mapPullRequestWorkItem } from '../map/work-item'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
-import { buildWorkItemListRequest } from './work-item-list-request'
+import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 const PR_NODE_SELECTION = `__typename ... on PullRequest {
   number title state url createdAt updatedAt isDraft headRefName baseRefName headRefOid
   headRepositoryOwner { login }
   author { __typename login avatarUrl ... on User { name } }
-  labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+  labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   reviewRequests(first: 100) {
     nodes { requestedReviewer {
       __typename
@@ -49,7 +49,7 @@ const prNodeSchema = lazyZodSchema(() =>
     headRepositoryOwner: z.object({ login: z.string() }).nullable(),
     author: actorSchema.nullable(),
     labels: z.object({
-      nodes: z.array(z.object({ name: z.string() })),
+      nodes: z.array(z.object({ name: z.string(), color: z.string().nullish() })),
       pageInfo: z.object({ hasNextPage: z.literal(false) })
     }),
     reviewRequests: z.object({
@@ -78,6 +78,7 @@ export async function listPullRequestWorkItemPage(args: {
   page: number
   options: GitHubRepoExecOptions
   noCache?: boolean
+  runRest?: WorkItemRestGate
 }): Promise<MainWorkItem[]> {
   const request = buildWorkItemListRequest({ kind: 'pr', ...args })
   const preferGraphql = args.limit <= 100 && usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
@@ -119,7 +120,8 @@ export async function listPullRequestWorkItemPage(args: {
       }
     }
   }
-  const { stdout } = await ghExecFileAsync(request.args, options)
+  const runRest = () => ghExecFileAsync(request.args, options)
+  const { stdout } = await (args.runRest ? args.runRest(runRest) : runRest())
   return z
     .array(z.record(z.string(), z.unknown()))
     .parse(JSON.parse(stdout))

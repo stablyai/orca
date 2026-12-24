@@ -5,7 +5,8 @@ import type {
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
-import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
+import * as order from '../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
@@ -65,9 +66,9 @@ export function agyRecordQuotaGroup(
   return group
 }
 
-export function agyCooldownKey(accountId: string, group: AgyQuotaGroup): string {
-  return `${accountId}:${group}`
-}
+export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
+  codec.encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
+  `${accountId}:${group}`
 
 export function agyGroupSpentUntil(
   reading: ProviderRateLimits | null | undefined,
@@ -112,12 +113,9 @@ export function agyCooldownUntil(
   group: AgyQuotaGroup,
   now: number
 ) {
-  const groups = group === 'all' ? (['all', 'gemini', '3p'] as const) : (['all', group] as const)
-  const until = groups.reduce((max, g) => {
-    const v = cooldowns?.[agyCooldownKey(account, g)]
-    return v !== undefined && Number.isFinite(v) && v > now ? Math.max(max, v) : max
-  }, 0)
-  return until > 0 ? until : undefined
+  const p = [codec.hostCooldownPayer('antigravity', account)]
+  const d = order.deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  return order.payerCooldownUntil('antigravity', p, d, cooldowns, now)
 }
 
 export const isAgyAccountCoolingDown = (
@@ -125,13 +123,7 @@ export const isAgyAccountCoolingDown = (
   accountId: string,
   group: AgyQuotaGroup,
   now: number
-): boolean => {
-  const active = (g: AgyQuotaGroup) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
-  return Boolean(
-    cooldowns &&
-    (active('all') || (group === 'all' ? active('gemini') || active('3p') : active(group)))
-  )
-}
+): boolean => agyCooldownUntil(cooldowns, accountId, group, now) !== undefined
 
 export const isAgyCredentialSignedIn = (
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
@@ -162,7 +154,7 @@ export function readAgySwitchBackups(
   const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
   const flags = { paused: false, notSignedIn: false }
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-  for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+  for (const account of order.accountsAfterInOrder(ordered, vault.selectedAccountId)) {
     if (source.subject && source.subject === account.subject) {
       continue
     }
@@ -189,6 +181,7 @@ export function readAgySwitchBackups(
     selectedAccountId: vault.selectedAccountId,
     selected: source,
     accountCount: vault.accounts.length,
+    accountIds: new Set(vault.accounts.map((account) => account.id)),
     backups,
     noBackupReason: pickAutomaticSwitchSkipReason(flags)
   }

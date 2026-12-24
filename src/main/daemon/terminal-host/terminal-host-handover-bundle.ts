@@ -1,3 +1,4 @@
+import { rememberPtyCellSize } from '../../pty/resize-native-pty'
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -166,6 +167,14 @@ export async function validateHandoverBundle(
   return header
 }
 
+// The session outlives its handover payload.
+function adoptedSessionExitHandler(
+  access: TerminalHostHandoverAccess,
+  sessionId: string
+): () => void {
+  return () => access.onAdoptedSessionExit(sessionId)
+}
+
 export function adoptHandoverSessionRecord(params: {
   record: HandoverSessionRecord
   access: TerminalHostHandoverAccess
@@ -194,6 +203,9 @@ export function adoptHandoverSessionRecord(params: {
       initialFgPgid: rustLive?.fgPgid ?? pty.fgPgid,
       initialUtf8Carry: pty.utf8CarryBase64 ? Buffer.from(pty.utf8CarryBase64, 'base64') : undefined
     })
+    if (pty.cell) {
+      rememberPtyCellSize(handle, pty.cell)
+    }
     const baseOpts = {
       sessionId: record.sessionId,
       incarnationId: record.incarnationId,
@@ -217,7 +229,7 @@ export function adoptHandoverSessionRecord(params: {
       shellReadySupported: false,
       scrollback,
       reportReadinessEvent: access.reportReadinessEvent,
-      onExit: () => access.onAdoptedSessionExit(record.sessionId)
+      onExit: adoptedSessionExitHandler(access, record.sessionId)
     }
     let session: Session
     try {

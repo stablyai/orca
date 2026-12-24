@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
@@ -8,6 +8,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import {
+  readObservedOwnerPausedAccounts,
+  observedOwnerPauseChanged
+} from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
@@ -25,11 +32,9 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
+import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
-import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 // Chats run on the host itself, never in a WSL distro.
 const HOST: AntigravityAccountTarget = { runtime: 'host' }
@@ -87,12 +92,40 @@ export function AntigravityChatSwitcherMenu({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [owner] = useState(chatAction.target)
+  const distro = useAppStoreKey('runtimeEnvironments', (environments) =>
+    wslHostDistroForTarget(owner, environments)
+  )
+  const environmentId = owner.kind === 'environment' && !distro ? owner.environmentId : null
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId
+        ? observedOwnerPauseChanged.on(listener, toRuntimeExecutionHostId(environmentId))
+        : () => {},
+    [environmentId]
+  )
+  const read = useCallback(
+    () => (environmentId ? readObservedOwnerPausedAccounts(environmentId)?.antigravity : undefined),
+    [environmentId]
+  )
+  const remotePaused = useSyncExternalStore(subscribe, read, read)
+  const localPaused = useAppStoreKeyWhen(
+    owner.kind === 'local',
+    'settings',
+    (settings) =>
+      settings?.automaticAccountSwitching === true
+        ? settings.pausedAccounts?.antigravity
+        : undefined,
+    undefined
+  )
+  const paused = useMemo(
+    () => (localPaused ? new Set(localPaused) : remotePaused),
+    [localPaused, remotePaused]
+  )
   const [open, setOpen] = useState(false)
   const [switching, setSwitching] = useState(false)
   const focusHandoff = useStatusBarMenuFocusHandoff()
   const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
     useAgyAccountList(owner, HOST, { follow: true })
-  const pausedAccounts = useHostPausedAccounts(runtimeTargetEnvironmentId(owner), open)
 
   const select = async (accountId: string): Promise<void> => {
     if (switching) {
@@ -161,13 +194,11 @@ export function AntigravityChatSwitcherMenu({
                 label={label}
                 detail={detail}
                 active={active}
-                paused={isAccountPaused(pausedAccounts, 'antigravity', account.id)}
-                disabled={switching || active}
+                paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
+                disabled={switching}
                 onSelect={(event) => {
                   event.preventDefault()
-                  if (!active) {
-                    void select(account.id)
-                  }
+                  void select(account.id)
                 }}
               />
             )

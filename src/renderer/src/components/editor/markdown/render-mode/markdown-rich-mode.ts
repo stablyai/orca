@@ -7,6 +7,7 @@ import {
   hasRichMarkdownReferenceDefinition,
   preservesEmbeddedHtml
 } from './markdown-round-trip'
+import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
 import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
@@ -53,6 +54,10 @@ const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
 
 // Fall back when placeholder-protected HTML still fails round-trip to avoid silently corrupting source.
 const HTML_OR_JSX_PATTERN = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>/
+
+// Stripping code empties a code label; its URL may sit on the next line, which the encoder check misses.
+const STRIPPED_CODE_LABEL_DEFINITION =
+  /^ {0,3}\[\]:[ \t]*\r?\n[ \t]*(?:<[^>\n]+>|\S+)(?:[ \t]+["'(].*["')])?[ \t]*$/m
 
 const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
   {
@@ -122,7 +127,13 @@ export function getMarkdownRichModeUnsupportedReason(
     if (!matcher.definitionKind || !mayHaveDefinition) {
       continue
     }
-    if (!hasMarkdownDefinitionLine(contentWithoutCode, matcher.definitionKind, !parserConfirms)) {
+    // Why: the encoder also removes definitions with no space after the colon, so ask it too.
+    const isCandidate =
+      hasMarkdownDefinitionLine(contentWithoutCode, matcher.definitionKind, !parserConfirms) ||
+      (matcher.reason === 'reference-links' &&
+        (STRIPPED_CODE_LABEL_DEFINITION.test(contentWithoutCode) ||
+          hasMarkdownReferenceDefinitionLines(body)))
+    if (!isCandidate) {
       continue
     }
     if (

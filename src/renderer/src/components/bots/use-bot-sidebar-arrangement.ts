@@ -19,7 +19,8 @@ import {
 import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import {
   selectBotStoreInstallationId,
-  selectStampedBotWorktrees,
+  useStampedBotWorktrees,
+  workerStampsFor,
   useBotWorkerWorkspaceStatuses
 } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
@@ -55,6 +56,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
+export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
+
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
@@ -66,10 +69,11 @@ export type BotHomeWorkersEntry = {
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
+  homes: readonly BotHomeWorkerInput[],
+  botCount: number
 ): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
-  const stampedRows = useAppStore(selectStampedBotWorktrees)
+  const stampedRows = useStampedBotWorktrees(botCount > 0)
   const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
     homes
       .map(({ bot }) => (bot ? (selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '') : ''))
@@ -83,14 +87,11 @@ export function useBotHomeWorkers(
           home,
           childrenByParent,
           bot
-            ? {
-                rows: stampedRows,
-                owner: {
-                  botId: bot.id,
-                  hostId: bot.hostId,
-                  installationId: installationIds[index] || undefined
-                }
-              }
+            ? workerStampsFor(stampedRows, {
+                botId: bot.id,
+                hostId: bot.hostId,
+                installationId: installationIds[index] || undefined
+              })
             : undefined
         ).childWorktrees
     )
