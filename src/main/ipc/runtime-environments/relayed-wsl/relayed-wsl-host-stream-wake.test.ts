@@ -3,7 +3,9 @@
 // A relayed stream is the window's own unless a person's act marked it wake.
 import { expect, it, vi } from 'vitest'
 
-const { opened } = vi.hoisted(() => ({ opened: new Array<{ idlePassive?: boolean }>() }))
+const { opened } = vi.hoisted(() => ({
+  opened: new Array<{ idlePassive?: boolean; personAsked?: boolean }>()
+}))
 vi.mock('../managed-orcad/runtime-environment-managed-tunnel', () => ({
   resolveManagedRuntimeEnvironment: async () => ({ id: 'windows', name: 'Windows' })
 }))
@@ -30,7 +32,7 @@ vi.mock('../relayed-wsl/relayed-wsl-host-calls', () => ({
 const { subscribeRuntimeEnvironment } =
   await import('../requests/runtime-environment-subscription-routing')
 
-const open = (preparation?: { background?: boolean; wake?: boolean }) =>
+const open = (preparation?: { background?: boolean; wake?: boolean; personAsked?: boolean }) =>
   subscribeRuntimeEnvironment(
     '/data',
     'windows',
@@ -46,12 +48,15 @@ const open = (preparation?: { background?: boolean; wake?: boolean }) =>
 
 it('tags a relayed stream nobody asked for, so its machine never wakes the host for it', async () => {
   await open()
-  expect(opened.at(-1)?.idlePassive).toBe(true)
-  await open({ background: true })
-  expect(opened.at(-1)?.idlePassive).toBe(true)
+  expect(opened.at(-1)).toMatchObject({ idlePassive: true, personAsked: false })
+  await open({ background: true, wake: true, personAsked: true })
+  expect(opened.at(-1)).toMatchObject({ idlePassive: true, personAsked: false })
 })
 
 it('leaves a stream a person opened untagged, so it may wake the host', async () => {
   await open({ wake: true })
-  expect(opened.at(-1)?.idlePassive).toBe(false)
+  expect(opened.at(-1)).toMatchObject({ idlePassive: false, personAsked: false })
+  // Only a one-shot call sent as an abortable stream carries an explicit act.
+  await open({ wake: true, personAsked: true })
+  expect(opened.at(-1)).toMatchObject({ idlePassive: false, personAsked: true })
 })

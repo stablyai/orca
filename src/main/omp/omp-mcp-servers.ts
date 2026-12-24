@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { normalizedOmpProfile } from '../../shared/agent-launch/startup/omp-profile'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
@@ -36,7 +37,7 @@ function stringRecord(value: unknown): Record<string, string> {
 
 async function readJsonObject(path: string): Promise<Record<string, unknown>> {
   try {
-    return record(JSON.parse(await readFile(path, 'utf8')))
+    return record(parseJsonWithoutByteOrderMark(await readFile(path, 'utf8')))
   } catch {
     // Missing or malformed: OMP skips it too.
     return {}

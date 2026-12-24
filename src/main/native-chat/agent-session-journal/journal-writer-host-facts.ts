@@ -29,6 +29,8 @@ export type JournalWriterHostFacts = {
   reopenFloor?: JournalReopenFloor | null
   /** Orchestration senders (by `journalMailSenderKey`) and whether their mail is still owed. */
   mail?: JournalMailCustody
+  /** The exact failed turn whose quota cleared without an automatic continue. */
+  releasedMailTurn?: string
   /** The handover answer, asked only after the writer validated the consumed card. */
   owed?: QueuedMessageOwed
   goals?: JournalGoalAttachmentSnapshot

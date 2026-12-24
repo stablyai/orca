@@ -4,7 +4,6 @@ import { readSharedBotHostAccount } from '@/lib/bot-host-orca-account'
 import {
   readBotSlack,
   readBotSlackOnDemand,
-  readCachedBotSlack,
   slackTeamState,
   type BotSlackView
 } from '@/lib/bot-slack-state'
@@ -76,7 +75,7 @@ export function useDesktopSlackTeamNames(
           firstBot.set(teamId, bot)
         }
       }
-      add(cached, readCachedBotSlack(bot))
+      add(cached, readBotSlack(bot))
     }
     setNames(cached)
     const missing = new Set<Bot>()
@@ -96,7 +95,7 @@ export function useDesktopSlackTeamNames(
         if (!botSlackApps(bot).some(({ teamId }) => wanted.has(teamId) && !known.has(teamId))) {
           continue
         }
-        const current = readCachedBotSlack(bot)
+        const current = readBotSlack(bot)
         const view = current.status === 'ready' ? current : await readBotSlackOnDemand(bot)
         if (closed) {
           return

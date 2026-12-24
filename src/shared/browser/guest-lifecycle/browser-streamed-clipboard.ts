@@ -10,7 +10,13 @@ export function isStreamedBrowserClipboardTextWithinLimit(text: string): boolean
 }
 
 export function isStreamedBrowserClipboardKey(key: string): boolean {
-  return key === 'Enter' || key === 'Space' || key === ' ' || /^(?:Meta|Control)\+/.test(key)
+  return (
+    key === 'Enter' ||
+    key === 'Space' ||
+    key === 'Shift+Space' ||
+    key === ' ' ||
+    /^(?:Meta|Control)\+/.test(key)
+  )
 }
 
 const LOOPBACK_V4 =

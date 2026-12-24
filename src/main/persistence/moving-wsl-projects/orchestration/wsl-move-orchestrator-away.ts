@@ -103,6 +103,10 @@ export class WslMoveOrchestratorAwayWaits {
     }
   }
 
+  waits(key: string): boolean {
+    return this.timers.has(key)
+  }
+
   /** Whether this timer step is the re-check (consumed once). */
   takeRecheck(key: string): boolean {
     return this.rechecks.delete(key)

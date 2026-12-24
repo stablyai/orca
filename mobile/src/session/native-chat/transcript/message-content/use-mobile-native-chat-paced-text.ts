@@ -50,6 +50,9 @@ const FRAMES: NativeChatTextRevealFrames = {
   }
 }
 
+const NEVER_SUBSCRIBE = (): (() => void) => () => {}
+const RETURN_FALSE = (): boolean => false
+
 export type MobileNativeChatPacedText = { text: string; revealing: boolean }
 
 export function useMobileNativeChatPacedText(
@@ -60,7 +63,6 @@ export function useMobileNativeChatPacedText(
 ): MobileNativeChatPacedText {
   const chat = useContext(MobileNativeChatReplyRevealsContext)
   const growth = useContext(MobileNativeChatGrowthHoldContext)
-  const held = useSyncExternalStore(growth.subscribe, growth.held, growth.held)
   const list = paced ? (chat ?? undefined) : undefined
   const immediate = list === undefined || list.reducedMotion
   const [initial] = useState(() =>
@@ -75,6 +77,14 @@ export function useMobileNativeChatPacedText(
   )
   const pace = useRef(initial)
   const [shown, setShown] = useState(initial.shown)
+
+  // Only rows that can still reveal more text need to pause on scroll holds; settled rows never subscribe.
+  const canGrow = !immediate && (streaming || shown < text.length)
+  const held = useSyncExternalStore(
+    canGrow ? growth.subscribe : NEVER_SUBSCRIBE,
+    canGrow ? growth.held : RETURN_FALSE,
+    canGrow ? growth.held : RETURN_FALSE
+  )
 
   useLayoutEffect(() => {
     pace.current = receiveNativeChatText(
