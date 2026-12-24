@@ -31,25 +31,13 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       'settings.notifications.longRunningCommand.description',
       'A shell command finishes after running longer than the threshold. Agents and full-screen programs are skipped.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.c638ae989d',
-        'terminal'
-      ),
-      ...translateSearchKeyword(
-        'settings.notifications.longRunningCommand.search.command',
-        'command'
-      ),
-      ...translateSearchKeyword(
-        'settings.notifications.longRunningCommand.search.duration',
-        'duration'
-      ),
-      ...translateSearchKeyword('settings.notifications.longRunningCommand.search.build', 'build')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
+      ['auto.components.settings.notifications.search.c638ae989d', 'terminal'],
+      ['settings.notifications.longRunningCommand.search.command', 'command'],
+      ['settings.notifications.longRunningCommand.search.duration', 'duration'],
+      ['settings.notifications.longRunningCommand.search.build', 'build']
+    ])
   },
   createHiddenWorkspacesSearchEntry(),
   {
