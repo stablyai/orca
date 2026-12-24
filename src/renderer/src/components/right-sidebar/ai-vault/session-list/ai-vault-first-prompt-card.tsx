@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, LoaderCircle, TextCursorInput } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
+import { beginAsyncClipboardCopy, currentClipboardCopy } from '@/lib/clipboard/clipboard-copy-order'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -36,7 +36,8 @@ export function FirstPromptCard({
   // Initialize loading here to avoid synchronous effect state updates (react-doctor: no-adjust-state-on-prop-change).
   const [fullText, setFullText] = useState<string | null>(null)
   const [loading, setLoading] = useState(() => canLoadFullFirstPrompt(session))
-  const [copied, setCopied] = useState(false)
+  const [copies, setCopies] = useState(0)
+  const copied = copies > 0
   const [copying, setCopying] = useState(false)
   const fullTextRef = useRef<string | null>(null)
   const loadPromiseRef = useRef<Promise<string | null> | null>(null)
@@ -126,12 +127,12 @@ export function FirstPromptCard({
   }, [loadFullPrompt])
 
   useEffect(() => {
-    if (!copied) {
+    if (!copies) {
       return
     }
-    const timer = window.setTimeout(() => setCopied(false), 1400)
+    const timer = window.setTimeout(() => setCopies(0), 1400)
     return () => window.clearTimeout(timer)
-  }, [copied])
+  }, [copies])
 
   const previewText = preview?.text ?? ''
   const displayText = (fullText ?? previewText).trim()
@@ -146,12 +147,14 @@ export function FirstPromptCard({
     void loadFullPrompt()
       .then((loaded) => {
         const copyText = (loaded ?? previewText).trim()
-        if (!isCurrent() || !copyText) {
+        if (!isCurrent() || generationRef.current !== generation || !copyText) {
           return
         }
-        return window.api.ui.writeClipboardText(copyText).then(() => {
-          if (isCurrent() && generationRef.current === generation) {
-            setCopied(true)
+        const write = window.api.ui.writeClipboardText(copyText)
+        const isCurrentWrite = currentClipboardCopy()
+        return write.then(() => {
+          if (isCurrentWrite() && generationRef.current === generation) {
+            setCopies((count) => count + 1)
           }
         })
       })

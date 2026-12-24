@@ -1,3 +1,4 @@
+import { win32 } from 'node:path'
 import type {
   AiVaultCopyCommandRequest,
   AiVaultPrepareSessionResumeArgs,
@@ -5,26 +6,48 @@ import type {
 } from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSearchResponse } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { buildAiVaultResumeCommand } from '../../shared/ai-vault/resume/ai-vault-resume-command'
+import { stripWindowsPathQuotes } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  copyWindowsDiscoveryPaths,
+  readWindowsDiscoveryPath
+} from '../pty/environment/windows-discovery-path'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { probeOpenCodeLaunchCapabilities } from '../opencode/model-launch/opencode-launch-capabilities'
+import { windowsSearchPathMayReachWsl } from '../wsl/filesystem/wsl-mapped-drive-verification'
 import { blockedWslDistroForPath, wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
 /** OpenCode 2 also installs as plain `opencode`; undefined when `opencode2` exists or `opencode` is not 2.x. */
 export async function installedOpenCode2Command(
   wslDistro: string | null,
-  cachedWslOnly = false
+  copying = false
 ): Promise<string | undefined> {
+  let env = process.env
+  if (copying && !wslDistro && process.platform === 'win32') {
+    // Check and search the same PATH even if the environment changes while resolving a drive.
+    env = { ...process.env }
+    copyWindowsDiscoveryPaths(process.env, env)
+    const dirs = readWindowsDiscoveryPath(env)?.split(';') ?? []
+    const paths = dirs.map((dir) => {
+      const path = win32
+        .join(stripWindowsPathQuotes(dir), 'opencode')
+        .replace(/^[\\/]{2}[?.][\\/](?=[a-z]:)/i, '')
+      return /^[\\/](?![\\/])/.test(path) ? win32.resolve(path) : path
+    })
+    if (await windowsSearchPathMayReachWsl(paths)) {
+      return undefined
+    }
+  }
   const pluginApi = async (command: string) =>
     (
       await probeOpenCodeLaunchCapabilities({
         command,
-        env: process.env,
-        ...(wslDistro ? { wsl: { distro: wslDistro, cachedOnly: cachedWslOnly } } : {})
+        env,
+        ...(wslDistro ? { wsl: { distro: wslDistro, cachedOnly: copying } } : {})
       })
     )?.pluginApi
   const hasOpenCode2 = wslDistro
     ? (await pluginApi('opencode2')) !== 'unknown'
-    : (await resolveCommandOnLocalPath('opencode2')) !== null
+    : (await resolveCommandOnLocalPath('opencode2', { env })) !== null
   return !hasOpenCode2 && (await pluginApi('opencode')) === 'v2'
     ? 'opencode --standalone'
     : undefined

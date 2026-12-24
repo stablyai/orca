@@ -1,13 +1,8 @@
 import { toast } from 'sonner'
 import { describeClipboardWriteFailure } from './clipboard-write-failure'
+import { beginAsyncClipboardCopy, currentClipboardCopy } from './clipboard-copy-order'
 
-let latestCopy = 0
-
-/** A copy waiting on its host must not overwrite a newer clipboard action. */
-export function beginAsyncClipboardCopy(): () => boolean {
-  const attempt = ++latestCopy
-  return () => attempt === latestCopy
-}
+export { beginAsyncClipboardCopy }
 
 /** Write text to the clipboard; success feedback runs only after the write resolves, failures get a vetted error toast. */
 export async function copyClipboardText(args: {
@@ -15,16 +10,21 @@ export async function copyClipboardText(args: {
   failureMessage: string
   successMessage?: string
 }): Promise<boolean> {
-  const isCurrent = beginAsyncClipboardCopy()
+  let isCurrent = beginAsyncClipboardCopy()
   try {
-    await window.api.ui.writeClipboardText(args.text)
+    const write = window.api.ui.writeClipboardText(args.text)
+    isCurrent = currentClipboardCopy()
+    await write
   } catch (error) {
     if (isCurrent()) {
       toast.error(args.failureMessage, { description: describeClipboardWriteFailure(error) })
     }
     return false
   }
-  if (args.successMessage && isCurrent()) {
+  if (!isCurrent()) {
+    return false
+  }
+  if (args.successMessage) {
     toast.success(args.successMessage)
   }
   return true
