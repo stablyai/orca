@@ -1,6 +1,23 @@
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createKeyedTrailingEdgeCoalescer } from '../../../client/events/keyed-trailing-edge-coalescer'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
+
+/** Whether a journal is attached now, without opening one: the registration hint arrives synchronously. */
+export function journalIsOpen(sessionId: string): boolean {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return false
+  }
+  let open = false
+  host.observeConversationPublications(sessionId, {
+    next: (publication) => {
+      open = publication.source !== null
+    },
+    error: () => {}
+  })()
+  return open
+}
 
 /** Coalesce streaming batches until quiet; settled turns stop emitting, so the final nudge still lands promptly. */
 const REDRIVE_FLUSH_MS = 300

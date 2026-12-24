@@ -29,6 +29,7 @@ import type { StructuredPointerTarget } from './structured-mailbox-pointer-deliv
 import { readReportItems } from './structured-mail-report-items'
 import type { StructuredMailRetryHooks } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
+import { isStructuredMailResend, wakeParkedStructuredMailRetry } from './structured-mail-park-wake'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -37,7 +38,7 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   authority: mailCustody.StructuredMailAuthority
   replyFollowUp: StructuredMailFollowUp
   redeliver: (mailboxHandle: string) => void
-  /** Settle the mailbox again on a fresh pass before any more of its mail is sent; this pass parks. */
+  /** Settle the mailbox again on a fresh pass before more mail is sent; this pass parks. */
   recheck?: (mailboxHandle: string) => 'park'
   startRetry?: StructuredMailRetryHooks
   /** The chat's queue took this card to wait its turn. */
@@ -47,12 +48,6 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
     operationId: string,
     card: readonly MessageRow[]
   ) => void
-}
-
-function isResend(
-  input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[]
-): input is readonly mailCustody.StructuredMailResend[] {
-  return input.length > 0 && 'row' in input[0]!
 }
 
 /** One card for these messages, each with its own reservation, under the card's one operation id once
@@ -72,9 +67,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   options?: { fitPrefix?: boolean; attempted?: (message: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
-  const again = isResend(input) ? input : null
+  const again = isStructuredMailResend(input) ? input : null
   const members = (
-    isResend(input)
+    isStructuredMailResend(input)
       ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
       : [...input]
   ).toSorted((a, b) => a.sequence - b.sequence)
@@ -85,10 +80,19 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   const canRetryStart = () =>
     !ctx.deps.host.mailHeld?.(sessionId, mailboxHandle) &&
     !restoredMailNeedsRunningAgent(mailboxHandle)
-  const retryRefusal = () =>
-    !again && !restoredMailNeedsRunningAgent(mailboxHandle)
-      ? ctx.deps.escalationAdmission
-      : undefined
+  const wakePark = (final = false) =>
+    wakeParkedStructuredMailRetry(canRetryStart(), {
+      wakeQueue: ctx.deps.host.wakeQueue,
+      redeliver: ctx.redeliver,
+      currentFence: () => ctx.deps.host.currentFence(sessionId),
+      journalOpen: () => ctx.deps.host.journalOpen?.(sessionId),
+      scheduleRefused: () => ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, final),
+      sessionId,
+      mailboxHandle
+    })
+  const retryable = !again && !restoredMailNeedsRunningAgent(mailboxHandle)
+  const retryRefusal = () => (retryable ? ctx.deps.escalationAdmission : undefined)
+
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
   const reportItems = await readReportItems(ctx, db, members)
   const fence = ctx.deps.host.currentFence(sessionId)
@@ -101,9 +105,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
     }
-    if (canRetryStart()) {
-      ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
-    }
+    wakePark()
     return 'park'
   }
   const cache: StructuredMailAdmissionCache = admissionCache ?? { provenance: new Map() }
@@ -288,9 +290,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           db.releaseStructuredMailSend(attempt)
         }
       }
-      if (canRetryStart()) {
-        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, 'final' in outcome)
-      }
+      wakePark('final' in outcome)
       return 'park'
     }
     case 'obsolete':
