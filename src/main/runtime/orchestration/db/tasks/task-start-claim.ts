@@ -8,6 +8,7 @@ import {
   retireRemotePlacement
 } from '../remote-owned/remote-placement-hold'
 import {
+  getRemoteDispatch,
   isRemoteAttemptSettledForRetry,
   type RemoteDispatchRow
 } from '../remote-owned/remote-dispatch-records'
@@ -78,17 +79,17 @@ export function claimTaskForStart(
     return { priorFailures: 0 }
   }
   let priorFailures = 0
-  if (remotePrior) {
+  if (remotePrior && start.retryOf) {
     // The Task's latest attempt ran on a paired server: a retry here follows it by the same rule.
     if (!isRemoteAttemptSettledForRetry(remotePrior)) {
       throw retryRefused(
         db,
         task,
-        remotePrior.dispatch_id,
-        unsettledReason(remotePrior.dispatch_id, remotePrior.worker_state, remotePrior.status)
+        start.retryOf,
+        unsettledReason(start.retryOf, remotePrior.worker_state, remotePrior.status)
       )
     }
-    requireRetryableStatus(db, task, remotePrior.dispatch_id, ['failed', 'blocked'])
+    requireRetryableStatus(db, task, start.retryOf, ['failed', 'blocked'])
   } else if (start.retryOf) {
     const prior = db.getDispatchContextById(start.retryOf)
     const priorWorker = db.getWorkerDispatch(start.retryOf)
@@ -96,19 +97,21 @@ export function claimTaskForStart(
     if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
       throw circuitBrokenError(db, task, start.retryOf, prior.failure_count, prior.last_failure)
     }
-    if (!prior) {
+    // An attempt that ran on a paired server has no local row.
+    const priorTaskId = prior?.task_id ?? getRemoteDispatch(db, start.retryOf)?.task_id
+    if (!priorTaskId) {
       throw retryRefused(db, task, start.retryOf, 'no Dispatch has that id')
     }
-    if (prior.task_id !== task.id) {
+    if (priorTaskId !== task.id) {
       throw retryRefused(
         db,
         task,
         start.retryOf,
-        `it is an attempt of Task ${prior.task_id}. To retry it, pass --task ${prior.task_id}`
+        `it is an attempt of Task ${priorTaskId}. To retry it, pass --task ${priorTaskId}`
       )
     }
     // A later attempt on a paired server, not the local one named, is the Task's latest.
-    if (latest?.id !== prior.id || placement?.dispatch_id != null) {
+    if (!prior || latest?.id !== prior.id || placement?.dispatch_id != null) {
       throw retryRefused(
         db,
         task,

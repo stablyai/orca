@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { recordRemoteDispatchState } from '../remote-owned/remote-dispatch-records'
+import { recordRemoteStart, reserveRemotePlacement } from '../remote-owned/remote-placements'
+import { openRemoteRunLink } from '../remote-owned/remote-run-links'
 
 let db: OrchestrationDb
 beforeEach(() => {
@@ -53,4 +56,38 @@ it('names the failed --retry-of condition and its recovery', () => {
   )
   expect(() => startWorker(flaky.id, 'dispatch_missing')).toThrow('no Dispatch has that id.')
   expect(() => startWorker(flaky.id, second)).not.toThrow()
+})
+
+it('names an attempt that ran on a paired server', () => {
+  const { id: taskId } = db.createTask({ runId: 'run_legacy_local', spec: 'remote work' })
+  const link = openRemoteRunLink(db, 'run_legacy_local', {
+    environmentId: 'env_server',
+    name: 'Server',
+    peerFingerprint: 'fp_server',
+    homePeerFingerprint: 'fp_home',
+    pairingRevision: 1
+  })
+  const attempt = { taskId, requestKey: 'key-1' }
+  reserveRemotePlacement(db, { ...attempt, link, creator: { kind: 'system' } })
+  const started = {
+    ...attempt,
+    conversationId: link.conversation_id,
+    dispatchId: 'ctx_remote'
+  }
+  recordRemoteStart(db, started)
+  recordRemoteDispatchState(db, 'ctx_remote', {
+    status: 'dispatched',
+    worker_state: 'running',
+    last_failure: null,
+    agent: null
+  })
+  expect(() => startWorker(taskId, 'ctx_remote')).toThrow(
+    'cannot retry from Dispatch ctx_remote: its worker is running. Wait for its worker_done or end it with orca orchestration worker-stop --dispatch ctx_remote, then retry.'
+  )
+
+  recordRemoteStart(db, { ...started, failure: 'boom' })
+  const local = startWorker(taskId, 'ctx_remote')
+  expect(() => startWorker(taskId, 'ctx_remote')).toThrow(
+    `Dispatch ${local} is the Task's latest attempt. Retry with --retry-of ${local}`
+  )
 })
