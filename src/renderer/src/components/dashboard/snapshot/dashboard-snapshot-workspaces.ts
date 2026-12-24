@@ -101,6 +101,7 @@ export function collectActiveDashboardWorkspaces(
 ): ActiveDashboardWorkspace[] {
   const workspaces: ActiveDashboardWorkspace[] = []
   const seenWorkspaceIds = new Set<string>()
+  const seenWorkspaceHosts = new Set<string>()
   let hostLabels: ReadonlyMap<ExecutionHostId, string> | null = null
   const resolveHostLabel = (executionHostId: ExecutionHostId): string | undefined => {
     const parsed = includeMapMetadata ? parseExecutionHostId(executionHostId) : null
@@ -116,13 +117,14 @@ export function collectActiveDashboardWorkspaces(
 
   for (const repo of state.repos ?? []) {
     for (const worktree of selectWorktreesByRepo(state)?.[repo.id] ?? []) {
-      if (worktree.isArchived) {
+      const executionHostId = getWorktreeExecutionHostId(worktree, repo)
+      const workspaceKey = `${worktree.id}\u0000${executionHostId}`
+      if (worktree.isArchived || seenWorkspaceHosts.has(workspaceKey)) {
         continue
       }
+      seenWorkspaceHosts.add(workspaceKey)
       seenWorkspaceIds.add(worktree.id)
-      const workspaceHostLabel = includeMapMetadata
-        ? resolveHostLabel(getWorktreeExecutionHostId(worktree, repo))
-        : undefined
+      const workspaceHostLabel = includeMapMetadata ? resolveHostLabel(executionHostId) : undefined
       workspaces.push({
         projectId: repo.id,
         projectName: repo.displayName,
