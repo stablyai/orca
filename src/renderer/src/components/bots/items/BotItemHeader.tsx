@@ -170,14 +170,26 @@ export function BotItemHeader({
               />
             ) : (
               <h2
+                data-bot-item-title=""
                 title={displayTitle}
                 className="min-w-0 flex-1 text-[15px] font-semibold leading-[21px] text-foreground"
               >
                 <button
                   type="button"
                   disabled={!canStartTitleEdit}
-                  onClick={beginTitleEdit}
-                  className="line-clamp-2 break-words text-left enabled:hover:underline disabled:cursor-default [@media(max-height:620px)]:line-clamp-1"
+                  onClick={(event) => {
+                    const selection = event.currentTarget.ownerDocument.getSelection()
+                    if (
+                      event.detail > 0 &&
+                      selection &&
+                      !selection.isCollapsed &&
+                      selection.containsNode(event.currentTarget, true)
+                    ) {
+                      return
+                    }
+                    beginTitleEdit()
+                  }}
+                  className="line-clamp-2 select-text break-words text-left enabled:hover:underline disabled:cursor-default [@media(max-height:620px)]:line-clamp-1"
                 >
                   <span className="font-normal tabular-nums text-muted-foreground">
                     {formatBotItemNumber(item.number)}

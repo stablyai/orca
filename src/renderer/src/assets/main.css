@@ -373,6 +373,7 @@
   --chat-inline-code-mix: 4%;
   --chat-inline-code-base: var(--chat-canvas);
   --chat-inline-code-border-mix: 9%;
+  --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
   --chat-composer-border-mix: 11%;
@@ -578,6 +579,7 @@
   --chat-inline-code-mix: 6%;
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
+  --chat-inline-code-fill-mix: 10%;
   --chat-composer-mix: 4%;
   --chat-composer-base: transparent;
   --chat-composer-border-mix: 9%;
@@ -1227,6 +1229,11 @@ body[data-modal-overlay-open]
     color-mix(in srgb, var(--chat-source-foreground) var(--chat-code-mix), var(--chat-code-base))
   );
   --chat-code-border: color-mix(in srgb, var(--chat-source-foreground) 7%, transparent);
+  /* Inline code in message text; translucent, so it also shows on a user bubble. */
+  --chat-inline-code-fill: var(
+    --chat-inline-code,
+    color-mix(in srgb, var(--chat-source-foreground) var(--chat-inline-code-fill-mix), transparent)
+  );
   --chat-inline-code-surface: var(
     --chat-inline-code,
     color-mix(
@@ -2124,7 +2131,7 @@ body[data-modal-overlay-open]
 }
 
 [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) {
-  background-color: var(--worktree-sidebar);
+  background-color: var(--shell-frame);
 }
 
 [data-shell-card] [data-settings-sidebar] {
@@ -2136,6 +2143,26 @@ body[data-modal-overlay-open]
   border: 1px solid var(--sidebar-border);
   border-radius: var(--shell-card-radius);
   background-color: var(--background);
+}
+
+/* The left sidebar's tint also colors the frame, except the right sidebar's header and icon strip, which keep the
+   theme's frame color over the app background. Window material and theme backgrounds keep a see-through frame. */
+:root:not([data-window-material], [data-theme-background]) .app-layout[data-frame-tinted] {
+  --shell-frame: var(--shell-frame-tint);
+  --shell-frame-foreground: var(--foreground);
+
+  /* Narrow Settings moves its sidebar into a sheet, leaving only the card. */
+  .settings-view-shell:has(> [data-settings-card]) {
+    background-color: var(--shell-frame);
+  }
+
+  [data-right-sidebar-open] {
+    background-color: var(--background);
+  }
+
+  :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) {
+    background-color: var(--worktree-sidebar);
+  }
 }
 
 /* A tinted left sidebar differs from --shell-frame; fill behind the card's rounded left corners (both the
@@ -4681,6 +4708,12 @@ details[open]::details-content {
   opacity: 0.42;
 }
 
+/* Hidden, not closed: the board comes back as it was, scrolled where it was. */
+[data-worktree-drag-left-window]
+  .workspace-kanban-sheet-content[data-workspace-board-drag-preview='true'] {
+  opacity: 0;
+}
+
 /* Why: while a card drag previews the board, pulse the toolbar trigger with the
    same ring the drawer uses so it reads as another way to open the board. */
 @keyframes workspace-board-trigger-preview-pulse {
@@ -4803,6 +4836,11 @@ details[open]::details-content {
 
 [data-worktree-sidebar-drag-preview='true'] > [data-bot-sidebar-entry] {
   opacity: 1;
+}
+
+[data-worktree-sidebar-drag-preview='true'] > [data-worktree-card-surface] {
+  width: 100%;
+  margin-left: 0;
 }
 
 [data-worktree-sidebar-drag-count='true'] {
@@ -6329,6 +6367,11 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 /* Holding Alt fades the browser annotate palette so the page under it can be picked; its own tooltips go too. */
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
+}
+
+/* Rows picked up by a drag leave at once; only the drop gap slides. */
+[data-rows-lifting] .transition-transform {
+  transition: none !important;
 }
 
 [data-bot-folder-drop='inside'] {
