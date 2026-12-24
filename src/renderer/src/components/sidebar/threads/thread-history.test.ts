@@ -52,7 +52,8 @@ it('keeps the saved title when a chat reopens in a newer, still untitled tab', a
   const row = result.current.records.get(chatPaneKey('chat'))!
   expect(row).toMatchObject({ title: 'Neuer Thread', at: 300 })
 
-  await act(() => result.current.replace(row, { ...row, title: 'Question', at: 200 }))
+  const named = { ...row, title: 'Question', untitled: undefined, at: 200 }
+  await act(() => result.current.replace(row, named))
 
   expect(result.current.records.get(row.pane)).toMatchObject({ title: 'Question', at: 300 })
   expect(result.current.threads.map((thread) => thread.paneTitle)).toEqual(['Question'])
