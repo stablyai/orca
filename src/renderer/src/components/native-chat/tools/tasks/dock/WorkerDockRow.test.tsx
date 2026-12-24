@@ -129,38 +129,43 @@ function rowText(row: WorkerDockRowView) {
     </TooltipProvider>
   )
   const open = document.querySelector('[data-worker-dock-open]')!
-  return { text: open.textContent, label: open.getAttribute('aria-label') }
+  return { label: open.getAttribute('aria-label') }
 }
 
-it('draws a plain running worker with no note as one line', () => {
-  expect(rowText({ ...running, agent: 'claude' }).text).toBe('Review journal')
-})
-
-it('draws a running worker with a note on two lines, without the agent name', () => {
-  const { text, label } = rowText({
-    ...running,
-    agent: 'claude',
-    progressNote: 'Running typecheck'
-  })
-  expect(text).toBe('Review journalRunning typecheck')
-  expect(label).toMatch(/· Claude · Working · Running typecheck \(earlier note\)$/)
-})
-
-it.each([
-  ['needs-you', 'Waiting on you'],
-  ['coordinator', 'Waiting on coordinator'],
-  ['failed', 'Failed'],
-  ['unexpected', 'Stopped unexpectedly'],
-  ['idle', 'Idle'],
-  ['unavailable', 'Status unavailable'],
-  ['starting', 'Starting'],
-  ['saving', 'Saving result…'],
-  ['stopping', 'Stopping…']
-] as const)('draws a %s worker with its state on line 2', (state, line) => {
-  expect(rowText({ ...running, agent: 'claude', state, progressNote: 'Old note' }).text).toBe(
-    `Review journal${line}`
-  )
-})
+const QUESTION = 'Use the sample data?'
+// Line 2 plain, with a note, with a question, with both.
+const always = (line: string) => [line, line, line, line]
+it.each<[state: WorkerDockRowView['state'], spoken: string, lines: string[]]>([
+  ['running', 'Working', ['', 'A note', '', 'A note']],
+  ['idle', 'Idle', ['', 'A note', '', 'A note']],
+  ['failed', 'Failed', always('')],
+  ['needs-you', 'Waiting on you', ['Waiting on you', 'Waiting on you', '', 'A note']],
+  ['starting', 'Starting', always('Starting')],
+  ['saving', 'Saving result…', always('Saving result…')],
+  ['unexpected', 'Stopped unexpectedly', always('Stopped unexpectedly')],
+  ['stopping', 'Stopping…', always('Stopping…')],
+  ['waiting', 'Waiting on coordinator', always('Waiting on coordinator')],
+  ['coordinator', 'Waiting on coordinator', always('Waiting on coordinator')],
+  ['unavailable', 'Status unavailable', always('Status unavailable')]
+])(
+  'draws line 2 of a %s worker only when it adds to the mark and title, and always speaks the state',
+  (state, spoken, lines) => {
+    const extras = [
+      {},
+      { progressNote: 'A note' },
+      { question: QUESTION },
+      { progressNote: 'A note', question: QUESTION }
+    ]
+    const drawn = extras.map((extra) => {
+      const { label } = rowText({ ...running, agent: 'claude', state, ...extra })
+      const line = document.querySelector('[data-worker-dock-detail]')?.textContent ?? ''
+      cleanup()
+      expect(label).toContain(` · Claude · ${spoken}`)
+      return line
+    })
+    expect(drawn).toEqual(lines)
+  }
+)
 
 it('keeps the agent name and state in the spoken label', () => {
   expect(rowText({ ...running, agent: 'claude' }).label).toBe('Review journal · Claude · Working')

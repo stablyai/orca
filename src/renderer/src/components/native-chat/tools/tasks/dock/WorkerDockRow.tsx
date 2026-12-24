@@ -64,12 +64,33 @@ function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBad
   }
 }
 
+/** Line 2's lead: the state only where the mark and title do not already tell it, else the note. */
+function workerDockLineLead(row: WorkerDockRowView, state: string, note: string): string {
+  switch (row.state) {
+    case 'running':
+    case 'idle':
+    case 'failed':
+      return note
+    case 'needs-you':
+      return row.question ? note : state
+    // These share their mark with another state, so only the text tells them apart.
+    case 'starting':
+    case 'saving':
+    case 'stopping':
+    case 'unexpected':
+    case 'waiting':
+    case 'coordinator':
+    case 'unavailable':
+      return state
+  }
+}
+
 function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate): string {
   return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
 }
 
-/** One panel row: status mark, title and age, over a state other than plain running or its note
- *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
+/** One panel row: status mark, title and age, over a line that adds to them when there is one
+ *  (workerDockLineLead); on hover or focus Stop or Clear cover the age. A row whose details have not
  *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
@@ -141,10 +162,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  // Line 2 only when it says something the icon and title do not: a state other than plain running,
-  // else its note (the label above also says when the note was written).
+  // The label above always has the state, and says when the note was written.
   const detail = row
-    ? [row.state !== 'running' ? state : progressNote, failure || row.activity]
+    ? [workerDockLineLead(row, state, progressNote), failure || row.activity]
         .filter(Boolean)
         .join(' · ')
     : ''
