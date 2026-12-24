@@ -40,6 +40,8 @@ export type WslFsFailure = {
 }
 export type WslFsResult<T extends object = object> = ({ ok: true } & T) | WslFsFailure
 
+export type WslHookPublication = { published: boolean; backup?: string; refused?: true }
+
 export type WslFsStat = { mode: number; uid: number; gid: number }
 
 /** Restart-stable per-instance endpoint directory. Rewrite the same file so surviving agents discover fresh port/token values. */

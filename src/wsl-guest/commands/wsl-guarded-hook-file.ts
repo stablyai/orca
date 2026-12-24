@@ -1,17 +1,26 @@
 import { randomUUID } from 'node:crypto'
-import { link, lstat, readFile } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { link, lstat, readFile, unlink } from 'node:fs/promises'
 import { posix } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import type { WslHookPublication } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 const MV = '/usr/bin/mv'
 const EXCHANGE_FLAGS = ['--exchange', '--no-copy', '-T']
 
-async function exchangeFiles(staged: string, target: string): Promise<void> {
+function sameFile(first: Stats, second: Stats): boolean {
+  return first.dev === second.dev && first.ino === second.ino
+}
+
+async function exchangeFiles(staged: string, target: string): Promise<void | 'refused'> {
   const result = await runProcess({
     program: MV,
     args: [...EXCHANGE_FLAGS, '--', staged, target],
     timeoutMs: 2_000
   })
+  if (result.code === 1 && !result.timedOut) {
+    return 'refused'
+  }
   if (result.code !== 0 || result.timedOut) {
     throw new Error('Could not exchange WSL hook files on this filesystem')
   }
@@ -34,7 +43,7 @@ export async function publishGuardedHookFile(
   dst: string,
   expected: string | null,
   exchange?: typeof exchangeFiles
-): Promise<{ published: boolean; backup?: string }> {
+): Promise<WslHookPublication> {
   if (expected === null) {
     try {
       await link(src, dst)
@@ -61,18 +70,27 @@ export async function publishGuardedHookFile(
   const backup = posix.join(posix.dirname(dst), `.orca-hooks-${randomUUID()}.bak`)
   await link(src, backup)
   try {
-    await swap(backup, dst)
-    const displaced = await lstat(backup)
-    const unchanged =
-      displaced.dev === before.dev &&
-      displaced.ino === before.ino &&
-      (await readFile(backup)).equals(original)
-    if ((await readFile(dst)).equals(replacement)) {
-      if (unchanged) {
-        return { published: true, backup }
+    const outcome = await swap(backup, dst)
+    const [displaced, live, staged] = await Promise.all([lstat(backup), lstat(dst), lstat(src)])
+    if (outcome === 'refused') {
+      if (
+        sameFile(displaced, staged) &&
+        sameFile(live, before) &&
+        (await readFile(dst)).equals(original) &&
+        (await readFile(backup)).equals(replacement)
+      ) {
+        await unlink(backup)
+        return { published: false, refused: true }
       }
-      await swap(backup, dst)
+    } else if (
+      sameFile(displaced, before) &&
+      sameFile(live, staged) &&
+      (await readFile(backup)).equals(original) &&
+      (await readFile(dst)).equals(replacement)
+    ) {
+      return { published: true, backup }
     }
+    // No compensating exchange: it could move a later editor save out of the live path.
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(`${detail}; reconcile ${backup} with ${dst}`)

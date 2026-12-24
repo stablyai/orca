@@ -8,6 +8,7 @@ import {
   WSL_HOOK_FS_METHODS,
   type WslFsFailure,
   type WslFsResult,
+  type WslHookPublication,
   type WslFsStat
 } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
@@ -117,7 +118,7 @@ export function registerWslHookFsHandlers(
 
   dispatcher.onRequest(
     WSL_HOOK_FS_METHODS.publishGuarded,
-    async (params): Promise<WslFsResult<{ published: boolean; backup?: string }>> => {
+    async (params): Promise<WslFsResult<WslHookPublication>> => {
       try {
         if (params.expected !== null && typeof params.expected !== 'string') {
           throw new Error('Missing hook file snapshot')

@@ -36,25 +36,25 @@ describe.skipIf(process.platform === 'win32')('WSL hook publication', () => {
     await rm(home, { recursive: true, force: true })
   })
 
-  it.each(['publish', 'rollback'])(
-    'keeps delayed writes through an open descriptor across %s',
+  it.each(['ordinary', 'conflicting'])(
+    'retains delayed writes through a descriptor after a %s exchange',
     async (phase) => {
       const writers: FileHandle[] = []
       try {
         const publish = publishGuardedHookFile(src, target, 'original', async (staged, dst) => {
-          if (phase === 'rollback' && writers.length === 0) {
+          if (phase === 'conflicting') {
             await writeFile(`${dst}.new`, 'first save')
             await rename(`${dst}.new`, dst)
           }
           writers.push(await open(dst, 'r+'))
           await exchange(staged, dst)
         })
-        await (phase === 'rollback'
+        await (phase === 'conflicting'
           ? expect(publish).rejects.toThrow('reconcile')
           : expect(publish).resolves.toMatchObject({ published: true }))
         await rm(src)
-        await writers.at(-1)!.writeFile('delayed save')
-        expect(await readFile(target, 'utf8')).toBe(phase === 'rollback' ? 'first save' : 'managed')
+        await writers[0].writeFile('delayed save')
+        expect(await readFile(target, 'utf8')).toBe('managed')
         const backups = (await readdir(home)).filter((name) => name.endsWith('.bak'))
         expect(backups).toHaveLength(1)
         expect(await readFile(posix.join(home, backups[0]), 'utf8')).toBe('delayed save')
@@ -64,18 +64,34 @@ describe.skipIf(process.platform === 'win32')('WSL hook publication', () => {
     }
   )
 
-  it('preserves both atomic saves when an editor wins each exchange', async () => {
-    const saves = ['first save', 'second save']
+  it('never exchanges an older save back over a newer one during conflict handling', async () => {
     const publish = publishGuardedHookFile(src, target, 'original', async (staged, dst) => {
-      await writeFile(`${dst}.new`, saves.shift()!)
+      const first = (await readFile(dst, 'utf8')) === 'original'
+      await writeFile(`${dst}.new`, first ? 'first save' : 'second save')
       await rename(`${dst}.new`, dst)
       await exchange(staged, dst)
     })
     await expect(publish).rejects.toThrow('reconcile')
     await rm(src)
-    expect(await readFile(target, 'utf8')).toBe('first save')
+    await writeFile(target, 'second save')
     const backup = (await readdir(home)).find((name) => name.endsWith('.bak'))
-    expect(await readFile(posix.join(home, backup!), 'utf8')).toBe('second save')
+    expect(await readFile(posix.join(home, backup!), 'utf8')).toBe('first save')
+    expect(await readFile(target, 'utf8')).toBe('second save')
+  })
+
+  it('only permits a link fallback after a definite refusal with both files intact', async () => {
+    const refuse = async () => 'refused' as const
+    expect(await publishGuardedHookFile(src, target, 'original', refuse)).toMatchObject({
+      published: false,
+      refused: true
+    })
+    await expect(
+      publishGuardedHookFile(src, target, 'original', async (staged, dst) => {
+        await exchange(staged, dst)
+        return 'refused'
+      })
+    ).rejects.toThrow('reconcile')
+    expect(await readFile(target, 'utf8')).toBe('managed')
   })
 
   it('replaces only the selected link and leaves earlier recovery material intact', async () => {
