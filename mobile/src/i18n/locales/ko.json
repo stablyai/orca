@@ -395,7 +395,7 @@
   },
   "chat": {
     "card": {
-      "savedForLater": "나중에 볼 수 있도록 저장됨: {{what}}",
+      "savedForLater": "{{what}} · 나중에 볼 수 있도록 저장됨",
       "moreOptions": "추가 옵션",
       "notNow": "나중에"
     },
@@ -411,7 +411,7 @@
     },
     "botCards": {
       "step": {
-        "asks": "사용자 작업 대기 중",
+        "asks": "내 차례",
         "done": "완료",
         "current": "진행 중",
         "stopped": "일시 중지됨",

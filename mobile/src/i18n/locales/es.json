@@ -402,7 +402,7 @@
   },
   "chat": {
     "card": {
-      "savedForLater": "Se guardó para más tarde: {{what}}",
+      "savedForLater": "{{what}} · guardado para más tarde",
       "moreOptions": "Más opciones",
       "notNow": "Ahora no"
     },

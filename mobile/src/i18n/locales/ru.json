@@ -409,8 +409,8 @@
   },
   "chat": {
     "card": {
-      "savedForLater": "Сохранено на потом: {{what}}",
-      "moreOptions": "Другие варианты",
+      "savedForLater": "{{what}} · сохранено на потом",
+      "moreOptions": "Дополнительные параметры",
       "notNow": "Не сейчас"
     },
     "botContext": {
