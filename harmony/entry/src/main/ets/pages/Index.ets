@@ -211,7 +211,7 @@ struct Index {
         .fontColor($r('app.color.text_primary'))
       Text(
         this.hosts.length === 0
-          ? 'Orca Harmony 是桌面端 Orca 的伴侣客户端。在电脑上打开 Orca，进入 Settings → Mobile 获取配对码，然后在这里配对。所有会话、终端与文件仍由桌面端运行与保存，并通过端到端加密连接传送到这台平板。'
+          ? 'Orca Harmony 是桌面端 Orca 的伴侣客户端。在电脑上打开 Orca，进入 Settings → Mobile 显示配对二维码，然后在「配对电脑」中点击「扫码配对」。所有会话、终端与文件仍由桌面端运行与保存，并通过端到端加密连接传送到这台平板。'
           : '宿主界面由桌面端 Orca 提供，并通过 ArkWeb 安全渲染。点击左侧电脑即可继续，也可以重新配对另一台电脑。'
       )
         .fontSize(15)

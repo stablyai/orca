@@ -5,7 +5,7 @@
 ## 当前范围
 
 - **已实现**
-  - 配对：解析 `orca://pair?code=...` / 纯配对码，建立 E2EE v2（X25519 + HSalsa20 → AES-256-GCM）直连，校验桌面端协议版本与 `mobileWeb.bundle.v1` 能力。
+  - 配对：解析 `orca://pair?code=...` / 纯配对码，支持手动粘贴与 ScanKit 系统扫码（相机扫码 + 相册识别二维码，无需额外相机权限），建立 E2EE v2（X25519 + HSalsa20 → AES-256-GCM）直连，校验桌面端协议版本与 `mobileWeb.bundle.v1` 能力。
   - 凭据保存：电脑配置保存在 Preferences，设备 token 保存在 AssetStoreKit。
   - 电脑列表 / 编辑：重命名、修改连接地址（无需重新配对）、两步确认移除、自动连接与状态显示。
   - 设置：外观（跟随系统/浅色/深色）、界面语言（12 种）、关于信息、内建加密/协议自检（17 项）。
@@ -16,7 +16,7 @@
   - 路由与授权：按 manifest 路由表计算可服务路由与 `pageRouteGrants`，平板宿主区模式下合并已实现授权；支持 `/h/[hostId]` 及其全部本地跳转路由（会话、终端、文件、审查等，所需授权已实现的路由）。
   - 原生动词：`native.clipboard.write/read`、`native.media.pick/read/release/name/skipped`、`native.audio.start/read/stop`、`native.storage.read`。
 - **未包含 / 已知限制**
-  - 仅支持桌面端直连（本地局域网/转发/公网直连端点），**不含 Relay、推送、设备密钥/旧版协议兼容、扫码配对**。
+  - 仅支持桌面端直连（本地局域网/转发/公网直连端点），**不含 Relay、推送、设备密钥/旧版协议兼容**。
   - 未实现可选原生动词：`native.sharedagents.act`、`native.pdf.view`、`native.document.view`、`native.file.share`、`native.image.act`、`native.speech.act`、`native.a11y.announce`、`native.link.open`、`native.store.rows`、`native.pairings.installations` 以及 `terminalKeyRail`。依赖必选授权中 `native.sharedagents.act` 的共享会话路由因此不可服务。
   - 未实现 `transport.compressed-frames.v1`（gzip 帧压缩）。`rpc.callInParts` 由桌面端服务端处理，客户端本身不声明 `rpc.staged-reply.v1`。
   - 浏览器 screencast 的二进制转发已在 Bridge 层实现，但暂无独立自动化测试覆盖。
