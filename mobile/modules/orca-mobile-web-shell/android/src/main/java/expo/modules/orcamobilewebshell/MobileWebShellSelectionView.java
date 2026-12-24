@@ -19,6 +19,7 @@ final class MobileWebShellSelectionView extends WebView {
 
   MobileWebShellSelectionView(Context context) {
     super(context);
+    MobileWebShellKeyboardImages.listen(this);
   }
 
   @Override
@@ -26,7 +27,7 @@ final class MobileWebShellSelectionView extends WebView {
     InputConnection connection = super.onCreateInputConnection(info);
     editing = hasFocus() && connection != null && info.inputType != InputType.TYPE_NULL;
     updateLayer();
-    return connection;
+    return MobileWebShellKeyboardImages.accept(this, connection, info);
   }
 
   @Override
