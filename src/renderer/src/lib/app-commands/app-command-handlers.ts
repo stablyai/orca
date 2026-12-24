@@ -1,4 +1,4 @@
-import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'

@@ -143,7 +143,7 @@ ORCA_MOBILE_WS_URL=ws://127.0.0.1:6768 pnpm exec tsx scripts/repro-terminal-colo
   <deviceToken> <serverPublicKeyB64> "id:<worktreeId>"
 ```
 
-The script captures `terminal.subscribe` snapshots in an A → B → A sequence and writes raw snapshots to `mobile/terminal-color-repro/`. If the two A snapshots have different `sgrColor` counts, the desktop snapshot changed during the switch. If they match, the ANSI color data is still present and the bug is in mobile replay/rendering.
+The script captures `terminal.subscribe` snapshots in an A → B → A sequence and writes raw snapshots to a `terminal-color-repro/` folder here. If the two A snapshots have different `sgrColor` counts, the desktop snapshot changed during the switch. If they match, the ANSI color data is still present and the bug is in mobile replay/rendering.
 
 ## Validation
 
@@ -177,7 +177,7 @@ UI copy goes through `src/i18n`, with the same call shape and languages as deskt
 - In components and hooks: `const t = useMobileTranslation()`, then `t('area.thing.label', 'English text')`.
   The function changes with the language, so list it in memo and callback dependencies.
 - In helpers and imperative code (alerts, notifications): `translate(key, fallback, options)` from
-  `src/i18n/mobile-i18n`, called when the text is shown, never at module scope.
+  `src/i18n/mobile-i18n.ts`, called when the text is shown, never at module scope.
 - Counts: `count === 1 ? t('x.files_one', '{{count}} file', { count }) : t('x.files_other', '{{count}} files', { count })`.
 - Dates and numbers: pass `getUiIntlLocale()` to `Intl` formatters instead of `undefined`.
 - Keep identity separate from display text: never compare or key on a translated string.
@@ -347,13 +347,15 @@ An older desktop may not have the method or field, so decide what the screen sho
 
 What the phone saves:
 
-- **Preferences** use AsyncStorage: shared ones in `src/storage/`, a feature's own beside the feature. A page can read and write only the keys listed in [`page-storage-keys.ts`](src/mobile-web-shell/page-storage/page-storage-keys.ts). Add a new key to both the allowed keys and `NEGOTIATED_PAGE_STORAGE_KEYS`; older pages reject a key they do not know.
+- **Phone settings** use AsyncStorage: shared ones in `src/storage/`, a feature's own beside the feature (terminal ones are in `src/terminal/preferences/`), never in the route file. For an on/off or one-of-a-few choice, use [`createStoredPreference`](src/storage/create-stored-preference.ts), as in [`usage-percentage-display-preference.ts`](src/accounts/usage/usage-percentage-display-preference.ts); it shares one live value with every reader. For a value its own screen loads and saves, use [`createStoredSetting`](src/storage/create-stored-setting.ts).
+- **Settings a page also uses** need their key in up to three lists in [`page-storage-keys.ts`](src/mobile-web-shell/page-storage/page-storage-keys.ts): `PAGE_STORAGE_EXACT_KEYS` lets a page read and write it; `NEGOTIATED_PAGE_STORAGE_KEYS` hides it from older pages, which reject a key they do not know; and `TERMINAL_SETTINGS_STORAGE_KEYS`, despite its name, sends any later change to a page that is already open. Save such a setting with `persistMirrored` (pass it to `createStoredSetting` as `write`); `createStoredPreference` already does.
+- **Settings the computer keeps** (such as how long a terminal stays phone-sized) are read and saved over RPC.
 - **Copies of a computer's data** go in `src/device-store/`, which encrypts them. Set `persist` on the host query rather than writing there yourself.
 - **Pairing secrets** go in the system keychain, through `src/host-credentials/`.
 
 ### Adding a screen
 
-For a native screen, add `app/<name>.tsx` and a `Stack.Screen` in [`app/_layout.tsx`](app/_layout.tsx). A settings screen uses the frame in [`settings-screen-frame.tsx`](src/settings/settings-screen-frame.tsx) and a row in [`mobile-settings-menu-items.ts`](src/settings/mobile-settings-menu-items.ts).
+For a native screen, add `app/<name>.tsx` and a `Stack.Screen` in [`app/_layout.tsx`](app/_layout.tsx). Keep the screen itself in `src/`, so the route file is one line like [`appearance-settings.tsx`](app/appearance-settings.tsx). A settings screen uses the frame in [`settings-screen-frame.tsx`](src/settings/settings-screen-frame.tsx) and a row in [`mobile-settings-menu-items.ts`](src/settings/mobile-settings-menu-items.ts).
 
 For a page about one computer:
 
