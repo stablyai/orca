@@ -15,10 +15,10 @@ import { applyDiffEditorLineNumberOptions } from './diff-editor-line-number-opti
 import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   installEditorSaveShortcut,
-  installMonacoDiffHistoryBindings,
   installMonacoEditorFindShortcut,
   registerDiffNavigationContexts
 } from '../../commands/editor-shortcuts'
+import { installMonacoDiffBindings } from '../../commands/editor-app-menu-edit-actions'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import { useDiffViewerLargeDiffLifecycle } from '../large-files/useDiffViewerLargeDiffLifecycle'
@@ -300,7 +300,7 @@ export default function DiffViewer({
       setupCopy(originalEditor, monaco, filePath, propsRef)
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
       diffHistoryCleanupRef.current?.()
-      diffHistoryCleanupRef.current = installMonacoDiffHistoryBindings(diffEditor)
+      diffHistoryCleanupRef.current = installMonacoDiffBindings(diffEditor)
       setModifiedEditor(modifiedEditor)
 
       if (editable) {

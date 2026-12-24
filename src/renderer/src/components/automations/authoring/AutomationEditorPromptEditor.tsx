@@ -2,6 +2,7 @@ import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import Editor, { type OnMount } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
 import { installMonacoEditorFindShortcut } from '@/components/editor/commands/editor-shortcuts'
+import { installMonacoAppMenuEditActions } from '@/components/editor/commands/editor-app-menu-edit-actions'
 import {
   syncContentOnMount,
   syncContentUpdate
@@ -111,6 +112,7 @@ export function AutomationEditorPromptEditor({
     editorRef.current = editorInstance
     const editorDomNode = editorInstance.getContainerDomNode()
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
+    const cleanupAppMenuEditActions = installMonacoAppMenuEditActions(editorInstance)
     const cleanupEscapeDismiss = installPromptEditorEscapeDismiss(editorDomNode, onDismissRef)
     isApplyingProgrammaticContentRef.current = true
     try {
@@ -122,6 +124,7 @@ export function AutomationEditorPromptEditor({
     }
     editorInstance.onDidDispose(() => {
       cleanupFindShortcut()
+      cleanupAppMenuEditActions()
       cleanupEscapeDismiss()
       if (editorRef.current === editorInstance) {
         editorRef.current = null

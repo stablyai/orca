@@ -17,6 +17,7 @@ import {
   installEditorSaveShortcut,
   installMonacoEditorFindShortcut
 } from '../../commands/editor-shortcuts'
+import { installMonacoDiffAppMenuEditActions } from '../../commands/editor-app-menu-edit-actions'
 import { DiffSectionBody } from './DiffSectionBody'
 import { useDiffSectionLayoutMetrics } from './useDiffSectionLayoutMetrics'
 import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
@@ -237,9 +238,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
       markDiffLayoutReady()
     }
 
+    const cleanupAppMenuEditActions = installMonacoDiffAppMenuEditActions(editor)
     setModifiedEditor(modified)
     // Monaco disposes inner editors on unmount; clear state so decorators and drafts cannot retain a disposed instance.
     modified.onDidDispose(() => {
+      cleanupAppMenuEditActions()
       contentSizeSub.dispose()
       diffUpdateSub.dispose()
       if (pendingHeightFrame !== null) {

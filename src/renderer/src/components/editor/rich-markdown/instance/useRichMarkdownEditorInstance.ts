@@ -3,6 +3,7 @@ import { useEditor, type Editor } from '@tiptap/react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { useRichMarkdownAppMenuEditActions } from '../../commands/editor-app-menu-edit-actions'
 import {
   createRichMarkdownEditorConfig,
   type EditorConfigParams
@@ -79,5 +80,6 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
     []
   )
   params.editorRef.current = editor ?? null
+  useRichMarkdownAppMenuEditActions(editor)
   return editor
 }

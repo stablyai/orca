@@ -166,9 +166,13 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:appMenuPaste', listener)
   },
-  onAppMenuSelectionAction: (callback: (action: 'copy' | 'select-all') => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, action: 'copy' | 'select-all'): void =>
-      callback(action)
+  onAppMenuSelectionAction: (
+    callback: (action: 'copy' | 'select-all' | 'undo' | 'redo') => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      action: 'copy' | 'select-all' | 'undo' | 'redo'
+    ): void => callback(action)
     return subscribeToIpc('ui:appMenuSelectionAction', listener)
   },
   onEditableContextPaste: (callback: (data: { plainTextOnly: boolean }) => void): (() => void) => {

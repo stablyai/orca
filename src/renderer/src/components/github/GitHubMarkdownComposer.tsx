@@ -31,6 +31,7 @@ import {
   type ComposerTab
 } from '@/components/github/github-markdown-composer-tabbar'
 import { GitHubMarkdownImageInput } from './github-markdown-image-input'
+import { useRichMarkdownAppMenuEditActions } from '@/components/editor/commands/editor-app-menu-edit-actions'
 import { useImageInput } from '@/components/github/use-image-input'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { useTranslate } from '@/i18n/use-translate'
@@ -278,6 +279,7 @@ function GitHubRichMarkdownComposer({
     cancelHoverBubbleRef.current = cancelHoverBubble
   }, [cancelHoverBubble])
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
+  useRichMarkdownAppMenuEditActions(editor)
 
   useEffect(() => {
     if (!editor) {

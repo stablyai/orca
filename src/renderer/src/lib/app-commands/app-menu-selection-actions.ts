@@ -1,6 +1,6 @@
 export const APP_MENU_SELECTION_ACTION_EVENT = 'orca-app-menu-selection-action'
 
-export type AppMenuSelectionAction = 'copy' | 'select-all'
+export type AppMenuSelectionAction = 'copy' | 'select-all' | 'undo' | 'redo'
 
 export function dispatchAppMenuSelectionAction(
   action: AppMenuSelectionAction,

@@ -152,7 +152,9 @@ export const uiClipboardAndWindowControlsApi = {
       mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },
-  performNativeSelectionAction: async (action: 'copy' | 'select-all'): Promise<boolean> => {
+  performNativeSelectionAction: async (
+    action: 'copy' | 'select-all' | 'undo' | 'redo'
+  ): Promise<boolean> => {
     try {
       return (await ipcRenderer.invoke('ui:performNativeSelectionAction', action)) === true
     } catch {

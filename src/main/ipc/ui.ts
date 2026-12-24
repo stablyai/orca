@@ -220,7 +220,7 @@ export function registerNativeUIHandlers(): () => void {
   ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
     try {
       if (
-        (action !== 'copy' && action !== 'select-all') ||
+        (action !== 'copy' && action !== 'select-all' && action !== 'undo' && action !== 'redo') ||
         event.sender.isDestroyed() ||
         (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
       ) {
@@ -232,8 +232,12 @@ export function registerNativeUIHandlers(): () => void {
       }
       if (action === 'copy') {
         window.webContents.copy()
-      } else {
+      } else if (action === 'select-all') {
         window.webContents.selectAll()
+      } else if (action === 'undo') {
+        window.webContents.undo()
+      } else {
+        window.webContents.redo()
       }
       return true
     } catch {
