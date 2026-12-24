@@ -19,14 +19,14 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 const searchSessions = defineRpcOperation({
   name: 'aiVault.history-search',
   method: 'aiVault.searchSessions',
-  acceptance: 'require-result-or-throw',
+  acceptance: 'require-result-or-throw-message',
   barrier: 'on-settle',
   read: rpcResultVariant('session-search', AiVaultSearchResponseSchema)
 })
 const searchStatus = defineRpcOperation({
   name: 'aiVault.history-search-status',
   method: 'aiVault.searchStatus',
-  acceptance: 'require-result-or-throw',
+  acceptance: 'require-result-or-throw-message',
   barrier: 'on-settle',
   read: rpcResultVariant('session-search-status', AiVaultSearchStatusSchema)
 })
