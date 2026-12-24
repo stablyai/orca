@@ -77,7 +77,7 @@ function descriptorCatalog(
     // Before the first turn there is no live wire map. Insert the exact spelling Claude executes.
     const prompt =
       promptServers && typeof entry.name === 'string' && entry.name.length <= MAX_NAME_LENGTH
-        ? /^([^:\s]+):[a-zA-Z0-9._-]+ \(MCP\)$/u.exec(entry.name)
+        ? /^([^:\s]+):[^\s\p{Cc}\p{Cf}]+ \(MCP\)$/u.exec(entry.name)
         : null
     const name = prompt && promptServers?.has(prompt[1]) ? entry.name : commandName(entry.name)
     if (name === undefined) {

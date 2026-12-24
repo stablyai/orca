@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 import {
   runClaudeListing,
@@ -32,6 +33,7 @@ export function createClaudeCommandCatalogProbe(
   deps: ClaudeModelCatalogProbeDeps
 ): ClaudeCommandCatalogProbe {
   return async ({ cwd, accountHomePath, isCurrent, signal, discovery }) => {
+    let sentServers = false
     const stdout = await runClaudeListing(deps, {
       accountHomePath,
       cwd,
@@ -45,16 +47,28 @@ export function createClaudeCommandCatalogProbe(
         if (args.some((arg) => /^--(?:strict-mcp-config|mcp-config)(?:=|$)/.test(arg))) {
           return ''
         }
-        const servers = await claudeUserPromptServers(cwd, env)
+        const deadline = AbortSignal.timeout(1000)
+        const servers = await waitForPromiseWithSignal(
+          claudeUserPromptServers(cwd, env),
+          signal ? AbortSignal.any([signal, deadline]) : deadline
+        ).catch(() => ({}))
         if (!Object.keys(servers).length) {
           return ''
         }
+        sentServers = true
         const request = { subtype: 'mcp_set_servers', servers }
         return `${JSON.stringify({ type: 'control_request', request_id: MCP_ID, request })}\n`
       },
       site: 'claude-command-catalog-probe',
       isCurrent,
       signal
+    }).catch((error: unknown) => {
+      signal?.throwIfAborted()
+      // A CLI failure can echo the request, including credentials, in stderr or failedExit.
+      if (sentServers) {
+        throw new Error('Claude command discovery failed while listing MCP prompts')
+      }
+      throw error
     })
     const commands = readInitializeCommands(stdout)
     if (!commands?.length) {

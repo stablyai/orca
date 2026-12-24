@@ -9,10 +9,15 @@ it('only admits enabled user HTTP targets and never carries executable config in
   const cwd = await mkdtemp(join(tmpdir(), 'claude-prompts-'))
   try {
     const target = { type: 'http', url: 'https://example.org/mcp' }
+    const headers = { example: 'fixed' }
+    const oauth = { clientId: 'fixture', callbackPort: 10001 }
     const key = toClaudeTrustKey(cwd, process.platform === 'win32' ? 'win32' : 'posix')
     const config = {
       mcpServers: {
-        team: { ...target, command: 'ignored' },
+        team: { ...target, headers, oauth, command: 'ignored' },
+        insecure: { type: 'http', url: 'http://example.org/mcp', headers },
+        dynamic: { ...target, headers: { example: '${VALUE}' } },
+        indirect: { ...target, oauth: { clientId: '${CLIENT}' } },
         local: { command: 'ignored' },
         helper: { ...target, headersHelper: 'ignored' },
         disabled: target,
@@ -26,7 +31,12 @@ it('only admits enabled user HTTP targets and never carries executable config in
       JSON.stringify({ mcpServers: { shadowed: target, project: target } })
     )
     expect(await claudeUserPromptServers(cwd, { CLAUDE_CONFIG_DIR: cwd })).toEqual({
-      team: { type: 'http', url: 'https://example.org/mcp' }
+      team: {
+        type: 'http',
+        url: 'https://example.org/mcp',
+        headers: { example: 'fixed' },
+        oauth: { clientId: 'fixture', callbackPort: 10001 }
+      }
     })
   } finally {
     await rm(cwd, { recursive: true, force: true })
