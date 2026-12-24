@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { isPlainRecord } from '../../shared/validation/plain-record'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
@@ -26,6 +27,16 @@ function readEntries(raw: string | null): Record<string, unknown>[] {
     throw new Error('Expected an array of hook objects in Polytoken hooks.json')
   }
   return value
+}
+
+export function hasCurrentPolytokenHooks(raw: string, scriptPath: string): boolean {
+  const entries = readEntries(raw)
+  const bash = wrapPosixHookCommand(scriptPath)
+  return events.every((event) => {
+    const name = managedName(event)
+    const matches = entries.filter((entry) => entry.name === name)
+    return matches.length === 1 && isDeepStrictEqual(matches[0], { name, event, handler: { bash } })
+  })
 }
 
 export function updatePolytokenHooks(

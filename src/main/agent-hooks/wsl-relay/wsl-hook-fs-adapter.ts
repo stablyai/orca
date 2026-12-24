@@ -11,7 +11,6 @@ import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multi
 import {
   WSL_HOOK_FS_METHODS,
   type WslFsResult,
-  type WslHookPublication,
   type WslFsStat
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -147,25 +146,11 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
   const adapter = {
     async publishGuarded(src: string, dst: string, expected: string | null): Promise<boolean> {
       return new Promise((resolve, reject) => {
-        call<WslHookPublication, WslHookPublication>(
+        call<{ published: boolean }, boolean>(
           WSL_HOOK_FS_METHODS.publishGuarded,
           { src, dst, expected },
-          (error, result) => {
-            if (error) {
-              // An ambiguous transport error must not trigger a second publication over the link.
-              reject(new Error(error.message))
-            } else if (result?.refused) {
-              reject(
-                toSftpError({ errno: 'EBUSY', message: `WSL refused hook exchange at ${dst}` })
-              )
-            } else {
-              if (result?.backup) {
-                console.info(`[agent-hooks] WSL hook backup for ${dst}: ${result.backup}`)
-              }
-              resolve(result?.published === true)
-            }
-          },
-          (result) => result
+          (error, published) => (error ? reject(error) : resolve(published === true)),
+          (result) => result.published
         )
       })
     },

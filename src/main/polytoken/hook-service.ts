@@ -23,7 +23,7 @@ import {
 } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { polytokenHookScript } from './polytoken-hook-script'
-import { SCRIPT_NAME, updatePolytokenHooks } from './polytoken-hooks-json'
+import { hasCurrentPolytokenHooks, SCRIPT_NAME, updatePolytokenHooks } from './polytoken-hooks-json'
 
 type Action = Parameters<typeof updatePolytokenHooks>[1]
 
@@ -138,6 +138,24 @@ export const polytokenHookService = {
       return next
     }
     await writeManagedScriptRemote(sftp, script, polytokenHookScript())
+    if (sftp.publishGuarded && raw !== null) {
+      if (hasCurrentPolytokenHooks(raw, script)) {
+        return next.status
+      }
+      const template = posix.join(home, '.orca', 'agent-hooks', 'polytoken-hooks.json')
+      const managed = updatePolytokenHooks(null, 'install', script).text
+      const ready = await writeTextFileRemoteAtomic(sftp, template, managed, {
+        computedFrom: null,
+        publish: sftp.publishGuarded
+      })
+      return hooksJsonErrorStatus(
+        'polytoken',
+        configPath,
+        ready
+          ? `Existing WSL hooks left unchanged. Merge the Orca entries from ${template} into ${configPath}, then retry.`
+          : `Existing WSL hooks left unchanged. Review the conflicting template at ${template} before retrying.`
+      )
+    }
     if (
       !(await writeTextFileRemoteAtomic(sftp, configPath, next.text, {
         computedFrom: raw,
