@@ -33,23 +33,3 @@ export function selectEvictionExemptTerminalTabIds(
   }
   return exemptTabIds
 }
-
-type EvictionExemptTabLayoutState = {
-  terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> } | undefined>
-}
-
-/** Include layout PTYs in memo identity: splits and rebound leaves can change without reminting tabs. */
-export function selectEvictionExemptTerminalTabLayoutKey(
-  state: EvictionExemptTabLayoutState,
-  tabs: readonly ParkableTerminalTabModel[]
-): string {
-  return tabs
-    .map((tab) => {
-      const ptyIdsByLeafId = state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}
-      const leafPtys = Object.entries(ptyIdsByLeafId)
-        .map(([leafId, ptyId]) => `${leafId}:${ptyId}`)
-        .join(',')
-      return `${tab.id}=${leafPtys}`
-    })
-    .join('|')
-}
