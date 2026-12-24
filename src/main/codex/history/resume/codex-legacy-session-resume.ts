@@ -23,6 +23,7 @@ import {
 } from '../rollouts/codex-rollout-copy'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill-paths'
 import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
+import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import {
   settleLegacySessionCopyName,
@@ -61,8 +62,9 @@ export async function prepareLegacySharedCodexSessionResume(
   args: AiVaultPrepareSessionResumeArgs,
   options: {
     isHostSystemDefaultRealHomeSelected: () => boolean
-    getSelectedHostAccountCodexHomePath?: () => string | null
+    getSelectedHostAccountCodexHomePath?: () => Promise<string | null>
     legacyCodexHomePath?: string
+    /** Where legacy sessions move to; the history-source setting can point it away from ~/.codex. */
     systemCodexHomePath?: string
     /** An account restart follows, which swaps only when the account doesn't hold the rollout. */
     leaveSwapToAccountRestart?: boolean
@@ -179,7 +181,7 @@ export async function prepareCodexAccountRestartResume(args: {
 }
 
 /**
- * Vault dedup may choose any account's bridge alias; prefer selected credentials when its rollout exists.
+ * Vault dedup may choose any account's bridge alias; prefer selected credentials when it holds the same rollout.
  * Return null for unbridged/unsupported layouts; transient read failures must not switch credentials.
  */
 async function resolveSelectedAccountCodexHomeForResume(
@@ -190,7 +192,8 @@ async function resolveSelectedAccountCodexHomeForResume(
   if (!options.getSelectedHostAccountCodexHomePath || isWslUncPath(args.filePath)) {
     return null
   }
-  const systemHome = options.systemCodexHomePath ?? getSystemCodexHomePath()
+  // Not options.systemCodexHomePath: a history-source folder carries no login.
+  const systemHome = getSystemCodexHomePath()
   const sourceHome = args.codexHome ?? systemHome
   if (isWslUncPath(sourceHome)) {
     return null
@@ -202,7 +205,7 @@ async function resolveSelectedAccountCodexHomeForResume(
   if (!relativePath) {
     return null
   }
-  const selected = options.getSelectedHostAccountCodexHomePath()
+  const selected = await options.getSelectedHostAccountCodexHomePath()
   if (!selected && (!args.codexHome || !options.isHostSystemDefaultRealHomeSelected())) {
     return null
   }
@@ -211,15 +214,14 @@ async function resolveSelectedAccountCodexHomeForResume(
     return null
   }
   try {
-    const candidateStat = await lstat(join(targetHome, 'sessions', relativePath))
-    // The async bridge may not have populated this account yet.
-    if (!candidateStat.isFile() || candidateStat.isSymbolicLink()) {
+    if (!(await isSameRollout(args.filePath, join(targetHome, 'sessions', relativePath)))) {
       return null
     }
     return selected
       ? { useRealCodexHome: false, substituteCodexHome: selected }
       : { useRealCodexHome: true }
   } catch (error) {
+    // The async bridge may not have populated this account yet.
     if (isDefinitiveAbsence(error)) {
       return null
     }
@@ -300,16 +302,23 @@ async function installRollout(
 }
 
 async function assertMatchingExistingTarget(sourcePath: string, targetPath: string): Promise<void> {
-  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
-  if (
-    !targetStat.isFile() ||
-    targetStat.isSymbolicLink() ||
-    sourceStat.size !== targetStat.size ||
-    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
-      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
-  ) {
+  if (!(await isSameRollout(sourcePath, targetPath))) {
     throw new Error('A different rollout already occupies the real-home target path.')
   }
+}
+
+async function isSameRollout(sourcePath: string, targetPath: string): Promise<boolean> {
+  const [source, target] = await Promise.all([
+    lstat(sourcePath, { bigint: true }),
+    lstat(targetPath, { bigint: true })
+  ])
+  return (
+    source.isFile() &&
+    target.isFile() &&
+    (sameFile(source, target) ||
+      (source.size === target.size &&
+        (await fileDigest(sourcePath)) === (await fileDigest(targetPath))))
+  )
 }
 
 async function fileDigest(filePath: string): Promise<string> {

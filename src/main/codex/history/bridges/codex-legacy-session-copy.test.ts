@@ -150,7 +150,18 @@ afterEach(() => {
 })
 
 describe('shared Codex history resume', () => {
-  it('repins a system-home row only once the selected account has its rollout', async () => {
+  // The history-source setting, which must never stand in for the system login home.
+  let historySource: string
+
+  beforeEach(() => {
+    vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root)
+    systemHome = join(root, '.codex')
+    sourcePath = join(systemHome, 'sessions', RELATIVE_PATH)
+    historySource = join(root, 'history-source')
+  })
+
+  it('repins a system-home row only once the selected account has the same rollout', async () => {
     const home = join(root, 'codex-accounts', 'selected', 'home')
     const target = join(home, 'sessions', RELATIVE_PATH)
     const row: AiVaultPrepareSessionResumeArgs = {
@@ -161,14 +172,17 @@ describe('shared Codex history resume', () => {
     }
     const prepare = () =>
       prepareLegacySharedCodexSessionResume(row, {
-        systemCodexHomePath: systemHome,
+        systemCodexHomePath: historySource,
         isHostSystemDefaultRealHomeSelected: () => false,
-        getSelectedHostAccountCodexHomePath: () => home
+        getSelectedHostAccountCodexHomePath: async () => home
       })
     writeFile(sourcePath, OLD_TURNS)
     expect(await prepare()).toEqual({ useRealCodexHome: false })
 
-    mkdirSync(dirname(target), { recursive: true })
+    writeFile(target, OLD_TURNS + NEW_TURNS)
+    expect(await prepare()).toEqual({ useRealCodexHome: false })
+
+    rmSync(target)
     linkSync(sourcePath, target)
     expect(aiVaultTerminalResumeResult(row, await prepare())).toEqual({
       useRealCodexHome: false,
@@ -183,12 +197,13 @@ describe('shared Codex history resume', () => {
       prepareLegacySharedCodexSessionResume(
         { agent: 'codex', executionHostId: 'local', filePath, codexHome: home },
         {
-          systemCodexHomePath: systemHome,
+          systemCodexHomePath: historySource,
           isHostSystemDefaultRealHomeSelected: () => true,
-          getSelectedHostAccountCodexHomePath: () => null
+          getSelectedHostAccountCodexHomePath: async () => null
         }
       )
     writeFile(filePath, OLD_TURNS)
+    writeFile(join(historySource, 'sessions', RELATIVE_PATH), OLD_TURNS)
     expect(await prepare()).toEqual({ useRealCodexHome: false })
 
     mkdirSync(dirname(sourcePath), { recursive: true })
@@ -207,9 +222,9 @@ describe('shared Codex history resume', () => {
         prepareLegacySharedCodexSessionResume(
           { agent: 'codex', executionHostId: 'local', filePath: sourcePath, codexHome: null },
           {
-            systemCodexHomePath: systemHome,
+            systemCodexHomePath: historySource,
             isHostSystemDefaultRealHomeSelected: () => false,
-            getSelectedHostAccountCodexHomePath: () => home
+            getSelectedHostAccountCodexHomePath: async () => home
           }
         )
       ).rejects.toBeInstanceOf(ManagedCodexHomeTemporarilyUnavailableError)
