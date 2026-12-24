@@ -1,5 +1,5 @@
-// Hand desktop-only editors and browser tabs to server main before gating frame drawing (H5d, L315); server-only frames would otherwise drop them.
-// Restored editors still named by their pre-server owner are re-owned first: frames name the server's file by its own id and would drop the window's draft (L310).
+// Hand desktop-only editors and browser tabs to server main before gating frame drawing; server-only frames would otherwise drop them.
+// Restored editors still named by their pre-server owner are re-owned first: frames name the server's file by its own id and would drop the window's draft.
 
 import {
   desktopOnlyBrowserHandovers,

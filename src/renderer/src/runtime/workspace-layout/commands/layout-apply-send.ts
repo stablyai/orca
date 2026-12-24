@@ -121,7 +121,7 @@ export type WindowLayoutCommand =
       preview?: true
       /** Editor tabs holding an unsaved draft: a preview among them is not replaced. */
       dirtyTabIds?: string[]
-      /** Absent from a switch-on open: main stamps the tab's time (ledger L186). */
+      /** Absent from a switch-on open: main stamps the tab's time. */
       createdAt?: number
       split?: NewGroupSplit
     }
@@ -277,7 +277,7 @@ export function sendLayoutApply(
 
 /**
  * Sends one intent to a paired server's main, never this window's: a workspace's editor tabs
- * handed over before that server's frames draw it (H5d).
+ * handed over before that server's frames draw it.
  */
 export function sendToServerMain(
   environmentId: string,
