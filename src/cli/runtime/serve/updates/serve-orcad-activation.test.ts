@@ -100,6 +100,21 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     expect(logs).toContainEqual(expect.stringContaining('outranks older base tarball 1.4.290'))
   })
 
+  it('rolls back a damaged split CLI to its complete single-file predecessor', async () => {
+    const profile = await createProfile()
+    const main = join(profile.activeDir, 'out', 'cli', 'cli-main.js')
+    const cliMainSha256 = createHash('sha256').update('complete').digest('hex')
+    await writeFile(
+      join(profile.activeDir, 'out', 'package.json'),
+      JSON.stringify({ cliMainSha256 })
+    )
+    await writeFile(main, 'complete')
+    expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: ACTIVE } })
+    await rm(main)
+    expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: PREVIOUS } })
+    expect(JSON.parse(await readFile(profile.recordPath, 'utf8')).active).toBe(PREVIOUS)
+  })
+
   it('rolls back to the exact previous slot when the pinned Node is gone and state is unchanged', async () => {
     const profile = await createProfile()
     // The previous slot pins the same runtime, so give the active slot one that no longer exists.

@@ -647,6 +647,7 @@ async function extractedRelease(
     await mkdir(dirname(join(orcadDir, artifact)), { recursive: true })
     await writeFile(join(orcadDir, artifact), artifact === 'daemon-entry.js' ? DAEMON_SOURCE : '')
   }
+  await writeFile(join(orcadDir, 'out', 'package.json'), '{}')
   await writeFile(join(orcadDir, '.version'), fullVersion)
   await writeFile(join(orcadDir, '.runtime-node'), `${nodeSha256}\n`)
   return {

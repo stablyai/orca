@@ -5,12 +5,9 @@
 import type { McpServerConnection } from '../../../shared/mcp-servers/mcp-servers'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { HttpBridge, type Connect } from './mcp-http-bridge'
-import { waitForShutdown } from './mcp-http-bridge-protocol'
-import { answerWithNoTools } from './mcp-no-tools-server'
+import { serveNoTools, STDIO_MAX_BUFFER_BYTES } from './mcp-stdio-server'
 
 export { HttpBridge } from './mcp-http-bridge'
-
-const STDIO_MAX_BUFFER_BYTES = 64 * 1024 * 1024
 
 type CommandConnection = Extract<McpServerConnection, { command: string }>
 export type RunMcpCommand = (
@@ -47,15 +44,4 @@ export async function bridgeMcpServer(
   )
   await bridge.run()
   return 0
-}
-
-export async function serveNoTools(version: string): Promise<void> {
-  const stdio = new StdioServerTransport(process.stdin, process.stdout, {
-    maxBufferSize: STDIO_MAX_BUFFER_BYTES
-  })
-  answerWithNoTools(stdio, version)
-  const ended = waitForShutdown()
-  await stdio.start()
-  await ended
-  await stdio.close()
 }

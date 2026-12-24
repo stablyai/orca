@@ -34,18 +34,8 @@ async function bootOrcadBunBinary(): Promise<void> {
         // Most commands never open a database; Bun reports the failed library to any that does.
       }
       process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...remainingArgs]
-      const cliCwd =
-        typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
-          ? process.env.ORCA_CLI_CWD
-          : process.cwd()
-      if (remainingArgs[0] === 'mcp' && remainingArgs[1] === 'stdio-bridge') {
-        const { main } = await import('../../../../src/cli/index')
-        await main(remainingArgs, cliCwd)
-      } else {
-        await import('../../../../src/cli/runtime/app-launch/packaged-cli-interpreter')
-        const { runCliExecutable } = await import('../../../../src/cli/cli-main')
-        await runCliExecutable(remainingArgs, cliCwd)
-      }
+      const { runExecutable } = await import('../../../../src/cli/index')
+      await runExecutable(remainingArgs)
       return
     }
     // Bun reads BUN_OPTIONS before JS starts; clear our internal --smol marker on non-CLI internal children only.

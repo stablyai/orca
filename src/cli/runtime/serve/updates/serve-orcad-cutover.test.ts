@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -183,6 +184,25 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     // The recorded base identity is what lets a later boot leave a broken slot for the base build.
     await rm(join(profile.candidateDir, 'daemon-entry.js'))
     expect(await profile.select()).toEqual({ kind: 'base', reason: 'rolled-back' })
+  })
+
+  it('never commits a split CLI that was damaged while its candidate started', async () => {
+    const profile = await createCutoverProfile()
+    const before = await profile.record()
+    const main = join(profile.candidateDir, 'out', 'cli', 'cli-main.js')
+    const cliMainSha256 = createHash('sha256').update('complete').digest('hex')
+    await writeFile(
+      join(profile.candidateDir, 'out', 'package.json'),
+      JSON.stringify({ cliMainSha256 })
+    )
+    await writeFile(main, 'complete')
+    const result = profile.cutover('stalls-before-lock')
+    await profile.reached('stalled')
+    await writeFile(main, 'truncated')
+    profile.unstall()
+    expect((await result).kind).toBe('rolled-back')
+    expect(await profile.record()).toEqual(before)
+    expect(existsSync(join(profile.userDataPath, 'record-when-serving'))).toBe(false)
   })
 
   it('rolls an unhealthy candidate back, reports the failure for its version, and collects nothing', async () => {

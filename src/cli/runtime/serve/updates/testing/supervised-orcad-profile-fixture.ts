@@ -80,6 +80,7 @@ export async function installSlot(userDataPath: string, version: string): Promis
       artifact === '.runtime-node' ? `${NODE_SHA}\n` : `// ${version} ${artifact}\n`
     )
   }
+  await writeFile(join(slotDir, 'out', 'package.json'), '{}')
   await writeFile(join(slotDir, '.install-complete'), '')
   return slotDir
 }
@@ -107,6 +108,7 @@ export async function createProfile(
       artifact === '.runtime-node' ? `${NODE_SHA}\n` : '// base launcher\n'
     )
   }
+  await writeFile(join(appRoot, 'orcad', 'out', 'package.json'), '{}')
   const baseRuntime = join(appRoot, 'runtimes', `node-${NODE_SHA}`, 'bin', 'node')
   await mkdir(join(baseRuntime, '..'), { recursive: true })
   await writeFile(baseRuntime, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} "$@"\n`)

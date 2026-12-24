@@ -64,17 +64,6 @@ export async function terminateSessionWithTimeout(
   }
 }
 
-export const waitForShutdown = (): Promise<void> =>
-  new Promise((resolve) => {
-    const done = (): void => {
-      process.stdin.off('end', done).off('close', done)
-      process.off('SIGINT', done).off('SIGTERM', done)
-      resolve()
-    }
-    process.stdin.once('end', done).once('close', done)
-    process.once('SIGINT', done).once('SIGTERM', done)
-  })
-
 /**
  * The server never ran the message: nothing listened (Orca restarted, so its relay moved), or it
  * refused the token or session before running anything.

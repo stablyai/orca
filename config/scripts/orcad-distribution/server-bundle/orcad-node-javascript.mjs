@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'esbuild'
@@ -13,6 +14,7 @@ import {
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
+  ORCAD_CLI_MAIN_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
@@ -70,7 +72,10 @@ export async function buildOrcadNodeJavaScript(outDir) {
     type: 'commonjs',
     private: true,
     version: cliVersion,
-    commit: resolveBuildSourceCommit()
+    commit: resolveBuildSourceCommit(),
+    cliMainSha256: createHash('sha256')
+      .update(readFileSync(join(outDir, ORCAD_CLI_MAIN_FILENAME)))
+      .digest('hex')
   }
   writeFileSync(join(outDir, ORCAD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
   const launcherResult = await buildOrcadLauncher(join(outDir, ORCAD_LAUNCHER_FILENAME))
