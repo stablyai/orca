@@ -44,7 +44,7 @@ export type AgentChildRowModel = {
   displayState: AgentChildDisplayState
   /** '' when the child reported no label; a surface then names the row by its state. */
   name: string
-  /** Set when the agent named itself only by role or not at all, so same-role siblings stay distinct. */
+  /** Set when the agent reported no label or one a sibling shares, so siblings stay distinct. */
   idSuffix?: string
   agentType?: string
   model?: string
@@ -244,12 +244,16 @@ export function buildLegacyAgentChildRowModels(
   subagents: readonly AgentSubagentSnapshot[],
   context: AgentChildRowContext
 ): AgentChildRowModel[] {
+  const byDescription = groupedBy(subagents, ({ description }) => description)
   return subagents.map((subagent) => {
     const displayState = withFreshness(
       deriveAgentChildDisplayState({ state: subagent.state, membership: 'live' }, null),
       context
     )
-    const named = childName({ ...subagent, kind: 'agent' })
+    const named = childName(
+      { ...subagent, kind: 'agent' },
+      (byDescription.get(subagent.description)?.length ?? 0) > 1
+    )
     const name = named.name
     return {
       id: subagent.id,

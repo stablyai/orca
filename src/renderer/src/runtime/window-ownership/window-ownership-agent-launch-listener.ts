@@ -221,8 +221,10 @@ export function createOwnerWindowAgentLaunchHandler(
     },
     ensureWorkspaceLoaded: async (request) => {
       const { workspaceKey, hostId } = request.workspace
-      const loaded = () =>
-        Boolean(useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId))
+      const loaded = () => {
+        const row = useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId)
+        return row !== undefined && !row.unverified
+      }
       if (loaded()) {
         return true
       }

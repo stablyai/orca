@@ -44,7 +44,10 @@ export type AgentSessionStartAnswer = (
 ) => 'final' | 'temporary' | 'exited' | 'reported' | undefined
 
 /** The closed names of start verdicts a send's start may replay once: logged, never free text. */
-export type AgentSessionStartReplayKey = 'claude-no-login' | 'codex-relay-no-spawn'
+export type AgentSessionStartReplayKey =
+  | 'claude-no-login'
+  | 'codex-relay-no-spawn'
+  | 'acp-empty-model-list'
 
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact

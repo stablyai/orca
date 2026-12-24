@@ -65,7 +65,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     // Credentials become valid only after durable persistence.
     this.devices = this.save(nextDevices)
     this.sessionTokens.set(entry.deviceId, entry.token)
-    if (options.separate) {
+    if (options.accountPhone) {
       this.separateOfferIds.add(entry.deviceId)
     }
     return { ...(this.getDevice(entry.deviceId) ?? entry), token: entry.token }
