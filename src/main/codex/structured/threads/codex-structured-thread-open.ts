@@ -98,6 +98,7 @@ export async function openCodexThread(
     permissionPolicy?: CodexStructuredPermissionPolicy
     /** Avoid a duplicate base prompt caused by switching models on the first turn. */
     model?: string
+    serviceTier?: string
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
@@ -124,6 +125,7 @@ export async function openCodexThread(
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.ephemeral ? { ephemeral: true } : {}),
+        ...(launch.serviceTier ? { serviceTier: launch.serviceTier } : {}),
         ...(launch.model ? { model: launch.model } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions

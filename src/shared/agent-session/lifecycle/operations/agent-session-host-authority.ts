@@ -95,6 +95,7 @@ export type AgentSessionClaimedSpawnResult = {
 export type AgentLaunchPreferences = {
   model?: string
   effort?: string
+  serviceTier?: string
   mode?: string
 }
 

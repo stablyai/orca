@@ -87,7 +87,7 @@ start command with:
 ORCA orchestration worker-start --task <task_id> --run <owning_run_id> --terminal <agent_terminal_handle>
 ```
 
-It starts in that terminal's workspace; omit `--agent`, `--model`, `--effort`, and
+It starts in that terminal's workspace; omit `--agent`, `--model`, `--effort`, `--service-tier`, and
 new-worktree creation. Follow [Placement and remote execution](placement-and-remote.md)
 for execution-host selection and Dispatch-addressed follow-ups. After starting
 independent work, end your turn; Orca wakes you. Follow a receipt's `next` action.
