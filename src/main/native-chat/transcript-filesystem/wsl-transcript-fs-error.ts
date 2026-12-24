@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   AI_VAULT_SCAN_ISSUE_COPY,
   aiVaultScanIssueText,
@@ -79,4 +80,10 @@ export function wslTranscriptFsRefusal(error: unknown): WslTranscriptFsError {
     return error
   }
   throw error
+}
+
+/** Windows gave up on a share that never answered (after about 17 s): a stall, not an answer. */
+export function isWslShareStall(error: unknown): boolean {
+  const code = errnoCodeOrUnknown(error)
+  return code === 'ECANCELED' || code === 'ETIMEDOUT'
 }

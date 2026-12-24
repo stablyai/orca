@@ -82,3 +82,30 @@ it("refuses one distro's scans past its bound without refusing another distro", 
   expect((await flood).filter((result) => result === 'capacity')).toHaveLength(44)
   expect(await other).toEqual(['ok'])
 })
+
+it('gives up on a hung distro once, not once per agent folder', async () => {
+  const folders = outcomes(
+    Array.from({ length: 20 }, (_, index) => read('Hung', `agent-${index}`, 'scan', never))
+  )
+  let settled: string[] = []
+  void folders.then((values) => (settled = values))
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(settled).toEqual(['timeout', ...Array.from({ length: 19 }, () => 'unavailable')])
+})
+
+it('takes a read Windows cancelled as a hung distro, not as an answer', async () => {
+  const cancelled = (): Promise<string> =>
+    // ast-grep-ignore: test-no-real-time-wait -- runs on fake timers; Windows cancels a hung read about then
+    new Promise((_, reject) =>
+      setTimeout(
+        () =>
+          reject(Object.assign(new Error('ECANCELED: operation canceled'), { code: 'ECANCELED' })),
+        17_000
+      )
+    )
+  const reads = outcomes(['a', 'b', 'c'].map((file) => read('Cancelled', file, 'exact', cancelled)))
+  let settled: string[] = []
+  void reads.then((values) => (settled = values))
+  await vi.advanceTimersByTimeAsync(18_000)
+  expect(settled).toEqual(['timeout', 'unavailable', 'unavailable'])
+})
