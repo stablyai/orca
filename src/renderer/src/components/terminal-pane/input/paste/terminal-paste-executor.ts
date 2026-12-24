@@ -90,8 +90,7 @@ async function executeTerminalPastePlanNow(
 
   let chunksWritten = 0
   let bracketedPasteOpen = false
-  // Why: best-effort — a close that hangs or throws must not mask the real exit reason. A held
-  // transport still takes the close, queued behind the chunks and replayed in order.
+  // Why: best-effort — a close that hangs or throws must not mask the real exit reason.
   const closeBracketedPasteFrame = async (): Promise<{ timedOut: boolean }> => {
     if (!bracketedPasteOpen) {
       return { timedOut: false }
@@ -102,7 +101,8 @@ async function executeTerminalPastePlanNow(
     }
     try {
       const closeResult = await runTerminalPasteOperationWithTimeout(
-        (signal) => writePty(BRACKETED_PASTE_END, signal),
+        // Why no signal: a hold outlasting this wait replays later keys, which need the close first.
+        () => writePty(BRACKETED_PASTE_END),
         operationTimeoutMs
       )
       if (closeResult.timedOut) {
