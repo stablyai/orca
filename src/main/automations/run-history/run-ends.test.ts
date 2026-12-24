@@ -1,4 +1,3 @@
-// Only a run its host is certain about may leave the Threads list: anything else stays in it.
 import { expect, it } from 'vitest'
 import { JOURNAL_ASYNC_QUESTION_INDEXES } from '../../native-chat/agent-session-journal/database/journal-async-question-index'
 import { messageFixture } from '../../native-chat/agent-session-journal/journal-sql-message.test-fixture'

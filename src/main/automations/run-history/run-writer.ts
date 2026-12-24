@@ -107,7 +107,9 @@ export function createAutomationRunWriter(
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const committed = clearAutomationRunUnflushed(run)
     if (committed) {
-      onSaved?.(run)
+      if (!result.usage) {
+        onSaved?.(run)
+      }
       announce(run.automationId, result.usage ? 'usage' : 'run')
     }
     return { run, committed }

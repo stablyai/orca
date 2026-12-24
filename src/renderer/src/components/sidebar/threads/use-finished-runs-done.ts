@@ -29,10 +29,8 @@ function useRunEnds(statuses: RuntimeStatuses): ReadonlyMap<string, RunEnds> {
         undefined,
         { background: true }
       ).then(
-        (now) =>
-          setEnds((all) =>
-            shallow(all.get(id) ?? {}, now.ends) ? all : new Map(all).set(id, now.ends)
-          ),
+        ({ ends: now }) =>
+          setEnds((all) => (shallow(all.get(id) ?? {}, now) ? all : new Map(all).set(id, now))),
         // An older or unreachable computer names none, so its threads age as before.
         () => undefined
       )
