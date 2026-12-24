@@ -24,6 +24,7 @@ import {
   stageNativeChatDraftFile
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../native-chat/drafts/native-chat-draft-scope'
+import type { NativeChatRuntimeSessionAttachmentOwner } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import {
   botItemHeldAnswersScope,
@@ -56,6 +57,9 @@ vi.mock('../../native-chat/attachments/uploads/native-chat-session-attachment-up
   abortNativeChatSessionAttachmentUpload: host.abortUpload
 }))
 vi.mock('../../native-chat/attachments/uploads/native-chat-attachment-owner', () => ({
+  continuedNativeChatRuntimeSessionAttachmentOwner: (
+    owner: NativeChatRuntimeSessionAttachmentOwner
+  ) => owner,
   resolveNativeChatRuntimeSessionAttachmentOwner: (session: {
     sessionId: string
     runtimeEnvironmentId: string | null

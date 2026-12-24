@@ -105,13 +105,20 @@ export const uploadProgressPercent = (st?: NativeChatStagedUploadState) =>
 async function startUploadsForOwner(
   current: () => StagedUploadStore,
   owner: Owner,
-  paths: readonly string[]
+  paths: readonly string[],
+  onOwnerSelected?: (owner: Owner) => void
 ) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
+  const { continuedNativeChatRuntimeSessionAttachmentOwner } =
+    await import('../attachments/uploads/native-chat-attachment-owner')
   await failure.loadNativeChatStagedUploadHostWait()
-  const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
+  // Retry may follow a newer pairing only when it continues the same machine, not a replacement.
+  // Record the owner before preparation can reject.
+  const currentOwner = continuedNativeChatRuntimeSessionAttachmentOwner(owner)
+  onOwnerSelected?.(currentOwner)
+  const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(currentOwner)
   if (!prepared.ok) {
-    return prepared
+    return { ...prepared, owner: currentOwner }
   }
   ensureProgressSubscription()
   const ownerFiles = current()
@@ -165,11 +172,13 @@ async function startUploadsForOwner(
       updateIfCurrent(
         source,
         requestId,
-        store.paths.has(source) ? failure.failedState(msg, store.scope, owner, err) : undefined
+        store.paths.has(source)
+          ? failure.failedState(msg, store.scope, currentOwner, err)
+          : undefined
       )
     })
   }
-  return { ok: true as const, key, uploads }
+  return { ok: true as const, key, uploads, owner: currentOwner }
 }
 
 const failPaths = (
@@ -192,13 +201,16 @@ export async function runStagedUploadsForOwner(
   owner: Owner,
   paths: readonly string[]
 ): Promise<void> {
+  let attemptedOwner = owner
+  const recordOwner = (selected: Owner) => void (attemptedOwner = selected)
   try {
-    const started = await startUploadsForOwner(current, owner, paths)
+    const started = await startUploadsForOwner(current, owner, paths, recordOwner)
     if (!started.ok) {
-      failPaths(current, owner, paths, started.notice, failure.oldHostUploadError(started.notice))
+      const notice = started.notice
+      failPaths(current, started.owner, paths, notice, failure.oldHostUploadError(notice))
     }
   } catch (err) {
-    failPaths(current, owner, paths, extractIpcErrorMessage(err, 'Upload failed.'), err)
+    failPaths(current, attemptedOwner, paths, extractIpcErrorMessage(err, 'Upload failed.'), err)
   }
 }
 
@@ -233,7 +245,7 @@ export async function prepareStagedInputUploads<
   const started = await startUploadsForOwner(current, owner, paths)
   if (!started.ok) {
     const err = failure.oldHostUploadError(started.notice)
-    failPaths(current, owner, paths, started.notice, err)
+    failPaths(current, started.owner, paths, started.notice, err)
     throw err
   }
   const settled = new Set<string>()
@@ -247,7 +259,7 @@ export async function prepareStagedInputUploads<
       setNativeChatStagedUploadState(
         p,
         isStalled && store.paths.has(p)
-          ? failure.failedState('Upload stalled', store.scope, owner)
+          ? failure.failedState('Upload stalled', store.scope, started.owner)
           : undefined
       )
     })
@@ -294,7 +306,7 @@ export async function prepareStagedInputUploads<
           })
         : uploadsPromise
     ).catch((err) => {
-      throw failure.enrichPrepareFailure(err, uploadStates, current().scope, owner, paths)
+      throw failure.enrichPrepareFailure(err, uploadStates, current().scope, started.owner, paths)
     })
     return failure.rewriteUploadedStagedInput(input, new Map(entries))
   } finally {
