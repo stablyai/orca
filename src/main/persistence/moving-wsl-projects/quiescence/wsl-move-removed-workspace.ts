@@ -101,12 +101,8 @@ async function isRemovedWorkspace(
   }
   const { worktreePath } = parsed
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  const distro =
-    parseWslUncPath(repo.path)?.distro ??
-    wslMappedDriveDistroForPath(repo.path) ??
-    gitOptions.wslDistro
-  // The move's plan left it here unlisted; a look could start another distro or hang on the share.
-  if (exitCheckFollows && distro && isShareOutsideWslDistro(worktreePath, distro)) {
+  // The plan refused one Git still lists; a look could start that distro or hang on the share.
+  if (exitCheckFollows && isOutsideRepoDistro(worktreePath, repo.path, gitOptions.wslDistro)) {
     return terminalsListed
   }
   if (!isAbsolute(worktreePath)) {
@@ -145,6 +141,23 @@ async function isRemovedWorkspace(
   return (
     !hasLiveTerminal(listedId) && pausedIds.some((pausedId) => worktreeIdsEqual(pausedId, listedId))
   )
+}
+
+/** Whether the folder is on another share or in another distro, by its path and last-known drives. */
+function isOutsideRepoDistro(
+  worktreePath: string,
+  repoPath: string,
+  runtimeDistro: string | undefined
+): boolean {
+  const distro =
+    parseWslUncPath(repoPath)?.distro ?? wslMappedDriveDistroForPath(repoPath) ?? runtimeDistro
+  if (!distro) {
+    return false
+  }
+  const driveDistro = wslMappedDriveDistroForPath(worktreePath)
+  return driveDistro === null
+    ? isShareOutsideWslDistro(worktreePath, distro)
+    : driveDistro.toLowerCase() !== distro.toLowerCase()
 }
 
 /** Git leaves out a worktree whose record it can't read, so a record without its folder proves nothing. */

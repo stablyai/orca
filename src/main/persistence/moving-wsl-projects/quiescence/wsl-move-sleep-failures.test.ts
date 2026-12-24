@@ -22,6 +22,7 @@ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutove
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type * as WorktreeScanCache from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { proveWslMoveTerminalsExited } from './wsl-move-exit-proof'
 import { quiesceWslMove, sleepUntilPaused } from './wsl-move-quiesce'
 import { wslMoveSleepFailures, type WslMoveSleepFacts } from './wsl-move-sleep-failures'
@@ -235,7 +236,10 @@ describe('a saved worktree on another share or in another distro', () => {
     vi.mocked(runProcess).mockClear()
     vi.mocked(lstat).mockClear()
   })
-  afterEach(() => Object.defineProperty(process, 'platform', platform))
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
+    lastKnownWslMappedDrives.clear()
+  })
 
   // Git's own spelling, which counts as absolute on any OS this runs on.
   it.each(['//nas/team/wt', '//wsl.localhost/Debian/home/me/wt'])(
@@ -252,6 +256,18 @@ describe('a saved worktree on another share or in another distro', () => {
       expect(lstat).not.toHaveBeenCalled()
     }
   )
+
+  it('goes by where a mapped drive leads, for the project and for the workspace', async () => {
+    lastKnownWslMappedDrives.set('W', { share: '\\\\wsl.localhost\\Ubuntu\\home', at: 0 })
+    lastKnownWslMappedDrives.set('Z', { share: '\\\\wsl.localhost\\Debian\\home', at: 0 })
+    const onDebian = '//wsl.localhost/Debian/home/me/wt'
+    await expect(sleep([notFound(onDebian)], { repo: { path: 'W:\\app' } })).resolves.toEqual(
+      PAUSED
+    )
+    await expect(sleep([notFound('Z:\\me\\wt')], { repo })).resolves.toEqual(PAUSED)
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(lstat).not.toHaveBeenCalled()
+  })
 })
 
 describe("a chat's refusal", () => {
