@@ -1,4 +1,4 @@
-import { hostBotsKey, pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey, pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeBots, HomeBotsUnavailable } from './home-bot-rows'
 

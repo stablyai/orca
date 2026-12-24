@@ -33,7 +33,10 @@ import { PortScanUnavailableNote } from './port-scan-unavailable-note'
 import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
 import { RelayedForwardsHostNote } from './relayed-forwards-host-note'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
-import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
+import {
+  portForwardKey,
+  portForwardRemoteHost
+} from '@/lib/workspace-ports/port-forward-remote-host'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
@@ -294,6 +297,11 @@ export function LocalWorkspacePortsPanel({
       {forwardOwner && showForwarded && (
         <SshForwardedPortsSection
           owner={forwardOwner}
+          pairedPorts={
+            forwardOwner.kind === 'runtime' && !displayScan?.unavailableReason
+              ? displayScan?.ports
+              : undefined
+          }
           canAdd={canForward}
           onOpenDialog={setForwardDialog}
         />

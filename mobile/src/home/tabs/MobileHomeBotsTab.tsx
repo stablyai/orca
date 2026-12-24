@@ -1,12 +1,13 @@
-import { Bot, Plus, Users } from 'lucide-react-native'
+import { Plus, Users } from 'lucide-react-native'
+import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
-import { BOT_HERO_FACE } from '../../bots/MobileBotAvatar'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { BOT_HERO_FACE } from '../../bots/avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
-import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
-import { ListGroup } from '../../components/list/ListGroup'
+import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
+import { HomeBotsUpdateRows } from './HomeBotsUpdateRows'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import {
   MobileNoMatchState,
@@ -21,7 +22,7 @@ import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ForceReconnect } from '../../transport/connection/rpc-client-context-contract'
-import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
+import type { HomeBotRow } from '../bots/home-bot-rows'
 import { homeBotsNotice, homeBotsUpdateTarget } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
 import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
@@ -103,7 +104,7 @@ export function MobileHomeBotsTab(props: {
           {
             id: 'new-bot',
             label: t('bots.section.newBot', 'New bot'),
-            icon: Bot,
+            icon: MobileBotFaceIcon,
             closeBeforePress: true,
             onPress: props.onNewBot
           }
@@ -157,6 +158,7 @@ export function MobileHomeBotsTab(props: {
   const listedRows = useWhileActive(rows, props.active)
   const folderSource = useWhileActive(data.bots.folderSource, props.active)
   const activeAsks = useWhileActive(data.needsYou.asks, props.active)
+  const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
   const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
@@ -168,6 +170,7 @@ export function MobileHomeBotsTab(props: {
   const { askLines, askCount } = useHomeBotAskLines({
     asks: activeAsks,
     rows: listedRows,
+    unfetchedItemsByBot: activeUnfetchedItemsByBot,
     now: activeNow,
     onOpenBot
   })
@@ -201,7 +204,7 @@ export function MobileHomeBotsTab(props: {
       <>
         {header}
         <MobileStateView
-          icon={Bot}
+          icon={MobileBotFaceIcon}
           title={t('home.bots.unavailable', 'Bots unavailable')}
           message={t('home.bots.checkComputers', 'Check your computer connections in Feed.')}
           action={{ label: t('home.bots.openFeed', 'Open Feed'), onPress: props.onOpenFeed }}
@@ -281,7 +284,7 @@ export function MobileHomeBotsTab(props: {
         {header}
         {manual !== undefined && connect ? (
           <MobileStateView
-            icon={Bot}
+            icon={MobileBotFaceIcon}
             title={manual}
             action={{
               label: t('hostScreen.hostListActionSheetActions.connect', 'Connect'),
@@ -313,7 +316,11 @@ export function MobileHomeBotsTab(props: {
     <>
       {header}
       {notice.kind === 'empty' ? (
-        <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
+        <MobileHomeTabEmpty
+          icon={MobileBotFaceIcon}
+          title={notice.title}
+          message={notice.message}
+        />
       ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
         <HostUpdateNotice
           variant="screen"
@@ -381,22 +388,6 @@ export function MobileHomeBotsTab(props: {
       ) : null}
       {chrome}
     </>
-  )
-}
-
-function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) {
-  const t = useMobileTranslation()
-  return (
-    <ListGroup>
-      {props.entries.map((entry) => (
-        <HostUpdateNotice
-          key={entry.key}
-          variant="row"
-          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
-          {...homeBotsUpdateTarget(entry)}
-        />
-      ))}
-    </ListGroup>
   )
 }
 

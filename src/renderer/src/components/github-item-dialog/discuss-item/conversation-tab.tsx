@@ -60,6 +60,7 @@ import { ConversationTabDescription } from './conversation-tab-description'
 import { ConversationTabActivity } from './conversation-tab-activity'
 import { ConversationTabPRSidebar } from './conversation-tab-pr-sidebar'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function ConversationTab({
   item,
@@ -184,12 +185,8 @@ export function ConversationTab({
       announce(translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.GitHubItemDialog.58c73cb0d8',
-              'Failed to update description.'
-            )
+        readIpcErrorDetail(err) ??
+          translate('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
       )
     } finally {
       setBodySaving(false)
@@ -271,23 +268,37 @@ export function ConversationTab({
     ]
   )
 
-  const commentCardProps = {
-    repoPath,
-    repoId: repoId ?? item.repoId,
-    sourceContext,
-    prNumber: item.number,
-    prRepo,
-    files,
-    headSha,
-    baseSha,
-    markdownGitHubRepo,
-    resolvedReplyingTo,
-    onToggleReply: (commentId: number) => {
-      setReplyingTo((current) => (current === commentId ? null : commentId))
-    },
-    onReply: handleReply,
-    onCancelReply: () => setReplyingTo(null)
-  }
+  const commentCardProps = useMemo(
+    () => ({
+      repoPath,
+      repoId: repoId ?? item.repoId,
+      sourceContext,
+      prNumber: item.number,
+      prRepo,
+      files,
+      headSha,
+      baseSha,
+      markdownGitHubRepo,
+      onToggleReply: (commentId: number) => {
+        setReplyingTo((current) => (current === commentId ? null : commentId))
+      },
+      onReply: handleReply,
+      onCancelReply: () => setReplyingTo(null)
+    }),
+    [
+      repoPath,
+      repoId,
+      item.repoId,
+      item.number,
+      sourceContext,
+      prRepo,
+      files,
+      headSha,
+      baseSha,
+      markdownGitHubRepo,
+      handleReply
+    ]
+  )
 
   return (
     <div
@@ -349,6 +360,7 @@ export function ConversationTab({
             resolvedTimelineItemsLength={resolvedTimelineItems.length}
             issueConversationEntries={issueConversationEntries}
             commentCardProps={commentCardProps}
+            resolvedReplyingTo={resolvedReplyingTo}
             onCommentFilterChange={setCommentFilter}
           />
         ) : null}

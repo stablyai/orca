@@ -144,6 +144,11 @@ export async function isFilledDirectory(path: string): Promise<boolean> {
   return Boolean((await lstatIfPresent(path))?.isDirectory()) && (await readdir(path)).length > 0
 }
 
+/** Names Orca never links; `synced` holds each claude.ai account's own skills. */
+function isReservedSkillName(name: string): boolean {
+  return name === 'synced' || name.startsWith('.')
+}
+
 /** Claude keeps its own entries in the account's skills folder, so link personal skills one by one. */
 export async function linkClaudeProfileSkills(args: {
   source: string
@@ -166,6 +171,7 @@ export async function linkClaudeProfileSkills(args: {
     try {
       if (
         entry.isSymbolicLink() &&
+        !isReservedSkillName(entry.name) &&
         !personal.has(entry.name) &&
         (await linkNamesPath(join(target, entry.name), join(source, entry.name)))
       ) {
@@ -180,8 +186,7 @@ export async function linkClaudeProfileSkills(args: {
   }
   await Promise.all((await readdir(target, { withFileTypes: true })).map(settleEntry))
   for (const name of personal) {
-    // `synced` holds each claude.ai account's own skills.
-    if (name === 'synced' || name.startsWith('.') || existing.has(name)) {
+    if (isReservedSkillName(name) || existing.has(name)) {
       continue
     }
     try {

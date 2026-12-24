@@ -193,7 +193,9 @@ async function sendChunk(
     expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
     signal: args.signal,
     // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
-    wake: true
+    wake: true,
+    // Later chunks only follow the first.
+    personAsked: !append
   })
   if (response.ok !== true) {
     throw new Error(response.error.message || response.error.code)

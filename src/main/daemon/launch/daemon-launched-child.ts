@@ -19,12 +19,13 @@ import {
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
 import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
 import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-record'
 
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
+import { errorMessage } from '../../../shared/errors/error-message'
 export { terminateLaunchedDaemonChild }
 
 const STARTUP_STDERR_MAX_BYTES = 8192
@@ -95,7 +96,7 @@ export async function launchDaemonChild(
       // Try the next launch source; the current mount remains available while this window lives.
       console.warn(
         `[daemon] Launch from ${rung.from} failed, ${rung === appImageRungs.at(-1) ? 'retrying from the current mount' : 'falling back'}:`,
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
   }
@@ -122,9 +123,9 @@ export async function launchDaemonChild(
       }
       console.warn(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
-      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt)
+      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, options.forkEntryPath)
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
@@ -152,7 +153,7 @@ async function launchDaemonChildInEitherScope(
     }
     console.warn(
       '[daemon] durable cgroup-scope launch failed, retrying without cgroup isolation:',
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return launchDaemonChildAttempt(options, false, signal)
   }
@@ -166,7 +167,7 @@ async function launchDaemonChildAttempt(
   signal?.throwIfAborted()
   options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
-  const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
+  const healthProbe = startDaemonHealthProbe(options, usesBunAotForDaemonChild(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
@@ -262,7 +263,7 @@ async function launchDaemonChildAttempt(
         child.disconnect()
         child.unref()
         watchLaunchedDaemonExit(child, launchedIdentity)
-        healthProbe.markReady(readyIdentity.pid)
+        markDaemonReady(healthProbe, launchedIdentity, child)
         resolve()
       }
     }

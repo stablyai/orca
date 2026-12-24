@@ -1,4 +1,8 @@
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
+import { structuredAgentSessionOptionOverridesRefusal } from '../options/structured-agent-session-option-intent'
+import { createConfiguredPermissionMode } from '../../../bots/bot-provider-switch-sync'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { queuedPickPermissionMode } from './structured-agent-session-provider-handoff'
 
@@ -92,4 +96,30 @@ it('keeps explicit picks inside an override even when the target lacks the outgo
       agentOverride: true
     }))
   ).toBe('ask')
+})
+
+it('keeps a saved full access through an agent switch while a team blocks it, and runs it as Ask', () => {
+  setAgentFullAccessPolicy(() => true)
+  onTestFinished(() => setAgentFullAccessPolicy(() => false))
+  const configured = createConfiguredPermissionMode({
+    botOfRecord: () => null,
+    getSettings: () => ({
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: { codex: 'full-access' }
+    })
+  })
+  const current = leaving('claude', 'full-access')
+  expect(queuedPickPermissionMode('codex', undefined, current, configured)).toBe('full-access')
+  expect(queuedPickPermissionMode('codex', undefined, current)).toBe('full-access')
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only presence is read.
+  const agents = { definition: () => ({}) } as unknown as Parameters<
+    typeof structuredAgentSessionImmediatePermission
+  >[0]['agents']
+  expect(structuredAgentSessionImmediatePermission({ agents }, current)).toBe('ask')
+  expect(
+    structuredAgentSessionOptionOverridesRefusal(agents, 'claude', {
+      permissionMode: 'full-access'
+    })
+  ).toBeNull()
 })

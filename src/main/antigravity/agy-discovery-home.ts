@@ -29,6 +29,7 @@ import {
   resolveActiveAntigravitySlot,
   writeUnifiedSessionFlag
 } from './native-credential-slot'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
 
@@ -59,23 +60,15 @@ export async function agyDiscoveryFolder(dataDirectory: string) {
   }
 }
 
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
-
 function ignoreMissing(error: unknown): void {
-  if (!isMissing(error)) {
+  if (!isDefinitiveAbsence(error)) {
     throw error
   }
 }
 
 async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
   const opened = await openLocalRegularFile(source).catch((error: unknown) => {
-    if (isMissing(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -131,7 +124,7 @@ export async function agyDiscoveryHomeArgs(
         }
       } catch (error) {
         // A junction cannot target a network home; the probe still answers without those skills.
-        if (!isMissing(error)) {
+        if (!isDefinitiveAbsence(error)) {
           console.warn('[antigravity] user skills not linked into the discovery home:', error)
         }
       }
@@ -158,7 +151,11 @@ export async function agyDiscoveryHomeArgs(
         .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
         .then(() => true)
     const copied = await copyToken().catch(async (error) => {
-      if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
+      if (
+        isDefinitiveAbsence(error) &&
+        appData === 'antigravity-cli' &&
+        process.platform !== 'win32'
+      ) {
         const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenSource)
         if (settlement === 'pending') {
           const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenSource)
@@ -170,7 +167,7 @@ export async function agyDiscoveryHomeArgs(
         }
         return copyToken().catch(async (retryError) => {
           if (
-            isMissing(retryError) &&
+            isDefinitiveAbsence(retryError) &&
             (await hasCrossProcessAntigravityCredentialSwitch(tokenSource))
           ) {
             throw new Error(SWITCHING)
