@@ -1,7 +1,6 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import '../../markdown-preview/search/markdown-preview-search'
 import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge,
@@ -54,7 +53,7 @@ export function findRichMarkdownSearchMatches(
   const visibleMap = createRichMarkdownVisibleTextMap(doc, 0, doc.content.size, {
     paragraphSoftBreaksAsSpaces: true
   })
-  const ranges = findTextMatchRanges(visibleMap.text, query, options)
+  const ranges = findTextMatchRanges(visibleMap.text, query, { ...options, foldFinalSigma: true })
   let segmentIndex = 0
   for (const range of ranges) {
     while (

@@ -18,6 +18,7 @@ import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
 } from './backend-desktop-state-ipc-channels'
+import { BACKEND_SKILLS_IPC_INVOKE_CHANNELS } from './backend-skills-ipc-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -90,6 +91,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
+  ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
 ] as const
 
@@ -174,8 +176,6 @@ export const BackendRuntimeSubscribeParamsSchema = lazyZodSchema(() =>
     })
     .strip()
 )
-export type BackendRuntimeSubscribeParams = z.infer<typeof BackendRuntimeSubscribeParamsSchema>
-
 export const BackendRuntimeStreamEventParamsSchema = lazyZodSchema(() =>
   z
     .object({

@@ -5,21 +5,6 @@ import { clearBrowserPageMemoryInvalidation } from '../../browser-page-memory'
 import { clearBrowserGuestHttpAuthCredentials } from '../../prompts/browser-http-auth-credentials'
 
 export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavigationPolicy {
-  protected collectGuestDownloads(tab: string, closing: boolean): string[] {
-    const ids: string[] = []
-    for (const [id, download] of this.downloadsById) {
-      if (download.browserTabId === tab && !download.terminalEvent) {
-        // Capture the closing window before a disposer can register a replacement tab.
-        if (closing && download.deferredRendererId === undefined) {
-          download.deferredRendererId =
-            this.rendererWebContentsIdByTabId.get(tab) ?? download.rendererWebContentsId
-        }
-        ids.push(id)
-      }
-    }
-    return ids
-  }
-
   protected completeGuestCleanup(stage: string, cleanup: () => void): void {
     try {
       cleanup()
@@ -60,14 +45,11 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
         }
       }
     }
-    this.pendingLoadFailuresByGuestId.delete(guestWebContentsId)
-    this.pendingLoadStallsByGuestId.delete(guestWebContentsId)
+    this.guestEvents.dropPending(guestWebContentsId)
     this.loadErrorsByGuestId.delete(guestWebContentsId)
     this.clearedLoadErrorsByGuestId.delete(guestWebContentsId)
     this.httpStatusByGuestId.delete(guestWebContentsId)
     this.remoteTabFaviconUrlByGuestId.delete(guestWebContentsId)
-    this.pendingPermissionEventsByGuestId.delete(guestWebContentsId)
-    this.pendingPopupEventsByGuestId.delete(guestWebContentsId)
     this.completeGuestCleanup('certificate trust', () =>
       this.certificateTrustController?.onGuestRetired(guestWebContentsId)
     )
@@ -82,7 +64,7 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
       }
     })
     this.completeGuestCleanup('pending downloads', () =>
-      this.cancelPendingDownloadsForGuest(guestWebContentsId)
+      this.downloads.cancelQueued(guestWebContentsId)
     )
   }
 }

@@ -1,9 +1,20 @@
-import type { HostQueryParams } from '../../query/host-query-key'
+import { hashKey, skipToken } from '@tanstack/react-query'
+import type { HostQueryKey, HostQueryParams } from '../../query/host-query-key'
+import {
+  persistedHostQueryKey,
+  type PersistedHostQueryKey
+} from '../../query/host-query-persistence'
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
+import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
+import type { TaskListReadInput } from './task-list-read'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
+import type { TaskListSnapshot } from '../screen-state/task-queries'
+import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
 import { hasSearchQualifier } from '../screen/github-task-search-field'
+import { hasMoreGitHubStreamPages } from './task-stream-pagination'
 import type { TasksTab, TaskState } from './task-view'
 
 export type TaskSection = 'review' | 'mine' | 'assigned'
@@ -17,7 +28,8 @@ export type TaskStream = {
   query: string
   gitlabView?: GitLabView
   gitlabFilter?: GitLabFilter
-  linearFilter?: LinearFilter
+  gitlabInbox?: string | null
+  linearFilter?: TaskListReadInput['linearFilter']
   jiraFilter?: JiraIssueFilter
 }
 
@@ -82,6 +94,7 @@ function forYouStreams(input: StreamInput): TaskStream[] {
             provider: 'gitlab' as const,
             query: '',
             gitlabView: 'todos' as const,
+            gitlabInbox: input.gitlabInbox,
             params: { provider: 'gitlab', view: 'todos', inboxSource: input.gitlabInbox ?? '' }
           }
         ]
@@ -101,7 +114,7 @@ export function taskStreams(input: StreamInput): TaskStream[] {
   }
   const closed = input.state !== 'open'
   const gitlabFilter = input.state === 'open' ? 'opened' : input.state
-  const linearFilter = closed ? 'completed' : 'all'
+  const linearFilter = closed ? 'completed' : 'open'
   const jiraFilter = closed ? 'done' : 'all'
   return [
     ...(tab === 'issues' && sources.includes('linear')
@@ -148,4 +161,108 @@ export function taskStreams(input: StreamInput): TaskStream[] {
         ]
       : [])
   ]
+}
+
+const EMPTY_GITHUB_REPO_SOURCES: Record<string, GitHubRepoSources> = {}
+
+export type HeldTaskStreams = {
+  rows: (TaskItem[] | undefined)[]
+  githubRepoSources: Record<string, GitHubRepoSources>
+  hasMoreByStream: boolean[]
+}
+
+export function combineHeldTaskStreams(
+  results: readonly { data: unknown; dataUpdatedAt: number }[]
+): HeldTaskStreams {
+  const rows: (TaskItem[] | undefined)[] = []
+  const hasMoreByStream: boolean[] = []
+  let sourcesByTime: { updatedAt: number; sources: Record<string, GitHubRepoSources> }[] | null =
+    null
+  for (const { data, dataUpdatedAt } of results) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only readTaskList and the schema-checked store write these keys.
+    const snapshot = data as TaskListSnapshot | undefined
+    rows.push(snapshot?.items)
+    hasMoreByStream.push(hasMoreGitHubStreamPages(snapshot?.pagination))
+    const sources = snapshot?.github?.sources
+    if (sources && Object.keys(sources).length > 0) {
+      sourcesByTime ??= []
+      sourcesByTime.push({ updatedAt: dataUpdatedAt, sources })
+    }
+  }
+  if (!sourcesByTime) {
+    return { rows, githubRepoSources: EMPTY_GITHUB_REPO_SOURCES, hasMoreByStream }
+  }
+  if (sourcesByTime.length > 1) {
+    sourcesByTime.sort((a, b) => a.updatedAt - b.updatedAt)
+  }
+  const githubRepoSources: Record<string, GitHubRepoSources> = {}
+  for (const entry of sourcesByTime) {
+    Object.assign(githubRepoSources, entry.sources)
+  }
+  return { rows, githubRepoSources, hasMoreByStream }
+}
+
+export function mergeGitHubRepoSources(
+  base: Record<string, GitHubRepoSources> | undefined,
+  fromStreams: Record<string, GitHubRepoSources>
+): Record<string, GitHubRepoSources> {
+  if (Object.keys(fromStreams).length === 0) {
+    return base ?? EMPTY_GITHUB_REPO_SOURCES
+  }
+  if (!base || Object.keys(base).length === 0) {
+    return fromStreams
+  }
+  return { ...fromStreams, ...base }
+}
+
+export function persistedTaskStreamKeys(
+  hostId: string,
+  streams: readonly TaskStream[]
+): PersistedHostQueryKey[] {
+  return streams
+    .map((stream) => persistedHostQueryKey(taskStreamStorage, taskStreamKey(hostId, stream.params)))
+    .filter((key) => key !== null)
+}
+
+// Drawn by the screen and read by hand; the meta makes the write-behind keep it.
+const STREAM_META = { streamBacked: true, persist: taskStreamStorage.persist }
+
+export function taskStreamQueryOptions(
+  hostId: string,
+  streams: readonly TaskStream[]
+): { queryKey: HostQueryKey; queryFn: typeof skipToken; meta: typeof STREAM_META }[] {
+  return streams.map((stream) => ({
+    queryKey: taskStreamKey(hostId, stream.params),
+    queryFn: skipToken,
+    meta: STREAM_META
+  }))
+}
+
+export function activeTaskStreamEntries(hostId: string, streams: readonly TaskStream[]) {
+  return streams.map((stream) => {
+    const queryKey = taskStreamKey(hostId, stream.params)
+    return { queryKey, queryHash: hashKey(queryKey) }
+  })
+}
+
+export function serializedTaskStreams(
+  ready: boolean,
+  input: Omit<StreamInput, 'tab' | 'repoKey' | 'linearTeamKey'> & {
+    tab: TasksTab | 'board'
+    selectedRepoIds: ReadonlySet<string>
+    selectedLinearTeamIds: ReadonlySet<string>
+  }
+): string {
+  if (!ready || input.tab === 'board') {
+    return '[]'
+  }
+  return JSON.stringify(
+    taskStreams({
+      ...input,
+      tab: input.tab,
+      searchText: input.searchText.trim(),
+      repoKey: [...input.selectedRepoIds].sort().join('\n'),
+      linearTeamKey: [...input.selectedLinearTeamIds].sort().join('\n')
+    })
+  )
 }

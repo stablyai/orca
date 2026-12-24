@@ -9,7 +9,7 @@ import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/b
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { ListedBot } from '../bots/host-bots-operations'
+import type { ListedBot } from '../bots/core/host-bots-operations'
 import { MobileLinkShareFlow } from '../bots/sharing/MobileBotSharing'
 import { MobileSharedLinks, type SharedLinkOpen } from '../bots/sharing/MobileSharedLinks'
 import type { HostScreenController } from './use-host-screen-controller'

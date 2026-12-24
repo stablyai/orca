@@ -1,6 +1,7 @@
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import {
@@ -9,10 +10,15 @@ import {
 } from './native-chat/agent-session/open-mobile-structured-session'
 import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
+import { translate } from '../i18n/mobile-i18n'
 import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { pendingSelectionTabId, withoutPendingTabId } from './tabs/pending-session-selection'
+import {
+  keepReturnedFile,
+  pendingSelectionTabId,
+  withoutPendingTabId
+} from './tabs/pending-session-selection'
 import type { useMobileSessionTabSwitching } from './tabs/use-mobile-session-tab-switching'
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 
@@ -22,6 +28,12 @@ export type OpenMobileNativeSessionOptions = {
   /** Returns true when a newer pane navigation request supersedes this open. */
   isCancelled?: () => boolean
 }
+
+/** Starts the chat to open; a tab picked before it settles wins over it. `refusal`: why the host
+ *  would not, null when it failed otherwise. */
+export type MobileNativeSessionStart = (
+  hostUpdate: string
+) => Promise<StructuredSessionOpenSource | { refusal: string | null }>
 
 export function useMobileStructuredSessionOpening(
   scope: Pick<
@@ -59,7 +71,10 @@ export function useMobileStructuredSessionOpening(
     }
   }, [owner])
   return useCallback(
-    async (source: StructuredSessionOpenSource, options?: OpenMobileNativeSessionOptions) => {
+    async (
+      opening: StructuredSessionOpenSource | MobileNativeSessionStart,
+      options?: OpenMobileNativeSessionOptions
+    ) => {
       if (!client || connState !== 'connected' || client.getState() !== 'connected') {
         return
       }
@@ -78,6 +93,11 @@ export function useMobileStructuredSessionOpening(
         sourceId !== failedTabId &&
         scope.sessionTabsRef.current.some((tab) => tab.id === sourceId)
       ) {
+        keepReturnedFile(scope.pendingSelectionRef, sourceId)
+        // A late acknowledgement of the visible tab must not cancel this newer open.
+        if (pendingSelectionTabId(scope.pendingSelectionRef.current) === sourceId) {
+          scope.pendingSelectionRef.current = null
+        }
         scope.selectedSessionTabIdRef.current = sourceId
       }
       const selected = scope.selectedSessionTabIdRef.current
@@ -91,6 +111,17 @@ export function useMobileStructuredSessionOpening(
         (selected === null && failedTabId !== undefined
           ? true
           : scope.selectedSessionTabIdRef.current === selected)
+      const source = typeof opening === 'function' ? await opening(hostUpdate.message) : opening
+      if (!current()) {
+        return
+      }
+      if ('refusal' in source) {
+        showToast(
+          source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'),
+          3_000
+        )
+        return
+      }
       const result = await openMobileStructuredSession({
         client,
         source,
@@ -122,6 +153,9 @@ export function useMobileStructuredSessionOpening(
           }
           switchSessionTab(tab, { activate: false })
         }
+      } else if (result.kind === 'room') {
+        // The workspace router adds this route's server, so the room opens on the same computer.
+        router.push(botGroupRouteHref(hostId, result.groupId, undefined, result.threadId))
       } else if (result.kind === 'failed' && result.failure.reason === 'workspace-missing') {
         router.replace(hostRouteWithNotice(hostId, 'worktree-missing'))
       } else if (result.kind === 'failed') {

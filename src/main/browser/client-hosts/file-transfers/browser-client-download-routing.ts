@@ -100,11 +100,6 @@ export function setBrowserClientRouteWebContentsProbe(
   isClientRouteWebContents = probe
 }
 
-export function resetBrowserClientDownloadRouting(): void {
-  routersByEnvironmentId.clear()
-  isClientRouteWebContents = null
-}
-
 export function routeBrowserClientDownload(
   input: BrowserClientDownloadRouteInput
 ): BrowserClientDownloadDecision {

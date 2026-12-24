@@ -4,7 +4,10 @@ import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
-import { reconcilePtySizeAcrossFrames } from '../../viewport/pty-size-reconcile'
+import {
+  reconcilePtySizeAcrossFrames,
+  type PtySizeReconcileHandle
+} from '../../viewport/pty-size-reconcile'
 import { shouldClaimRemoteDesktopViewport } from '../../viewport/remote-desktop-viewport-claim'
 import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
 
@@ -19,6 +22,16 @@ function readVisibleProposedTerminalGrid(
     return null
   }
   return session.readProposedTerminalGrid()
+}
+
+export type PtyResizeGeometry = {
+  ptySizeReconcileHandle: PtySizeReconcileHandle | null
+  pendingGeometryReportRaf: number | null
+  lastObservedDesktopGrid: { cols: number; rows: number } | null
+  handleObservedPaneGeometry: () => void
+  geometryReportObserver: ResizeObserver | null
+  reconcilePtySizeAfterSpawn: (ptyId: string, spawnCols: number, spawnRows: number) => void
+  cancelScheduledConnectFrame: () => void
 }
 
 export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
