@@ -10,6 +10,7 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   encodePersistedAgentSessionProviderHandleChain
 } from '../provider-handles/agent-session-provider-handle'
+import { decodeEarlierProviderHandleChains } from '../provider-switch/agent-session-earlier-provider-handle-chain'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionBotContextKeys, AgentSessionRecord } from '../agent-session-record'
@@ -82,6 +83,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     lastTurn,
     instructionsKey,
     botContextKeys: rawContextKeys,
+    earlierProviderHandleChains: rawEarlierChains,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
@@ -91,6 +93,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey = isKey(instructionsKey)
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
+  const earlierProviderHandleChains = decodeEarlierProviderHandleChains(rawEarlierChains)
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {
     record: {
@@ -99,6 +102,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
+      ...(earlierProviderHandleChains ? { earlierProviderHandleChains } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
@@ -110,6 +114,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (reopenedAt !== undefined && !validReopen) ||
       (instructionsKey !== undefined && !validKey) ||
       (rawContextKeys !== undefined && botContextKeys === undefined) ||
+      JSON.stringify(rawEarlierChains) !== JSON.stringify(earlierProviderHandleChains) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }
 }

@@ -25,12 +25,18 @@ export type PersistedAgentSessionLease = Omit<AgentSessionLease, 'runtimeKind' |
 /** A record as a row stores it. Decode through `decodePersistedAgentSessionRecord`. */
 export type PersistedAgentSessionRecord = Omit<
   AgentSessionRecord,
-  'lease' | 'providerHandleChain' | 'sleptAt' | 'reopenedAt' | 'lastTurn'
+  | 'lease'
+  | 'providerHandleChain'
+  | 'earlierProviderHandleChains'
+  | 'sleptAt'
+  | 'reopenedAt'
+  | 'lastTurn'
 > & {
   lease: PersistedAgentSessionLease
   sleptAt?: unknown
   reopenedAt?: unknown
   lastTurn?: unknown
+  earlierProviderHandleChains?: unknown
   providerHandleChain: PersistedAgentSessionProviderHandleLink[]
 }
 

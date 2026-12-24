@@ -224,7 +224,10 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
 }
 
 function projectedAccountHome(ownership: StructuredProviderSessionOwnership) {
-  const home = acquiredAccountHome(ownership.sessionId) ?? ownership.key.home
+  const home =
+    (ownership.provider === 'claude' && !ownership.priorProviderSwitch
+      ? acquiredAccountHome(ownership.sessionId)
+      : undefined) ?? ownership.key.home
   if (!home) {
     return undefined
   }

@@ -15,6 +15,11 @@ import {
   type AgentSessionProviderHandoff,
   type StructuredAgentSessionStagedTargetSelection
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  appendEarlierProviderHandleSnapshots,
+  earlierProviderHandleSnapshots,
+  withoutEarlierProviderHandleSnapshots
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-earlier-provider-handle-chain'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {
@@ -71,6 +76,17 @@ export function canRestorePreviousProviderHandleChain(
   )
 }
 
+function handoffSnapshots(handoff: AgentSessionProviderHandoff | undefined) {
+  if (!handoff?.previousAccountHome) {
+    return []
+  }
+  const chain = decodePersistedAgentSessionProviderHandleChain(handoff.previousHandleChain)
+  const provider = chain?.at(-1)?.handle.agent
+  return chain && provider === handoff.fromProvider
+    ? earlierProviderHandleSnapshots(provider, handoff.previousAccountHome, chain)
+    : []
+}
+
 /** Commits a harness switch once no live provider process owns the record. */
 export function commitAgentSessionProviderSwitch(
   record: AgentSessionRecord,
@@ -81,6 +97,7 @@ export function commitAgentSessionProviderSwitch(
   }
   const {
     providerHandoff: previousHandoff,
+    earlierProviderHandleChains: previousEarlier,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,
     pendingAccountMove: _pendingAccountMove,
@@ -113,12 +130,17 @@ export function commitAgentSessionProviderSwitch(
       ? (decodePersistedAgentSessionProviderHandleChain(previousHandoff.previousHandleChain) ?? [])
       : []
     const restoredBoundary = previousHandoff.previousContextBoundary
+    const earlier = withoutEarlierProviderHandleSnapshots(
+      previousEarlier ?? [],
+      earlierProviderHandleSnapshots(commit.provider, commit.accountHome, restoredChain)
+    )
     return {
       ...kept,
       providerSwitchedAtFence: nextFence,
       provider: commit.provider,
       accountHome: commit.accountHome,
       providerHandleChain: restoredChain,
+      ...(earlier.length ? { earlierProviderHandleChains: earlier } : {}),
       ...(restoredBoundary ? { providerContextBoundary: restoredBoundary } : {}),
       lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
@@ -134,12 +156,17 @@ export function commitAgentSessionProviderSwitch(
     afterFence: nextFence,
     clearedAt: commit.now
   }
+  const earlier = appendEarlierProviderHandleSnapshots(
+    appendEarlierProviderHandleSnapshots(previousEarlier ?? [], handoffSnapshots(previousHandoff)),
+    earlierProviderHandleSnapshots(record.provider, record.accountHome, record.providerHandleChain)
+  )
   return {
     ...kept,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,
     providerHandleChain: [],
+    ...(earlier.length ? { earlierProviderHandleChains: earlier } : {}),
     providerContextBoundary: nextBoundary,
     lease: nextLease,
     ...(cleanOptions ? { options: cleanOptions } : {}),
@@ -158,8 +185,16 @@ export function clearAgentSessionProviderHandoff(
   if (!record.providerHandoff) {
     return record
   }
-  const { providerHandoff: _cleared, ...rest } = record
-  return { ...rest, updatedAt: now }
+  const { providerHandoff, earlierProviderHandleChains, ...rest } = record
+  const earlier = appendEarlierProviderHandleSnapshots(
+    earlierProviderHandleChains ?? [],
+    handoffSnapshots(providerHandoff)
+  )
+  return {
+    ...rest,
+    ...(earlier.length ? { earlierProviderHandleChains: earlier } : {}),
+    updatedAt: now
+  }
 }
 
 export type AgentSessionProviderSwitchCommand =

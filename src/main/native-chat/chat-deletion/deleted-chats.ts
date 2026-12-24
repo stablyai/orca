@@ -11,7 +11,7 @@ export type DeletedChat = {
   conversations: DeletedChatConversation[]
 }
 
-const conversationKey = (conversation: DeletedChatConversation): string =>
+export const deletedChatConversationKey = (conversation: DeletedChatConversation): string =>
   `${conversation.provider}\0${conversation.providerSessionId}`
 
 /** The host's deleted chats, in memory: loaded with the store, added to by each delete's commit. */
@@ -26,12 +26,12 @@ export class DeletedChats {
   add = (chat: DeletedChat): void => {
     chat.sessionIds.forEach((id) => this.sessions.add(id))
     chat.conversations.forEach((conversation) =>
-      this.conversations.add(conversationKey(conversation))
+      this.conversations.add(deletedChatConversationKey(conversation))
     )
   }
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
 
   hasConversation = (conversation: DeletedChatConversation): boolean =>
-    this.conversations.has(conversationKey(conversation))
+    this.conversations.has(deletedChatConversationKey(conversation))
 }

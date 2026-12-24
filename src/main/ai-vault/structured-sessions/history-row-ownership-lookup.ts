@@ -6,7 +6,10 @@ import {
 import type { StructuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
 import { ORCA_CLI_BASENAME } from '../../../shared/cli/orca-cli-invocations'
 import { commandName, commandProgramIndex, shellCommands } from './shell-command-words'
-import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  decodePersistedAgentSessionProviderHandleChain,
+  type StructuredAgentId
+} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
@@ -173,13 +176,36 @@ const ownershipKey = (ownership: { provider: string; providerSessionId: string }
   `${ownership.provider}\0${ownership.providerSessionId}`
 
 // Every link of a chat whose agent lists history, as `listStructuredProviderSessionOwnership` keys it.
-const ownershipKeys: AgentSessionConversationKeys = ({ provider, providerHandleChain }) => {
+const ownershipKeys: AgentSessionConversationKeys = ({
+  provider,
+  providerHandleChain,
+  earlierProviderHandleChains
+}) => {
+  const keys: string[] = []
   const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-  return history
-    ? providerHandleChain.map((link) =>
+  if (history) {
+    for (const link of providerHandleChain) {
+      keys.push(
         ownershipKey({ provider, providerSessionId: history.rowSessionId(link) }).toLowerCase()
       )
-    : []
+    }
+  }
+  for (const entry of earlierProviderHandleChains ?? []) {
+    const earlierHistory = structuredAgentRuntimeMetadata(entry.provider)?.sessionHistory
+    const chain = decodePersistedAgentSessionProviderHandleChain(entry.handleChain)
+    if (!earlierHistory || !chain) {
+      continue
+    }
+    for (const link of chain) {
+      keys.push(
+        ownershipKey({
+          provider: entry.provider,
+          providerSessionId: earlierHistory.rowSessionId(link)
+        }).toLowerCase()
+      )
+    }
+  }
+  return keys
 }
 
 /** One history row agent can correspond to several chat providers. */

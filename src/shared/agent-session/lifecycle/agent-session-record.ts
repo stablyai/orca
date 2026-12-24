@@ -46,6 +46,7 @@ import {
 } from './accounts/agent-session-account-home'
 
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
+import type { AgentSessionEarlierProviderHandleChain } from './provider-switch/agent-session-earlier-provider-handle-chain'
 import {
   hasValidOptionalProviderSwitchFields,
   isAgentSessionOptions,
@@ -132,6 +133,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The agent this session names, whether this build can run it or not. */
   provider: string
   providerHandleChain: AgentSessionProviderHandleLink[]
+  /** Chains held before earlier harness switches, kept after handoff clears so History still owns their transcripts. */
+  earlierProviderHandleChains?: AgentSessionEarlierProviderHandleChain[]
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome
   /** Where the latest proven runtime actually launched; absent before any or from older hosts. */
@@ -184,8 +187,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
 const MAX_ID_LENGTH = 512
 /** A death evidence's `detail` past this fails a load, so whoever writes one cuts it here. */
 export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
-const MAX_LAUNCH_ENV_ENTRIES = 256
-const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
+export { isAgentSessionLaunchEnv } from './records/agent-session-launch-env'
 export { isAgentSessionId }
 
 const isBoundedString = (value: unknown, max: number): value is string =>
@@ -239,22 +241,6 @@ export function isAgentSessionProcessIdentity(
         (identity.processStartTimeMs as number) >= 0)) &&
     isBoundedString(identity.spawnToken, MAX_ID_LENGTH) &&
     (identity.runtime === undefined || isBoundedString(identity.runtime, MAX_ID_LENGTH))
-  )
-}
-
-export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLaunchEnv {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const entries = Object.entries(value)
-  return (
-    entries.length <= MAX_LAUNCH_ENV_ENTRIES &&
-    entries.every(
-      ([key, entry]) =>
-        isBoundedString(key, MAX_ID_LENGTH) &&
-        typeof entry === 'string' &&
-        entry.length <= MAX_LAUNCH_ENV_VALUE_LENGTH
-    )
   )
 }
 
