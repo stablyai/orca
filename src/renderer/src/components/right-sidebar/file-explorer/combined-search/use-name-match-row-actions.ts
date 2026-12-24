@@ -7,6 +7,7 @@ import {
 } from '@/lib/files/drop/workspace-file-drag'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '../tree/file-explorer-types'
@@ -143,6 +144,9 @@ export function useNameMatchRowActions({
         getFileExplorerOperationExecutionHostId(owner),
         owner?.kind === 'runtime' ? owner.environmentId : undefined
       )
+      if (canDragOutFile(node, 1)) {
+        writeFileExplorerDragOut(event.dataTransfer, node)
+      }
       event.dataTransfer.effectAllowed = 'copyMove'
     },
     []

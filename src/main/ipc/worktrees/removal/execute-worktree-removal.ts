@@ -30,6 +30,7 @@ import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/w
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
+import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
 import type {
   ArchiveHookOverride,
   ArchiveHookSkipped
@@ -75,8 +76,9 @@ export async function executeWorktreeRemoval(
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
-  const [hooks, preloadedLinkedPaths] = await Promise.all([
+  const [hooks, archiveOnlyInCheckout, preloadedLinkedPaths] = await Promise.all([
     getEffectiveHooksAsync(repo),
+    hasCheckoutOnlyArchiveHook(repo, worktreePath),
     getWorktreeSharedLinkPathsAsync(repo)
   ])
   const registeredWorktrees = await listGitWorktreesStrict(
@@ -164,7 +166,8 @@ export async function executeWorktreeRemoval(
       args.worktreeId,
       canonicalWorktreePath,
       args.force,
-      removalHostId
+      removalHostId,
+      args.allowUnverifiedPtyStop
     )
     const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
     let removalCompleted = false
@@ -175,12 +178,10 @@ export async function executeWorktreeRemoval(
       })
     try {
       if (!args.requireMissingCheckout) {
-        await verifyStaleRemoval(
-          repo,
-          canonicalWorktreePath,
-          localWorktreeGitOptions,
-          args.force ?? false
-        )
+        await verifyStaleRemoval(repo, canonicalWorktreePath, localWorktreeGitOptions, {
+          force: args.force ?? false,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop
+        })
         await stopSessions()
       }
       removalResult = await removeStaleLocalWorktreeRegistration({
@@ -190,6 +191,7 @@ export async function executeWorktreeRemoval(
         registeredWorktree,
         deleteBranch,
         force: args.force === true,
+        discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
         requireMissingCheckout: args.requireMissingCheckout === true
       })
       if (removalResult.replacementCheckoutAtPath) {
@@ -219,6 +221,7 @@ export async function executeWorktreeRemoval(
     runtime.clearOptimisticReconcileToken(args.worktreeId)
     clearFailedWorktreeRemovalRecord(args.worktreeId)
     await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
       deleteBranch,
       hostId: removalHostId
@@ -273,6 +276,8 @@ export async function executeWorktreeRemoval(
         })
       }
     }
+  } else if (archiveOnlyInCheckout) {
+    archiveHookSkipped = { reason: 'checkout-only' }
   }
 
   const archiveHookOutcome = {
@@ -286,7 +291,7 @@ export async function executeWorktreeRemoval(
     registeredWorktree.prunable !== true &&
     !(args.force === true && process.platform === 'win32') &&
     !willCheckOrRunArchiveHook &&
-    !(!args.force && Boolean(removedMeta?.taskFolderMembers)) &&
+    !removedMeta?.taskFolderMembers &&
     !args.expectedCheckout
   return removeRegisteredLocalWorktree(
     context,

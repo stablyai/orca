@@ -55,25 +55,6 @@ export async function listWorktreeGraph(
   }
 }
 
-export async function listWorktreesUnshared(
-  repoPath: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<GitWorktreeInfo[]> {
-  try {
-    const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
-    const visibleWorktrees = options.includeCreatePreparations
-      ? worktrees
-      : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-    return await annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
-  } catch (err) {
-    if (await isTrueEmptyWorktreeListing(repoPath, err)) {
-      return []
-    }
-    console.warn(`[git/worktree] listWorktrees failed for ${repoPath}:`, err)
-    return []
-  }
-}
-
 /** Only a missing path or confirmed non-repo permits an authoritative empty listing. */
 export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown): Promise<boolean> {
   if (getErrorCode(err) === 'ENOENT') {

@@ -185,6 +185,57 @@ async function removeJournalOwnedSkill(
   await filesystem.remove(path)
 }
 
+/** Before a delete: otherwise recovery finds the skill gone and restores the version it replaced. */
+export async function settleSkillInstallBeforeDelete(
+  stateDirectory: string,
+  canonicalPath: string,
+  filesystem: SkillInstallFilesystem
+): Promise<void> {
+  const journal = await readSkillInstallRecoveryJournal(stateDirectory, canonicalPath).catch(
+    (error: unknown) => {
+      // Recovery never acts on an invalid journal; an unreadable one may be valid later.
+      if (isFilesystemError(error)) {
+        throw error
+      }
+      return null
+    }
+  )
+  if (!journal?.backupDigest || !(await skillInstallPathExists(journal.backupPath))) {
+    return
+  }
+  const backup = await filesystem
+    .observeSkill(journal.backupPath, journal.backupFileModes)
+    .catch((error: unknown) => {
+      if (isFilesystemError(error)) {
+        throw error
+      }
+      return null
+    })
+  if (backup?.observedDigest !== journal.backupDigest) {
+    return
+  }
+  try {
+    await recoverSkillInstallTransaction(stateDirectory, canonicalPath, filesystem)
+  } catch (error) {
+    if (!(await skillInstallPathExists(canonicalPath))) {
+      throw error
+    }
+    // An edited skill never matches the update, so drop the replaced version directly.
+    await filesystem.remove(journal.stagingPath)
+    await removeJournalOwnedSkill(
+      journal.backupPath,
+      journal.backupDigest,
+      journal.backupFileModes,
+      filesystem
+    )
+    await rm(skillInstallJournalPath(stateDirectory, canonicalPath), { force: true })
+  }
+}
+
+function isFilesystemError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code !== 'ENOENT'
+}
+
 export async function recoverSkillInstallTransaction(
   stateDirectory: string,
   canonicalPath: string,
