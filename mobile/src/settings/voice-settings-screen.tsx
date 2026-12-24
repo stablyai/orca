@@ -70,6 +70,8 @@ export default function VoiceSettingsScreen({
   const requestEpoch = useRef(0)
   const pendingChanges = useRef(0)
   const rereadWhenSettled = useRef(false)
+  // The last setup the host sent. `setup` can also hold changes it never accepted.
+  const confirmedSetup = useRef<MobileSpeechSetup | null>(null)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
@@ -93,6 +95,7 @@ export default function VoiceSettingsScreen({
       if (epoch !== requestEpoch.current) {
         return undefined
       }
+      confirmedSetup.current = next
       setSetup(next)
       setLoadError(null)
       setHostTooOld(false)
@@ -118,15 +121,17 @@ export default function VoiceSettingsScreen({
 
   // Only the newest change's reply is applied; after a skipped reply or a failure, re-read once all changes settle.
   const sendChange = useCallback(
-    async <T,>(
-      send: () => Promise<T>
+    async (
+      send: () => Promise<MobileSpeechSetup>
     ): Promise<
-      { ok: true; reply: T; latest: boolean } | { ok: false; error: unknown; latest: boolean }
+      | { ok: true; reply: MobileSpeechSetup; latest: boolean }
+      | { ok: false; error: unknown; latest: boolean }
     > => {
       const epoch = ++requestEpoch.current
       pendingChanges.current += 1
       try {
         const reply = await send()
+        confirmedSetup.current = reply
         const latest = epoch === requestEpoch.current
         rereadWhenSettled.current ||= !latest
         return { ok: true, reply, latest }
@@ -150,7 +155,6 @@ export default function VoiceSettingsScreen({
         return
       }
       setError(null)
-      const before = setup
       setSetup((prev) => (prev ? withDictationChange(prev, params) : prev))
       const result = await sendChange(() => operations.configure(params))
       if (!result.latest) {
@@ -160,11 +164,11 @@ export default function VoiceSettingsScreen({
         setSetup(result.reply)
       } else {
         // The re-read can fail too, which would leave the unsaved value showing.
-        setSetup(before)
+        setSetup(confirmedSetup.current)
         setError(result.error instanceof Error ? { message: result.error.message } : 'updateFailed')
       }
     },
-    [operations, sendChange, setup]
+    [operations, sendChange]
   )
 
   const handleUseModel = useCallback(

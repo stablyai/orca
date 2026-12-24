@@ -6,6 +6,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { toast } from 'sonner'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
@@ -352,9 +353,12 @@ export function VoicePane({
                   refreshModelStates()
                 }}
                 onCleared={() => {
-                  // Another model may have been picked while the key was being cleared.
-                  const currentId = voiceSettingsRef.current.sttModel
-                  if (catalog.find((m) => m.id === currentId)?.provider === 'deepgram') {
+                  // Another model may have been picked while the key was being cleared. The ref also keeps
+                  // picks whose write failed, so the saved selection must be a Deepgram model too.
+                  const savedId = useAppStore.getState().settings?.voice?.sttModel
+                  const isDeepgram = (id: string | undefined): boolean =>
+                    catalog.find((m) => m.id === id)?.provider === 'deepgram'
+                  if (isDeepgram(voiceSettingsRef.current.sttModel) && isDeepgram(savedId)) {
                     updateVoiceSettings({ sttModel: '' })
                   }
                   refreshModelStates()
