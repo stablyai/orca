@@ -3,7 +3,9 @@ import {
   arrangeBotSidebarEntries,
   countActiveBotSidebarFilters,
   DEFAULT_BOT_SIDEBAR_VIEW,
+  normalizeBotSidebarPinnedKeys,
   normalizeBotSidebarView,
+  withBotSidebarPinnedKeys,
   withoutPoppedOutBots,
   type BotSidebarEntryActivity
 } from './bot-sidebar-view'
@@ -74,16 +76,18 @@ describe('Bot options saved and relayed values', () => {
     const old = { sortBy: 'recent', hidePausedBots: true, hideSleepingWorkers: false }
     expect(normalizeBotSidebarView(old)).toEqual({
       ...old,
+      pinnedOnly: false,
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false
     })
-    expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
-      DEFAULT_BOT_SIDEBAR_VIEW
-    )
+    expect(
+      normalizeBotSidebarView({ sortBy: 'future', pinnedOnly: 'yes', hideSleepingBots: 'yes' })
+    ).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
     expect(normalizeBotSidebarView(undefined)).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
     // A client from before the field still writes its options.
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
+    expect(BotSidebarViewParam.safeParse({ ...old, pinnedOnly: true }).success).toBe(true)
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {
@@ -177,5 +181,122 @@ describe('Bot options saved and relayed values', () => {
     ])
     const recent = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'recent' as const }
     expect(ids(arrangeBotSidebarEntries(entries, recent, activityOf))).toEqual(ids(entries))
+  })
+
+  it('normalizes and updates pinned entry keys without mutating or breaking identity on no-ops', () => {
+    expect(normalizeBotSidebarPinnedKeys(undefined)).toEqual([])
+    expect(normalizeBotSidebarPinnedKeys(['local/a', '', 42, 'local/a', 'runtime:g16/b'])).toEqual([
+      'local/a',
+      'runtime:g16/b'
+    ])
+
+    const initial = ['local/a']
+    expect(withBotSidebarPinnedKeys(initial, ['local/a'], true)).toBe(initial)
+    expect(withBotSidebarPinnedKeys(initial, ['local/missing'], false)).toBe(initial)
+
+    const added = withBotSidebarPinnedKeys(initial, ['local/b', 'local/a', ''], true)
+    expect(added).toEqual(['local/a', 'local/b'])
+
+    const removed = withBotSidebarPinnedKeys(added, ['local/a'], false)
+    expect(removed).toEqual(['local/b'])
+  })
+
+  it('keeps pinned bots at the top across all sort modes and filters with Pinned only', () => {
+    const entries: Entry[] = [
+      bot('delta', 'local'),
+      bot('charlie', 'local'),
+      bot('bravo', 'local'),
+      bot('alpha', 'local'),
+      bot('echo', 'local'),
+      bot('foxtrot', 'local'),
+      bot('golf', 'local'),
+      bot('hotel', 'local')
+    ]
+    const facts: Record<string, Omit<BotSidebarEntryActivity, 'asleep'>> = {
+      delta: { signal: 'attention', activityAt: 800 },
+      charlie: { signal: 'unread', activityAt: 700 },
+      bravo: { signal: 'working', activityAt: 600 },
+      alpha: { signal: null, activityAt: 500 },
+      echo: { signal: null, activityAt: 400 },
+      foxtrot: { signal: null, activityAt: 300 },
+      golf: { signal: 'working', activityAt: 200 },
+      hotel: { signal: null, activityAt: 100 }
+    }
+    const activityOf = (entry: Entry): BotSidebarEntryActivity => ({
+      asleep: false,
+      ...facts[entry.id]!
+    })
+
+    // Pin two of eight bots and verify pinned-first across every sort mode.
+    const twoPinned = new Set(['golf', 'echo'])
+    const isTwoPinned = (entry: Entry) => twoPinned.has(entry.id)
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'manual' },
+          activityOf,
+          isTwoPinned
+        )
+      )
+    ).toEqual(['echo', 'golf', 'delta', 'charlie', 'bravo', 'alpha', 'foxtrot', 'hotel'])
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'name' },
+          activityOf,
+          isTwoPinned
+        )
+      )
+    ).toEqual(['echo', 'golf', 'alpha', 'bravo', 'charlie', 'delta', 'foxtrot', 'hotel'])
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
+          activityOf,
+          isTwoPinned
+        )
+      )
+    ).toEqual(['golf', 'echo', 'delta', 'charlie', 'bravo', 'alpha', 'foxtrot', 'hotel'])
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'recent' },
+          activityOf,
+          isTwoPinned
+        )
+      )
+    ).toEqual(['echo', 'golf', 'delta', 'charlie', 'bravo', 'alpha', 'foxtrot', 'hotel'])
+
+    // Enable Pinned only -> only the two pinned bots appear.
+    const pinnedOnlyView = { ...DEFAULT_BOT_SIDEBAR_VIEW, pinnedOnly: true }
+    expect(countActiveBotSidebarFilters(pinnedOnlyView)).toBe(1)
+    expect(ids(arrangeBotSidebarEntries(entries, pinnedOnlyView, activityOf, isTwoPinned))).toEqual(
+      ['echo', 'golf']
+    )
+
+    // Unpin one -> list immediately shrinks to one.
+    const onePinned = new Set(['golf'])
+    const isOnePinned = (entry: Entry) => onePinned.has(entry.id)
+    expect(ids(arrangeBotSidebarEntries(entries, pinnedOnlyView, activityOf, isOnePinned))).toEqual(
+      ['golf']
+    )
+
+    // Turn off Pinned only -> all eight appear again with the remaining pinned bot at the top.
+    expect(
+      ids(arrangeBotSidebarEntries(entries, DEFAULT_BOT_SIDEBAR_VIEW, activityOf, isOnePinned))
+    ).toEqual(['golf', 'delta', 'charlie', 'bravo', 'alpha', 'echo', 'foxtrot', 'hotel'])
+
+    // Pinned only with 0 pinned bots returns an empty list cleanly.
+    expect(ids(arrangeBotSidebarEntries(entries, pinnedOnlyView, activityOf, () => false))).toEqual(
+      []
+    )
   })
 })

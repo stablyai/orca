@@ -17,7 +17,7 @@ import {
 } from './MobileBotsSectionHeader'
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
 import { ensureBotHomeChat } from './host-bots-read'
-import { setHostBotsShownAll } from './host-bots-shown-all-store'
+import { setHostBotsIgnorePinnedOnly, setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
@@ -123,7 +123,19 @@ export function useMobileBotsListParts(
   const footer = (section: Section, collapsedKeys: ReadonlySet<string>): ReactElement | null =>
     section.endLines &&
     !((section.count ?? 0) > 0 && collapsedKeys.has(section.collapseKey ?? section.key)) ? (
-      <MobileBotsListEnd lines={section.endLines} underRows={section.data.length > 0} />
+      <MobileBotsListEnd
+        lines={section.endLines}
+        underRows={section.data.length > 0}
+        onAction={
+          hostId
+            ? (kind) => {
+                if (kind === 'show-all-bots') {
+                  setHostBotsIgnorePinnedOnly(hostId, true)
+                }
+              }
+            : undefined
+        }
+      />
     ) : null
   /** A bot group's row, or a bot's chat or paging row; null for every other row. */
   const groupRow = (

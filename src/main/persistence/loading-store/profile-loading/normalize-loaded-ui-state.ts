@@ -1,6 +1,7 @@
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
+import { normalizeBotSidebarPinnedKeys } from '../../../../shared/bots/bot-sidebar-view'
 import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
 import { migrateExplorerDisplayRoots } from '../../../../shared/file-listing/file-explorer-display-root'
 import '../../../../shared/orca-profiles/constants'
@@ -247,6 +248,7 @@ export function normalizeLoadedUiState(
     notificationsMutedByWorktree: normalizeNotificationsMutedByWorktree(
       parsed.ui?.notificationsMutedByWorktree
     ),
+    botSidebarPinnedKeys: normalizeBotSidebarPinnedKeys(parsed.ui?.botSidebarPinnedKeys),
     workspaceStatuses,
     _workspaceStatusesDefaultOrderMigrated: true,
     _workspaceStatusesReorderedDefaultRepaired: true,

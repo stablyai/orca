@@ -190,6 +190,7 @@ function BotSidebarSearchPanel({
     ['botSidebarView', 'botsVisibleHostIds'],
     (s) =>
       s.botsVisibleHostIds !== null ||
+      s.botSidebarView.pinnedOnly ||
       s.botSidebarView.hideSleepingBots ||
       s.botSidebarView.hidePoppedOutBots ||
       s.botSidebarView.hideSharedBots

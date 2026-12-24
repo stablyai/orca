@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
-import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostProjectCatalog } from './use-host-project-catalog'
 import { useWorkspaceSections } from '../../worktree/use-workspace-sections'
@@ -29,8 +28,11 @@ import type { HostSidebarFeed } from '../sidebar-feed/use-host-sidebar-feed'
 import type { HostScreenState } from '../use-host-screen-state'
 import { isProjectListRow, type HostBotListing } from '../../bots/host-bot-sections'
 import { useHostBotSections } from '../../bots/use-host-bot-sections'
-import { useHostBotsShownAll } from '../../bots/host-bots-shown-all-store'
-import { drawnHostBotSections } from '../../bots/host-bots-cap'
+import {
+  setHostBotsIgnorePinnedOnly,
+  useHostBotsShownAll
+} from '../../bots/host-bots-shown-all-store'
+import { combineHostListSections, type HostListSections } from './combine-host-bot-sections'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -73,19 +75,7 @@ type BaseListInputs = HostListSectionsInputs & {
   lastVisited: LastVisitedWorktreeOnHost | null
 }
 
-export type HostListSections = {
-  sections: Section[]
-  rawSections: Section[]
-  uniqueRepos: WorkspaceSectionRepo[]
-  hiddenProjects: ReturnType<typeof indexHiddenProjects>
-  repoById: ReadonlyMap<string, SectionRepo>
-  collapsedGroups: Set<string>
-  projectOrderBy: ProjectOrderBy
-  /** A search's paused bots the Bot options hide, when they are its only bot matches. */
-  pausedBotMatches?: number
-  /** Lists those paused bots for this search. */
-  showPausedBots?: () => void
-}
+export type { HostListSections }
 
 function useCollapsedGroups(state: HostScreenState): Set<string> {
   return useMemo(() => new Set(state.view.collapsedGroups), [state.view.collapsedGroups])
@@ -294,7 +284,10 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
   const shownAll = useHostBotsShownAll(inputs.hostId)
   const { search } = state
   const showPausedBots = useCallback(() => setShowPausedFor(search), [search])
-  // Left out before the list is planned, as the desktop's are, so counts and empty sections follow its rules.
+  const showAllBots = useCallback(
+    () => inputs.hostId && setHostBotsIgnorePinnedOnly(inputs.hostId, true),
+    [inputs.hostId]
+  )
   const listRows = useMemo(
     () =>
       botSections.listedIdentities.size === 0
@@ -311,20 +304,16 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     botListedIdentities: botSections.listedIdentities,
     lastVisited
   })
-  return useMemo(() => {
-    const paused = botSections.pausedMatches
-      ? { pausedBotMatches: botSections.pausedMatches, showPausedBots }
-      : {}
-    if (botSections.sections.length === 0) {
-      return { ...base, ...paused }
-    }
-    // Only what the list draws is capped; the full section keeps its counts and statuses.
-    const drawn = drawnHostBotSections(botSections, inputs.capBots, shownAll)
-    return {
-      ...base,
-      ...paused,
-      sections: [...drawn, ...base.sections],
-      rawSections: [...botSections.sections, ...base.rawSections]
-    }
-  }, [base, botSections, showPausedBots, inputs.capBots, shownAll])
+  return useMemo(
+    () =>
+      combineHostListSections(
+        base,
+        botSections,
+        showPausedBots,
+        inputs.hostId ? showAllBots : undefined,
+        inputs.capBots,
+        shownAll
+      ),
+    [base, botSections, showPausedBots, showAllBots, inputs.hostId, inputs.capBots, shownAll]
+  )
 }

@@ -155,6 +155,8 @@ function ownerInputs(
   const botsEnabled = selectBotsListed(state)
   const hideBotCreatedWorkspaces =
     state.hideBotCreatedWorkspaces !== false || !selectProjectsListed(state)
+  const pinnedOnly = state.botSidebarView?.pinnedOnly === true
+  const pinnedKeys = pinnedOnly ? new Set(state.botSidebarPinnedKeys) : null
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
@@ -164,6 +166,7 @@ function ownerInputs(
     entryKey: entry.entryKey,
     home: entry.home,
     hidden:
+      (pinnedKeys !== null && !pinnedKeys.has(entry.entryKey)) ||
       (hidePausedBots && entry.paused) ||
       (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
       (hidePoppedOut &&

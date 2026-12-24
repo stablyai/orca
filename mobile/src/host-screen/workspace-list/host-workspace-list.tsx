@@ -320,6 +320,8 @@ export function HostWorkspaceList({
         activeFilterCount={controller.activeFilterCount}
         pausedBotMatches={sectionsResult.pausedBotMatches}
         onShowPausedBots={sectionsResult.showPausedBots}
+        pinnedOnlyHiddenBotMatches={sectionsResult.pinnedOnlyHiddenBotMatches}
+        onShowAllBots={sectionsResult.showAllBots}
         bottomInset={hasRows ? 0 : Math.max(bottomBarHeight, insets.bottom)}
         onClearSearch={() => state.setSearch('')}
         onReconnect={controller.reconnect}

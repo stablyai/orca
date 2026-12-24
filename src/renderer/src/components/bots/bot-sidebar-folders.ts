@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { partitionPinnedEntries } from '../../../../shared/bots/bot-sidebar-view'
 import { sanitizeRepoIcon, type RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { movingKeys } from './bot-folder-drop-plan'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
@@ -222,7 +223,8 @@ export type FolderRow<T> = { kind: 'folder'; id: string; folder: BotFolder; memb
 export function arrangeFolders<T extends { id: string }>(
   entries: readonly T[],
   layout: FolderLayout,
-  manual: boolean
+  manual: boolean,
+  isPinned?: (entry: T) => boolean
 ) {
   const byKey = new Map<string, BotFolder>()
   const buckets = new Map<string, T[]>()
@@ -242,11 +244,11 @@ export function arrangeFolders<T extends { id: string }>(
     }
   }
   function ordered(items: T[], keys: string[]): T[] {
-    if (!manual || !keys.length) {
-      return items
+    if (manual && keys.length) {
+      const positions = new Map(keys.map((key, i) => [key, i]))
+      items.sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1))
     }
-    const positions = new Map(keys.map((key, i) => [key, i]))
-    return items.sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1))
+    return isPinned ? partitionPinnedEntries(items, isPinned) : items
   }
   const visible: T[] = []
   const all: T[] = []
@@ -259,7 +261,13 @@ export function arrangeFolders<T extends { id: string }>(
         [...loose.keys()].filter((key) => !known.has(key))
       )
     : [...folders.keys(), ...loose.keys()]
-  const rootIds = order.filter((id) => folders.has(id) || loose.has(id))
+  const baseRootIds = order.filter((id) => folders.has(id) || loose.has(id))
+  const rootIds = isPinned
+    ? partitionPinnedEntries(baseRootIds, (id) => {
+        const entry = loose.get(id)
+        return entry !== undefined && isPinned(entry)
+      })
+    : baseRootIds
   for (const id of rootIds) {
     const folder = folders.get(id)
     if (!folder) {

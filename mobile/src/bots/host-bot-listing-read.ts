@@ -92,6 +92,7 @@ export async function readHostBotListing(
     bots: bots.bots,
     hideBotCreated: bots.hideBotCreated,
     view: bots.view,
+    ...(bots.pinnedKeys && bots.pinnedKeys.length > 0 ? { pinnedKeys: bots.pinnedKeys } : {}),
     workspaceLineage: links.workspaceLineage,
     worktreeLineage: links.lineage,
     ...(createRefusal ? { createRefusal } : {}),

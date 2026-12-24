@@ -115,6 +115,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsHideCliCreatedWorkspaces',
   'hideBotCreatedWorkspaces',
   'botSidebarView',
+  'botSidebarPinnedKeys',
   'botSidebarFolders',
   'botsVisibleHostIds',
   'botChatFolds',

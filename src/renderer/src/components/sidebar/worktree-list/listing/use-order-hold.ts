@@ -166,18 +166,22 @@ function useListEngaged(list: OrderHoldList): boolean {
 export function useOrderHeldWhileEngaged(
   ids: string[],
   sortBy: SortBy,
-  list: OrderHoldList = 'projects'
+  list: OrderHoldList = 'projects',
+  resetKey?: unknown
 ): string[] {
   const engaged = useListEngaged(list)
-  const [shown, setShown] = useState({ ids, sortBy })
-  // Only Recent and Smart move on their own; a mode switch applies at once, like adds and removals.
+  const [shown, setShown] = useState({ ids, sortBy, resetKey })
+  // Only Recent and Smart move on their own; a mode switch or explicit pin change applies at once.
   const holds = engaged && (sortBy === 'recent' || sortBy === 'smart')
   // Reuse an equal order: the render-time setState below would loop on a fresh array each render.
   const next =
-    holds && shown.sortBy === sortBy
-      ? { ids: mergeHeldOrder(shown.ids, ids), sortBy }
-      : { ids: reuseArrayIfEqual(shown.ids, ids), sortBy }
-  const changed = next.ids !== shown.ids || next.sortBy !== shown.sortBy
+    holds && shown.sortBy === sortBy && Object.is(shown.resetKey, resetKey)
+      ? { ids: mergeHeldOrder(shown.ids, ids), sortBy, resetKey }
+      : { ids: reuseArrayIfEqual(shown.ids, ids), sortBy, resetKey }
+  const changed =
+    next.ids !== shown.ids ||
+    next.sortBy !== shown.sortBy ||
+    !Object.is(next.resetKey, shown.resetKey)
   if (changed) {
     setShown(next)
   }

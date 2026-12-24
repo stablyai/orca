@@ -36,6 +36,8 @@ export type HostBotSectionInputs = {
   search: string
   /** The search shows paused bots the Bot options hide. */
   showPaused?: boolean
+  /** The phone lifted a desktop-relayed Pinned only filter so every bot can be seen here. */
+  ignorePinnedOnly?: boolean
   /** The Paused section lists its bots; folded, it is its header alone. */
   pausedOpen?: boolean
   /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
@@ -55,6 +57,8 @@ export type HostBotSectionInputs = {
 
 /** One bot or group of one host, drawn, before the one list arranges them. */
 export type DrawnBotEntry = {
+  /** Host-qualified sidebar entry key (`<hostId>/<id>`), for matching pinned entries. */
+  entryKey?: string
   entry:
     | { kind: 'bot'; bot: { name: string; paused: boolean } }
     | { kind: 'group'; group: { name: string } }
