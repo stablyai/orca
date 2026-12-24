@@ -10,6 +10,11 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { projectStructuredItemToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
+import {
+  createCodexApprovalProjection,
+  isSuccessfulCodexReviewCompletion,
+  withCodexApproval
+} from './codex-approval-projection'
 
 type Projection = { message: NativeChatMessage | null; questionKey: string | null }
 type ItemProjector = (item: AgentJournalRenderItem) => NativeChatMessage | null
@@ -98,10 +103,7 @@ function projectItem(
 function projectQuestions(
   items: readonly AgentJournalRenderItem[],
   project: (item: AgentJournalRenderItem) => Projection
-): {
-  messages: NativeChatMessage[]
-  receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
-} {
+) {
   // Count matching question items; a Set would hide extra same-text tool calls that were never journalled as prompts.
   const questionsByTurn = new Map<string, Map<string, number>>()
   const rows: { item: AgentJournalRenderItem; projection: Projection; turn: string }[] = []
@@ -125,6 +127,7 @@ function projectQuestions(
     }
   }
   const messages: NativeChatMessage[] = []
+  const withApproval = createCodexApprovalProjection(items)
   const receipts = new Map<string, NativeChatResolvedPrompt>()
   let pendingGroup: { id: string; bodies: AgentJournalQuestionItem[] } | null = null
   const finishGroup = (): void => {
@@ -155,7 +158,7 @@ function projectQuestions(
         continue
       }
       pendingGroup = { id: item.itemId, bodies: [item.body] }
-    } else {
+    } else if (!isSuccessfulCodexReviewCompletion(item)) {
       finishGroup()
       if (
         (item.body.kind === 'question' || item.body.kind === 'approval') &&
@@ -164,12 +167,13 @@ function projectQuestions(
         receipts.set(item.itemId, item.body)
       }
     }
-    if (projection.message) {
-      messages.push(projection.message)
+    const message = withCodexApproval(withApproval, item, projection.message)
+    if (message) {
+      messages.push(message)
     }
   }
   finishGroup()
-  return { messages, receipts }
+  return { messages, receipts, withApproval }
 }
 
 /** Whether revising or appending this item leaves every other row's question grouping and receipts as they were. */
@@ -178,6 +182,7 @@ export function isQuestionNeutralAgentJournalItem(item: AgentJournalRenderItem):
   return (
     body.kind !== 'question' &&
     body.kind !== 'approval' &&
+    !isSuccessfulCodexReviewCompletion(item) &&
     !(body.kind === 'tool-call' && isAskUserQuestionTool(body.name))
   )
 }
@@ -206,13 +211,13 @@ type QuestionStreamState = {
 
 function questionRowIndexes(
   items: readonly AgentJournalRenderItem[],
-  messages: readonly NativeChatMessage[],
+  projection: QuestionTranscript,
   project: (item: AgentJournalRenderItem) => Projection
 ): number[] {
   let next = 0
   return items.map((item) => {
-    const message = project(item).message
-    return message !== null && messages[next] === message ? next++ : -1
+    const message = withCodexApproval(projection.withApproval, item, project(item).message)
+    return message !== null && projection.messages[next] === message ? next++ : -1
   })
 }
 
@@ -238,8 +243,8 @@ function reuseQuestions(
     ) {
       return null
     }
-    const old = project(before).message
-    const next = project(item).message
+    const old = withCodexApproval(previous.projection.withApproval, before, project(before).message)
+    const next = withCodexApproval(previous.projection.withApproval, item, project(item).message)
     const row = previous.rowOf[index]!
     if ((old === null) !== (next === null) || (old && previous.projection.messages[row] !== old)) {
       return null
@@ -254,16 +259,14 @@ function reuseQuestions(
     if (!isQuestionNeutralAgentJournalItem(item)) {
       return null
     }
-    const message = project(item).message
+    const message = withCodexApproval(previous.projection.withApproval, item, project(item).message)
     messages ??= previous.projection.messages.slice()
     rowOf = rowOf === previous.rowOf ? rowOf.slice() : rowOf
     rowOf.push(message ? messages.push(message) - 1 : -1)
   }
   return {
     items,
-    projection: messages
-      ? { messages, receipts: previous.projection.receipts }
-      : previous.projection,
+    projection: messages ? { ...previous.projection, messages } : previous.projection,
     rowOf
   }
 }
@@ -273,10 +276,7 @@ export function createStructuredQuestionProjection(
   projectMessage: ItemProjector = projectStructuredItemToNativeChat
 ) {
   const projections = new WeakMap<AgentJournalRenderItem, Projection>()
-  const histories = new WeakMap<
-    readonly AgentJournalRenderItem[],
-    ReturnType<typeof projectQuestions>
-  >()
+  const histories = new WeakMap<readonly AgentJournalRenderItem[], QuestionTranscript>()
   const project = (item: AgentJournalRenderItem) => projectItem(item, projections, projectMessage)
   const transcript = (items: readonly AgentJournalRenderItem[]) => {
     let projection = histories.get(items)
@@ -301,7 +301,7 @@ export function createStructuredQuestionProjection(
         previous = {
           items,
           projection,
-          rowOf: questionRowIndexes(items, projection.messages, project)
+          rowOf: questionRowIndexes(items, projection, project)
         }
       }
       return previous.projection

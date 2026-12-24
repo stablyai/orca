@@ -26,6 +26,7 @@ const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
   'antigravity-slash-command-descriptions.ts'
 )
 const NATIVE_CHAT_SHARED_FORMATTERS = [
+  path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-codex-approvals.ts'),
   path.join('src', 'shared', 'bots', 'bot-memory-updated-note.ts'),
   path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
   path.join(

@@ -1,3 +1,8 @@
+import {
+  nativeChatCodexApprovalDetails,
+  nativeChatCodexApprovalLabel,
+  nativeChatCodexApprovals
+} from '../../../../../../src/shared/native-chat/tools/native-chat-codex-approvals'
 import { useContext, useMemo } from 'react'
 import { Text, View } from 'react-native'
 import {
@@ -117,6 +122,11 @@ export function ToolLineDetail({
   const onLayout = useMobileNativeChatOpenedDetail()
   return (
     <View style={[styles.detail, inSheet && styles.detailInSheet]} onLayout={onLayout}>
+      {nativeChatCodexApprovals(call)?.map((review) => (
+        <Text key={review.reviewId} style={[styles.lineMeta, toolType(fontScale).meta]}>
+          {nativeChatCodexApprovalDetails(t, review) || nativeChatCodexApprovalLabel(t)}
+        </Text>
+      ))}
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {inSheet && !diff && fullCommand ? (

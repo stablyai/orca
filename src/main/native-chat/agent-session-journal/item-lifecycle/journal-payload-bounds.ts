@@ -28,6 +28,9 @@ export const JOURNAL_RUNNING_PREVIEW_LIMITS: JournalPayloadLimits = {
 // Unmodeled provider traffic keeps bounded disclosure, not canonical conversation content.
 export const PROVIDER_FRAME_PAYLOAD_LIMITS: JournalPayloadLimits = { inlineHeadBytes: 16 * 1024 }
 
+// Successful reviews carry bounded rationale and command identifiers.
+export const CODEX_AUTO_APPROVAL_FRAME_LIMITS: JournalPayloadLimits = { inlineHeadBytes: 32 * 1024 }
+
 // Approve once replays a denial's whole review. A row holds its frame at most 3x over (text plus escaped
 // frame), so 512 KiB keeps it inside the desktop history per-row budget (~1.9 MiB).
 export const CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS: JournalPayloadLimits = {

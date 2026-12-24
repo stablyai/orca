@@ -1,4 +1,9 @@
 import {
+  createCodexApprovalProjection,
+  isSuccessfulCodexReviewNotice,
+  withCodexApproval
+} from '../../native-chat/transcript/messages/codex-approval-projection'
+import {
   structuredAgentSessionBotRequestOf,
   type StructuredAgentSessionBotRequest
 } from '../requests/structured-agent-session-bot-request'
@@ -96,8 +101,9 @@ export function projectStructuredItemsToNativeChat(
   items: readonly AgentJournalRenderItem[]
 ): NativeChatMessage[] {
   const messages: NativeChatMessage[] = []
+  const approvals = createCodexApprovalProjection(items)
   items.forEach((item) => {
-    const projected = projectStructuredItemToNativeChat(item)
+    const projected = withCodexApproval(approvals, item, projectStructuredItemToNativeChat(item))
     if (projected) {
       messages.push(projected)
     }
@@ -115,7 +121,7 @@ export function projectStructuredItemToNativeChat(
   const command = item.body.kind === 'message' ? item.body.command : undefined
   // Nobody typed an idle compaction; its compaction row says what happened.
   // Reducer updates replace journal items, so unchanged rows keep their render caches.
-  const projected = command?.idle ? null : itemBlocks(item)
+  const projected = command?.idle || isSuccessfulCodexReviewNotice(item) ? null : itemBlocks(item)
   const sentAs = item.body.kind === 'message' ? item.body.sentAs : undefined
   const lifecycle = item.body.kind === 'message' ? messageLifecycle(item.body) : {}
   const message: NativeChatMessage | null = projected

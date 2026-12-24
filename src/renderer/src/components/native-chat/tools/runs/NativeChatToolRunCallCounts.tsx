@@ -1,15 +1,19 @@
+import { nativeChatCodexApprovalCount } from '../../../../../../shared/native-chat/tools/native-chat-codex-approvals'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 
 /** Count failures separately from calls interrupted by Stop. */
 export function NativeChatToolRunCallCounts({
   failed,
-  interrupted
+  interrupted,
+  autoApproved
 }: {
   failed: number
   interrupted: number
+  autoApproved: number
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const approved = autoApproved > 0 ? nativeChatCodexApprovalCount(t, autoApproved) : null
   const marks = [
     failed > 0
       ? {
@@ -38,7 +42,8 @@ export function NativeChatToolRunCallCounts({
             { value0: interrupted }
           )
         }
-      : null
+      : null,
+    approved ? { text: approved, label: approved } : null
   ].filter((mark) => mark !== null)
   if (marks.length === 0) {
     return null

@@ -1,3 +1,7 @@
+import {
+  nativeChatCodexApprovalLabel,
+  nativeChatCodexApprovals
+} from '../../../../../../src/shared/native-chat/tools/native-chat-codex-approvals'
 import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
@@ -188,6 +192,7 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
     () => nativeChatToolLineView(block, result),
     [block, result]
   )
+  const approvals = nativeChatCodexApprovals(call)
   const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
   const hasExecutionDetails =
     duration !== null || mobileNativeChatStepExitCode(call?.exitCode) !== undefined
@@ -222,6 +227,7 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   // A quiet command may still have hidden text or an exit code and duration to show.
   const canOpenDetail =
     hasDetail ||
+    Boolean(approvals?.length) ||
     taskTold ||
     (hasExecutionDetails && (label?.fullCommand ?? copyCommand) !== null) ||
     mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
@@ -278,7 +284,12 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
               ? target
               : [verb ?? name, target].filter(Boolean).join(' ')}
           </Text>
-          {/* Only news takes the right column: a failure, a stop, a task still going. */}
+          {approvals?.length ? (
+            <Text style={[styles.lineMeta, type.meta]} numberOfLines={1}>
+              {nativeChatCodexApprovalLabel(t)}
+            </Text>
+          ) : null}
+          {/* A failure, a stop, or a task still going keeps its own status. */}
           {failed || lifecycle === 'interrupted' || task ? (
             <View style={styles.lineTrailing}>
               <Text style={[styles.lineMeta, type.row, failed && styles.errorText]}>

@@ -2251,6 +2251,12 @@
         "all": "All",
         "count_one": "{{count}} run",
         "count_other": "{{count}} runs"
+      },
+      "tool": {
+        "autoApprovedCount": "{{count}} auto-approved",
+        "autoApproved": "Auto-approved by Codex",
+        "autoApprovalRisk": "Risk level {{value}}",
+        "autoApprovalAuthorization": "User authorization {{value}}"
       }
     },
     "hostOfflineBanner": {

@@ -20,6 +20,7 @@ import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { nativeChatToolLineIdentity } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-identity'
 import { pairNativeChatToolResults } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairing'
+import { nativeChatCodexApprovalCount } from '../../../../../../src/shared/native-chat/tools/native-chat-codex-approvals'
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
 import { nativeChatCommandDescription } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
@@ -199,6 +200,9 @@ export const ToolRun = memo(function ToolRun({
       : null,
     header.interruptedCallCount > 0
       ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount }).interruptedCount
+      : null,
+    header.autoApprovedCallCount > 0
+      ? nativeChatCodexApprovalCount(t, header.autoApprovedCallCount)
       : null
   ].filter((mark) => mark !== null)
   const type = toolType(fontScale)

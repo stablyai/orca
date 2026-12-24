@@ -1,3 +1,7 @@
+import {
+  isLegacyCodexAutoApproval,
+  readCodexAutoApprovalFrame
+} from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -9,7 +13,10 @@ import {
   CODEX_MODEL_REROUTE_FRAME_KIND,
   readCodexModelReroute
 } from '../../../../shared/native-chat/transcript/notices/codex-model-reroute'
-import { CODEX_PLAN_UPDATED_FRAME_KIND } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+import {
+  CODEX_PLAN_UPDATED_FRAME_KIND,
+  isWordlessProviderFrame
+} from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import {
@@ -51,13 +58,20 @@ export function publishCodexFrames(
   return sink.tryPublish ? sink.tryPublish() : (sink.publish(), CODEX_JOURNAL_ADMITTED)
 }
 
-/** Plan updates feed the task list; validated model switches are modeled turn notices. */
+/** Modeled notifications feed the task list, turn notices, or tool-run details. */
 export function isUncappedCodexFrameRow(body: AgentJournalStatusItem, payload: unknown): boolean {
   const kind = body.providerFrame?.kind
-  if (kind === CODEX_PLAN_UPDATED_FRAME_KIND) {
+  if (
+    kind === CODEX_PLAN_UPDATED_FRAME_KIND ||
+    readCodexAutoApprovalFrame(body.providerFrame) !== null
+  ) {
     return true
   }
   return kind === CODEX_MODEL_REROUTE_FRAME_KIND && readCodexModelReroute(payload) !== null
+}
+
+export function isHiddenCodexFrameRow(body: AgentJournalStatusItem): boolean {
+  return isWordlessProviderFrame(body) || isLegacyCodexAutoApproval(body.providerFrame, body.text)
 }
 
 /** The turn a terminal error row reports: a failure that is not a retry notice, in a turn. */
@@ -126,9 +140,24 @@ export function writeCodexFrameRow(
 ): CodexJournalTranslationAdmission {
   const terminalTurnId = codexTerminalTurnId(body, place.frameTurnId)
   if (!terminalTurnId) {
-    const identity = {
-      provider: 'orca' as const,
-      clientMessageId: `provider-frame:codex:${place.fallbackKey}`
+    const approval = readCodexAutoApprovalFrame(body.providerFrame)
+    const identity: AgentJournalItemIdentity = {
+      provider: 'orca',
+      clientMessageId: approval
+        ? `provider-frame:codex-approval:${JSON.stringify([
+            approval.threadId,
+            approval.turnId,
+            approval.targetItemId,
+            approval.reviewId
+          ])}`
+        : `provider-frame:codex:${place.fallbackKey}`
+    }
+    if (approval && sink.tryReviseResolvedItem) {
+      return sink.tryReviseResolvedItem(
+        estimateStructuredAgentSessionItemBytes(identity, body),
+        { kind: 'literal-if-absent', identity, body, absentItemId: agentJournalItemKey(identity) },
+        attribution
+      )
     }
     return appendRow(sink, identity, body, attribution)
   }
