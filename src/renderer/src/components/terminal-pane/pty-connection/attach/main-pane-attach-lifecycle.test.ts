@@ -184,6 +184,7 @@ function makeRestartHarness(transportPtyId: string | null) {
   const { handleRestartPane } = createPaneProcessRestart({
     clearCodexRestartNotice: () => {},
     clearExitedPanePtyLayoutBinding: () => {},
+    clearPaneProcessExit: () => {},
     clearRuntimePaneTitle: () => {},
     clearTabPtyId: () => {},
     cwd: '/tmp/wt',
