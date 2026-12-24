@@ -39,8 +39,9 @@ function OmittedRulesNote({
     const read = async (): Promise<void> => {
       latest += 1
       const current = latest
-      const ids = await readOmittedRuleIds(owner, id).catch(() => NONE)
-      if (current === latest) {
+      // A failed read says nothing new, so the last answer stays.
+      const ids = await readOmittedRuleIds(owner, id).catch(() => null)
+      if (ids && current === latest) {
         setOmittedIds(ids)
       }
     }
