@@ -8,7 +8,7 @@ import {
   type BoundTerminal
 } from './terminal-surface-index'
 import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
-// A terminal's pane comes from main's layout alone, never from its record's own copies (L80).
+// A terminal's pane comes from main's layout alone, never from its record's own copies.
 
 import {
   isTerminalLeafId,

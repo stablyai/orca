@@ -171,25 +171,6 @@ export type JournalLifecycleBatchInput = {
   keepFailedStart?: boolean
 }
 
-/** Plan after preceding writes, including answers and Stops. */
-export type JournalPlannedLifecycleBatchInput = Pick<
-  JournalLifecycleBatchInput,
-  'settlementId' | 'fence' | 'recovered' | 'keepFailedStart'
-> & {
-  plan: () => {
-    mutations: readonly JournalLifecycleMutationInput[]
-    dispatches: readonly ResolveDispatchInput[]
-  }
-}
-
-export type JournalResolvedLifecycleBatchInput = Omit<
-  JournalLifecycleBatchInput,
-  'mutations' | 'rejectsQueued' | 'dispatches'
-> & {
-  /** Read after earlier writes; empty means no mutations. */
-  resolve: () => readonly JournalLifecycleMutationInput[]
-}
-
 export type JournalSubmissionInput = {
   clientMessageId: string
   payloadFingerprint: string
@@ -263,6 +244,3 @@ export type JournalCommandOpenResult = {
   turn: ReturnType<typeof structuredAgentSessionCommandTurn>
   running: AgentJournalTurnItem
 }
-
-export type JournalWriteResult<T> = T extends PromiseLike<unknown> ? never : T
-export type JournalWriteBody<T> = () => JournalWriteResult<T>

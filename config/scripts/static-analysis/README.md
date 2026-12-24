@@ -70,3 +70,14 @@ Each list is `config/<list>-baseline.txt`.
 | `workspace-record-read`                                               | raw workspace record reads outside the selectors                                                          | [script](ratchets/renderer-state/check-workspace-record-read-ratchet.mjs)      |
 | `worktree-id-composer`                                                | hand-built worktree ids                                                                                   | [script](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)       |
 | `zod-prefer-lazy`                                                     | schemas built at startup even when never used                                                             | [script](ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs)              |
+
+## Function length
+
+Not a ratchet, so it has no list. The changed-code check
+([script](../preflight/changed-checks/function-length-growth.mjs)) compares the change with its base and
+fails when a function over 200 code lines is new or grew by more than 25. Splitting, shrinking, renaming,
+moving or restoring one passes. Tests, fixtures and generated files are skipped.
+
+It fails only pull requests opened from the date in
+[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs). Older ones and local runs get
+warnings.

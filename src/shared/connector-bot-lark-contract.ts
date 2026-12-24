@@ -17,7 +17,9 @@ export const LARK_CONNECT_ERRORS = {
   platformPolicy: 'platform_policy',
   botFeatureDisabled: 'bot_feature_disabled',
   network: 'network_error',
-  apiRefused: 'api_refused'
+  apiRefused: 'api_refused',
+  /** The host's own endpoint env override is malformed; `detail` names it without its value. */
+  invalidEndpointSetting: 'invalid_endpoint_setting'
 } as const
 
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */

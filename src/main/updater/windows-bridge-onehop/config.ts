@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { ElectronAutoUpdater } from '../electron-updater-loader'
 import type { ResolvedDefaultReleaseFeed } from '../releases/resolve-default-release-feed'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
@@ -109,7 +110,7 @@ export function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Pro
 }
 
 export function errorDetail(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 200)
+  return errorMessage(error).slice(0, 200)
 }
 
 export type DownloadProgressTransition = 'unchanged' | 'progressed' | 'complete'

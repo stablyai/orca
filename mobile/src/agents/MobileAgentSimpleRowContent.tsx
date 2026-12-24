@@ -25,7 +25,7 @@ export function MobileAgentSimpleRowContent(props: {
   onToggleWorkers: () => void
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
-  feedPlace?: boolean
+  feedLead?: FeedRowLead
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -46,7 +46,7 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedPlace)
+  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -188,6 +188,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   needYou: { color: colors.agentQuestionText }
 }))
 
+/** 'chat' when another shown row has the same workspace, whose name then tells neither apart. */
+export type FeedRowLead = 'workspace' | 'chat'
+
 export type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
@@ -199,18 +202,19 @@ export type SimpleSessionLines = {
 }
 
 /** A Simple session row leads with the workspace, the name its owner gave the work, and puts the chat
- *  (its name, else the first message) under it. A bot leads with its name over its last request; a
- *  worker, and a row whose section already names its workspace, keep the chat's title. With neither
- *  detail nor place the row is one line, its name centred. */
+ *  (its name, else the first message) under it; Feed (`feedLead`) puts its project there instead. A
+ *  bot leads with its name over its last request; a worker, and a row whose section already names its
+ *  workspace, keep the chat's title. With neither detail nor place the row is one line, its name
+ *  centred. */
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
   computer: string | null,
-  feedPlace?: boolean
+  feedLead?: FeedRowLead
 ): SimpleSessionLines {
   const at = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
   // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
-  const placeBy = (detail: string | null) => (feedPlace || !detail ? at : null)
+  const placeBy = (detail: string | null) => (feedLead || !detail ? at : null)
   if (row.entry.bot) {
     const { agent } = row.entry
     const detail =
@@ -225,7 +229,11 @@ export function simpleSessionLines(
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
     const chat = row.title === workspace ? null : row.title
-    const detail = (feedPlace ? row.entry.repo : chat) || null
+    if (feedLead === 'chat' && chat) {
+      const detail = [workspace, row.entry.repo].filter(Boolean).join(' · ')
+      return { title: chat, chatTitle: true, detail, place: at }
+    }
+    const detail = (feedLead ? row.entry.repo : chat) || null
     return {
       title: workspace,
       chatTitle: false,
