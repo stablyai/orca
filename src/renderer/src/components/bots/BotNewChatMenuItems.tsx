@@ -1,103 +1,108 @@
 import React from 'react'
-import { toast } from 'sonner'
-import {
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { newBotHomeChat, startBotSession } from '@/lib/bot-catalog'
-import type { Bot, BotAgent } from '../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
+import { botTarget } from '@/lib/bot-hosts'
+import type { Bot } from '../../../../shared/bot-types'
+import { AgentInstallOffers } from '../agent/AgentInstallOffers'
+import type { AgentPickerMenuLaunch } from '../agent/AgentLaunchPickerMenuRow'
+import { AgentPickerResultsScroller } from '../agent/AgentPickerResultsScroller'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
-import { BotAgentAvatar } from './BotAgentAvatar'
-import { useConfirmNewHomeChat } from './bot-home-chat-confirm'
-import { botAgentLabel, botErrorMessage } from './bot-presentation'
-import { botNewChatAgents } from '../../../../shared/bots/bot-agent-choices'
+import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
+import { AgentMenuLoadingRows } from '../agent/launch-menu/AgentMenuItems'
+import { botAgentLabel } from './bot-presentation'
+import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
+import type { BotHomeOffers } from '../../../../shared/bots/bot-agent-choices'
 
-/** The + menu's bot items in a bot's home: a new Home Chat, then a side chat with the bot on each
- *  agent it can be. The menu's search field keeps focus on open, as in every other workspace. */
+/** The + menu's side-chat agent items in a bot's home, as far as `offers` has them. The menu's
+ *  search field keeps focus on open; while it holds a query the same chats are search results
+ *  instead (`buildBotNewChatSearchOptions`). */
 export function BotNewChatMenuItems({
   bot,
-  model
+  offers,
+  workspaceId,
+  model,
+  runLaunch
 }: {
   bot: Bot
-  model: NewTabAgentMenuModel
+  offers: BotHomeOffers
+  workspaceId?: string
+  model?: NewTabAgentMenuModel
+  runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
-  // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
-  const opened = (session: Promise<string>): void => {
-    void session
-      .then((sessionId) =>
-        activateAiVaultStructuredSession({
-          structuredSession: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId }
-        })
-      )
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-  }
-  const start = (agent: BotAgent): void => opened(startBotSession(bot, { agent }))
-  const confirmNewHomeChat = useConfirmNewHomeChat()
-  const newHomeChat = async (): Promise<void> => {
-    if (await confirmNewHomeChat(bot)) {
-      opened(newBotHomeChat(bot))
-    }
-  }
+  const { startSideChat } = useBotNewChatLaunch(bot, workspaceId)
 
-  const entries = botNewChatAgents(bot, model)
+  const entries = offers.agents
+  const isTeammate = offers.workspaceTabs === 'teammate'
+  const loading = !isTeammate && model?.state === 'loading'
+  const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
+  if (loading) {
+    return <AgentMenuLoadingRows count={model.placeholderCount} variant="create" />
+  }
+  if (!hasReady) {
+    return (
+      <AgentInstallOffers
+        hostTarget={isTeammate ? null : botTarget(bot)}
+        model={isTeammate ? undefined : model}
+        runLaunch={isTeammate ? undefined : runLaunch}
+        hideAgentSettings
+        variant="create"
+      />
+    )
+  }
   return (
     <>
-      <DropdownMenuItem variant="create" onSelect={() => void newHomeChat()}>
-        <BotAgentAvatar bot={bot} agent={bot.agent} />
-        <span className="min-w-0 flex-1 truncate">
-          {t('bots.newHomeChat.action', 'New Home Chat')}
+      <DropdownMenuLabel variant="create">
+        <span className="min-w-0 truncate font-medium">{bot.name}</span>
+        <span className="shrink-0 whitespace-nowrap opacity-75">
+          · {t('bots.sideChats', 'Side chats')}
         </span>
-        <span className="font-normal text-muted-foreground">
-          {t('bots.newHomeChat.hint', 'starts fresh')}
-        </span>
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        {t('bots.sideChatsWith', 'Side chats with {{name}}', { name: bot.name })}
       </DropdownMenuLabel>
-      {entries.map(({ agent, unavailable }) => {
-        const label = t('bots.newAgentChat', 'New {{agent}} Chat', {
-          agent: botAgentLabel(agent)
-        })
-        // The avatar shows the bot; its name stays in what screen readers and the tooltip say.
-        const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
-          name: bot.name,
-          agent: botAgentLabel(agent)
-        })
-        return unavailable ? (
-          <DropdownMenuItem
-            key={agent}
-            variant="create"
-            disabled
-            aria-label={`${fullLabel} · ${chatUnavailableLabel(unavailable)}`}
-            title={fullLabel}
-          >
-            <BotAgentAvatar bot={bot} agent={agent} />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            <span className="font-normal text-muted-foreground">
-              {chatUnavailableLabel(unavailable)}
-            </span>
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem
-            key={agent}
-            variant="create"
-            onSelect={() => start(agent)}
-            onKeyDown={sendTypingToSearch}
-            aria-label={fullLabel}
-            title={fullLabel}
-          >
-            <BotAgentAvatar bot={bot} agent={agent} />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-          </DropdownMenuItem>
-        )
-      })}
+      <AgentPickerResultsScroller>
+        <div>
+          {entries.map(({ agent, unavailable }) => {
+            const label = botAgentLabel(agent)
+            const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
+              name: bot.name,
+              agent: label
+            })
+            const icon = (
+              <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+                <AgentIcon agent={agent} size={14} className="size-3.5 text-current" />
+              </span>
+            )
+            return unavailable ? (
+              <DropdownMenuItem
+                key={agent}
+                variant="create"
+                disabled
+                aria-label={`${fullLabel} · ${chatUnavailableLabel(unavailable)}`}
+                title={fullLabel}
+              >
+                {icon}
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="shrink-0 whitespace-nowrap font-normal text-muted-foreground">
+                  {chatUnavailableLabel(unavailable)}
+                </span>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                key={agent}
+                variant="create"
+                onSelect={() => startSideChat(agent)}
+                onKeyDown={sendTypingToSearch}
+                aria-label={fullLabel}
+                title={fullLabel}
+              >
+                {icon}
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+              </DropdownMenuItem>
+            )
+          })}
+        </div>
+      </AgentPickerResultsScroller>
     </>
   )
 }

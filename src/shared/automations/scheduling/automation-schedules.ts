@@ -41,13 +41,16 @@ export function formatAutomationScheduleTime(hour: number, minute: number): stri
   return formatTime(hour, minute)
 }
 
+let timeFormat: Intl.DateTimeFormat | null = null
+
+// Why: a UTC instant has no DST gap, so a time skipped today (2:30 on spring-forward day) keeps its saved label.
 function formatTime(hour: number, minute: number): string {
-  const date = new Date()
-  date.setHours(hour, minute, 0, 0)
-  return new Intl.DateTimeFormat(undefined, {
+  timeFormat ??= new Intl.DateTimeFormat(undefined, {
     hour: 'numeric',
-    minute: '2-digit'
-  }).format(date)
+    minute: '2-digit',
+    timeZone: 'UTC'
+  })
+  return timeFormat.format(Date.UTC(2000, 0, 1, hour, minute))
 }
 
 function getSingleSetValue(values: Set<number>): number | null {

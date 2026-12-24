@@ -1,3 +1,5 @@
+import type { HistoryChunk } from './journal-provider-history-pages'
+import type { JournalConversionStorage } from './journal-conversion-storage'
 import type { LegacyProofCursor, LegacyProofPage } from './journal-legacy-source-proof'
 import type {
   JournalForkPreparationInput,
@@ -23,6 +25,8 @@ export type JournalLegacyChatComparison = { revision: string; held: boolean } | 
 export type JournalSqlReaderOperation =
   | { kind: 'legacy-proof'; cursor: LegacyProofCursor }
   | { kind: 'fork-prepare'; input: JournalForkPreparationInput }
+  | { kind: 'history-page'; cursor: number; index: number }
+  | { kind: 'history-release'; cursor: number }
   | { kind: 'fork-next'; preparationId: number }
   | { kind: 'fork-release'; preparationId: number }
   | {
@@ -37,13 +41,20 @@ export type JournalSqlReaderOperation =
   | { kind: 'conversion-page'; conversionId: number }
   | { kind: 'conversion-release'; conversionId: number }
   | { kind: 'legacy-compare'; sessionId: string }
+  | { kind: 'conversion-storage'; sessionId?: string; sizedAt?: string }
 
 export type JournalSqlReaderRequest = { id: number; operation: JournalSqlReaderOperation }
 /** A charged reply's bytes, which main releases once the caller has taken it. */
-type JournalSqlReaderReplyCharge = { bytes?: number; creditWaitExpired?: true }
+type JournalSqlReaderReplyCharge = {
+  bytes?: number
+  creditWaitExpired?: true
+  snapshotMs?: number
+  snapshotOwner?: 'fork-capture'
+}
 export type JournalSqlReaderReply = (
   | { type: 'legacy-proof'; id: number; page: LegacyProofPage }
   | { type: 'fork-prepared'; id: number }
+  | ({ type: 'history-page'; id: number; cursor: number; index: number } & HistoryChunk)
   | { type: 'fork-next'; id: number; result: JournalForkPreparationResult }
   | { type: 'ready' }
   | ({ type: 'page'; id: number } & JournalDomainHistoryFrame)
@@ -54,6 +65,11 @@ export type JournalSqlReaderReply = (
   | { type: 'rows'; id: number; page: JournalDomainImportPage | null }
   | { type: 'released'; id: number }
   | { type: 'legacy-compare'; id: number; result: JournalLegacyChatComparison | null }
+  | {
+      type: 'conversion-storage'
+      id: number
+      storage: JournalConversionStorage | null
+    }
   | { type: 'failed'; id?: number; error: JournalSqlFailure }
 ) &
   JournalSqlReaderReplyCharge

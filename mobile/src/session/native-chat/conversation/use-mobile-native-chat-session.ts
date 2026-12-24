@@ -22,12 +22,7 @@ import {
   useMobileOlderPageLoader,
   type OlderPagePhase
 } from '../transcript/ingestion/use-mobile-older-page-loader'
-import {
-  cacheMobileNativeChatTranscript,
-  heldMobileNativeChatTranscript,
-  mobileNativeChatResumePoint,
-  mobileNativeChatTranscriptCache
-} from '../transcript/persistence/mobile-native-chat-transcript-cache'
+import * as cache from '../transcript/persistence/mobile-native-chat-transcript-cache'
 import { terminalChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { noteChatTranscript } from '../transcript/persistence/mobile-native-chat-transcript-writer'
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
@@ -60,10 +55,7 @@ const INITIAL_LIMIT = 40
 const PAGE = 60
 const MAX_MESSAGES = 2000
 
-function nextPageWindow(
-  limit: number,
-  listLength: number
-): { nextLimit: number; pageLimit: number } | null {
+function nextPageWindow(limit: number, listLength: number) {
   // Live output grows the list past the last read, so the next page counts from what is held.
   const held = Math.max(limit, listLength)
   const nextLimit = Math.min(held + PAGE, MAX_MESSAGES)
@@ -77,13 +69,15 @@ type ReadSessionResult =
 // Retain paged history across contiguous replay; ordered read windows replace while live appends merge by id.
 export function useMobileNativeChatSession(args: {
   client: RpcClient | null
+  // Resubscribe after transport loss while keeping cached rows visible through the outage.
+  connected?: boolean
   /** Stable host/workspace source; unlike `client`, it survives manual reconnect. */
   sourceIdentity: string
   agent: string | null
   sessionId: string | null
   transcriptPath: string | null
 }): MobileNativeChatSession {
-  const { client, sourceIdentity, agent, sessionId, transcriptPath } = args
+  const { client, connected = true, sourceIdentity, agent, sessionId, transcriptPath } = args
   const [messages, setMessages] = useState<NativeChatMessage[]>([])
   const identity = terminalChatTranscriptIdentity(sourceIdentity, agent, sessionId, transcriptPath)
   const initialStatus: MobileNativeChatStatus =
@@ -124,7 +118,7 @@ export function useMobileNativeChatSession(args: {
   useEffect(() => {
     if (settledReady) {
       const beforeOffset = beforeOffsetRef.current
-      cacheMobileNativeChatTranscript(identity, { messages, hasMore, beforeOffset })
+      cache.cacheMobileNativeChatTranscript(identity, { messages, hasMore, beforeOffset })
       noteChatTranscript(
         identity,
         messages,
@@ -136,7 +130,7 @@ export function useMobileNativeChatSession(args: {
   const readingStore = useStoredChatTranscript({
     // A tab that names no session (or a structured one) has no copy of its own.
     identity: agent && sessionId ? identity : null,
-    read: !mobileNativeChatTranscriptCache.has(identity),
+    read: !cache.mobileNativeChatTranscriptCache.has(identity),
     turnSettled:
       settledReady && (lifecycle?.identity !== identity || lifecycle.lifecycle?.state !== 'working')
   })
@@ -152,20 +146,18 @@ export function useMobileNativeChatSession(args: {
     supersede()
     limitRef.current = INITIAL_LIMIT
     snapshotSeenRef.current = false
-    const cached = readingStore ? undefined : heldMobileNativeChatTranscript(identity)
-    if (cached && !mobileNativeChatTranscriptCache.has(identity)) {
-      cacheMobileNativeChatTranscript(identity, cached)
+    const cached = readingStore ? undefined : cache.heldMobileNativeChatTranscript(identity)
+    if (cached && !cache.mobileNativeChatTranscriptCache.has(identity)) {
+      cache.cacheMobileNativeChatTranscript(identity, cached)
     }
-    const resumeAfter = cached ? mobileNativeChatResumePoint(cached.messages) : null
+    const resumeAfter = cached ? cache.mobileNativeChatResumePoint(cached.messages) : null
     const holdsCachedRows = Boolean(cached?.messages.length)
     setList(cached?.messages ?? EMPTY_NATIVE_CHAT_TRANSCRIPT)
+    setRead(null)
     setError(undefined)
     setHasMore(cached?.hasMore ?? false)
     beforeOffsetRef.current = cached?.beforeOffset ?? null
-    if (!client || !agent || readingStore) {
-      return
-    }
-    if (!sessionId) {
+    if (!client || !connected || !agent || !sessionId || readingStore) {
       return
     }
 
@@ -253,7 +245,17 @@ export function useMobileNativeChatSession(args: {
       supersede()
       unsubscribe()
     }
-  }, [client, agent, sessionId, transcriptPath, identity, readingStore, setList, supersede])
+  }, [
+    client,
+    connected,
+    agent,
+    sessionId,
+    transcriptPath,
+    identity,
+    readingStore,
+    setList,
+    supersede
+  ])
 
   const loadEarlier = useCallback(() => {
     if (!client || !agent || !sessionId || !hasMore) {
@@ -282,11 +284,8 @@ export function useMobileNativeChatSession(args: {
         { timeoutMs, budgetSpansConnect: true }
       )
       const accepted = nativeChatSessionPageRead.interpret(response)
-      if (!accepted.accepted) {
-        return 'failed'
-      }
       // Accepted legacy-union replies may be absent/null; validate before using the in operator.
-      const payload = accepted.value
+      const payload = accepted.accepted ? accepted.value : null
       if (payload === null || typeof payload !== 'object') {
         return 'failed'
       }
@@ -322,7 +321,7 @@ export function useMobileNativeChatSession(args: {
   }, [client, agent, sessionId, transcriptPath, hasMore, setList, loadOlderPages])
 
   // Show the cached rows through any unsettled read: a reopen paints at once, and a disconnect or error can't blank the conversation.
-  const held = settledReady ? undefined : heldMobileNativeChatTranscript(identity)
+  const held = settledReady ? undefined : cache.heldMobileNativeChatTranscript(identity)
   const visibleMessages = settledReady ? messages : (held?.messages ?? EMPTY_NATIVE_CHAT_TRANSCRIPT)
 
   return {

@@ -1,5 +1,6 @@
+import { translate } from '../../i18n/mobile-i18n'
+import { triggerError } from '../../platform/haptics/haptics'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
-import { colors } from '../../theme/mobile-theme'
 import { useCallback } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
@@ -14,19 +15,23 @@ import {
   linearIssueCreate
 } from '../item-detail/mobile-task-item-state-operations'
 import { taskRepoPreferenceWrite } from './mobile-task-list-operations'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
+  const colors = useMobileColors()
   const {
     client,
+    clientRef,
     createBody,
     createRepoId,
     createTeamId,
     createTitle,
     creatingTask,
     hostedRepos,
+    invalidateTaskStreams,
     linearTeams,
     loadTasks,
-    provider,
+    createSource,
     repoListReload,
     setActionItem,
     setCreateBody,
@@ -46,18 +51,19 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     if (!title) {
       return
     }
+    const generation = client.getGeneration?.()
     setCreatingTask(true)
     setError('')
     try {
-      if (provider === 'github' || provider === 'gitlab') {
+      if (createSource === 'github' || createSource === 'gitlab') {
         const repo = hostedRepos.find((entry) => entry.id === createRepoId) ?? hostedRepos[0]
         if (!repo) {
           throw new Error(
-            `Add a Git repository before creating a ${provider === 'github' ? 'GitHub' : 'GitLab'} issue.`
+            `Add a Git repository before creating a ${createSource === 'github' ? 'GitHub' : 'GitLab'} issue.`
           )
         }
         const created =
-          provider === 'github'
+          createSource === 'github'
             ? githubIssueCreate.interpret(
                 await githubIssueCreate.request(client, {
                   repo: `id:${repo.id}`,
@@ -74,12 +80,17 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
               )
         if (created.ok === false) {
           throw new Error(
-            created.error ?? `Failed to create ${provider === 'github' ? 'GitHub' : 'GitLab'} issue`
+            created.error ??
+              translate(
+                'tasks.listErrors.createProviderIssueFailed',
+                'Failed to create {{provider}} issue',
+                { provider: createSource === 'github' ? 'GitHub' : 'GitLab' }
+              )
           )
         }
         if (typeof created.number === 'number') {
           const createdAt = new Date().toISOString()
-          if (provider === 'github') {
+          if (createSource === 'github') {
             setActionItem(
               createGitHubTask(repo, {
                 id: `issue:${created.number}`,
@@ -122,7 +133,10 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         })
         const result = linearIssueCreate.interpret(reply)
         if (result.ok === false || !result.id || !result.identifier) {
-          throw new Error(result.error ?? 'Failed to create Linear issue')
+          throw new Error(
+            result.error ??
+              translate('tasks.listErrors.createLinearIssueFailed', 'Failed to create Linear issue')
+          )
         }
         setActionItem(
           createLinearTask({
@@ -145,25 +159,38 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       // Text typed while the create ran, here or in a reopened sheet, is not what it sent.
       setCreateTitle((current) => (current === createTitle ? '' : current))
       setCreateBody((current) => (current === createBody ? '' : current))
-      await loadTasks({ silent: true })
+      const sameConnection =
+        (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+      invalidateTaskStreams?.({ provider: createSource, activeConnection: sameConnection })
+      if (sameConnection) {
+        await loadTasks({ silent: true, joinStreams: true })
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create task')
+      triggerError()
+      setError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.listErrors.createTaskFailed', 'Failed to create task')
+      )
     } finally {
       setCreatingTask(false)
     }
   }, [
     client,
+    clientRef,
     createBody,
     createRepoId,
     createTeamId,
     createTitle,
     creatingTask,
     hostedRepos,
+    invalidateTaskStreams,
     linearTeams,
     loadTasks,
-    provider,
+    createSource,
     taskStateHydrated,
-    tasksSupported
+    tasksSupported,
+    colors
   ])
 
   const setGitHubIssueSourcePreference = useCallback(
@@ -171,6 +198,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       if (!client || !taskUiReady) {
         return
       }
+      const generation = client.getGeneration?.()
       setError('')
       try {
         const reply = await taskRepoPreferenceWrite.request(
@@ -184,14 +212,24 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         taskRepoPreferenceWrite.interpret(reply)
         // The host owns issue-source preference; reread authoritative repos instead of patching cached state.
         await repoListReload().catch(() => {})
-        await loadTasks({ silent: true })
+        const sameConnection =
+          (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+        invalidateTaskStreams?.({ provider: 'github', activeConnection: sameConnection })
+        if (sameConnection) {
+          await loadTasks({ silent: true, joinStreams: true })
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update issue source')
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.listErrors.updateIssueSourceFailed', 'Failed to update issue source')
+        )
       }
     },
-    [client, loadTasks, repoListReload, taskUiReady]
+    [client, clientRef, invalidateTaskStreams, loadTasks, repoListReload, taskUiReady]
   )
-  return Object.assign(model, { createTask, setGitHubIssueSourcePreference })
+  return { ...model, createTask, setGitHubIssueSourcePreference }
 }
 
 export type TaskCreateActionsModel = ReturnType<typeof useMobileTasksTaskCreateActions>

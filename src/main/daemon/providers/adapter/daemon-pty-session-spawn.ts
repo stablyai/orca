@@ -3,6 +3,7 @@ import type {
   PendingDaemonSpawnOperation
 } from './daemon-pty-runtime-state'
 import { reportDaemonPtyCwdVerdict } from '../../observability/daemon-adoption-telemetry-event'
+import { observeDaemonRustPtyHostLaunch } from '../../observability/daemon-rust-pty-host-telemetry-event'
 import {
   STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION,
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
@@ -12,18 +13,14 @@ import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
-import {
-  shellPathSupportsPtyStartupBarrier,
-  resolvePtyShellPath
-} from '../../shell-readiness/shell-ready'
-import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
-import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
+import { resolveHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
-import { probeRecoveredStartupCwdDirectory } from '../../../ipc/pty/host-env/startup-cwd-directory-exists'
+import { resolveColdRestoreStartupCwd } from './cold-restore-startup-cwd'
 import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -34,6 +31,7 @@ import {
 } from '../../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   // Checked again in doSpawn: retirement can close admission while spawn awaits.
@@ -66,7 +64,12 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     try {
       return await this.withHistorySpawnLock(sessionId, () =>
         this.withDaemonRetry(() =>
-          this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
+          this.doSpawn(
+            { ...spawnOpts, sessionId },
+            operation,
+            historyRecovery,
+            !spawnOpts.sessionId
+          )
         )
       )
     } finally {
@@ -122,7 +125,8 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   protected async doSpawn(
     opts: PtySpawnOptions,
     operation: PendingDaemonSpawnOperation,
-    historyRecovery: HistoryRecoveryContext
+    historyRecovery: HistoryRecoveryContext,
+    minted = false
   ): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     if (
@@ -188,15 +192,13 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
         requestedCwd,
         wslDistro: recoveryWslDistro
       })
-      // Keep an unverified recovered cwd; fall back when the folder probe proves it missing.
       return {
         ...restoreInfo,
-        // Why one probe for WSL too: a stat over \\wsl.localhost waits for a stopped distro and
-        // fails for reasons other than absence, which woke panes blank and at the root.
-        cwd:
-          recoveredCwd && (await probeRecoveredStartupCwdDirectory(recoveredCwd)) !== false
-            ? recoveredCwd
-            : requestedCwd
+        cwd: await resolveColdRestoreStartupCwd({
+          recoveredCwd,
+          requestedCwd,
+          command: opts.command
+        })
       }
     }
 
@@ -211,7 +213,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       await this.replaceSeveredMacTccDaemonBeforeNewPty()
     }
 
-    await this.ensureConnected()
+    await Promise.all([this.ensureConnected(), loadHeadlessEmulator()])
     // Clear stale background state before attach when the preserved daemon cannot safely thin or retract 2031 facts.
     if (!this.canDelegateBackgroundToDaemon) {
       this.setPtyBackgrounded(sessionId, false)
@@ -222,7 +224,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let restoreSkippedForLiveSession = false
     const historyProbe = opts.attachOnly
       ? undefined
-      : this.historyReader?.probeRestorableHistory(sessionId)
+      : await this.historyReader?.probeRestorableHistoryAsync(sessionId)
     if (historyProbe && historyProbe.status !== 'none') {
       if ((await this.getAppliedSize(sessionId)) !== null) {
         restoreSkippedForLiveSession = true
@@ -238,16 +240,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const effectiveShellPath =
-      process.platform !== 'win32' && opts.command
-        ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
-        : ''
-    const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
-    const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
+    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro, resolveUnixShellPath)
     const context: DaemonPtySpawnContext = {
-      // Older daemons also need the existing hint to enable their ready marker.
-      opts:
-        opts.command && immediateMarker ? { ...opts, startupCommandDelivery: 'shell-ready' } : opts,
+      opts: barrier.opts,
       operation,
       historyRecovery,
       requestedSessionId,
@@ -260,13 +255,14 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveCwd,
       effectiveCols,
       effectiveRows,
-      shellReadySupported,
+      shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: restoreInfo ? getRecoveredHistorySeedSegments(restoreInfo) : null,
+      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted),
       detectColdRestore
     }
     activeSpawnContext = context
     const result = await this.createOrAttachSpawn(context, context.historySeedSegments)
+    observeDaemonRustPtyHostLaunch(this.client.getDaemonIdentity(), result.rustPtyHostLaunch)
     if (result.isNew && !attachOnly) {
       // Not awaited: the app-side read behind it can sit on an unanswered macOS folder prompt.
       void reportDaemonPtyCwdVerdict({

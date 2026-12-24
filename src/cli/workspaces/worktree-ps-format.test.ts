@@ -1,35 +1,53 @@
-import { describe, expect, it } from 'vitest'
-import type { RuntimeWorktreePsSummary } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { formatWorktreePs } from './worktree-ps-format'
-import { recentWorktreePs } from './worktree-ps-recent'
+import { afterEach, expect, it, vi } from 'vitest'
+import type {
+  RuntimeWorktreeAgentRow,
+  RuntimeWorktreePsSummary
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { firstLookRows } from '../../shared/bots/bot-first-look'
+import { formatWorktreePs, oneLine } from './worktree-ps-format'
 
-const NOW = 1_800_000_000_000
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
 
-function row(overrides: Partial<RuntimeWorktreePsSummary>): RuntimeWorktreePsSummary {
+const AGENT: RuntimeWorktreeAgentRow = {
+  paneKey: 'tab-1:pane-1',
+  address: 'term_a',
+  parentPaneKey: null,
+  state: 'working',
+  agentType: 'claude',
+  prompt: '',
+  taskTitle: null,
+  displayName: null,
+  lastAssistantMessage: null,
+  toolName: null,
+  toolInput: null,
+  interrupted: false,
+  stateStartedAt: 0,
+  updatedAt: 0
+}
+
+function psRow(
+  path: string,
+  overrides: Partial<RuntimeWorktreePsSummary> = {}
+): RuntimeWorktreePsSummary {
   return {
-    workspaceKind: 'git',
-    worktreeId: 'repo::/w/webhooks',
-    repoId: 'repo',
-    hostId: 'local',
+    worktreeId: `repo1::${path}`,
+    repoId: 'repo1',
     repo: 'orca',
-    path: '/w/webhooks',
-    branch: 'alice/headless-automation-sleep-per-run',
+    path,
+    branch: 'feature',
     isArchived: false,
     isMainWorktree: false,
     hasHostSidebarActivity: false,
     parentWorktreeId: null,
     childWorktreeIds: [],
-    displayName: 'webhooks',
+    displayName: 'feature',
     workspaceStatus: 'in-progress',
     sortOrder: 0,
-    lastActivityAt: NOW - 25 * 60_000,
     linkedIssue: null,
-    linkedPR: {
-      number: 29811,
-      state: 'merged',
-      title: 'Sleep headless runs',
-      checksStatus: 'success'
-    },
+    linkedPR: null,
     linkedLinearIssue: null,
     linkedGitLabMR: null,
     linkedGitLabIssue: null,
@@ -37,98 +55,69 @@ function row(overrides: Partial<RuntimeWorktreePsSummary>): RuntimeWorktreePsSum
     isPinned: false,
     isActive: false,
     unread: false,
-    liveTerminalCount: 1,
-    hasAttachedPty: true,
-    unverifiableTerminalCount: 0,
+    liveTerminalCount: 0,
+    hasAttachedPty: false,
     lastOutputAt: null,
     preview: '',
-    status: 'active',
+    status: 'inactive',
     agents: [],
     ...overrides
   }
 }
 
-const AGENT = {
-  paneKey: 'tab:leaf',
-  address: 'term_1',
-  parentPaneKey: null,
-  state: 'done' as const,
-  agentType: 'claude',
-  prompt: 'list a taken-over workspace under the bot row',
-  taskTitle: null,
-  displayName: null,
-  lastAssistantMessage: 'Pushed to #388; build running.',
-  toolName: null,
-  toolInput: null,
-  interrupted: false,
-  stateStartedAt: NOW - 25 * 60_000,
-  updatedAt: NOW - 25 * 60_000
+function psText(row: RuntimeWorktreePsSummary): string {
+  return formatWorktreePs({ worktrees: [row], totalCount: 1, truncated: false }, 0)
 }
 
-describe('formatWorktreePs', () => {
-  it('shows what a reader needs to tell the work apart', () => {
-    const text = formatWorktreePs(
-      { worktrees: [row({ agents: [AGENT], bot: 'Atlas' })], totalCount: 1, truncated: false },
-      NOW
-    )
-    expect(text).toContain('webhooks · orca · host=local')
-    expect(text).toContain('active 25m ago · under bot Atlas')
-    expect(text).toContain('--worktree id:repo::/w/webhooks')
-    expect(text).toContain(
-      'earlier work: branch alice/headless-automation-sleep-per-run · PR #29811 merged "Sleep headless runs", checks success'
-    )
-    expect(text.indexOf('last said:')).toBeLessThan(text.indexOf('earlier work:'))
-    expect(text).toContain('agent claude idle, 25m ago (--terminal term_1)')
-    expect(text).toContain('last asked: list a taken-over workspace under the bot row')
-    expect(text).toContain('last said: Pushed to #388; build running.')
-  })
-
-  it('says a live agent with no handle is open but cannot be messaged yet, not idle', () => {
-    const { address: _address, ...restored } = AGENT
-    const text = formatWorktreePs(
+function firstLookWorkspaceCount(output: string): number | undefined {
+  const rows = firstLookRows(
+    [
       {
-        worktrees: [row({ agents: [{ ...restored, hasLivePty: true }] })],
-        totalCount: 1,
-        truncated: false
-      },
-      NOW
-    )
-    expect(text).toContain('agent claude open, no handle yet, 25m ago')
-    expect(text).not.toContain('--terminal')
-  })
+        id: 'first-turn',
+        role: 'assistant',
+        source: 'transcript',
+        timestamp: 1,
+        blocks: [
+          { type: 'tool-call', name: 'Bash', callId: '1', input: { command: 'orca worktree ps' } },
+          { type: 'tool-result', callId: '1', output, isError: false }
+        ]
+      }
+    ],
+    true
+  )
+  return rows.find((row) => row.area === 'workspaces')?.count
+}
 
-  it("drops the terminal's last line when an agent's own words are there", () => {
-    const preview = 'API Error: 502 Bad Gateway'
-    const withAgent = formatWorktreePs(
-      { worktrees: [row({ agents: [AGENT], preview })], totalCount: 1, truncated: false },
-      NOW
-    )
-    const plain = formatWorktreePs(
-      { worktrees: [row({ preview })], totalCount: 1, truncated: false },
-      NOW
-    )
-    expect(withAgent).not.toContain('preview:')
-    expect(plain).toContain(`preview: ${preview}`)
-  })
+it('does not split an emoji at the 240-code-unit cut', () => {
+  const a238 = 'a'.repeat(238)
+  expect(oneLine(`${a238}😀tail`)).toBe(`${a238}…`)
 })
 
-describe('recentWorktreePs', () => {
-  it('filters by recent workspace or agent activity before applying the limit', () => {
-    const old = row({ worktreeId: 'old', lastActivityAt: NOW - 10 * 86_400_000 })
-    const agentRecent = row({
-      worktreeId: 'agent',
-      lastActivityAt: NOW - 10 * 86_400_000,
-      agents: [{ ...AGENT, updatedAt: NOW - 60_000 }]
-    })
-    const recent = row({ worktreeId: 'recent', lastActivityAt: NOW - 3_600_000 })
-    const omitted = row({ worktreeId: 'omitted', lastActivityAt: NOW - 7_200_000 })
-    const result = recentWorktreePs(
-      { worktrees: [old, omitted, recent, agentRecent], totalCount: 4, truncated: false },
-      NOW - 7 * 86_400_000,
-      2
-    )
-    expect(result.worktrees.map((entry) => entry.worktreeId)).toEqual(['agent', 'recent'])
-    expect(result.totalCount).toBe(3)
-    expect(result.truncated).toBe(true)
-  })
+it('quotes a worktree id whose path has a space so the --worktree hint pastes as one argument', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+
+  expect(psText(psRow('/tmp/my work')).split('\n')).toContain("--worktree 'id:repo1::/tmp/my work'")
+})
+
+it('counts a spaced-path workspace in the bot first look from the real ps text', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+
+  expect(firstLookWorkspaceCount(psText(psRow('/tmp/my work', { agents: [AGENT] })))).toBe(1)
+})
+
+it('counts a Windows-path workspace in the bot first look from the real ps text', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  for (const name of [
+    'ORCA_CLI_WSL_DISTRO',
+    'ORCA_TERMINAL_WINDOWS_SHELL',
+    'ORCA_WINDOWS_SHELL',
+    'MSYSTEM',
+    'PROMPT'
+  ]) {
+    vi.stubEnv(name, '')
+  }
+  const output = psText(psRow('C:\\Users\\me\\orca', { agents: [AGENT] }))
+
+  expect(output.split('\n')).toContain('--worktree "id:repo1::C:\\Users\\me\\orca"')
+  expect(firstLookWorkspaceCount(output)).toBe(1)
 })

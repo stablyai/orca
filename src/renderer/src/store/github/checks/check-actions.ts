@@ -1,3 +1,4 @@
+import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
@@ -8,14 +9,9 @@ import type {
 } from '../../../../../shared/github/checks/check-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
-import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
 import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/check-run-details-log-normalization'
-import { translate } from '@/i18n/i18n'
-import {
-  GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE,
-  isGitHubCheckDetailsTimeout
-} from '../../../../../shared/github/checks/check-details-deadline'
 import { syncPRChecksStatus } from './github-checks'
+import { checkRunDetailsReadError } from './check-run-details-read-error'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
@@ -56,7 +52,7 @@ export const createCheckActions = (
     )
     const repoId = options?.repoId ?? repo?.id
     const checkContract = capturePRCheckContract(
-      get,
+      readAppRuntimeStatuses,
       getGitHubSourceTarget(get(), repo, options?.sourceContext)
     )
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
@@ -178,7 +174,9 @@ export const createCheckActions = (
                 noCache,
                 ...(userRefresh ? { userRefresh: true } : {}),
                 // A timer tick is budgeted background work the host paces by its own cadence.
-                ...(options?.background && !noCache ? { reason: 'swr' } : {})
+                ...(options?.background && !noCache ? { reason: 'swr' } : {}),
+                // Refresh or a check action may start the host's stopped WSL distro; polls never.
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               },
               { timeoutMs: 30_000 }
             )
@@ -268,7 +266,8 @@ export const createCheckActions = (
                   workflowRunId: args.workflowRunId,
                   checkName: args.checkName,
                   url: args.url,
-                  prRepo: args.prRepo ?? null
+                  prRepo: args.prRepo ?? null,
+                  ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
                 },
                 { timeoutMs: 30_000, signal }
               )
@@ -283,30 +282,13 @@ export const createCheckActions = (
                 url: args.url,
                 prRepo: args.prRepo ?? null,
                 ...hostedReviewOwnerIpcArgs(options),
-                sourceContext: options?.sourceContext
+                sourceContext: options?.sourceContext,
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
             )
       return normalizeCheckRunDetailsLogTails(rawDetails)
     } catch (error) {
-      const timeoutMessage = translate(
-        'auto.runtime.githubCheckDetailsTimeout.timedOut',
-        GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE
-      )
-      if (
-        isGitHubCheckDetailsTimeout(error) ||
-        (error instanceof Error && error.message === timeoutMessage)
-      ) {
-        throw new Error(timeoutMessage)
-      }
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw createRuntimeRpcAbortError()
-      }
-      throw new Error(
-        translate(
-          'auto.store.slices.editor.checkRunDetailsLoadFailed',
-          'Failed to load check details.'
-        )
-      )
+      throw checkRunDetailsReadError(error)
     }
   }
 })

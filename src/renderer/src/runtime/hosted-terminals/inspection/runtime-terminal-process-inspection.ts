@@ -52,8 +52,11 @@ export async function inspectRuntimeTerminalProcess(
   options?: {
     expectedIncarnationId?: string
     scanChildProcesses?: boolean
+    includeForegroundCommandLines?: boolean
     steadyState?: boolean
     jobMembershipOnly?: boolean
+    /** Local/daemon panes only: a fresh, terminal-scoped read of the PTY's foreground group. */
+    foregroundOnly?: boolean
   }
 ): Promise<RuntimeTerminalProcessInspection> {
   const owner = getRemoteRuntimePtyOwner(ptyId)
@@ -83,7 +86,10 @@ export async function inspectRuntimeTerminalProcess(
           ? { expectedIncarnationId: options.expectedIncarnationId }
           : {}),
         // Close guards request real process scans; dropping this causes unverifiable and confirmation on every idle remote Windows close.
-        ...(options?.scanChildProcesses === true ? { scanChildProcesses: true } : {})
+        ...(options?.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+        ...(options?.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {})
       },
       { timeoutMs: 15_000 }
     )

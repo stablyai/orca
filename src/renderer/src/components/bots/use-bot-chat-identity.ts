@@ -1,13 +1,15 @@
 import { useMemo } from 'react'
-import { isListedBotHost } from '@/lib/bot-hosts'
+import { useListedBotHost } from '@/lib/bot-host-views'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { useBotAvatarSrc } from './bot-avatar-image'
+import { useBotAvatarLook } from './bot-avatar-image'
+import type { BotOutfitArt } from './bot-mascot-look'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { useNativeChatTabOwnerWorktreeId } from '../native-chat/pane/ownership/use-native-chat-tab-owner'
 import type { NativeChatStructuredViewProps } from '../native-chat/native-chat-view-types'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsForHome } from './bot-workspace'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botOwnsChatSession } from '../../../../shared/bots/bot-chat-identity'
@@ -17,11 +19,13 @@ export type BotChatIdentity = {
   showName?: boolean
   name: string
   src: string | null
+  /** The outfit's art, drawn over `src`. */
+  outfit?: BotOutfitArt | null
   fallback: string
 }
 
 // Reads nothing: no upload to load.
-const NO_BOT_AVATAR: Parameters<typeof useBotAvatarSrc>[0] = {
+const NO_BOT_AVATAR: Parameters<typeof useBotAvatarLook>[0] = {
   id: '',
   hostId: LOCAL_EXECUTION_HOST_ID,
   avatar: null
@@ -37,17 +41,19 @@ export function useBotChatIdentity(
   const scope = parseWorkspaceKey(workspaceId ?? '')
   const folderId = scope?.type === 'folder' ? scope.folderWorkspaceId : null
   const hostId = getRuntimeTargetHostId(target)
-  const listed = isListedBotHost(hostId)
-  const workspace = useAppStore((state) =>
-    listed && folderId ? selectFolderWorkspaceOnHost(state, folderId, hostId) : undefined
+  const listed = useListedBotHost(enabled && folderId ? hostId : null)
+  const workspace = useAppStoreFieldsWhen(
+    listed,
+    ['folderWorkspaces', 'repos', 'projectGroups'],
+    (state) => (folderId ? selectFolderWorkspaceOnHost(state, folderId, hostId) : undefined),
+    undefined
   )
-  const bots = useBots(enabled && workspace !== undefined)
+  const bots = useBotsForHome(workspace?.id ?? null)
   return (
     bots.find(
       (bot) =>
         bot.hostId === hostId &&
-        bot.folderWorkspaceId === workspace?.id &&
-        botOwnsChatSession(bot, sessionId, workspace.externalConversations)
+        botOwnsChatSession(bot, sessionId, workspace?.externalConversations)
     ) ?? null
   )
 }
@@ -57,14 +63,14 @@ export function useBotChatOwner(
 ) {
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(props.tabId)
   const turnBot = useBotChatIdentity(ownerWorktreeId, props.sessionId, props.target)
-  const src = useBotAvatarSrc(turnBot ?? NO_BOT_AVATAR)
+  const { src, outfit } = useBotAvatarLook(turnBot ?? NO_BOT_AVATAR)
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
   const name = turnBot?.name ?? null
   const fallback = turnBot ? botFallback(turnBot) : null
   const identity = useMemo<BotChatIdentity | null>(
-    () => (name !== null && fallback !== null ? { name, src, fallback } : null),
-    [name, src, fallback]
+    () => (name !== null && fallback !== null ? { name, src, outfit, fallback } : null),
+    [name, src, outfit, fallback]
   )
   return { ownerWorktreeId, turnBot: identity, bot: turnBot }
 }

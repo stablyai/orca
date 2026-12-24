@@ -10,13 +10,25 @@ import { normalizeOrcadMigrationStagedCatalogs } from '../../../../shared/orcad-
 import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-interaction-merge'
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
-import { normalizePersistedBots } from '../../../../shared/bot-types'
+import { partitionPersistedBots } from '../../../../shared/bot-types'
+import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
+import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import {
+  moveRecordSharesToStore,
+  sharesLiveInStore,
+  withoutRecordShareFields
+} from '../../../../shared/bots/bot-share-store'
+import {
+  markImmutableBotSnapshot,
+  orderBotsBySavedOrder
+} from '../../../../shared/bots/bot-lookup-index'
 import { withBotAutomationAgents } from '../../../bots/bot-automation-agent-sync'
 import {
   normalizeSshRemotePtyLease,
   normalizeSshTarget
 } from '../../leasing-ssh-ptys/ssh-normalization'
 import { migrateExistingHostsRemoteCliControl } from '../../leasing-ssh-ptys/ssh-remote-cli-control-migration'
+import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
 import { migrateExistingReposAgentWorkspaceTrust } from '../../tracking-repos/agent-workspace-trust-existing-repos-migration'
 import {
   normalizeLegacyPaneKeyAliasEntries,
@@ -27,6 +39,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedGlobalSettings } from './normalize-loaded-global-settings'
 import { normalizeLoadedUiState } from './normalize-loaded-ui-state'
+import { recordWslDriveLegacyGitProjects } from '../../../wsl/filesystem/wsl-drive-legacy-git-projects'
 import {
   normalizeLoadedAutomationRuns,
   normalizeLoadedHostSessions,
@@ -47,14 +60,70 @@ export function normalizeLoadedProfileState(
   const projectCatalog = normalizeLoadedProjectCatalog(parsed, markNeedsSave)
   // Normalize local first; host partitions drop global fields already owned here.
   const workspaceSession = normalizeLoadedLocalSession(parsed, defaults, markNeedsSave)
-  const bots = parsed.bots === undefined ? undefined : normalizePersistedBots(parsed.bots)
-  if (bots !== undefined && parsed.botsPermissionDefaultMigrated !== true) {
+  const parsedBotOrder = Array.isArray(parsed.botOrder)
+    ? parsed.botOrder.filter((id): id is string => typeof id === 'string')
+    : undefined
+  // Retry unreadable records last so a repaired record cannot override a current bot with the same id.
+  const previousUnreadable = Array.isArray(parsed.botsUnreadable) ? parsed.botsUnreadable : []
+  const savedBots = [
+    ...(Array.isArray(parsed.bots) ? parsed.bots : []),
+    ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : [])
+  ]
+  const partitioned = partitionPersistedBots(savedBots, previousUnreadable)
+  const { bots: validBots, shareRecords } = partitioned
+  let unreadable = partitioned.unreadable
+  if (
+    unreadable.length !== previousUnreadable.length ||
+    unreadable.some((record, index) => record !== previousUnreadable[index])
+  ) {
+    markNeedsSave()
+  }
+  const normalizedBots =
+    parsed.bots === undefined && parsed.botsNewerAgents === undefined && !previousUnreadable.length
+      ? undefined
+      : validBots
+  // Shares an earlier preview kept on records move to the share store; the move is saved with the
+  // records in one write, so a failed save leaves them on the records to move again.
+  const sharesMove = moveRecordSharesToStore(shareRecords, parsed.botShares)
+  if (sharesMove.moved) {
+    markNeedsSave()
+  }
+  const botShares = sharesMove.store
+  const allBots = (
+    normalizedBots && parsedBotOrder
+      ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
+      : normalizedBots
+  )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
+  const { readable: bots, newer: botsNewerAgents } = allBots
+    ? splitBotsByOlderBuildSupport(allBots)
+    : { readable: undefined, newer: [] }
+  if (bots) {
+    markImmutableBotSnapshot(bots)
+  }
+  const hasStaleNewerBotState =
+    botsNewerAgents.length === 0 &&
+    (parsed.botsNewerAgents !== undefined || parsed.botOrder !== undefined)
+  if (
+    hasStaleNewerBotState ||
+    (botsNewerAgents.length > 0 && parsed.bots?.length !== bots?.length)
+  ) {
+    markNeedsSave()
+  }
+  if (allBots !== undefined && parsed.botsPermissionDefaultMigrated !== true) {
     // Old bots were created with Ask; later explicit Ask overrides must survive reloads.
-    for (const bot of bots) {
+    for (const bot of allBots) {
       if (bot.permissionMode === 'ask') {
         delete bot.permissionMode
       }
     }
+    // A quarantined legacy bot recovered after this one-time pass must follow Settings too.
+    unreadable = unreadable.map((record) => {
+      if (!isRecord(record) || record.permissionMode !== 'ask') {
+        return record
+      }
+      const { permissionMode: _legacyAsk, ...rest } = record
+      return rest
+    })
     markNeedsSave()
   }
   const workspaceLineageByChildKey = normalizeWorkspaceLineageByChildKey(
@@ -82,9 +151,17 @@ export function normalizeLoadedProfileState(
     return decoded
   })
 
-  return {
+  const {
+    botsNewerAgents: _parsedBotsNewerAgents,
+    botsUnreadable: _parsedBotsUnreadable,
+    botOrder: _parsedBotOrder,
+    botShares: _parsedBotShares,
+    ...restParsed
+  } = parsed
+
+  const state: PersistedState = {
     ...defaults,
-    ...parsed,
+    ...restParsed,
     featureInteractionTelemetryBuckets: normalizeFeatureInteractionTelemetryBuckets(
       parsed.featureInteractionTelemetryBuckets
     ),
@@ -150,11 +227,26 @@ export function normalizeLoadedProfileState(
     // Bots that switched agents before their automations followed: those catch up once.
     automations: withBotAutomationAgents(
       Array.isArray(parsed.automations) ? parsed.automations : [],
-      bots ?? [],
+      allBots ?? [],
       markNeedsSave
     ),
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
-    ...(bots === undefined ? {} : { bots, botsPermissionDefaultMigrated: true as const }),
+    ...(botShares !== undefined ? { botShares } : {}),
+    ...(unreadable.length > 0 ? { botsUnreadable: unreadable } : {}),
+    ...(bots === undefined
+      ? {}
+      : {
+          bots,
+          botsPermissionDefaultMigrated: true as const,
+          ...(botsNewerAgents.length > 0
+            ? {
+                botsNewerAgents: markImmutableBotSnapshot(botsNewerAgents),
+                botOrder: markImmutableBotSnapshot(
+                  parsedBotOrder ?? (allBots ?? []).map((bot) => bot.id)
+                )
+              }
+            : {})
+        }),
     orcadMigrationImportReceipts: normalizeOrcadMigrationImportReceipts(
       parsed.orcadMigrationImportReceipts
     ),
@@ -166,4 +258,12 @@ export function normalizeLoadedProfileState(
     ),
     onboarding: normalizedOnboarding
   }
+  // Before the Git router installs, and from the saved profile: only it shows a pre-rollout opt-in.
+  if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
+    markNeedsSave()
+  }
+  if (migrateBitbucketSshProjectIds(state)) {
+    markNeedsSave()
+  }
+  return state
 }

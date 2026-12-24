@@ -1,5 +1,8 @@
 import { stringifyRouteHref } from '../../navigation/route-href'
-import { parseMobileSessionItemTarget } from '../../session/mobile-session-item-target'
+import {
+  parseMobileSessionAccessTarget,
+  parseMobileSessionItemTarget
+} from '../../session/mobile-session-item-target'
 import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../../session/session-pane-intent'
 
 export type NativeStackState = Readonly<{
@@ -57,9 +60,13 @@ function exactKey({ segments, query }: HrefParts): string {
   return JSON.stringify([segments, params])
 }
 
-// A session is its path and executionHost; paneKey, name and standalone ride on the entry without naming another one.
+// A session is its path, executionHost and peer; paneKey, name and standalone do not name another one.
 function sessionKey({ segments, query }: HrefParts): string {
-  return JSON.stringify([segments, query.get('executionHost') ?? ''])
+  return JSON.stringify([
+    segments,
+    query.get('executionHost') ?? '',
+    query.get('expectedPeerFingerprint') ?? ''
+  ])
 }
 
 function routeParts(route: NativeStackRoute, parentNames: readonly string[]): HrefParts | null {
@@ -183,7 +190,10 @@ export function nativeSessionReturn(
     routeKey: match.routeKey,
     params: {
       paneKey,
-      botItem: parseMobileSessionItemTarget(botItem) ? botItem : undefined,
+      botItem:
+        parseMobileSessionItemTarget(botItem) || parseMobileSessionAccessTarget(botItem)
+          ? botItem
+          : undefined,
       paneIntent
     }
   }

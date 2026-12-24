@@ -1,116 +1,114 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { retireHeadlessEditorTab } from './headless-editor-tabs'
+import { describe, expect, it } from 'vitest'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  buildHeadlessMobileSessionEditorTabs,
+  HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR,
+  retireHeadlessEditorTab
+} from './headless-editor-tabs'
 
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
+const WORKTREE_ID = 'repo::/repo'
 
-beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
-})
-
-const WT = 'repo-1::/Users/dev/orca'
-const FILE = '/Users/dev/orca/notes.ts'
-
-function ownedSession(): WorkspaceSessionState {
+function markdownFile(name: string, extra: Partial<PersistedOpenFile> = {}): PersistedOpenFile {
   return {
-    activeRepoId: null,
-    activeWorktreeId: WT,
-    activeTabId: null,
-    tabsByWorktree: {},
-    terminalLayoutsByTabId: {},
-    openFilesByWorktree: {
-      [WT]: [{ filePath: FILE, relativePath: 'notes.ts', worktreeId: WT, language: 'typescript' }]
-    },
-    unifiedTabs: {
-      [WT]: [
-        {
-          id: 'tab-1',
-          entityId: ownedEditorFileId(FILE, WT, undefined),
-          groupId: 'group-1',
-          worktreeId: WT,
-          contentType: 'editor',
-          label: 'notes.ts',
-          customLabel: null,
-          color: '#ff0000',
-          sortOrder: 0,
-          createdAt: 0,
-          isPinned: true
-        }
-      ]
-    },
-    tabGroups: {
-      [WT]: [{ id: 'group-1', worktreeId: WT, activeTabId: 'tab-1', tabOrder: ['tab-1'] }]
-    }
+    filePath: `/repo/${name}`,
+    relativePath: name,
+    worktreeId: WORKTREE_ID,
+    language: 'markdown',
+    ...extra
   }
 }
 
-const ENV = 'env-1'
-
-// Distinct owners can hold the same path; list the owned runtime file first.
-function twoOwnerSession(): WorkspaceSessionState {
-  const base = ownedSession()
-  const file = { filePath: FILE, relativePath: 'notes.ts', worktreeId: WT, language: 'typescript' }
-  const tab = base.unifiedTabs![WT]![0]!
-  return {
-    ...base,
-    openFilesByWorktree: {
-      [WT]: [{ ...file, runtimeEnvironmentId: ENV, dirtyDraftContent: 'runtime draft' }, file]
-    },
-    unifiedTabs: {
-      [WT]: [
-        { ...tab, id: 'tab-local', entityId: FILE, color: null, isPinned: false },
-        { ...tab, id: 'tab-runtime', entityId: ownedEditorFileId(FILE, WT, ENV) }
-      ]
-    },
-    tabGroups: {
-      [WT]: [
-        {
-          id: 'group-1',
-          worktreeId: WT,
-          activeTabId: 'tab-local',
-          tabOrder: ['tab-local', 'tab-runtime']
-        }
-      ]
-    },
-    activeTabIdByWorktree: { [WT]: 'tab-local' },
-    activeTabTypeByWorktree: { [WT]: 'editor' },
-    activeFileIdByWorktree: { [WT]: FILE }
-  }
-}
-
-describe('two owners of one path on a headless host, layout-owner build', () => {
-  it('retiring the runtime tab keeps the local record, its tab and the active file', () => {
-    const retired = retireHeadlessEditorTab(
-      twoOwnerSession(),
-      WT,
-      { id: 'tab-runtime', filePath: FILE },
-      true
-    )
-
-    expect(retired?.openFilesByWorktree?.[WT]).toEqual([
-      twoOwnerSession().openFilesByWorktree?.[WT]?.[1]
-    ])
-    expect(retired?.unifiedTabs?.[WT]?.map((tab) => tab.id)).toEqual(['tab-local'])
-    expect(retired?.activeFileIdByWorktree?.[WT]).toBe(FILE)
-    expect(retired?.activeTabIdByWorktree?.[WT]).toBe('tab-local')
-  })
-
-  it("retiring the local tab ignores the runtime record's draft and keeps that record", () => {
-    const retired = retireHeadlessEditorTab(twoOwnerSession(), WT, {
-      id: 'tab-local',
-      filePath: FILE
+describe('buildHeadlessMobileSessionEditorTabs', () => {
+  it('lists a restored untitled note as untitled, so a phone cannot save it unnamed', () => {
+    const tabs = buildHeadlessMobileSessionEditorTabs(WORKTREE_ID, {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [WORKTREE_ID]: [markdownFile('untitled.md', { isUntitled: true }), markdownFile('notes.md')]
+      }
     })
 
-    expect(retired?.openFilesByWorktree?.[WT]?.map((file) => file.runtimeEnvironmentId)).toEqual([
-      ENV
+    expect(tabs.map((tab) => tab.type === 'markdown' && tab.isUntitled)).toEqual([true, undefined])
+  })
+})
+
+describe('retireHeadlessEditorTab', () => {
+  it('binds retirement to exact tab identity and preserves shared drafts across split views', () => {
+    const file = markdownFile('notes.md', { dirtyDraftContent: '# Draft' })
+    const session = {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: { [WORKTREE_ID]: [file] },
+      unifiedTabs: {
+        [WORKTREE_ID]: [
+          {
+            id: 'tab-replacement',
+            entityId: file.filePath,
+            groupId: 'g-1',
+            worktreeId: WORKTREE_ID,
+            contentType: 'editor' as const,
+            label: 'notes.md',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          },
+          {
+            id: 'tab-split',
+            entityId: file.filePath,
+            groupId: 'g-2',
+            worktreeId: WORKTREE_ID,
+            contentType: 'editor' as const,
+            label: 'notes.md',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
+      }
+    }
+
+    // Stale tab id from before replacement must never touch the replacement tab or its draft.
+    expect(
+      retireHeadlessEditorTab(
+        session,
+        WORKTREE_ID,
+        { id: 'tab-orig', filePath: file.filePath },
+        true
+      )
+    ).toBeNull()
+
+    // Retiring one split view keeps the surviving tab and its unsaved draft without force.
+    const afterSplitClose = retireHeadlessEditorTab(
+      session,
+      WORKTREE_ID,
+      { id: 'tab-split', filePath: file.filePath },
+      false
+    )
+    expect(afterSplitClose?.unifiedTabs?.[WORKTREE_ID]?.map((t) => t.id)).toEqual([
+      'tab-replacement'
     ])
-    expect(retired?.unifiedTabs?.[WT]?.map((tab) => tab.id)).toEqual(['tab-runtime'])
-    expect(retired?.activeFileIdByWorktree?.[WT]).toBeNull()
+    expect(afterSplitClose?.openFilesByWorktree?.[WORKTREE_ID]?.[0]?.dirtyDraftContent).toBe(
+      '# Draft'
+    )
+
+    // Retiring the last view refuses without force, then drops both when forced.
+    expect(() =>
+      retireHeadlessEditorTab(
+        afterSplitClose!,
+        WORKTREE_ID,
+        { id: 'tab-replacement', filePath: file.filePath },
+        false
+      )
+    ).toThrow(HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR)
+
+    const afterForceClose = retireHeadlessEditorTab(
+      afterSplitClose!,
+      WORKTREE_ID,
+      { id: 'tab-replacement', filePath: file.filePath },
+      true
+    )
+    expect(afterForceClose?.unifiedTabs?.[WORKTREE_ID]).toEqual([])
+    expect(afterForceClose?.openFilesByWorktree?.[WORKTREE_ID]).toEqual([])
   })
 })

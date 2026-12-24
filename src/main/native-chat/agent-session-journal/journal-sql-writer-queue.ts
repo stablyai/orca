@@ -16,19 +16,17 @@ export class JournalSqlWriterQueue {
     return this.urgent.length + this.bulk.size
   }
 
+  get hasBulk(): boolean {
+    return this.bulk.size > 0
+  }
+
   /** Returns whether the request queued as urgent. */
   push(request: JournalSqlRequest): boolean {
     if (request.urgent) {
       this.urgent.push(request)
       return true
     }
-    this.bulk.set(request.id, request)
-    const sessionId = sessionOf(request)
-    if (sessionId !== undefined) {
-      const ids = this.bulkByChat.get(sessionId) ?? new Set<number>()
-      ids.add(request.id)
-      this.bulkByChat.set(sessionId, ids)
-    }
+    this.addBulk(request)
     return false
   }
 
@@ -44,6 +42,22 @@ export class JournalSqlWriterQueue {
       }
     }
     return moved
+  }
+
+  /** A rolled-back batch goes back ahead of everything in its class, each request alone. */
+  retryAlone(requests: readonly JournalSqlRequest[]): void {
+    const alone = requests.map(({ batch: _batch, ...request }) => request)
+    if (alone[0]?.urgent) {
+      this.urgent.unshift(...alone)
+      return
+    }
+    const rest = [...this.bulk.values()]
+    this.bulk.clear()
+    // Each chat's ids must follow bulk order, or a promotion runs a later write ahead of a retried one.
+    this.bulkByChat.clear()
+    for (const request of [...alone, ...rest]) {
+      this.addBulk(request)
+    }
   }
 
   /** The next drain's head; a close is bulk, so it always runs after queued urgent work. */
@@ -67,6 +81,16 @@ export class JournalSqlWriterQueue {
       this.removeBulk(request)
     }
     return taken
+  }
+
+  private addBulk(request: JournalSqlRequest): void {
+    this.bulk.set(request.id, request)
+    const sessionId = sessionOf(request)
+    if (sessionId !== undefined) {
+      const ids = this.bulkByChat.get(sessionId) ?? new Set<number>()
+      ids.add(request.id)
+      this.bulkByChat.set(sessionId, ids)
+    }
   }
 
   private removeBulk(request: JournalSqlRequest): void {

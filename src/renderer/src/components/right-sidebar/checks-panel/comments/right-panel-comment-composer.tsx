@@ -21,7 +21,9 @@ import {
 } from './right-panel-comment-focus-timers'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 export type RightPanelCommentSubmitResult = { ok: true } | { ok: false; error: string }
 
@@ -96,6 +98,7 @@ export function RightPanelCommentComposer({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  useActiveEditorTransientDraft(body.trim().length > 0 || imagePending.pending, textareaRef)
   const images = useGitHubTextareaImages(textareaRef, body, setBody, {
     address: imageUploadAddress,
     onPending: imagePending.onPending,
@@ -185,19 +188,30 @@ export function RightPanelCommentComposer({
     }
     setSubmitting(true)
     setError(null)
-    try {
-      const result = await onSubmit(bodyState.body)
-      if (result.ok) {
-        setBody('')
-        onCancel?.()
-      } else {
-        setError(codeHostErrorText(result))
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to post comment.')
-    } finally {
-      setSubmitting(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+          const result = await onSubmit(body)
+          if (result.ok) {
+            setBody('')
+            onCancel?.()
+          } else {
+            setError(codeHostErrorText(result))
+          }
+        } catch (err) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
+                  'Failed to post comment.'
+                )
+          )
+        }
+      },
+      () => setSubmitting(false)
+    )
   }, [body, disabled, onCancel, onSubmit, submitting, imagePendingRef])
   const canSubmitComment = hasBoundedCommentBodyText(body)
 
@@ -290,7 +304,7 @@ export function RightPanelCommentComposer({
         ))}
       </div>
       {error && (
-        <div className="border-t border-border px-2.5 py-1.5 text-[11px] text-destructive">
+        <div className="border-t border-border px-2.5 py-1.5 text-[11px] text-destructive wrap-anywhere">
           {error}
         </div>
       )}
@@ -323,11 +337,7 @@ export function RightPanelCommentComposer({
             ) : (
               <span className="flex items-center gap-2">
                 <span>{submitLabel}</span>
-                <ShortcutKeyCombo
-                  keys={[isMac ? '⌘' : 'Ctrl', 'Enter']}
-                  className="shrink text-[10px] [&_span]:min-w-0 [&_span]:px-1"
-                  separatorClassName="mx-0 text-[10px] text-muted-foreground"
-                />
+                <ShortcutKeyCombo keys={[isMac ? '⌘' : 'Ctrl', 'Enter']} size="compact" />
               </span>
             )}
           </TooltipContent>

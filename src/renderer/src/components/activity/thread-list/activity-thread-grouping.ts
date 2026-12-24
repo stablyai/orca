@@ -1,10 +1,15 @@
 import type { AgentListStatus as AgentDotState } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { translate } from '@/i18n/i18n'
+import { getTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import type { Translate } from '@/i18n/use-translate'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import {
   activityThreadStatusId,
   agentMeta,
@@ -88,14 +93,16 @@ function buildThreadSearchText(thread: AgentPaneThread): string {
 }
 
 // Thread identity changes with its data, so cache lowercase search text across keystrokes; WeakMap releases dropped threads.
-const threadSearchTextCache = new WeakMap<AgentPaneThread, string>()
+// Shared threads outlive a language switch, so the text is also keyed by the translation version.
+const threadSearchTextCache = new WeakMap<AgentPaneThread, { version: number; text: string }>()
 function threadSearchText(thread: AgentPaneThread): string {
+  const version = getTranslationResourceVersion()
   const cached = threadSearchTextCache.get(thread)
-  if (cached !== undefined) {
-    return cached
+  if (cached?.version === version) {
+    return cached.text
   }
   const text = buildThreadSearchText(thread)
-  threadSearchTextCache.set(thread, text)
+  threadSearchTextCache.set(thread, { version, text })
   return text
 }
 
@@ -118,8 +125,8 @@ export function createActivityThreadSearchMatcher(
   if (!trimmedQuery) {
     return () => true
   }
-  const normalizedQuery = trimmedQuery.toLowerCase()
-  return (thread) => threadSearchText(thread).includes(normalizedQuery)
+  const composedQuery = toComposedSearchQuery(trimmedQuery)
+  return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
 }
 
 export function activityThreadMatchesSearchQuery({
@@ -136,5 +143,5 @@ export function activityThreadMatchesSearchQuery({
   if (!trimmedQuery) {
     return true
   }
-  return threadSearchText(thread).includes(trimmedQuery.toLowerCase())
+  return includesComposedSearchText(threadSearchText(thread), toComposedSearchQuery(trimmedQuery))
 }

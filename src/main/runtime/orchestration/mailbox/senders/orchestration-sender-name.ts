@@ -250,10 +250,22 @@ export function orchestrationSenderName(
   party: Party,
   sources: SenderNamingSources,
   reportedDispatchId?: string,
-  observation = observeOrchestrationSender(party, sources, reportedDispatchId),
-  taskName?: string | null
+  observation = observeOrchestrationSender(party, sources, reportedDispatchId)
 ): string | null {
   const { chat, terminal } = observation
+  return crewDisplayName(
+    liveSenderName(observation, sources),
+    observedTaskName(observation, sources.db),
+    chat?.fallback,
+    terminal?.agent ? formatAgentTypeLabel(terminal.agent) : null
+  )
+}
+
+/** The name the sender's live chat or terminal tab gives it; null once neither names it. */
+export function liveSenderName(
+  { chat, terminal }: Pick<SenderObservation, 'chat' | 'terminal'>,
+  sources: Pick<SenderNamingSources, 'generatedTitlesEnabled'>
+): string | null {
   const terminalName = terminal?.tab
     ? getAgentRowConversationName(
         terminal.tab,
@@ -263,15 +275,7 @@ export function orchestrationSenderName(
         terminal.providerSessionId
       )
     : null
-  const ownName = crewDisplayName(chat?.ownName, terminalName)
-  if (ownName) {
-    return ownName
-  }
-  return crewDisplayName(
-    taskName !== undefined ? taskName : observedTaskName(observation, sources.db),
-    chat?.fallback,
-    terminal?.agent ? formatAgentTypeLabel(terminal.agent) : null
-  )
+  return crewDisplayName(chat?.ownName, terminalName)
 }
 
 function observedTaskName(
@@ -320,10 +324,11 @@ export function structuredChatNaming(
   if (!record) {
     return null
   }
-  const tab = sources.chatTab(record.location.workspaceId, record.sessionId)
-  const fallback = tab?.label.trim() || defaultAgentChatLabel(record.provider)
-  const shownName = sources.records ? agentSessionRecordShownName(sources.records, record) : null
-  const botName = homeBotName(sources.store, record.location.workspaceId)
-  const ownName = botName || structuredChatDisplayName(tab?.customLabel, shownName, '') || null
-  return { ownName, fallback, agent: record.provider, bot: Boolean(botName) }
+  const { location, provider, conversationNameSource } = record
+  const tab = sources.chatTab(location.workspaceId, record.sessionId)
+  const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
+  const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
+  const botName = homeBotName(sources.store, location.workspaceId)
+  const name = structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource)
+  return { ownName: botName || name || null, fallback, agent: provider, bot: Boolean(botName) }
 }

@@ -1,91 +1,118 @@
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import * as Notifications from 'expo-notifications'
-import { dismissPresentedPushNotification } from './push-tray-dismissal'
+
+const storage = new Map<string, string>()
+const presented: { request: { identifier: string; content: { data: Record<string, unknown> } } }[] =
+  []
+const dismissedIdentifiers: string[] = []
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) }
+  default: {
+    getItem: vi.fn(async (key: string) => storage.get(key) ?? null),
+    setItem: vi.fn(async (key: string, value: string) => {
+      storage.set(key, value)
+    })
+  }
 }))
 
 vi.mock('expo-notifications', () => ({
-  getPresentedNotificationsAsync: vi.fn(),
-  dismissNotificationAsync: vi.fn()
+  getPresentedNotificationsAsync: vi.fn(async () => presented),
+  dismissNotificationAsync: vi.fn(async (identifier: string) => {
+    dismissedIdentifiers.push(identifier)
+  })
 }))
 
-function presented(identifier: string, data: Record<string, unknown>): Notifications.Notification {
-  return {
-    date: 0,
-    request: {
-      identifier,
-      trigger: null,
-      content: {
-        title: null,
-        subtitle: null,
-        body: null,
-        categoryIdentifier: null,
-        sound: null,
-        threadIdentifier: null,
-        data
-      }
-    }
-  }
-}
+vi.mock('./native-push-dismissal', () => ({
+  nativePushDismissal: null
+}))
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  vi.mocked(Notifications.dismissNotificationAsync).mockResolvedValue(undefined)
-})
+import { dismissPresentedPushNotification } from './push-tray-dismissal'
+import { wasPushDismissed } from './push-dismissal-watermarks'
 
 describe('dismissPresentedPushNotification', () => {
-  it('dismisses only the tray entries whose push payload carries the same notification id', async () => {
-    vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-      presented('tray-1', {
-        orca: { hostFingerprint: 'fp0123456789abcd', notificationId: 'agent:one' }
-      }),
-      presented('tray-2', {
-        orca: { hostFingerprint: 'fp0123456789abcd', notificationId: 'agent:two' }
-      }),
-      presented('other-host', { hostFingerprint: 'another-host', notificationId: 'agent:one' }),
-      presented('tray-3', { hostFingerprint: 'fp0123456789abcd', notificationId: 'agent:one' }),
-      presented('no-gateway', { hostId: 'host-1', notificationId: 'agent:one' })
-    ])
-
-    await dismissPresentedPushNotification('agent:one', 'fp0123456789abcd')
-
-    expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([id]) => id)).toEqual([
-      'tray-1',
-      'tray-3'
-    ])
+  beforeEach(() => {
+    storage.clear()
+    presented.length = 0
+    dismissedIdentifiers.length = 0
   })
-})
 
-it('a delayed dismissal preserves newer alerts, other epochs, and other hosts', async () => {
-  const base = { hostFingerprint: 'host-a', notificationId: 'note', notificationEpoch: 'epoch-a' }
-  vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-    presented('older', { ...base, notificationSeq: 1 }),
-    presented('equal', { ...base, notificationSeq: 2 }),
-    presented('newer', { ...base, notificationSeq: 3 }),
-    presented('restarted', { ...base, notificationSeq: 1, notificationEpoch: 'epoch-b' }),
-    presented('other-host', { ...base, notificationSeq: 1, hostFingerprint: 'host-b' }),
-    presented('legacy', base)
-  ])
-  await dismissPresentedPushNotification('note', 'host-a', {
-    notificationEpoch: 'epoch-a',
-    notificationSeq: 2
+  it('dismisses redacted tray notifications and records watermarks when given a raw socket id', async () => {
+    const rawId = 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'
+    const redactedId = `redacted:${bytesToHex(sha256(rawId))}`
+    presented.push(
+      {
+        request: {
+          identifier: 'tray-redacted',
+          content: {
+            data: {
+              hostFingerprint: 'host-fp-1',
+              notificationId: redactedId,
+              notificationEpoch: 'epoch-1',
+              notificationSeq: 4
+            }
+          }
+        }
+      },
+      {
+        request: {
+          identifier: 'tray-unrelated',
+          content: {
+            data: {
+              hostFingerprint: 'host-fp-1',
+              notificationId: `redacted:${bytesToHex(sha256('other-id'))}`,
+              notificationEpoch: 'epoch-1',
+              notificationSeq: 4
+            }
+          }
+        }
+      }
+    )
+
+    // Pass a full delivery target containing raw `notificationId`, matching `push-socket-dismissal.ts`.
+    const target = { notificationId: rawId, notificationEpoch: 'epoch-1', notificationSeq: 5 }
+    await dismissPresentedPushNotification(target.notificationId, 'host-fp-1', target)
+
+    expect(dismissedIdentifiers).toEqual(['tray-redacted'])
+    await expect(
+      wasPushDismissed({
+        hostFingerprint: 'host-fp-1',
+        notificationId: redactedId,
+        notificationEpoch: 'epoch-1',
+        notificationSeq: 4
+      })
+    ).resolves.toBe(true)
+    await expect(
+      wasPushDismissed({
+        hostFingerprint: 'host-fp-1',
+        notificationId: rawId,
+        notificationEpoch: 'epoch-1',
+        notificationSeq: 4
+      })
+    ).resolves.toBe(true)
   })
-  expect(vi.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([id]) => id)).toEqual([
-    'older',
-    'equal'
-  ])
-})
 
-it('an incomplete dismissal fence removes only unversioned entries', async () => {
-  const base = { hostFingerprint: 'host-a', notificationId: 'note' }
-  vi.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue([
-    presented('unversioned', base),
-    presented('versioned', { ...base, notificationEpoch: 'epoch', notificationSeq: 2 }),
-    presented('epoch-only', { ...base, notificationEpoch: 'epoch' }),
-    presented('sequence-only', { ...base, notificationSeq: 2 })
-  ])
-  await dismissPresentedPushNotification('note', 'host-a', { notificationEpoch: 'epoch' })
-  expect(Notifications.dismissNotificationAsync).toHaveBeenCalledExactlyOnceWith('unversioned')
+  it('dismisses redacted tray notifications directly when given a redacted gateway id', async () => {
+    const redactedId = `redacted:${bytesToHex(sha256('agent:raw-id'))}`
+    presented.push({
+      request: {
+        identifier: 'tray-redacted-direct',
+        content: {
+          data: {
+            hostFingerprint: 'host-fp-1',
+            notificationId: redactedId,
+            notificationEpoch: 'epoch-1',
+            notificationSeq: 2
+          }
+        }
+      }
+    })
+
+    await dismissPresentedPushNotification(redactedId, 'host-fp-1', {
+      notificationEpoch: 'epoch-1',
+      notificationSeq: 2
+    })
+
+    expect(dismissedIdentifiers).toEqual(['tray-redacted-direct'])
+  })
 })

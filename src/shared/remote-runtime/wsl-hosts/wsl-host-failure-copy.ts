@@ -1,6 +1,6 @@
 // One English table for WSL host refusals and status details: main builds the English wire text, the renderer translates by code.
 export const WSL_HOST_ADD_REFUSAL_COPY = {
-  turnedOff: 'WSL hosts are turned off in Settings → Experimental.',
+  turnedOff: 'WSL hosts are turned off in Settings → Remote Orca servers.',
   newWorkPaused:
     'Adding WSL hosts and moving projects onto them is paused in this build. Your saved WSL hosts keep working.',
   serverFilesMissing: 'This build of Orca can’t run WSL hosts (server files missing).',
@@ -29,6 +29,9 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   peerCheckFailed:
     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
   removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',
+  serverIdentityReset:
+    'It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.',
+  runsAsOtherUser: 'Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.',
   installLockWait: {
     one: 'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minute.',
     other:

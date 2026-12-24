@@ -1,10 +1,12 @@
 import { webContents } from 'electron'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { Store } from '../../../persistence/loading-store/store'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import type {
   BrowserPage,
   BrowserWorkspace
@@ -19,6 +21,7 @@ import {
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
 import {
   forgetBrowserPageGuestsGone,
+  noteBrowserPageGuestEvicted,
   noteBrowserPageGuestGone,
   unloadedPageIds
 } from './browser-extension-unloaded-pages'
@@ -30,10 +33,12 @@ import {
  * host partition) and names each with a synthetic tab id until its guest loads (tabs.onReplaced).
  */
 
-export type SavedBrowserTabsSource = Pick<
-  Store,
-  'getWorkspaceSessionHostIds' | 'getWorkspaceSession' | 'onWorkspaceSessionWritten'
->
+/** Saved-session reads the core answers for main's extension tab listing. */
+export type SavedBrowserTabsSource = {
+  getWorkspaceSessionHostIds(): ExecutionHostId[]
+  getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
+  onWorkspaceSessionWritten(listener: WorkspaceSessionWriteListener): () => void
+}
 
 export type DiscardedBrowserTab = {
   tabId: number
@@ -162,7 +167,7 @@ export function noteWindowSessionSaveUnchanged(hostId: string | null | undefined
 
 function reconcileSavedBrowserPages(
   next: SavedBrowserTabsSource,
-  hostId: ExecutionHostId | null
+  hostId: WorkspaceSessionPartitionId | null
 ): void {
   if (unloadedPageIds.size === 0 && assignedByPageId.size === 0) {
     return
@@ -234,4 +239,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestGone }
+export { forgetBrowserPageGuestsGone, noteBrowserPageGuestEvicted, noteBrowserPageGuestGone }

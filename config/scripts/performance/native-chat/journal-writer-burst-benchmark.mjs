@@ -40,6 +40,10 @@ const seconds = Number(args.seconds ?? 60)
 const rounds = Number(args.rounds ?? 2)
 const cpuLoad = Number(args['cpu-load'] ?? 0)
 const readerThreads = Number(args.readers ?? 0)
+const pinReader = args.pin === '1'
+const gapReaders = args.gap === '1'
+let readerPauses = []
+let readerReads = 0
 const arms = String(args.arms ?? 'head=HEAD')
   .split(',')
   .map((entry) => entry.split('='))
@@ -55,11 +59,14 @@ async function bundleArm(name, ref) {
   mkdirSync(out, { recursive: true })
   const source = mkdtempSync(join(tmpdir(), `journal-burst-${name}-`))
   execFileSync('sh', ['-c', `git -C '${root}' archive '${ref}' src | tar -x -C '${source}'`])
+  const gapSource = join(source, journal, 'journal-sql-reader-wal-gap.ts')
+  const hasGapHelper = existsSync(gapSource)
   await build({
     entryPoints: {
       owner: join(source, journal, 'journal-sql-owner.ts'),
       schema: join(source, journal, 'database/journal-domain-database.ts'),
-      'journal-sql-worker-entry': join(source, journal, 'journal-sql-worker-entry.ts')
+      'journal-sql-worker-entry': join(source, journal, 'journal-sql-worker-entry.ts'),
+      ...(hasGapHelper ? { 'reader-wal-gap': gapSource } : {})
     },
     outdir: out,
     bundle: true,
@@ -76,7 +83,8 @@ async function bundleArm(name, ref) {
     sha: execFileSync('git', ['-C', root, 'rev-parse', ref]).toString().trim(),
     JournalSqlOwner: require('./owner.js').JournalSqlOwner,
     openJournalDomainDatabase: require('./schema.js').openJournalDomainDatabase,
-    workerPath: join(out, 'journal-sql-worker-entry.js')
+    workerPath: join(out, 'journal-sql-worker-entry.js'),
+    gapHelperPath: hasGapHelper ? join(out, 'reader-wal-gap.js') : null
   }
 }
 
@@ -259,25 +267,48 @@ function stream(owner, sessionId, tag, stopAt, onWrite) {
   return () => timers.forEach(clearInterval)
 }
 
-function startReaders(count) {
+function startReaders(count, gapHelperPath) {
   const source = `
-    const { workerData } = require('node:worker_threads');
+    const { parentPort, workerData } = require('node:worker_threads');
     const { DatabaseSync } = require('node:sqlite');
     const db = new DatabaseSync(workerData.filename, { readOnly: true, timeout: 5000 });
     const read = db.prepare("SELECT length(payload_json) AS bytes FROM journal_items WHERE session_id=? ORDER BY ordinal LIMIT 400");
     const sessions = db.prepare("SELECT session_id FROM journal_chat_state WHERE session_id NOT LIKE 'burst-%' LIMIT 2000").all().map((row) => row.session_id);
-    const loop = () => {
-      db.exec('BEGIN');
-      read.all(sessions[Math.floor(Math.random() * sessions.length)]);
-      setTimeout(() => { db.exec('COMMIT'); setTimeout(loop, 20); }, 400);
-    };
-    loop();`
+    if (workerData.pin) {
+      setTimeout(() => {
+        db.exec('BEGIN');
+        read.all(sessions[0]);
+        setTimeout(() => db.exec('COMMIT'), workerData.pinMs);
+      }, 2000);
+      setInterval(() => {}, 1 << 30);
+    } else {
+      const gap = workerData.gap && workerData.gapHelperPath
+        ? new (require(workerData.gapHelperPath).JournalSqlReaderWalGap)(workerData.filename, { maxWaitMs: workerData.gapMs })
+        : null;
+      const loop = async () => {
+        const waited = gap ? await gap.wait() : -1;
+        parentPort.postMessage(waited);
+        db.exec('BEGIN');
+        read.all(sessions[Math.floor(Math.random() * sessions.length)]);
+        setTimeout(() => { db.exec('COMMIT'); setTimeout(() => { void loop(); }, 20); }, workerData.holdMs);
+      };
+      void loop();
+    }`
   return Array.from(
-    { length: count },
-    () =>
+    { length: count + (pinReader ? 1 : 0) },
+    (_, index) =>
       new Worker(source, {
         eval: true,
-        workerData: { filename, copies: Math.ceil(rows / TEMPLATE_ITEMS) }
+        workerData: {
+          filename,
+          copies: Math.ceil(rows / TEMPLATE_ITEMS),
+          pin: pinReader && index === count,
+          pinMs: Number(args['pin-ms'] ?? 60000),
+          gap: gapReaders,
+          gapMs: Number(args['gap-ms'] ?? 1000),
+          gapHelperPath,
+          holdMs: Number(args['hold-ms'] ?? 400)
+        }
       })
   )
 }
@@ -308,9 +339,30 @@ async function run(arm, sessions, round) {
     throw new Error(`could not empty the WAL before ${arm.name}: ${JSON.stringify(truncated)}`)
   }
   // Readers start with each run, after the WAL is empty, so none survives into the next arm.
-  const readers = startReaders(readerThreads)
+  const readers = startReaders(readerThreads, arm.gapHelperPath)
+  readerPauses = []
+  readerReads = 0
+  for (const reader of readers) {
+    reader.on('message', (ms) => {
+      readerReads++
+      if (ms > 0) {
+        readerPauses.push(ms)
+      }
+    })
+  }
   const owner = new arm.JournalSqlOwner(filename, dir, arm.workerPath)
   await owner.opened()
+  const walBytes = () => {
+    try {
+      return statSync(`${filename}-wal`).size
+    } catch {
+      return 0
+    }
+  }
+  let maxWalBytes = 0
+  const sampler = setInterval(() => {
+    maxWalBytes = Math.max(maxWalBytes, walBytes())
+  }, 200)
   const timings = []
   owner.onTiming = (roundTripMs, timing) => timings.push({ roundTripMs, ...timing })
   const streamWrites = []
@@ -382,8 +434,19 @@ async function run(arm, sessions, round) {
   maxGap = Math.max(maxGap, Math.min(performance.now(), windowEnd) - lastAck)
   stops.forEach((stop) => stop())
   await new Promise((resolve) => setTimeout(resolve, 2000))
-  await owner.close()
+  const walBytesAtEnd = walBytes()
+  const walFramesAtEnd = timings.at(-1)?.walFrames
   await Promise.all(readers.map((reader) => reader.terminate()))
+  // Recovery: readers gone, one chat keeps writing for 5 s.
+  const recoverStop = stream(owner, 'burst-0', `${tag}-recover`, Date.now() + 5000, () => {})
+  await new Promise((resolve) => setTimeout(resolve, 5500))
+  recoverStop()
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  const walBytesAfterReaders = walBytes()
+  const walFramesAfterReaders = timings.at(-1)?.walFrames
+  clearInterval(sampler)
+  maxWalBytes = Math.max(maxWalBytes, walBytesAtEnd)
+  await owner.close()
   const frames = []
   for (let index = 1; index < timings.length; index++) {
     const delta = timings[index].walFrames - timings[index - 1].walFrames
@@ -406,12 +469,21 @@ async function run(arm, sessions, round) {
     // Completions inside the measured window only; the drain and close after it are not counted.
     writesPerSecond: Math.round(inWindow / seconds),
     failedWrites: failures,
+    maxWalMiB: Math.round(maxWalBytes / 2 ** 20),
+    readerReads,
+    readerPausedReads: readerPauses.length,
+    readerPauseMs: summary(readerPauses),
+    walMiBAtEnd: Math.round(walBytesAtEnd / 2 ** 20),
+    walFramesAtEnd,
+    walMiBAfterReaders: Math.round(walBytesAfterReaders / 2 ** 20),
+    walFramesAfterReaders,
     ...(instrumented
       ? {
           writerWaitMs: summary(timings.map((timing) => timing.waitMs)),
           writerGateMsTotal: Math.round(
             timings.reduce(
-              (total, timing) => total + (timing.batch ? timing.gateMs / timing.batch : 0),
+              (total, timing) =>
+                total + (timing.batch && timing.gateMs ? timing.gateMs / timing.batch : 0),
               0
             )
           ),

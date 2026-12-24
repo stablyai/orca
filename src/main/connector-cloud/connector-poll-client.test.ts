@@ -1,3 +1,4 @@
+import { DeliverAgainError } from './connector-deliver-again'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   CONNECTOR_CLIENT_LIMITS,
@@ -12,6 +13,7 @@ import {
   settle
 } from './connector-poll-client.test-fixture'
 import { FAKE_BOT, fakeSeam } from './fake-connector-seam.test-fixture'
+import { CONNECTOR_REHELLO_SPREAD_MS } from './connector-poll-control'
 
 const h = pollClientHarness()
 const { startClient, poll } = h
@@ -154,6 +156,41 @@ describe('ConnectorPollClient', () => {
         step: 'done',
         result: { outcome: 'refused', reason: 'automation_not_listening' }
       }
+    ])
+    client.stop()
+  })
+
+  it("doesn't answer an accept it can't check yet, and takes it when handed out again", async () => {
+    vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+    const { client, machine } = startClient()
+    const accept = vi.fn<NonNullable<typeof machine.shareAccept>>()
+    accept.mockRejectedValueOnce(new DeliverAgainError()).mockResolvedValueOnce(true)
+    machine.shareAccept = accept
+    await settle()
+    const key = Buffer.alloc(32, 1).toString('base64')
+    const delivery = {
+      ...base,
+      kind: 'share_accept',
+      deliveryId: 'sa1',
+      conversation: { source: 'orca', externalId: 'share-1' },
+      shareId: 'share-1',
+      botId: 'bot-1',
+      accountId: 'sam',
+      devicePublicKey: key,
+      sealKey: key,
+      phone: true,
+      phonePass: 'pass'
+    }
+    poll([delivery])
+    await settle()
+    expect(accept).toHaveBeenCalledTimes(1)
+    expect(h.fake.acks).toEqual([])
+    poll([{ ...delivery, phonePass: 'newer' }])
+    await settle()
+    vi.unstubAllEnvs()
+    expect(accept).toHaveBeenLastCalledWith(expect.objectContaining({ phonePass: 'newer' }))
+    expect(h.fake.acks).toEqual([
+      { deliveryId: 'sa1', step: 'done', result: { outcome: 'accepted' } }
     ])
     client.stop()
   })
@@ -360,17 +397,17 @@ describe('ConnectorPollClient', () => {
     client.stop()
   })
 
-  it('says hello again, with a fresh snapshot, when the cloud lost the hello', async () => {
+  it('says its first hello at once, and waits a random spread before a hello a 409 asked for', async () => {
     const { client } = startClient()
     await settle()
-    h.fake.forgetHello()
-    poll([])
-    await settle()
+    expect(h.fake.hellos).toHaveLength(1)
+    // As after a deploy that changed the cloud's features; random() is 0.5 here, so 30 s.
+    h.fake.answerPoll({ status: 409, body: { error: 'hello_required' } })
+    await settle(CONNECTOR_REHELLO_SPREAD_MS / 2 - 1_000)
+    expect(h.fake.hellos).toHaveLength(1)
+    await settle(2_000)
     expect(h.fake.hellos).toHaveLength(2)
-    expect(h.fake.events).toEqual([
-      { kind: 'snapshot', conversations: [] },
-      { kind: 'snapshot', conversations: [] }
-    ])
+    expect(h.fake.requestsTo(CONNECTOR_PATHS.poll).at(-1)?.body).toMatchObject({ helloRev: 2 })
     client.stop()
   })
 
@@ -484,6 +521,37 @@ describe('ConnectorPollClient', () => {
     // The cloud refuses the held poll under the old hello; the next poll uses the new one, no third hello.
     h.fake.answerPoll({ status: 409, body: { error: 'hello_required' } })
     await settle()
+    expect(h.fake.hellos).toHaveLength(2)
+    expect(h.fake.requestsTo(CONNECTOR_PATHS.poll).at(-1)?.body).toMatchObject({ helloRev: 2 })
+    client.stop()
+  })
+
+  it('cuts a 409’s spread short to say a change made during it', async () => {
+    const { client, machine } = startClient()
+    await settle()
+    h.fake.answerPoll({ status: 409, body: { error: 'hello_required', reason: 'features' } })
+    await settle(1_000)
+    expect(h.fake.hellos).toHaveLength(1)
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle(1_000)
+    expect(h.fake.hellos).toHaveLength(2)
+    expect(h.fake.requestsTo(CONNECTOR_PATHS.poll).at(-1)?.body).toMatchObject({ helloRev: 2 })
+    client.stop()
+  })
+
+  it('polls on a hello said during the held poll, without waiting a spread, when the 409 beats it', async () => {
+    const { client, machine } = startClient()
+    await settle()
+    h.fake.holdAfter.add(CONNECTOR_PATHS.hello)
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle()
+    // The cloud refuses the held poll before the new hello's answer arrives.
+    h.fake.answerPoll({ status: 409, body: { error: 'hello_required' } })
+    await settle()
+    h.fake.release(CONNECTOR_PATHS.hello)
+    await settle(1_000)
     expect(h.fake.hellos).toHaveLength(2)
     expect(h.fake.requestsTo(CONNECTOR_PATHS.poll).at(-1)?.body).toMatchObject({ helloRev: 2 })
     client.stop()
@@ -655,6 +723,89 @@ describe('ConnectorPollClient', () => {
     h.fake.forced.delete(CONNECTOR_PATHS.hello)
     await settle(30_000)
     expect(h.fake.requestsTo(CONNECTOR_PATHS.poll).length).toBeGreaterThan(0)
+    client.stop()
+  })
+})
+
+describe('Slack-bound words from the client', () => {
+  const review = {
+    comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at /Users/ada/shots/a.png' }]
+  }
+
+  it('sends a Slack reply and its notes with no path on this machine, folded or not', async () => {
+    const { client, machine } = startClient()
+    await settle()
+    const text = 'Report: ![side by side](~/.orca/reports/r/side.png)'
+    await client.reply({ replyId: 'r1', conversation, turnId: 7, text, review })
+    expect(h.fake.replies.get('r1')).toEqual({
+      v: 1,
+      replyId: 'r1',
+      conversation,
+      turnId: 7,
+      text: 'Report: side by side\n\nsrc/a.ts:3: Screenshot at a.png'
+    })
+
+    h.fake.features = ['review']
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle()
+    await client.reply({ replyId: 'r2', conversation, turnId: 7, text, review })
+    expect(h.fake.replies.get('r2')).toEqual({
+      v: 1,
+      replyId: 'r2',
+      conversation,
+      turnId: 7,
+      text: 'Report: side by side',
+      review: { comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at a.png' }] }
+    })
+    client.stop()
+  })
+
+  it("keeps a Slack note's line when its path is the home folder, folded or not", async () => {
+    const { client, machine } = startClient()
+    await settle()
+    const home = { comments: [{ path: '/Users/ada', line: 3, body: 'note' }] }
+    await client.reply({ replyId: 'r1', conversation, turnId: 7, text: 'One.', review: home })
+    expect(h.fake.replies.get('r1')).toMatchObject({ text: 'One.\n\n~:3: note' })
+    h.fake.features = ['review']
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle()
+    await client.reply({ replyId: 'r2', conversation, turnId: 7, text: 'One.', review: home })
+    expect(h.fake.replies.get('r2')).toMatchObject({
+      review: { comments: [{ path: '~', line: 3, body: 'note' }] }
+    })
+    client.stop()
+  })
+
+  it('leaves a GitHub reply as written', async () => {
+    const { client } = startClient()
+    await settle()
+    const github = { source: 'github', externalId: 'o/r#1' } as const
+    const text = 'Logs in /tmp/run/out.log'
+    await client.reply({ replyId: 'r1', conversation: github, turnId: 7, text })
+    expect(h.fake.replies.get('r1')).toEqual({
+      v: 1,
+      replyId: 'r1',
+      conversation: github,
+      turnId: 7,
+      text
+    })
+    client.stop()
+  })
+
+  it("scrubs a bot's own Slack post but not its Linear comment", async () => {
+    const { client } = startClient()
+    await settle()
+    const text = 'Weekly report: /Users/ada/r/weekly.html'
+    await client.postAsBot('b1', { postId: 'p1', channelId: 'C9', text })
+    await client.postAsBot('b1', { postId: 'p2', issue: 'ENG-1', text })
+    expect(h.fake.requestsTo(`${CONNECTOR_PATHS.bots}/b1/posts`).map((r) => r.body)).toEqual([
+      { v: 1, postId: 'p1', channelId: 'C9', text: 'Weekly report: weekly.html' }
+    ])
+    expect(
+      h.fake.requestsTo(`${CONNECTOR_PATHS.bots}/b1/linear/comments`).map((r) => r.body)
+    ).toEqual([{ v: 1, postId: 'p2', issue: 'ENG-1', text }])
     client.stop()
   })
 })

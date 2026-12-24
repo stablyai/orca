@@ -11,13 +11,18 @@ import {
 } from '../lifecycle/records/agent-session-turn-record'
 import { agentTurnVerdict } from '../../agent-status/lifecycle/agent-turn-outcome'
 import { isStructuredAgentSessionCommandEntry } from '../requests/structured-agent-session-command-entry'
+import { structuralValuesEqualIgnoringUndefined } from '../../collections/structural-value-equality'
 
 /** Loaded startup causes and authentication explanations already visible in the transcript. */
 export function agentSessionVisibleFailureFacts(
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  hiddenRowIds?: ReadonlySet<string>
 ): AgentSessionFailureFact[] {
   const facts: AgentSessionFailureFact[] = []
   for (const item of items) {
+    if (hiddenRowIds?.has(item.itemId)) {
+      continue
+    }
     if (item.body.kind === 'status') {
       const fact = readWholeAgentSessionFailureFact(item.body.failure)
       if (
@@ -71,6 +76,34 @@ export function agentSessionUnresolvedFailureRows(
     }
   }
   return rows
+}
+
+/** The newest failure line no later successful turn resolved, and the sequence of that latest
+ *  success (-Infinity without one), so a refused send can be weighed against both. */
+export function agentSessionLatestFailureLine(items: readonly AgentJournalRenderItem[]): {
+  line: { sequence: number; fact: AgentSessionFailureFact } | null
+  resolvedAt: number
+} {
+  let line: { sequence: number; fact: AgentSessionFailureFact } | null = null
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]!
+    const turn = readAgentJournalTurn(item.body)
+    if (
+      turn &&
+      isRootAgentJournalItem(item) &&
+      agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) ===
+        'success' &&
+      !openedByCommand(items, index, turn.userItemId)
+    ) {
+      return { line, resolvedAt: item.sequence }
+    }
+    const fact =
+      item.body.kind === 'status' ? readWholeAgentSessionFailureFact(item.body.failure) : undefined
+    if (!line && fact) {
+      line = { sequence: item.sequence, fact }
+    }
+  }
+  return { line, resolvedAt: Number.NEGATIVE_INFINITY }
 }
 
 /** Whether the turn at `index` ran a conversation command such as `/compact`, which proves no setup. */
@@ -127,7 +160,11 @@ export function sameAgentSessionFailureFact(
     a.attachment?.reason === b.attachment?.reason &&
     a.attachment?.limit === b.attachment?.limit &&
     a.retry?.error === b.retry?.error &&
-    a.retry?.status === b.retry?.status
+    a.retry?.status === b.retry?.status &&
+    a.failedMcpServer === b.failedMcpServer &&
+    a.agentUpdate === b.agentUpdate &&
+    structuralValuesEqualIgnoringUndefined(a.requestTimeout, b.requestTimeout) &&
+    structuralValuesEqualIgnoringUndefined(a.argumentProblem, b.argumentProblem)
   )
 }
 

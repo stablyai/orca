@@ -9,6 +9,7 @@ import { useAppStore } from '@/store'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
+import { chatPaneAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { dismissStaleAgentRowByKey } from '../../../terminal-pane/agent-status/stale-agent-row'
@@ -36,7 +37,11 @@ export function activateWorktreeAgentPane(
 ): void {
   const state = useAppStore.getState()
   const nativeTab = getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).get(paneKey)
-  if (nativeTab?.worktreeId === worktreeId && nativeTab.id === tabId) {
+  // A row names a chat by its pane key's conversation address, not its tab id.
+  if (
+    nativeTab?.worktreeId === worktreeId &&
+    (nativeTab.id === tabId || chatPaneAddressTabId(nativeTab.entityId) === tabId)
+  ) {
     const target = structuredAgentSessionTargetForTab(state, nativeTab)
     const owner = structuredAgentSessionOwnerForTab(state, nativeTab)
     if (
@@ -53,7 +58,12 @@ export function activateWorktreeAgentPane(
         executionHostId: executionHostId ?? owner ?? undefined
       }) !== false
     ) {
-      activateStructuredAgentSessionTab({ worktreeId, tabId, target })
+      activateStructuredAgentSessionTab({
+        worktreeId,
+        tabId: nativeTab.id,
+        target,
+        flashPane: true
+      })
     }
     return
   }
@@ -95,7 +105,7 @@ export function activateWorktreeAgentPane(
       scrollToBottomIfOutputSinceLastView: true
     })
     activateTerminalTabOnOwner(worktreeId, tabId, parsed.leafId)
-  } else if (!activateStructuredAgentSessionTab({ worktreeId, tabId })) {
+  } else if (!activateStructuredAgentSessionTab({ worktreeId, tabId, flashPane: true })) {
     const liveEntry = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
     if (liveEntry?.worktreeId === worktreeId) {
       // Live worker status can precede tab hydration; retain the row and activate its owning terminal.

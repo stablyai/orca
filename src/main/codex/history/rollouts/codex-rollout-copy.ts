@@ -32,9 +32,26 @@ export function isHardLinkUnsupportedError(error: unknown): boolean {
  */
 export async function linkStagedRollout(
   temporaryPath: string,
-  targetPath: string
-): Promise<'copied' | 'existing'> {
+  targetPath: string,
+  stillWanted?: undefined,
+  checkNamed?: () => Promise<void>
+): Promise<'copied' | 'existing'>
+/** `stillWanted` is checked again before a retry, which follows an awaited flag clear: `refused` once it fails. */
+export async function linkStagedRollout(
+  temporaryPath: string,
+  targetPath: string,
+  stillWanted: () => boolean
+): Promise<'copied' | 'existing' | 'refused'>
+export async function linkStagedRollout(
+  temporaryPath: string,
+  targetPath: string,
+  stillWanted?: () => boolean,
+  checkNamed?: () => Promise<void>
+): Promise<'copied' | 'existing' | 'refused'> {
   for (let attempt = 0; ; attempt += 1) {
+    if (checkNamed) {
+      await checkNamed()
+    }
     try {
       await link(temporaryPath, targetPath)
       return 'copied'
@@ -50,6 +67,9 @@ export async function linkStagedRollout(
         code === 'EPERM' &&
         (await clearDarwinFileFlags(temporaryPath))
       ) {
+        if (stillWanted && !stillWanted()) {
+          return 'refused'
+        }
         continue
       }
       // Node has no portable atomic rename-if-absent; refuse filesystems without hard links.
@@ -66,13 +86,14 @@ export async function linkStagedRollout(
  */
 export async function copyCodexRolloutWithoutOverwrite(
   sourcePath: string,
-  targetPath: string
+  targetPath: string,
+  checkNamed?: () => Promise<void>
 ): Promise<'copied' | 'existing'> {
   const temporaryPath = join(dirname(targetPath), `.orca-backfill-${randomUUID()}.tmp`)
   const source = await stat(sourcePath, { bigint: true })
   try {
     await stageRolloutCopy(source, sourcePath, temporaryPath)
-    return await linkStagedRollout(temporaryPath, targetPath)
+    return await linkStagedRollout(temporaryPath, targetPath, undefined, checkNamed)
   } finally {
     try {
       await removeStagedCopy(temporaryPath)

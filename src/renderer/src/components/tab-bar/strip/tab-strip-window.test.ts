@@ -1,37 +1,73 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { buildTabStripSegments, computeTabStripRange } from './tab-strip-window'
+import { TAB_STRIP_GAP_PX, TAB_STRIP_INSET_PX } from './tab-strip-pill-metrics'
+import { TAB_PILL_MIN_WIDTH_PX } from './tab-width-rules'
+import {
+  TAB_STRIP_WINDOW_MIN_TABS,
+  TAB_STRIP_WINDOW_SLOT_PX,
+  computeTabStripGapWidthPx,
+  computeTabStripRange,
+  revealFirstUnmountedTabStripSlot
+} from './tab-strip-window'
 
-describe('tab strip window', () => {
-  it('renders every tab below the windowing threshold', () => {
-    expect(computeTabStripRange(99, 5000, 800)).toBeNull()
-    expect(buildTabStripSegments(3, null, [])).toEqual([{ kind: 'tabs', start: 0, end: 3 }])
+function rect(left: number, width: number): DOMRect {
+  return {
+    left,
+    right: left + width,
+    top: 0,
+    bottom: 32,
+    width,
+    height: 32,
+    x: left,
+    y: 0,
+    toJSON: () => ({})
+  }
+}
+
+describe('tab-strip-window stride and reveal math', () => {
+  it('uses the compact pill minimum width as the windowed slot width', () => {
+    expect(TAB_STRIP_WINDOW_SLOT_PX).toBe(TAB_PILL_MIN_WIDTH_PX)
+    // 3 unmounted slots = 3 * 88 + 2 * 6 = 276px.
+    expect(computeTabStripGapWidthPx(3)).toBe(276)
+    expect(computeTabStripGapWidthPx(1)).toBe(88)
+    expect(computeTabStripGapWidthPx(0)).toBe(0)
   })
 
-  it('mounts the viewport plus a viewport each side, snapped to blocks', () => {
-    // 800px shows 6 tabs of 144px; scrolled to tab 100.
-    expect(computeTabStripRange(10_000, 14_400, 800)).toEqual({ start: 80, end: 112 })
-    expect(computeTabStripRange(10_000, 0, 800)).toEqual({ start: 0, end: 16 })
-    expect(computeTabStripRange(120, 16_000, 800)).toEqual({ start: 96, end: 120 })
+  it('computes the mounted window range using the compact stride', () => {
+    const stride = TAB_PILL_MIN_WIDTH_PX + TAB_STRIP_GAP_PX
+    expect(computeTabStripRange(TAB_STRIP_WINDOW_MIN_TABS - 1, 0, 500)).toBeNull()
+
+    // Scroll to index 40 in a 500px viewport (perView = ceil(500 / 94) = 6).
+    const scrollLeft = TAB_STRIP_INSET_PX + 40 * stride
+    const range = computeTabStripRange(120, scrollLeft, 500)
+    expect(range).toEqual({ start: 32, end: 64 })
   })
 
-  it('keeps tabs outside the range mounted in place, with spacers around them', () => {
-    expect(buildTabStripSegments(1000, { start: 80, end: 112 }, [5, 112, 999, 90])).toEqual([
-      { kind: 'gap', start: 0, end: 5 },
-      { kind: 'tabs', start: 5, end: 6 },
-      { kind: 'gap', start: 6, end: 80 },
-      { kind: 'tabs', start: 80, end: 113 },
-      { kind: 'gap', start: 113, end: 999 },
-      { kind: 'tabs', start: 999, end: 1000 }
-    ])
-  })
+  it('scrolls an unmounted newly opened slot into view using gap geometry', () => {
+    const stride = TAB_PILL_MIN_WIDTH_PX + TAB_STRIP_GAP_PX
+    const count = TAB_STRIP_WINDOW_MIN_TABS
+    const slotIds = Array.from({ length: count }, (_, index) => `tab-${index}`)
+    const strip = document.createElement('div')
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 400 })
+    strip.scrollLeft = 0
+    strip.getBoundingClientRect = () => rect(0, 400)
 
-  it('clamps a range left over from before tabs closed', () => {
-    expect(buildTabStripSegments(119, { start: 96, end: 120 }, [])).toEqual([
-      { kind: 'gap', start: 0, end: 96 },
-      { kind: 'tabs', start: 96, end: 119 }
-    ])
-    expect(buildTabStripSegments(1, { start: 4992, end: 5024 }, [0])).toEqual([
-      { kind: 'tabs', start: 0, end: 1 }
-    ])
+    // Gap represents unmounted indices [20, 100), placed right after 20 mounted slots.
+    const gap = document.createElement('div')
+    gap.dataset.tabStripGap = ''
+    gap.dataset.tabStripGapStart = '20'
+    gap.dataset.tabStripGapEnd = String(count)
+    const gapLeft = TAB_STRIP_INSET_PX + 20 * stride
+    gap.getBoundingClientRect = () =>
+      rect(gapLeft - strip.scrollLeft, computeTabStripGapWidthPx(80))
+    strip.appendChild(gap)
+    document.body.appendChild(strip)
+
+    const revealed = revealFirstUnmountedTabStripSlot(strip, slotIds, ['tab-50'])
+    expect(revealed).toBe(true)
+    const targetRight = TAB_STRIP_INSET_PX + 50 * stride + TAB_PILL_MIN_WIDTH_PX
+    expect(strip.scrollLeft).toBe(targetRight + TAB_STRIP_INSET_PX - 400)
+
+    strip.remove()
   })
 })

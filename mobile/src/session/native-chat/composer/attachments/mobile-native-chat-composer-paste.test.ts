@@ -1,23 +1,27 @@
-import { expect, it, vi } from 'vitest'
-import { mobileNativeChatComposerPasteHandler } from './mobile-native-chat-composer-paste'
+import { describe, expect, it } from 'vitest'
+import { mobileNativeChatPasteText } from './mobile-native-chat-composer-paste'
 
-it('leaves a link copied without plain text to the field', () => {
-  // iOS WebKit's event for a share-sheet link copy (public.url only), seen on an iOS 27 simulator.
-  const event = {
-    defaultPrevented: false,
-    preventDefault: vi.fn(),
+function paste(data: Record<string, string>, imageTypes: string[] = []) {
+  const file = new File([], 'shot.png')
+  return {
     clipboardData: {
-      items: [{ type: 'text/uri-list', getAsFile: (): File | null => null }],
-      files: [],
-      getData: (format: string) => (format === 'text/uri-list' ? 'https://example.com/a?b=1' : '')
+      items: imageTypes.map((type) => ({ type, getAsFile: () => file })),
+      files: imageTypes.length > 0 ? [file] : [],
+      getData: (format: string) => data[format] ?? ''
     }
   }
-  const onPasteImages = vi.fn()
-  mobileNativeChatComposerPasteHandler({
-    disabled: false,
-    onPasteImages,
-    onAttachPastedText: vi.fn()
-  })(event)
-  expect(event.preventDefault).not.toHaveBeenCalled()
-  expect(onPasteImages).not.toHaveBeenCalled()
+}
+
+describe('mobileNativeChatPasteText', () => {
+  it('reads links from a URL-only copy, never an image source, and keeps plain text', () => {
+    const url = 'https://github.com/stablyai/orca/issues/1'
+    expect(mobileNativeChatPasteText(paste({ 'text/uri-list': `# copied\r\n${url}\r\n` }))).toBe(
+      url
+    )
+    expect(mobileNativeChatPasteText(paste({ 'text/uri-list': url }, ['image/png']), true)).toBe('')
+    expect(mobileNativeChatPasteText(paste({ 'text/uri-list': url }, ['image/png']))).toBe('')
+    expect(mobileNativeChatPasteText(paste({ 'text/plain': 'a\r\nb', 'text/uri-list': url }))).toBe(
+      'a\r\nb'
+    )
+  })
 })

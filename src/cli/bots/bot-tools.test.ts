@@ -1,73 +1,53 @@
-import { PassThrough } from 'node:stream'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RuntimeClient } from '../runtime/client'
-import { runRemoteBotToolSignIn } from './bot-tools'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { BotTools } from '../../shared/bot-tools'
+import type { HandlerContext } from '../dispatch/dispatch'
+import { BOT_TOOLS_HANDLERS } from './bot-tools'
 
-describe('orca bot tools connect, for a paired server’s bot', () => {
-  const PAGE = 'https://app.example.com/authorize?client_id=c&state=s-1'
-  const RETURN = 'http://127.0.0.1:41234/orca/app-callback'
-  let stderr: string
-  beforeEach(() => {
-    stderr = ''
-    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
-      stderr += String(chunk)
-      return true
-    })
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-  })
-  afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
-  it('prints the page, sends only the query of this sign-in’s pasted address, and waits for the host', async () => {
-    let finished: () => void = () => {}
-    const settled = new Promise<void>((resolve) => {
-      finished = resolve
-    })
-    const answers: Record<string, (params?: Record<string, unknown>) => unknown> = {
-      'status.get': () => ({
-        machineName: 'build-box',
-        capabilities: ['bots.tools.owned-sign-in.v1']
-      }),
-      'bots.tools.signIn.start': () => ({
-        flowId: 'flow-1',
-        revision: 1,
-        expiresAt: 1,
-        state: 'waiting',
-        authorizationUrl: PAGE,
-        redirectUri: RETURN
-      }),
-      'bots.tools.signIn.finish': () => {
-        finished()
-        return { flowId: 'flow-1', revision: 3, expiresAt: 1, state: 'done' }
-      },
-      'bots.tools.signIn.wait': async () => {
-        await settled
-        return { flowId: 'flow-1', revision: 3, expiresAt: 1, state: 'done' }
-      }
-    }
-    const call = vi.fn(async (method: string, params?: Record<string, unknown>) => ({
-      id: 'req',
-      ok: true,
-      result: await answers[method]!(params),
-      _meta: { runtimeId: 'rt' }
-    }))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the command uses only `call`.
-    const client = { call, isRemote: true } as unknown as RuntimeClient
-    const input = new PassThrough()
-    const run = runRemoteBotToolSignIn(
-      { client, cwd: process.cwd(), flags: new Map(), json: false },
-      { botId: 'bot-1' },
-      'notion',
-      () => () => {},
-      input
-    )
-    await vi.waitFor(() => expect(stderr).toContain(PAGE))
-    input.write(`${RETURN}?code=c-1&state=someone-else\n`)
-    await vi.waitFor(() => expect(stderr).toContain('isn’t from this sign-in'))
-    input.write(`${RETURN}?code=c-1&state=s-1\n`)
-    await run
-    expect(call.mock.calls.filter(([method]) => method === 'bots.tools.signIn.finish')).toEqual([
-      ['bots.tools.signIn.finish', { flowId: 'flow-1', query: 'code=c-1&state=s-1' }]
-    ])
-    expect(call.mock.calls.some(([method]) => method === 'bots.tools.signIn.cancel')).toBe(false)
+const TOOLS: BotTools = {
+  agent: 'claude',
+  own: [{ name: 'notion', detail: 'https://mcp.notion.com/mcp', remote: true }],
+  inherited: [{ name: 'github' }]
+}
+
+function runRemove(name: string) {
+  const call = vi.fn(async (method: string, params?: Record<string, unknown>) =>
+    method === 'bots.tools.list' ? { result: TOOLS } : { result: { removed: params?.name } }
+  )
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const run = BOT_TOOLS_HANDLERS['bot tools rm']({
+    flags: new Map([['name', name]]),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only calls client.call.
+    client: { call } as unknown as HandlerContext['client'],
+    cwd: process.cwd(),
+    json: false
   })
+  return { run, call }
+}
+
+it('removes a tool of the bot own', async () => {
+  const { run, call } = runRemove('notion')
+  await run
+  expect(call).toHaveBeenCalledWith(
+    'bots.tools.remove',
+    expect.objectContaining({ name: 'notion' })
+  )
+})
+
+it('fails instead of reporting a tool from the owner agent as removed', async () => {
+  const { run, call } = runRemove('github')
+  await expect(run).rejects.toMatchObject({
+    code: 'not_found',
+    message: expect.stringContaining("Claude Code's own config")
+  })
+  expect(call).not.toHaveBeenCalledWith('bots.tools.remove', expect.anything())
+})
+
+it('fails for a name the bot has no tool by', async () => {
+  const { run, call } = runRemove('notoin')
+  await expect(run).rejects.toMatchObject({ code: 'not_found' })
+  expect(call).not.toHaveBeenCalledWith('bots.tools.remove', expect.anything())
 })

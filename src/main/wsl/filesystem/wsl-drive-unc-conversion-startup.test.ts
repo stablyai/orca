@@ -1,410 +1,220 @@
-// @orca-isolated-worker -- This suite owns the startup worker-spawn boundary.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { once } from 'node:events'
-import { Worker } from 'node:worker_threads'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
-import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
-import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
-import { getOrcaProfileStateDatabaseFile } from '../../orca-profiles/profile-storage-paths'
-import { openProfileStateDatabase } from '../../persistence/profile-state/database/profile-state-database'
-import { importProfileStateJson } from '../../persistence/profile-state/documents/profile-state-documents'
-import Database from '../../sqlite/sync-database'
-import * as workerSpawning from '../../worker-threads/worker-thread-spawn'
-import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
-import { openJournalDatabase } from '../../native-chat/agent-session-journal/database/journal-database'
-import { journalSqlWorkerPath } from '../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
-import { hashWorktreeId } from '../../pty/history/terminal-history-id'
-import type * as Journal from './wsl-drive-unc-conversion-journal'
-import {
-  listWslDriveUncConversions,
-  writeWslDriveUncConversion,
-  type WslDriveUncConversion
-} from './wsl-drive-unc-conversion-journal'
-import { runWslDriveUncConversionsAtStartup } from './wsl-drive-unc-conversion-startup'
-import {
-  wslDriveUncConversionStores,
-  type WslDriveUncConversionStore
-} from './wsl-drive-unc-conversion-stores'
+import type { WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
+import type { WslDriveUncWorktreeLink } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 
-const journalWrites = vi.hoisted((): { failPhase: string | null } => ({ failPhase: null }))
-vi.mock('./wsl-drive-unc-conversion-journal', async (original) => {
-  const actual = await original<typeof Journal>()
-  return {
-    ...actual,
-    writeWslDriveUncConversion: (userDataPath: string, record: WslDriveUncConversion) => {
-      if (record.phase === journalWrites.failPhase) {
-        throw new Error('journal disk full')
-      }
-      actual.writeWslDriveUncConversion(userDataPath, record)
-    }
-  }
+// The link files sit on C:, which this computer may lack: an in-memory drive stands in.
+const drive = vi.hoisted(() => {
+  const state: {
+    files: Map<string, string>
+    rootThere: boolean
+    dMounted: boolean
+    reads: string[]
+    atCommit: string[]
+  } = { files: new Map(), rootThere: true, dMounted: true, reads: [], atCommit: [] }
+  return state
 })
+const RECORD = 'C:\\src\\app\\.git\\worktrees\\wt\\gitdir'
+const WORKTREE = 'C:\\src\\wt\\.git'
 
-const PROFILE = 'profile-1'
-const UNC = String.raw`\\wsl.localhost\Ubuntu\mnt\c\src\app`
-const OLD_ID = `repo-a::${UNC}`
-const NEW_ID = String.raw`repo-a::C:\src\app`
-const OLD_SESSION = `${OLD_ID}@@s1`
+vi.mock('../../orca-profiles/project-transfer/profile-project-domain-state', () => ({
+  readProfileProjectTransferState: () => ({ revision: 1, documents: [], state: {} }),
+  writeProfileProjectDomainChanges: () => {
+    // What the record holds at the commit: the conversion's commit point comes first.
+    drive.atCommit.push(drive.files.get('C:\\src\\app\\.git\\worktrees\\wt\\gitdir') ?? '')
+  }
+}))
+vi.mock('../../orca-profiles/project-transfer/profile-project-domain-changes', () => ({
+  prepareProfileProjectDomainChanges: () => ({ replacements: [{}] })
+}))
+vi.mock('./wsl-drive-unc-state-rewrite', () => ({
+  rewriteWslDriveUncState: (state: unknown) => ({ state, worktreeIds: new Map() })
+}))
 
-const SAVED_STOPPED_CHAT = {
-  schemaVersion: 2,
-  sessionId: 'chat-alpha-1',
-  location: {
-    executionHostId: 'local',
-    wslDistro: 'Ubuntu',
-    workspaceId: OLD_ID,
-    workspaceKind: 'git-worktree'
-  },
-  provider: 'claude',
-  providerHandleChain: [
-    {
-      linkId: 'link-1',
-      origin: 'created',
-      mintedAtFence: 8,
-      observedAt: 1000,
-      handle: { provider: 'claude', sessionId: 'provider-session-alpha-1', leafUuid: null }
+const { runWslDriveUncConversionsAtStartup } = await import('./wsl-drive-unc-conversion-startup')
+const { listWslDriveUncConversions, writeWslDriveUncConversion } =
+  await import('./wsl-drive-unc-conversion-journal')
+
+const io: WorktreeLinkIo = {
+  read: async (file) => {
+    drive.reads.push(file)
+    const text = drive.files.get(file)
+    if (text === undefined) {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
     }
-  ],
-  accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/user/.claude' },
-  lease: {
-    sessionId: 'chat-alpha-1',
-    runtimeKind: 'native',
-    runtimeFence: 8,
-    handoffStage: null,
-    provenHandleLinkId: 'link-1',
-    ownerProcess: null,
-    reservedSpawnToken: null,
-    leaseDeadlineAt: 60000,
-    lastRenewedAt: 30000,
-    handoffOperationId: null,
-    claimKeyId: 'key-1',
-    claimStatus: 'released',
-    unreconciled: false,
-    deathEvidence: {
-      kind: 'pid-absent',
-      detail: 'killed',
-      observedAt: 40000,
-      ownerFence: 7,
-      lastProvenAliveAt: 30000,
-      runtimeEnd: 'quit',
-      delivery: 'kill'
-    }
+    return text
   },
-  createdAt: 1000,
-  updatedAt: 2000
+  write: async (file, text) => {
+    drive.reads.push(file)
+    drive.files.set(file, text)
+  },
+  driveRootExists: async (path) => (path.startsWith('D:') ? drive.dMounted : drive.rootThere)
 }
-const REKEYED_STOPPED_CHAT = JSON.stringify({
-  ...SAVED_STOPPED_CHAT,
-  location: {
-    executionHostId: 'local',
-    wslDistro: 'Ubuntu',
-    workspaceId: String.raw`repo-a::C:\src\app`,
-    workspaceKind: 'git-worktree'
-  }
-})
 
-let root: string
-const spawnWorker = workerSpawning.spawnWorkerThread
+const RECORD_FROM = '/mnt/c/src/wt/.git'
+const RECORD_TO = 'C:/src/wt/.git'
+const WORKTREE_FROM = '/mnt/c/src/app/.git/worktrees/wt'
+const WORKTREE_TO = '../app/.git/worktrees/wt'
+const DAY_MS = 24 * 60 * 60 * 1000
+
+let dir = ''
+const PAIR: WslDriveUncWorktreeLink = {
+  record: { file: RECORD, from: RECORD_FROM, to: RECORD_TO },
+  worktree: { file: WORKTREE, from: WORKTREE_FROM, to: WORKTREE_TO }
+}
+// A second worktree on D:, a drive that comes and goes.
+const D_RECORD = 'C:\\src\\app\\.git\\worktrees\\dwt\\gitdir'
+const D_PAIR: WslDriveUncWorktreeLink = {
+  record: { file: D_RECORD, from: '/mnt/d/dwt/.git', to: 'D:/dwt/.git' },
+  worktree: {
+    file: 'D:\\dwt\\.git',
+    from: '/mnt/c/src/app/.git/worktrees/dwt',
+    to: 'C:/src/app/.git/worktrees/dwt'
+  }
+}
+
+const run = (storeRuns: string[] = [], at = new Date(0)) =>
+  runWslDriveUncConversionsAtStartup({
+    userDataPath: dir,
+    profileUserDataPath: dir,
+    profileId: 'p1',
+    stores: [{ id: 'history', run: () => void storeRuns.push('history') }],
+    worktreeLinkIo: io,
+    now: () => at
+  })
+
+const journal = () => listWslDriveUncConversions(dir)[0]
+const linksDone = () => journal()?.rewrittenStores.includes('worktree-links')
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orca-drive-unc-startup-'))
-  vi.spyOn(workerSpawning, 'spawnWorkerThread').mockImplementation((_filename, options) =>
-    spawnWorker(journalSqlWorkerPath(), options)
-  )
+  dir = mkdtempSync(join(tmpdir(), 'wsl-drive-unc-startup-'))
+  drive.files = new Map([
+    [RECORD, `${RECORD_FROM}\n`],
+    [WORKTREE, `gitdir: ${WORKTREE_FROM}\n`]
+  ])
+  drive.rootThere = true
+  drive.dMounted = true
+  drive.reads = []
+  drive.atCommit = []
+  writeJournal([PAIR])
 })
-
 afterEach(() => {
-  journalWrites.failPhase = null
-  vi.restoreAllMocks()
-  rmSync(root, { recursive: true, force: true })
+  rmSync(dir, { recursive: true, force: true })
 })
 
-function profileState(): PersistedState {
-  const state = getDefaultPersistedState('/home/me')
-  state.repos = [{ id: 'repo-a', path: UNC, displayName: 'app', badgeColor: '', addedAt: 0 }]
-  state.projects = [
-    {
-      id: 'repo-a',
-      displayName: 'app',
-      badgeColor: '',
-      sourceRepoIds: ['repo-a'],
-      createdAt: 0,
-      updatedAt: 0
-    }
-  ]
-  state.worktreeMeta = {
-    [OLD_ID]: {
-      displayName: 'app',
-      comment: 'keep me',
-      linkedIssue: null,
-      linkedPR: null,
-      linkedLinearIssue: null,
-      isArchived: false,
-      isUnread: false,
-      isPinned: false,
-      sortOrder: 0,
-      lastActivityAt: 0
-    }
-  }
-  state.workspaceSession.activeWorktreeId = OLD_ID
-  state.workspaceSession.tabsByWorktree = {
-    [OLD_ID]: [
-      {
-        id: 'tab-1',
-        ptyId: OLD_SESSION,
-        worktreeId: OLD_ID,
-        title: 'shell',
-        customTitle: null,
-        color: null,
-        sortOrder: 0,
-        createdAt: 0
-      }
-    ]
-  }
-  return state
-}
-
-function seedProfile(state: PersistedState): void {
-  const file = getOrcaProfileStateDatabaseFile(PROFILE, root)
-  mkdirSync(join(file, '..'), { recursive: true })
-  const opened = openProfileStateDatabase(file, PROFILE)
-  try {
-    importProfileStateJson(opened.db, JSON.stringify(state))
-  } finally {
-    opened.db.close()
-  }
-}
-
-function readProfile(): PersistedState {
-  return readProfileProjectTransferState(PROFILE, root).state
-}
-
-function journal(overrides: Partial<WslDriveUncConversion> = {}): void {
-  writeWslDriveUncConversion(root, {
+function writeJournal(
+  worktreeLinks: WslDriveUncWorktreeLink[],
+  worktreeLinksPendingSince?: string
+): void {
+  writeWslDriveUncConversion(dir, {
+    ...(worktreeLinksPendingSince ? { worktreeLinksPendingSince } : {}),
     version: 1,
     migrationId: 'conv-1',
-    profileId: PROFILE,
+    profileId: 'p1',
     distro: 'Ubuntu',
-    repoIds: ['repo-a'],
+    repoIds: ['r1'],
     folderWorkspaceIds: [],
-    rootPaths: [UNC],
+    rootPaths: [],
     phase: 'prepared',
     worktreeIds: [],
+    worktreeLinks,
     rewrittenStores: [],
-    createdAt: '2026-10-24T00:00:00.000Z',
-    updatedAt: '2026-10-24T00:00:00.000Z',
-    ...overrides
+    createdAt: '1970-01-01T00:00:00.000Z',
+    updatedAt: '1970-01-01T00:00:00.000Z'
   })
 }
 
-function realStores(): WslDriveUncConversionStore[] {
-  return wslDriveUncConversionStores({
-    daemonHistoryDir: join(root, 'terminal-history'),
-    shellHistoryRoots: [join(root, 'terminal-history-wsl', 'Ubuntu')],
-    orchestrationDatabasePath: join(root, 'orchestration.db'),
-    chatJournalDatabasePath: join(root, 'agent-session-domain.db')
+describe("a D1c conversion's worktree links at startup", () => {
+  it('rewrites both links of a pair, only after the profile commit', async () => {
+    await run()
+    expect(drive.atCommit).toEqual([`${RECORD_FROM}\n`])
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_TO}\n`)
+    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_TO}\n`)
+    expect(linksDone()).toBe(true)
   })
-}
 
-function run(stores = realStores()) {
-  return runWslDriveUncConversionsAtStartup({
-    userDataPath: root,
-    profileUserDataPath: root,
-    profileId: PROFILE,
-    stores
+  it('waits for a drive that is not there yet, without holding back the stores', async () => {
+    drive.files.delete(WORKTREE)
+    drive.rootThere = false
+    const storeRuns: string[] = []
+    await run(storeRuns)
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+    expect(storeRuns).toEqual(['history'])
+    expect(linksDone()).toBe(false)
+
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    drive.rootThere = true
+    await run(storeRuns)
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_TO}\n`)
+    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_TO}\n`)
+    expect(linksDone()).toBe(true)
   })
-}
 
-function seedOutside(): void {
-  const session = join(root, 'terminal-history', getHistorySessionDirName(OLD_SESSION))
-  mkdirSync(session, { recursive: true })
-  writeFileSync(join(session, 'meta.json'), '{"cwd":"/mnt/c/src/app"}')
-  const shell = join(root, 'terminal-history-wsl', 'Ubuntu', hashWorktreeId(OLD_ID))
-  mkdirSync(shell, { recursive: true })
-  writeFileSync(join(shell, 'meta.json'), JSON.stringify({ worktreeId: OLD_ID }))
-  writeFileSync(join(shell, '.bash_history'), 'make test\n')
-  const { db } = openJournalDomainDatabase(join(root, 'agent-session-domain.db'))
-  seedChats(db)
-  db.close()
-}
+  it('gives up on a drive still missing a week later', async () => {
+    drive.files.delete(WORKTREE)
+    drive.rootThere = false
+    await run([], new Date(0))
+    await run([], new Date(8 * DAY_MS))
+    expect(linksDone()).toBe(true)
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    await run([], new Date(9 * DAY_MS))
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+  })
 
-function seedChats(db: Database.Database, legacy = false): void {
-  if (legacy) {
-    db.prepare('INSERT INTO journal_sessions VALUES (?, ?, ?)').run('chat-alpha-1', OLD_ID, 'e1')
-  } else {
-    db.prepare(
-      'INSERT INTO journal_chat_state(session_id, workspace_id, epoch) VALUES (?, ?, ?)'
-    ).run('chat-alpha-1', OLD_ID, 'e1')
-  }
-  db.prepare('INSERT INTO agent_session_records VALUES (?, ?)').run(
-    'chat-alpha-1',
-    JSON.stringify(SAVED_STOPPED_CHAT)
-  )
-  db.prepare('INSERT INTO agent_session_records VALUES (?, ?)').run('chat-2', '{not json')
-}
+  it('leaves a pair alone for good once the user deleted a side on a drive that is there', async () => {
+    drive.files.delete(WORKTREE)
+    await run()
+    expect(linksDone()).toBe(true)
+    // Later, `git worktree repair` in WSL brings the old link back: Orca never rewrites it now.
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    await run()
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_FROM}\n`)
+  })
 
-function chatRows(): unknown[] {
-  const db = new Database(join(root, 'agent-session-domain.db'))
-  try {
-    return [
-      ...db.prepare('SELECT workspace_id FROM journal_chat_state').all(),
-      ...db.prepare('SELECT record_json FROM agent_session_records ORDER BY session_id').all()
-    ]
-  } finally {
-    db.close()
-  }
-}
+  it('leaves a pair alone for good once the user changed a side', async () => {
+    drive.files.set(WORKTREE, 'gitdir: /mnt/c/elsewhere/.git/worktrees/wt\n')
+    await run()
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+    expect(linksDone()).toBe(true)
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    await run()
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+  })
 
-describe('runWslDriveUncConversionsAtStartup', () => {
-  it('rolls back, changing nothing, when the profile cannot be re-keyed', async () => {
-    const state = profileState()
-    // The drive id already holds different user data: merging would lose one of them.
-    state.worktreeMeta[NEW_ID] = { ...state.worktreeMeta[OLD_ID], displayName: 'other' }
-    seedProfile(state)
-    seedOutside()
-    journal()
-    expect(await run()).toEqual([
+  it('never reads a settled pair again while another still waits for its drive', async () => {
+    writeJournal([PAIR, D_PAIR])
+    drive.files.set(D_RECORD, '/mnt/d/dwt/.git\n')
+    drive.dMounted = false
+    // The user moved worktree A elsewhere: A settles, B waits for D:.
+    drive.files.set(WORKTREE, 'gitdir: /mnt/c/elsewhere/.git/worktrees/wt\n')
+    await run()
+    expect(linksDone()).toBe(false)
+    // A WSL `git worktree repair` brings A's old link back; Orca must not touch A now.
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    await run()
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_FROM}\n`)
+  })
+
+  it('treats an unreadable pending start time as long past', async () => {
+    writeJournal([D_PAIR], 'not a date')
+    drive.dMounted = false
+    await run()
+    expect(linksDone()).toBe(true)
+  })
+
+  it('never reads or writes a planned link that is not on a drive letter', async () => {
+    writeJournal([
       {
-        migrationId: 'conv-1',
-        outcome: 'rolled-back',
-        detail: `wsl_drive_unc_key_collision: ${NEW_ID}`
+        record: { file: '\\\\wsl.localhost\\Ubuntu\\gitdir', from: RECORD_FROM, to: RECORD_TO },
+        worktree: null
       }
     ])
-    expect(readProfile().repos[0].path).toBe(UNC)
-    expect(existsSync(join(root, 'terminal-history', getHistorySessionDirName(OLD_SESSION)))).toBe(
-      true
-    )
-    expect(listWslDriveUncConversions(root)).toEqual([])
-  })
-
-  it('never reports a committed profile as rolled back when the journal cannot advance', async () => {
-    seedProfile(profileState())
-    seedOutside()
-    journal()
-    journalWrites.failPhase = 'profile-rewritten'
-    expect(await run()).toEqual([
-      { migrationId: 'conv-1', outcome: 'resuming', store: 'journal', detail: 'journal disk full' }
-    ])
-    expect(readProfile().repos[0].path).toBe(String.raw`C:\src\app`)
-    // Still 'prepared', whose rewrite is idempotent, with the ids journaled before the commit.
-    expect(listWslDriveUncConversions(root)).toEqual([
-      expect.objectContaining({ phase: 'prepared', worktreeIds: [[OLD_ID, NEW_ID]] })
-    ])
-    journalWrites.failPhase = null
-    expect((await run())[0]?.outcome).toBe('converted')
-    expect(chatRows()[0]).toEqual({ workspace_id: NEW_ID })
-  })
-
-  it("leaves another profile's conversion journaled until that profile starts", async () => {
-    seedProfile(profileState())
-    journal({ profileId: 'profile-2' })
-    expect(await run()).toEqual([])
-    expect(readProfile().repos[0].path).toBe(UNC)
-    expect(listWslDriveUncConversions(root)).toHaveLength(1)
-  })
-
-  it('imports legacy metadata before rekeying an absent domain and preserves the original', async () => {
-    seedProfile(profileState())
-    const original = join(root, 'agent-session-journal.db')
-    const { db } = openJournalDatabase(original)
-    seedChats(db, true)
-    db.close()
-    const before = readFileSync(original)
-    journal()
-
-    expect((await run())[0]?.outcome).toBe('converted')
-    expect(chatRows()).toEqual([
-      { workspace_id: NEW_ID },
-      { record_json: '{not json' },
-      { record_json: REKEYED_STOPPED_CHAT }
-    ])
-    expect(readFileSync(original)).toEqual(before)
-    // Retry through a later physical owner sees the same identities, without reimporting.
-    journal({ phase: 'profile-rewritten', worktreeIds: [[OLD_ID, NEW_ID]] })
-    expect((await run())[0]?.outcome).toBe('converted')
-    expect(chatRows()[0]).toEqual({ workspace_id: NEW_ID })
-  })
-
-  it('waits for observed worker exit after a failed close before returning to startup', async () => {
-    seedProfile(profileState())
-    journal()
-    const worker = new Worker(
-      `
-      const { parentPort } = require('node:worker_threads');
-      parentPort.on('message', request => {
-        if (request === 'probe') { parentPort.postMessage('alive'); return; }
-        parentPort.postMessage(request.command.type === 'close'
-          ? { type: 'failed', id: request.id, outcome: 'not-dispatched',
-              error: { name: 'Error', message: 'checkpoint close failed' } }
-          : { type: 'maintenance', id: request.id, result: true });
-      });
-      parentPort.postMessage({ type: 'ready', readOnly: false });
-    `,
-      { eval: true }
-    )
-    const terminate = worker.terminate.bind(worker)
-    const terminating = Promise.withResolvers<void>()
-    const terminated = Promise.withResolvers<number>()
-    vi.spyOn(workerSpawning, 'spawnWorkerThread').mockReturnValue(worker)
-    vi.spyOn(worker, 'terminate').mockImplementation(() => {
-      terminating.resolve()
-      return terminated.promise
-    })
-    const events: string[] = []
-    worker.once('exit', () => events.push('exit'))
-    const outcome = run().then((result) => {
-      events.push('startup-returned')
-      return result
-    })
-    try {
-      await terminating.promise
-      terminated.resolve(0)
-      const alive = once(worker, 'message')
-      worker.postMessage('probe')
-      expect((await alive)[0]).toBe('alive')
-      expect(events).toEqual([])
-      expect(listWslDriveUncConversions(root)[0]?.rewrittenStores).toEqual([
-        'terminal-history',
-        'shell-history',
-        'orchestration-history'
-      ])
-      await terminate()
-      expect(await outcome).toEqual([
-        {
-          migrationId: 'conv-1',
-          outcome: 'resuming',
-          store: 'chat-journal',
-          detail: 'checkpoint close failed'
-        }
-      ])
-      expect(events).toEqual(['exit', 'startup-returned'])
-      expect(listWslDriveUncConversions(root)[0]?.rewrittenStores).toEqual([
-        'terminal-history',
-        'shell-history',
-        'orchestration-history'
-      ])
-    } finally {
-      terminated.resolve(0)
-      await terminate()
-      await outcome
-    }
-  })
-
-  it('completes an empty identity mapping without initializing a chat database', async () => {
-    seedProfile(profileState())
-    journal({ phase: 'profile-rewritten' })
-    expect((await run())[0]?.outcome).toBe('converted')
-    expect(existsSync(join(root, 'agent-session-domain.db'))).toBe(false)
-    expect(listWslDriveUncConversions(root)[0]?.rewrittenStores).toEqual([
-      'terminal-history',
-      'shell-history',
-      'orchestration-history',
-      'chat-journal'
-    ])
+    await run()
+    expect(drive.reads).toEqual([])
+    expect(linksDone()).toBe(true)
   })
 })

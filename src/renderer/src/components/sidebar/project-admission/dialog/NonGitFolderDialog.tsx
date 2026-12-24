@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   resolveDismissedOnboardingFolderAgentLaunch,
   revealOnboardingFolderWithAgentLaunch
@@ -18,11 +19,13 @@ import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-p
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { reportNonGitFolderAdd } from './non-git-folder-confirmation'
 import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-store-upsert'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 // Only the paired server can add folder projects on its own SSH host.
 async function addSshFolderProject(args: {
@@ -60,11 +63,11 @@ async function addSshFolderProject(args: {
 const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const addNonGitFolder = useAppStore((s) => s.addNonGitFolder)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const addNonGitFolder = appStoreActions.addNonGitFolder
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
   const isOpen = activeModal === 'confirm-non-git-folder'
   const folderPath = typeof modalData.folderPath === 'string' ? modalData.folderPath : ''
@@ -136,13 +139,25 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
         }
       })()
     } else if (folderPath) {
-      void addNonGitFolder(folderPath, {
-        runtimeEnvironmentId: runtimeEnvironmentId || null,
-        ...(displayName ? { displayName } : {})
-      })
+      // Reported before closeModal, whose eviction would otherwise settle the waiting add as none.
+      reportNonGitFolderAdd(
+        modalData,
+        addNonGitFolder(folderPath, {
+          runtimeEnvironmentId: runtimeEnvironmentId || null,
+          ...(displayName ? { displayName } : {})
+        })
+      )
     }
     closeModal()
-  }, [addNonGitFolder, closeModal, displayName, folderPath, connectionId, runtimeEnvironmentId])
+  }, [
+    addNonGitFolder,
+    closeModal,
+    displayName,
+    folderPath,
+    connectionId,
+    runtimeEnvironmentId,
+    modalData
+  ])
 
   const handleOpenChange = useCallback(
     (open: boolean) => {

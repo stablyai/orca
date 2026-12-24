@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installTerminalImeNativeTextForwarder } from './terminal-ime-native-text-forwarder'
 import { installTerminalImeRetainedHangulCommit } from './terminal-ime-retained-hangul-commit'
 
-function open(options: { trackTerminalData: boolean } = { trackTerminalData: false }) {
+function open() {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const terminal = new Terminal()
@@ -16,9 +16,7 @@ function open(options: { trackTerminalData: boolean } = { trackTerminalData: fal
     isComposing: () => false,
     sendInput: (data) => terminal.input(data),
     getKittyKeyboardFlags: () => 0,
-    subscribeToTerminalData: options.trackTerminalData
-      ? (listener) => terminal.onData(listener)
-      : undefined
+    subscribeToTerminalData: (listener) => terminal.onData(listener)
   })
   terminal.attachCustomKeyEventHandler((event) => !forwarder.claimKeyEvent(event))
   const emitted: string[] = []
@@ -89,143 +87,68 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
     vi.restoreAllMocks()
   })
 
-  it('keeps the jamo for the rebuild and erases it from the PTY when replaced', () => {
-    keydown(pane.textarea, 'ㅇ', 'KeyD', 68)
-    plainCommit(pane.textarea, 'ㅇ')
-    expect(pane.textarea.value).toBe('ㅇ')
-
-    keydown(pane.textarea, 'ㅏ', 'KeyK', 75)
-    replacingCommit(pane.textarea, 0, 1, '아')
-
-    expect(pane.emitted.join('')).toBe('ㅇ\x7f아')
-  })
-
-  it('erases the jamo before a composition that replaces it begins', () => {
-    keydown(pane.textarea, 'ㅇ', 'KeyD', 68)
-    plainCommit(pane.textarea, 'ㅇ')
-
-    pane.textarea.setSelectionRange(0, 1)
-    pane.textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
-
-    expect(pane.emitted.join('')).toBe('ㅇ\x7f')
-  })
-
-  it('does not erase for an edit whose replacement never reaches the PTY', () => {
-    keydown(pane.textarea, 'ㅇ', 'KeyD', 68)
-    plainCommit(pane.textarea, 'ㅇ')
-
-    pane.textarea.setSelectionRange(0, 1)
-    pane.textarea.dispatchEvent(
-      new InputEvent('beforeinput', { inputType: 'insertReplacementText', bubbles: true })
-    )
-
-    expect(pane.emitted.join('')).toBe('ㅇ')
-  })
-
-  it('does not erase once an ordinary composition has begun after the jamo', () => {
-    keydown(pane.textarea, 'ㅇ', 'KeyD', 68)
-    plainCommit(pane.textarea, 'ㅇ')
-
-    pane.textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
-    pane.textarea.setSelectionRange(0, 1)
-    pane.textarea.dispatchEvent(
-      new InputEvent('beforeinput', { inputType: 'insertCompositionText', bubbles: true })
-    )
-
-    expect(pane.emitted.join('')).toBe('ㅇ')
-  })
-
-  it('removes the jamo from the field on Ctrl+C the pane handles ahead of the forwarder', () => {
-    pane.terminal.attachCustomKeyEventHandler(
-      (event) => !event.ctrlKey && !pane.forwarder.claimKeyEvent(event)
-    )
-    keydown(pane.textarea, 'ㅇ', 'KeyD', 68)
-    plainCommit(pane.textarea, 'ㅇ')
-
+  // Chromium fires the next keydown while the previous syllable still composes, so the forwarder never claims it.
+  function composeThenPlainCommitDuringComposition() {
+    keydown(pane.textarea, 'ㅈ', 'KeyW', 229)
+    composition(pane.textarea, 'compositionstart')
+    compositionText(pane.textarea, 0, '전')
     pane.textarea.dispatchEvent(
       new KeyboardEvent('keydown', {
-        key: 'c',
-        code: 'KeyC',
-        keyCode: 67,
-        ctrlKey: true,
+        key: 'ㅎ',
+        code: 'KeyG',
+        keyCode: 229,
+        isComposing: true,
         bubbles: true
       })
     )
+    composition(pane.textarea, 'compositionend', '전')
+    plainCommit(pane.textarea, 'ㅎ')
+  }
 
-    expect(pane.textarea.value).toBe('')
+  it('erases a jamo xterm delivered because its keydown arrived mid-composition', async () => {
+    composeThenPlainCommitDuringComposition()
+    await nextEventLoop()
+
+    keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
+    pane.textarea.setSelectionRange(1, 2)
+    composition(pane.textarea, 'compositionstart')
+    compositionText(pane.textarea, 1, '하')
+    composition(pane.textarea, 'compositionend', '하')
+    await nextEventLoop()
+
+    expect(pane.emitted.join('')).toBe('전ㅎ\x7f하')
   })
 
-  describe('with terminal data tracked, as on macOS', () => {
-    beforeEach(() => {
-      pane.forwarder.dispose()
-      pane.terminal.dispose()
-      pane.container.remove()
-      pane = open({ trackTerminalData: true })
-    })
+  it('erases a claimed jamo that the pending composition finalizer delivered', async () => {
+    keydown(pane.textarea, 'ㅈ', 'KeyW', 229)
+    composition(pane.textarea, 'compositionstart')
+    compositionText(pane.textarea, 0, '전')
+    composition(pane.textarea, 'compositionend', '전')
+    // Claimed, but lands while the 전 transaction is accepted and not yet settled.
+    keydown(pane.textarea, 'ㅎ', 'KeyG', 71)
+    plainCommit(pane.textarea, 'ㅎ')
+    await nextEventLoop()
 
-    // Chromium fires the next keydown while the previous syllable still composes, so the forwarder never claims it.
-    function composeThenPlainCommitDuringComposition() {
-      keydown(pane.textarea, 'ㅈ', 'KeyW', 229)
-      composition(pane.textarea, 'compositionstart')
-      compositionText(pane.textarea, 0, '전')
-      pane.textarea.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'ㅎ',
-          code: 'KeyG',
-          keyCode: 229,
-          isComposing: true,
-          bubbles: true
-        })
-      )
-      composition(pane.textarea, 'compositionend', '전')
-      plainCommit(pane.textarea, 'ㅎ')
-    }
+    keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
+    pane.textarea.setSelectionRange(1, 2)
+    composition(pane.textarea, 'compositionstart')
+    compositionText(pane.textarea, 1, '하')
+    composition(pane.textarea, 'compositionend', '하')
+    await nextEventLoop()
 
-    it('erases a jamo xterm delivered because its keydown arrived mid-composition', async () => {
-      composeThenPlainCommitDuringComposition()
-      await nextEventLoop()
+    expect(pane.emitted.join('')).toBe('전ㅎ\x7f하')
+  })
 
-      keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
-      pane.textarea.setSelectionRange(1, 2)
-      composition(pane.textarea, 'compositionstart')
-      compositionText(pane.textarea, 1, '하')
-      composition(pane.textarea, 'compositionend', '하')
-      await nextEventLoop()
+  it('erases both when a rebuild spans a jamo xterm delivered and one the forwarder sent', async () => {
+    composeThenPlainCommitDuringComposition()
+    await nextEventLoop()
+    keydown(pane.textarea, 'ㅏ', 'KeyK', 75)
+    plainCommit(pane.textarea, 'ㅏ')
 
-      expect(pane.emitted.join('')).toBe('전ㅎ\x7f하')
-    })
+    keydown(pane.textarea, 'ㄴ', 'KeyS', 83)
+    replacingCommit(pane.textarea, 1, 3, '한')
 
-    it('erases a claimed jamo that the pending composition finalizer delivered', async () => {
-      keydown(pane.textarea, 'ㅈ', 'KeyW', 229)
-      composition(pane.textarea, 'compositionstart')
-      compositionText(pane.textarea, 0, '전')
-      composition(pane.textarea, 'compositionend', '전')
-      // Claimed, but lands while the 전 transaction is accepted and not yet settled.
-      keydown(pane.textarea, 'ㅎ', 'KeyG', 71)
-      plainCommit(pane.textarea, 'ㅎ')
-      await nextEventLoop()
-
-      keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
-      pane.textarea.setSelectionRange(1, 2)
-      composition(pane.textarea, 'compositionstart')
-      compositionText(pane.textarea, 1, '하')
-      composition(pane.textarea, 'compositionend', '하')
-      await nextEventLoop()
-
-      expect(pane.emitted.join('')).toBe('전ㅎ\x7f하')
-    })
-
-    it('erases both when a rebuild spans a jamo xterm delivered and one the forwarder sent', async () => {
-      composeThenPlainCommitDuringComposition()
-      await nextEventLoop()
-      keydown(pane.textarea, 'ㅏ', 'KeyK', 75)
-      plainCommit(pane.textarea, 'ㅏ')
-
-      keydown(pane.textarea, 'ㄴ', 'KeyS', 83)
-      replacingCommit(pane.textarea, 1, 3, '한')
-
-      expect(pane.emitted.join('')).toBe('전ㅎㅏ\x7f\x7f한')
-    })
+    expect(pane.emitted.join('')).toBe('전ㅎㅏ\x7f\x7f한')
   })
 })
 

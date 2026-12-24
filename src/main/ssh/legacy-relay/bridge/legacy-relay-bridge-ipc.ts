@@ -1,121 +1,51 @@
 /**
- * The bridge's own IPC channels, and the live collaborators it runs with.
+ * The bridge's own IPC channels; the desktop adapter for the legacy relay bridge.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
-import { ipcMain, type BrowserWindow } from 'electron'
+import { ipcMain } from 'electron'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
-import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
-import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { PtyRetirementWithoutProof } from '../../../pty/process-retirement/pty-exit-proof'
-import { toAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { track } from '../../../telemetry/client'
-import type { SshConnection } from '../../connection/ssh-connection'
-import { knownSshHostPlatform } from '../../remote-host/ssh-host-platform-memo'
-import { hostProps } from '../../host-server/ssh-host-server-telemetry'
 import {
-  attachLegacyRelayPane,
-  closeLegacyRelayPane,
-  detachLegacyRelayPane,
-  installLegacyRelayBridge,
-  legacyRelayBridgedPanes,
-  resizeLegacyRelayPane,
-  setLegacyRelayOutputPaused,
-  writeLegacyRelayPane
-} from './legacy-relay-bridge-registry'
-import { terminalsBucket } from './legacy-relay-daily-activity'
+  isLegacyRelayBridgedPty,
+  loadedLegacyRelayBridge,
+  loadLegacyRelayBridge,
+  setLegacyRelayOutputPaused
+} from './legacy-relay-bridge-loaded'
+import { LegacyRelayReattachRepaint } from './legacy-relay-reattach-repaint'
 
-const PtyIdSchema = z.string().min(1).max(4096)
-const SizeSchema = z.number().int().positive().max(10_000)
-const PaneArgsSchema = z.object({ ptyId: PtyIdSchema })
-const DetachArgsSchema = z.object({ ptyId: PtyIdSchema, acquisitionId: z.number().int() })
-const AttachArgsSchema = z.object({ ptyId: PtyIdSchema, replayInStream: z.boolean().optional() })
-const WriteArgsSchema = z.object({ ptyId: PtyIdSchema, data: z.string() })
-const PausedArgsSchema = z.object({
-  ptyId: PtyIdSchema,
-  paused: z.boolean(),
-  replayNeeded: z.boolean().optional()
-})
-const ResizeArgsSchema = z.object({ ptyId: PtyIdSchema, cols: SizeSchema, rows: SizeSchema })
+const PtyIdSchema = lazyZodSchema(() => z.string().min(1).max(4096))
+const SizeSchema = lazyZodSchema(() => z.number().int().positive().max(10_000))
+const PaneArgsSchema = lazyZodSchema(() => z.object({ ptyId: PtyIdSchema }))
+const DetachArgsSchema = lazyZodSchema(() =>
+  z.object({ ptyId: PtyIdSchema, acquisitionId: z.number().int() })
+)
+const AttachArgsSchema = lazyZodSchema(() =>
+  z.object({ ptyId: PtyIdSchema, replayInStream: z.boolean().optional() })
+)
+const WriteArgsSchema = lazyZodSchema(() => z.object({ ptyId: PtyIdSchema, data: z.string() }))
+const PausedArgsSchema = lazyZodSchema(() =>
+  z.object({
+    ptyId: PtyIdSchema,
+    paused: z.boolean(),
+    replayNeeded: z.boolean().optional()
+  })
+)
+const ResizeArgsSchema = lazyZodSchema(() =>
+  z.object({ ptyId: PtyIdSchema, cols: SizeSchema, rows: SizeSchema })
+)
+
+// Viewers attach here, so each reattach asks the program to redraw over the raw replay tail.
+const reattachRepaint = new LegacyRelayReattachRepaint(
+  (ptyId, cols, rows) => loadedLegacyRelayBridge()?.resizeLegacyRelayPane(ptyId, cols, rows),
+  isLegacyRelayBridgedPty
+)
 
 export function registerLegacyRelayBridgeIpc(args: {
-  store: Pick<
-    Store,
-    | 'getSshRemotePtyLeases'
-    | 'markSshRemotePtyLease'
-    | 'setSshRemotePtyLeasePendingKill'
-    | 'getSshTarget'
-  >
-  getMainWindow: () => BrowserWindow | null
-  connection: (targetId: string) => SshConnection | null
   runtime?: () => OrcaRuntimeService | null
 }): void {
-  const send = (channel: string, payload: unknown): void => {
-    const contents = args.getMainWindow()?.webContents
-    if (contents && !contents.isDestroyed()) {
-      contents.send(channel, payload)
-    }
-  }
-  installLegacyRelayBridge({
-    leases: (targetId) => args.store.getSshRemotePtyLeases(targetId),
-    retireLease: (targetId, relayPtyId, evidence) => {
-      // Cleared first so the retire can prune the tombstone.
-      args.store.setSshRemotePtyLeasePendingKill(targetId, relayPtyId, null)
-      args.store.markSshRemotePtyLease(targetId, relayPtyId, evidence)
-      if (evidence instanceof PtyRetirementWithoutProof) {
-        args
-          .runtime?.()
-          ?.markPtyLivenessUnverifiable(
-            toAppSshPtyId(targetId, relayPtyId),
-            evidence.unverifiableReason
-          )
-      }
-    },
-    recordStop: (targetId, relayPtyId, pendingKill) =>
-      args.store.setSshRemotePtyLeasePendingKill(targetId, relayPtyId, pendingKill),
-    connection: args.connection,
-    ...(args.runtime
-      ? {
-          remoteCli: {
-            runtime: args.runtime,
-            allowed: (targetId: string) =>
-              isRemoteCliControlAllowed(args.store.getSshTarget(targetId))
-          }
-        }
-      : {}),
-    onPanesChanged: (panes) => send(CHANNELS.panes, panes),
-    onData: (ptyId, data) => send(CHANNELS.data, { ptyId, data }),
-    onReplay: (ptyId, replay) => send(CHANNELS.replay, { ptyId, replay }),
-    // Every bridge exit is the relay's proof; no provider listener reports these to the runtime.
-    onExit: (ptyId, code) => {
-      send(CHANNELS.exit, { ptyId, code })
-      // A negative code is a proven absence with no reported status, not an unconfirmed stop.
-      const options = {
-        hostExitConfirmed: true,
-        ...(code < 0 ? { cause: { kind: 'unknown', reason: 'cause_unreported' } as const } : {})
-      }
-      try {
-        void Promise.resolve(args.runtime?.()?.onPtyExit(ptyId, code, undefined, options)).catch(
-          (error: unknown) => console.warn('[legacy-relay] runtime exit failed:', error)
-        )
-      } catch (error) {
-        // The bridge still retires the pane and re-lists.
-        console.warn('[legacy-relay] runtime exit failed:', error)
-      }
-    },
-    report: (targetId, phase, terminals) => {
-      try {
-        track('ssh_host_server_legacy_relay_bridge', {
-          phase,
-          terminals: terminalsBucket(terminals),
-          ...hostProps(knownSshHostPlatform(targetId))
-        })
-      } catch {
-        // Telemetry never costs a terminal.
-      }
-    }
-  })
+  const runtime = args.runtime
   ipcMain.removeHandler(CHANNELS.listPanes)
   ipcMain.removeHandler(CHANNELS.attach)
   ipcMain.removeHandler(CHANNELS.close)
@@ -127,14 +57,24 @@ export function registerLegacyRelayBridgeIpc(args: {
   ]) {
     ipcMain.removeAllListeners(channel)
   }
-  ipcMain.handle(CHANNELS.listPanes, () => legacyRelayBridgedPanes())
+  ipcMain.handle(
+    CHANNELS.listPanes,
+    () => loadedLegacyRelayBridge()?.legacyRelayBridgedPanes() ?? []
+  )
   ipcMain.handle(CHANNELS.attach, async (_event, payload: unknown) => {
     const args = AttachArgsSchema.safeParse(payload)
-    return args.success
-      ? attachLegacyRelayPane(args.data.ptyId, args.data.replayInStream === true)
-      : { status: 'not-bridged' }
+    if (!args.success) {
+      return { status: 'not-bridged' }
+    }
+    const { attachLegacyRelayPane } = await loadLegacyRelayBridge()
+    const result = await attachLegacyRelayPane(args.data.ptyId, args.data.replayInStream === true)
+    if (result.status === 'attached') {
+      reattachRepaint.afterReattach(args.data.ptyId)
+    } else if (result.status === 'exited') {
+      reattachRepaint.forget(args.data.ptyId)
+    }
+    return result
   })
-  const runtime = args.runtime
   ipcMain.handle(CHANNELS.close, async (_event, payload: unknown) => {
     const args = PaneArgsSchema.safeParse(payload)
     if (!args.success) {
@@ -142,18 +82,25 @@ export function registerLegacyRelayBridgeIpc(args: {
     }
     // A deliberate close, as the kill routes record, so its exit reads as an operator close.
     runtime?.()?.markPtyStopRequested(args.data.ptyId)
+    reattachRepaint.forget(args.data.ptyId)
+    const { closeLegacyRelayPane } = await loadLegacyRelayBridge()
     return closeLegacyRelayPane(args.data.ptyId)
   })
   ipcMain.on(CHANNELS.write, (_event, payload: unknown) => {
     const args = WriteArgsSchema.safeParse(payload)
     if (args.success) {
-      writeLegacyRelayPane(args.data.ptyId, args.data.data)
+      loadedLegacyRelayBridge()?.writeLegacyRelayPane(args.data.ptyId, args.data.data)
     }
   })
   ipcMain.on(CHANNELS.resize, (_event, payload: unknown) => {
     const args = ResizeArgsSchema.safeParse(payload)
     if (args.success) {
-      resizeLegacyRelayPane(args.data.ptyId, args.data.cols, args.data.rows)
+      loadedLegacyRelayBridge()?.resizeLegacyRelayPane(
+        args.data.ptyId,
+        args.data.cols,
+        args.data.rows
+      )
+      reattachRepaint.noteResize(args.data.ptyId, args.data.cols, args.data.rows)
     }
   })
   ipcMain.on(CHANNELS.setOutputPaused, (_event, payload: unknown) => {
@@ -165,7 +112,7 @@ export function registerLegacyRelayBridgeIpc(args: {
   ipcMain.on(CHANNELS.detach, (_event, payload: unknown) => {
     const args = DetachArgsSchema.safeParse(payload)
     if (args.success) {
-      detachLegacyRelayPane(args.data.ptyId, args.data.acquisitionId)
+      loadedLegacyRelayBridge()?.detachLegacyRelayPane(args.data.ptyId, args.data.acquisitionId)
     }
   })
 }

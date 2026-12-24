@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Folder, Info, LoaderCircle, Plus, Server, Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import { Folder, Info, Plus, Server } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Command,
@@ -10,76 +10,47 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame } from '@/components/bots/BotConnectorRow'
 import { searchRepos } from '@/lib/workspace/catalog/repo-search'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { namesLine } from '@/components/bots/bot-settings-row-states'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { BOT_MAX_SKILL_PROJECTS, type Bot } from '../../../../../shared/bot-types'
 import {
   BOT_AGENTS_LISTING_LINKED_SKILLS,
+  type BotOwnSkillsView,
   type BotSkillProjectView
 } from '../../../../../shared/bots/bot-skill-projects'
+import type { BotAgentSkillsFolder } from '../../../../../shared/bots/bot-package'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
-import { useBotSkillProjects } from './use-bot-skill-projects'
-
-const SHOWN_SKILLS = 5
-
-function skillCount(count: number): string {
-  return translate('settings.bots.skills.count', '{{count}} skills', {
-    count,
-    defaultValue_one: '{{count}} skill'
-  })
-}
-
-function RemoveButton({ onRemove }: { onRemove: () => void }): React.JSX.Element {
-  const t = useTranslate()
-  const label = t('settings.bots.skills.remove', 'Remove')
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onRemove}>
-          <Trash2 />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="left">{label}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-/** A row that never opens: a project with nothing to list. */
-function PlainRow(props: {
-  icon: React.ReactNode
-  name: string
-  description: string
-  trailing: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-        {props.icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{props.name}</p>
-        <p className="text-xs text-muted-foreground">{props.description}</p>
-      </div>
-      {props.trailing}
-    </div>
-  )
-}
+import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
+import {
+  botSkillSourceNames,
+  useBotHostRepos,
+  useBotOwnSkills,
+  useBotSkillProjects
+} from './use-bot-skill-projects'
+import {
+  FolderLine,
+  NoHostProjects,
+  PlainRow,
+  ReadingRow,
+  RemoveButton,
+  SkillList,
+  skillCount,
+  type ListedSkill
+} from './BotSkillRowParts'
 
 /** The SSH host a project is on, by the name the owner gave it; null for any other host. */
 function useSshHostLabel(repo: Repo | undefined): string | null {
-  const labels = useAppStore((state) => state.sshTargetLabels)
+  const labels = useAppStoreKey('sshTargetLabels')
   const parsed = repo ? parseExecutionHostId(getRepoExecutionHostId(repo)) : null
   return parsed?.kind === 'ssh' ? (labels.get(parsed.targetId) ?? parsed.targetId) : null
 }
@@ -102,6 +73,8 @@ function ProjectRow(props: {
   bot: Bot
   repo: Repo | undefined
   name: string
+  /** Linked by mistake: only another host has this project. */
+  onOtherHost: boolean
   view: BotSkillProjectView | undefined
   onRemove: () => void
 }): React.JSX.Element {
@@ -110,24 +83,23 @@ function ProjectRow(props: {
   const host = useSshHostLabel(props.repo)
   const folderIcon = <Folder className="size-4 text-muted-foreground" />
   if (!view) {
-    return (
-      <PlainRow
-        icon={folderIcon}
-        name={name}
-        description={t('settings.bots.skills.reading', 'Reading its skills…')}
-        trailing={<LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
-      />
-    )
+    return <ReadingRow name={name} onRemove={onRemove} />
   }
   if (view.status !== 'local') {
     return (
       <PlainRow
         icon={<Server className="size-4 text-muted-foreground" />}
-        name={view.name}
+        name={props.onOtherHost ? name : view.name}
         description={
           view.status === 'remote'
             ? remoteDescription(bot, host)
-            : t('settings.bots.skills.missing', 'This project is no longer in Orca.')
+            : props.onOtherHost
+              ? t(
+                  'settings.bots.skills.otherHost',
+                  'On another host. {{bot}} can only load skills from projects on its own host.',
+                  { bot: bot.name }
+                )
+              : t('settings.bots.skills.missing', 'This project is no longer in Orca.')
         }
         trailing={
           <>
@@ -170,36 +142,79 @@ function ProjectRow(props: {
       status={null}
       trailing={null}
     >
-      <ul className="flex flex-col gap-0.5">
-        {skills.slice(0, SHOWN_SKILLS).map((skill) => (
-          <li key={skill.name} className="flex h-7 min-w-0 items-center gap-2 text-sm">
-            <span className="shrink-0 font-mono text-xs">{skill.name}</span>
-            {skill.description ? (
-              <span className="truncate text-xs text-muted-foreground">{skill.description}</span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {skills.length > SHOWN_SKILLS ? (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t('settings.bots.skills.more', 'and {{count}} more', {
-            count: skills.length - SHOWN_SKILLS
-          })}
-        </p>
-      ) : null}
-      <div className="mt-3 flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-          {skillsDir}
-        </p>
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() => void window.api.shell.openPath(skillsDir, LOCAL_EXECUTION_HOST_ID)}
-        >
-          {t('settings.bots.skills.openFolder', 'Open folder')}
-        </Button>
+      <SkillList skills={skills.map((skill) => ({ ...skill, id: skill.name }))} />
+      <FolderLine folder={skillsDir} hostId={bot.hostId}>
         <RemoveButton onRemove={onRemove} />
-      </div>
+      </FolderLine>
+    </BotConnectorRowFrame>
+  )
+}
+
+/** Which agents load a skill, from the agent folders that reach it; no label when both do. */
+function loadedByLabel(
+  loadedBy: readonly BotAgentSkillsFolder[] | undefined,
+  t: ReturnType<typeof useTranslate>
+): string | undefined {
+  // Unknown (a host that doesn't say), or both: no label.
+  if (!loadedBy || (loadedBy.includes('claude') && loadedBy.includes('agents'))) {
+    return undefined
+  }
+  if (loadedBy.length === 0) {
+    return t('settings.bots.skills.notLoaded', 'No agent loads it')
+  }
+  return loadedBy.includes('claude')
+    ? t('settings.bots.skills.claudeOnly', 'Claude only')
+    : t('settings.bots.skills.notClaude', 'Not for Claude')
+}
+
+/** The bot's own skills: skills/ in its home, which every agent loads, then any only one agent's folder holds. */
+function OwnSkillsRow({
+  bot,
+  own
+}: {
+  bot: Bot
+  own: BotOwnSkillsView | undefined
+}): React.JSX.Element {
+  const t = useTranslate()
+  const name = t('settings.bots.skills.own', '{{bot}}’s own skills', { bot: bot.name })
+  const folderIcon = <Folder className="size-4 text-muted-foreground" />
+  if (!own) {
+    return <ReadingRow name={name} />
+  }
+  const skills: ListedSkill[] = [
+    ...own.skills.map((skill) => ({
+      ...skill,
+      id: skill.folder,
+      label: loadedByLabel(skill.loadedBy, t)
+    })),
+    ...own.agentOnly.map((skill) => ({
+      ...skill,
+      id: skill.folder,
+      label: loadedByLabel(skill.loadedBy, t)
+    }))
+  ]
+  if (skills.length === 0) {
+    return (
+      <PlainRow
+        icon={folderIcon}
+        name={name}
+        description={t('settings.bots.skills.ownNone', 'No skills of its own yet.')}
+        trailing={
+          <span className="text-xs whitespace-nowrap text-muted-foreground">{skillCount(0)}</span>
+        }
+      />
+    )
+  }
+  return (
+    <BotConnectorRowFrame
+      icon={folderIcon}
+      name={name}
+      description={skillCount(skills.length)}
+      status={null}
+      trailing={null}
+    >
+      <SkillList skills={skills} />
+      <FolderLine folder={own.skillsDir} hostId={bot.hostId} />
     </BotConnectorRowFrame>
   )
 }
@@ -269,7 +284,11 @@ function LinkProjectRow(props: {
           />
           <CommandList>
             <CommandEmpty>
-              {t('settings.bots.skills.noMatch', 'No projects match your search.')}
+              {props.repos.length > 0 ? (
+                t('settings.bots.skills.noMatch', 'No projects match your search.')
+              ) : (
+                <NoHostProjects bot={props.bot} />
+              )}
             </CommandEmpty>
             {shown.map((repo) => {
               const view = views?.get(repo.id)
@@ -300,7 +319,7 @@ function LinkProjectRow(props: {
   )
 }
 
-/** Settings › Bots › this bot › Skills: projects whose skills the bot loads when a chat starts. */
+/** Settings › Bots › this bot › Skills: its own skills, then projects whose skills it loads when a chat starts. */
 export function BotSkillsSection({
   bot,
   onChange
@@ -310,25 +329,31 @@ export function BotSkillsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const repos = useAppStore((state) => state.repos)
+  const allRepos = useUserManagedRepos()
+  const repos = useBotHostRepos(bot)
   const linked = bot.skillProjects ?? []
   const views = useBotSkillProjects(bot, linked)
+  const own = useBotOwnSkills(bot)
   const agent = botAgentLabel(bot.agent)
   const listsSkills =
     BOT_AGENTS_LISTING_LINKED_SKILLS.includes(bot.agent) &&
     linked.some((id) => (views?.get(id)?.skills.length ?? 0) > 0)
+  const title = t('settings.bots.skills.title', 'Skills')
   return (
     <section className="space-y-3">
       <SettingsSubsectionHeader
-        title={t('settings.bots.skills.title', 'Skills')}
+        title={title}
         description={namesLine(
-          linked.flatMap((id) => repos.find((repo) => repo.id === id)?.displayName ?? []),
+          botSkillSourceNames(
+            own,
+            linked.flatMap((id) => repos.find((repo) => repo.id === id)?.displayName ?? [])
+          ),
           intlLocale
         )}
       />
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card wrap-anywhere shadow-xs">
         {listsSkills ? (
-          <p className="flex gap-2 px-4 py-3 text-xs text-muted-foreground">
+          <p className="flex gap-2 px-4 py-3 text-xs wrap-anywhere text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>
               <span className="font-medium text-foreground">
@@ -346,16 +371,29 @@ export function BotSkillsSection({
             </span>
           </p>
         ) : null}
-        {linked.map((repoId) => (
-          <ProjectRow
-            key={repoId}
-            bot={bot}
-            repo={repos.find((repo) => repo.id === repoId)}
-            name={repos.find((repo) => repo.id === repoId)?.displayName ?? repoId}
-            view={views?.get(repoId)}
-            onRemove={() => onChange(linked.filter((id) => id !== repoId))}
-          />
-        ))}
+        <SettingsGroupScrollRows
+          rowCount={(own === null ? 0 : 1) + linked.length}
+          label={title}
+          inset
+          rowsClassName="divide-y divide-border"
+        >
+          {own === null ? null : <OwnSkillsRow bot={bot} own={own} />}
+          {linked.map((repoId) => {
+            const onHost = repos.find((repo) => repo.id === repoId)
+            const repo = onHost ?? allRepos.find((entry) => entry.id === repoId)
+            return (
+              <ProjectRow
+                key={repoId}
+                bot={bot}
+                repo={repo}
+                name={repo?.displayName ?? repoId}
+                onOtherHost={!onHost && repo !== undefined}
+                view={views?.get(repoId)}
+                onRemove={() => onChange(linked.filter((id) => id !== repoId))}
+              />
+            )
+          })}
+        </SettingsGroupScrollRows>
         <LinkProjectRow bot={bot} repos={repos} linked={linked} onChange={onChange} />
       </div>
     </section>

@@ -1,123 +1,148 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import {
-  awaitReattachedTerminalPaint,
-  hasTerminalAgentPainted,
+  awaitTerminalLaunchPaint,
   observeTerminalCommandPaint,
-  isCurrentCommandReport,
-  isCurrentCommandStatus,
-  isShellInFront,
-  takeReattachedRepaintRequest,
-  vouchTerminalSpawn,
   type TerminalCommandPaintRecord
-} from './terminal-command-paint'
+} from './terminal-command-paint-record'
 
-const FINISH_MARKER = '\x1b]133;D;0\x07'
+const START = '\x1b]133;C\x07'
+const FINISH = '\x1b]133;D;0\x07'
+const PROMPT = '\x1b]133;A\x07user@host$ \x1b]133;B\x07'
 
-describe('terminal command paint after a reattach', () => {
-  it('waits for the reattached program to paint something visible', () => {
-    const record: TerminalCommandPaintRecord = {}
-    awaitReattachedTerminalPaint(record, 1_000)
-    expect(hasTerminalAgentPainted(record, 'hermes')).toBe(false)
-    expect(hasTerminalAgentPainted(record, 'claude')).toBe(false)
+/** Feeds reads as PTY ingestion does: each normalized with the carry the last one left. */
+function pane() {
+  const record: TerminalCommandPaintRecord = {}
+  let pendingAnsi = ''
+  let at = 0
+  return {
+    feed(...reads: string[]) {
+      for (const data of reads) {
+        const normalized = normalizeTerminalChunk(data, pendingAnsi)
+        pendingAnsi = normalized.pendingAnsi
+        observeTerminalCommandPaint(record, data, normalized.text, (at += 1))
+      }
+    },
+    launch: () => awaitTerminalLaunchPaint(record, 'claude'),
+    gap: () => record.commandPaint?.noteGap(),
+    awaitsLaunchPaint: () => record.commandPaint?.awaitsLaunchPaint() ?? false
+  }
+}
 
-    observeTerminalCommandPaint(record, '\x1b[?2004h', '\x1b[?2004h', 2_000)
-    expect(hasTerminalAgentPainted(record, 'hermes')).toBe(false)
-
-    observeTerminalCommandPaint(record, '❯ Ask me anything…', '❯ Ask me anything…', 2_000)
-    expect(hasTerminalAgentPainted(record, 'hermes')).toBe(true)
-    expect(hasTerminalAgentPainted(record, 'claude')).toBe(true)
+describe('a fresh explicit-command launch', () => {
+  it('is not armed for a bare shell launch', () => {
+    for (const command of [undefined, null, '', '  ']) {
+      const record: TerminalCommandPaintRecord = {}
+      awaitTerminalLaunchPaint(record, command)
+      expect(record.commandPaint, String(command)).toBeUndefined()
+    }
   })
 
-  it('allows one repaint request per reattach, and none once the program painted', () => {
-    const quiet: TerminalCommandPaintRecord = {}
-    awaitReattachedTerminalPaint(quiet, 1_000)
-    expect(takeReattachedRepaintRequest(quiet)).toBe(true)
-    expect(takeReattachedRepaintRequest(quiet)).toBe(false)
-
-    const painted: TerminalCommandPaintRecord = {}
-    awaitReattachedTerminalPaint(painted, 1_000)
-    observeTerminalCommandPaint(painted, 'ready', 'ready', 2_000)
-    expect(takeReattachedRepaintRequest(painted)).toBe(false)
+  it('awaits paint while control-only without markers', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed('\x1b[?25l\r\n', '\x1b[2J\x1b[H')
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
   })
 
-  it('remembers a locally started process across reattach and lost output', () => {
-    const record: TerminalCommandPaintRecord = {}
-    vouchTerminalSpawn(record)
-    observeTerminalCommandPaint(record, 'ready', 'ready', 2_000)
-    awaitReattachedTerminalPaint(record, 3_000)
-    expect(hasTerminalAgentPainted(record, 'hermes')).toBe(true)
-    expect(isCurrentCommandReport(record, null)).toBe(true)
-    expect(takeReattachedRepaintRequest(record)).toBe(false)
-
-    record.commandPaint?.noteGap()
-    awaitReattachedTerminalPaint(record, 4_000)
-    expect(hasTerminalAgentPainted(record, 'hermes')).toBe(true)
+  it('fails open on an output gap, whose lost output may have held the paint', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed(`${START}\x1b[?25l`)
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
+    terminal.gap()
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
+    terminal.feed(START, '\x1b[2J')
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
   })
 
-  it('stops holding a finished reattached command once output was lost', () => {
-    const record: TerminalCommandPaintRecord = {}
-    awaitReattachedTerminalPaint(record, 1_000)
-    observeTerminalCommandPaint(record, FINISH_MARKER, FINISH_MARKER, 2_000)
-    record.commandPaint?.noteGap()
-    expect(hasTerminalAgentPainted(record, 'hermes')).toBe(true)
-  })
-})
-
-describe('the command an agent report speaks for', () => {
-  const START = '\x1b]133;C\x07'
-  const FINISH = '\x1b]133;D;0\x07'
-
-  it('retires reports when the command finishes, even in the chunk that started it', () => {
-    const record: TerminalCommandPaintRecord = {}
-    observeTerminalCommandPaint(record, `${START}ok\r\n${FINISH}`, `${START}ok\r\n${FINISH}`, 1_000)
-    expect(isCurrentCommandReport(record, 1_000)).toBe(false)
-    expect(isShellInFront(record)).toBe(true)
+  it('does not take a banner or echoed line before its command start as its paint', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed('Welcome\r\nclaude\r\n')
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
+    terminal.feed(START)
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
+    terminal.feed('Ready')
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
   })
 
-  it('retires reports at a finish whose start it never saw', () => {
-    const record: TerminalCommandPaintRecord = {}
-    observeTerminalCommandPaint(record, FINISH, FINISH, 1_000)
-    expect(isCurrentCommandReport(record, 900)).toBe(false)
+  it('counts paint in the same read as its command start', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed(`claude\r\n${START}Ready`)
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
+
+    const restarted = pane()
+    restarted.launch()
+    restarted.feed(`${START}${FINISH}${START}`)
+    expect(restarted.awaitsLaunchPaint()).toBe(true)
   })
 
-  it('counts a report stamped in the same read as the start, and keeps the start across the agent own markers', () => {
-    const record: TerminalCommandPaintRecord = {}
-    observeTerminalCommandPaint(record, START, START, 1_000)
-    expect(isCurrentCommandReport(record, 1_000)).toBe(true)
-    expect(isCurrentCommandReport(record, 999)).toBe(false)
-    observeTerminalCommandPaint(record, START, START, 5_000)
-    expect(isCurrentCommandReport(record, 2_000)).toBe(true)
+  it.each([
+    { metadataAfterReads: false, reads: [`${START}Ready${START}`] },
+    { metadataAfterReads: true, reads: [`${START}Ready${START}`] },
+    { metadataAfterReads: false, reads: [START, `Ready${START}`] },
+    { metadataAfterReads: true, reads: [START, `Ready${START}`] }
+  ])('keeps coalesced paint from the current command (%j)', ({ metadataAfterReads, reads }) => {
+    const terminal = pane()
+    if (!metadataAfterReads) {
+      terminal.launch()
+    }
+    terminal.feed(...reads)
+    if (metadataAfterReads) {
+      terminal.launch()
+    }
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
   })
 
-  it('starts the next command at a start that follows a finish in the same read', () => {
-    const record: TerminalCommandPaintRecord = {}
-    observeTerminalCommandPaint(record, START, START, 1_000)
-    const handoff = `${FINISH}~/repo % codex\r\n${START}`
-    observeTerminalCommandPaint(record, handoff, handoff, 5_000)
-    expect(isCurrentCommandReport(record, 2_000)).toBe(false)
-    // The exiting agent's rest title in that read is stamped after it, in the next read's millisecond.
-    Object.assign(record, { lastOscTitleAt: 7, lastOscTitleEpochMs: 6_000 })
-    observeTerminalCommandPaint(record, 'Python 3', 'Python 3', 6_000)
-    expect(isCurrentCommandStatus(record, 6_000)).toBe(false)
-    Object.assign(record, { lastOscTitleAt: 8 })
-    expect(isCurrentCommandStatus(record, 6_000)).toBe(true)
+  it.each([
+    { escape: 'CSI', reads: [START, '\x1b[?25', `l${START}`] },
+    { escape: 'OSC title', reads: [START, '\x1b]0;my ti', `tle\x07${START}`] }
+  ])('does not take a split $escape before a coalesced start as paint', ({ reads }) => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed(...reads)
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
   })
 
-  it("keeps a finished agent's title retired across lost output, while a newer title counts", () => {
-    const record: TerminalCommandPaintRecord = { lastOscTitleAt: 3 }
-    awaitReattachedTerminalPaint(record, 1_000)
-    observeTerminalCommandPaint(record, FINISH, FINISH, 2_000)
-    record.commandPaint?.noteGap()
-    expect(isCurrentCommandStatus(record, 500)).toBe(false)
-    Object.assign(record, { lastOscTitleAt: 4 })
-    expect(isCurrentCommandStatus(record, 3_000)).toBe(true)
+  it('does not borrow coalesced paint from before the first start or across a finish', () => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed(`Banner${START}Previous${FINISH}Prompt${START}${START}`)
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
+    terminal.feed('Ready')
+    expect(terminal.awaitsLaunchPaint()).toBe(false)
   })
 
-  it("retires the last command's title at a start in its own read, even in the same millisecond", () => {
-    const record: TerminalCommandPaintRecord = { lastOscTitleAt: 3 }
-    observeTerminalCommandPaint(record, START, START, 1_000)
-    expect(isCurrentCommandStatus(record, 1_000)).toBe(false)
-    Object.assign(record, { lastOscTitleAt: 4 })
-    expect(isCurrentCommandStatus(record, 1_000)).toBe(true)
+  it('keeps what the observer saw when the launch metadata arrives after the start', () => {
+    const painted = pane()
+    painted.feed(START, 'Ready')
+    painted.launch()
+    expect(painted.awaitsLaunchPaint()).toBe(false)
+
+    const silent = pane()
+    silent.feed(START)
+    silent.launch()
+    expect(silent.awaitsLaunchPaint()).toBe(true)
+    silent.feed('Ready')
+    expect(silent.awaitsLaunchPaint()).toBe(false)
+  })
+
+  it('counts a prompt after a finish (ssh into a shell that marks D first), however reads split', () => {
+    const splits = [
+      [START, `${FINISH}${PROMPT}`],
+      [START, FINISH, PROMPT],
+      [START, FINISH, '\x1b]133;A\x07', 'user@host$ ']
+    ]
+    for (const reads of splits) {
+      const terminal = pane()
+      terminal.launch()
+      terminal.feed(...reads)
+      expect(terminal.awaitsLaunchPaint(), JSON.stringify(reads)).toBe(false)
+      // The launch painted: a later silent command does not re-arm the gate.
+      terminal.feed(START)
+      expect(terminal.awaitsLaunchPaint(), JSON.stringify(reads)).toBe(false)
+    }
   })
 })

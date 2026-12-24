@@ -12,6 +12,7 @@ import {
 import { findBotImportSources } from '../../../bots/bot-import-sources'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
+import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
@@ -34,6 +35,7 @@ function callingBot(
 }
 
 async function writeCard(sessionId: string, body: AgentJournalPlainStatusItem, kind: string) {
+  refuseBotGroupRoomCard(sessionId)
   const host = getStructuredAgentSessionHost()
   // Null for a session this host doesn't run.
   const destination = await host?.captureAgentStartDestination(sessionId)
@@ -51,6 +53,7 @@ export const BOT_IMPORT_METHODS = [
   defineMethod({
     name: 'bots.import.sources',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotImportSources,
     handler: async (_params, { runtime }) => {
       runtime.bots.assertEnabled()
@@ -65,6 +68,7 @@ export const BOT_IMPORT_METHODS = [
   defineMethod({
     name: 'bots.import.plan',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotImportPlanCard,
     handler: async ({ callerSessionId, plan }, { runtime, pairedDeviceId }) => {
       const bot = callingBot(runtime, callerSessionId, pairedDeviceId)
@@ -82,6 +86,7 @@ export const BOT_IMPORT_METHODS = [
   defineMethod({
     name: 'bots.import.done',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotImportDoneCard,
     handler: async ({ callerSessionId, done }, { runtime, pairedDeviceId }) => {
       const bot = callingBot(runtime, callerSessionId, pairedDeviceId)

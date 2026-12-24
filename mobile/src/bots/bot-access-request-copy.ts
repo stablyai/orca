@@ -1,26 +1,33 @@
 // The desktop's Request access wording, from the shared table, for the phone's bot sheet.
-import {
-  botAccessPlace,
-  botAccessCopy,
-  type BotAccessHost
-} from '../../../src/shared/bots/bot-access-copy'
+import type { BotAccessHost } from '../../../src/shared/bots/bot-access-copy'
 import {
   accessRequestIdentity,
   accessRequestPerson
 } from '../../../src/shared/bots/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
+import {
+  botAccessApproval,
+  botAccessGrantFacts,
+  botAccessScope,
+  botAccessTitleId
+} from '../../../src/shared/bots/bot-access-grant'
 import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
 import { normalizeMachineName } from '../../../src/shared/remote-runtime/host-metadata/machine-name'
 import type { AgentChatPermissionMode } from '../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { agentChatPermissionModeCopy } from '../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import {
-  botAccessReach,
-  botReachLineText,
-  botStartingPermission
+  botAccessConfirm,
+  CONNECTOR_CONFIRM_COPY,
+  botStartingPermission,
+  type BotAccessConfirmRow,
+  type BotAccessConnector
 } from '../../../src/shared/bots/bot-access-reach'
+import type { Translate } from '../i18n/mobile-i18n'
+import {
+  mobileBotAccessCopy,
+  mobileBotAccessNames,
+  mobileBotAccessPlace
+} from './mobile-bot-access-copy'
 
 /** What the phone knows of a bot's access. */
 export type PhoneAccessBot = {
@@ -31,94 +38,197 @@ export type PhoneAccessBot = {
   google?: boolean
 }
 
-export function phoneAccessHost(status: HostStatusReply | undefined): BotAccessHost {
+/** `shownAs`: how the screen names it, for a computer reached through another, whose status isn't kept. */
+export function phoneAccessHost(
+  status: HostStatusReply | undefined,
+  shownAs?: string
+): BotAccessHost {
   return {
     kind: 'unknown',
-    name: normalizeMachineName(status?.machineName) || null
+    name: normalizeMachineName(status?.machineName) || shownAs || null
   }
 }
 
-export function phoneBotReachLines(bot: PhoneAccessBot): { title: string; detail?: string }[] {
-  const permission = botStartingPermission(bot, null)
-  return botAccessReach({
-    agent: bot.agent,
-    permission,
-    connector: null,
-    google: bot.google === true ? null : []
-  }).map((line) =>
-    botReachLineText(line, {
-      name: bot.name,
-      agentLabel: isTuiAgent(bot.agent) ? TUI_AGENT_DISPLAY_NAMES[bot.agent] : bot.agent,
-      place: botAccessPlace(bot.accessHost ?? { kind: 'unknown', name: null }),
-      mode: (mode) => agentChatPermissionModeCopy(bot.agent, mode)
-    })
-  )
+function accessPlace(connector: string, workspace: string | null, t: Translate): string {
+  return workspace ? mobileBotAccessCopy(t, 'place', { connector, workspace }) : connector
 }
 
-function accessRequestPlace(request: ConnectorAccessRequest): string {
-  const connector = CONNECTOR_SOURCE_NAMES[request.source]
-  return request.workspaceName
-    ? botAccessCopy('place', { connector, workspace: request.workspaceName })
-    : connector
-}
-
-/** Under the person's name: who the connector says they are, and where they asked. */
-export function accessRequestLine(request: ConnectorAccessRequest): string {
+/** Who the connector says they are, without a real name that only repeats their name. */
+function uniqueRequestIdentity(request: ConnectorAccessRequest): string {
   const { requester } = request
   const unique =
     requester.detail === accessRequestPerson(request) ? { ...requester, detail: '' } : requester
-  return [accessRequestIdentity({ ...request, requester: unique }), accessRequestPlace(request)]
+  return accessRequestIdentity({ ...request, requester: unique })
+}
+
+/** Under the person's name: who the connector says they are, and where they asked. */
+export function accessRequestLine(request: ConnectorAccessRequest, t: Translate): string {
+  return [
+    uniqueRequestIdentity(request),
+    accessPlace(CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName || null, t)
+  ]
     .filter(Boolean)
     .join(' · ')
 }
 
-/** The desktop's "Give access" confirm; the bot runs on the computer, not this phone. */
-export function accessGrantConfirmCopy(
-  request: ConnectorAccessRequest,
-  bot: PhoneAccessBot
-): { title: string; message: string } {
-  const person = accessRequestPerson(request)
-  const identity = accessRequestIdentity(request)
-  const name = bot.name
+/** One fact row of the access decision, as the desktop's confirm lists it; `warn` rows read red. */
+export type AccessDecisionRow = {
+  kind: BotAccessConfirmRow['kind']
+  text: string
+  warn?: true
+  connector?: BotAccessConnector
+}
+
+/** Who would get access, from where: a request's asker, or the people picked to add. */
+export type PhoneAccessGrant = {
+  /** identity: who the connector says they are, when asked from a request. */
+  people: readonly {
+    id: string
+    name: string
+    identity?: string
+    app?: true
+    role?: true
+    group?: true
+  }[]
+  /** What the connector goes by there, e.g. Feishu for a Lark app of that region. */
+  service?: string
+  connector: BotAccessConnector
+  workspace: string | null
+  /** A person already on the list, or a teammate, can approve too. */
+  invited?: boolean
+}
+
+export function accessRequestGrant(request: ConnectorAccessRequest): PhoneAccessGrant {
   return {
-    title: botAccessCopy('titleOne', { person, name }),
-    message: [
-      botAccessCopy('descriptionOne', {
-        person,
-        name,
-        place: accessRequestPlace(request),
-        ...botAccessPlace(bot.accessHost ?? { kind: 'unknown', name: null })
-      }),
-      identity
-        ? botAccessCopy('account', { connector: CONNECTOR_SOURCE_NAMES[request.source], identity })
-        : null,
-      // What the desktop's confirm lists: everything they reach through the bot.
-      ...phoneBotReachLines(bot).map((line) =>
-        line.detail ? `${line.title}. ${line.detail}` : `${line.title}.`
-      ),
-      botAccessCopy('yourAccess', {
-        name,
-        ...botAccessPlace(bot.accessHost ?? { kind: 'unknown', name: null })
-      }),
-      botAccessCopy('removeAnyTime')
-    ]
-      .filter(Boolean)
-      .join('\n\n')
+    people: [
+      {
+        id: request.requester.id,
+        name: accessRequestPerson(request),
+        identity: uniqueRequestIdentity(request)
+      }
+    ],
+    connector: request.source,
+    workspace: request.workspaceName || null
   }
 }
 
+/** The desktop's "Give access" confirm: its title, who and where, the warning line in its tone, and
+ *  what they reach, one line each. The bot runs on the computer, not this phone. */
+export function accessDecisionCopy(
+  grant: PhoneAccessGrant,
+  bot: PhoneAccessBot,
+  t: Translate,
+  intlLocale: string
+): {
+  title: string
+  /** The heading over the rows: what the one person can do, or what they all can. */
+  whatTheyCanDo: string
+  who: string
+  warning: string
+  tone: 'high' | 'medium'
+  rows: AccessDecisionRow[]
+  /** Who a role or group lets in; null for people. */
+  scope: string | null
+} {
+  const connector = grant.service ?? CONNECTOR_SOURCE_NAMES[grant.connector]
+  const { person, firstName, names, count, identity } = botAccessGrantFacts({
+    botName: bot.name,
+    people: grant.people,
+    connector,
+    workspace: grant.workspace
+  })
+  // Without a handle, the full name, since the title shows only the first.
+  const who = person
+    ? identity || (person !== firstName ? person : '')
+    : mobileBotAccessNames(t, names, intlLocale)
+  const scope = botAccessScope(grant.people)
+  const { tone, rows } = botAccessConfirm({
+    permission: botStartingPermission(bot, null),
+    connector: grant.connector,
+    // Unknown counts, as on the desktop: the phone can't read which Google areas are on.
+    google: bot.google === true
+  })
+  return {
+    title: mobileBotAccessCopy(t, botAccessTitleId(grant.people), {
+      person: firstName ?? '',
+      count,
+      name: bot.name
+    }),
+    scope: scope
+      ? mobileBotAccessCopy(t, scope.id, {
+          roles: mobileBotAccessNames(t, scope.names, intlLocale),
+          groups: mobileBotAccessNames(t, scope.names, intlLocale),
+          server: grant.workspace ?? connector,
+          name: bot.name
+        })
+      : null,
+    // Its own line for several people: "they" inside the one-person line doesn't translate.
+    whatTheyCanDo: firstName
+      ? mobileBotAccessCopy(t, 'whatTheyCanDo', { person: firstName })
+      : t('bots.accessDecide.whatTheyCanDoMany', 'What they can do'),
+    who: [who, accessPlace(connector, grant.workspace, t)].filter(Boolean).join(' · '),
+    warning: mobileBotAccessCopy(
+      t,
+      'confirmWarning',
+      mobileBotAccessPlace(t, bot.accessHost ?? { kind: 'unknown', name: null })
+    ),
+    tone,
+    rows: rows.map((row): AccessDecisionRow => {
+      switch (row.kind) {
+        case 'computer':
+          return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmComputer') }
+        case 'no-approvals':
+          return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmNoApprovals'), warn: true }
+        case 'may-skip-approvals':
+          return {
+            kind: row.kind,
+            text: mobileBotAccessCopy(t, 'confirmMaySkipApprovals'),
+            warn: true
+          }
+        case 'approves': {
+          const { id, ...values } = botAccessApproval(grant.people, grant.invited === true)
+          return { kind: row.kind, text: mobileBotAccessCopy(t, id, values) }
+        }
+        case 'google':
+          return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmGoogle') }
+        case 'connector':
+          return {
+            kind: row.kind,
+            connector: row.connector,
+            text: mobileBotAccessCopy(t, CONNECTOR_CONFIRM_COPY[row.connector], { name: bot.name })
+          }
+      }
+    })
+  }
+}
+
+/** A request answered elsewhere or gone by when the phone asks about it. */
+export const accessRequestExpiredLine = (t: Translate): string =>
+  t('bots.accessDecide.expired', 'This request was already answered or has expired.')
+
 /** Why the host didn't save an answer. */
-export function accessDecideFailureLine(request: ConnectorAccessRequest, error: string): string {
+export function accessDecideFailureLine(
+  request: ConnectorAccessRequest,
+  error: string,
+  t: Translate
+): string {
   switch (error) {
     case 'expired':
-      return 'This request was already answered or has expired.'
+      return accessRequestExpiredLine(t)
     case 'full':
-      return botAccessCopy('full', { person: accessRequestPerson(request) })
+      return mobileBotAccessCopy(t, 'full', { person: accessRequestPerson(request) })
     case 'granted_not_added':
-      return `Access was given, but ${accessRequestPerson(request)} isn’t listed yet. Orca will add them.`
+      return t(
+        'bots.accessDecide.grantedNotAdded',
+        'Access was given, but {{person}} isn’t listed yet. Orca will add them.',
+        { person: accessRequestPerson(request) }
+      )
     case 'signed_out':
-      return 'Sign in to Orca on your computer to answer requests.'
+      return t(
+        'bots.accessDecide.signedOut',
+        'Sign in to Orca on your computer to answer requests.'
+      )
     default:
-      return botAccessCopy('decideFailed')
+      return mobileBotAccessCopy(t, 'decideFailed')
   }
 }
