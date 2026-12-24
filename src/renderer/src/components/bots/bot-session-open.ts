@@ -32,7 +32,10 @@ import { openBotAutomation } from './bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { cancelBotItemQuestionOpen } from './items/bot-item-question-chat-target'
+import {
+  cancelBotItemQuestionOpen,
+  questionOwnershipUnavailable
+} from './items/bot-item-question-chat-target'
 import { botQuestionOpen, type BotQuestionOpen } from './bot-question-open'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
@@ -120,6 +123,10 @@ export async function openBotChatTab(
     intent.stop()
     return false
   }
+  if (question && isBotGroupMemberSession(sessionId)) {
+    intent.stop()
+    return false
+  }
   if (!isBotGroupMemberSession(sessionId)) {
     const botId =
       'id' in bot && typeof bot.id === 'string'
@@ -129,6 +136,7 @@ export async function openBotChatTab(
           )?.id
     if (question && !questionOwned()) {
       intent.stop()
+      questionOwnershipUnavailable(question.requestId)
       return false
     }
     if (
@@ -142,12 +150,24 @@ export async function openBotChatTab(
       intent.stop()
       return true
     }
+    let destination: { workspaceId: string; hostId: typeof bot.hostId; tabId: string } | undefined
     if (
       !intent.moved() &&
-      focusOpenSessionInTwinRow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId)
+      focusOpenSessionInTwinRow(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        sessionId,
+        question
+          ? {
+              hostId: bot.hostId,
+              onFocused: (workspaceId, hostId, tabId) => {
+                destination = { workspaceId, hostId, tabId }
+              }
+            }
+          : undefined
+      )
     ) {
       intent.stop()
-      return finish(true)
+      return finish(true, destination)
     }
   }
   if (isBotGroupMemberSession(sessionId)) {
@@ -171,6 +191,10 @@ export async function openBotChatTab(
     bot,
     signal ? { ...intent, moved: () => signal.aborted || intent.moved() } : intent
   ).finally(intent.stop)
+  if (home !== 'stale' && question && current() && !questionOwned()) {
+    questionOwnershipUnavailable(question.requestId)
+    return false
+  }
   if (home !== 'opened') {
     if (home === 'refused') {
       showChatOpenUnavailable({
@@ -185,6 +209,7 @@ export async function openBotChatTab(
     return false
   }
   if (question && !questionOwned()) {
+    questionOwnershipUnavailable(question.requestId)
     return false
   }
   const target = botTarget(bot)
@@ -192,7 +217,7 @@ export async function openBotChatTab(
   return finish(
     await activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId } },
-      { retry, deps: sessionOpenDeps(signal) },
+      { retry, deps: sessionOpenDeps(signal), skipTwin: !!question },
       target
     )
   )

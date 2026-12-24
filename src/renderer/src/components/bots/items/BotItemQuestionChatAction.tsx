@@ -6,6 +6,7 @@ import { cn } from '@/lib/class-names'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
 import { subscribeWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import type { Bot } from '../../../../../shared/bot-types'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { openBotChatTab } from '../bot-session-open'
 import {
   beginBotItemQuestionOpen,
@@ -26,7 +27,9 @@ export function BotItemQuestionChatAction({
   className: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const owned = (): boolean => isBotHomeTabOwnedLocally({ ...bot, chatSessionId: sessionId })
+  const owned = (): boolean =>
+    !isBotGroupMemberSession(sessionId) &&
+    isBotHomeTabOwnedLocally({ ...bot, chatSessionId: sessionId })
   const visible = useSyncExternalStore(subscribeWindowOwnershipSnapshot, owned, () => false)
   if (!visible) {
     return null
@@ -40,6 +43,7 @@ export function BotItemQuestionChatAction({
       )}
       onClick={() => {
         if (!owned()) {
+          toast.info(t('sidebar.windowMarker.inAnotherWindow', 'In another window'))
           return
         }
         const requestId = beginBotItemQuestionOpen()

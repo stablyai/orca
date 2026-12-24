@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   useBotItemQuestionChatTarget,
   cancelBotItemQuestionOpen,
+  onQuestionOwnershipLoss,
   claimBotItemQuestion,
   consumeBotItemQuestion
 } from '@/components/bots/items/bot-item-question-chat-target'
@@ -14,13 +15,14 @@ import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-tran
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatNavigationRequest } from './use-native-chat-navigation-request'
 import type { HistoryJumpResult, NativeChatHistoryJumpTarget } from './use-native-chat-history-jump'
+import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
 
 export function botQuestionJumpStep(
   target: Extract<NativeChatHistoryJumpTarget, { kind: 'bot-question' }>,
   conversation: readonly NativeChatMessage[],
   slots: readonly NativeChatTranscriptSlot[],
   request: NativeChatNavigationRequest,
-  holdHistory: () => void
+  history: { hold: () => void; release: () => void }
 ): 'page' | 'stop' | 'landed' {
   const active = useBotItemQuestionChatTarget.getState().target
   if (active?.requestId !== target.requestId) {
@@ -28,7 +30,7 @@ export function botQuestionJumpStep(
   }
   const message = botQuestionMessage(conversation, target.itemUid, target.questionId)
   if (!message) {
-    holdHistory()
+    history.hold()
     return 'page'
   }
   const slot = slots[nativeChatSlotIndexOf(slots, message.id)]
@@ -48,9 +50,22 @@ export function botQuestionJumpStep(
     fromLink: true,
     highlight: true,
     botQuestion: { itemUid: target.itemUid, questionId: target.questionId },
-    onLanded: () => consumeBotItemQuestion(active)
+    onLanded: () => consumeBotItemQuestion(active),
+    onFailed: () => failQuestion(active, history.release)
   })
   return 'landed'
+}
+
+function failQuestion(
+  target: NonNullable<ReturnType<typeof useBotItemQuestionChatTarget.getState>['target']>,
+  releaseHistory: () => void
+): void {
+  if (useBotItemQuestionChatTarget.getState().target !== target) {
+    return
+  }
+  cancelBotItemQuestionOpen()
+  releaseHistory()
+  toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
 }
 
 export function useNativeChatBotQuestionJump({
@@ -81,13 +96,15 @@ export function useNativeChatBotQuestionJump({
   returnToLive?: () => void
   conversation: readonly NativeChatMessage[]
 }): void {
+  const { tabId } = useContext(NativeChatViewTabContext) ?? {}
   const target = useBotItemQuestionChatTarget((state) =>
     isVisible &&
     ready &&
     hostId !== undefined &&
     state.target?.hostId === hostId &&
     state.target.workspaceId === workspaceId &&
-    state.target.sessionId === sessionId
+    state.target.sessionId === sessionId &&
+    (!state.target.tabId || state.target.tabId === tabId)
       ? state.target
       : null
   )
@@ -102,12 +119,17 @@ export function useNativeChatBotQuestionJump({
     if (!target) {
       return
     }
-    return useBotItemQuestionChatTarget.subscribe((state, previous) => {
+    const stopOwnership = onQuestionOwnershipLoss(target, releaseHistory)
+    const unsubscribe = useBotItemQuestionChatTarget.subscribe((state, previous) => {
       if (previous.target === target && state.target !== target) {
         beginNavigation()
       }
     })
-  }, [beginNavigation, target])
+    return () => {
+      stopOwnership()
+      unsubscribe()
+    }
+  }, [beginNavigation, releaseHistory, target])
   useEffect(() => {
     if (!target || started.current === target) {
       return
@@ -131,12 +153,13 @@ export function useNativeChatBotQuestionJump({
         if (useBotItemQuestionChatTarget.getState().target !== target) {
           return
         }
-        if (result === 'superseded') {
-          cancelBotItemQuestionOpen()
-        } else if (result === 'missing' || result === 'failed' || result === 'budget-exhausted') {
-          consumeBotItemQuestion(target)
-          releaseHistory()
-          toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
+        if (
+          result === 'superseded' ||
+          result === 'missing' ||
+          result === 'failed' ||
+          result === 'budget-exhausted'
+        ) {
+          failQuestion(target, releaseHistory)
         }
       }
     )

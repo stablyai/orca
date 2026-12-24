@@ -5,6 +5,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import type { Bot } from '../../../../shared/bot-types'
 import {
   isCurrentBotItemQuestionOpen,
+  questionOwnershipUnavailable,
   targetBotItemQuestion
 } from './items/bot-item-question-chat-target'
 
@@ -31,16 +32,21 @@ export function botQuestionOpen(bot: BotHome, sessionId: string, question?: BotQ
       })
     )
   }
-  const finish = (opened: boolean): boolean => {
+  const finish = (
+    opened: boolean,
+    destination?: { workspaceId: string; hostId: BotHome['hostId']; tabId: string }
+  ): boolean => {
     if (opened && question && current()) {
       if (!owned()) {
+        questionOwnershipUnavailable(question.requestId)
         return false
       }
       targetBotItemQuestion({
         ...question,
-        hostId: bot.hostId,
+        hostId: destination?.hostId ?? bot.hostId,
+        ...(destination ? { tabId: destination.tabId } : {}),
         sessionId,
-        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
+        workspaceId: destination?.workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId)
       })
     }
     return opened

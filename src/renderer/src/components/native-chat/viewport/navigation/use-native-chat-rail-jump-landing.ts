@@ -12,6 +12,7 @@ export type NativeChatRailJump = {
   highlight?: true
   botQuestion?: { itemUid: string; questionId: string }
   onLanded?: () => void
+  onFailed?: () => void
   signal: AbortSignal
 }
 
@@ -122,6 +123,15 @@ export function useNativeChatRailJumpLanding({
   useLayoutEffect(() => () => cancelHighlight.current?.(), [isVisible, scrollRef])
   const index = nativeChatSlotIndexOf(slots, railJump?.messageId)
   const slot = slots[index]
+  const missingQuestion =
+    !!railJump?.botQuestion &&
+    (slot?.kind !== 'message' ||
+      !slot.drawsMessage ||
+      !slot.needsYou?.some(
+        (ask) =>
+          ask.uid === railJump.botQuestion?.itemUid &&
+          ask.questionId === railJump.botQuestion?.questionId
+      ))
   const updates =
     railJump?.offset === undefined && slot?.kind === 'message' ? slot.updates : undefined
   const messageId = railJump?.messageId
@@ -139,6 +149,8 @@ export function useNativeChatRailJumpLanding({
     if (landed && !jump.signal.aborted) {
       onActivate(jump.messageId)
       jump.onLanded?.()
+    } else if (!landed && !jump.signal.aborted) {
+      jump.onFailed?.()
     }
     if (!jump.signal.aborted) {
       release(null)
@@ -156,7 +168,7 @@ export function useNativeChatRailJumpLanding({
       return
     }
     // The message left the transcript: nothing to scroll to or light.
-    if (index < 0) {
+    if (index < 0 || missingQuestion) {
       complete(railJump, false)
       return
     }
@@ -206,15 +218,25 @@ export function useNativeChatRailJumpLanding({
       return true
     }
     // Keep the virtualizer pin while the fold mounts its requested member.
+    let timeout: ReturnType<typeof setTimeout> | undefined
     const observer = land()
       ? null
       : new MutationObserver(() => {
           if (!railJump.signal.aborted && land()) {
             observer?.disconnect()
+            clearTimeout(timeout)
           }
         })
     observer?.observe(root, { childList: true, subtree: true })
+    timeout =
+      observer && railJump.botQuestion
+        ? setTimeout(() => {
+            observer.disconnect()
+            complete(railJump, false)
+          }, 5000)
+        : undefined
     const cancel = (): void => {
+      clearTimeout(timeout)
       observer?.disconnect()
       cancelFoldLanding?.()
     }
@@ -223,5 +245,5 @@ export function useNativeChatRailJumpLanding({
       railJump.signal.removeEventListener('abort', cancel)
       cancel()
     }
-  }, [index, isVisible, memberId, railJump, scrollRef])
+  }, [index, isVisible, memberId, missingQuestion, railJump, scrollRef])
 }

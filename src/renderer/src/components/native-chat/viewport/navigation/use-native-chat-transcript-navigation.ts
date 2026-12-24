@@ -97,10 +97,11 @@ export function useNativeChatNavigation({
     },
     [issue, nextRequestId]
   )
+  const questionHistory = { hold: holdHistory, release: releaseHistory }
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'bot-question') {
-        return botQuestionJumpStep(target, conversation, slots, request, holdHistory)
+        return botQuestionJumpStep(target, conversation, slots, request, questionHistory)
       }
       if (target.kind === 'item') {
         const pending = journalItems?.find((item) => item.itemId === target.id)?.body

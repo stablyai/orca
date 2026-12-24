@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   beginBotItemQuestionOpen,
@@ -74,9 +75,12 @@ function startQuestion() {
   return requestId
 }
 
-function mountPendingQuestion(loaded = false) {
+function mountPendingQuestion(loaded = false, superseded = false) {
   const page = Promise.withResolvers<NativeChatOlderPageResult>()
-  const loadEarlier = vi.fn(() => page.promise)
+  const loadEarlier = vi.fn((): Promise<NativeChatOlderPageResult> =>
+    superseded ? Promise.resolve('superseded') : page.promise
+  )
+  const releaseHistory = vi.fn()
   const view = renderHook(
     ({ visible }: { visible: boolean }) => {
       const scrollRef = useRef<HTMLDivElement>(null)
@@ -99,7 +103,7 @@ function mountPendingQuestion(loaded = false) {
         isVisible: visible,
         loadEarlier,
         holdHistory: noop,
-        releaseHistory: noop,
+        releaseHistory,
         scrollRef,
         scrollMessageToTop: noop,
         readerLeavesEnd: noop,
@@ -110,8 +114,20 @@ function mountPendingQuestion(loaded = false) {
     },
     { initialProps: { visible: true } }
   )
-  return { ...view, loadEarlier, page }
+  return { ...view, loadEarlier, releaseHistory, page }
 }
+
+it('releases and reports the current question when two host reads are superseded', async () => {
+  const notice = vi.spyOn(toast, 'info').mockImplementation(() => '')
+  startQuestion()
+  const chat = mountPendingQuestion(false, true)
+  await waitFor(() => expect(chat.loadEarlier).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(useBotItemQuestionChatTarget.getState().target).toBeNull())
+  expect(chat.releaseHistory).toHaveBeenCalledOnce()
+  expect(notice).toHaveBeenCalledOnce()
+  chat.unmount()
+  notice.mockRestore()
+})
 
 it('a deliberate navigation retires the pending question across a remount', async () => {
   startQuestion()

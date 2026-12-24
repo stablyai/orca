@@ -3,7 +3,10 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
+import {
+  useNativeChatRailJumpLanding,
+  type NativeChatRailJump
+} from './use-native-chat-rail-jump-landing'
 
 function slotsOf(ids: readonly string[]): NativeChatTranscriptSlot[] {
   return ids.map(
@@ -41,13 +44,14 @@ function land(
   slots: NativeChatTranscriptSlot[],
   messageId: string,
   root: HTMLDivElement,
-  align?: (element: HTMLElement, edge?: 'start', inset?: number) => void
+  align?: (element: HTMLElement, edge?: 'start', inset?: number) => void,
+  question?: Pick<NativeChatRailJump, 'botQuestion' | 'onFailed'>
 ) {
   const scrollMessageToTop = vi.fn(align)
   const onActivate = vi.fn<(id: string) => void>()
   const release = vi.fn<(request: null) => void>()
   const controller = new AbortController()
-  const railJump = { messageId, requestId: 1, signal: controller.signal }
+  const railJump = { messageId, requestId: 1, signal: controller.signal, ...question }
   const scrollRef = { current: root }
   const { rerender } = renderHook(
     (rows) =>
@@ -136,6 +140,34 @@ describe('useNativeChatRailJumpLanding', () => {
     expect(onActivate).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledWith(null)
   })
+
+  it.each(['removed', 'not drawable'])(
+    'fails a pending question once when its row is %s',
+    (state) => {
+      const { root } = transcript()
+      const lead = slotsOf(['message'])[0]
+      if (lead?.kind !== 'message') {
+        throw new Error('Expected message')
+      }
+      const slot = {
+        ...lead,
+        drawsMessage: true,
+        needsYou: [{ uid: 'item', questionId: 'q', question: 'Question?' }]
+      }
+      const onFailed = vi.fn()
+      const jump = land([slot], 'message', root, undefined, {
+        botQuestion: { itemUid: 'item', questionId: 'q' },
+        onFailed
+      })
+      expect(onFailed).not.toHaveBeenCalled()
+      const changed = state === 'removed' ? [] : [{ ...slot, needsYou: [] }]
+      jump.rerender(changed)
+      expect(onFailed).toHaveBeenCalledOnce()
+      expect(jump.release).toHaveBeenCalledOnce()
+      jump.rerender(changed)
+      expect(onFailed).toHaveBeenCalledOnce()
+    }
+  )
 
   it.each([false, true])('bounds landing across streamed commits (cancel: %s)', (cancel) => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { useCallback } from 'react'
+import { useCallback, useContext } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -9,10 +9,12 @@ import {
   isWorkspaceOwnedByThisWindow,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 
 export type BotItemQuestionChatTarget = {
   hostId: ExecutionHostId
   sessionId: string
+  tabId?: string
   workspaceId: string
   itemUid: string
   questionId: string
@@ -26,6 +28,32 @@ export const useBotItemQuestionChatTarget = create<{
 
 let latestRequest = 0
 let stopOwnershipWatch: (() => void) | undefined
+let ownershipLoss: { target: BotItemQuestionChatTarget; release: () => void } | undefined
+
+export function onQuestionOwnershipLoss(
+  target: BotItemQuestionChatTarget,
+  release: () => void
+): () => void {
+  const entry = { target, release }
+  ownershipLoss = entry
+  return () => {
+    if (ownershipLoss === entry) {
+      ownershipLoss = undefined
+    }
+  }
+}
+
+export function questionOwnershipUnavailable(requestId: number): void {
+  if (!isCurrentBotItemQuestionOpen(requestId)) {
+    return
+  }
+  const target = useBotItemQuestionChatTarget.getState().target
+  if (target && ownershipLoss?.target === target) {
+    ownershipLoss.release()
+  }
+  cancelBotItemQuestionOpen()
+  toast.info(translate('sidebar.windowMarker.inAnotherWindow', 'In another window'))
+}
 
 export function cancelBotItemQuestionOpen(): void {
   latestRequest += 1
@@ -55,11 +83,11 @@ export function targetBotItemQuestion(target: BotItemQuestionChatTarget): void {
       (!isWorkspaceOwnedByThisWindow(target.workspaceId, target.hostId) ||
         !isTabOwnedByThisWindow(
           target.workspaceId,
-          structuredAgentSessionTabId(target.sessionId),
+          target.tabId ?? structuredAgentSessionTabId(target.sessionId),
           target.hostId
         ))
     ) {
-      cancelBotItemQuestionOpen()
+      questionOwnershipUnavailable(target.requestId)
     }
   }
   stopOwnershipWatch = subscribeWindowOwnershipSnapshot(checkOwner)
@@ -90,14 +118,16 @@ export function consumeBotItemQuestion(target: BotItemQuestionChatTarget): void 
 export function consumeBotItemQuestionInChat(
   hostId: ExecutionHostId | undefined,
   workspaceId: string | undefined,
-  sessionId: string | null
+  sessionId: string | null,
+  tabId?: string
 ): void {
   const target = useBotItemQuestionChatTarget.getState().target
   if (
     target &&
     target.hostId === hostId &&
     target.workspaceId === workspaceId &&
-    target.sessionId === sessionId
+    target.sessionId === sessionId &&
+    (!target.tabId || target.tabId === tabId)
   ) {
     cancelBotItemQuestionOpen()
   }
@@ -117,10 +147,11 @@ export function useQuestionAwareNavigation(
     sessionId: string | null
   }
 ): () => void {
+  const { tabId } = useContext(NativeChatViewTabContext) ?? {}
   return useCallback(() => {
     if (visible) {
-      consumeBotItemQuestionInChat(hostId, workspaceId, sessionId)
+      consumeBotItemQuestionInChat(hostId, workspaceId, sessionId, tabId)
     }
     abort()
-  }, [abort, hostId, sessionId, visible, workspaceId])
+  }, [abort, hostId, sessionId, tabId, visible, workspaceId])
 }

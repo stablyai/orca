@@ -74,6 +74,7 @@ export async function activateAiVaultStructuredSession(
     retry: () => Promise<unknown>
     current?: () => boolean
     onSuperseded?: () => void
+    skipTwin?: boolean
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
@@ -86,11 +87,8 @@ export async function activateAiVaultStructuredSession(
   const owner = target ?? ipcOrRuntimeTargetForHostId(session.executionHostId) ?? undefined
   const retry =
     options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, owner))
-  const source = {
-    kind: 'history',
-    structuredSession: session.structuredSession,
-    agent: session.agent
-  } as const
+  const { structuredSession, agent } = session
+  const source = { kind: 'history', structuredSession, agent } as const
   const host = openingPairedHostId(source, owner) ?? LOCAL_EXECUTION_HOST_ID
   const intent = watchChatOpenIntent(
     options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
@@ -99,6 +97,7 @@ export async function activateAiVaultStructuredSession(
   try {
     if (
       !isBotGroupMemberSession(session.structuredSession.sessionId) &&
+      !options?.skipTwin &&
       current() &&
       options?.deps?.current?.() !== false &&
       focusOpenSessionInTwinRow(

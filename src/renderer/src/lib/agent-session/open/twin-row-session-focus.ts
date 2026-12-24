@@ -5,9 +5,24 @@ import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-ent
 import { useAppStore } from '@/store'
 import { rawFolderWorkspaceIdOf } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
+  isTabOwnedByThisWindow,
+  isWorkspaceOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 
 /** Switches to and focuses `sessionId` if it is already open in a paired/share twin of `targetWorkspaceId`. */
-export function focusOpenSessionInTwinRow(targetWorkspaceId: string, sessionId: string): boolean {
+export function focusOpenSessionInTwinRow(
+  targetWorkspaceId: string,
+  sessionId: string,
+  question?: {
+    hostId: ExecutionHostId
+    onFocused: (workspaceId: string, hostId: ExecutionHostId, tabId: string) => void
+  }
+): boolean {
   const targetScope = parseWorkspaceKey(targetWorkspaceId)
   if (targetScope?.type !== 'folder') {
     return false
@@ -15,7 +30,12 @@ export function focusOpenSessionInTwinRow(targetWorkspaceId: string, sessionId: 
   const targetRawId = rawFolderWorkspaceIdOf(targetScope.folderWorkspaceId)
   const state = useAppStore.getState()
   const findSession = (tabs: (typeof state.unifiedTabsByWorktree)[string] | undefined) =>
-    tabs?.find((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)
+    tabs?.find(
+      (tab) =>
+        tab.contentType === 'agent-session' &&
+        tab.entityId === sessionId &&
+        (!question || (tab.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === question.hostId)
+    )
   if (findSession(state.unifiedTabsByWorktree[targetWorkspaceId])) {
     return false
   }
@@ -34,12 +54,22 @@ export function focusOpenSessionInTwinRow(targetWorkspaceId: string, sessionId: 
     if (!existing) {
       continue
     }
+    const hostId = existing.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    if (
+      question &&
+      (hostId !== question.hostId ||
+        !isWorkspaceOwnedByThisWindow(worktreeId, hostId) ||
+        !isTabOwnedByThisWindow(worktreeId, existing.id, hostId))
+    ) {
+      continue
+    }
     state.setActiveView('terminal')
     state.setActiveWorktree(worktreeId, existing.executionHostId ?? undefined)
     state.focusGroup(worktreeId, existing.groupId)
     state.activateTab(existing.id)
     state.setActiveTabType('agent-session', worktreeId)
     requestNativeChatComposerFocus(existing.id, { revealDraft: true })
+    question?.onFocused(worktreeId, hostId, existing.id)
     return true
   }
   return false

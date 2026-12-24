@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
   beginBotItemQuestionOpen,
@@ -6,6 +9,8 @@ import {
   claimBotItemQuestion,
   consumeBotItemQuestionInChat,
   isCurrentBotItemQuestionOpen,
+  onQuestionOwnershipLoss,
+  questionOwnershipUnavailable,
   targetBotItemQuestion,
   useBotItemQuestionChatTarget,
   type BotItemQuestionChatTarget
@@ -29,12 +34,58 @@ it('does not restore a superseded question after a newer navigation', () => {
   expect(isCurrentBotItemQuestionOpen(newer)).toBe(false)
 })
 
+it('reports an ownership move once and leaves a newer request untouched', () => {
+  const notice = vi.spyOn(toast, 'info').mockImplementation(() => '')
+  const requestId = beginBotItemQuestionOpen()
+  const target: BotItemQuestionChatTarget = {
+    requestId,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    sessionId: 'chat',
+    tabId: 'tab-1',
+    workspaceId: 'folder:home',
+    itemUid: 'item',
+    questionId: 'question'
+  }
+  targetBotItemQuestion(target)
+  claimBotItemQuestion(target)
+  const release = vi.fn()
+  const stop = onQuestionOwnershipLoss(target, release)
+  setWindowOwnershipSnapshot({
+    claims: [],
+    ownerByWorkspace: {
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'folder:home')]: 'other-window'
+    }
+  })
+  expect(release).toHaveBeenCalledOnce()
+  expect(useBotItemQuestionChatTarget.getState().target).toBeNull()
+  expect(notice).toHaveBeenCalledOnce()
+  const newer = beginBotItemQuestionOpen()
+  questionOwnershipUnavailable(requestId)
+  expect(isCurrentBotItemQuestionOpen(newer)).toBe(true)
+  expect(notice).toHaveBeenCalledOnce()
+  stop()
+  cancelBotItemQuestionOpen()
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+  notice.mockRestore()
+})
+
+it('reports a current ownership loss before a target is published only once', () => {
+  const notice = vi.spyOn(toast, 'info').mockImplementation(() => '')
+  const requestId = beginBotItemQuestionOpen()
+  questionOwnershipUnavailable(requestId)
+  questionOwnershipUnavailable(requestId)
+  expect(isCurrentBotItemQuestionOpen(requestId)).toBe(false)
+  expect(notice).toHaveBeenCalledOnce()
+  notice.mockRestore()
+})
+
 it('retires only the question in the navigating transcript', () => {
   const requestId = beginBotItemQuestionOpen()
   const target: BotItemQuestionChatTarget = {
     requestId,
     hostId: LOCAL_EXECUTION_HOST_ID,
     sessionId: 'chat',
+    tabId: 'tab-1',
     workspaceId: 'folder:home',
     itemUid: 'item',
     questionId: 'question'
@@ -42,10 +93,11 @@ it('retires only the question in the navigating transcript', () => {
   targetBotItemQuestion(target)
   claimBotItemQuestion(target)
   expect(useBotItemQuestionChatTarget.getState().claimed).toBe(true)
-  consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:other', 'chat')
-  consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:home', 'other')
+  consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:other', 'chat', 'tab-1')
+  consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:home', 'other', 'tab-1')
+  consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:home', 'chat', 'tab-2')
   expect(useBotItemQuestionChatTarget.getState().target).toBe(target)
-  consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:home', 'chat')
+  consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:home', 'chat', 'tab-1')
   expect(useBotItemQuestionChatTarget.getState().target).toBeNull()
   expect(isCurrentBotItemQuestionOpen(requestId)).toBe(false)
 })
