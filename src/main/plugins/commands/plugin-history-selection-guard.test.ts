@@ -16,8 +16,9 @@ function selection(agent: 'kiro' | 'cline', sourcePath: string, sessionId: strin
   }
 }
 
-it('binds the projected Pi selection to its original header exactly once', () => {
-  const sourcePath = 'transcript.jsonl'
+it('binds the projected Pi selection to its original header exactly once', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-history-pi-'))
+  const sourcePath = join(dir, 'transcript.jsonl')
   const generation = aiVaultSessionListCacheGeneration()
   const session = {
     hostId: 'local',
@@ -33,8 +34,23 @@ it('binds the projected Pi selection to its original header exactly once', () =>
       historyToken: historySourceToken(generation, { agent: 'pi', sessionId }, sourcePath)
     })
 
-  guardFor('pi/a').assertCurrent()
-  expect(() => guardFor(session.sessionId).assertCurrent()).toThrow(/no longer current/)
+  try {
+    const transcript = (id: string) =>
+      [
+        JSON.stringify({ type: 'session', id, timestamp: '2026-05-01T10:00:00.000Z' }),
+        JSON.stringify({ type: 'message', message: { role: 'user', content: 'hello' } }),
+        ''
+      ].join('\n')
+    await writeFile(sourcePath, transcript('pi/a'))
+    const guard = guardFor('pi/a')
+    guard.assertCurrent()
+    await guard.verifySource()
+    expect(() => guardFor(session.sessionId).assertCurrent()).toThrow(/no longer current/)
+    await writeFile(sourcePath, transcript('pi/b'))
+    await expect(guard.verifySource()).rejects.toThrow(/no longer current/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 it('allows absent Kiro transcripts but rejects an invalid log or missing metadata', async () => {

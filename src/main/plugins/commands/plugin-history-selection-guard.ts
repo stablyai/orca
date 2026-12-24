@@ -1,3 +1,4 @@
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { historySqliteSource } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import {
   isAiVaultAgent,
@@ -8,6 +9,7 @@ import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-di
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/commands/plugin-session-history'
 import { pluginHistorySessionId } from '../../../shared/plugins/workers/plugin-history-session-id'
+import { extractString } from '../../../shared/text/trimmed-string'
 import { historySelectionToken } from '../../ai-vault/listing/ai-vault-history-source'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
@@ -47,7 +49,17 @@ export function historySelectionGuard({
     }
     if (chatId) {
       const store = peekOpenedAgentSessionRecordStore()
-      if (!store?.getConversation(chatId) || store.deletedChats.hasSession(chatId)) {
+      if (!store || store.deletedChats.hasSession(chatId)) {
+        unavailable()
+      }
+      const chat = store.getConversation(chatId)
+      if (!chat || chat.location.executionHostId !== session.hostId || chat.provider !== agent) {
+        unavailable()
+      }
+      // A provider switch can replace the journal's native ID without invalidating the list.
+      const head = agentSessionProviderHandleChainHead(chat.providerHandleChain)
+      const nativeId = extractString(head?.handle.nativeId) ?? chatId
+      if (pluginHistorySessionId({ agent, sessionId: nativeId }) !== sessionId) {
         unavailable()
       }
     }
