@@ -1,5 +1,6 @@
 import { access, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isMainThread } from 'node:worker_threads'
 import {
   CHROMIUM_BROWSERS,
   browserRootPath,
@@ -204,7 +205,12 @@ export async function detectInstalledBrowserByFamily(
   options?: { requireCookies?: boolean }
 ): Promise<DetectedBrowser | null> {
   if (family === 'firefox') {
-    return detectFirefox(options)
+    if (!isMainThread) {
+      return detectFirefox(options)
+    }
+    const { detectFirefoxInWorker } =
+      await import('./source-sites/browser-cookie-source-sites-client')
+    return detectFirefoxInWorker(options?.requireCookies !== false)
   }
   if (family === 'safari') {
     return detectSafari()
@@ -222,7 +228,10 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
     }
   }
 
-  const firefox = await detectFirefox()
+  const firefox = await detectInstalledBrowserByFamily('firefox').catch((error: unknown) => {
+    console.warn('[browser] Firefox discovery failed', error)
+    return null
+  })
   if (firefox) {
     detected.push(firefox)
   }

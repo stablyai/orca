@@ -1,3 +1,4 @@
+import { firefoxSourceLabel } from '../../../../shared/browser/import/firefox-profile-labels'
 import {
   BROWSER_FAMILY_LABELS,
   resolveBrowserFamilyInput
@@ -86,7 +87,12 @@ export async function importCookiesIntoRuntimeProfile(
       browserPageId: params.browserPageId,
       sites: sites.sites,
       sourceKey: `${browser.family}\0${browser.selectedProfile}`,
-      sourceLabel: formatSourceLabel(browser.family, profileName, browser.label)
+      sourceLabel: formatSourceLabel(
+        browser.family,
+        profileName,
+        browser.selectedProfile,
+        browser.label
+      )
     })
     if (!approval.approved) {
       return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }
@@ -109,9 +115,15 @@ export async function importCookiesIntoRuntimeProfile(
   return { ...result, profileId: params.profileId, executorRuntimeId: runtimeId }
 }
 
-const formatSourceLabel = (family: string, profileName: string | undefined, fallback?: string) => {
+const formatSourceLabel = (
+  family: string,
+  profileName: string | undefined,
+  directory: string,
+  fallback?: string
+) => {
   const label = BROWSER_FAMILY_LABELS[family] ?? fallback ?? family
-  return profileName ? `${label} (${profileName})` : label
+  const source = family === 'firefox' ? firefoxSourceLabel(directory, profileName) : profileName
+  return source ? `${label} (${source})` : label
 }
 
 /** A host's own refresh: re-reads previously imported sites, with page approval for agents. */
@@ -144,7 +156,11 @@ export async function refreshCookiesInRuntimeProfile(
         browserPageId: params.browserPageId,
         sites,
         sourceKey: `${record.source.browserFamily}\0${record.source.profileDirectory}`,
-        sourceLabel: formatSourceLabel(record.source.browserFamily, record.source.profileName)
+        sourceLabel: formatSourceLabel(
+          record.source.browserFamily,
+          record.source.profileName,
+          record.source.profileDirectory
+        )
       })
       if (!approval.approved) {
         return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }

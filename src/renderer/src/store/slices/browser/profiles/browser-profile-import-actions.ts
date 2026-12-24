@@ -1,3 +1,4 @@
+import { browserPickerSources } from '../../../../../../shared/browser/import/firefox-profile-labels'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserDetectProfilesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -133,7 +134,11 @@ export function createBrowserProfileImportActions(
           }
           set((s) =>
             getBrowserSettingsHostId(s) === hostId
-              ? { detectedBrowsers: browsers, detectedBrowsersLoaded: true, detectedBrowsersHost }
+              ? {
+                  detectedBrowsers: browserPickerSources(browsers),
+                  detectedBrowsersLoaded: true,
+                  detectedBrowsersHost
+                }
               : s
           )
         } catch {
@@ -153,7 +158,7 @@ export function createBrowserProfileImportActions(
         set((s) =>
           getBrowserSettingsHostId(s) === hostId
             ? {
-                detectedBrowsers: browsers,
+                detectedBrowsers: browserPickerSources(browsers),
                 detectedBrowsersLoaded: true,
                 detectedBrowsersHost: null
               }

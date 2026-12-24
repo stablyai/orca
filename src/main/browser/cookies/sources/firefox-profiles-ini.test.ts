@@ -2,11 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  detectFirefox,
-  detectInstalledBrowserByFamily,
-  selectBrowserProfile
-} from './browser-cookie-detection'
+import { detectFirefox, selectBrowserProfile } from './browser-cookie-detection'
 import { discoverFirefoxProfiles } from './browser-cookie-source-profiles'
 import { firefoxCustomProfileId, parseFirefoxProfilesIni } from './firefox-profiles-ini'
 
@@ -98,7 +94,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'Shared',
+        name: undefined,
         folder: '\\\\fileserver\\profiles\\Shared',
         isDefault: false
       }
@@ -128,7 +124,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'dev',
+        name: undefined,
         folder: '/Users/alice/Library/Application Support/Firefox/Profiles/nested/dev',
         isDefault: false
       }
@@ -218,7 +214,7 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
       firefoxIniDir(),
       [
         '[Profile0]',
-        'Name=default-release',
+        'Name=Work',
         'IsRelative=1',
         `Path=${relativePath}`,
         '[Profile1]',
@@ -242,7 +238,7 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
 
     const profiles = await discoverFirefoxProfiles()
     expect(profiles).toHaveLength(37)
-    expect(profiles[0].name).toBe('default-release')
+    expect(profiles[0].name).toBe('Work')
     expect(profiles.at(-1)?.name).toBe('Personal')
 
     const detected = await detectFirefox()
@@ -335,11 +331,7 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
       const flatpakProfile = createProfileDir(join(flatpakRoot, 'flat5678.work'))
 
       const profiles = await discoverFirefoxProfiles()
-      expect(profiles.map((profile) => profile.name)).toEqual([
-        'default-release',
-        'work',
-        'SnapCustom'
-      ])
+      expect(profiles.map((profile) => profile.name)).toEqual(['SnapAlias', 'work', 'SnapCustom'])
 
       const detected = await detectFirefox()
       expect(detected?.cookiesPath).toBe(join(snapProfile, 'cookies.sqlite'))
@@ -428,8 +420,8 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
     writeFileSync(join(historyOnly, 'places.sqlite'), '')
     mkdirSync(join(root, 'Crash Reports'), { recursive: true })
 
-    expect(await detectInstalledBrowserByFamily('firefox')).toBeNull()
-    const detected = await detectInstalledBrowserByFamily('firefox', { requireCookies: false })
+    expect(await detectFirefox()).toBeNull()
+    const detected = await detectFirefox({ requireCookies: false })
     expect(detected?.selectedProfile).toBe('his.history-only')
     expect(detected?.profiles.map((profile) => profile.directory)).toEqual(['his.history-only'])
   })

@@ -6,6 +6,7 @@ import {
   selectExecutionHostDisplayLabel,
   selectWorktreeHostDisplayLabel
 } from '@/runtime/hosts/display/execution-host-display-label'
+import { browserPickerSources } from '../../../../../../shared/browser/import/firefox-profile-labels'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
   BrowserPageCookieImportRoute,
@@ -68,7 +69,7 @@ export function useBrowserPageCookieImport(
         .sessionDetectBrowsers()
         .then((browsers) => {
           loadedRef.current = true
-          setDesktopBrowsers(browsers)
+          setDesktopBrowsers(browserPickerSources(browsers))
         })
         .catch(() => {
           loadedRef.current = true
