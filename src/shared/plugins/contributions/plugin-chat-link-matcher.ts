@@ -30,6 +30,8 @@ export const PLUGIN_CHAT_LINK_PROPERTY = 'dataOrcaPluginLink'
 const WORD = '[\\p{L}\\p{N}_]'
 /** Matching time one rendered block may spend; text after it stays plain. */
 const BLOCK_TIME_BUDGET_MS = 8
+/** Characters a matcher scans between clock checks, so one long text node cannot overrun the budget. */
+const SCAN_WINDOW = 1024
 
 type MatchBudget = { left: number; until: number }
 
@@ -52,19 +54,34 @@ export function compilePluginChatLink(
 function hitsIn(
   value: string,
   matchers: readonly PluginChatLinkMatcher[],
-  limit: number
+  limit: number,
+  until: number
 ): { index: number; end: number; matcher: PluginChatLinkMatcher }[] {
   const hits: { index: number; end: number; matcher: PluginChatLinkMatcher }[] = []
   for (const matcher of matchers) {
-    matcher.regex.lastIndex = 0
     let found = 0
-    for (const match of value.matchAll(matcher.regex)) {
-      const text = match[0]
-      if (text.length > 0 && text.length <= PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH) {
-        hits.push({ index: match.index, end: match.index + text.length, matcher })
-      }
-      if (++found >= limit) {
+    for (let start = 0; start < value.length && found < limit; start += SCAN_WINDOW) {
+      if (performance.now() > until) {
         break
+      }
+      // Why the margins: the whole-word guards see the code point before the window (two UTF-16
+      // units), and a match of the longest allowed length that starts inside it fits.
+      const from = Math.max(0, start - 2)
+      const slice = value.slice(from, start + SCAN_WINDOW + PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH + 2)
+      matcher.regex.lastIndex = 0
+      for (const match of slice.matchAll(matcher.regex)) {
+        const index = from + match.index
+        if (index >= start + SCAN_WINDOW) {
+          break
+        }
+        const text = match[0]
+        if (index < start || text.length === 0 || text.length > PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH) {
+          continue
+        }
+        hits.push({ index, end: index + text.length, matcher })
+        if (++found >= limit) {
+          break
+        }
       }
     }
   }
@@ -115,7 +132,7 @@ export function markPluginChatLinks(
     }
     const value = child.value
     let cursor = 0
-    for (const hit of hitsIn(value, matchers, budget.left)) {
+    for (const hit of hitsIn(value, matchers, budget.left, budget.until)) {
       if (budget.left <= 0) {
         break
       }
