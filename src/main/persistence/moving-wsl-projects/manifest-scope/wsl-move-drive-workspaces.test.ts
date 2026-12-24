@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
@@ -35,6 +35,7 @@ import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
 import {
   hasUnsettledWslMoveDriveTabs,
   readWslMoveDriveWorkspaces,
+  settledWslMoveDrivePaths,
   type WslGuestWorktrees,
   type WslMoveDriveWorkspacePorts
 } from './wsl-move-drive-workspaces'
@@ -53,6 +54,7 @@ const HERE = 'app::C:\\trees\\App-wt'
 /** Added by hand with Git: tabs, but no saved details. */
 const BY_HAND = 'app::C:\\trees\\by-hand'
 const BY_HAND_ON_HOST = 'app::/mnt/c/trees/by-hand'
+const ON_NAS = 'app::\\\\nas\\share\\wt'
 const GONE = 'app::C:\\trees\\gone'
 const ON_HOST = 'app::/mnt/c/trees/App-wt'
 
@@ -159,7 +161,7 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       ...getDefaultPersistedState('/tmp'),
       repos: [APP, WINDOWS],
       workspaceSession: session,
-      worktreeMeta: { [HERE]: { ...DETAILS, displayName: 'My fix' } }
+      worktreeMeta: { [HERE]: { ...DETAILS, displayName: 'My fix' }, [ON_NAS]: DETAILS }
     }
     const planned = planWslMove(
       userDataPath,
@@ -170,7 +172,8 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       {},
       await read(
         session,
-        guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true, '/mnt/c/trees/by-hand': true })
+        guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true, '/mnt/c/trees/by-hand': true }),
+        { savedWorktreeIds: () => [...Object.keys(session.tabsByWorktree), ON_NAS] }
       )
     )
     if (planned.outcome !== 'ready') {
@@ -206,6 +209,7 @@ describe('a move of a project with a workspace on a Windows drive', () => {
     const host = getDefaultPersistedState('/tmp')
     applyPreparedOrcadMigrationDormantState(prepareOrcadMigrationDormantState(manifest, host), host)
     expect(host.worktreeMeta).toMatchObject({ [ON_HOST]: { displayName: 'My fix' } })
+    expect(host.worktreeMeta).not.toHaveProperty([ON_NAS])
     expect(host.workspaceSession).toMatchObject({
       tabsByWorktree: { [ON_HOST]: [{ id: 'kept', startupCwd: '/mnt/c/trees/App-wt' }] },
       activeTabIdByWorktree: { [ON_HOST]: 'kept' }
@@ -357,9 +361,36 @@ describe('readWslMoveDriveWorkspaces', () => {
     })
   })
 
+  it.each(['\\\\nas\\share\\wt', '\\\\wsl.localhost\\Debian\\home\\me\\wt'])(
+    'keeps a project here while %s has open tabs, without looking at it',
+    async (path) => {
+      const id = `app::${path}`
+      const look = vi.fn(async () => true)
+      const guestWorktrees = vi.fn(async () => null)
+      const ports = {
+        savedWorktreeIds: () => [id, HERE],
+        windowsFolderExists: look,
+        guestWorktrees
+      }
+      expect((await read(tabs(id), null, ports)).get('app')).toEqual({
+        refusal: { reason: 'outside-workspace-tabs', outsideWorkspaces: [path] }
+      })
+      expect([look, guestWorktrees].flatMap((port) => port.mock.calls)).toEqual([])
+
+      const closed = await read(tabs(HERE), guest({ '/mnt/c/trees/App-wt': true }), {
+        savedWorktreeIds: () => [id, HERE]
+      })
+      expect(closed.get('app')).toMatchObject({ unmovedPaths: [path] })
+      const settled = settledWslMoveDrivePaths(closed)
+      expect(hasUnsettledWslMoveDriveTabs(tabs(id), 'Ubuntu', [], ['app'], settled)).toBe(true)
+    }
+  )
+
   it('reports tabs opened after the check in a folder it never settled', () => {
     const settled = new Map([['app', ['C:\\trees\\App-wt']]])
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE), [], ['app'], settled)).toBe(false)
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE, GONE), [], ['app'], settled)).toBe(true)
+    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE), 'Ubuntu', [], ['app'], settled)).toBe(false)
+    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE, GONE), 'Ubuntu', [], ['app'], settled)).toBe(
+      true
+    )
   })
 })

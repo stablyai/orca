@@ -1,7 +1,8 @@
 /**
  * Workspaces of a distro's project that sit on a Windows drive. Their ids say `C:\trees\wt`, while
  * the host lists the same folder under the distro's mount (`/mnt/c/trees/wt`), so the move carries
- * them under the path the distro's own Git lists. One Git no longer lists keeps its saved copy here.
+ * them under the path the distro's own Git lists. One Git no longer lists keeps its saved copy here,
+ * and so does one on another share (`\\nas\…`, another distro), which the host can never open.
  */
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { toWindowsWslPath, toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -59,13 +60,22 @@ export type WslMoveProjectDriveWorkspaces =
       settledPaths: string[]
     }
 
-/** By repo id; a project with no workspace on a Windows drive has no entry. */
+/** By repo id; a project with no workspace outside the distro has no entry. */
 export type WslMoveDriveWorkspaces = ReadonlyMap<string, WslMoveProjectDriveWorkspaces>
 
 const REPOS_AT_ONCE = 4
 
 const isDrivePath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path)
+const isSharePath = (path: string): boolean => /^[\\/]{2}/.test(path)
 const withForwardSlashes = (path: string): string => path.replace(/\\/g, '/')
+
+function isOnOtherShare(
+  path: string,
+  distro: string,
+  mappedDrives: readonly WslMappedDrive[]
+): boolean {
+  return isSharePath(path) && wslMoveSourcePathToLinux(path, distro, mappedDrives) === null
+}
 
 /** Paths by repo of the saved workspaces the filter keeps. */
 function pathsByRepo(
@@ -82,9 +92,10 @@ function pathsByRepo(
   return new Map([...byRepo].map(([repoId, paths]) => [repoId, [...paths].sort()]))
 }
 
-/** Each repo's Windows-drive workspaces with a terminal, file or browser tab. Chats stay here anyway. */
-export function wslMoveOpenDrivePaths(
+/** Each repo's workspaces outside the distro with a terminal, file or browser tab. Chats stay here anyway. */
+export function wslMoveOpenOutsidePaths(
   session: WslMoveSessionTabs,
+  distro: string,
   mappedDrives: readonly WslMappedDrive[]
 ): Map<string, string[]> {
   const ids = new Set<string>()
@@ -112,7 +123,9 @@ export function wslMoveOpenDrivePaths(
   }
   return pathsByRepo(
     ids,
-    (path) => isDrivePath(path) && wslMappedDriveOf(path, mappedDrives) === null
+    (path) =>
+      (isDrivePath(path) && wslMappedDriveOf(path, mappedDrives) === null) ||
+      isOnOtherShare(path, distro, mappedDrives)
   )
 }
 
@@ -133,25 +146,39 @@ export async function readWslMoveDriveWorkspaces(
     const onDrive = paths.filter(
       (path) => isDrivePath(path) && wslMappedDriveOf(path, mappedDrives) === null
     )
-    return isLocalWslMoveRow(repo) && !repo.orcadRetained && linuxPath && onDrive.length > 0
-      ? [{ repo, linuxPath, paths, onDrive }]
+    const onShare = paths.filter((path) => isOnOtherShare(path, distro, mappedDrives))
+    return isLocalWslMoveRow(repo) &&
+      !repo.orcadRetained &&
+      linuxPath &&
+      onDrive.length + onShare.length > 0
+      ? [{ repo, linuxPath, paths, onDrive, onShare }]
       : []
   })
   if (affected.length === 0) {
     return new Map()
   }
-  const open = wslMoveOpenDrivePaths(savedTabs(), mappedDrives)
+  const open = wslMoveOpenOutsidePaths(savedTabs(), distro, mappedDrives)
   return new Map(
     await mapWithConcurrency(
       affected,
       REPOS_AT_ONCE,
-      async ({ repo, linuxPath, paths, onDrive }) => {
+      async ({ repo, linuxPath, paths, onDrive, onShare }) => {
         // A plain folder lists no worktrees, so nobody can open these any more.
         if (isFolderRepo(repo)) {
+          const here = [...onDrive, ...onShare].sort()
+          return [repo.id, { driveFolders: [], unmovedPaths: here, settledPaths: here }] as const
+        }
+        const openPaths = new Set(open.get(repo.id))
+        // Never looked at: a read could start another distro, or hang on a share that is gone.
+        const openOnShare = onShare.filter((path) => openPaths.has(path))
+        if (openOnShare.length > 0) {
           return [
             repo.id,
-            { driveFolders: [], unmovedPaths: onDrive, settledPaths: onDrive }
+            { refusal: { reason: 'outside-workspace-tabs', outsideWorkspaces: openOnShare } }
           ] as const
+        }
+        if (onDrive.length === 0) {
+          return [repo.id, { driveFolders: [], unmovedPaths: onShare, settledPaths: [] }] as const
         }
         const letters = [...new Set(onDrive.map((path) => path[0].toUpperCase()))].sort()
         const guest = await ports.guestWorktrees(distro, linuxPath, letters).catch(() => null)
@@ -161,7 +188,8 @@ export async function readWslMoveDriveWorkspaces(
               mappedDrives,
               paths,
               onDrive,
-              openPaths: new Set(open.get(repo.id)),
+              onShare,
+              openPaths,
               // Git for Windows spells drive paths with `/`, and Orca follows it for a drive project.
               shownPath: (linux) =>
                 isDrivePath(repo.path)
@@ -183,6 +211,8 @@ async function settleDriveWorkspaces(
     mappedDrives: readonly WslMappedDrive[]
     paths: readonly string[]
     onDrive: readonly string[]
+    /** On another share, with nothing open. */
+    onShare: readonly string[]
     openPaths: ReadonlySet<string>
     shownPath: (linuxPath: string) => string
   }
@@ -201,7 +231,7 @@ async function settleDriveWorkspaces(
       .map((row) => withForwardSlashes(toWindowsWslPath(row.path, distro)))
   )
   const carried = new Map<string, string>()
-  const unmoved = new Set<string>()
+  const unmoved = new Set(project.onShare)
   const unreachable: string[] = []
   const settled = new Set(project.onDrive)
   for (const path of project.onDrive) {
@@ -273,14 +303,15 @@ export function settledWslMoveDrivePaths(
   )
 }
 
-/** Whether a moving project has tabs in a Windows-drive workspace the plan never settled. */
+/** Whether a moving project has tabs in a workspace outside the distro the plan never settled. */
 export function hasUnsettledWslMoveDriveTabs(
   savedTabs: WslMoveSessionTabs,
+  distro: string,
   mappedDrives: readonly WslMappedDrive[],
   repoIds: readonly string[],
   settled: ReadonlyMap<string, readonly string[]> = new Map()
 ): boolean {
-  const open = wslMoveOpenDrivePaths(savedTabs, mappedDrives)
+  const open = wslMoveOpenOutsidePaths(savedTabs, distro, mappedDrives)
   return repoIds.some((id) =>
     (open.get(id) ?? []).some((path) => !(settled.get(id) ?? []).includes(path))
   )
