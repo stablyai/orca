@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -26,6 +26,80 @@ export function readTrackedSources(root, pathspecs, include = () => true) {
     }
   }
   return sources
+}
+
+/** Tracked files containing any literal string in `needles`; skips reading non-matching files from disk. */
+export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
+  const uniqueNeedles = [...new Set(needles)].filter(Boolean)
+  if (uniqueNeedles.length === 0) {
+    return new Map()
+  }
+  const args = ['grep', '-l', '-F', '-z', '-a']
+  for (const needle of uniqueNeedles) {
+    args.push('-e', needle)
+  }
+  if (pathspecs.length > 0) {
+    args.push('--', ...pathspecs)
+  }
+  const res = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (res.error || (res.status !== 0 && res.status !== 1)) {
+    return readTrackedSources(root, pathspecs, include)
+  }
+  const sources = new Map()
+  for (const rel of (res.stdout ?? '').split('\0').filter(Boolean).filter(include)) {
+    try {
+      sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+    } catch {
+      // Deleted in the working tree but still tracked.
+    }
+  }
+  return sources
+}
+
+// Block and line comments; `://` inside a string (a URL) is not a line comment.
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
+
+export function stripComments(text) {
+  return text.replace(COMMENT, ' ')
+}
+
+/** TypeScript that ships: no tests, fixtures or test support. */
+export function isProductTypeScriptPath(rel) {
+  return (
+    /\.(ts|tsx)$/.test(rel) &&
+    !/\.(test|spec)\.tsx?$/.test(rel) &&
+    !/(?:^|[/.-])(?:test-fixture|test-support|test-harness|fixtures?)(?:[/.-]|$)|__fixtures__/.test(
+      rel
+    )
+  )
+}
+
+/** `countIn(text, file)` for each source, keeping only files with a finding. */
+export function countPerFile(sources, countIn) {
+  return new Map(
+    [...sources].map(([file, text]) => [file, countIn(text, file)]).filter(([, count]) => count > 0)
+  )
+}
+
+/** A rule with nothing grandfathered: any violation (one printable line each) fails. */
+export function runStrictCheck({ name, violations, fix }) {
+  for (const violation of violations) {
+    console.error(`::error::${violation}`)
+  }
+  if (violations.length > 0) {
+    console.error(`\n${fix.join('\n')}`)
+    return 1
+  }
+  console.log(`${name} OK — no violations.`)
+  return 0
+}
+
+export function describeCounts(counts, unit) {
+  return [...counts].map(([file, count]) => `${file}: ${count} ${unit}`)
 }
 
 export function parseEntryBaseline(text) {
@@ -124,6 +198,12 @@ export function parseCountNotes(text) {
   return notes
 }
 
+/** Rows without a trailing `# why`. */
+export function unexplainedRows(text) {
+  const notes = parseCountNotes(text)
+  return [...parseCountBaseline(text).keys()].filter((file) => !notes.has(file))
+}
+
 export function formatCountBaseline(counts, header, notes = new Map()) {
   const rows = [...counts]
     .filter(([, count]) => count > 0)
@@ -212,17 +292,21 @@ export function pruneCountBaseline(root, baselinePath, header, current) {
 }
 
 // Count ratchet fails growth/shrinkage; --prune only lowers allowances, while growth needs a code fix.
+// `requireWhy` (advice text) also fails any row without a trailing `# why`.
 export function runCountRatchet(ratchet, root, arg) {
+  const baselineFile = path.join(root, ratchet.baselinePath)
+  const baselineText = fs.existsSync(baselineFile) ? fs.readFileSync(baselineFile, 'utf8') : ''
+  const unexplained = ratchet.requireWhy ? unexplainedRows(baselineText) : []
+  for (const file of unexplained) {
+    console.error(`${ratchet.baselinePath}: ${file} has no '# why'. ${ratchet.requireWhy}.`)
+  }
   const current = ratchet.collect(root)
   if (arg === '--prune') {
     const total = pruneCountBaseline(root, ratchet.baselinePath, ratchet.header, current)
     console.log(`${ratchet.name} baseline pruned to ${total}.`)
     return 0
   }
-  const baselineFile = path.join(root, ratchet.baselinePath)
-  const baseline = parseCountBaseline(
-    fs.existsSync(baselineFile) ? fs.readFileSync(baselineFile, 'utf8') : ''
-  )
+  const baseline = parseCountBaseline(baselineText)
   const inScope = ratchet.scope?.(root)
   const keep = (counts) => (inScope ? new Map([...counts].filter(([key]) => inScope(key))) : counts)
   const { grown, shrunk } = diffCounts(keep(current), keep(baseline))
@@ -248,7 +332,7 @@ export function runCountRatchet(ratchet, root, arg) {
       `The baseline may only shrink. Fix it: ${ratchet.pruneCommand ?? `pnpm check:${ratchet.name}-ratchet --prune`}`
     )
   }
-  if (grown.length + shrunk.length > 0) {
+  if (grown.length + shrunk.length + unexplained.length > 0) {
     return 1
   }
   console.log(`${ratchet.name} ratchet OK — ${totalCount(current)} grandfathered ${ratchet.unit}.`)

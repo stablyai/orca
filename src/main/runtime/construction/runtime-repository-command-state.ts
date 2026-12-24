@@ -29,6 +29,8 @@ import {
   LazyRuntimeGitHubReviewMutationCommands,
   LazyRuntimeGitHubReviewQueryCommands
 } from '../integrations/github/lazy-runtime-github-review-commands'
+import { RuntimeLinearCommandsLoader } from '../integrations/linear/runtime-linear-commands-loader'
+import type { RuntimeLinearCommands } from '../integrations/linear/runtime-linear-commands'
 import { ClientHostedBrowserRowPublisher } from '../browser/client-pages/client-hosted-browser-row-publication'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
@@ -41,6 +43,7 @@ import {
   createBranchSwitchHost,
   storeBackedBranchSwitchSources
 } from '../integrations/git/runtime-branch-switch-host'
+import type { AgentModelCatalogService } from '../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import { OrcaRuntimeWithFileCommands } from './runtime-file-command-state'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -48,8 +51,10 @@ import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/wor
 export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+    getFolderDiffCatalog: () => this.requireStore(),
     getRuntimeSettings: () => this.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
+    getStructuredAgentModelCatalog: () => this.structuredAgentModelCatalog(),
     // Override the resolver's one-second linked-issue cache so template generation sees link/unlink immediately.
     getWorktreeLinkedIssue: (worktreeId) => {
       const store = this.store
@@ -81,6 +86,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
         return
       }
       store.setWorktreeMeta(target, { pushTarget })
+      this.invalidateResolvedWorktreeCache()
     },
     ...createBranchSwitchHost({
       getStore: () => this.store,
@@ -97,6 +103,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   })
 
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+  abstract structuredAgentModelCatalog(): Promise<AgentModelCatalogService | undefined>
 
   abstract notifyBranchRenamed(repoId: string): void
   abstract assertNoLiveChildWorker(ids: string | readonly string[], hostId?: ExecutionHostId): void
@@ -258,7 +265,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   protected readonly repositoryHooks = new LazyRuntimeRepositoryHooksCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     resolveProjectGroupOwner: (groupId) => {
-      const group = this.store?.getProjectGroups?.().find((entry) => entry.id === groupId)
+      const group = this.store?.getProjectGroups().find((entry) => entry.id === groupId)
       return group ? projectGroupHookOwner(group) : null
     },
     readCreateSourceHooks: async (repo, source) => {
@@ -299,4 +306,16 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   }
 
   protected readonly persistedClientHostedBrowserWorktreeIds = new Set<string>()
+
+  private readonly linearCommandsLoader = new RuntimeLinearCommandsLoader({
+    getStore: () => this.store,
+    showTerminal: (handle) => this.showTerminal(handle),
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    emitClientEvent: (event) => this.emitClientEvent(event)
+  })
+
+  loadLinearCommands(): Promise<RuntimeLinearCommands> {
+    return this.linearCommandsLoader.load()
+  }
 }

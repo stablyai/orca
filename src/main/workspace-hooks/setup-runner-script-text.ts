@@ -1,14 +1,25 @@
+import { iterateLfScriptLines, normalizeCrlfScriptLineEndings } from './setup-runner-script-lines'
+import {
+  posixDevcontainerSetup,
+  windowsDevcontainerSetup,
+  type DevcontainerSetup
+} from './devcontainer-setup'
 import {
   isShebangLine,
   parseSetupScriptShebang,
   stripLeadingShebangLine
 } from '../../shared/workspace-setup/setup-script-shebang'
+import { WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE } from '../../shared/agent-launch/startup/setup-runner-command'
+
+// Only generated multi-repo batches scope a plain exit to the current repo's subroutine.
+export const WINDOWS_SETUP_CHAIN_LABEL = ':orca_setup_chain'
 
 // Reject POSIX scripts before cmd can leave setup half-applied.
 const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
-  'echo Orca setup: this script starts with a "#!" interpreter line, so it needs a POSIX shell. 1>&2',
+  'echo Orca setup: at least one script starts with a "#!" interpreter line and needs a POSIX shell. 1>&2',
   'echo Orca setup: this worktree runs setup through cmd.exe, which cannot execute it. 1>&2',
-  'echo Orca setup: set the Windows terminal shell to Git Bash, or rewrite the script in cmd syntax. 1>&2',
+  'echo Orca setup: all linked repositories must use the same setup shell. 1>&2',
+  'echo Orca setup: select Git Bash and start every script with "#!/usr/bin/env bash", or use cmd syntax throughout. 1>&2',
   'exit /b 1',
   ''
 ].join('\r\n')
@@ -21,25 +32,37 @@ const UTF8_CODE_PAGE_ENTRY =
   'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
   'if defined orca_code_page chcp 65001 >nul\r\n'
 
-export function buildWindowsRunnerScript(script: string): string {
+// Hooks stop at the first failing line; a precheck runs every line and reports the last one's code, as sh does.
+export function buildWindowsRunnerScript(
+  script: string,
+  failFast = true,
+  steps?: DevcontainerSetup
+): string {
   // Inherited delayed expansion would consume literal ! characters in user scripts.
-  const header = '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n'
-  // cmd /c reports the last command's code, not ERRORLEVEL, when exit /b runs inside a ( ) block.
-  // Running the script as a subroutine makes the top-level exit /b report what the script set.
-  let runnerScript = NON_ASCII_PATTERN.test(script)
+  const header = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n${WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE}`
+  if (isShebangLine(script.split('\n', 1)[0] ?? '')) {
+    return header + WINDOWS_RUNNER_SHEBANG_REFUSAL
+  }
+  // A top-level exit /b propagates a failure from inside a ( ) block to cmd /c.
+  const start = NON_ASCII_PATTERN.test(script)
     ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
     : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
-  let isFirstLine = true
-  let state: CmdParseState = { blockDepth: 0, inForSet: false }
+  const body = (text: string): string => windowsScriptBody(text, failFast)
+  return (
+    start + (steps ? windowsDevcontainerSetup(steps, body, NONZERO_ERRORLEVEL_CHECK) : body(script))
+  )
+}
+
+function windowsScriptBody(script: string, failFast: boolean): string {
+  let runnerScript = ''
+  let state: CmdParseState = {
+    blockDepth: 0,
+    inForSet: false,
+    scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`)
+  }
   let continuedCommand = ''
 
   for (const rawLine of iterateLfScriptLines(script)) {
-    if (isFirstLine) {
-      isFirstLine = false
-      if (isShebangLine(rawLine.trim())) {
-        return `${header}${WINDOWS_RUNNER_SHEBANG_REFUSAL}`
-      }
-    }
     // cmd joins a line ending in ^ with the next one, and that ^ escapes the next line's first
     // character, so the joined line keeps it. A rem line does not continue; a :: line does.
     // A ^ before a trailing blank escapes it and ends the line; the emitted line drops both, as cmd does.
@@ -57,7 +80,8 @@ export function buildWindowsRunnerScript(script: string): string {
       emitted !== command && continuesOnNextLine(emitted, 0)
         ? emitted.slice(0, -1).trimEnd()
         : emitted,
-      state
+      state,
+      failFast
     )
     runnerScript += line.text
     state = line.state
@@ -65,25 +89,26 @@ export function buildWindowsRunnerScript(script: string): string {
 
   // A ^ on the last line continues into nothing, so cmd drops it.
   return continuedCommand
-    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1).trimEnd(), state).text}`
+    ? `${runnerScript}${buildRunnerLine(continuedCommand.slice(0, -1).trimEnd(), state, failFast).text}`
     : runnerScript
 }
 
-type CmdParseState = { blockDepth: number; inForSet: boolean }
+type CmdParseState = { blockDepth: number; inForSet: boolean; scopedExit: boolean }
 
 // if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
 const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function buildRunnerLine(
   command: string,
-  state: CmdParseState
+  state: CmdParseState,
+  failFast: boolean
 ): { text: string; state: CmdParseState } {
   if (!command) {
     return { text: '\r\n', state }
   }
   const line = callEachCommand(command, state)
   // exit /b keeps ERRORLEVEL. No check before a block's body, inside a for set, or after a comment.
-  const skipCheck = line.isComment || line.opensBlock || line.state.inForSet
+  const skipCheck = !failFast || line.isComment || line.opensBlock || line.state.inForSet
   return {
     text: `${line.text}\r\n${skipCheck ? '' : `${NONZERO_ERRORLEVEL_CHECK}\r\n`}`,
     state: line.state
@@ -97,6 +122,8 @@ const IF_OPERATOR_SEPARATORS = ' \t,;'
 const CMD_WORD_TERMINATORS = ' \t&|<>()"^:/'
 const COMMAND_PREFIX_CHARS = ' \t@('
 const NOT_CALLED_WORDS = new Set(['call', 'goto', 'if'])
+// CALL re-expands paths. Require a blank since even cd/d can be a batch file (cd\d.cmd).
+const PATH_AND_ENV_BUILTIN = /^(?:cd|chdir|pushd|set)[ \t]/i
 
 // call returns from npm/pnpm batch shims but cannot run if, for, rem, labels or ( ) blocks,
 // so call each command those statements run instead of the whole line.
@@ -185,15 +212,21 @@ function callEachCommand(
       continue
     }
     atCommandStart = false
-    if (char !== ')' && !NOT_CALLED_WORDS.has(word)) {
+    const builtin = PATH_AND_ENV_BUILTIN.test(line.slice(index))
+    if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
       text += `${line.slice(copied, index)}call `
       copied = index
+      // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.
+      if (state.scopedExit && word === 'exit' && !/^\s*[/:]/.test(line.slice(wordEnd))) {
+        text += 'exit /b'
+        copied = wordEnd
+      }
     }
   }
 
   return {
     text: text + line.slice(copied),
-    state: { blockDepth, inForSet },
+    state: { blockDepth, inForSet, scopedExit: state.scopedExit },
     isComment,
     opensBlock
   }
@@ -310,50 +343,15 @@ function keywordEnd(line: string, from: number, keyword: string): number {
   return end === line.length || ' \t('.includes(line[end]) ? end : -1
 }
 
-export function* iterateLfScriptLines(script: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < script.length; index++) {
-    if (script.charCodeAt(index) !== 10) {
-      continue
-    }
-    const lineEnd = index > lineStart && script.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield script.slice(lineStart, lineEnd)
-    lineStart = index + 1
-  }
-
-  if (lineStart <= script.length) {
-    yield script.slice(lineStart)
-  }
-}
-
-export function buildPosixRunnerScript(script: string): string {
-  // bash <path> ignores shebang flags; replay them explicitly.
+export function buildPosixRunnerScript(script: string, steps?: DevcontainerSetup): string {
+  // bash <path> ignores shebang variables and flags; replay them explicitly.
   const shebang = parseSetupScriptShebang(script)
+  const declaredEnv = shebang?.envAssignments.length
+    ? `export ${shebang.envAssignments.join(' ')}\n`
+    : ''
   const declaredOptions = shebang?.shellOptions.length
     ? `set ${shebang.shellOptions.join(' ')}\n`
     : ''
-  const body = shebang ? stripLeadingShebangLine(script) : script
-  return `#!/usr/bin/env bash\nset -e\n${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
-}
-
-function normalizeCrlfScriptLineEndings(script: string): string {
-  let crlfStart = script.indexOf('\r\n')
-  if (crlfStart === -1) {
-    return script
-  }
-
-  let normalized = script.slice(0, crlfStart)
-  let chunkStart = crlfStart + 2
-  normalized += '\n'
-  crlfStart = script.indexOf('\r\n', chunkStart)
-
-  while (crlfStart !== -1) {
-    normalized += script.slice(chunkStart, crlfStart)
-    normalized += '\n'
-    chunkStart = crlfStart + 2
-    crlfStart = script.indexOf('\r\n', chunkStart)
-  }
-
-  return `${normalized}${script.slice(chunkStart)}`
+  const body = steps ? posixDevcontainerSetup(steps) : stripLeadingShebangLine(script)
+  return `#!/usr/bin/env bash\nset -e\n${declaredEnv}${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
 }

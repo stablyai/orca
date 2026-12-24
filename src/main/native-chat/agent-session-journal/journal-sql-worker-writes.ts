@@ -7,7 +7,7 @@ import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase
 } from './database/journal-domain-database'
-import { JOURNAL_ENDED_TURN_COUNTS_SCHEMA } from './database/journal-ended-turn-counts'
+import { installJournalEndedTurnCounts } from './database/journal-ended-turn-counts'
 import { journalDatabasePath, journalDomainDatabasePath } from './database/journal-host-database'
 import {
   JournalLegacyCustody,
@@ -15,7 +15,7 @@ import {
 } from './database/journal-legacy-custody'
 import { legacyDestinationFileIdentity } from './journal-legacy-retirement-files'
 import { JournalSqlBatchError, type JournalSqlBatch } from './journal-sql-batch'
-import { journalSqlFailure } from './journal-sql-failure'
+import { journalSqlStorageFailure } from './journal-sql-full-disk'
 import type { JournalSqlResponse } from './journal-sql-protocol'
 import { JournalSqlWriteVolumeDatabase } from './database/journal-sql-write-volume-database'
 import {
@@ -70,7 +70,7 @@ export async function openJournalSqlWorkerDatabase(
     // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
     db.pragma('cache_size = -16384')
     db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
-    runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
+    runJournalTransaction(db, (writer) => installJournalEndedTurnCounts(writer))
   }
   return { db, readOnly, destinationMain, legacyCustody }
 }
@@ -145,7 +145,7 @@ export async function runJournalSqlWorkerWrites(
               type: 'failed',
               id: list[index]!.id,
               outcome: 'rolled-back',
-              error: journalSqlFailure(outcome.error)
+              error: journalSqlStorageFailure(outcome.error, context.stateDirectory)
             }
       )
     }
@@ -155,6 +155,7 @@ export async function runJournalSqlWorkerWrites(
     }
     const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
     fault ??= writer.fault
+    const failure = journalSqlStorageFailure(error, context.stateDirectory)
     return {
       rolledBack: outcome === 'rolled-back',
       fault,
@@ -163,7 +164,7 @@ export async function runJournalSqlWorkerWrites(
         id: request.id,
         outcome,
         fatal: fault !== undefined,
-        error: journalSqlFailure(error)
+        error: failure
       }))
     }
   }

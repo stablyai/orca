@@ -4,7 +4,7 @@
 // thread's inside a DM), never the bot's Chat, which answers many conversations.
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { BotWakingPlace } from './bot-request-asker'
-import { slackPlaceOf } from '../../shared/connectors/slack-mirror-state'
+import { slackPlaceOfConversation } from '../../shared/connectors/slack-mirror-state'
 
 /** The thread or DM, when a message of its conversation opened or joined the running turn, as that
  *  turn's own record names it, and its origin record names that same Slack channel; null otherwise. */
@@ -27,7 +27,10 @@ export async function wakeReplyPlace(
     return null
   }
   // A channel thread, a DM, or a thread inside a DM; a bare channel is none of them.
-  const slack = slackPlaceOf(target.key.externalId)
+  const slack = slackPlaceOfConversation({
+    ...target.key,
+    ...(target.slackPlace ? { slackPlace: target.slackPlace } : {})
+  })
   if (!slack || !(await answersConversation(target.key))) {
     return null
   }

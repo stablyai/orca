@@ -2,6 +2,7 @@ import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/bro
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
+import { publishClientHostLost } from './paired-runtime-browser-client-host-loss'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app } from 'electron'
@@ -21,6 +22,7 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
@@ -41,6 +43,7 @@ import {
   retireBrowserClientPageAutomation
 } from '../../client-pages/execution/browser-client-page-automation-runtime'
 import {
+  readBrowserClientGuestUrl,
   selectBrowserClientPageRenderer,
   whenBrowserClientPageRendererAvailable
 } from '../../client-pages/renderer/browser-client-page-renderer-runtime'
@@ -88,7 +91,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
-    createComposition: (input) => {
+    createComposition: (input, { onActivitySettled }) => {
       // Authority replacement rebinds this composition-owned transport to the new lease.
       const fileChannel = new BrowserClientFileChannelTransport()
       const stagingRoot = browserClientFileStagingRoot(input.environmentId)
@@ -124,6 +127,7 @@ const browserClientHosts =
             storageScope: next.storageScope,
             retainNetworkRoute,
             selectRenderer: selectBrowserClientPageRenderer,
+            readGuestUrl: readBrowserClientGuestUrl,
             routeSessions: browserRouteSessionRegistry,
             routeWebContents: browserRouteWebContentsRegistry,
             guestBinding: createBrowserClientPageGuestBinding(browserManager),
@@ -174,7 +178,8 @@ const browserClientHosts =
           routes.pageMetadata.bind(host)
           return host
         },
-        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error)
+        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error),
+        onActivitySettled
       })
     }
   })
@@ -227,8 +232,9 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     ...authorityIdentity
   })
   const previous = clientHostRouteIdentities.get(options.environment.id)
-  clientHostRouteIdentities.set(options.environment.id, routeIdentity)
+  // An in-flight cookie clear uses object identity to detect route replacement.
   if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
+    clientHostRouteIdentities.set(options.environment.id, routeIdentity)
     notifyRouteProfilesChanged()
   }
   return authority
@@ -300,11 +306,9 @@ function retireFailedEnvironmentHost(environmentId: string, error: Error): void 
   reportBrowserClientHostError(error)
   // Retire the route identity too, or cookie imports could target a dead partition.
   void closePairedRuntimeBrowserClientHostEnvironment(environmentId, error).catch((closeError) => {
-    console.warn(
-      '[browser-client-host] Failed client host retirement:',
-      closeError instanceof Error ? closeError.message : String(closeError)
-    )
+    console.warn('[browser-client-host] Failed client host retirement:', errorMessage(closeError))
   })
+  publishClientHostLost(environmentId, error)
 }
 
 function notifyRouteProfilesChanged(): void {

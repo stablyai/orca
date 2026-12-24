@@ -3,13 +3,11 @@ import {
   type OrcaProfileIndex,
   type OrcaProfileSummary
 } from '../../shared/orca-profiles/orca-profiles'
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 function isProfileSummary(value: unknown): value is OrcaProfileSummary {
-  if (!isObject(value)) {
+  if (!isPlainRecord(value)) {
     return false
   }
   const avatar = value.avatar
@@ -24,16 +22,16 @@ function isProfileSummary(value: unknown): value is OrcaProfileSummary {
     typeof value.createdAt === 'number' &&
     typeof value.updatedAt === 'number' &&
     typeof value.lastOpenedAt === 'number' &&
-    isObject(avatar) &&
+    isPlainRecord(avatar) &&
     avatar.kind === 'initials' &&
     typeof avatar.initials === 'string' &&
     avatar.color === 'neutral' &&
-    (cloud === undefined || isObject(cloud))
+    (cloud === undefined || isPlainRecord(cloud))
   )
 }
 
 export function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
-  if (!isObject(raw) || !Array.isArray(raw.profiles)) {
+  if (!isPlainRecord(raw) || !Array.isArray(raw.profiles)) {
     return null
   }
   const profiles = raw.profiles.filter(isProfileSummary)
@@ -52,7 +50,7 @@ export function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
   }
 }
 
-export function sanitizeProfileName(value: unknown): string {
+export function sanitizeProfileName(value: unknown, fallback = 'New Profile'): string {
   const trimmed = typeof value === 'string' ? value.trim() : ''
-  return trimmed.length > 0 ? trimmed.slice(0, 80) : 'New Profile'
+  return sliceAtCodeUnitLimit(trimmed || fallback, 80)
 }

@@ -15,4 +15,13 @@ describe('selectAutoAdvertisedPairingAddress', () => {
       ])
     ).toBe('10.8.0.2')
   })
+
+  it('prefers a real adapter over an earlier tunnel adapter', () => {
+    expect(
+      selectAutoAdvertisedPairingAddress([
+        { name: 'singbox_tun', address: '172.18.0.1', hasDefaultRoute: true, tunnel: true },
+        { name: 'Wi-Fi', address: '192.168.0.103' }
+      ])
+    ).toBe('192.168.0.103')
+  })
 })

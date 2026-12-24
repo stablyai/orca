@@ -75,7 +75,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
 `
 // Reread transcripts indexed before a parser fix once, without a schema bump. A partial cursor
 // forces a whole read without counting as due, so unreachable roots cannot hold the index in
-// indexing. The pending gate is the outer loop, so later opens skip the sessions lookup.
+// indexing. Past failures are cleared, or a held-out file would never be reread. The pending gate is
+// the outer loop, so later opens skip the sessions lookup.
 function filesRepairSql(versionKey: string, agent: AiVaultAgent, pathGlob?: string): string {
   return sessionFilesRepairSql(versionKey, `sessions.agent = '${agent}'`, pathGlob)
 }
@@ -86,14 +87,17 @@ function sessionFilesRepairSql(
   pathGlob?: string
 ): string {
   return `
-UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE ${pathGlob ? `path GLOB '${pathGlob}' AND ` : ''}session_row_id IN (
+UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR},
+  state = CASE state WHEN 'failed' THEN 'current' ELSE state END, fail_count = 0, failed_mtime_ms = NULL
+WHERE ${pathGlob ? `path GLOB '${pathGlob}' AND ` : ''}session_row_id IN (
   SELECT sessions.id
   FROM (SELECT 1 WHERE NOT EXISTS (
     SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1'
   )) AS pending CROSS JOIN sessions
   WHERE ${sessionsWhere}
 );
-INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
+INSERT INTO meta(key, value) VALUES ('${versionKey}', '1')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> excluded.value;
 `
 }
 // ^ anchors each phrase to the column start, so the FTS index finds the runs without a scan.
@@ -116,6 +120,16 @@ const FILES_REPAIR_SQL =
   filesRepairSql('opencode_json_parts_files_version', 'opencode', '*.json') +
   // Copilot transcripts indexed before synthetic memory/autopilot turns were skipped.
   filesRepairSql('copilot_synthetic_turn_files_version', 'copilot') +
+  // Copilot transcripts indexed before subagent turns were skipped.
+  filesRepairSql('copilot_subagent_files_version', 'copilot') +
+  // Droid transcripts indexed before user_only/llm_only messages were skipped.
+  filesRepairSql('droid_visibility_files_version', 'droid') +
+  // Antigravity transcripts indexed before leading Orca context blocks were stripped.
+  filesRepairSql('antigravity_orca_context_files_version', 'antigravity') +
+  // Jcode transcripts indexed before injected <system-reminder> messages were skipped.
+  filesRepairSql('jcode_system_reminder_files_version', 'jcode') +
+  // OpenCode transcripts indexed before text added for the model only was skipped.
+  filesRepairSql('opencode_synthetic_text_files_version', 'opencode') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',
@@ -129,6 +143,49 @@ const FILES_REPAIR_SQL =
   ) +
   // Orca journal rows indexed before /clear filtering kept pre-clear turns and empty cleared shells.
   sessionFilesRepairSql('orca_journal_context_clear_files_version', '1 = 1', '*#orca-journal:*') +
+  // Codex titles that kept the context Codex puts before the typed request.
+  sessionFilesRepairSql(
+    'codex_request_context_files_version',
+    `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
+  ) +
+  sessionFilesRepairSql(
+    'codex_environment_context_files_version',
+    `sessions.agent = 'codex' AND sessions.title GLOB '<environment_context> <cwd>*'`
+  ) +
+  // Claude titles taken from harness markup such as <command-name> or <local-command-caveat>.
+  sessionFilesRepairSql(
+    'claude_harness_title_files_version',
+    `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
+  ) +
+  // Untitled Kiro CLI transcripts indexed with the generated title before the first-Prompt fallback.
+  sessionFilesRepairSql(
+    'kiro_cli_prompt_title_files_version',
+    `sessions.agent = 'kiro' AND sessions.title LIKE 'Kiro %'`
+  ) +
+  // Claude transcripts indexed with the synthetic "No response requested." reply after an interrupt.
+  sessionFilesRepairSql(
+    'claude_synthetic_reply_files_version',
+    `sessions.agent = 'claude' AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'assistant_text: ^"No response requested."'
+  )`
+  ) +
+  // Antigravity transcripts indexed with a user turn the model invented after its reply.
+  sessionFilesRepairSql(
+    'antigravity_invented_user_turn_files_version',
+    `sessions.agent = 'antigravity' AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'assistant_text: "USER_REQUEST_WAIT_END"'
+  )`
+  ) +
+  // Antigravity subagent transcripts indexed as top-level sessions, which have no user turn; the
+  // reread drops them.
+  sessionFilesRepairSql(
+    'antigravity_subagent_files_version',
+    `sessions.agent = 'antigravity' AND NOT EXISTS (
+    SELECT 1 FROM messages WHERE messages.session_row_id = sessions.id AND messages.role = 'user'
+  )`
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(
@@ -165,24 +222,33 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         )
         WHERE agent = 'cursor' AND updated_at IS NULL
           AND EXISTS (SELECT 1 FROM files WHERE files.path = sessions.file_path
-            AND files.session_row_id = sessions.id)
+            AND files.session_row_id = sessions.id);
+        PRAGMA analysis_limit = 400;
+        PRAGMA optimize = 0x10002;
       `)
       addSessionSearchPrefixHashColumn(db)
     }
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock so concurrent openers add it once. */
+/** Version 8 indexes predate the column; check under the write lock only when missing. */
 export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
+  const tableInfo = db.prepare('PRAGMA table_info(files)')
+  const hasColumn = (): boolean =>
+    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
+  if (hasColumn()) {
+    return
+  }
   db.exec('BEGIN IMMEDIATE')
   try {
-    const columns = db.prepare('PRAGMA table_info(files)').all()
-    if (!columns.some((column) => asRecord(column)?.name === 'prefix_hash')) {
+    if (!hasColumn()) {
       db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
     }
     db.exec('COMMIT')
   } catch (error) {
-    db.exec('ROLLBACK')
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }

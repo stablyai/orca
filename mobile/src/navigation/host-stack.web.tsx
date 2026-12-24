@@ -1,15 +1,16 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigator, usePathname } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
+import { ITEM_ONLY_PARAM } from './host-stack-navigation'
 import { runStackMotion } from './host-stack-motion.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
-import { BackClaimScopeContext, RouteShownContext } from './route-shown'
+import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -18,7 +19,7 @@ import {
 } from '../mobile-web-shell/bridge/page-lifecycle/page-first-paint'
 
 // Expo native-stack’s web view ignores animation and switches display; reuse StackRouter with a view that retains popped screens through their exit slide.
-export function HostStack({ animation }: { animation: HostStackAnimation }) {
+export const HostStack = memo(function HostStack({ animation }: { animation: HostStackAnimation }) {
   const t = useMobileTranslation()
   useReportedPageLocation()
   return (
@@ -29,7 +30,7 @@ export function HostStack({ animation }: { animation: HostStackAnimation }) {
       <HostStackContent animation={animation} />
     </Navigator>
   )
-}
+})
 
 // Mount the view on the stack the shell's open target leaves, so it starts with only the target drawn.
 function HostStackContent({ animation }: { animation: HostStackAnimation }) {
@@ -73,6 +74,14 @@ function transitionBetween(previous: Shown, next: Routes): Transition | null {
   return null
 }
 
+// A page opened only for its item replaces its bot's loading screen in place rather than sliding over it.
+function showsAtOnce(top: Routes[number] | undefined, previous: Routes): boolean {
+  if (!top?.params || !(ITEM_ONLY_PARAM in top.params)) {
+    return false
+  }
+  return top.params[ITEM_ONLY_PARAM] === '1' && !previous.some((route) => route.key === top.key)
+}
+
 function HostStackView({ animation }: { animation: HostStackAnimation }) {
   const styles = useThemedStyles(stylesSheet)
   const { state, descriptors } = Navigator.useContext()
@@ -86,7 +95,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
   // Derive during render so a pop’s first frame still contains its outgoing screen.
   if (shown.routes !== routes) {
     const moved = shown.routes.at(-1)?.key !== routes.at(-1)?.key
-    const slides = moved && animation !== 'none'
+    const slides = moved && animation !== 'none' && !showsAtOnce(routes.at(-1), shown.routes)
     setShown({
       routes,
       descriptors,
@@ -135,7 +144,9 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             visible={route.key === topKey || leaving || route.key === underKey}
             onPainted={released ? null : release}
           >
-            {descriptor?.render()}
+            <RouteBackActiveContext value={route.key === topKey}>
+              {descriptor?.render()}
+            </RouteBackActiveContext>
           </StackScreen>
         )
       })}

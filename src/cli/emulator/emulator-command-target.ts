@@ -1,7 +1,7 @@
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { assertLocalCwdWorktreeSelector } from '../hosts/local-environment-selector'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
 import {
   resolveCallerPaneWorktreeSelector,
   type WorkspaceSelectionPurpose
@@ -34,7 +34,7 @@ export async function getEmulatorWorktreeSelector(
   cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
-  const explicit = getOptionalStringFlag(flags, 'worktree')
+  const explicit = getPresentStringFlag(flags, 'worktree')
   if (explicit === 'all') {
     return undefined
   }
@@ -67,15 +67,8 @@ export async function getEmulatorCommandTarget(
   cwd: string,
   client: RuntimeClient
 ): Promise<EmulatorCliTarget> {
-  const device = getOptionalStringFlag(flags, 'device')
-  const emulator = getOptionalStringFlag(flags, 'emulator')
+  const device = getPresentStringFlag(flags, 'device')
+  const emulator = getPresentStringFlag(flags, 'emulator')
   const worktree = await getEmulatorWorktreeSelector(flags, cwd, client)
-  if (device || emulator) {
-    return {
-      device: device || undefined,
-      emulator: emulator || undefined,
-      worktree
-    }
-  }
-  return { worktree }
+  return { device, emulator, worktree }
 }

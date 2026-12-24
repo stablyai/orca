@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
-import { resolveAppImageCacheKey } from '../../shared/desktop-distribution/appimage/appimage-cache-identity'
 import { CliInstaller } from '../cli/cli-installer'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   forgetWslCliRegistration,
   recordWslCliRegistrationInstalled,
@@ -28,7 +28,7 @@ import {
   runAsWslExecUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
 import { isWslDistroNotFoundFailure } from '../wsl/discovery/wsl-distro-unsupported'
-import { resolveAppImageRuntimeIdentity } from '../updater/linux-package/appimage-runtime-identity'
+import { openAppImageRuntimeIdentity } from '../updater/linux-package/appimage-runtime-identity'
 
 const APPIMAGE_REPAIR_RETRY_MS = 30_000
 const localCliRegistrationQueues = new Map<string, Promise<void>>()
@@ -41,17 +41,18 @@ function resolveStaleAppImageRepairKey(status: CliInstallStatus): string | null 
   if (status.state !== 'stale') {
     return null
   }
-  const runtimeIdentity = resolveAppImageRuntimeIdentity()
+  const runtimeIdentity = openAppImageRuntimeIdentity()
   if (!runtimeIdentity) {
     return null
   }
-  const cacheKey = resolveAppImageCacheKey(runtimeIdentity.appImagePath)
-  if (!cacheKey) {
-    return null
+  try {
+    const cacheKey = runtimeIdentity.descriptor.cacheKey
+    return [status.commandPath, status.launcherPath, runtimeIdentity.appImagePath, cacheKey].join(
+      '\0'
+    )
+  } finally {
+    runtimeIdentity.descriptor.close()
   }
-  return [status.commandPath, status.launcherPath, runtimeIdentity.appImagePath, cacheKey].join(
-    '\0'
-  )
 }
 
 function normalizeWslCliDistro(args?: { distro?: string | null }): string | undefined {
@@ -79,7 +80,7 @@ async function persistWslCliRegistration(
     // Advisory metadata failure must not invalidate the completed WSL write; startup repair reads authoritative disk state.
     console.warn(
       `[wsl-cli] Failed to persist ${action} registration metadata:`,
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
   }
 }
@@ -131,10 +132,7 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
           ? currentInstaller.install()
           : currentStatus
       }).catch((error) => {
-        console.warn(
-          '[cli] Failed to repair stale AppImage registration:',
-          error instanceof Error ? error.message : String(error)
-        )
+        console.warn('[cli] Failed to repair stale AppImage registration:', errorMessage(error))
         return null
       })
       staleAppImageRepairAttempt = { promise, retryAfter: Number.POSITIVE_INFINITY }
@@ -169,7 +167,11 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
         // Opening Settings must not start a stopped distro (E9); its refresh button wakes it.
         const blocked = await blockedWslDistroForExec(distro)
         if (blocked) {
-          return notRunningWslCliStatus(blocked.distro, blocked.state)
+          // A distro-wide exec is never a bridge project's path; offline reads as stopped.
+          return notRunningWslCliStatus(
+            blocked.distro,
+            blocked.state === 'offline' ? 'stopped' : blocked.state
+          )
         }
         try {
           return await new WslCliInstaller({ distro }).getStatus()

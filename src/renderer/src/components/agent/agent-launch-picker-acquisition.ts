@@ -82,7 +82,7 @@ class AgentPickerAcquisition {
           view.catalog.listingInProgress === true
       )
       for (const [i, read] of this.supports) {
-        if (read.state === 'settled') {
+        if (read.state === 'settled' || read.state === 'failed') {
           this.supports.set(i, { state: 'queued' })
           this.queued.support.add(i)
         }
@@ -251,13 +251,16 @@ class AgentPickerAcquisition {
                 this.entries = updateAgentPickerCatalog(this.entries, job, { catalogRead })
               }
             })
-          : this.reads
-              .support(entry)
-              .catch(() => undefined)
-              .then((value) => {
+          : this.reads.support(entry).then(
+              (value) => {
                 this.supports.set(index, { state: 'settled', value })
                 this.entries = this.project()
-              })
+              },
+              () => {
+                this.supports.set(index, { state: 'failed' })
+                this.entries = this.project()
+              }
+            )
       void read
         .catch(() => undefined)
         .then(() => {

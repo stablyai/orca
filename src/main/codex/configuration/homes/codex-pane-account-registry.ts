@@ -280,27 +280,8 @@ function wslSelectionKeysMatch(left: string, right: string): boolean {
   )
 }
 
-export function hasAnyRecordedLegacyWslCodexPane(): boolean {
-  const registry = readRegistry()
-  return (
-    Boolean(registry.legacyWslAttributionUnknown) ||
-    Object.values(registry.panes).some(
-      (record) =>
-        record.selectionKey.startsWith('wsl:') &&
-        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
-    )
-  )
-}
-
-export function hasRecordedManagedHostCodexPane(): boolean {
-  return Object.values(readRegistry().panes).some(
-    (record) =>
-      record.selectionKey === 'host' &&
-      (record.homeRoute === undefined ||
-        record.homeRoute === 'shared-home' ||
-        (record.homeRoute === 'account-home' && record.accountId !== null))
-  )
-}
+export const getCachedAuthoritativeCodexPaneRegistry = (): CodexPaneAccountRegistryFile | null =>
+  cachedRegistry && cachedRegistryIsAuthoritative ? cachedRegistry : null
 
 /** livePtyIds must be authoritative daemon inventory. */
 export function reconcileCodexPaneAccountsWithLivePtys(livePtyIds: readonly string[]): void {

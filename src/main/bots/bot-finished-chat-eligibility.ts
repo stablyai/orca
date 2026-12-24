@@ -14,15 +14,18 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeStructuredAgentSessionChild,
+  isHeldInChatTab
+} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import {
   isLocalBotHomeDirectory,
   lookupFolderWorkspace
@@ -43,6 +46,7 @@ export type BotChatCloseGuards = {
   owesNothing: (fromIds: readonly OrcaSessionId[], matchIds: ReadonlySet<string>) => boolean
 }
 
+/** Reads an unloaded chat through the reader pool: closing it needs no load. A loaded one's close reads its own. */
 export async function hasQueuedRecoverableSubmission(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: OrcaSessionId
@@ -51,8 +55,10 @@ export async function hasQueuedRecoverableSubmission(
     return false
   }
   try {
-    const reads = await host.journalReads(sessionId)
-    const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
+    const { submissions } = await journalSqlReads(
+      host.deps.journalDatabase.readers,
+      sessionId
+    ).input({ kind: 'recoverable-submissions' })
     return submissions.some(isQueuedAgentJournalSubmission)
   } catch {
     return true
@@ -196,11 +202,10 @@ export function createDeletedBotOrphanSweeper(
       }
       const { record, sessionId } = resolved
       const rootId = canonicalOrcaSessionId(sessionId, store)
-      const tabPlace = sessionTabPlaceCheck(store)
       if (
         isBotGroupMemberSession(sessionId) ||
         isBotGroupMemberSession(rootId) ||
-        tabPlace(sessionId) === 'closed'
+        isHeldInChatTab(host.deps.store, sessionId, runtime)
       ) {
         return false
       }
@@ -223,16 +228,12 @@ export function createDeletedBotOrphanSweeper(
       }
       return (
         await closeStructuredAgentSessionChild(sessionId, {
+          evictedBy: 'bot-chat-orphaned',
           runtime,
           admitClose: (work) => {
             const live =
               work.state === 'idle' ? resolveLineageRunningSession(store, sessionId) : null
-            return (
-              live?.kind === 'here' &&
-              live.sessionId === sessionId &&
-              tabPlace(sessionId) !== 'closed' &&
-              eligible(live.record)
-            )
+            return live?.kind === 'here' && live.sessionId === sessionId && eligible(live.record)
           }
         })
       ).stopped

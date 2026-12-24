@@ -3,6 +3,10 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import {
+  buildStatusBarUsageSettings,
+  getVisibleUsageProvider
+} from '../composition/status-bar-provider-visibility'
 
 const mocks = vi.hoisted(() => {
   const state: {
@@ -31,14 +35,19 @@ vi.mock('@/runtime/provider-accounts/ownership/use-active-account-owner', () => 
 vi.mock('@/attention/orca-window-foreground-focus', () => ({
   isOrcaWindowForegroundFocused: () => mocks.focused
 }))
-vi.mock('../../../store/index', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      settings: mocks.settings,
-      statusBarVisible: mocks.statusBarVisible,
-      statusBarItems: mocks.statusBarItems,
-      runtimeEnvironments: []
-    })
+vi.mock('../../../store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    get settings() {
+      return mocks.settings
+    },
+    get statusBarVisible() {
+      return mocks.statusBarVisible
+    },
+    get statusBarItems() {
+      return mocks.statusBarItems
+    },
+    runtimeEnvironments: []
+  }))
 }))
 
 const { useAccountOwnerUsage, useOwnerUsageRateLimits } =
@@ -301,6 +310,78 @@ describe('WSL host owner usage', () => {
       rerender({ state: polled })
     })
     expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps a manual reading across automatic policy skips until its authorization ends', async () => {
+    vi.useFakeTimers()
+    mocks.distro = 'Oracle'
+    mocks.settings = { claudeOAuthUsageEnabled: true }
+    const start = Date.now()
+    const window5h = (usedPercent: number, resetsAt: number | null) => ({
+      usedPercent,
+      windowMinutes: 300,
+      resetsAt,
+      resetDescription: null
+    })
+    const claude: ProviderRateLimits = {
+      ...provider('claude', 42),
+      session: window5h(42, start + 150_000),
+      weekly: window5h(17, null)
+    }
+    const skip = { accountId: null, reading: null, automaticUsageOff: true }
+    let automatic: Record<string, unknown> = {
+      claude: { accountId: null, reading: provider('claude', 5) },
+      codex: { accountId: null, reading: provider('codex', 6) }
+    }
+    const manual = {
+      claude: { ...skip, reading: claude },
+      codex: { ...skip, reading: provider('codex', 24) }
+    }
+    mocks.readUsageForRuntimeTarget.mockImplementation(
+      async (_target: unknown, _providers: unknown, explicit?: boolean) =>
+        explicit ? manual : automatic
+    )
+    const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
+    const automaticRead = async (): Promise<void> => {
+      await act(() => vi.advanceTimersByTimeAsync(90_001))
+      const before = mocks.readUsageForRuntimeTarget.mock.calls.length
+      await act(async () => window.dispatchEvent(new Event('focus')))
+      expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledTimes(before + 1)
+    }
+    await act(async () => {})
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(5)
+
+    // Turning a provider off still clears a reading the user never asked for.
+    automatic = { claude: skip, codex: skip }
+    await automaticRead()
+    expect(result.current.rateLimits.claude).toBeNull()
+    expect(result.current.rateLimits.codex).toBeNull()
+
+    await act(async () => result.current.refreshRemote?.())
+    await automaticRead()
+    expect(result.current.rateLimits.claude?.weekly?.usedPercent).toBe(17)
+    expect(result.current.rateLimits.claude?.updatedAt).toBe(claude.updatedAt)
+    expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
+    // The session window reset at 150 s, so its old percentage must not outlive it.
+    expect(result.current.rateLimits.claude?.session).toBeNull()
+
+    // An unmarked null is main withdrawing the reading.
+    automatic = { claude: { accountId: null, reading: null }, codex: skip }
+    await automaticRead()
+    expect(result.current.rateLimits.claude).toBeNull()
+    expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
+
+    automatic = { claude: skip, codex: skip }
+    await act(async () => result.current.refreshRemote?.())
+    expect(result.current.rateLimits.claude).not.toBeNull()
+    mocks.settings = { claudeOAuthUsageEnabled: false }
+    rerender()
+    expect(result.current.rateLimits.claude).toBeNull()
+    expect(readWslProviderUsage(wslProviderUsageKey('Oracle', 'claude', null))).toBeNull()
+    mocks.settings = { claudeOAuthUsageEnabled: true }
+    rerender()
+    await act(async () => {})
+    expect(result.current.rateLimits.claude).toBeNull()
   })
 
   it('evicts cached entries when account or distro owners are removed', async () => {
@@ -631,5 +712,141 @@ describe('WSL host owner usage', () => {
     })
     expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(3)
     expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(12)
+  })
+
+  it('isolates WSL Copilot lane from Claude/Codex, preserves setup visibility, gates policy, and bounds retries', async () => {
+    vi.useFakeTimers()
+    const copilotLocal = createEmptyRateLimitState({
+      copilot: provider('copilot', 20),
+      copilotAuthConfigured: true
+    })
+    const unavailable = (
+      failureKind: 'missing-credentials' | 'usage-unavailable' | 'unknown',
+      account?: { id: string; email: null }
+    ): ProviderRateLimits => ({
+      ...provider('copilot', 0),
+      session: null,
+      status: 'unavailable',
+      usageMetadata: { source: 'cli', failureKind, ...(account ? { account } : {}) }
+    })
+
+    // Unconfigured locally: never probes WSL for Copilot.
+    mocks.distro = 'Fedora-NoCopilot'
+    const unconfigured = renderHook(() => useOwnerUsageRateLimits(createEmptyRateLimitState()))
+    expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledWith(
+      { runtime: 'wsl', wslDistro: 'Fedora-NoCopilot' },
+      ['claude', 'codex']
+    )
+    expect(unconfigured.result.current.rateLimits.copilot).toBeNull()
+    unconfigured.unmount()
+
+    // Slow Copilot never blocks Claude publish or queued forced reread; confirmed sign-in keeps status bar visible.
+    mocks.distro = 'Void-CopilotQueue'
+    const claudeAuto = Promise.withResolvers<unknown>()
+    const copilotAuto = Promise.withResolvers<unknown>()
+    const claudeForced = Promise.withResolvers<unknown>()
+    let forcedClaudeStarted = false
+    mocks.readUsageForRuntimeTarget
+      .mockReset()
+      .mockImplementation((_t: unknown, providers: string[], explicit?: boolean) =>
+        providers.includes('copilot')
+          ? copilotAuto.promise
+          : explicit
+            ? ((forcedClaudeStarted = true), claudeForced.promise)
+            : claudeAuto.promise
+      )
+    const queued = renderHook(() => useOwnerUsageRateLimits(copilotLocal))
+    let refreshAll: Promise<void> | undefined
+    await act(async () => {
+      refreshAll = queued.result.current.refreshRemote?.()
+    })
+    await act(async () =>
+      claudeAuto.resolve({ claude: { accountId: null, reading: provider('claude', 66) } })
+    )
+    expect(queued.result.current.rateLimits.claude?.session?.usedPercent).toBe(66)
+    expect(forcedClaudeStarted).toBe(true)
+    await act(async () => {
+      claudeForced.resolve({ claude: { accountId: null, reading: provider('claude', 88) } })
+      copilotAuto.resolve({
+        copilot: {
+          accountId: null,
+          reading: unavailable('usage-unavailable', { id: 'wsl-dev', email: null })
+        }
+      })
+      await refreshAll
+    })
+    expect(queued.result.current.rateLimits.copilotAuthConfigured).toBe(true)
+    const usageSettings = buildStatusBarUsageSettings({
+      rateLimits: queued.result.current.rateLimits,
+      settings: null,
+      remoteOwned: true,
+      isWslOwner: true,
+      detectedAgentIds: null
+    })
+    expect(
+      getVisibleUsageProvider('copilot', queued.result.current.rateLimits.copilot, usageSettings)
+    ).not.toBeNull()
+    queued.unmount()
+
+    // Policy gating, 30m stable-unavailable cooldown, 90s null TTL, and transient gh ok-preservation + 3m backoff.
+    mocks.distro = 'Arch-CopilotPolicy'
+    mocks.settings = { disabledTuiAgents: [] }
+    mocks.statusBarItems = ['claude', 'codex']
+    mocks.readUsageForRuntimeTarget
+      .mockReset()
+      .mockImplementation((_t: unknown, providers: string[]) =>
+        Promise.resolve(
+          providers.includes('copilot')
+            ? { copilot: { accountId: null, reading: unavailable('missing-credentials') } }
+            : {}
+        )
+      )
+    const copilotCalls = () =>
+      mocks.readUsageForRuntimeTarget.mock.calls.filter(
+        ([, p]) => Array.isArray(p) && p.includes('copilot')
+      ).length
+    const toggled = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: copilotLocal }
+    })
+    await act(async () => {})
+    expect(copilotCalls()).toBe(0)
+
+    mocks.statusBarItems = ['claude', 'codex', 'copilot']
+    toggled.rerender({ state: copilotLocal })
+    await act(async () => {})
+    expect(copilotCalls()).toBe(1)
+    expect(toggled.result.current.rateLimits.copilotAuthConfigured).toBe(false)
+    expect(toggled.result.current.rateLimits.copilot?.usageMetadata?.ownerNotSetUp?.kind).toBe(
+      'not-configured'
+    )
+    for (let i = 0; i < 6; i += 1) {
+      await act(() => vi.advanceTimersByTimeAsync(120_000))
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+        toggled.rerender({ state: { ...copilotLocal } })
+      })
+    }
+    expect(copilotCalls()).toBe(1)
+
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      copilot: { accountId: null, reading: null }
+    })
+    await act(async () => toggled.result.current.refreshRemote?.(undefined, 'copilot'))
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      copilot: { accountId: null, reading: provider('copilot', 55) }
+    })
+    await act(() => vi.advanceTimersByTimeAsync(95_000))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(toggled.result.current.rateLimits.copilot?.session?.usedPercent).toBe(55)
+
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      copilot: { accountId: null, reading: unavailable('unknown') }
+    })
+    await act(() => vi.advanceTimersByTimeAsync(95_000))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(toggled.result.current.rateLimits.copilot?.session?.usedPercent).toBe(55)
+    await act(() => vi.advanceTimersByTimeAsync(185_000))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(copilotCalls()).toBe(5)
   })
 })

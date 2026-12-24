@@ -3,7 +3,12 @@ import type {
   AgentJournalSnapshot
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import {
+  connectorReplyTurnStamps,
+  nonLiveSubmissionMessageIds,
+  startedSubmissionMessageIds,
+  supersededEmptyConversations
+} from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -39,7 +44,7 @@ export async function fillRecoveredTurn(
   )
   const stamps = connectorReplyTurnStamps(snapshot, opener, turn.itemId)
   if (!outcome) {
-    // Running or unverifiable: its requests stay unfilled and watched (O3). Cut by a restart or
+    // Running or unverifiable: its requests stay unfilled and watched. Cut by a restart or
     // an exit: owed to a continuation until this start's continuations settled.
     const verdict = turnVerdictOf(turn)
     return {
@@ -48,6 +53,15 @@ export async function fillRecoveredTurn(
     }
   }
   if (stamps.length > 0) {
+    const reply = turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId))
+    const emptyCandidate = !reply.prose.trim()
+    const supersededEmpty = emptyCandidate
+      ? supersededEmptyConversations(snapshot, turn.itemId, opener?.itemId)
+      : undefined
+    const nonLiveMessageIds = emptyCandidate
+      ? nonLiveSubmissionMessageIds(snapshot.submissions)
+      : undefined
+    const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(snapshot) : undefined
     await deps.fillTurn({
       sessionId,
       turnItemId: turn.itemId,
@@ -55,15 +69,19 @@ export async function fillRecoveredTurn(
       ...(opener ? { openerItemId: opener.itemId } : {}),
       outcome,
       ...(record?.steered ? { steered: true as const } : {}),
-      ...(record?.startedAt ? { postsSince: record.startedAt } : {}),
+      postsSince: record?.startedAt ?? turn.observedAt,
       ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),
-      ...turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId)),
+      ...reply,
+      ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
+      ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
+      ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {}),
       links: [],
       ...(outcome === 'failure'
         ? {
             failure: connectorFailure(
               structuredAgentSessionTurnFailure(snapshot.items, turn.itemId),
-              deps.agentOf(sessionId)
+              deps.agentOf(sessionId),
+              sessionId
             )
           }
         : {})

@@ -1,7 +1,7 @@
 import { Suspense, useSyncExternalStore } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getWorktreeBaseFallbackNotice,
   subscribeWorktreeBaseFallbackNotice
@@ -15,7 +15,7 @@ export default function WorktreeBaseFallbackDialog(): React.JSX.Element | null {
     getWorktreeBaseFallbackNotice,
     getWorktreeBaseFallbackNotice
   )
-  const activeModal = useAppStore((state) => state.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   const hasOpened = useLatchedOpen(notice !== null && activeModal === 'none')
 
   if (!hasOpened) {

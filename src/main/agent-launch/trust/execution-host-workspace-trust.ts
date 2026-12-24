@@ -1,6 +1,8 @@
+import { readTrustDirectoryId } from './workspace-trust-directory'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
 import {
@@ -18,6 +20,7 @@ import {
   type ClaudeTrustConfigTarget,
   grantClaudeWorkspaceTrust
 } from '../../claude/configuration/claude-folder-trust-file'
+import { resolveClaudeGitTrustRoot } from '../../claude/configuration/claude-git-trust-root'
 import { isTooBroadToPreTrust } from '../../../shared/agent-launch/permissions/workspace-pretrust-scope'
 
 /** Resolve trust on the agent’s execution host, including WSL guests and SSH relays. */
@@ -34,7 +37,7 @@ export type WorkspaceTrustHost = {
   guestWorkspacePath?: string
   /** KIMI_CODE_HOME for the launched Kimi; unset means `<agentHome>/.kimi-code`. */
   kimiHome?: string
-  /** The launched agent's env, for agents whose config root an env var moves (Qwen). */
+  /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen). */
   agentEnv?: Record<string, string | undefined>
   deadlineMs: number
 }
@@ -43,7 +46,13 @@ export type WorkspaceTrustHost = {
 export function launchedAgentHome(
   launchEnv: Record<string, string | undefined> | undefined
 ): string {
-  return (process.platform === 'win32' ? launchEnv?.USERPROFILE : launchEnv?.HOME) || homedir()
+  return (
+    readEnvironmentVariable(
+      launchEnv ?? {},
+      process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
+      process.platform
+    ) || homedir()
+  )
 }
 
 /** Never prewrite home/root trust for agents whose trust lookup includes descendants. */
@@ -100,30 +109,50 @@ async function wouldTrustAHomeAsync(
 async function writePreset(
   preset: AgentTrustPreset,
   storedPath: string,
-  host: WorkspaceTrustHost
+  host: WorkspaceTrustHost,
+  homes: readonly string[]
 ): Promise<void> {
   switch (preset) {
     case 'claude': {
       const target = await host.claudeConfig()
       if (target) {
-        await grantClaudeWorkspaceTrust(target, storedPath)
+        const gitRoot = await resolveClaudeGitTrustRoot(storedPath)
+        const extraPaths =
+          gitRoot && gitRoot !== storedPath && !(await wouldTrustAHomeAsync(gitRoot, homes))
+            ? [gitRoot]
+            : []
+        await grantClaudeWorkspaceTrust(target, storedPath, extraPaths)
       }
       return
     }
-    case 'codex':
-      return markCodexProjectTrusted(storedPath, host.codexConfigFiles())
+    case 'codex': {
+      const directoryId = await readTrustDirectoryId(storedPath)
+      if (directoryId) {
+        await markCodexProjectTrusted(storedPath, host.codexConfigFiles(), directoryId)
+      }
+      return
+    }
     case 'cursor':
       return markCursorWorkspaceTrusted(storedPath, host.agentHome)
     case 'copilot':
       return markCopilotFolderTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'qoder-cn':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome, '.qoder-cn')
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder-cn')
     case 'qoder':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome)
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder')
     case 'qwen-code':
       return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
-    case 'antigravity':
-      return markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+    case 'antigravity': {
+      const directoryId = await readTrustDirectoryId(storedPath)
+      if (!directoryId) {
+        return
+      }
+      return runExclusivelyForCodexTrustConfig(getAntigravityTrustLedgerPath(), async () => {
+        if ((await readTrustDirectoryId(storedPath)) === directoryId) {
+          markAntigravityWorkspaceTrusted(storedPath, host.agentHome, host.guestWorkspacePath)
+        }
+      })
+    }
     case 'kimi':
       return markKimiWorkspaceTrusted(
         storedPath,
@@ -140,21 +169,18 @@ export async function applyWorkspaceTrustOnThisHost(
 ): Promise<void> {
   try {
     const host = describeHost()
-    if (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) {
-      const homes = host.homes.filter((home): home is string => Boolean(home))
-      if (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes))) {
-        return
-      }
+    const homes = host.homes.filter((home): home is string => Boolean(home))
+    if (
+      (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) &&
+      (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes)))
+    ) {
+      return
     }
-    // Why: removals edit the same Antigravity files on the worker; the deadline bounds the wait
-    // behind them, and a late grant still runs in queue order.
-    const write = (): Promise<void> => writePreset(preset, workspacePath, host)
-    await awaitAgentTrustWriteWithinDeadline(
-      preset === 'antigravity'
-        ? runExclusivelyForCodexTrustConfig(getAntigravityTrustLedgerPath(), write)
-        : write(),
-      { preset, workspacePath, deadlineMs: host.deadlineMs }
-    )
+    await awaitAgentTrustWriteWithinDeadline(writePreset(preset, workspacePath, host, homes), {
+      preset,
+      workspacePath,
+      deadlineMs: host.deadlineMs
+    })
   } catch (error) {
     console.warn(
       `[agent-trust] ${preset} trust for ${workspacePath} failed; the agent will ask`,

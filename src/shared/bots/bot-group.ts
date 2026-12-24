@@ -7,16 +7,19 @@ import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 
 export {
-  botGroupLatestOperation,
-  botGroupOrcaContinue,
   botGroupOperationAdmitted,
   botGroupSendOperation,
   botGroupTurnItems,
-  botGroupTurnOperation,
   createBotGroupJournalIndexer,
+  type BotGroupLiveReader,
   indexBotGroupJournal,
   type BotGroupJournalLookup
 } from './bot-group-journal'
+export {
+  botGroupLatestOperation,
+  botGroupOrcaContinue,
+  botGroupTurnOperation
+} from './bot-group-turn-operations'
 
 export {
   BotGroupCreate,
@@ -32,6 +35,7 @@ export {
 } from './bot-group-command-schemas'
 
 export {
+  readBotGroupDisplayTurn,
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnEndFields,
@@ -129,6 +133,19 @@ export function isBotGroupMemberSession(sessionId: string | null | undefined): s
   return sessionId?.startsWith('bot-group-member-') === true
 }
 
+/** A group thread room's id, as opposed to the group's original room id. */
+export function isBotGroupThreadId(roomId: string | null | undefined): roomId is string {
+  return roomId?.startsWith('bot-group-thread-') === true
+}
+
+/** The group room seat an automation's bot target runs in, if it runs in one. */
+export function botGroupRoomSeatOfTarget(
+  target: { runsIn: string; chat?: { sessionId: string } } | undefined
+): string | undefined {
+  const seat = target?.runsIn === 'chat' ? target.chat?.sessionId : undefined
+  return isBotGroupMemberSession(seat) ? seat : undefined
+}
+
 /** A remote member's id in mentions and reply audiences: bot ids are unique only per computer. */
 export const botGroupRemoteKey = remoteMemberKey
 
@@ -154,18 +171,25 @@ export function botGroupCompletedReply(
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept
- *  under the cap. Local replies are keyed by operation; remote answers ride on their post. */
+ *  under the cap. Local replies are keyed by operation; remote answers ride on their post. A command's
+ *  turn read none of the room, so it counts for nothing here. */
 export function botGroupContext(
-  messages: readonly BotGroupMessage[],
+  posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
-  member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string }
+  member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
+  neverReached?: ReadonlySet<string>
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
+  const messages = posts.filter((message) => !message.command)
   const seen = messages.findLastIndex((message) =>
     local
       ? message.turns.some(
-          (turn) => turn.sessionId === local.sessionId && !turn.mailbox && !turn.error
+          (turn) =>
+            turn.sessionId === local.sessionId &&
+            !turn.mailbox &&
+            !turn.error &&
+            !neverReached?.has(turn.operationId)
         )
       : remoteMemberAsked(message, remoteKey)
   )
@@ -198,12 +222,25 @@ export const BOT_GROUP_CONTEXT_MAX = 24_000
 /** Room history lines serialized under the context budget: the oldest go first, never the last
  *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
 export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
+  // Try the whole history and one trim before encoding individual lines.
   let start = 0
-  while (
-    start < lines.length - kept &&
-    JSON.stringify(lines.slice(start)).length > BOT_GROUP_CONTEXT_MAX
-  ) {
-    start += 1
+  while (start < 2) {
+    const context = JSON.stringify(lines.slice(start))
+    if (context.length <= BOT_GROUP_CONTEXT_MAX || start >= lines.length - kept) {
+      return context
+    }
+    start++
   }
-  return JSON.stringify(lines.slice(start))
+  const tail: string[] = []
+  // Count the opening bracket, then each line and its comma or closing bracket.
+  let length = 1
+  for (let index = lines.length - 1; index >= start; index--) {
+    const encoded = JSON.stringify(lines[index]) ?? 'null'
+    length += encoded.length + 1
+    if (length > BOT_GROUP_CONTEXT_MAX && index < lines.length - kept) {
+      break
+    }
+    tail.push(encoded)
+  }
+  return `[${tail.toReversed().join(',')}]`
 }

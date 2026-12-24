@@ -19,7 +19,7 @@ import {
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { projectAnsiSnapshot } from './terminal-snapshot-projection'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
@@ -161,8 +161,9 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
         return liveState
       }
     }
-    const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
+    const projection = snapshot.visibleProjection ?? (await projectAnsiSnapshot(snapshot))
     if (
+      !projection ||
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq
     ) {
@@ -246,10 +247,11 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
   }
 
   /** The caught-up screen when it proves the tail's blocked text was erased in place (#24187, #55072). */
-  protected readScreenClearingBlockedTailForPty(ptyId: string): string | null {
+  protected readScreenClearingBlockedTailForPty(ptyId: string, tailText: string): string | null {
     return readScreenClearingBlockedTail({
       agent: () => this.getPaneAgentForTuiIdle(ptyId),
       readScreen: () => this.readCaughtUpRuledScreen(ptyId),
+      tailText,
       clearStamp: () => this.clearWaitBlockedStamp(ptyId)
     })
   }
@@ -287,52 +289,5 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       return null
     }
     return state
-  }
-
-  protected async parseVisibleSnapshot(snapshot: {
-    data: string
-    cols: number
-    rows: number
-  }): Promise<RuntimeTerminalProjection> {
-    if (snapshot.data.length === 0) {
-      return { lines: [] }
-    }
-    const emulator = new HeadlessEmulator({
-      cols: snapshot.cols,
-      rows: snapshot.rows,
-      scrollback: 0
-    })
-    try {
-      await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
-      return projectTerminalVisibleLines(emulator)
-    } finally {
-      emulator.dispose()
-    }
-  }
-
-  protected async readRendererVisibleSnapshotLines(
-    ptyId: string
-  ): Promise<RuntimeTerminalProjection> {
-    const controller = this.ptyController
-    if (!controller?.serializeBuffer) {
-      return { lines: [] }
-    }
-    if (controller.hasRendererSerializer && !controller.hasRendererSerializer(ptyId)) {
-      return { lines: [] }
-    }
-    try {
-      // Raw tails can be blank while full-screen TUIs paint visible cells; ask renderer for the active screen.
-      const snapshot = await withTimeout(
-        controller.serializeBuffer(ptyId, { scrollbackRows: 0 }),
-        VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
-        null
-      )
-      if (!snapshot || snapshot.data.length === 0) {
-        return { lines: [] }
-      }
-      return await this.parseVisibleSnapshot(snapshot)
-    } catch {
-      return { lines: [] }
-    }
   }
 }

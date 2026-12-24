@@ -183,6 +183,8 @@ describe('in-process session search writer and service invariants', () => {
         since: '2026-01-01T00:00:00.1234Z',
         sort: 'relevance'
       },
+      namedSessions: [{ agent: 'claude', sessionId: 'named-session', extraIgnoredField: true }],
+      titles: false,
       extraIgnoredField: true
     }
     expect(parseAiVaultSearchRequest(raw)).toEqual(AiVaultSearchRequestSchema.parse(raw))

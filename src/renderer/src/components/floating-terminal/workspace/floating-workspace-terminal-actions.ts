@@ -17,13 +17,11 @@ import {
   selectEmptyFloatingWorkspacePanelVisible,
   type EmptyFloatingWorkspacePanelState
 } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import { resolveBrowserWorkspaceOwner } from '../../../lib/browser/workspace/browser-workspace-source-resolution'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-workspace-open-intent'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
-import '../shortcuts/floating-workspace-shortcut-policy'
 
 type FloatingWorkspaceTabSwitchMode = 'same-type' | 'all-types' | 'terminal'
 
@@ -125,17 +123,6 @@ function getFloatingWorkspaceBrowserTab(
     (store.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).find(
       (tab) => tab.id === browserTabId
     ) ?? null
-  )
-}
-
-/** Resolve guest page IDs to live floating workspaces; stale/reordered closes are no-ops. Accept workspace IDs for callers already using that namespace. */
-export function resolveFloatingWorkspaceBrowserWorkspaceId(
-  store: Pick<AppState, 'browserTabsByWorktree' | 'browserPagesByWorkspace'>,
-  sourceId: string
-): string | null {
-  return (
-    resolveBrowserWorkspaceOwner(store, sourceId, FLOATING_TERMINAL_WORKTREE_ID)?.workspaceId ??
-    null
   )
 }
 

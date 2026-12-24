@@ -17,10 +17,16 @@ import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { BotItemRecord } from './bot-items-schema'
 import { botOfSession } from './bot-session-tabs'
 import {
+  clipTitle,
+  readSideChatOpenQuestions,
   readSideChatRuns,
+  type SideChatNoticeWork,
+  type SideChatOpenQuestion,
   sideChatBoundAutomations,
   sideChatOwesNoRunsOrAutomations,
+  sideChatQuestionsLine,
   unbindFinishedRuns,
+  unreadNoticesCover,
   type SideChatRuns
 } from './bot-side-chat-active-runs'
 
@@ -32,10 +38,6 @@ const suppressed = new Map<string, number>()
 const toOrcaId = (id: string | null | undefined): OrcaSessionId | null =>
   id && isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : null
 const rootOf = (id: string) => toOrcaId(id) ?? id
-const clip = (s: string | null | undefined, max = 80) => {
-  const t = s?.replace(/\s+/g, ' ').trim()
-  return !t ? null : t.length > max ? `${t.slice(0, max - 1)}…` : t
-}
 
 export const isBotHandoverSuppressed = (botId: string): boolean => suppressed.has(botId)
 export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>): Promise<T> {
@@ -171,11 +173,13 @@ export async function handOverBotChatToHome(
     let handedOver = false
     let items: BotItemRecord[] = []
     let totalItems = 0
+    let questions: SideChatOpenQuestion[] = []
     if (isRep && target) {
       runs = readSideChatRuns(db, fromIds)
       if (db) {
         unbindFinishedRuns(db, runs.finished, fromIds)
       }
+      questions = readSideChatOpenQuestions(db, fromIds)
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
       const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
@@ -188,7 +192,10 @@ export async function handOverBotChatToHome(
       totalItems = listed?.total ?? 0
       runs = readSideChatRuns(db, fromIds, tgt !== undefined)
       const autos = autosOf()
-      if (!runs.runIds.length && !items.length && !autos.some((a) => a.enabled)) {
+      questions = readSideChatOpenQuestions(db, fromIds)
+      const owesNothing =
+        !runs.runIds.length && !items.length && !questions.length && !autos.some((a) => a.enabled)
+      if (owesNothing) {
         if (db && (isRep || !isHome)) {
           unbindFinishedRuns(db, runs.finished, fromIds)
         }
@@ -205,6 +212,7 @@ export async function handOverBotChatToHome(
         target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
         db ??= rt.getExistingOrchestrationDb?.() ?? null
         runs = readSideChatRuns(db, fromIds, true)
+        questions = readSideChatOpenQuestions(db, fromIds)
       }
       if (suppressed.has(bot.id)) {
         return EMPTY
@@ -224,48 +232,51 @@ export async function handOverBotChatToHome(
     const activeAutos = matched.filter((a) => a.enabled)
     const to = formatOrcaSessionAddress(target)
     const dedupeThread = `side-chat-handover:${to}:${chatId}`
-    const sentSql = `SELECT 1 FROM messages INDEXED BY idx_thread WHERE thread_id = ? AND to_handle = ? AND from_handle = ? AND read = 0 LIMIT 1`
+    const work: SideChatNoticeWork = {
+      runIds: [...runs.runIds].sort(),
+      dispatchIds: runs.workers.map((w) => w.id),
+      itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
+      automationIds: activeAutos.map((a) => a.id),
+      questionMessageIds: questions.map((q) => q.id)
+    }
     let notified = false
     if (runs.runIds.length || items.length || activeAutos.length) {
       db ??= rt.getOrchestrationDb()
     }
-    if (
-      db &&
-      (runs.runIds.length || items.length || activeAutos.length) &&
-      !db.db.prepare(sentSql).get(dedupeThread, to, BOT_SIDE_CHAT_NOTICE_SENDER)
-    ) {
+    if (db && !unreadNoticesCover(db, { threadId: dedupeThread, to }, work)) {
       try {
-        const runIds = [...runs.runIds].sort()
-        const label = clip(chatTitle) ? `"${clip(chatTitle)}" (chat:${chatId})` : `chat:${chatId}`
+        const title = clipTitle(chatTitle)
+        const label = title ? `"${title}" (chat:${chatId})` : `chat:${chatId}`
         const extra = totalItems > items.length ? ` (+${totalItems - items.length} more)` : ''
-        const fmtItem = (x: BotItemRecord) =>
-          `#${x.number}${clip(x.title) ? ` "${clip(x.title)}"` : ''} (${x.status === 'working' ? 'in progress' : x.status.replace('_', ' ')})`
+        const fmtItem = (x: BotItemRecord) => {
+          const itemTitle = clipTitle(x.title)
+          return `#${x.number}${itemTitle ? ` "${itemTitle}"` : ''} (${x.status === 'working' ? 'in progress' : x.status.replace('_', ' ')})`
+        }
         const fmtWorker = (w: { id: string; title: string | null }) =>
           w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
         const wLine = runs.workers.length
           ? `Active workers: ${runs.workers.map(fmtWorker).join(', ')}.`
           : runs.runIds.length
-            ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
+            ? `Handed over ${runs.runIds.length} active ${runs.runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
             : ''
         const lead = isRep
           ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
           : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
         const aLine = activeAutos.length
-          ? `Active waits/automations routed here: ${activeAutos.map((a) => `"${clip(a.name) ?? a.id}"`).join(', ')}.`
+          ? `Active waits/automations routed here: ${activeAutos.map((a) => `"${clipTitle(a.name) ?? a.id}"`).join(', ')}.`
           : ''
         const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
-        const body = [lead, iLine, wLine, aLine].filter(Boolean).join('\n')
+        const qLine = sideChatQuestionsLine(questions)
+        const body = [lead, iLine, wLine, aLine, qLine].filter(Boolean).join('\n')
+        const subjectTitle = clipTitle(chatTitle, 50)
         const subject = isRep
           ? 'Inherited active work from replaced Home Chat'
-          : `Side chat ${clip(chatTitle, 50) ? `"${clip(chatTitle, 50)}"` : chatId.slice(0, 8)} ${reason === 'deleted' ? 'was deleted' : 'closed'}`
+          : `Side chat ${subjectTitle ? `"${subjectTitle}"` : chatId.slice(0, 8)} ${reason === 'deleted' ? 'was deleted' : 'closed'}`
         const payload = JSON.stringify({
           sideChatHandover: chatId,
           botId: bot.id,
           reason,
-          runIds,
-          dispatchIds: runs.workers.map((w) => w.id),
-          itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
-          automationIds: activeAutos.map((a) => a.id)
+          ...work
         })
         db.insertMessage({
           id: `msg_sidehandover_${randomUUID()}`,

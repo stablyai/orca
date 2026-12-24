@@ -42,11 +42,10 @@ import type {
 import { RevisionedMap } from './revisioned-map'
 import { noteRestoredStateEdge } from './status-restored-state'
 import type { TerminalModelWait } from './server-model-wait'
-import { recordAgentExit, forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
+import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
 import { paneAgentIdentity, type PaneAgentIdentity } from './pane-agent-identity'
 import { cliWriterTopology } from './cli-writer-observation'
 import { toAgentStatusIpcPayload } from './server-status-identity'
-import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 
 export abstract class AgentHookServerState extends AgentHookServerStateContract {
@@ -107,78 +106,30 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
       ...(savedRecord ? { savedRecord } : {}),
       ...(worktreeId ? { worktreeId } : {}),
       ...(exit ? { exitedAt: exit.at } : {}),
+      // A crash can save the ended row before its exit; the row then answers alone.
+      exitKeptResume: exit ? exit.resumeKept === true : row?.agentPresence?.resumeKept === true,
       ended: row?.agentPresence?.ended === true
     })
+    const presence = row?.connectionId === null ? row.agentPresence : undefined
+    const running = presence?.process && !presence.ended
     return identity
       ? {
           ...identity,
-          ...(row?.connectionId === null &&
-          row.agentPresence?.process &&
-          row.agentPresence.suspended &&
-          !row.agentPresence.ended
-            ? { suspended: true as const }
+          ...(running && presence.suspended ? { suspended: true as const } : {}),
+          ...(this.statusHooksEnabled &&
+          running &&
+          !presence.suspended &&
+          presence.sessionOwner &&
+          presence.agent === row?.payload.agentType &&
+          !identity.ended &&
+          !identity.status.paneSleep &&
+          !identity.status.restoredUnconfirmed
+            ? { sessionOwner: presence.process }
             : {}),
           // A shared host's conversation never leaves a saved record, so one is the pane's.
           executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned'
         }
       : null
-  }
-
-  protected recordPaneAgentExit(
-    paneKey: string,
-    endedPresence: AgentProcessPresence,
-    status = this.paneAgentIdentity(paneKey)?.status
-  ): void {
-    const paneKeys = this.paneKeysWithAliases(paneKey)
-    const exitedAt = Date.now()
-    recordAgentExit(this.agentExitedAtByPaneKey, paneKeys, endedPresence, exitedAt)
-    this.retirePaneResume(paneKeys, status, exitedAt)
-  }
-
-  private paneKeysWithAliases(paneKey: string): Set<string> {
-    const stable = this.resolvePaneKeyAlias(paneKey)
-    const aliases = [...this.legacyPaneKeyAliases].filter(([, a]) => a.stablePaneKey === stable)
-    return new Set([stable, paneKey, ...aliases.map(([aliasKey]) => aliasKey)])
-  }
-
-  private retirePaneResume(
-    paneKeys: Set<string>,
-    status: PaneAgentIdentity['status'] | undefined,
-    exitedAt: number
-  ): void {
-    for (const key of paneKeys) {
-      const saved = this.terminalPaneLifecycle?.retireSavedRecord?.(key, exitedAt)
-      const agent = status?.agentType ?? saved?.agent
-      const providerSession = status?.providerSession ?? saved?.providerSession
-      if (agent && providerSession) {
-        this.emitPaneStatusCleared({
-          paneKey: key,
-          refusedResume: {
-            agent,
-            providerSession,
-            ...(status
-              ? {
-                  expectedStatus: {
-                    paneKey: key,
-                    receivedAt: status.receivedAt,
-                    stateStartedAt: status.stateStartedAt
-                  }
-                }
-              : {}),
-            ...(saved && saved.updatedAt <= exitedAt
-              ? {
-                  expectedSavedRecord: {
-                    paneKey: key,
-                    capturedAt: saved.capturedAt,
-                    updatedAt: saved.updatedAt
-                  }
-                }
-              : {})
-          }
-        })
-      }
-    }
-    this.scheduleStatusPersist()
   }
 
   /** A stopping pane's agent keeps its row for the sleep gate, whatever shape it rests in. */

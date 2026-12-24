@@ -1,13 +1,11 @@
-// The host's shared command servers, as the relay reaches them: each runs while some agent session
-// uses it, starts again when its command, args or env change, and stops once nothing uses it, it
-// stops being shared, or it's removed. Checked against the host list on every request, so an edit
-// made anywhere (another client, a plugin sync, the file itself) applies on the next one.
+// Sessions share a server until its launch configuration changes or the server is removed.
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { dropInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { stripInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
+import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
@@ -54,10 +52,8 @@ const FAILED_START_MS = 10_000
 /** How long a new child waits for the one it replaces to exit (its port, its lock), at most. */
 const REPLACED_EXIT_MS = 5_000
 
-/** What the relay hands its requests for a shared server to. */
 export type RelayProcesses = Pick<SharedMcpProcesses, 'handle' | 'close'>
 
-/** One agent request for the shared server `serverId` in the host list kept in `folder`. */
 export type SharedMcpProcessRequest = {
   folder: string
   serverId: string
@@ -67,13 +63,11 @@ export type SharedMcpProcessRequest = {
   body: Buffer | undefined
   /** The relay's cut: the token was revoked, or the relay closed. */
   signal?: AbortSignal
-  /** Normalize `tools/list` array schemas without `items` (Antigravity / Gemini compatibility). */
-  normalizeArrayItems?: boolean
+  normalizeForAntigravity?: boolean
 }
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
 type Deps = {
-  /** The list's shared command servers, by id. */
   servers: (folder: string) => Promise<ReadonlyMap<string, McpCommandServer>>
   prepare: (server: McpCommandServer) => Promise<SharedMcpLaunch>
 }
@@ -88,12 +82,13 @@ export async function prepareMcpCommandLaunch(
   server: Pick<McpCommandServer, 'command' | 'args' | 'env'>,
   cwd = homedir()
 ): Promise<SharedMcpLaunch> {
-  const env = structuredAgentBaseEnvironment({
+  const baseEnv = structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
   })
-  // It serves every session, so it carries none's identity.
-  dropInheritedOrcaIdentityEnv(env)
+  // It serves every session, so it carries none's identity or AppImage mount environment.
+  const env = stripInheritedOrcaIdentityEnv(baseEnv)
+  removeAppImageRuntimeEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
   const expanded =
@@ -101,7 +96,6 @@ export async function prepareMcpCommandLaunch(
     (process.platform === 'win32' && server.command.startsWith('~\\'))
       ? resolvePath(homedir(), server.command.slice(2))
       : server.command
-  // A relative path (`./bin/server`) is from the folder it runs in, as an agent's is from its workspace.
   const command =
     isAbsolute(expanded) || !/[\\/]/.test(expanded) ? expanded : resolvePath(cwd, expanded)
   const program = await resolveCommandOnLocalPath(command, { env: withServer, cwd })
@@ -115,7 +109,7 @@ export class SharedMcpProcesses {
   private readonly running = new Map<string, SharedMcpProcess>()
   /** A server's failed start while its window lasts, which removes it. */
   private readonly failed = new Map<string, { fingerprint: string; expiry: NodeJS.Timeout }>()
-  /** A stopped child's exit, which the next child of that server waits for. */
+  /** Every pending exit of a server's stopped children, which its next child waits for. */
   private readonly exiting = new Map<string, Promise<void>>()
   private readonly deps: Deps
 
@@ -154,7 +148,7 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body, normalizeArrayItems }: SharedMcpProcessRequest,
+    { folder, serverId, req, res, body, normalizeForAntigravity }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
@@ -194,7 +188,7 @@ export class SharedMcpProcesses {
       process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed, normalizeArrayItems)
+      return await process.handle(req, res, parsed, normalizeForAntigravity)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start
@@ -269,13 +263,19 @@ export class SharedMcpProcesses {
       fingerprint,
       async () => {
         await this.exiting.get(key)
+        if (this.running.get(key) !== process) {
+          throw new Error('Replaced before start')
+        }
         return this.deps.prepare(server)
       },
       (stopped) => {
         if (this.running.get(key) === stopped) {
           this.running.delete(key)
         }
-        const exit = Promise.race([stopped.exited, delay(REPLACED_EXIT_MS)])
+        const exit = Promise.all([
+          this.exiting.get(key),
+          Promise.race([stopped.exited, delay(REPLACED_EXIT_MS)])
+        ]).then(() => undefined)
         this.exiting.set(key, exit)
         void exit.then(() => {
           if (this.exiting.get(key) === exit) {
@@ -302,5 +302,4 @@ function parseJson(body: Buffer): unknown {
   }
 }
 
-/** The shared children for this process's relay. */
 export const sharedMcpProcesses = new SharedMcpProcesses()

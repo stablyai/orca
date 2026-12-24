@@ -1,4 +1,4 @@
-// Layout-owner build: what a main-started pane shows when main held no terminal for it to attach.
+// What a main-started pane shows when main held no terminal for it to attach.
 
 import { useAppStore } from '@/store/index'
 import {
@@ -11,13 +11,15 @@ import {
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 type Reattach = () => Promise<boolean>
+
+/** Sessions whose attach-miss startPane already replied ok without binding a terminal: never spin. */
+const attachMissStartPaneSettled = new WeakSet<ConnectPanePtySession>()
 
 function boundPtyId(session: ConnectPanePtySession): string | undefined {
   return useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
@@ -31,9 +33,6 @@ export function onPaneAttachMiss(
   miss: PaneAttachMiss,
   reattach: Reattach
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> MAIN HOLDS ${miss.state}`)
   switch (miss.state) {
     case 'held': {
@@ -51,14 +50,20 @@ export function onPaneAttachMiss(
       showPaneStartFailure(session, miss.reason)
       break
     case 'exited':
-      // Main's start ran and its terminal is gone; nothing runs it again but a user act.
+      // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
+      if (
+        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+      ) {
+        showPaneTerminalEnded(session)
+      }
       break
     case 'unstarted':
     case 'unknown': {
       if (
         miss.state === 'unstarted' &&
         paneStartOwner(session.cacheKey) === undefined &&
-        !boundPtyId(session)
+        !boundPtyId(session) &&
+        !attachMissStartPaneSettled.has(session)
       ) {
         // Unbound, and no start of it in flight from this window (restored, reloaded, main's own tab).
         startOnFirstView(session, reattach)
@@ -74,6 +79,13 @@ export function onPaneAttachMiss(
       break
     }
     case 'sleeping':
+      if (attachMissStartPaneSettled.has(session)) {
+        if (!boundPtyId(session)) {
+          showPaneStartFailure(session, 'terminal_not_started')
+        }
+        reattachOnBinding(session, reattach)
+        break
+      }
       // As a slept agent: main starts it on the pane's first view, then the pane attaches.
       startOnFirstView(session, reattach)
   }
@@ -97,11 +109,20 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
     session.mainPaneStartOnReveal = null
     const sent = startPaneThroughMain(session, {
       attach: () => {
+        attachMissStartPaneSettled.add(session)
         if (createdHere) {
           // As the window's own spawn was: an untouched exit keeps the tab and its error.
           notePaneStartedByMainForWindow(session.cacheKey)
         }
         void reattach()
+      },
+      exited: () => {
+        attachMissStartPaneSettled.add(session)
+        if (
+          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+        ) {
+          showPaneTerminalEnded(session)
+        }
       },
       ...(today ? { today } : {})
     })
@@ -119,6 +140,10 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
   } else {
     session.mainPaneStartOnReveal = start
   }
+}
+
+export type MainPaneAttachMiss = {
+  mainAttachTriedPtyIds?: Set<string>
 }
 
 /**

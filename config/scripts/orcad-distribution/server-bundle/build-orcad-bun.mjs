@@ -23,8 +23,8 @@ import {
   ORCAD_BUNDLE_PLUGINS,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
-  ORCAD_ENTRY_POINT,
   ORCAD_EXTERNAL_MODULES,
+  ORCAD_PRODUCTION_DEFINES,
   ORCAD_SERVER_BUILD_TARGET,
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
@@ -36,14 +36,19 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
-  orcadRipgrepArtifact
+  orcadRipgrepArtifact,
+  orcadTargetShipsWorktreeCowClone
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
+import { buildWorktreeCowClone } from '../../native-build/build-worktree-cow-clone.mjs'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
+import { detectBunAotSupport, detectHostLinuxLibc } from './orcad-bun-host-support.mjs'
+import { findOrcadNativeHelper } from './orcad-native-helper-lookup.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
+import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
@@ -52,6 +57,7 @@ import { stageOrcadWindowsRegistry } from './orcad-windows-registry.mjs'
 import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
+import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -74,10 +80,12 @@ const SERVER_TARGET_TO_BUN_TARGET = {
 
 const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
 const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
-const enableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
-const allowAotCodeFromDisk =
-  argv.includes('--aot-allow-code-from-disk') ||
-  process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1'
+const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
+const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
+const explicitEnableAot =
+  !explicitDisableAot && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
+const enableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
+const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
   argValue('--out-dir') ??
     argValue('--out') ??
@@ -94,16 +102,6 @@ const targetPlatform = bunTarget
       : 'linux'
   : process.platform
 const targetArch = bunTarget ? (bunTarget.includes('arm64') ? 'arm64' : 'x64') : process.arch
-function detectHostLinuxLibc() {
-  if (process.platform !== 'linux') {
-    return null
-  }
-  const report = process.report?.getReport?.()
-  const header = report && typeof report === 'object' ? report.header : null
-  return header && typeof header.glibcVersionRuntime === 'string' && header.glibcVersionRuntime
-    ? 'glibc'
-    : 'musl'
-}
 
 const hostLibc = detectHostLinuxLibc()
 const targetLibc =
@@ -122,62 +120,86 @@ const isHostTarget =
   targetPlatform === process.platform &&
   targetArch === process.arch &&
   (targetPlatform !== 'linux' || targetLibc === hostLibc)
+
+const bunSupportsAot =
+  !explicitDisableAot && isHostTarget ? detectBunAotSupport(bunExecutable) : false
+if (explicitEnableAot && !isHostTarget) {
+  throw new Error(
+    `[build-orcad-bun] --aot cannot cross-compile to ${serverTarget}; run on a native ${serverTarget} host or pass --no-aot.`
+  )
+}
+if (explicitEnableAot && !bunSupportsAot) {
+  throw new Error(
+    `[build-orcad-bun] --aot was requested, but ${bunExecutable} does not support \`bun build --aot\`.`
+  )
+}
+// Default AOT ON for native host builds when the active Bun binary supports `--aot`.
+const enableAot = !explicitDisableAot && isHostTarget && bunSupportsAot
+const allowAotCodeFromDisk =
+  !argv.includes('--no-aot-allow-code-from-disk') &&
+  (enableAot ||
+    argv.includes('--aot-allow-code-from-disk') ||
+    process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1')
 const formatOptions = targetLibc ? { libc: targetLibc } : {}
 const exeSuffix = isWindowsTarget ? '.exe' : ''
 const orcadBinPath = join(outDir, `orcad${exeSuffix}`)
 
-function resolveRustBinary(crateName, binName) {
-  const filename = `${binName}${exeSuffix}`
-  const explicitDir = process.env.ORCAD_RUST_BIN_DIR
-  const targetQualified = [
-    ...(explicitDir
-      ? [join(explicitDir, serverTarget, filename), join(explicitDir, buildTargetKey, filename)]
-      : []),
-    join(ROOT, 'native', crateName, '.build', serverTarget, filename),
-    join(ROOT, 'native', crateName, '.build', buildTargetKey, filename),
-    ...(crateName === 'provider-exec'
-      ? [
-          ...(serverTarget === 'linux-x64-glibc'
-            ? [
-                join(
-                  ROOT,
-                  'out',
-                  'orcad-prebuilds',
-                  'linux-x64-glibc217',
-                  'provider-exec',
-                  filename
-                )
-              ]
-            : []),
-          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, 'provider-exec', filename)
-        ]
-      : []),
-    ...(crateName === 'journal-file-lock'
-      ? [
-          ...(serverTarget === 'linux-x64-glibc'
-            ? [join(ROOT, 'out', 'orcad-prebuilds', 'linux-x64-glibc217', filename)]
-            : []),
-          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, filename)
-        ]
-      : [])
-  ]
-  const hostFallbacks = isHostTarget
-    ? [
-        ...(explicitDir ? [join(explicitDir, filename)] : []),
-        join(ROOT, 'native', crateName, '.build', targetArch, filename),
-        join(ROOT, 'native', crateName, '.build', filename),
-        join(ROOT, 'native', crateName, 'target', 'release', filename),
-        join(ROOT, 'native', crateName, 'target', 'debug', filename)
-      ]
-    : []
-  return [...targetQualified, ...hostFallbacks].find((candidate) => existsSync(candidate)) ?? null
-}
+const resolveRustBinary = (crateName, binName) =>
+  findOrcadNativeHelper(crateName, `${binName}${exeSuffix}`, {
+    root: ROOT,
+    serverTarget,
+    buildTargetKey,
+    targetArch,
+    isHostTarget
+  })
 
 const allowUnsafeOutDir =
   argv.includes('--allow-unsafe-out-dir') || process.env.ORCAD_BUN_ALLOW_UNSAFE_OUT_DIR === '1'
 // Generous: a first run of a fresh ~100MB binary can sit behind an AV/Gatekeeper scan on CI.
 const SMOKE_PROBE_TIMEOUT_MS = 60_000
 const SMOKE_SHUTDOWN_TIMEOUT_MS = 15_000
+const aotOrderConfig = resolveOrcadAotOrderConfig({ argv, root: ROOT, bunExecutable, enableAot })
+const ORCAD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
+const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
+const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
+const baseBunArgs = [
+  'build',
+  join(ROOT, ORCAD_BUN_ENTRY_POINT),
+  '--compile',
+  '--minify',
+  '--no-compile-autoload-dotenv',
+  '--no-compile-autoload-bunfig',
+  '--define',
+  `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
+  '--define',
+  `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
+  // Bun aliases import.meta.env to process.env, so an undefined MODE would follow the host's environment.
+  ...Object.entries(ORCAD_PRODUCTION_DEFINES).flatMap(([name, value]) => [
+    '--define',
+    `${name}=${value}`
+  ]),
+  ...(enableAot
+    ? [
+        '--aot',
+        ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
+        ...(enableTrim ? ['--trim'] : []),
+        ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])
+      ]
+    : []),
+  // Native --aot compiles directly for the host without fetching remote cross-compile targets.
+  ...(!enableAot && effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
+  ...bunExternalModules.flatMap((mod) => ['--external', mod])
+]
+if (aotOrderConfig.recordOrder) {
+  recordOrcadAotOrderProfile({
+    bunExecutable,
+    root: ROOT,
+    baseBunArgs,
+    orderFilePath: aotOrderConfig.orderFilePath,
+    rootPackageVersion
+  })
+  process.exit(0)
+}
 assertSafeOrcadBunOutDir(outDir, {
   root: ROOT,
   tmpDir: tmpdir(),
@@ -186,24 +208,13 @@ assertSafeOrcadBunOutDir(outDir, {
 })
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(join(outDir, 'bin'), { recursive: true })
-
-// 1. Compile the main `orcad` executable via `bun build --compile`.
-// Disable CWD `.env` and `bunfig.toml` autoloading so an untrusted working directory cannot inject preload scripts or env vars.
-const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
 const bunArgs = [
-  'build',
-  join(ROOT, ORCAD_ENTRY_POINT),
-  '--compile',
-  '--minify',
-  '--no-compile-autoload-dotenv',
-  '--no-compile-autoload-bunfig',
-  ...(enableAot ? ['--aot', ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : [])] : []),
+  ...baseBunArgs,
+  ...(aotOrderConfig.useAotOrder ? [`--aot-order=${aotOrderConfig.bunOrderArgPath}`] : []),
   '--outfile',
-  orcadBinPath,
-  ...(effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
-  ...bunExternalModules.flatMap((mod) => ['--external', mod])
+  orcadBinPath
 ]
-const compileResult = spawnSync('bun', bunArgs, { cwd: ROOT, stdio: 'inherit' })
+const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
 if (compileResult.status !== 0) {
   throw new Error(`bun build --compile failed with exit code ${compileResult.status ?? 'unknown'}`)
 }
@@ -213,13 +224,18 @@ if (!isWindowsTarget) {
 verifyNativeBinaryFormat(orcadBinPath, targetPlatform, targetArch, formatOptions)
 const buildHash = createHash('sha256').update(readFileSync(orcadBinPath)).digest('hex').slice(0, 16)
 writeFileSync(join(outDir, '.build-hash'), `${buildHash}\n`)
+writeFileSync(join(outDir, '.aot'), enableAot ? '1\n' : '0\n')
 
 // 2. Stage sibling Rust & native helper binaries into `bin/`.
 for (const [crateName, binName, required] of [
   ['orca-terminal-host', 'orca-terminal-host', true],
   ['orca-sidecar', 'orca-sidecar', true],
   ['journal-file-lock', 'journal-file-lock', true],
-  ['provider-exec', 'orca-provider-exec', !isWindowsTarget]
+  ['provider-exec', 'orca-provider-exec', !isWindowsTarget],
+  ...(orcadTargetShipsWorktreeCowClone(serverTarget)
+    ? [['worktree-cow-clone', 'orca-worktree-cow-clone', true]]
+    : []),
+  ...(targetPlatform === 'darwin' ? [['process-query-macos', 'orca-process-query', true]] : [])
 ]) {
   let source = resolveRustBinary(crateName, binName)
   if (!source && crateName === 'journal-file-lock' && isHostTarget) {
@@ -229,6 +245,27 @@ for (const [crateName, binName, required] of [
       { cwd: ROOT, stdio: 'inherit' }
     )
     if (buildLock.status === 0) {
+      source = resolveRustBinary(crateName, binName)
+    }
+  }
+  if (!source && crateName === 'worktree-cow-clone' && isHostTarget) {
+    source = buildWorktreeCowClone(
+      join(ROOT, 'native', crateName, '.build', serverTarget, binName),
+      targetArch,
+      { glibcFloor: 'server' }
+    )
+  }
+  if (!source && crateName === 'process-query-macos' && process.platform === 'darwin') {
+    const buildQuery = spawnSync(
+      process.execPath,
+      [
+        join(ROOT, 'config/scripts/native-build/macos/build-process-query-macos.mjs'),
+        '--target',
+        `darwin-${targetArch}`
+      ],
+      { cwd: ROOT, stdio: 'inherit' }
+    )
+    if (buildQuery.status === 0) {
       source = resolveRustBinary(crateName, binName)
     }
   }
@@ -246,6 +283,15 @@ for (const [crateName, binName, required] of [
     chmodSync(dest, 0o755)
   }
   verifyNativeBinaryFormat(dest, targetPlatform, targetArch, formatOptions)
+}
+
+if (targetPlatform === 'darwin') {
+  await stageOrcadMacosSqlite({
+    orcadBinPath,
+    serverTarget,
+    targetArch,
+    binDir: process.env.ORCAD_RUST_BIN_DIR ?? join(ROOT, 'out', 'orcad-rust-bins')
+  })
 }
 
 // 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
@@ -353,7 +399,6 @@ if (process.env.ORCAD_OMIT_AGENT_BROWSER === '0') {
   const browserName = orcadAgentBrowserNativeName(targetPlatform, targetArch, browserLibc)
   const browserSrc = join(
     ROOT,
-    'node_modules',
     ...agentBrowserDependencyBinaryPath(targetPlatform, targetArch, browserLibc)
   )
   if (existsSync(browserSrc)) {
@@ -362,7 +407,9 @@ if (process.env.ORCAD_OMIT_AGENT_BROWSER === '0') {
     if (!isWindowsTarget) {
       chmodSync(browserDest, 0o755)
     }
-    verifyNativeBinaryFormat(browserDest, targetPlatform, targetArch, formatOptions)
+    // agent-browser has no win32-arm64 build; Windows ARM64 runs the x64 one.
+    const browserArch = isWindowsTarget ? 'x64' : targetArch
+    verifyNativeBinaryFormat(browserDest, targetPlatform, browserArch, formatOptions)
     stagedAgentBrowserFilename = browserName
   }
 }
@@ -380,7 +427,7 @@ const fullVersion = computeOrcadFullVersion(outDir, {
 writeFileSync(join(outDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`)
 
 console.log(
-  `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, buildHash=${buildHash})`
+  `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, aot=${enableAot ? 'on' : 'off'}, aotOrder=${aotOrderConfig.useAotOrder ? 'on' : 'off'}, trim=${enableTrim ? 'on' : 'off'}, buildHash=${buildHash})`
 )
 
 // 5. Optional end-to-end smoke test (boots the compiled binary from an empty temp cwd).
@@ -408,6 +455,42 @@ if (shouldSmoke) {
     ) {
       throw new Error(
         `Version check failed (expected ${fullVersion}): status=${versionCheck.status} signal=${versionCheck.signal} error=${versionCheck.error?.message ?? 'none'} stdout=${versionCheck.stdout} stderr=${versionCheck.stderr}`
+      )
+    }
+    const cliVersionCheck = spawnSync(orcadBinPath, ['--orca-internal-child', 'cli', '--version'], {
+      cwd: isolatedCwd,
+      encoding: 'utf8',
+      timeout: SMOKE_PROBE_TIMEOUT_MS
+    })
+    if (
+      cliVersionCheck.error ||
+      cliVersionCheck.status !== 0 ||
+      cliVersionCheck.stdout.trim() !== rootPackageVersion
+    ) {
+      throw new Error(
+        `Internal CLI version check failed (expected ${rootPackageVersion}): status=${cliVersionCheck.status} signal=${cliVersionCheck.signal} error=${cliVersionCheck.error?.message ?? 'none'} stdout=${cliVersionCheck.stdout} stderr=${cliVersionCheck.stderr}`
+      )
+    }
+    const sqliteVersion = verifyOrcadSqlite(orcadBinPath, {
+      cwd: isolatedCwd,
+      timeout: SMOKE_PROBE_TIMEOUT_MS
+    })
+    const ownerAdmissionCheck = spawnSync(
+      orcadBinPath,
+      ['--orca-internal-child', 'owner-admission', '[]'],
+      {
+        cwd: isolatedCwd,
+        encoding: 'utf8',
+        timeout: SMOKE_PROBE_TIMEOUT_MS
+      }
+    )
+    if (
+      ownerAdmissionCheck.error ||
+      ownerAdmissionCheck.status !== 0 ||
+      ownerAdmissionCheck.stdout.trim() !== 'CLEAR'
+    ) {
+      throw new Error(
+        `Internal owner-admission check failed: status=${ownerAdmissionCheck.status} stdout=${ownerAdmissionCheck.stdout} stderr=${ownerAdmissionCheck.stderr}`
       )
     }
     const preflight = spawnSync(orcadBinPath, ['--orcad-native-preflight'], {
@@ -507,9 +590,10 @@ if (shouldSmoke) {
       })
     })
     console.log(
-      '[build-orcad-bun] Smoke test PASSED (preflight + load-check + live `orcad serve`).'
+      `[build-orcad-bun] Smoke test PASSED (sqlite ${sqliteVersion} + preflight + load-check + live \`orcad serve\`).`
     )
   } finally {
-    rmSync(isolatedCwd, { recursive: true, force: true })
+    // On Windows the killed server's children can hold this folder briefly.
+    rmSync(isolatedCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }

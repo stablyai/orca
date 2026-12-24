@@ -25,11 +25,12 @@ type SshTargetListProps = {
   totalBySource: Record<SshTargetGroupId, number>
   connectionStates: ReadonlyMap<string, SshConnectionState>
   testingIds: ReadonlySet<string>
+  passedIds: ReadonlySet<string>
   busyActionForTarget: (targetId: string) => SshTargetBusyAction | undefined
   selection: SshTargetSelection
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
-  onTest: (targetId: string) => void | Promise<void>
+  onTest: (targetId: string) => Promise<void>
   onEdit: (target: SshTarget) => void
   onRemove: (target: SshTarget) => void
   onServerChanged: () => void
@@ -66,6 +67,7 @@ export function SshTargetList({
   totalBySource,
   connectionStates,
   testingIds,
+  passedIds,
   busyActionForTarget,
   selection,
   onConnect,
@@ -154,6 +156,7 @@ export function SshTargetList({
                     target={target}
                     state={connectionStates.get(target.id)}
                     testing={testingIds.has(target.id)}
+                    testPassed={passedIds.has(target.id)}
                     busyAction={busyActionForTarget(target.id)}
                     selected={selection.selected.has(target.id)}
                     onSelectClick={selection.click}
