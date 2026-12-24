@@ -23,6 +23,7 @@ import {
 import { cancelLocalGeneration } from '../../text-generation/execution/source-control-generation-lanes'
 import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import {
   fingerprintLookupEnv,
   resolveSidecarCandidates,
@@ -61,6 +62,7 @@ export type SidecarPromptSuggestionRunInput = {
   >
   generateNativeText?: StructuredAgentSessionAdapter['generateText']
   agentEnvResolvers?: CommitMessageAgentEnvironmentResolvers
+  logger?: StructuredAgentSessionLogger
   signal?: AbortSignal
   shouldExecute?: () => boolean
 }
@@ -70,6 +72,14 @@ export async function runSidecarPromptSuggestion(
 ): Promise<string | null> {
   const isAuto = input.predictor?.mode !== 'agent'
   const candidates = resolveSidecarCandidates(input.predictor, input.settings.disabledTuiAgents)
+  if (!isAuto && candidates.length === 0 && input.predictor?.mode === 'agent') {
+    input.logger?.warn('Configured sidecar prompt suggestion predictor is disabled', {
+      scope: 'prompt-suggestion-sidecar',
+      sessionId: input.record.sessionId,
+      agentId: input.predictor.agentId
+    })
+    return null
+  }
   const fullPrompt = buildSidecarPromptSuggestionTaskPrompt(input.conversationStateXml)
   const hostTag = input.record.location.wslDistro ?? 'local'
 
@@ -89,6 +99,13 @@ export async function runSidecarPromptSuggestion(
       return null
     }
     if (outcome.kind === 'unavailable') {
+      if (!isAuto) {
+        input.logger?.warn('Configured sidecar prompt suggestion predictor is unavailable', {
+          scope: 'prompt-suggestion-sidecar',
+          sessionId: input.record.sessionId,
+          agentId: candidate.agentId
+        })
+      }
       continue
     }
     if (outcome.kind === 'failed') {

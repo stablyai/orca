@@ -139,6 +139,8 @@ export type ConnectorMessage = {
   choice?: ConnectorChoiceRef
   /** Inline images already saved in this host's attachment store for the turn to see. */
   images?: readonly string[]
+  /** Async question id this delivery answers; refused if closed before admission. */
+  answerAsyncQuestionId?: string
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */
@@ -160,7 +162,9 @@ export type ConnectorStartInput = Pick<
 
 export type ConversationStart = { conversation: ConversationKey; initial: Delivery }
 
-export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Delivery {
+export type Refused = Extract<Delivery, { outcome: 'refused' }>
+
+export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Refused {
   return { outcome: 'refused', reason, ...(failure ? { failure } : {}) }
 }
 

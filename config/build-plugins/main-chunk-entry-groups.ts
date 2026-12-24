@@ -200,6 +200,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`, priority: 9.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`, priority: 9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`, priority: 8 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`, priority: 7 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 6 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`, priority: 5.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugins`, priority: 5 }
