@@ -75,6 +75,19 @@ async function listLocalWorkerPage(
   }
   const limit = params.limit ?? ORCHESTRATION_FLEET_PAGE_MAX
   let cursor: WorkerListCursor | null = params.cursor ? decodeWorkerListCursor(params.cursor) : null
+  if (
+    cursor &&
+    cursor.version !== 3 &&
+    cursor.inventory &&
+    ((cursor.inventory.runId ?? undefined) !== params.run ||
+      (cursor.inventory.worktreeId ?? undefined) !== params.worktreeId ||
+      (cursor.inventory.terminalState ?? undefined) !== params.terminalState)
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A worker-list cursor must be reused with the same Run, workspace, and terminal-state filter.'
+    )
+  }
   if (cursor?.version === 3) {
     // Pin the v3 snapshot before awaiting the off-main reader so concurrent filtered listings
     // cannot evict it from the bounded store while the database read is in flight.
