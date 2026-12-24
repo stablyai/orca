@@ -3,71 +3,76 @@ import { openCodexThread } from '../../structured/threads/codex-structured-threa
 import { toCodexAppServerResponseError } from '../codex-app-server-request-error'
 import { chat, fakeCodex, launch, startThread } from './codex-shared-server-pool-fixture'
 
-const localWriterError = (threadId: string, code = -32603) =>
+// Codex 0.174's reply once saving a thread failed while closing it.
+const stuckWriterError = (threadId: string) =>
   toCodexAppServerResponseError('thread/resume', {
-    code,
+    code: -32603,
     message: `error resuming thread: Fatal error: Failed to initialize session: invalid thread-store request: thread ${threadId} already has a live local writer`
   })
 
-it('recovers the same conversation after its local writer releases and leaves a neighboring chat running', async () => {
-  const { connect, pool, servers } = fakeCodex('ends', 'exited', true, {
+it('drains the server stuck on a conversation without interrupting its other chat', async () => {
+  const { pool, servers } = fakeCodex('ends', 'exited', true, {
     deferUnloads: true,
     rejectOtherWriters: true
   })
-  const original = await pool.open(launch(), chat().handlers, { sessionId: 'a', skillRoots: [] })
-  const neighbor = await pool.open(launch(), chat().handlers, { sessionId: 'b', skillRoots: [] })
+  const open = (sessionId: string) =>
+    pool.open(launch(), chat().handlers, { sessionId, skillRoots: [] })
+  const original = await open('a')
+  const neighbor = await open('b')
   const threadId = await startThread(original)
-  const neighborThread = await startThread(neighbor)
-  const shared = servers[0]!
+  await startThread(neighbor)
+  const stuck = servers[0]!
   await original.close()
-  const dedicated = await connect(launch())
-  const refused = Promise.withResolvers<void>()
-  const resumed = openCodexThread(
-    {
-      request: async (method, params, options) => {
-        try {
-          return await dedicated.request(method, params, options)
-        } catch {
-          refused.resolve()
-          throw localWriterError(threadId)
-        }
-      }
-    },
-    { cwd: '/work', resumeThreadId: threadId, supersedeIfUnsaved: true },
-    null
-  ).catch((error: unknown) => error)
-  try {
-    await refused.promise
-    expect(shared.hasWriter(threadId)).toBe(true)
-    expect(servers[1]!.hasWriter(threadId)).toBe(false)
-    shared.finishUnload(threadId)
-    await expect(resumed).resolves.toMatchObject({ threadId })
-    expect(shared.hasWriter(threadId)).toBe(false)
-    expect(servers[1]!.hasWriter(threadId)).toBe(true)
-    expect(neighbor.closed).toBe(false)
-    expect(shared.hasWriter(neighborThread)).toBe(true)
-  } finally {
-    shared.finishUnload(threadId)
-    await neighbor.close()
-    shared.finishUnload(neighborThread)
-    await dedicated.close()
-  }
+  // Codex reports the thread closed although its writer stays.
+  stuck.handlers.onNotification?.('thread/closed', { threadId })
+  const resume = { cwd: '/work', resumeThreadId: threadId, supersedeIfUnsaved: true }
+
+  const reopened = await open('a')
+  expect(servers).toHaveLength(1)
+  await expect(
+    openCodexThread(
+      {
+        request: () => Promise.reject(stuckWriterError(threadId)),
+        markOutdated: reopened.markOutdated
+      },
+      resume,
+      null
+    )
+  ).rejects.toMatchObject({ reason: 'conversationHeldByOrcaServer' })
+  await reopened.close()
+
+  const fresh = await open('a')
+  expect(servers).toHaveLength(2)
+  await expect(openCodexThread(fresh, resume, null)).rejects.toMatchObject({
+    reason: 'conversationHeldByOrcaServer'
+  })
+  expect(neighbor.closed).toBe(false)
+
+  await neighbor.close()
+  await new Promise(setImmediate)
+  // The stuck server has exited, so a writer that remains is not Orca's.
+  await expect(openCodexThread(fresh, resume, null)).rejects.toMatchObject({
+    reason: 'conversationOpenElsewhere'
+  })
+  stuck.finishUnload(threadId)
+  await expect(openCodexThread(fresh, resume, null)).resolves.toMatchObject({ threadId })
+  await fresh.close()
 })
 
-it('retains a busy saved conversation as a recoverable ownership refusal', async () => {
-  const failure = localWriterError('saved-thread')
-  const result = openCodexThread(
-    {
-      request: async () => {
-        throw failure
-      }
-    },
-    { cwd: '/work', resumeThreadId: 'saved-thread', supersedeIfUnsaved: true },
-    null
-  )
-  await expect(result).rejects.toMatchObject({
-    name: 'AgentSessionAcquisitionRefusal',
-    reason: 'conversationOpenElsewhere',
-    cause: failure
-  })
+it('leaves the server alone when the refusal names another thread', async () => {
+  const failure = stuckWriterError('other-thread')
+  let outdated = false
+  await expect(
+    openCodexThread(
+      {
+        request: () => Promise.reject(failure),
+        markOutdated: () => {
+          outdated = true
+        }
+      },
+      { cwd: '/work', resumeThreadId: 'saved-thread' },
+      null
+    )
+  ).rejects.toBe(failure)
+  expect(outdated).toBe(false)
 })

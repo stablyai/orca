@@ -11,6 +11,7 @@ const THREAD_CLOSE_TIMEOUT_MS = 10_000
 const pendingByThread = new Map<string, Set<Promise<boolean>>>()
 const releasesByThread = new Map<string, Set<Promise<void>>>()
 const unconfirmedByThread = new Map<string, Set<CodexThreadClosings>>()
+const stuckByThread = new Map<string, Set<CodexThreadClosings>>()
 const groupsByThread = new Map<string, Set<Set<string>>>()
 type ThreadGroup = { owners: Set<string>; pending: Set<string>; forgets: (() => void)[] }
 const hasAll = (sup: Set<string>, sub: Iterable<string>) => [...sub].every((id) => sup.has(id))
@@ -40,6 +41,7 @@ export class CodexThreadClosings {
   private readonly finishByThread = new Map<string, (confirmed?: boolean) => void>()
   private readonly promiseByThread = new Map<string, Promise<boolean>>()
   private readonly unconfirmed = new Map<string, () => void>()
+  private readonly stuck = new Map<string, () => void>()
   private readonly groups = new Set<ThreadGroup>()
   private disposed = false
 
@@ -106,6 +108,13 @@ export class CodexThreadClosings {
     this.finishByThread.get(threadId)?.(true)
   }
 
+  /** Codex reported the thread closed but still holds its file; only the server's exit frees it. */
+  markStuck(threadId: string): void {
+    if (!this.disposed && !this.stuck.has(threadId)) {
+      this.stuck.set(threadId, trackPending(stuckByThread, threadId, this))
+    }
+  }
+
   dispose(): void {
     this.disposed = true
     for (const finish of this.finishByThread.values()) {
@@ -113,6 +122,8 @@ export class CodexThreadClosings {
     }
     this.unconfirmed.forEach((forget) => forget())
     this.unconfirmed.clear()
+    this.stuck.forEach((forget) => forget())
+    this.stuck.clear()
     this.groups.forEach((entry) => this.dropGroup(entry))
   }
 
@@ -151,6 +162,11 @@ export class CodexThreadClosings {
     this.promiseByThread.set(threadId, promise)
     return finish
   }
+}
+
+/** Whether a shared server Orca still runs holds the thread's file for good. */
+export function codexThreadStuckOnOrcaServer(threadId: string): boolean {
+  return stuckByThread.has(threadId)
 }
 
 export async function waitForCodexThreadClosings(
