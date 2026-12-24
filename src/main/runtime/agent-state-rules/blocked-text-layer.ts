@@ -41,7 +41,7 @@ export function findTerminalWaitBlockedSignal(
   }
   const signal = findBlockedSignalInLiveWindow(normalized)
   // Convert the live-window index to full-tail coordinates for ready-header comparison.
-  return signal === null ? null : { reason: signal.reason, index: signal.index + windowStart }
+  return signal === null ? null : { ...signal, index: signal.index + windowStart }
 }
 
 export function isUnblockedAfter(normalized: string, readyIndex: number | null): boolean {

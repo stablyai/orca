@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { loadHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import { appendNormalizedToTailBuffer } from '../output/tail/terminal-tail-buffer'
 import { EMPTY_TAIL_LINE_RING } from '../output/tail/terminal-line-ring'
@@ -63,5 +65,31 @@ describe('detectTerminalWaitBlockedReason', () => {
     expect(
       detectTerminalWaitBlockedReason('The menu says "A new Vibe release" and "Update now".\n>')
     ).toBeNull()
+  })
+
+  it('ends an exited Vibe update menu at a shell prompt that sends no shell markers', async () => {
+    await loadHeadlessEmulator()
+    const runtime = new OrcaRuntimeService()
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'zsh',
+      getSize: () => ({ cols: 40, rows: 40 })
+    })
+    runtime.registerPty('pty-vibe', 'wt-vibe')
+    const handle = 'term-vibe'
+    runtime.registerPreAllocatedHandleForPty('pty-vibe', handle)
+    try {
+      runtime.onPtyData('pty-vibe', `\x1b[?1049h${VIBE_UPDATE_MENU}`, 10_000)
+      expect(await runtime.getTerminalInteractiveWait(handle)).toMatchObject({
+        reason: 'agent-update-prompt'
+      })
+
+      runtime.onPtyData('pty-vibe', '\x1b[?1049l\r\n~/repo $ ', 10_001)
+      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
+      expect((await runtime.getTerminalAgentStatus(handle)).status).not.toBe('permission')
+    } finally {
+      await runtime.onPtyExit('pty-vibe', 0)
+    }
   })
 })

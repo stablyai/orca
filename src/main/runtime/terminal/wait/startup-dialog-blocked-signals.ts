@@ -1,4 +1,4 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { BlockedTextSignal } from '../../agent-state-rules/agent-state-text-anchors'
 
 // Match rows by their first ·, before provisional startup mistakes it for a chat footer.
 // Codex 0.157+ cell-diff painting corrupts heading text; fixed key/update rows survive.
@@ -49,10 +49,8 @@ function findDialogIndex(
 }
 
 // Startup dialogs own Enter before chat exists; submitting a brief could accept Update now instead.
-export function findStartupDialogBlockedSignals(
-  normalized: string
-): { reason: RuntimeTerminalWaitBlockedReason; index: number }[] {
-  const candidates: { reason: RuntimeTerminalWaitBlockedReason; index: number }[] = []
+export function findStartupDialogBlockedSignals(normalized: string): BlockedTextSignal[] {
+  const candidates: BlockedTextSignal[] = []
   const updateIndex = findDialogIndex(
     normalized,
     'update available',
@@ -68,7 +66,11 @@ export function findStartupDialogBlockedSignals(
     const options = sliceFromMatch(normalized.slice(vibeUpdateIndex), VIBE_UPDATE_NOW_RE)
     const fromKeyRow = sliceFromMatch(options, VIBE_UPDATE_KEY_ROW_RE)
     if (fromKeyRow !== '' && !VIBE_COMPOSER_RE.test(fromKeyRow)) {
-      candidates.push({ reason: 'agent-update-prompt', index: vibeUpdateIndex })
+      candidates.push({
+        reason: 'agent-update-prompt',
+        index: vibeUpdateIndex,
+        alternateScreenOnly: true
+      })
     }
   }
   const cwdIndex = normalized.lastIndexOf('choose working directory to')
