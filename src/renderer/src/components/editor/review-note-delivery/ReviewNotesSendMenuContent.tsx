@@ -1,28 +1,12 @@
-import {
-  useAppStateValue,
-  useAppStateView,
-  useAppStateViewActive
-} from '@/store/retained-views/app-state-view'
-import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { toast } from 'sonner'
-import { shallow, useShallow } from '@/store/shallow'
-import {
-  selectLiveAgentStatusEntriesForWorktree,
-  selectTerminalLayoutsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import {
-  selectRuntimePaneTitlesForWorktree,
-  selectLivePtyIdsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import { useAppStore } from '@/store/index'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
-import {
-  useWorktreeStructuredChatTabNames,
-  getStructuredChatTabNames
-} from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { getStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { QuickLaunchAgentMenuItems } from '@/components/agent/launch-menu/AgentMenuItems'
 import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
@@ -39,16 +23,15 @@ import {
 import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
-import { selectFolderAncestors } from '@/components/bots/use-worktree-bot'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { CrossWorkspaceNotesDiffMetadata } from '@/lib/agent-session/messaging/cross-workspace-notes-context'
 import {
   findParentBotAndHome,
@@ -62,8 +45,9 @@ import {
   dispatchNotesToSiblingTarget,
   sourceAgentLabels
 } from './review-notes-bot-family-send'
+import type { OrderedSendTarget } from './review-notes-send-target-order'
+import { useNotesSendTargets } from './use-notes-send-targets'
 import React, { useCallback, useMemo } from 'react'
-import { orderSendTargetsByWorktreeAgentRows } from './review-notes-send-target-order'
 
 const NO_ANCESTOR_FOLDERS: readonly FolderWorkspace[] = []
 
@@ -73,6 +57,7 @@ export function ReviewNotesSendMenuContent({
   prompt,
   imagePaths,
   diffContext,
+  placement,
   promptDelivery = 'submit-after-ready',
   launchSource = 'notes_send',
   canSendPrompt,
@@ -88,6 +73,8 @@ export function ReviewNotesSendMenuContent({
   imagePaths?: readonly string[]
   /** Optional diff review metadata preserved when sending outside the current workspace. */
   diffContext?: CrossWorkspaceNotesDiffMetadata | null
+  /** The other workspace showing these notes, whose agents get their own spelling of the paths. */
+  placement?: { workspaceId: string; prompt: string } | null
   /** 'add-to-chat' puts the prompt where the picked or new agent takes input, never sending it. */
   mode?: 'send' | 'add-to-chat'
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
@@ -103,10 +90,19 @@ export function ReviewNotesSendMenuContent({
   const botsEnabled = useBotsEnabled()
 
   const viewActive = useAppStateViewActive()
-  const store = useAppStateView()
-  const agentRows = useWorktreeAgentRows(worktreeId)
   const now = useNow(30_000, viewActive)
-  const worktree = useAppStateValue(
+  const orderedSendTargets = useNotesSendTargets(worktreeId)
+  const worktree = useAppStoreFields(
+    [
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'detectedWorktreesByRepo',
+      'floatingWorkspacePath',
+      'folderWorkspaces',
+      'projectGroups',
+      'repos',
+      'worktreesByRepo'
+    ],
     useShallow((state) => {
       const row = selectKnownWorktreeById(state, worktreeId)
       return row
@@ -118,63 +114,29 @@ export function ReviewNotesSendMenuContent({
         : null
     })
   )
-  const ancestorFolders = useAppStateValueWithHostStatuses((state, statuses) =>
-    mode === 'send' && botsEnabled && worktree
-      ? selectFolderAncestors(state, statuses, worktree)
-      : NO_ANCESTOR_FOLDERS
+  const runtimeStatuses = useRuntimeStatusByEnvironmentId()
+  const ancestorFolders = useAppStoreFields(
+    [
+      'worktreesByRepo',
+      'worktreeLineageById',
+      'crossStoreLineageByStoreKey',
+      'ownLineageInstallationId',
+      'removedRuntimeEnvironmentIds',
+      'pendingSidebarParents',
+      'workspaceLineageByChildKey',
+      'folderWorkspaces'
+    ],
+    (state) =>
+      mode === 'send' && botsEnabled && worktree
+        ? (selectFolderAncestorsByIdentity(state, runtimeStatuses).get(
+            getWorktreeHostIdentity(worktree)
+          ) ?? NO_ANCESTOR_FOLDERS)
+        : NO_ANCESTOR_FOLDERS
   )
   const bots = useBots(ancestorFolders.length > 0)
   const parentBotAndHome = useMemo(
     () => (ancestorFolders.length > 0 ? findParentBotAndHome(ancestorFolders, bots) : null),
     [ancestorFolders, bots]
-  )
-  const tabsKey = useAppStoreEntry('unifiedTabsByWorktree', worktreeId)
-  const chatNames = useWorktreeStructuredChatTabNames(worktree, tabsKey, true)
-  const selectTargets = useMemo(() => {
-    let inputs: unknown[] = []
-    let previous: NotesSendAgentTarget[] = []
-    return (state: ReturnType<typeof store.getState>, statuses: RuntimeStatuses) => {
-      const nextInputs = [
-        state.tabsByWorktree[worktreeId],
-        state.unifiedTabsByWorktree[worktreeId],
-        selectLiveAgentStatusEntriesForWorktree(state, worktreeId),
-        selectTerminalLayoutsForWorktree(state, worktreeId),
-        selectLivePtyIdsForWorktree(state, worktreeId),
-        selectRuntimePaneTitlesForWorktree(state, worktreeId),
-        selectSendApprovalGuardEnvironmentIds(statuses),
-        state.agentStatusEpoch
-      ]
-      if (shallow(inputs, nextInputs)) {
-        return previous
-      }
-      inputs = nextInputs
-      // A narrow projection: only the fields target derivation reads, with the view's guard set.
-      const next = deriveNotesSendAgentTargets(
-        {
-          agentStatusByPaneKey: state.agentStatusByPaneKey,
-          tabsByWorktree: state.tabsByWorktree,
-          unifiedTabsByWorktree: state.unifiedTabsByWorktree,
-          terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-          ptyIdsByTabId: state.ptyIdsByTabId,
-          runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
-          sendApprovalGuardEnvironmentIds: selectSendApprovalGuardEnvironmentIds(statuses)
-        },
-        worktreeId,
-        chatNames
-      )
-      if (
-        next.length !== previous.length ||
-        next.some((target, i) => !shallow(target, previous[i]))
-      ) {
-        previous = next
-      }
-      return previous
-    }
-  }, [worktreeId, chatNames])
-  const sendTargets = useAppStateValueWithHostStatuses(selectTargets)
-  const orderedSendTargets = useMemo(
-    () => orderSendTargetsByWorktreeAgentRows(sendTargets, agentRows),
-    [agentRows, sendTargets]
   )
 
   const runNotesSend = useCallback(
@@ -246,18 +208,22 @@ export function ReviewNotesSendMenuContent({
     [onPromptHandedOff, onUnconfirmed, t]
   )
 
-  const sendToAgentTarget = (target: NotesSendAgentTarget): void => {
-    if (!hasPrompt || target.status !== 'eligible') {
+  const sendToAgentTarget = (
+    target: NotesSendAgentTarget,
+    workspaceId: string,
+    targetPrompt: string
+  ): void => {
+    if (!targetPrompt.trim() || target.status !== 'eligible') {
       return
     }
 
-    const currentEligibility = resolveCurrentSendTargetEligibility(target, worktreeId)
+    const currentEligibility = resolveCurrentSendTargetEligibility(target, workspaceId)
     if (currentEligibility.status !== 'eligible') {
       toast.message(currentEligibility.disabledReason)
       return
     }
     if (mode === 'add-to-chat') {
-      void addQuoteToAgent(worktreeId, target.messageTarget, prompt).then((result) => {
+      void addQuoteToAgent(workspaceId, target.messageTarget, targetPrompt).then((result) => {
         if (result.status !== 'sent') {
           toast.info(
             activeAgentNotesSendFailureMessage(result.status, {
@@ -277,8 +243,8 @@ export function ReviewNotesSendMenuContent({
     runNotesSend(
       () =>
         sendMessageToAgent({
-          worktreeId,
-          prompt,
+          worktreeId: workspaceId,
+          prompt: targetPrompt,
           imagePaths,
           sourceHostId,
           target: target.messageTarget
@@ -318,7 +284,8 @@ export function ReviewNotesSendMenuContent({
       resolveCurrentSendTargetEligibility
     )
 
-  const showCurrentSectionHeader = orderedSendTargets.length > 0 || !parentBotAndHome
+  const hasCurrentTargets = orderedSendTargets.length > 0 || Boolean(placement)
+  const showCurrentSectionHeader = hasCurrentTargets || !parentBotAndHome
 
   return (
     <>
@@ -329,26 +296,23 @@ export function ReviewNotesSendMenuContent({
             : t('auto.components.editor.ReviewNotesSendMenuContent.03378aea75', 'Send notes to')}
         </DropdownMenuLabel>
       ) : null}
-      {orderedSendTargets.map(({ target, agent }) => {
-        const itemProps = {
-          target,
-          now,
-          disabled: !hasPrompt || target.status !== 'eligible',
-          onSend: sendToAgentTarget
-        }
-        return agent ? (
-          <AgentRowTargetMenuItem key={target.paneKey} {...itemProps} agent={agent} />
-        ) : (
-          <AgentTargetMenuItem key={target.paneKey} {...itemProps} agent={null} name="" />
-        )
-      })}
+      {placement ? (
+        <WorkspaceSendTargets {...placement} now={now} onSend={sendToAgentTarget} />
+      ) : null}
+      <OrderedSendTargetItems
+        targets={orderedSendTargets}
+        workspaceId={worktreeId}
+        prompt={prompt}
+        now={now}
+        onSend={sendToAgentTarget}
+      />
       {mode === 'send' && parentBotAndHome ? (
         <ReviewNotesBotFamilyMenuItems
           bot={parentBotAndHome.bot}
           home={parentBotAndHome.home}
           sourceWorktreeId={worktreeId}
           sourceWorktreeHostId={worktree?.hostId}
-          hasCurrentTargets={orderedSendTargets.length > 0}
+          hasCurrentTargets={hasCurrentTargets}
           hasPrompt={hasPrompt}
           onSendToParentBot={sendToParentBot}
           onSendToSibling={sendToSiblingTarget}
@@ -372,6 +336,57 @@ export function ReviewNotesSendMenuContent({
         disabled={!hasPrompt}
       />
     </>
+  )
+}
+
+function OrderedSendTargetItems({
+  targets,
+  workspaceId,
+  prompt,
+  now,
+  onSend
+}: {
+  targets: readonly OrderedSendTarget[]
+  workspaceId: string
+  prompt: string
+  now: number
+  onSend: (target: NotesSendAgentTarget, workspaceId: string, prompt: string) => void
+}): React.JSX.Element[] {
+  return targets.map(({ target, agent }) => {
+    const itemProps = {
+      target,
+      now,
+      disabled: !prompt.trim() || target.status !== 'eligible',
+      onSend: (picked: NotesSendAgentTarget) => onSend(picked, workspaceId, prompt)
+    }
+    return agent ? (
+      <AgentRowTargetMenuItem key={target.paneKey} {...itemProps} agent={agent} />
+    ) : (
+      <AgentTargetMenuItem key={target.paneKey} {...itemProps} agent={null} name="" />
+    )
+  })
+}
+
+function WorkspaceSendTargets({
+  workspaceId,
+  prompt,
+  now,
+  onSend
+}: {
+  workspaceId: string
+  prompt: string
+  now: number
+  onSend: (target: NotesSendAgentTarget, workspaceId: string, prompt: string) => void
+}): React.JSX.Element {
+  const targets = useNotesSendTargets(workspaceId)
+  return (
+    <OrderedSendTargetItems
+      targets={targets}
+      workspaceId={workspaceId}
+      prompt={prompt}
+      now={now}
+      onSend={onSend}
+    />
   )
 }
 

@@ -401,6 +401,19 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "Se actualizó {{name}}",
+      "automationCreated": "Se creó {{name}}",
+      "title": "Qué cambió",
+      "remembered_one": "{{count}} dato recordado",
+      "remembered_other": "{{count}} datos recordados",
+      "remembered_many": "{{count}} datos recordados"
+    },
+    "card": {
+      "savedForLater": "{{what}} · guardado para más tarde",
+      "moreOptions": "Más opciones",
+      "notNow": "Ahora no"
+    },
     "botContext": {
       "soulUpdated": "Alma actualizada",
       "bothUpdated": "Alma y memoria actualizadas",
@@ -584,6 +597,8 @@
       "unavailable": "Visualización no disponible"
     },
     "notice": {
+      "configurationWarning": "{{agent}}: advertencia de configuración. Ver detalles.",
+      "deprecationNotice": "{{agent}}: aviso de obsolescencia. Ver detalles.",
       "compaction": "Contexto compactado",
       "contextCleared": "Contexto borrado",
       "plan": "Plan",
@@ -712,7 +727,9 @@
       "waitingFor": "Se enviará cuando {{host}} vuelva",
       "waiting": "Se enviará cuando el escritorio vuelva",
       "behind": "En espera: un mensaje anterior necesita atención",
-      "closed": "No se envió antes de cerrar Orca"
+      "closed": "No se envió antes de cerrar Orca",
+      "member": "Envía este mensaje en el chat de grupo.",
+      "unsent": "Sin enviar"
     },
     "receipt": {
       "cancelled": "Cancelado",
@@ -981,7 +998,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Error temporal · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Error temporal · reintentando en {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Error temporal · reintentando ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Error temporal · reintentando (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Error temporal · reintentando (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} alcanzó su límite de uso.",
@@ -1003,11 +1021,18 @@
       "metaResets": "Se restablece: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuar automáticamente",
-      "autoContinueAt": "Continuar automáticamente: {{time}}",
       "autoContinueFailed": "No se pudo cambiar la opción de continuar automáticamente. Vuelve a intentarlo.",
       "providerAccounts": "Cuenta de {{agent}}",
       "providerAccountsNote": "Cambia la cuenta de todos los chats de {{agent}} en este equipo.",
       "accountOutUntil": "Sin cuota hasta {{time}}",
+      "continuesAt": "Se reanudará · {{time}}",
+      "continueAt": "Continuar · {{time}}",
+      "continueOnReset": "Continuar al restablecerse el límite",
+      "sessionReached": "Límite de la sesión alcanzado",
+      "weeklyReached": "Límite semanal alcanzado",
+      "weeklyModelReached": "Límite semanal del modelo alcanzado",
+      "creditsReached": "Límite de uso adicional alcanzado",
+      "limitReached": "Límite de uso alcanzado",
       "accountPercentUsed": "{{value}} % usado"
     },
     "useImageUpload": {
@@ -1119,6 +1144,14 @@
       "hint": "Añade el texto seleccionado al mensaje como cita"
     },
     "botCards": {
+      "step": {
+        "asks": "Esperándote",
+        "done": "Completado",
+        "current": "En curso",
+        "stopped": "En pausa",
+        "failed": "Falló",
+        "todo": "Sin iniciar"
+      },
       "request": {
         "notSentTo": "No enviado a",
         "asked": "Le preguntó a",
@@ -1205,64 +1238,29 @@
         "openMemory": "Abrir memoria"
       },
       "google": {
-        "ended": "Esta configuración de Google terminó.",
         "receipt": {
-          "change": "Cambiar",
-          "dismissed": "✓ Descartado",
-          "imported": "✓ Añadiste el archivo de tu equipo",
-          "chose": "✓ Elegiste {{what}}",
-          "signedInAs": "✓ Sesión iniciada como {{email}}",
-          "signedIn": "✓ Sesión iniciada",
-          "done": "✓ Listo",
-          "takeOver": "✓ {{bot}} se encarga a partir de aquí",
-          "stopped": "Configuración detenida"
+          "change": "Cambiar"
         },
-        "heading": "Conectar Google",
         "path": {
           "title": "¿Cómo lo configuramos?",
-          "why": "Creas tu propia app de Google, así que tu inicio de sesión se queda en tu equipo.",
           "doIt": "Hazlo por mí",
           "guideHere": "Guíame aquí",
           "guideBrowser": "Guíame en mi navegador",
-          "doItNote": "{{bot}} hace los clics",
-          "guideHereNote": "Haces clic tú, en Orca",
-          "guideBrowserNote": "Haces clic tú, en tu navegador"
+          "doItNote": "{{bot}} hace los clics"
         },
-        "notNow": "Ahora no",
         "progress": {
           "heading": "Configurando Google",
-          "done": "Listo",
-          "waiting": "Esperándote",
-          "working": "Trabajando",
-          "stopped": "Detenida",
-          "doneCount": "{{count}} pasos completados",
-          "more": "+ {{count}} pasos más"
-        },
-        "account": {
-          "title": "¿Qué cuenta de Google uso?",
-          "personal": "Cuenta personal",
-          "work": "Cuenta de trabajo",
-          "note": "Todas las páginas de Google Cloud se abren con la cuenta que elijas."
-        },
-        "services": {
-          "title": "¿Qué servicios de Google uso?",
-          "note": "Con cualquiera de ellos, puedo encontrar personas por su nombre. Puedes añadir más después."
+          "waiting": "Esperándote"
         },
         "continue": "Continuar",
         "connect": {
-          "titleAccount": "Inicia sesión para conectar {{email}}",
-          "title": "Inicia sesión para conectar",
-          "onComputer": "Inicia sesión en Google en Orca, en tu equipo.",
           "signIn": "Iniciar sesión en Google"
         },
-        "movedDown": "Continúa más abajo.",
         "connected": {
-          "heading": "Google conectado",
-          "canUse": "{{bot}} puede usar {{services}}."
+          "heading": "Google conectado"
         },
         "copied": "Copiado. Envíalo a tu administrador de Google.",
         "action": {
-          "onComputer": "Para «{{action}}», usa Orca en tu equipo.",
           "makeNewKey": "Crear una clave nueva",
           "importKey": "Importar un archivo de clave",
           "allow": "Permitir {{services}}",
@@ -1279,9 +1277,6 @@
         "otherAccount": "Cambiar de cuenta",
         "letMe": "Este lo hago yo",
         "step": {
-          "headingCount": "Tu turno · {{n}} de {{total}}",
-          "watching": "Observando la página",
-          "onComputer": "Haz esto en Google Cloud, en tu equipo.",
           "account": "Iniciar sesión en Google",
           "project": "Crear un proyecto",
           "apis": "Activar {{services}}",
@@ -1292,14 +1287,10 @@
           "connect": "Conectar y verificar"
         },
         "done": "Listo",
-        "takeOver": "Sigue tú desde aquí",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Calendar",
-          "files": "Drive, Docs y Sheets",
-          "gmailDescription": "Busca y lee correo, escribe borradores y envía cuando tú lo digas",
-          "calendarDescription": "Ve, crea y mueve eventos",
-          "filesDescription": "Busca, lee y edita archivos"
+          "files": "Drive, Docs y Sheets"
         },
         "notes": {
           "project": {
@@ -1309,15 +1300,6 @@
           "apis": {
             "project": "Comprueba que el proyecto de arriba es el que acabas de crear.",
             "enable": "Haz clic en <b>Siguiente</b> y luego en <b>Habilitar</b>."
-          },
-          "branding": {
-            "start": "Haz clic en <b>Comenzar</b>.",
-            "name": "Nombre de la app: <b>Orca</b>, y tu correo como correo de asistencia.",
-            "external": "Público: <b>Externo</b>.",
-            "internal": "Público: <b>Interno</b>.",
-            "either": "Público: <b>Externo</b> para una cuenta de Gmail, <b>Interno</b> para una cuenta de trabajo.",
-            "contact": "Tu correo como correo de contacto.",
-            "agree": "Marca <b>Acepto la Política de Datos del Usuario de los Servicios de las APIs de Google</b> y luego <b>Crear</b>."
           },
           "links": {
             "domain": "En <b>Dominio de la aplicación</b>, pega los enlaces de la página principal y de la política de privacidad.",
@@ -1337,7 +1319,6 @@
         "blocker": {
           "stoppedWhy": "Configuración detenida: {{reason}}",
           "stopped": "Configuración detenida.",
-          "paused": "La configuración se pausó en el paso «{{step}}». Todo lo hecho hasta ahora está guardado.",
           "yourTurn": "Tu turno: {{step}}.",
           "noKey": "Orca necesita primero la clave de la app.",
           "keyGone": "La clave de esta app ya no funciona: se eliminó en Google Cloud.",
@@ -1349,7 +1330,6 @@
           "adminBlocked": "El administrador de Google de tu empresa bloqueó {{services}}.",
           "checkFailed": "Orca no pudo comprobar {{services}}."
         },
-        "ownerStep": "Paso {{step}} de 3",
         "adminRequest": "Por favor, marca esta app de Google como De confianza en la Consola de administración (Seguridad › Controles de API › Gestionar el acceso de aplicaciones de terceros): {{clientId}}"
       },
       "importDone": {
@@ -1375,60 +1355,31 @@
         "askedMany": "Se pidió importar {{count}} elementos"
       },
       "composio": {
-        "heading": "Composio",
-        "step": "Paso {{index}} de {{total}}",
         "setUpTitle": "{{app}} necesita una configuración única en Composio",
-        "setUpDeveloperApp": "Crea una app de desarrollador en el sitio para desarrolladores de {{app}}. La página de {{app}} en Composio explica cómo.",
         "setUpAuthConfig": "En Composio, abre Auth Configs, añade una para {{app}} y pega las claves de tu app de desarrollador.",
-        "setUpCheckAgain": "Vuelve aquí y elige Verificar de nuevo.",
-        "setUpNotYet": "Composio aún no tiene ninguna Auth Config para {{app}}.",
         "openAuthConfigs": "Abrir Auth Configs",
         "appGuide": "Página de {{app}}",
         "checkAgain": "Verificar de nuevo",
         "connectTitle": "Conectar {{app}}",
         "connecting": "Esperando a que termines de iniciar sesión en tu navegador",
-        "connectKeyNote": "Abre Composio para introducir tu clave de API de {{app}}. La guarda Composio, no Orca.",
-        "connectNote": "Abre el inicio de sesión de {{app}} desde Composio en tu navegador. Composio guarda este inicio de sesión, no Orca.",
-        "signInOnComposio": "Inicia sesión en {{app}} en la página de Composio.",
         "openAgain": "Abrir de nuevo",
-        "cancel": "Cancelar",
         "keyFirst": "Primero añade tu clave de Composio.",
-        "connect": "Conectar {{app}}",
-        "byHandCopy": "Copia la dirección de {{bot}}.",
-        "byHandPaste": "En Composio, abre los ajustes de tu proyecto, luego Webhooks, y pégala.",
         "byHandOpen": "Abrir Composio",
         "byHandDone": "Listo",
-        "byHandDoneNote": "Después, Orca activa {{trigger}} y guarda el secreto de firma de Composio.",
-        "eventsTitle": "Haz que Composio llame a {{bot}} con {{trigger}}",
-        "eventsReplaceNote": "Tu proyecto de Composio ya envía sus eventos a otra dirección. Si configuras esto, se enviarán aquí y esa dirección dejará de recibirlos.",
-        "eventsOneAddressNote": "Orca activa {{trigger}} para tu inicio de sesión. Los eventos de tu proyecto de Composio llegan a Orca en una sola dirección, y cada uno va al bot al que corresponde.",
-        "eventsDone": "✓ Configurado",
-        "eventsChosenByHand": "Lo haces en Composio",
         "eventsReplace": "Reemplazar y configurar",
-        "eventsSetUp": "Configurarlo",
-        "eventsByHand": "Configuración manual",
-        "keyAdded": "✓ Clave añadida",
-        "declined": "Descartado",
         "keyRejectedTitle": "Reemplazar tu clave de Composio",
         "keyTitle": "Añadir tu clave de Composio",
         "keyRejectedNote": "Composio ya no acepta la clave guardada. Crea una nueva en Composio, en Settings, API Keys.",
         "keyLabel": "Clave de API de Composio",
         "keyPlaceholder": "Pega tu clave",
-        "keyPurposeOnHost": "La clave de tu proyecto de Composio permite que los bots de {{host}} usen las apps que conectes allí. Se queda en {{host}}; los bots nunca la ven.",
-        "keyPurpose": "La clave de tu proyecto de Composio permite que tus bots usen las apps que conectes allí. Se queda en tu equipo; los bots nunca la ven.",
-        "checking": "Comprobando…",
         "replaceKey": "Reemplazar clave",
         "addKey": "Añadir clave",
         "getKey": "Obtener una clave",
-        "dismiss": "Descartar",
-        "goneHeading": "Necesita configuración",
-        "ready": "Listo",
         "goneTitle": "{{bot}} no puede usar {{app}} ahora",
         "readyTitle": "{{bot}} ya puede usar {{app}}",
         "goneDetail": "Vuelve a configurarla desde las Herramientas del bot.",
         "readyAs": "Como {{label}}. Composio guarda tus inicios de sesión en las apps.",
         "custody": "Composio guarda tus inicios de sesión en las apps.",
-        "browseOnComputer": "Explora más apps desde las Herramientas del bot en Orca, en tu equipo.",
         "browse": "Explorar más apps"
       },
       "webhookSetup": {
@@ -1773,6 +1724,21 @@
       "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
       "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
+    },
+    "question": {
+      "fromChat": "Del chat «{{chat}}»",
+      "saved": "Pregunta guardada en Elementos",
+      "answer": "Responder",
+      "notSent": "No se pudo enviar tu respuesta. Vuelve a intentarlo.",
+      "movedOn": "Esta pregunta ya se respondió.",
+      "typeAnswer": "Escribe tu respuesta",
+      "answering": "Respondiendo a «{{question}}»",
+      "stopAnswering": "Dejar de responder",
+      "ownWords": "Responde con tus propias palabras",
+      "readMore": "Toca para leer más",
+      "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
+      "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
+      "openInItems": "Abrir en Elementos"
     }
   },
   "common": {
@@ -2328,7 +2294,23 @@
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Hoy",
+        "yesterday": "Ayer",
+        "didNotFinish": "Sin completar",
+        "finished": "Finalizada",
+        "runs": "Ejecuciones",
+        "since": "{{count}} ejecuciones desde {{time}}",
+        "all": "Todas",
+        "count_one": "{{count}} ejecución",
+        "count_many": "{{count}} ejecuciones",
+        "count_other": "{{count}} ejecuciones"
+      },
       "botFold": {
+        "ranTimes": "{{count}} ejecuciones",
+        "didNotFinish": "Sin completar: {{count}}",
+        "messages": "{{count}} mensajes",
+        "since": "desde {{time}}",
         "count": "{{count}} actualizaciones",
         "memoryUpdated": "Memoria actualizada",
         "toolAdded": "Herramienta agregada",
@@ -2409,6 +2391,8 @@
         "sentAsGoal": "Enviado como objetivo"
       },
       "connectorAsker": {
+        "captionPlace": "vía {{place}}",
+        "caption": "{{name}} vía {{place}}",
         "directMessage": "DM de {{source}}",
         "groupMessage": "DM de grupo de {{source}}",
         "you": "Tú",
@@ -2423,7 +2407,10 @@
         "via": "{{name}} mediante {{bot}}"
       },
       "slackMirror": {
-        "retry": "Reintentar",
+        "copyText": "Copiar texto",
+        "reasonEmpty": "No había nada que publicar.",
+        "reasonTooLong": "El mensaje es demasiado largo para Slack.",
+        "reasonFile": "Un archivo es demasiado grande para Slack.",
         "switch": "Publicar este chat en Slack",
         "delete": "Eliminar de Slack",
         "channel": "También se publica en el hilo de {{channel}}",
@@ -2833,7 +2820,12 @@
       "sessionLimit": "Hay demasiados dispositivos dictando en este ordenador. Inténtalo de nuevo cuando termine uno.",
       "sessionLost": "El dictado perdió la conexión con el ordenador. Inténtalo de nuevo.",
       "updateFailed": "No se pudieron actualizar los ajustes de dictado",
-      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión."
+      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión.",
+      "modelInUse": "Este modelo de voz está ocupado. Espera un momento e inténtalo de nuevo.",
+      "modelNotDownloadable": "No se puede descargar este modelo de voz.",
+      "modelUnknown": "Este modelo de voz ya no está disponible.",
+      "modelNotDeletable": "No se puede eliminar este modelo de voz.",
+      "dictationUnavailable": "El dictado por voz no está disponible en este momento."
     },
     "controls": {
       "start": "Dictar",
@@ -2898,6 +2890,7 @@
     "fileExplorerPanel": {
       "backToSession": "Volver a la sesión",
       "closeFiles": "Cerrar archivos",
+      "contentSearchIncomplete": "Pueden faltar coincidencias dentro de los archivos.",
       "emptyState": "No se encontraron archivos",
       "loading": "Cargando archivos…",
       "searching": "Buscando…",
@@ -3363,6 +3356,7 @@
       "serverUpdateAnyway": "¿Actualizar {{server}} de todos modos?",
       "updateAnyway": "Actualizar de todos modos",
       "notNow": "Ahora no",
+      "updateAnywayLegacyChats": "Los chats y terminales actuales pueden seguir funcionando. Este servidor antiguo podría interrumpir la entrega de mensajes enviados durante la actualización. Espera a que termine antes de enviar más mensajes.",
       "updateAnywayUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán.",
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
@@ -4972,7 +4966,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "No se pudo encontrar ese mensaje.",
-      "loading": "Cargando conversación…"
+      "loading": "Cargando conversación…",
+      "sendInRoom": "Envía mensajes en el chat de grupo."
     },
     "tabsSheet": {
       "needsYou": "Requieren tu atención",
@@ -5080,7 +5075,8 @@
       "tryAgain": "Vuelve a intentarlo.",
       "unavailable": "Los chats de {{agent}} no están disponibles en este equipo.",
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
-      "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo."
+      "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo.",
+      "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine."
     },
     "textSizeSheet": {
       "chatTitle": "Texto del chat",
@@ -6099,7 +6095,8 @@
       "openIssues": "Issues abiertos",
       "closedIssues": "Issues cerradas",
       "closedPullRequests": "Pull requests cerradas",
-      "mergedPullRequests": "Pull requests fusionadas"
+      "mergedPullRequests": "Pull requests fusionadas",
+      "showMore": "Mostrar más"
     },
     "itemDetailPage": {
       "checkPassed": "Aprobado",
@@ -6799,6 +6796,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Iniciar en el equipo",
+      "openOnComputer": "Abrir en el equipo"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "tu equipo",
       "distroHost": "la distribución de WSL {{distro}}",
@@ -7283,6 +7284,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "La clave de API de DeepSeek fue rechazada. Reemplázala en Ajustes."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Ejecuta Vibe para actualizar",
+                "message": "Ejecuta vibe en una terminal del equipo donde se ejecuta Orca. Espera a que se inicie y vuelve a consultar el uso."
               }
             }
           },
@@ -8254,9 +8261,27 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "por ti",
+          "byAnotherAgent": "por otro agente",
+          "inChat": "en {{chat}}",
+          "newStatus": "Nuevo · {{status}}",
+          "forOwner": "para {{name}}",
+          "commented": "Comentario añadido · {{status}}",
+          "linkedTo": "Se enlazó {{name}} · {{status}}",
+          "linked": "Enlazado · {{status}}",
+          "itemsAdded_one": "{{count}} elemento agregado",
+          "itemsAdded_other": "{{count}} elementos agregados",
+          "itemsAdded_many": "{{count}} elementos agregados",
+          "itemsDone_one": "{{count}} elemento completado",
+          "itemsDone_other": "{{count}} elementos completados",
+          "itemsDone_many": "{{count}} elementos completados",
+          "itemsUpdated_one": "{{count}} elemento actualizado",
+          "itemsUpdated_other": "{{count}} elementos actualizados",
+          "itemsUpdated_many": "{{count}} elementos actualizados",
+          "fromChat": "Del chat «{{chat}}»"
+        },
         "opensInItems": "Se abre en Elementos",
-        "moreItems": "+{{count}} más",
-        "commentOn": "En",
         "marked": "Marcó como «Hecho» {{items}}",
         "canceled": "Canceló {{items}}",
         "added": "Agregó {{items}}",
@@ -8275,12 +8300,10 @@
         "youMoved": "Moviste {{items}} a «{{status}}»",
         "youChanged": "Cambiaste {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} cambios",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Agregó y movió {{items}} a «{{status}}»",
         "addedAndAsked": "Agregó {{items}} y te hizo una pregunta al respecto",
         "addedAndDone": "Agregó y marcó como «Hecho» {{items}}",
         "addedAndCanceled": "Agregó y canceló {{items}}",
-        "openChat": "Abrir {{chat}}",
         "byChat": {
           "moved": "{{chat}} movió {{items}} a «{{status}}»",
           "askedYou": "{{chat}} te preguntó sobre {{items}}",
@@ -8814,11 +8837,11 @@
       "generic": "Algo salió mal. Vuelve a intentarlo."
     },
     "firstScreen": {
+      "settingUp": "Configurando {{name}}",
+      "fewMoments": "Esto tardará unos instantes.",
       "stepCreate": "Crear bot",
       "stepReply": "Primer mensaje",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
-      "subtitle": "Tu nuevo bot · usa tu {{agent}}",
-      "setup": "Configuración",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Probar de nuevo",
       "reading": "Conociendo tu configuración…",
@@ -9162,6 +9185,9 @@
       "moreMatches_many": "{{count}} coincidencias más. Escribe más letras del nombre para acotar la búsqueda.",
       "moreMatches_one": "{{count}} coincidencia más. Escribe más letras del nombre para acotar la búsqueda.",
       "moreMatches_other": "{{count}} coincidencias más. Escribe más letras del nombre para acotar la búsqueda.",
+      "moreRuns_one": "{{count}} ejecución más",
+      "moreRuns_many": "{{count}} ejecuciones más",
+      "moreRuns_other": "{{count}} ejecuciones más",
       "readFailedTitle": "No se pudieron cargar los chats",
       "runningCount": "{{count}} en ejecución",
       "needsYouCount": "Esperando tu respuesta: {{count}}",

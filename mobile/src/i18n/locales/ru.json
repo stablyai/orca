@@ -408,6 +408,20 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} · обновлена",
+      "automationCreated": "{{name}} · создана",
+      "title": "Что изменилось",
+      "remembered_one": "Сохранена {{count}} запись в памяти",
+      "remembered_few": "Сохранено {{count}} записи в памяти",
+      "remembered_many": "Сохранено {{count}} записей в памяти",
+      "remembered_other": "Сохранено {{count}} записи в памяти"
+    },
+    "card": {
+      "savedForLater": "{{what}} · сохранено на потом",
+      "moreOptions": "Дополнительные параметры",
+      "notNow": "Не сейчас"
+    },
     "botContext": {
       "soulUpdated": "Душа обновлена",
       "bothUpdated": "Душа и память обновлены",
@@ -721,7 +735,9 @@
       "waitingFor": "Отправится, когда {{host}} снова будет на связи",
       "waiting": "Отправится, когда компьютер снова будет на связи",
       "behind": "Ожидает — предыдущее сообщение требует внимания",
-      "closed": "Не отправлено до закрытия Orca"
+      "closed": "Не отправлено до закрытия Orca",
+      "member": "Отправьте это сообщение в групповом чате.",
+      "unsent": "Не отправлено"
     },
     "receipt": {
       "cancelled": "Отменено",
@@ -1022,7 +1038,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Временная ошибка · повтор через {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Временная ошибка · повтор через {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Временная ошибка · повтор ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -1044,11 +1061,18 @@
       "metaResets": "Сброс: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Продолжать автоматически",
-      "autoContinueAt": "Автоматическое продолжение: {{time}}",
       "autoContinueFailed": "Не удалось изменить настройку автоматического продолжения. Повторите попытку.",
       "providerAccounts": "Учётная запись {{agent}}",
       "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
       "accountOutUntil": "Лимит исчерпан до {{time}}",
+      "continuesAt": "Продолжится · {{time}}",
+      "continueAt": "Продолжить · {{time}}",
+      "continueOnReset": "Продолжить после сброса лимита",
+      "sessionReached": "Достигнут лимит на сессию",
+      "weeklyReached": "Достигнут лимит на неделю",
+      "weeklyModelReached": "Достигнут недельный лимит для модели",
+      "creditsReached": "Достигнут лимит дополнительного использования",
+      "limitReached": "Достигнут лимит использования",
       "accountPercentUsed": "Использовано {{value}} %"
     },
     "useImageUpload": {
@@ -1277,6 +1301,14 @@
       "finishedWith": "Вход завершён · {{message}}"
     },
     "botCards": {
+      "step": {
+        "asks": "Ждём вас",
+        "done": "Готово",
+        "current": "В работе",
+        "stopped": "На паузе",
+        "failed": "Ошибка",
+        "todo": "Ещё не начато"
+      },
       "request": {
         "notSentTo": "Не отправлено",
         "asked": "Спросили",
@@ -1363,64 +1395,29 @@
         "openMemory": "Открыть память"
       },
       "google": {
-        "ended": "Эта настройка Google завершена.",
         "receipt": {
-          "change": "Изменить",
-          "dismissed": "✓ Отклонено",
-          "imported": "✓ Вы добавили файл вашей команды",
-          "chose": "✓ Вы выбрали {{what}}",
-          "signedInAs": "✓ Вход выполнен как {{email}}",
-          "signedIn": "✓ Вход выполнен",
-          "done": "✓ Готово",
-          "takeOver": "✓ Дальше {{bot}} берёт на себя",
-          "stopped": "Настройка остановлена"
+          "change": "Изменить"
         },
-        "heading": "Подключить Google",
         "path": {
           "title": "Как это настроить?",
-          "why": "Вы создаёте собственное приложение Google, поэтому данные для входа остаются на вашем компьютере.",
           "doIt": "Сделайте за меня",
           "guideHere": "Подскажите шаги здесь",
           "guideBrowser": "Подскажите шаги в браузере",
-          "doItNote": "{{bot}} делает все шаги сам",
-          "guideHereNote": "Вы нажимаете сами, в Orca",
-          "guideBrowserNote": "Вы нажимаете сами, в браузере"
+          "doItNote": "{{bot}} делает все шаги сам"
         },
-        "notNow": "Не сейчас",
         "progress": {
           "heading": "Настройка Google",
-          "done": "Готово",
-          "waiting": "Ждём вас",
-          "working": "В работе",
-          "stopped": "Остановлено",
-          "doneCount": "Выполнено шагов: {{count}}",
-          "more": "Ещё шагов: {{count}}"
-        },
-        "account": {
-          "title": "Какую учётную запись Google использовать?",
-          "personal": "Личная учётная запись",
-          "work": "Рабочая учётная запись",
-          "note": "Каждая страница Google Cloud откроется под выбранной учётной записью."
-        },
-        "services": {
-          "title": "Какие сервисы Google использовать?",
-          "note": "С любым из них я смогу находить людей по имени. Позже можно добавить другие."
+          "waiting": "Ждём вас"
         },
         "continue": "Продолжить",
         "connect": {
-          "titleAccount": "Войдите, чтобы подключить {{email}}",
-          "title": "Войдите, чтобы подключить",
-          "onComputer": "Войдите в Google в Orca на компьютере.",
           "signIn": "Войти в Google"
         },
-        "movedDown": "Продолжение ниже.",
         "connected": {
-          "heading": "Google подключён",
-          "canUse": "{{bot}} может использовать: {{services}}."
+          "heading": "Google подключён"
         },
         "copied": "Скопировано. Отправьте это администратору Google.",
         "action": {
-          "onComputer": "Для действия «{{action}}» используйте Orca на компьютере.",
           "makeNewKey": "Создать новый ключ",
           "importKey": "Импортировать файл ключа",
           "allow": "Разрешить: {{services}}",
@@ -1437,9 +1434,6 @@
         "otherAccount": "Сменить учётную запись",
         "letMe": "Я сделаю этот шаг сам",
         "step": {
-          "headingCount": "Ваш ход · {{n}} из {{total}}",
-          "watching": "Следим за страницей",
-          "onComputer": "Выполните это в Google Cloud на компьютере.",
           "account": "Войдите в Google",
           "project": "Создайте проект",
           "apis": "Включите: {{services}}",
@@ -1450,14 +1444,10 @@
           "connect": "Подключение и проверка"
         },
         "done": "Готово",
-        "takeOver": "Передать боту",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Календарь",
-          "files": "Диск, Документы и Таблицы",
-          "gmailDescription": "Поиск и чтение почты, написание черновиков, отправка по вашей команде",
-          "calendarDescription": "Просмотр, создание и перенос событий",
-          "filesDescription": "Поиск, чтение и редактирование файлов"
+          "files": "Диск, Документы и Таблицы"
         },
         "notes": {
           "project": {
@@ -1467,15 +1457,6 @@
           "apis": {
             "project": "Проверьте, что вверху выбран только что созданный проект.",
             "enable": "Нажмите <b>Далее</b>, затем <b>Включить</b>."
-          },
-          "branding": {
-            "start": "Нажмите <b>Начать</b>.",
-            "name": "Название приложения <b>Orca</b>, а ваш адрес электронной почты укажите как адрес поддержки.",
-            "external": "Аудитория: <b>Внешняя</b>.",
-            "internal": "Аудитория: <b>Внутренняя</b>.",
-            "either": "Аудитория: <b>Внешняя</b> для учётной записи Gmail, <b>Внутренняя</b> для рабочей учётной записи.",
-            "contact": "Ваш адрес электронной почты как контактный адрес.",
-            "agree": "Отметьте <b>Я принимаю Политику в отношении пользовательских данных в сервисах Google API</b>, затем нажмите <b>Создать</b>."
           },
           "links": {
             "domain": "В разделе <b>Домен приложения</b> вставьте ссылки на главную страницу и политику конфиденциальности.",
@@ -1495,7 +1476,6 @@
         "blocker": {
           "stoppedWhy": "Настройка остановлена: {{reason}}",
           "stopped": "Настройка остановлена.",
-          "paused": "Настройка приостановлена на шаге «{{step}}». Всё, что сделано, сохранено.",
           "yourTurn": "Ваш ход: {{step}}.",
           "noKey": "Сначала Orca нужен ключ приложения.",
           "keyGone": "Ключ этого приложения больше не работает: он удалён в Google Cloud.",
@@ -1507,7 +1487,6 @@
           "adminBlocked": "Администратор Google в вашей компании заблокировал {{services}}.",
           "checkFailed": "Orca не смогла проверить {{services}}."
         },
-        "ownerStep": "Шаг {{step}} из 3",
         "adminRequest": "Пожалуйста, отметьте это приложение Google как доверенное в консоли администратора (Безопасность › Управление доступом к API › Управление доступом сторонних приложений): {{clientId}}"
       },
       "importDone": {
@@ -1533,60 +1512,31 @@
         "askedMany": "Запрошен импорт элементов: {{count}}"
       },
       "composio": {
-        "heading": "Composio",
-        "step": "Шаг {{index}} из {{total}}",
         "setUpTitle": "{{app}} требует разовой настройки в Composio",
-        "setUpDeveloperApp": "Создайте приложение разработчика на сайте для разработчиков {{app}}. Как это сделать, показано на странице {{app}} в Composio.",
         "setUpAuthConfig": "В Composio откройте Auth Configs, добавьте конфигурацию для {{app}} и вставьте ключи вашего приложения разработчика.",
-        "setUpCheckAgain": "Вернитесь сюда и выберите «Проверить снова».",
-        "setUpNotYet": "В Composio пока нет Auth Config для {{app}}.",
         "openAuthConfigs": "Открыть Auth Configs",
         "appGuide": "Страница {{app}}",
         "checkAgain": "Проверить снова",
         "connectTitle": "Подключить {{app}}",
         "connecting": "Ждём, пока вы завершите вход в браузере",
-        "connectKeyNote": "Открывает Composio для ввода вашего ключа API {{app}}. Ключ хранит Composio, а не Orca.",
-        "connectNote": "Открывает в браузере вход в {{app}} через Composio. Этот вход хранит Composio, а не Orca.",
-        "signInOnComposio": "Войдите в {{app}} на странице Composio.",
         "openAgain": "Открыть снова",
-        "cancel": "Отмена",
         "keyFirst": "Сначала добавьте ключ Composio.",
-        "connect": "Подключить {{app}}",
-        "byHandCopy": "Скопируйте адрес {{bot}}.",
-        "byHandPaste": "В Composio откройте настройки проекта, затем Webhooks и вставьте его.",
         "byHandOpen": "Открыть Composio",
         "byHandDone": "Готово",
-        "byHandDoneNote": "После этого Orca включит {{trigger}} и сохранит секрет подписи Composio.",
-        "eventsTitle": "Пусть Composio вызывает {{bot}} при событии {{trigger}}",
-        "eventsReplaceNote": "Ваш проект Composio уже отправляет свои события на другой адрес. Эта настройка перенаправит их сюда, и тот адрес перестанет их получать.",
-        "eventsOneAddressNote": "Orca включает {{trigger}} для вашего входа. События вашего проекта Composio приходят в Orca на один адрес, и каждое попадает к нужному боту.",
-        "eventsDone": "✓ Настроено",
-        "eventsChosenByHand": "Настраивается в Composio",
         "eventsReplace": "Заменить и настроить",
-        "eventsSetUp": "Настроить",
-        "eventsByHand": "Настроить вручную",
-        "keyAdded": "✓ Ключ добавлен",
-        "declined": "Отклонено",
         "keyRejectedTitle": "Замените ключ Composio",
         "keyTitle": "Добавьте ключ Composio",
         "keyRejectedNote": "Composio больше не принимает сохранённый ключ. Создайте новый в Composio: Settings, API Keys.",
         "keyLabel": "Ключ API Composio",
         "keyPlaceholder": "Вставьте ключ",
-        "keyPurposeOnHost": "Ключ проекта Composio позволяет ботам на {{host}} использовать подключённые там приложения. Он остаётся на {{host}}; боты его не видят.",
-        "keyPurpose": "Ключ проекта Composio позволяет вашим ботам использовать подключённые там приложения. Он остаётся на вашем компьютере; боты его не видят.",
-        "checking": "Проверка…",
         "replaceKey": "Заменить ключ",
         "addKey": "Добавить ключ",
         "getKey": "Получить ключ",
-        "dismiss": "Скрыть",
-        "goneHeading": "Требуется настройка",
-        "ready": "Готово",
         "goneTitle": "{{bot}} больше не может использовать {{app}}",
         "readyTitle": "{{bot}} теперь может использовать {{app}}",
         "goneDetail": "Настройте заново в разделе «Инструменты» бота.",
         "readyAs": "Как {{label}}. Данные для входа в ваши приложения хранит Composio.",
         "custody": "Данные для входа в ваши приложения хранит Composio.",
-        "browseOnComputer": "Другие приложения можно найти в разделе «Инструменты» бота в Orca на компьютере.",
         "browse": "Другие приложения"
       },
       "webhookSetup": {
@@ -1824,6 +1774,21 @@
       "waitingOnTasks_other": "Ожидание завершения {{count}} фоновой задачи",
       "waitingOnTasks_few": "Ожидание завершения {{count}} фоновых задач",
       "waitingOnTasks_many": "Ожидание завершения {{count}} фоновых задач"
+    },
+    "question": {
+      "fromChat": "Из чата «{{chat}}»",
+      "saved": "Вопрос сохранён в разделе «Элементы»",
+      "answer": "Ответить",
+      "notSent": "Не удалось отправить ответ. Повторите попытку.",
+      "movedOn": "На этот вопрос уже ответили.",
+      "typeAnswer": "Введите ответ",
+      "answering": "Ответ на вопрос «{{question}}»",
+      "stopAnswering": "Прекратить ввод ответа",
+      "ownWords": "Ответьте своими словами",
+      "readMore": "Нажмите, чтобы прочитать дальше",
+      "wordsOnly": "Здесь доступен только текст. Закройте эту панель, чтобы отправить файлы в чат.",
+      "noLongerOpen": "Ответ больше не нужен. Закройте эту панель, чтобы вернуться в чат.",
+      "openInItems": "Открыть в «Элементах»"
     }
   },
   "common": {
@@ -2361,7 +2326,24 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Сегодня",
+        "yesterday": "Вчера",
+        "didNotFinish": "Не завершено",
+        "finished": "Завершено",
+        "runs": "Запуски",
+        "since": "Запусков: {{count}} · Начало: {{time}}",
+        "all": "Все",
+        "count_one": "{{count}} запуск",
+        "count_few": "{{count}} запуска",
+        "count_many": "{{count}} запусков",
+        "count_other": "{{count}} запуска"
+      },
       "botFold": {
+        "ranTimes": "Запусков: {{count}}",
+        "didNotFinish": "Не завершено: {{count}}",
+        "messages": "Сообщений: {{count}}",
+        "since": "Начало: {{time}}",
         "automationCreated": "Автоматизация создана",
         "automationUpdated": "Автоматизация обновлена",
         "count": "Обновлений: {{count}}",
@@ -2443,6 +2425,8 @@
         "showMoreFiles": "Показать ещё {{count}}"
       },
       "connectorAsker": {
+        "captionPlace": "через {{place}}",
+        "caption": "{{name}} через {{place}}",
         "directMessage": "Личное сообщение в {{source}}",
         "groupMessage": "Групповое сообщение в {{source}}",
         "you": "Вы",
@@ -2458,7 +2442,10 @@
         "anApp": "Приложение"
       },
       "slackMirror": {
-        "retry": "Повторить",
+        "copyText": "Копировать текст",
+        "reasonEmpty": "Нечего было публиковать.",
+        "reasonTooLong": "Сообщение слишком длинное для Slack.",
+        "reasonFile": "Файл слишком большой для Slack.",
         "switch": "Опубликовать этот чат в Slack",
         "delete": "Удалить из Slack",
         "channel": "Также публикуется в обсуждении в {{channel}}",
@@ -2902,7 +2889,12 @@
       "sessionLimit": "На этом компьютере диктует слишком много устройств. Повторите попытку, когда одно из них закончит.",
       "sessionLost": "Во время диктовки потеряно соединение с компьютером. Попробуйте ещё раз.",
       "updateFailed": "Не удалось обновить настройки диктовки",
-      "connectionTooSlow": "Соединение слишком медленное для голосового ввода. Попробуйте снова, когда связь улучшится."
+      "connectionTooSlow": "Соединение слишком медленное для голосового ввода. Попробуйте снова, когда связь улучшится.",
+      "modelInUse": "Эта речевая модель сейчас занята. Подождите немного и попробуйте снова.",
+      "modelNotDownloadable": "Эту речевую модель нельзя загрузить.",
+      "modelUnknown": "Эта речевая модель больше недоступна.",
+      "modelNotDeletable": "Эту речевую модель нельзя удалить.",
+      "dictationUnavailable": "Голосовой ввод сейчас недоступен."
     },
     "controls": {
       "start": "Диктовать",
@@ -2969,6 +2961,7 @@
     "fileExplorerPanel": {
       "backToSession": "Вернуться к сессии",
       "closeFiles": "Закрыть файлы",
+      "contentSearchIncomplete": "Могут отсутствовать совпадения внутри файлов.",
       "emptyState": "Файлы не найдены",
       "loadFailed": "Не удалось загрузить файлы",
       "title": "Файлы",
@@ -3445,6 +3438,7 @@
       "notNow": "Не сейчас",
       "updateAnywayCounted": "На этом хосте работают терминалы. Во время обновления они продолжат работу, а их панели подключатся снова после перезапуска сервера Orca.",
       "serverUpdatedTo": "{{server}} обновлён до {{version}}",
+      "updateAnywayLegacyChats": "Текущие чаты и терминалы могут продолжать работу. Из-за устаревшей версии сервера доставка сообщений, отправленных во время обновления, может прерваться. Дождитесь окончания обновления, прежде чем отправлять новые сообщения.",
       "updateAnywayUncounted": "Orca не удалось подсчитать терминалы на этом хосте. Обновление будет выполнено, только если там не запущен демон терминалов. Все терминалы, которые запускает сам сервер Orca, будут завершены.",
       "updateComputerFirst": "Сначала обновите {{computer}}",
       "updateInstructions": "Инструкция по обновлению:",
@@ -5100,7 +5094,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "Не удалось найти это сообщение.",
-      "loading": "Загрузка разговора…"
+      "loading": "Загрузка разговора…",
+      "sendInRoom": "Отправляйте сообщения в групповом чате."
     },
     "tabsSheet": {
       "needsYou": "Требуют вашего внимания",
@@ -5212,7 +5207,8 @@
       "tryAgain": "Повторите попытку.",
       "unavailable": "Чаты {{agent}} недоступны на этом компьютере.",
       "uncheckable": "Orca не удалось проверить, что запущено в этом терминале. Повторите попытку.",
-      "unconfirmed": "Orca не удалось подтвердить, что чат открылся. Проверьте вкладки, прежде чем пробовать снова."
+      "unconfirmed": "Orca не удалось подтвердить, что чат открылся. Проверьте вкладки, прежде чем пробовать снова.",
+      "workerTaskOpen": "В этом терминале ещё открыта задача воркера. Повторите попытку после её завершения."
     },
     "textSizeSheet": {
       "chatTitle": "Текст чата",
@@ -6724,7 +6720,8 @@
       "openIssues": "Открытые задачи",
       "closedIssues": "Закрытые задачи",
       "closedPullRequests": "Закрытые пул-реквесты",
-      "mergedPullRequests": "Слитые пул-реквесты"
+      "mergedPullRequests": "Слитые пул-реквесты",
+      "showMore": "Показать ещё"
     },
     "itemDetailPage": {
       "checkPassed": "Пройдена",
@@ -6968,6 +6965,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Запустить на компьютере",
+      "openOnComputer": "Открыть на компьютере"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "вашем компьютере",
       "distroHost": "дистрибутива WSL {{distro}}",
@@ -7457,6 +7458,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "API-ключ DeepSeek отклонён. Замените его в настройках."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Запустите Vibe для обновления",
+                "message": "Запустите vibe в терминале на компьютере, где работает Orca. Дождитесь запуска и снова запросите данные об использовании."
               }
             }
           },
@@ -8428,9 +8435,30 @@
         "sending": "Отправка…"
       },
       "chat": {
+        "card": {
+          "byYou": "действие: вы",
+          "byAnotherAgent": "действие: другой агент",
+          "inChat": "в чате «{{chat}}»",
+          "newStatus": "Новый · {{status}}",
+          "forOwner": "владелец: {{name}}",
+          "commented": "Добавлен комментарий · {{status}}",
+          "linkedTo": "Добавлена связь с «{{name}}» · {{status}}",
+          "linked": "Добавлена связь · {{status}}",
+          "itemsAdded_one": "Добавлен {{count}} элемент",
+          "itemsAdded_few": "Добавлено {{count}} элемента",
+          "itemsAdded_many": "Добавлено {{count}} элементов",
+          "itemsAdded_other": "Добавлено {{count}} элемента",
+          "itemsDone_one": "Завершён {{count}} элемент",
+          "itemsDone_few": "Завершено {{count}} элемента",
+          "itemsDone_many": "Завершено {{count}} элементов",
+          "itemsDone_other": "Завершено {{count}} элемента",
+          "itemsUpdated_one": "Обновлён {{count}} элемент",
+          "itemsUpdated_few": "Обновлено {{count}} элемента",
+          "itemsUpdated_many": "Обновлено {{count}} элементов",
+          "itemsUpdated_other": "Обновлено {{count}} элемента",
+          "fromChat": "Из чата «{{chat}}»"
+        },
         "opensInItems": "Открывается в «Элементах»",
-        "moreItems": "ещё {{count}}",
-        "commentOn": "К",
         "marked": "Выполнено: {{items}}",
         "canceled": "Отменено: {{items}}",
         "added": "Добавлено: {{items}}",
@@ -8449,12 +8477,10 @@
         "youMoved": "Вы переместили {{items}} в «{{status}}»",
         "youChanged": "Вы изменили {{items}}",
         "changes": "{{from}} → {{to}} · изменений: {{count}}",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Добавлено и перемещено в «{{status}}»: {{items}}",
         "addedAndAsked": "Добавлено, и вас спросили про {{items}}",
         "addedAndDone": "Добавлено и отмечено выполненным: {{items}}",
         "addedAndCanceled": "Добавлено и отменено: {{items}}",
-        "openChat": "Открыть {{chat}}",
         "byChat": {
           "moved": "{{chat}} переместил {{items}} в «{{status}}»",
           "askedYou": "{{chat}} спросил вас про {{items}}",
@@ -8805,11 +8831,11 @@
       "generic": "Что-то пошло не так. Попробуйте ещё раз."
     },
     "firstScreen": {
+      "settingUp": "Настройка {{name}}",
+      "fewMoments": "Это займёт немного времени.",
       "stepCreate": "Создать бота",
       "stepReply": "Первое сообщение",
       "retryFailed": "Не удалось повторить. Попробуйте чуть позже.",
-      "subtitle": "Ваш новый бот · работает на {{agent}}",
-      "setup": "Настройка",
       "failed": "Не удалось завершить настройку",
       "tryAgain": "Повторить попытку",
       "reading": "Знакомлюсь с вашей средой…",
@@ -9112,6 +9138,10 @@
       "moreMatches_other": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_few": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_many": "Ещё {{count}} совпадений. Уточните имя в поиске, чтобы сузить результаты.",
+      "moreRuns_one": "Ещё {{count}} запуск",
+      "moreRuns_few": "Ещё {{count}} запуска",
+      "moreRuns_many": "Ещё {{count}} запусков",
+      "moreRuns_other": "Ещё {{count}} запуска",
       "runningCount": "Выполняются: {{count}}",
       "needsYouCount": "Требуют внимания: {{count}}",
       "open": "Открыть",

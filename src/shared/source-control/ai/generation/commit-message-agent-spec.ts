@@ -72,6 +72,7 @@ export type CommitMessageAgentSpec = {
       model: string
       thinkingLevel?: string
       toolFree?: boolean
+      systemPrompt?: string
       userArgs?: readonly string[]
     }
   ) => (string | T)[]

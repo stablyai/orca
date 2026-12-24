@@ -2,10 +2,10 @@ import {
   RELAY_HOST_CLOSE_REASON,
   type RelayHostCloseReason
 } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
-import { relayStatusCellUrl } from '../../../../shared/remote-runtime/relay/mobile-relay-status'
-import type * as RelayStatus from '../../../../shared/remote-runtime/relay/mobile-relay-status'
+import * as RelayStatus from '../../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
+import { recordRelayHistory } from '../../../observability/relay-history'
 import { shouldRetryRelayConnectionError } from '../director/relay-http-client'
 import * as relayReadiness from './relay-readiness'
 import { RelayRetrySchedule, RelaySuspendGate } from './relay-retry-schedule'
@@ -109,9 +109,12 @@ export class RelayAuthCoordinator {
 
   // Derive the cell from ownership so coordinator republishes cannot blank the broker's announced cell.
   private publish(status: RelayStatus.MobileRelayStatus): void {
+    if (status === 'offline') {
+      recordRelayHistory('unavailable', this.unavailable.reason)
+    }
     this.options.onStatus(
       status,
-      relayStatusCellUrl(status, this.ownership?.broker?.endpoint?.cellUrl),
+      RelayStatus.relayStatusCellUrl(status, this.ownership?.broker?.endpoint?.cellUrl),
       status === 'offline' || status === 'connecting' ? this.unavailable.clockOffsetMs : undefined
     )
   }
@@ -129,8 +132,7 @@ export class RelayAuthCoordinator {
   // Revive untimed failures without disturbing live brokers, scheduled retries or in-flight opens.
   // A recovering pool retries against the director alone; a rebuild would add an API round trip.
   ensureLive(): void {
-    const broker = this.getActiveBroker()
-    const alive = Boolean(broker && ((broker.isLive?.() ?? true) || broker.isRecovering?.()))
+    const alive = Boolean(this.getLiveBroker() || this.getActiveBroker()?.isRecovering?.())
     const busy = this.isBusyReconciling() || this.retry.pending || alive
     if (!busy && !this.suspendGate.shouldDeferEnsureLive()) {
       this.beginReconcile(false, undefined, true)

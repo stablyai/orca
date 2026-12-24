@@ -394,6 +394,18 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} güncellendi",
+      "automationCreated": "{{name}} oluşturuldu",
+      "title": "Neler değişti?",
+      "remembered_other": "{{count}} bilgi belleğe kaydedildi",
+      "remembered_one": "{{count}} bilgi belleğe kaydedildi"
+    },
+    "card": {
+      "savedForLater": "{{what}} · daha sonra bakmak üzere kaydedildi",
+      "moreOptions": "Diğer seçenekler",
+      "notNow": "Şimdi değil"
+    },
     "botContext": {
       "soulUpdated": "Kişilik güncellendi",
       "bothUpdated": "Kişilik ve hafıza güncellendi",
@@ -576,6 +588,8 @@
       "unavailable": "Görselleştirme kullanılamıyor"
     },
     "notice": {
+      "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
+      "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
       "compaction": "Bağlam sıkıştırıldı",
       "contextCleared": "Bağlam temizlendi",
       "plan": "Plan",
@@ -703,7 +717,9 @@
       "waitingFor": "{{host}} geri geldiğinde gönderilecek",
       "waiting": "Masaüstü geri geldiğinde gönderilecek",
       "behind": "Bekliyor — öndeki bir mesajın ilgilenilmesi gerekiyor",
-      "closed": "Orca kapanmadan önce gönderilmedi"
+      "closed": "Orca kapanmadan önce gönderilmedi",
+      "member": "Bu mesajı grup sohbetinde gönderin.",
+      "unsent": "Gönderilmedi"
     },
     "receipt": {
       "cancelled": "İptal edildi",
@@ -951,7 +967,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Geçici hata · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Geçici hata · {{duration}} sonra yeniden deneniyor (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Geçici hata · yeniden deneniyor ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Geçici hata · yeniden deneniyor (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Geçici hata · yeniden deneniyor (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} kullanım sınırına ulaştı.",
@@ -973,11 +990,18 @@
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Otomatik devam et",
-      "autoContinueAt": "Otomatik devam zamanı: {{time}}",
       "autoContinueFailed": "Otomatik devam ayarı değiştirilemedi. Yeniden deneyin.",
       "providerAccounts": "{{agent}} hesabı",
       "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
       "accountOutUntil": "Sınır doldu · Yenilenme: {{time}}",
+      "continuesAt": "Devam edecek · {{time}}",
+      "continueAt": "Devam et · {{time}}",
+      "continueOnReset": "Sınır sıfırlanınca devam et",
+      "sessionReached": "Oturum sınırına ulaşıldı",
+      "weeklyReached": "Haftalık sınıra ulaşıldı",
+      "weeklyModelReached": "Haftalık model sınırına ulaşıldı",
+      "creditsReached": "Ek kullanım sınırına ulaşıldı",
+      "limitReached": "Kullanım sınırına ulaşıldı",
       "accountPercentUsed": "%{{value}} kullanıldı"
     },
     "useImageUpload": {
@@ -1200,6 +1224,14 @@
       "finishedWith": "Oturum açma tamamlandı · {{message}}"
     },
     "botCards": {
+      "step": {
+        "asks": "Sizi bekliyor",
+        "done": "Tamamlandı",
+        "current": "Devam ediyor",
+        "stopped": "Duraklatıldı",
+        "failed": "Başarısız",
+        "todo": "Başlatılmadı"
+      },
       "request": {
         "notSentTo": "Gönderilmeyen:",
         "asked": "Soru yöneltilen:",
@@ -1286,64 +1318,29 @@
         "openMemory": "Hafızayı aç"
       },
       "google": {
-        "ended": "Bu Google kurulumu sona erdi.",
         "receipt": {
-          "change": "Değiştir",
-          "dismissed": "✓ Kapatıldı",
-          "imported": "✓ Ekibinizin dosyasını eklediniz",
-          "chose": "✓ Seçiminiz: {{what}}",
-          "signedInAs": "✓ {{email}} hesabıyla oturum açıldı",
-          "signedIn": "✓ Oturum açıldı",
-          "done": "✓ Tamamlandı",
-          "takeOver": "✓ {{bot}} buradan devralır",
-          "stopped": "Kurulum durduruldu"
+          "change": "Değiştir"
         },
-        "heading": "Google’a bağlan",
         "path": {
           "title": "Kurulumu nasıl yapalım?",
-          "why": "Kendi Google uygulamanızı oluşturursunuz; oturum bilgileriniz bilgisayarınızda kalır.",
           "doIt": "Benim için yap",
           "guideHere": "Burada bana yol göster",
           "guideBrowser": "Tarayıcımda bana yol göster",
-          "doItNote": "{{bot}} adımları uygular",
-          "guideHereNote": "Orca içinden siz tıklarsınız",
-          "guideBrowserNote": "Tarayıcınızda siz tıklarsınız"
+          "doItNote": "{{bot}} adımları uygular"
         },
-        "notNow": "Şimdi değil",
         "progress": {
           "heading": "Google bağlantısı kuruluyor",
-          "done": "Tamam",
-          "waiting": "Sizi bekliyor",
-          "working": "Çalışıyor",
-          "stopped": "Durduruldu",
-          "doneCount": "{{count}} adım tamamlandı",
-          "more": "+ {{count}} adım daha"
-        },
-        "account": {
-          "title": "Hangi Google hesabını kullanmalıyım?",
-          "personal": "Kişisel hesap",
-          "work": "İş hesabı",
-          "note": "Her Google Cloud sayfası seçtiğiniz hesapla açılır."
-        },
-        "services": {
-          "title": "Hangi Google hizmetlerini kullanmalıyım?",
-          "note": "Bunlardan herhangi biriyle kişileri adlarına göre bulabilirim. Daha sonra başka hizmetler ekleyebilirsiniz."
+          "waiting": "Sizi bekliyor"
         },
         "continue": "Devam et",
         "connect": {
-          "titleAccount": "{{email}} hesabını bağlamak için oturum açın",
-          "title": "Bağlanmak için oturum açın",
-          "onComputer": "Bilgisayarınızdaki Orca’da Google hesabınızla oturum açın.",
           "signIn": "Google’da oturum aç"
         },
-        "movedDown": "Devamı aşağıda.",
         "connected": {
-          "heading": "Google bağlandı",
-          "canUse": "{{bot}}, {{services}} hizmetlerini kullanabilir."
+          "heading": "Google bağlandı"
         },
         "copied": "Kopyalandı. Google yöneticinize gönderin.",
         "action": {
-          "onComputer": "“{{action}}” işlemi için bilgisayarınızdaki Orca’yı kullanın.",
           "makeNewKey": "Yeni anahtar oluştur",
           "importKey": "Anahtar dosyasını içe aktar",
           "allow": "{{services}} için izin ver",
@@ -1360,9 +1357,6 @@
         "otherAccount": "Hesap değiştir",
         "letMe": "Bu işlemi ben yapayım",
         "step": {
-          "headingCount": "Sıra sizde · {{total}} adımdan {{n}}. adım",
-          "watching": "Sayfa izleniyor",
-          "onComputer": "Bu işlemi bilgisayarınızda Google Cloud üzerinden yapın.",
           "account": "Google’da oturum aç",
           "project": "Proje oluştur",
           "apis": "{{services}} hizmetlerini etkinleştirin",
@@ -1373,14 +1367,10 @@
           "connect": "Bağlan ve denetle"
         },
         "done": "Tamam",
-        "takeOver": "Buradan devral",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Takvim",
-          "files": "Drive, Dokümanlar ve E-Tablolar",
-          "gmailDescription": "E-postaları arar ve okur, taslak yazar, siz istediğinizde gönderir",
-          "calendarDescription": "Etkinlikleri görüntüler, oluşturur ve başka bir zamana taşır",
-          "filesDescription": "Dosyaları bulur, okur ve düzenler"
+          "files": "Drive, Dokümanlar ve E-Tablolar"
         },
         "notes": {
           "project": {
@@ -1390,15 +1380,6 @@
           "apis": {
             "project": "Üstte seçili projenin az önce oluşturduğunuz proje olduğunu doğrulayın.",
             "enable": "Önce <b>Next</b>, ardından <b>Enable</b> düğmesine tıklayın."
-          },
-          "branding": {
-            "start": "<b>Get started</b> düğmesine tıklayın.",
-            "name": "Uygulama adı olarak <b>Orca</b>, destek e-postası olarak kendi e-posta adresinizi girin.",
-            "external": "Audience: <b>External</b>.",
-            "internal": "Audience: <b>Internal</b>.",
-            "either": "Audience olarak Gmail hesabı için <b>External</b>, iş hesabı için <b>Internal</b> seçin.",
-            "contact": "İletişim e-postası olarak kendi e-posta adresinizi girin.",
-            "agree": "<b>I agree to the Google API Services: User Data Policy</b> kutusunu işaretleyin, ardından <b>Create</b> düğmesine tıklayın."
           },
           "links": {
             "domain": "<b>App domain</b> bölümüne ana sayfa ve gizlilik politikası bağlantılarını yapıştırın.",
@@ -1418,7 +1399,6 @@
         "blocker": {
           "stoppedWhy": "Kurulum durduruldu: {{reason}}",
           "stopped": "Kurulum durduruldu.",
-          "paused": "Kurulum {{step}} adımında duraklatıldı. Şu ana kadarki işlemler kaydedildi.",
           "yourTurn": "Sıra sizde: {{step}}.",
           "noKey": "Orca’nın önce uygulama anahtarına ihtiyacı var.",
           "keyGone": "Uygulama anahtarı artık çalışmıyor: Google Cloud’dan kaldırılmış.",
@@ -1430,7 +1410,6 @@
           "adminBlocked": "Şirketinizin Google yöneticisi şu hizmetleri engelledi: {{services}}.",
           "checkFailed": "Orca şu hizmetleri kontrol edemedi: {{services}}."
         },
-        "ownerStep": "3 adımdan {{step}}. adım",
         "adminRequest": "Lütfen Admin console’da (Security › API controls › Manage third-party app access) bu Google uygulamasını Trusted olarak işaretleyin: {{clientId}}"
       },
       "importDone": {
@@ -1456,60 +1435,31 @@
         "askedMany": "{{count}} öğenin içe aktarılması istendi"
       },
       "composio": {
-        "heading": "Composio",
-        "step": "Adım {{index}} / {{total}}",
         "setUpTitle": "{{app}} için Composio’da bir kez kurulum yapmanız gerekir",
-        "setUpDeveloperApp": "{{app}} geliştirici sitesinde bir uygulama oluşturun. Nasıl yapılacağını Composio’nun {{app}} sayfasında görebilirsiniz.",
         "setUpAuthConfig": "Composio’da “Auth Configs” bölümünü açın, {{app}} için bir yapılandırma ekleyin ve geliştirici uygulamanızın anahtarlarını yapıştırın.",
-        "setUpCheckAgain": "Buraya dönüp “Yeniden kontrol et”i seçin.",
-        "setUpNotYet": "Composio’da henüz {{app}} için kimlik doğrulama yapılandırması yok.",
         "openAuthConfigs": "Kimlik doğrulama yapılandırmalarını aç",
         "appGuide": "{{app}} sayfası",
         "checkAgain": "Yeniden kontrol et",
         "connectTitle": "{{app}} uygulamasına bağlan",
         "connecting": "Tarayıcınızda oturum açmanız bekleniyor",
-        "connectKeyNote": "{{app}} API anahtarınızı girmeniz için Composio açılır. Anahtarınızı yalnızca Composio saklar; Orca saklamaz.",
-        "connectNote": "Composio üzerinden tarayıcınızda {{app}} oturum açma sayfası açılır. Oturum bilgilerinizi Composio saklar; Orca saklamaz.",
-        "signInOnComposio": "Composio sayfasından {{app}} hesabınızda oturum açın.",
         "openAgain": "Yeniden aç",
-        "cancel": "İptal",
         "keyFirst": "Önce Composio anahtarınızı ekleyin.",
-        "connect": "{{app}} uygulamasına bağlan",
-        "byHandCopy": "{{bot}} botunun adresini kopyalayın.",
-        "byHandPaste": "Composio’da proje ayarlarını açın. “Webhooks” bölümüne gidip adresi yapıştırın.",
         "byHandOpen": "Composio’yu aç",
         "byHandDone": "Tamam",
-        "byHandDoneNote": "Ardından Orca, {{trigger}} tetikleyicisini etkinleştirir ve Composio’nun imzalama anahtarını kaydeder.",
-        "eventsTitle": "{{trigger}} tetiklendiğinde Composio, {{bot}} botunu çağırsın",
-        "eventsReplaceNote": "Composio projeniz şu anda olayları başka bir adrese gönderiyor. Kurulumu tamamlarsanız olaylar buraya gönderilir; önceki adrese artık ulaşmaz.",
-        "eventsOneAddressNote": "Orca, oturumunuz için {{trigger}} tetikleyicisini etkinleştirir. Composio projenizdeki tüm olaylar tek bir adresten Orca’ya ulaşır ve her biri ilgili bota iletilir.",
-        "eventsDone": "✓ Kuruldu",
-        "eventsChosenByHand": "Bu adımı Composio’da yapıyorum",
         "eventsReplace": "Değiştir ve kur",
-        "eventsSetUp": "Kur",
-        "eventsByHand": "Elle kurulum",
-        "keyAdded": "✓ Anahtar eklendi",
-        "declined": "Kapatıldı",
         "keyRejectedTitle": "Composio anahtarınızı değiştirin",
         "keyTitle": "Composio anahtarınızı ekleyin",
         "keyRejectedNote": "Composio kayıtlı anahtarı artık kabul etmiyor. Composio’da Settings › API Keys bölümünden yeni bir anahtar oluşturun.",
         "keyLabel": "Composio API anahtarı",
         "keyPlaceholder": "Anahtarınızı yapıştırın",
-        "keyPurposeOnHost": "Composio proje anahtarınız, {{host}} üzerindeki botların Composio’ya bağladığınız uygulamaları kullanmasını sağlar. Anahtar {{host}} üzerinde kalır; botlar anahtarı hiçbir zaman göremez.",
-        "keyPurpose": "Composio proje anahtarınız, botlarınızın Composio’ya bağladığınız uygulamaları kullanmasını sağlar. Anahtar bilgisayarınızda kalır; botlar anahtarı hiçbir zaman göremez.",
-        "checking": "Kontrol ediliyor…",
         "replaceKey": "Anahtarı değiştir",
         "addKey": "Anahtar ekle",
         "getKey": "Anahtar alın",
-        "dismiss": "Kapat",
-        "goneHeading": "Kurulum gerekiyor",
-        "ready": "Hazır",
         "goneTitle": "{{bot}} şu anda {{app}} uygulamasını kullanamıyor",
         "readyTitle": "{{bot}} artık {{app}} uygulamasını kullanabilir",
         "goneDetail": "Botun Araçlar bölümünden yeniden kurun.",
         "readyAs": "{{label}} olarak bağlısınız. Uygulamalarınızın oturum bilgilerini Composio saklar.",
         "custody": "Uygulamalarınızın oturum bilgilerini Composio saklar.",
-        "browseOnComputer": "Daha fazla uygulama görmek için bilgisayarınızda Orca’yı açıp botun Araçlar bölümüne gidin.",
         "browse": "Daha fazla uygulamaya göz at"
       },
       "webhookSetup": {
@@ -1722,6 +1672,21 @@
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
       "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+    },
+    "question": {
+      "fromChat": "“{{chat}}” sohbetinden",
+      "saved": "Soru Öğeler bölümüne kaydedildi",
+      "answer": "Yanıtla",
+      "notSent": "Yanıtınız gönderilemedi. Yeniden deneyin.",
+      "movedOn": "Bu soru zaten yanıtlandı.",
+      "typeAnswer": "Yanıtınızı yazın",
+      "answering": "Yanıtlıyorsunuz: {{question}}",
+      "stopAnswering": "Yanıtlamayı bırak",
+      "ownWords": "Kendi sözlerinizle yanıtlayın",
+      "readMore": "Devamını okumak için dokunun",
+      "wordsOnly": "Yalnızca metin yazılabilir. Sohbete dosya göndermek için bu çubuğu kapatın.",
+      "noLongerOpen": "Artık yanıt gerekmiyor. Sohbete dönmek için bu çubuğu kapatın.",
+      "openInItems": "Öğeler bölümünde aç"
     }
   },
   "common": {
@@ -2243,7 +2208,22 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Bugün",
+        "yesterday": "Dün",
+        "didNotFinish": "Tamamlanamadı",
+        "finished": "Tamamlandı",
+        "runs": "Çalıştırmalar",
+        "since": "Başlangıç: {{time}} · {{count}} çalıştırma",
+        "all": "Tümü",
+        "count_one": "{{count}} çalıştırma",
+        "count_other": "{{count}} çalıştırma"
+      },
       "botFold": {
+        "ranTimes": "{{count}} çalıştırma",
+        "didNotFinish": "{{count}} tamamlanamadı",
+        "messages": "{{count}} mesaj",
+        "since": "Başlangıç: {{time}}",
         "count": "{{count}} güncelleme",
         "memoryUpdated": "Bellek güncellendi",
         "toolAdded": "Araç eklendi",
@@ -2323,6 +2303,8 @@
         "showMoreFiles": "{{count}} tane daha göster"
       },
       "connectorAsker": {
+        "captionPlace": "{{place}} aracılığıyla",
+        "caption": "{{name}} · {{place}} aracılığıyla",
         "directMessage": "{{source}} özel mesajı",
         "groupMessage": "{{source}} grup mesajı",
         "you": "Siz",
@@ -2336,7 +2318,10 @@
         "via": "{{name}} · {{bot}} aracılığıyla"
       },
       "slackMirror": {
-        "retry": "Yeniden dene",
+        "copyText": "Metni kopyala",
+        "reasonEmpty": "Gönderilecek içerik yoktu.",
+        "reasonTooLong": "Mesaj Slack için çok uzun.",
+        "reasonFile": "Bir dosya Slack için çok büyük.",
         "switch": "Bu sohbeti Slack’te paylaş",
         "delete": "Slack’ten sil",
         "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",
@@ -2764,7 +2749,12 @@
       "sessionLimit": "Bu bilgisayarda çok fazla cihaz dikte ediyor. Biri bitince tekrar deneyin.",
       "sessionLost": "Diktenin bilgisayarla bağlantısı kesildi. Yeniden deneyin.",
       "updateFailed": "Dikte ayarları güncellenemedi",
-      "connectionTooSlow": "Bağlantı sesli dikte için fazla yavaş. Bağlantı iyileştiğinde yeniden deneyin."
+      "connectionTooSlow": "Bağlantı sesli dikte için fazla yavaş. Bağlantı iyileştiğinde yeniden deneyin.",
+      "modelInUse": "Bu konuşma modeli şu anda meşgul. Biraz bekleyip tekrar deneyin.",
+      "modelNotDownloadable": "Bu konuşma modeli indirilemiyor.",
+      "modelUnknown": "Bu konuşma modeli artık kullanılamıyor.",
+      "modelNotDeletable": "Bu konuşma modeli silinemiyor.",
+      "dictationUnavailable": "Sesli dikte şu anda kullanılamıyor."
     },
     "controls": {
       "start": "Dikte et",
@@ -2827,6 +2817,7 @@
     "fileExplorerPanel": {
       "backToSession": "Oturuma dön",
       "closeFiles": "Dosyaları kapat",
+      "contentSearchIncomplete": "Dosya içeriklerindeki bazı eşleşmeler eksik olabilir.",
       "emptyState": "Dosya bulunamadı",
       "loadFailed": "Dosyalar yüklenemedi",
       "title": "Dosyalar",
@@ -3283,6 +3274,7 @@
       "serverUpdateAnyway": "{{server}} yine de güncellensin mi?",
       "updateAnyway": "Yine de güncelle",
       "notNow": "Şimdi değil",
+      "updateAnywayLegacyChats": "Mevcut sohbetler ve terminaller çalışmaya devam edebilir. Bu eski sunucu, güncelleme sırasında gönderilen mesajların iletimini kesintiye uğratabilir. Yeni mesaj göndermeden önce güncellemenin bitmesini bekleyin.",
       "updateAnywayUncounted": "Orca bu sunucudaki terminalleri sayamadı. Güncelleme yalnızca sunucuda terminal arka plan hizmeti çalışmıyorsa sürer. Orca sunucusunun doğrudan çalıştırdığı terminaller kapanır.",
       "updateAnywayCounted": "Bu sunucuda terminaller çalışıyor. Güncelleme boyunca çalışmaya devam ederler ve Orca sunucusu yeniden başladığında bölmeleri yeniden bağlanır.",
       "serverUpdatedTo": "{{server}}, {{version}} sürümüne güncellendi",
@@ -4844,7 +4836,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "Bu mesaj bulunamadı.",
-      "loading": "Konuşma yükleniyor…"
+      "loading": "Konuşma yükleniyor…",
+      "sendInRoom": "Mesajları grup sohbetinde gönderin."
     },
     "tabsSheet": {
       "needsYou": "İlginizi bekliyor",
@@ -4948,7 +4941,8 @@
       "tryAgain": "Tekrar deneyin.",
       "unavailable": "{{agent}} sohbetleri bu bilgisayarda kullanılamıyor.",
       "uncheckable": "Orca bu terminalde neyin çalıştığını kontrol edemedi. Tekrar deneyin.",
-      "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin."
+      "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin.",
+      "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
     },
     "textSizeSheet": {
       "chatTitle": "Sohbet metni",
@@ -6390,7 +6384,8 @@
       "openIssues": "Açık sorunlar",
       "closedIssues": "Kapalı issue’lar",
       "closedPullRequests": "Kapalı pull request’ler",
-      "mergedPullRequests": "Birleştirilen pull request’ler"
+      "mergedPullRequests": "Birleştirilen pull request’ler",
+      "showMore": "Daha fazla göster"
     },
     "itemDetailPage": {
       "checkPassed": "Geçti",
@@ -6630,6 +6625,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Bilgisayarda başlat",
+      "openOnComputer": "Bilgisayarda aç"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "bilgisayarınız",
       "distroHost": "WSL dağıtımı {{distro}}",
@@ -7109,6 +7108,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünden değiştirin."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Yenilemek için Vibe’ı çalıştırın",
+                "message": "Orca’nın çalıştığı bilgisayarda bir terminal açıp vibe komutunu çalıştırın. Başlamasını bekleyip kullanımı tekrar sorgulayın."
               }
             }
           },
@@ -8682,9 +8687,24 @@
       "readFailedClosedPage": "Daha fazla kapalı öğe okunamadı.",
       "skillLimit": "Mesaj gönderilmedi. En fazla {{limit}} beceri dosyası seçip yeniden deneyin.",
       "chat": {
+        "card": {
+          "byYou": "sizin tarafınızdan",
+          "byAnotherAgent": "başka bir ajan tarafından",
+          "inChat": "Sohbet: {{chat}}",
+          "newStatus": "Yeni · {{status}}",
+          "forOwner": "{{name}} için",
+          "commented": "Yorum eklendi · {{status}}",
+          "linkedTo": "{{name}} bağlandı · {{status}}",
+          "linked": "Bağlantı eklendi · {{status}}",
+          "itemsAdded_other": "{{count}} öğe eklendi",
+          "itemsAdded_one": "{{count}} öğe eklendi",
+          "itemsDone_other": "{{count}} öğe tamamlandı",
+          "itemsDone_one": "{{count}} öğe tamamlandı",
+          "itemsUpdated_other": "{{count}} öğe güncellendi",
+          "itemsUpdated_one": "{{count}} öğe güncellendi",
+          "fromChat": "“{{chat}}” sohbetinden"
+        },
         "opensInItems": "Öğeler bölümünde açılır",
-        "moreItems": "+{{count}} daha",
-        "commentOn": "Açık",
         "marked": "Tamamlandı olarak işaretledi: {{items}}",
         "canceled": "İptal edilenler: {{items}}",
         "added": "Eklenenler: {{items}}",
@@ -8703,12 +8723,10 @@
         "youMoved": "{{status}} durumuna taşıdınız: {{items}}",
         "youChanged": "Değiştirdiniz: {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} değişiklik",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Şu öğeleri ekleyip {{status}} durumuna taşıdı: {{items}}",
         "addedAndAsked": "Şu öğeleri ekleyip size bunlarla ilgili soru sordu: {{items}}",
         "addedAndDone": "Şu öğeleri ekleyip tamamlandı olarak işaretledi: {{items}}",
         "addedAndCanceled": "Şu öğeleri ekleyip iptal etti: {{items}}",
-        "openChat": "{{chat}} sohbetini aç",
         "byChat": {
           "moved": "{{chat}} şu öğeleri {{status}} durumuna taşıdı: {{items}}",
           "askedYou": "{{chat}} size şu öğeleri sordu: {{items}}",
@@ -9056,11 +9074,11 @@
       "generic": "Bir sorun oluştu. Tekrar deneyin."
     },
     "firstScreen": {
+      "settingUp": "{{name}} ayarlanıyor",
+      "fewMoments": "Bu işlem kısa sürer.",
       "stepCreate": "Bot oluştur",
       "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
-      "subtitle": "Yeni botunuz · {{agent}} ile çalışır",
-      "setup": "Kurulum",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
       "reading": "Kurulumunuz tanınıyor…",
@@ -9357,6 +9375,8 @@
       "showMoreWorkers_other": "{{count}} çalışan daha göster",
       "moreMatches_one": "{{count}} eşleşme daha var. Sonuçları daraltmak için adın daha fazla harfini yazın.",
       "moreMatches_other": "{{count}} eşleşme daha var. Sonuçları daraltmak için adın daha fazla harfini yazın.",
+      "moreRuns_one": "{{count}} çalıştırma daha",
+      "moreRuns_other": "{{count}} çalıştırma daha",
       "runningCount": "{{count}} çalışıyor",
       "needsYouCount": "{{count}} sizi bekliyor",
       "open": "Aç",
