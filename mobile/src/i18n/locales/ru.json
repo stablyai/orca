@@ -1624,7 +1624,7 @@
         "signingSecret": "Секрет подписи",
         "keysShort": "Ключ и секрет",
         "notSet": "Нет",
-        "startsRealRun": "Запускает реальный запуск"
+        "startsRealRun": "Выполняет настоящий запуск"
       },
       "finishOnComputer": "Завершите в Orca на компьютере",
       "tool": {
