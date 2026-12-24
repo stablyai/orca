@@ -178,6 +178,8 @@ function TabBarItemRow({
       : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
+    isPinned: item.isPinned,
+    pinEdge: () => actions.pinEdge(tabCount, item.isPinned, isBotChat),
     worktreeId,
     groupId,
     unifiedTabId: item.unifiedTabId,
