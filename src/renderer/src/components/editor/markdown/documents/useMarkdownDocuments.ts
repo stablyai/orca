@@ -28,9 +28,6 @@ import {
 } from './use-markdown-document-watch-refresh'
 import { appStoreActions } from '@/store/actions'
 
-// While a watch is down, main polls every 10 s to protect open files; link suggestions can wait longer for a full scan.
-const PAUSED_WATCH_RELIST_MS = 5 * 60_000
-
 type OpenMarkdownDocumentOptions = {
   anchor?: string | null
 }
@@ -262,6 +259,7 @@ export function useMarkdownDocuments(
     return () => {
       requestRef.current += 1
       settledListingRef.current = null
+      lastListingAtRef.current = null
     }
   }, [
     activeFile.id,
@@ -272,20 +270,13 @@ export function useMarkdownDocuments(
     refreshMarkdownDocuments
   ])
 
-  const canSkipPausedWatchPoll = useCallback(
-    () =>
-      lastListingAtRef.current !== null &&
-      performance.now() - lastListingAtRef.current < PAUSED_WATCH_RELIST_MS,
-    []
-  )
-
   useMarkdownDocumentWatchRefresh({
     enabled: isMarkdown && !!worktreeId,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
     refresh: refreshMarkdownDocuments,
     isListed,
-    canSkipPausedWatchPoll
+    lastListingAtRef
   })
 
   const markdownDocuments = useMemo(
