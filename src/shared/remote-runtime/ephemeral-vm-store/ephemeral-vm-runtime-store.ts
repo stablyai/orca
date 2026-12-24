@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { isMainThread } from 'node:worker_threads'
 import { JsonStringifyByteLimitError } from '../../json-stream/node-bounded-json-stringify'
 import { readNodeFileSyncWithinLimit } from '../../file-content/node-bounded-file-reader'
 import { writeSecureJsonFileWithinLimit } from '../../secure-storage/bounded-secure-json-file'
@@ -9,6 +10,7 @@ import {
   toLifecycleLastErrorFields
 } from '../ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { notifyEphemeralVmRuntimesChanged } from './ephemeral-vm-runtime-store-events'
+import { EphemeralVmRuntimeStoreError } from './ephemeral-vm-runtime-store-error'
 import {
   featureEntryFromRuntime,
   featureIdentity,
@@ -19,6 +21,7 @@ import {
   type EphemeralVmRuntimeFeatureStoreSnapshot
 } from './ephemeral-vm-runtime-feature-store'
 import {
+  compareRuntimeRecords,
   mergeRuntimeFeatures,
   partitionRuntimesForRollback,
   runtimeFeatureListsEqual
@@ -40,18 +43,6 @@ import {
 const EPHEMERAL_VM_RUNTIMES_FILE = 'orca-ephemeral-vm-runtimes.json'
 export const MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES = 1024 * 1024
 
-export type EphemeralVmRuntimeStoreErrorCode = 'invalid_argument' | 'runtime_error'
-
-export class EphemeralVmRuntimeStoreError extends Error {
-  readonly code: EphemeralVmRuntimeStoreErrorCode
-
-  constructor(code: EphemeralVmRuntimeStoreErrorCode, message: string) {
-    super(message)
-    this.name = 'EphemeralVmRuntimeStoreError'
-    this.code = code
-  }
-}
-
 export function unreadableRuntimeStoreError(path: string): EphemeralVmRuntimeStoreError {
   return new EphemeralVmRuntimeStoreError(
     'runtime_error',
@@ -63,8 +54,14 @@ export function getEphemeralVmRuntimeStorePath(userDataPath: string): string {
   return join(userDataPath, EPHEMERAL_VM_RUNTIMES_FILE)
 }
 
-export function listEphemeralVmRuntimes(userDataPath: string): EphemeralVmRuntimeRecord[] {
-  return readEphemeralVmRuntimeStore(userDataPath).store.runtimes
+export function listEphemeralVmRuntimes(
+  userDataPath: string,
+  mode: 'read-only' | 'migrate-legacy' = 'read-only'
+): EphemeralVmRuntimeRecord[] {
+  if (mode === 'migrate-legacy' && isMainThread) {
+    throw new Error('Ephemeral VM migration requires the environment store worker.')
+  }
+  return readEphemeralVmRuntimeStore(userDataPath, mode === 'migrate-legacy').store.runtimes
 }
 
 export function upsertEphemeralVmRuntime(
@@ -217,7 +214,10 @@ type LoadedEphemeralVmRuntimeStore = {
   features: EphemeralVmRuntimeFeatureStoreSnapshot
 }
 
-function readEphemeralVmRuntimeStore(userDataPath: string): LoadedEphemeralVmRuntimeStore {
+function readEphemeralVmRuntimeStore(
+  userDataPath: string,
+  rewriteLegacy = true
+): LoadedEphemeralVmRuntimeStore {
   const path = getEphemeralVmRuntimeStorePath(userDataPath)
   if (!existsSync(path)) {
     return {
@@ -244,7 +244,11 @@ function readEphemeralVmRuntimeStore(userDataPath: string): LoadedEphemeralVmRun
         restoreRuntimeFeatureList(parsed.runtimes, features.features)
       ).sort(compareRuntimeRecords)
     }
-    if (features.writable && !RollbackEphemeralVmRuntimeStoreSchema.safeParse(persisted).success) {
+    if (
+      rewriteLegacy &&
+      features.writable &&
+      !RollbackEphemeralVmRuntimeStoreSchema.safeParse(persisted).success
+    ) {
       try {
         writeEphemeralVmRuntimeStore(userDataPath, store, features)
       } catch {
@@ -311,8 +315,4 @@ function writeEphemeralVmRuntimeStore(
     }
     throw error
   }
-}
-
-function compareRuntimeRecords(a: EphemeralVmRuntimeRecord, b: EphemeralVmRuntimeRecord): number {
-  return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
 }

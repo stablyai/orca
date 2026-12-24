@@ -54,6 +54,13 @@ export function mergeRuntimeFeatures<T extends { id: string; recipeId: string; c
   return sortRuntimeFeatures([...merged.values()])
 }
 
+export function compareRuntimeRecords(
+  a: EphemeralVmRuntimeRecord,
+  b: EphemeralVmRuntimeRecord
+): number {
+  return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
+}
+
 export function runtimeFeatureListsEqual<
   T extends { id: string; recipeId: string; createdAt: number }
 >(left: readonly T[], right: readonly T[]): boolean {

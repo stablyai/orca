@@ -7,7 +7,7 @@ import {
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import { redactEphemeralVmRecipeDiagnosticText } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
 import { getProvisionedRootRecipeRepoUrl } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
-import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { writeEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import {
   requireEphemeralVmRecipeResult,
   type EphemeralVmProvisionedRuntimeRecord
@@ -237,7 +237,7 @@ export async function provisionRecipeEnvironment(input: {
             environment: redactRuntimeEnvironment(environment)
           }))
     const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(
+      await writeEphemeralVmRuntimeStatus(
         userDataPath,
         result.runtime.id,
         connected.connectionType === 'ssh'
@@ -245,7 +245,8 @@ export async function provisionRecipeEnvironment(input: {
               sshTargetId: connected.sshTargetId,
               runtimeEnvironmentId: connected.environmentId
             }
-          : { runtimeEnvironmentId: connected.environment.id }
+          : { runtimeEnvironmentId: connected.environment.id },
+        { status: 'running' }
       )
     )
     return {

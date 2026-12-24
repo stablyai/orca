@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import { updateEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { writeEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
@@ -59,20 +59,20 @@ export async function resumeEphemeralVmWorkspace(
   if (runtime.status !== 'suspended' && runtime.status !== 'resume_failed' && !lostContact) {
     return runtime
   }
-  const restoreAfterFailedRecovery = (): void => {
+  const restoreAfterFailedRecovery = async (): Promise<void> => {
     if (lostContact) {
       // The record stays as it was; a lifecycle error only shows on a resume_failed VM.
-      updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, { status: runtime.status })
+      await writeEphemeralVmRuntimeStatus(userDataPath, runtime.id, { status: runtime.status })
     }
   }
   // After the recipe marked the VM running, an SSH host Orca cannot reach again is still a failed
   // resume, saved with its reason so the row can explain it after a restart.
-  const failAfterResume = (error: unknown): void => {
+  const failAfterResume = async (error: unknown): Promise<void> => {
     if (lostContact) {
-      restoreAfterFailedRecovery()
+      await restoreAfterFailedRecovery()
       return
     }
-    updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
+    await writeEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
       status: 'resume_failed',
       lifecycleLastError: ephemeralVmFailureFromError(error)
     })
@@ -102,7 +102,7 @@ export async function resumeEphemeralVmWorkspace(
     runtimeId: runtime.id
   })
   if (!result.ok) {
-    restoreAfterFailedRecovery()
+    await restoreAfterFailedRecovery()
     throw new EphemeralVmFailureError({
       error: result.error,
       ...pickEphemeralVmFailureCode(result)
@@ -150,7 +150,7 @@ export async function resumeEphemeralVmWorkspace(
       // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
       // which then dials the address the resume reported.
       const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })
-      return updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
+      return writeEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
         connectionMode: 'ssh',
         sshTargetId: target.id
       })
@@ -163,7 +163,7 @@ export async function resumeEphemeralVmWorkspace(
       // The reconnect can move the server's tunnel and re-pair it; the waiting open expects that.
       const reached = await resolveEnvironment(userDataPath, ssh.environmentId)
       noteRecipeVmWakePairing(reached.id, reached.pairingRevision ?? reached.createdAt)
-      const woken = updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
+      const woken = await writeEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
         connectionMode: 'ssh',
         sshTargetId: ssh.targetId,
         runtimeEnvironmentId: ssh.environmentId
@@ -171,7 +171,7 @@ export async function resumeEphemeralVmWorkspace(
       reestablishWokenServer(userDataPath, ssh.environmentId)
       return woken
     } catch (error) {
-      failAfterResume(error)
+      await failAfterResume(error)
       throw error
     }
   }

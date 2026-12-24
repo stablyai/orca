@@ -4,10 +4,7 @@ import {
   type EphemeralVmRecipeResult
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import {
-  upsertEphemeralVmRuntime,
-  upsertEphemeralVmRuntimeRollbackRecovery
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { mutateEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import {
   toCleanupLastErrorFields,
   ephemeralVmFailure,
@@ -56,13 +53,13 @@ export async function cleanupFailedEphemeralVmStart(
     recipeResult: start.recipeResult
   }
   try {
-    upsertEphemeralVmRuntime(args.userDataPath, recovery)
+    await mutateEphemeralVmRuntime(args.userDataPath, { kind: 'upsert', record: recovery })
   } catch (error) {
     if (!args.recipe.checkoutMode) {
       throw error
     }
     // Retain cleanup retry metadata even if the companion feature file is unreadable.
-    upsertEphemeralVmRuntimeRollbackRecovery(args.userDataPath, recovery)
+    await mutateEphemeralVmRuntime(args.userDataPath, { kind: 'recover', record: recovery })
   }
   return false
 }

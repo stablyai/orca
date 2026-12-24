@@ -13,6 +13,8 @@ export function executeEnvironmentStoreCommand(
   command: EnvironmentStoreCommand
 ): EnvironmentStoreSuccess {
   switch (command.operation) {
+    case 'mutateEphemeralVmRuntime':
+      throw new Error('Ephemeral VM persistence requires the environment store worker.')
     case 'listEnvironments':
       return { operation: command.operation, value: core0.listEnvironments(...command.args) }
     case 'addEnvironmentFromPairingCode':

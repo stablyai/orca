@@ -1,13 +1,8 @@
 import { toEphemeralVmRuntimeRecipeSnapshot } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { randomUUID } from 'node:crypto'
-import { assertEphemeralVmRuntimeCheckoutModeCanPersist } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-feature-store'
 import { getEphemeralVmRecipeResultConnection } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import {
-  listEphemeralVmRuntimes,
-  removeEphemeralVmRuntime,
-  updateEphemeralVmRuntimeStatus,
-  upsertEphemeralVmRuntime
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { mutateEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   ephemeralVmFailure,
@@ -37,49 +32,50 @@ export function isEphemeralVmProvisionLive(instanceId: string): boolean {
 }
 
 /** Persist the `provisioning` record before spawning create so a crash cannot leak an untracked VM. */
-export function beginEphemeralVmProvisioning(
+export async function beginEphemeralVmProvisioning(
   args: ProvisionEphemeralVmRuntimeArgs
-): EphemeralVmWriteAhead {
+): Promise<EphemeralVmWriteAhead> {
   const writeAhead: EphemeralVmWriteAhead = {
     instanceId: `orca-${randomUUID()}`,
     createdAt: args.now ?? Date.now(),
     launched: false
   }
-  if (args.recipe.checkoutMode) {
-    assertEphemeralVmRuntimeCheckoutModeCanPersist(args.userDataPath, {
-      id: writeAhead.instanceId,
-      recipeId: args.recipe.id,
-      createdAt: writeAhead.createdAt,
-      checkoutMode: args.recipe.checkoutMode
-    })
-  }
-  upsertEphemeralVmRuntime(args.userDataPath, {
-    ...baseRuntimeRecord(args, writeAhead),
-    status: 'provisioning',
-    updatedAt: writeAhead.createdAt
-  })
   liveProvisionInstanceIds.add(writeAhead.instanceId)
+  try {
+    await mutateEphemeralVmRuntime(args.userDataPath, {
+      kind: 'begin',
+      record: {
+        ...baseRuntimeRecord(args, writeAhead),
+        status: 'provisioning',
+        updatedAt: writeAhead.createdAt
+      }
+    })
+  } catch (error) {
+    liveProvisionInstanceIds.delete(writeAhead.instanceId)
+    throw error
+  }
   return writeAhead
 }
 
-export function endEphemeralVmProvisioning(
+export async function endEphemeralVmProvisioning(
   args: ProvisionEphemeralVmRuntimeArgs,
   writeAhead: EphemeralVmWriteAhead,
   error?: unknown
-): void {
-  liveProvisionInstanceIds.delete(writeAhead.instanceId)
-  if (error === undefined) {
-    return
-  }
+): Promise<void> {
   try {
-    const record = findRuntime(args.userDataPath, writeAhead.instanceId)
-    if (record?.status === 'provisioning' && !writeAhead.launched) {
-      removeEphemeralVmRuntime(args.userDataPath, record.id)
-    } else if (record?.status === 'provisioning') {
-      markProvisionFailed(args.userDataPath, record.id, ephemeralVmFailureFromError(error))
+    if (error !== undefined) {
+      await (writeAhead.launched
+        ? markProvisionFailed(
+            args.userDataPath,
+            writeAhead.instanceId,
+            ephemeralVmFailureFromError(error)
+          )
+        : forgetWriteAheadRecord(args.userDataPath, writeAhead.instanceId))
     }
   } catch {
     // Why: surface the original provisioning error; startup reconciliation retries the flip.
+  } finally {
+    liveProvisionInstanceIds.delete(writeAhead.instanceId)
   }
 }
 
@@ -90,12 +86,12 @@ export async function persistFailedEphemeralVmStart(
 ): Promise<void> {
   if (!start.recipeResult && !writeAhead.launched) {
     // Why: create never ran (validation failed or it was cancelled first), so no VM can exist.
-    removeIfPresent(args.userDataPath, writeAhead.instanceId)
+    await forgetWriteAheadRecord(args.userDataPath, writeAhead.instanceId)
     return
   }
   if (!start.recipeResult) {
     // Why: create may have allocated resources before failing; keep the row so the user can destroy it.
-    markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
+    await markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
       error: start.error,
       ...pickEphemeralVmFailureCode(start)
     })
@@ -107,7 +103,10 @@ export async function persistFailedEphemeralVmStart(
     createdAt: writeAhead.createdAt
   })
   if (cleaned) {
-    removeIfPresent(args.userDataPath, writeAhead.instanceId)
+    await mutateEphemeralVmRuntime(args.userDataPath, {
+      kind: 'discardDestroyed',
+      runtimeId: writeAhead.instanceId
+    })
   }
 }
 
@@ -118,13 +117,20 @@ export async function persistProvisionedEphemeralVmRuntime(
 ): Promise<EphemeralVmRuntimeRecord> {
   const connection = getEphemeralVmRecipeResultConnection(start.result)
   try {
-    return upsertEphemeralVmRuntime(args.userDataPath, {
-      ...baseRuntimeRecord(args, writeAhead),
-      status: 'running',
-      connectionMode: connection.type,
-      updatedAt: args.now ?? Date.now(),
-      recipeResult: start.result
+    const saved = await mutateEphemeralVmRuntime(args.userDataPath, {
+      kind: 'upsert',
+      record: {
+        ...baseRuntimeRecord(args, writeAhead),
+        status: 'running',
+        connectionMode: connection.type,
+        updatedAt: args.now ?? Date.now(),
+        recipeResult: start.result
+      }
     })
+    if (!saved) {
+      throw new Error(`Could not persist ephemeral VM runtime: ${writeAhead.instanceId}`)
+    }
+    return saved
   } catch (error) {
     if (args.recipe.checkoutMode) {
       const cleaned = await cleanupFailedEphemeralVmStart(args, {
@@ -133,7 +139,10 @@ export async function persistProvisionedEphemeralVmRuntime(
         createdAt: writeAhead.createdAt
       })
       if (cleaned) {
-        removeIfPresent(args.userDataPath, writeAhead.instanceId)
+        await mutateEphemeralVmRuntime(args.userDataPath, {
+          kind: 'discardDestroyed',
+          runtimeId: writeAhead.instanceId
+        })
       }
     }
     throw error
@@ -141,44 +150,35 @@ export async function persistProvisionedEphemeralVmRuntime(
 }
 
 /** Flip `provisioning` records with no live create in this process to `failed` so Settings offers Destroy. */
-export function reconcileInterruptedEphemeralVmProvisions(
-  userDataPath: string,
-  now = Date.now()
-): EphemeralVmRuntimeRecord[] {
-  return listEphemeralVmRuntimes(userDataPath)
-    .filter(
-      (runtime) => runtime.status === 'provisioning' && !isEphemeralVmProvisionLive(runtime.id)
-    )
-    .map((runtime) =>
-      markProvisionFailed(userDataPath, runtime.id, ephemeralVmFailure('provisionInterrupted'), now)
-    )
-}
-
-export function reconcileInterruptedEphemeralVmProvisionsOnStartup(userDataPath: string): void {
+export async function reconcileInterruptedEphemeralVmProvisionsOnStartup(
+  userDataPath: string
+): Promise<void> {
   try {
-    reconcileInterruptedEphemeralVmProvisions(userDataPath)
+    await mutateEphemeralVmRuntime(userDataPath, { kind: 'migrateLegacy' })
+    const runtimes = await listEphemeralVmRuntimesCachedAsync(userDataPath)
+    for (const runtime of runtimes) {
+      if (runtime.status === 'provisioning' && !isEphemeralVmProvisionLive(runtime.id)) {
+        await markProvisionFailed(
+          userDataPath,
+          runtime.id,
+          ephemeralVmFailure('provisionInterrupted')
+        )
+      }
+    }
   } catch (error) {
     console.warn('[ephemeral-vm] Could not reconcile interrupted provisions:', error)
   }
 }
 
 /** Tracked VMs must go through Destroy; only result-less write-ahead rows can be dropped by hand. */
-export function forgetInterruptedEphemeralVmProvision(
+export async function forgetInterruptedEphemeralVmProvision(
   userDataPath: string,
   runtimeId: string
-): void {
-  const runtime = findRuntime(userDataPath, runtimeId)
-  if (!runtime) {
-    return
+): Promise<void> {
+  if (isEphemeralVmProvisionLive(runtimeId)) {
+    throw new Error(`Ephemeral VM runtime is still provisioning: ${runtimeId}`)
   }
-  if (
-    runtime.recipeResult ||
-    runtime.status === 'cleanup_pending' ||
-    (runtime.status === 'provisioning' && isEphemeralVmProvisionLive(runtime.id))
-  ) {
-    throw new Error(`Ephemeral VM runtime must be destroyed, not removed: ${runtimeId}`)
-  }
-  removeEphemeralVmRuntime(userDataPath, runtimeId)
+  await forgetWriteAheadRecord(userDataPath, runtimeId)
 }
 
 function markProvisionFailed(
@@ -186,12 +186,13 @@ function markProvisionFailed(
   runtimeId: string,
   failure: EphemeralVmFailure,
   now = Date.now()
-): EphemeralVmRuntimeRecord {
+): Promise<EphemeralVmRuntimeRecord | undefined> {
   // cleanupLastError is the row's displayed error, which older builds also render.
-  return updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
-    status: 'failed',
-    cleanupLastError: failure,
-    updatedAt: now
+  return mutateEphemeralVmRuntime(userDataPath, {
+    kind: 'update',
+    runtimeId,
+    expected: { status: 'provisioning' },
+    patch: { status: 'failed', cleanupLastError: failure, updatedAt: now }
   })
 }
 
@@ -214,12 +215,6 @@ function baseRuntimeRecord(
   }
 }
 
-function findRuntime(userDataPath: string, id: string): EphemeralVmRuntimeRecord | undefined {
-  return listEphemeralVmRuntimes(userDataPath).find((runtime) => runtime.id === id)
-}
-
-function removeIfPresent(userDataPath: string, id: string): void {
-  if (findRuntime(userDataPath, id)) {
-    removeEphemeralVmRuntime(userDataPath, id)
-  }
+async function forgetWriteAheadRecord(userDataPath: string, runtimeId: string): Promise<void> {
+  await mutateEphemeralVmRuntime(userDataPath, { kind: 'forget', runtimeId })
 }

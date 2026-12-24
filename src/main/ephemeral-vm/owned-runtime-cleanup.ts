@@ -1,8 +1,6 @@
 import type { Store } from '../persistence/loading-store/store'
-import {
-  listEphemeralVmRuntimes,
-  updateEphemeralVmRuntimeStatus
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { writeEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord
@@ -25,14 +23,16 @@ export async function cleanupOwnedEphemeralVmRuntime(
   runtimeId: string,
   owner?: EphemeralVmCleanupOwner
 ): Promise<EphemeralVmRuntimeRecord> {
-  const readRuntime = () => {
-    const current = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+  const readRuntime = async () => {
+    const current = (await listEphemeralVmRuntimesCachedAsync(userDataPath)).find(
+      (entry) => entry.id === runtimeId
+    )
     if (owner && current?.workspaceId !== owner.workspaceId) {
       throw new Error('VM workspace ownership changed before cleanup.')
     }
     return current
   }
-  const runtime = readRuntime()
+  const runtime = await readRuntime()
   if (!runtime) {
     throw new Error(`Unknown ephemeral VM runtime: ${runtimeId}`)
   }
@@ -49,7 +49,7 @@ export async function cleanupOwnedEphemeralVmRuntime(
       resolved = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
     } catch (error) {
       // Preserve a concurrent cleanup that already succeeded while recipe lookup waited.
-      const latest = readRuntime()
+      const latest = await readRuntime()
       if (latest?.status === 'cleaned' || latest?.cleanupStatus === 'succeeded') {
         result = {
           ok: true as const,
@@ -57,12 +57,17 @@ export async function cleanupOwnedEphemeralVmRuntime(
           skipped: latest.cleanupStatus === 'disabled'
         }
       } else {
-        const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-          status: 'cleanup_failed',
-          cleanupStatus: 'failed',
-          cleanupLastAttemptAt: Date.now(),
-          cleanupLastError: ephemeralVmFailureFromError(error)
-        })
+        const failed = await writeEphemeralVmRuntimeStatus(
+          userDataPath,
+          runtime.id,
+          {
+            status: 'cleanup_failed',
+            cleanupStatus: 'failed',
+            cleanupLastAttemptAt: Date.now(),
+            cleanupLastError: ephemeralVmFailureFromError(error)
+          },
+          { status: latest?.status ?? runtime.status, workspaceId: owner?.workspaceId }
+        )
         return removeEphemeralVmRuntimeSshTarget({
           userDataPath,
           runtime: failed,

@@ -1,3 +1,4 @@
+import '../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,11 @@ import { removeTempDirs } from '../../shared/testing/remove-temp-dirs.test-suppo
 import type { Store } from '../persistence/loading-store/store'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
 import { cleanupEphemeralVmRuntime } from './runtime-service'
+import { attachEphemeralVmRuntimeToWorkspace } from './runtime-attachment'
+import {
+  mutateEphemeralVmRuntime,
+  writeEphemeralVmRuntimeStatus
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 
 const getRecipeContextMock = vi.hoisted(() => vi.fn())
 
@@ -77,5 +83,30 @@ describe('ephemeral VM cleanup', () => {
         recipeResult: { userData: { resourceId: 'vm-1' } }
       }
     ])
+  })
+
+  it('finishes disabled destroy even when the checkout is missing', async () => {
+    const result = await cleanupEphemeralVmRuntime(seed({ destroyDisabled: true }))
+
+    expect(result).toMatchObject({ ok: true, skipped: true })
+    expect(listEphemeralVmRuntimes(userDataPath)).toMatchObject([
+      { status: 'cleaned', cleanupStatus: 'disabled' }
+    ])
+  })
+
+  it('does not reattach a workspace after the worker records cleanup', async () => {
+    seed({ destroyDisabled: true })
+    await mutateEphemeralVmRuntime(userDataPath, { kind: 'migrateLegacy' })
+    const cleanup = writeEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
+      status: 'cleanup_pending'
+    })
+    const attach = attachEphemeralVmRuntimeToWorkspace({
+      userDataPath,
+      runtimeId,
+      workspaceId: 'refused-workspace'
+    })
+    await Promise.all([cleanup, expect(attach).rejects.toThrow('Cannot attach')])
+    expect(listEphemeralVmRuntimes(userDataPath)[0]).toMatchObject({ status: 'cleanup_pending' })
+    expect(listEphemeralVmRuntimes(userDataPath)[0].workspaceId).toBeUndefined()
   })
 })

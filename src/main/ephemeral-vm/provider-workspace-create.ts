@@ -229,7 +229,7 @@ export async function createProviderWorkspace(input: {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this is the runtime's create/adopt reply; the identity needed to attach was validated above.
     const created = result as Omit<ProviderWorktreeCreateResult, 'host' | 'schemaVersion'>
     phase = 'attaching-workspace'
-    attachEphemeralVmRuntimeToWorkspace({
+    await attachEphemeralVmRuntimeToWorkspace({
       userDataPath,
       runtimeId: recordedId,
       workspaceId: worktree.id

@@ -2,15 +2,15 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { listCredentialLikeEnvNames } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
-import {
-  listEphemeralVmRuntimes,
-  updateEphemeralVmRuntimeStatus
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { writeEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import {
   EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL,
   onEphemeralVmRuntimesChanged
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import { listEphemeralVmRuntimesAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import {
+  listEphemeralVmRuntimesAsync,
+  listEphemeralVmRuntimesCachedAsync
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord,
@@ -143,7 +143,10 @@ export function registerEphemeralVmRuntimeHandlers(
 
   ipc.handle(
     'ephemeralVm:attachWorkspace',
-    (_event, args: { runtimeId: string; workspaceId: string }): EphemeralVmRuntimeRecord => {
+    (
+      _event,
+      args: { runtimeId: string; workspaceId: string }
+    ): Promise<EphemeralVmRuntimeRecord> => {
       return attachEphemeralVmRuntimeToWorkspace({
         userDataPath: app.getPath('userData'),
         runtimeId: args.runtimeId,
@@ -202,7 +205,7 @@ export function registerEphemeralVmRuntimeHandlers(
         return (await stopping).runtime
       }
 
-      const runtime = listEphemeralVmRuntimes(userDataPath).find(
+      const runtime = (await listEphemeralVmRuntimesCachedAsync(userDataPath)).find(
         (entry) => entry.id === args.runtimeId
       )
       if (!runtime) {
@@ -211,17 +214,22 @@ export function registerEphemeralVmRuntimeHandlers(
       if (runtime.cleanupStatus !== 'running') {
         return runtime
       }
-      return updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-        status: 'cleanup_failed',
-        cleanupStatus: 'failed',
-        cleanupLastError: ephemeralVmFailure('cleanupInterrupted')
-      })
+      return writeEphemeralVmRuntimeStatus(
+        userDataPath,
+        runtime.id,
+        {
+          status: 'cleanup_failed',
+          cleanupStatus: 'failed',
+          cleanupLastError: ephemeralVmFailure('cleanupInterrupted')
+        },
+        { status: runtime.status }
+      )
     }
   )
 
-  ipc.handle('ephemeralVm:forgetRuntime', (_event, args: { runtimeId: string }): void => {
+  ipc.handle('ephemeralVm:forgetRuntime', (_event, args: { runtimeId: string }) =>
     forgetInterruptedEphemeralVmProvision(app.getPath('userData'), args.runtimeId)
-  })
+  )
 
   ipc.handle(
     'ephemeralVm:getCleanupCommand',

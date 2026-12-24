@@ -46,7 +46,7 @@ export function registerEphemeralVmHandlers(
   }
   registerEphemeralVmRuntimeHandlers(store, ipc)
   if (!options?.skipStartupReconcile) {
-    reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
+    void reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
   }
 
   ipc.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {

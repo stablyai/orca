@@ -2,6 +2,7 @@ import { readNodeFileWithinLimit } from '../../file-content/node-bounded-file-re
 import * as featureStore from './ephemeral-vm-runtime-feature-store'
 import * as mainStore from './ephemeral-vm-runtime-store'
 import { ephemeralVmRuntimesVersion } from './ephemeral-vm-runtime-store-events'
+import { compareRuntimeRecords } from './ephemeral-vm-runtime-rollback-projection'
 import * as walStore from './ephemeral-vm-runtime-write-ahead-store'
 import {
   EphemeralVmRuntimeStoreSchema,
@@ -54,7 +55,7 @@ async function readRuntimesAsync(
   return {
     cacheable,
     runtimes: [...main, ...writeAhead.filter((entry) => !mainIds.has(entry.id))].sort(
-      (a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)
+      compareRuntimeRecords
     )
   }
 }

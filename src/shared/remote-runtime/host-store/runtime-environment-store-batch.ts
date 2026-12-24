@@ -5,6 +5,7 @@ import {
 } from './runtime-environment-store-observation'
 import { environmentStoreWriteCount } from './runtime-environment-store-file'
 import { EnvironmentStoreConflictError } from './runtime-environment-store-records'
+import type { executeEphemeralVmRuntimeMutation } from '../ephemeral-vm-store/ephemeral-vm-runtime-store-command'
 import type {
   EnvironmentStoreCommand,
   EnvironmentStoreError,
@@ -30,7 +31,8 @@ function executeRetryingConflicts(command: EnvironmentStoreCommand): Environment
 }
 
 export function runEnvironmentStoreBatch(
-  request: EnvironmentStoreRequest
+  request: EnvironmentStoreRequest,
+  mutateVmRuntime?: typeof executeEphemeralVmRuntimeMutation
 ): EnvironmentStoreResponse {
   const response: EnvironmentStoreResponse = withEnvironmentStoreObservation(
     () => ({
@@ -39,6 +41,12 @@ export function runEnvironmentStoreBatch(
       writes: 0,
       results: request.commands.map((command) => {
         try {
+          if (command.operation === 'mutateEphemeralVmRuntime' && mutateVmRuntime) {
+            return {
+              ok: true as const,
+              result: { operation: command.operation, value: mutateVmRuntime(...command.args) }
+            }
+          }
           return { ok: true as const, result: executeRetryingConflicts(command) }
         } catch (cause) {
           invalidateEnvironmentStoreObservation()
