@@ -36,13 +36,14 @@ describe('C++ enum members in Go to Symbol', () => {
     expect(symbols.map((s) => s.name)).toEqual(['Mode', 'A', 'B', 'C', 'D', 'E'])
   })
 
-  it('keeps a function that follows an enum larger than the symbol limit', async () => {
+  it('keeps the fields and function that follow an enum larger than the symbol limit', async () => {
     const members = Array.from({ length: 600 }, (_, index) => `M${index}`).join(', ')
     const symbols = await findAllDefinitionsInText(
       'cpp',
-      `enum Big { ${members} };\nvoid target() {}\n`
+      `enum Big { ${members} };\nstruct Point { int x; int y; };\nvoid target() {}\n`
     )
     expect(symbols).toHaveLength(500)
+    expect(symbols.filter((s) => s.kind === 'property').map((s) => s.name)).toEqual(['x', 'y'])
     expect(symbols.at(-1)?.name).toBe('target')
   })
 })
