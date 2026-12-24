@@ -61,6 +61,7 @@ export type MockEditorHost = {
    *  after an edit too large to apply, as Orca then refuses to save. */
   flush(): Promise<void>
   setTheme(colorScheme: 'light' | 'dark'): void
+  setLocale(locale: string): void
   dispose(): void
 }
 
@@ -106,6 +107,7 @@ export function mockEditorHost(
   const kind = content.kind
   let version = 0
   let colorScheme = options.colorScheme ?? 'dark'
+  let locale = options.locale ?? 'en-US'
   let disposed = false
   let conflict: { outside?: CustomEditorContent } | null = null
   let nextFlushId = 0
@@ -200,7 +202,7 @@ export function mockEditorHost(
   const hello = () => ({
     protocol: PLUGIN_PROTOCOL_VERSION,
     surface: 'editor',
-    locale: options.locale ?? 'en-US',
+    locale,
     theme: theme()
   })
 
@@ -279,6 +281,10 @@ export function mockEditorHost(
     setTheme(next) {
       colorScheme = next
       deliver({ kind: 'evt', event: FRAME_EVENTS.theme, payload: theme() })
+    },
+    setLocale(next) {
+      locale = next
+      deliver({ kind: 'evt', event: FRAME_EVENTS.locale, payload: { locale } })
     },
     dispose() {
       disposed = true

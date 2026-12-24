@@ -80,7 +80,8 @@ export function mount(component: OrcaComponent): void {
 const sdk = createOrcaSdk({
   bridge: () => runtime?.bridge ?? globalBridge(),
   theme: () =>
-    runtime ? read(runtime.themeAtom) : { colorScheme: documentColorScheme() ?? 'dark' }
+    runtime ? read(runtime.themeAtom) : { colorScheme: documentColorScheme() ?? 'dark' },
+  locale: () => (runtime ? read(runtime.localeAtom) : (globalBridge()?.locale ?? 'en'))
 })
 
 export const { host, api, env, shell, files, on, ui } = sdk

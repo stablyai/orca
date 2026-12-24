@@ -1,18 +1,18 @@
 import { describePluginErrorForLog } from './declarative-error-location'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../plugin-declarative-message-names'
-import { hostAtom, read, subscribeAtom, trackAtomReads, type OrcaAtom } from './declarative-atoms'
+import { subscribeAtom, trackAtomReads, type OrcaAtom } from './declarative-atoms'
 import type { OrcaComponent } from './declarative-elements'
 import type {
   OrcaDeclarativeRuntime,
   OrcaDisposable,
-  OrcaRuntimeOptions,
-  OrcaTheme
+  OrcaRuntimeOptions
 } from './declarative-runtime-types'
 import { evaluateOrcaTree, type OrcaCallback } from './declarative-evaluate'
 import { createMemoryRetention } from './declarative-memory-retention'
 import { actSnapshotSubscriptions } from './declarative-act-snapshot'
 import {
+  createDeclarativeEnvAtoms,
   defaultSchedule,
   errorMessage,
   HYDRATION_TIMEOUT_MS,
@@ -43,7 +43,11 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
   const schedule = options.schedule ?? defaultSchedule
   const now = options.now ?? (() => Date.now())
   const document = newDocumentId(now())
-  const theme = hostAtom<OrcaTheme>({ colorScheme: options.colorScheme ?? 'dark' })
+  const envAtoms = createDeclarativeEnvAtoms({
+    colorScheme: options.colorScheme,
+    locale: options.locale,
+    bridge
+  })
   const retention = createMemoryRetention((entries) =>
     post(PLUGIN_DECLARATIVE_MESSAGES.retain, { document, entries })
   )
@@ -204,15 +208,7 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
         bridge.on(PLUGIN_DECLARATIVE_MESSAGES.hydrate, hydrate),
         bridge.on(PLUGIN_DECLARATIVE_MESSAGES.visibility, panel.setVisibility),
         ...actSnapshotSubscriptions(bridge.on.bind(bridge), document),
-        bridge.on('theme', (payload) => {
-          const { colorScheme } = readHostMessage(payload)
-          if (
-            (colorScheme === 'light' || colorScheme === 'dark') &&
-            read(theme.atom).colorScheme !== colorScheme
-          ) {
-            theme.set({ colorScheme })
-          }
-        })
+        ...envAtoms.subscriptions
       ]
     : []
 
@@ -285,7 +281,8 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
       retention.flush()
     },
     report,
-    themeAtom: theme.atom,
+    themeAtom: envAtoms.themeAtom,
+    localeAtom: envAtoms.localeAtom,
     bridge,
     dispose() {
       if (disposed) {

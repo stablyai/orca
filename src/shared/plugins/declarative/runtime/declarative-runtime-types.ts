@@ -63,6 +63,7 @@ export type OrcaRuntimeOptions = {
   schedule?: (flush: () => void, delayMs: number) => void
   now?: () => number
   colorScheme?: OrcaColorScheme
+  locale?: string
   /** Ask the host for persisted state and context, and render only once it answers. */
   awaitHydration?: boolean
 }
@@ -88,6 +89,7 @@ export type OrcaDeclarativeRuntime = {
   /** Logs `error` and posts it as `ui.error`, located at its first plugin stack frame. */
   report(error: unknown): void
   readonly themeAtom: OrcaAtom<OrcaTheme>
+  readonly localeAtom: OrcaAtom<string>
   readonly bridge: OrcaBridge | null
   dispose(): void
 }
