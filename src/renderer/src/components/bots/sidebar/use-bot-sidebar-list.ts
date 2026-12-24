@@ -27,6 +27,8 @@ import {
   type BotHomeWorkerInput
 } from './ordering/use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
+import { useFolderFilter } from '../use-folder-filter'
+import { useFolderRunning } from '../folders/bot-folder-attention'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 const emptyIds: ReadonlySet<string> = new Set()
@@ -145,6 +147,12 @@ export function useBotSidebarList(
   const entries = pinned?.visible ?? grouped?.visible ?? arranged
   const rows = pinned?.rows ?? grouped?.rows ?? entries
   const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
+  // A folder's view filter narrows its row's members and hides loose rows that do not match.
+  const { visibleRows, folderProps, filterBar, canCollapseAllFolders, collapseAllFolders } =
+    useFolderFilter(rows, grouped)
+  // The header's "N working" counts bots with a working session, the dot badge's own source.
+  const botMembers = useMemo(() => all.filter((entry) => entry.kind === 'bot'), [all])
+  const workingBots = useFolderRunning(botMembers).runningBots
   const savedIds = useMemo(
     () => (layout.folders.length ? new Set(savedEntries.map((e) => e.id)) : emptyIds),
     [savedEntries, layout.folders]
@@ -157,6 +165,12 @@ export function useBotSidebarList(
     sharedLayout,
     entries,
     rows,
+    visibleRows,
+    folderProps,
+    filterBar,
+    canCollapseAllFolders,
+    collapseAllFolders,
+    workingBots,
     grouped,
     pinned,
     shown: rows.length > 0 || pinned !== null,

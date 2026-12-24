@@ -159,6 +159,8 @@ export function SidebarBotsSectionContent({
     windowScoped || list.pinned ? allEntries : undefined,
     list.pinned?.listed
   )
+  const folderPointerDown = (id: string) => (event: React.PointerEvent<HTMLElement>) =>
+    drag.onHandlePointerDown(event, id)
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
     draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
@@ -226,7 +228,7 @@ export function SidebarBotsSectionContent({
             standalone={standalone}
             reorderable={reorderable}
             collapsed={collapsed}
-            preview={summarizeBotPreview(facts)}
+            preview={{ ...summarizeBotPreview(facts), working: list.workingBots }}
             toggleBots={toggleBots}
             collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
             searchOpen={searchOpen}
@@ -244,6 +246,7 @@ export function SidebarBotsSectionContent({
             onNewBot={creation.openNew}
             onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
+            onCollapseAllFolders={list.canCollapseAllFolders ? list.collapseAllFolders : undefined}
           />
         ) : null}
         {!collapsed && offlineStripDown ? (
@@ -275,6 +278,7 @@ export function SidebarBotsSectionContent({
             >
               {/* Shares offered to this account sit first, where each agent will join the list. */}
               {collapsed || windowScoped ? null : <SharedBotRequestRows />}
+              {collapsed ? null : list.filterBar}
               {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
               {collapsed ? null : (
                 <>
@@ -291,26 +295,24 @@ export function SidebarBotsSectionContent({
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
-                      entries={rows}
+                      entries={list.visibleRows}
                       draggingId={draggingId}
                       drag={drag.listDrag}
                       revealId={revealId}
                       previewId={keyboardPreview?.botEntryKey}
                       renderEntry={(entry, index, fallback, previewRef) => {
                         if (entry.kind === 'folder') {
-                          const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
-                            drag.onHandlePointerDown(event, entry.id)
-                          return (
-                            <BotFolderRow
-                              row={entry}
-                              permissions={list.permissions}
-                              onReview={review}
-                              filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
-                              showFilterHint={arranged.length > 0}
-                              dragging={draggingId === entry.id}
-                              onPointerDown={canDragFolders ? onPointerDown : undefined}
-                            />
-                          )
+                          const rowProps = {
+                            row: entry,
+                            permissions: list.permissions,
+                            onReview: review,
+                            filtered: entry.folder.keys.some((key) => list.savedIds.has(key)),
+                            showFilterHint: arranged.length > 0,
+                            dragging: draggingId === entry.id,
+                            onPointerDown: canDragFolders ? folderPointerDown(entry.id) : undefined,
+                            ...list.folderProps(entry)
+                          }
+                          return <BotFolderRow {...rowProps} />
                         }
                         const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
                         const dragIndex = canReorder ? index - list.topCount : undefined

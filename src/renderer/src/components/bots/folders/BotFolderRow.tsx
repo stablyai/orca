@@ -25,8 +25,15 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useFolderAttention, type BotAskPanes, type FolderReview } from './bot-folder-attention'
+import {
+  useFolderAttention,
+  useFolderRunning,
+  type BotAskPanes,
+  type FolderReview
+} from './bot-folder-attention'
+import { FolderBadges, FolderSize } from './FolderBadges'
 import { saveFolders, toggleBotFolder } from './bot-folder-storage'
+import { rowMembers } from './folder-filter-state'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -108,7 +115,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FolderSize({ members }: { members: Entry[] }) {
+function FolderSize({ members }: { members: readonly Entry[] }) {
   const count = members.length
   const t = useTranslate()
   return (
@@ -179,7 +186,12 @@ export function BotFolderRow({
   onPointerDown,
   dragging,
   filtered,
-  showFilterHint = true
+  showFilterHint = true,
+  globalPressed = false,
+  folderPressed = false,
+  onToggleGlobal = noop,
+  onToggleFolder = noop,
+  onJumpDone = noop
 }: {
   row: FolderRow<Entry>
   permissions: BotAskPanes
@@ -188,10 +200,20 @@ export function BotFolderRow({
   dragging: boolean
   filtered: boolean
   showFilterHint?: boolean
+  /** G is on: every folder's dot badge shows pressed. */
+  globalPressed?: boolean
+  /** F(this folder) is on: this folder's spinner badge shows pressed. */
+  folderPressed?: boolean
+  /** Optional so render-only callers (tests, fixtures) need no filter state; absent means no-op. */
+  onToggleGlobal?: () => void
+  onToggleFolder?: () => void
+  onJumpDone?: () => void
 }) {
   const t = useTranslate()
   const menu = useContext(FolderMenuContext)
-  const { folder, members } = row
+  const { folder } = row
+  // A filtered row keeps its full members in `all`: size and badge counts never shrink.
+  const members = rowMembers(row)
   const own = menu?.pins?.own
   const separate = own ? members.filter(({ id }) => own.has(id)) : []
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
@@ -199,6 +221,8 @@ export function BotFolderRow({
   const attention = useFolderAttention(asking, permissions)
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const unread = folder.folded && members.some((e) => e.home.isUnread)
+  const { count: needsYou, waiting } = useFolderAttention(asking, permissions)
+  const { sessions: runningSessions, runningBots, doneUnread } = useFolderRunning(members)
   return (
     <div data-bot-folder={folder.id} className={cn('rounded-lg', dragging && 'opacity-50')}>
       <ContextMenu>
@@ -251,6 +275,19 @@ export function BotFolderRow({
                     )}
                   >
                     <FolderSize members={members} />
+                    <FolderBadges
+                      needsYou={needsYou}
+                      waiting={waiting}
+                      runningBots={runningBots}
+                      runningSessions={runningSessions}
+                      doneUnread={doneUnread}
+                      globalPressed={globalPressed}
+                      folderPressed={folderPressed}
+                      onReview={onReview}
+                      onToggleGlobal={onToggleGlobal}
+                      onToggleFolder={onToggleFolder}
+                      onJumpDone={onJumpDone}
+                    />
                   </div>
                 </>
               }
@@ -293,8 +330,10 @@ export function BotFolderRow({
                 className={cn(
                   // Pointer events fall to the row, so a drag can start on the name.
                   'pointer-events-none min-w-0 truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  // A read bot's grey, and an unread one's weight.
-                  unread ? 'font-semibold text-foreground' : 'font-normal text-foreground/80'
+                  // A read bot's grey, and an unread or needs-you folder's weight.
+                  unread || needsYou > 0
+                    ? 'font-semibold text-foreground'
+                    : 'font-normal text-foreground/80'
                 )}
                 aria-expanded={!folder.folded}
                 onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
