@@ -78,6 +78,7 @@ export function TerminalPaneNativeChatPortal({
           isVisible={isRendererVisible}
           isFocusedGroup={isActive && activePaneIsChatLeaf}
           paneKey={makePaneKey(tabId, chatPane.leafId)}
+          paneId={chatPane.id}
           targetPtyId={chatPanePtyId}
           launchAgent={chatPaneLaunchAgent}
           resolvedAgent={chatPaneResolvedAgent}

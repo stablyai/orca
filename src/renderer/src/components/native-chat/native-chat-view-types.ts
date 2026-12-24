@@ -12,6 +12,8 @@ export type NativeChatBridgeViewProps = {
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
   paneKey?: string
+  /** The covered pane's runtime id, which its live title is filed under. */
+  paneId?: number
   targetPtyId?: string | null
   launchAgent?: TuiAgent | null
   /** Trusted title/foreground fallback for manually-started agents. */
@@ -39,6 +41,7 @@ export type NativeChatStructuredViewProps = {
 
 export type NativeChatResolvedViewProps = {
   paneKey: string
+  paneId?: number
   agent: NativeChatSession['agent']
   sessionId: string | null
   transcriptPath: string | null

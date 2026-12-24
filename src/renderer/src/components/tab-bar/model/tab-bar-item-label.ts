@@ -2,6 +2,7 @@ import {
   projectedStructuredChatTabSavedName,
   type StructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
 import {
@@ -19,6 +20,15 @@ import { isBotGroupThreadId, type BotGroup } from '../../../../../shared/bots/bo
 /** A chat tab whose label arrives blank before its first message still names itself. */
 export function chatTabLabel(label: string, t: Translate = translate): string {
   return label.trim() ? label : t('components.tab.bar.chatTab.newChat', 'New Chat')
+}
+
+/** The text a tab draws: a typed name as is, else the title without the glyph its agent icon repeats. */
+export function tabDisplayTitle(
+  customTitle: string | null | undefined,
+  title: string,
+  hasAgentIcon: boolean
+): string {
+  return customTitle ?? (hasAgentIcon ? stripLeadingAgentTitleDecoration(title) : title)
 }
 
 export function tabItemLabel(

@@ -3,7 +3,7 @@ import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/s
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
-import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
+import { tabDisplayTitle } from '../model/tab-bar-item-label'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
 import { TabRenameInput } from '../strip/TabRenameInput'
@@ -109,9 +109,11 @@ export default function SortableTab({
   const shellForIcon = tab.shellOverride
 
   // Why: with a provider icon shown, strip the agent's own leading glyph so the tab doesn't show two icons for one agent.
-  const displayTitle =
-    tab.customTitle ??
-    (tabAgent && !titleIsUserNamed ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
+  const displayTitle = tabDisplayTitle(
+    tab.customTitle,
+    tab.title,
+    Boolean(tabAgent) && !titleIsUserNamed
+  )
 
   // Why: no transform/transition/opacity so tabs stay anchored during drag, only the insertion bar moves (see TabBar.tsx).
   const {
