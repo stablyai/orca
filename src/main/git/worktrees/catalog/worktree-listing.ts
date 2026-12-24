@@ -8,6 +8,7 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { toWslExecutionSpace, wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import {
@@ -94,7 +95,16 @@ export async function listWorktreesStrict(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
+  let worktrees: GitWorktreeInfo[]
+  try {
+    worktrees = await readTranslatedWorktreeGraph(repoPath, options)
+  } catch (error) {
+    // A surviving pipe writer can withhold EOF after Git exits; a retry gets fresh pipes.
+    if (!isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
+    }
+    worktrees = await readTranslatedWorktreeGraph(repoPath, options)
+  }
   return options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
