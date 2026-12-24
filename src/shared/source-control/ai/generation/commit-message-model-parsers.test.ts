@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { claudeModelListing } from '../../../agent-session/options/model-catalog/claude-model-list.test-fixture'
 import { getCommitMessageAgentSpec } from './commit-message-agent-spec'
-import { parseClaudeModels } from './commit-message-model-parsers'
+import { parseClaudeModels, withOpenAiThinking } from './commit-message-model-parsers'
 
 describe('parseClaudeModels', () => {
   it('preserves isDefault on the model resolved by Claude default entry', () => {
@@ -38,5 +38,10 @@ describe('OpenAI effort levels', () => {
     expect(listedEfforts('opencode', 'azure/gpt-35-turbo')).toEqual([undefined])
     expect(listedEfforts('cursor', 'gpt-5.3-codex-high')).toEqual([undefined])
     expect(listedEfforts('jcode', 'gpt-6-luna')).toEqual([undefined])
+  })
+
+  it('sends none for a GPT-6 model until the user picks one', () => {
+    expect(withOpenAiThinking('abacus/gpt-6-luna').defaultThinkingLevel).toBeUndefined()
+    expect(withOpenAiThinking('openai/gpt-5.5').defaultThinkingLevel).toBe('low')
   })
 })

@@ -39,9 +39,11 @@ function uniqueModels(models: CommitMessageModel[]): CommitMessageModel[] {
 export function withOpenAiThinking(
   id: string
 ): Pick<CommitMessageModel, 'thinkingLevels' | 'defaultThinkingLevel'> {
-  return /(?:gpt-[5-9]|codex)/i.test(id)
-    ? { thinkingLevels: OPENAI_THINKING_LEVELS, defaultThinkingLevel: 'low' }
-    : {}
+  if (/(?:gpt-5|codex)/i.test(id)) {
+    return { thinkingLevels: OPENAI_THINKING_LEVELS, defaultThinkingLevel: 'low' }
+  }
+  // No default: some providers list these without levels, and OpenCode refuses one they lack.
+  return /gpt-[6-9]/i.test(id) ? { thinkingLevels: OPENAI_THINKING_LEVELS } : {}
 }
 
 export function parseClaudeModels(stdout: string): CommitMessageModel[] {
