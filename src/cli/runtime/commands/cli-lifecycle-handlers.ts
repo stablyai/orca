@@ -104,6 +104,8 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
           '--restart restarts the Orca app on this computer and takes no --new-window, target, --host or remote target. Usage: orca open --restart'
         )
       }
+      // Before the request: re-entry replays this argv, which would restart a second time.
+      reenterPackagedElectron()
       const { restartLocalOrca } = await import('../app-launch/restart-local-orca.js')
       const result = await restartLocalOrca({
         readStatus: () => client.getCliStatus(),
