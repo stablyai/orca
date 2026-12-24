@@ -89,10 +89,10 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
     // The issue may have been created since the list was read.
-    if (createNotice) {
-      setCreateNotice('')
-      void loadTasks({ silent: true })
+    if (createNotice?.unconfirmed) {
+      void loadTasks({ silent: true, keepPages: true })
     }
+    setCreateNotice(null)
   }
   // The picker only opens from the open sheet; a sheet that closed another way must not bring it back.
   if (!visible && (pickingFileIn || pickingSource)) {
@@ -118,7 +118,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             busy: creatingTask
           }}
         />
-        {createNotice ? <SettingsNote error>{createNotice}</SettingsNote> : null}
+        {createNotice ? <SettingsNote error>{createNotice.text}</SettingsNote> : null}
         <ListGroup style={groupFieldStyles.underHeader}>
           <MessageBox
             key="title"
@@ -126,7 +126,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             // A title is one line that wraps; Return moves on to the description.
             onChangeText={(next) => {
               setCreateTitle(next.replace(/\n/g, ' '))
-              setCreateNotice('')
+              setCreateNotice(null)
             }}
             placeholder={t('tasks.tasksCreateDrawers.title', 'Title')}
             lines={TITLE_LINES}
@@ -144,7 +144,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             value={createBody}
             onChangeText={(next) => {
               setCreateBody(next)
-              setCreateNotice('')
+              setCreateNotice(null)
             }}
             placeholder={t('tasks.tasksCreateDrawers.description', 'Description')}
             style={groupFieldStyles.lines}

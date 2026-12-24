@@ -47,7 +47,9 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     tasksSupported
   } = model
   // Not the list's `error`: a reload clears that one, and the sheet covers it.
-  const [createNotice, setCreateNotice] = useState('')
+  const [createNotice, setCreateNotice] = useState<{ text: string; unconfirmed: boolean } | null>(
+    null
+  )
   // The tabs still switch while a create waits for the host, so it reloads the list shown by then.
   const loadTasksRef = useRef(loadTasks)
   useLayoutEffect(() => {
@@ -62,7 +64,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       return
     }
     setCreatingTask(true)
-    setCreateNotice('')
+    setCreateNotice(null)
     try {
       if (createSource === 'github' || createSource === 'gitlab') {
         const repo = hostedRepos.find((entry) => entry.id === createRepoId) ?? hostedRepos[0]
@@ -176,12 +178,13 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     } catch (err) {
       triggerError()
       if (isWriteUnconfirmed(err)) {
-        setCreateNotice(
-          translate(
+        setCreateNotice({
+          text: translate(
             'tasks.listErrors.createIssueUnconfirmed',
             'Not confirmed. Check the issues before creating it again.'
-          )
-        )
+          ),
+          unconfirmed: true
+        })
         readGitHubListsFresh(client)
         return
       }
@@ -189,7 +192,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         err instanceof Error
           ? err.message
           : translate('tasks.listErrors.createTaskFailed', 'Failed to create task')
-      setCreateNotice(describeLoadError(reason, translate).message)
+      setCreateNotice({ text: describeLoadError(reason, translate).message, unconfirmed: false })
     } finally {
       setCreatingTask(false)
     }

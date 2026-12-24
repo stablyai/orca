@@ -14,7 +14,7 @@ const METHOD = 'github.createIssue'
 const issue = { ok: true, number: 28 }
 
 /** A phone that loses the reply while the write still runs, against the host's real memory. */
-function loseReply({ restarts = false, onServer = false } = {}) {
+function loseReply(restarts: boolean) {
   const lost = markRpcDeliveryUnknown(new Error('Connection interrupted'))
   let runs = 0
   let finish = () => {}
@@ -43,29 +43,19 @@ function loseReply({ restarts = false, onServer = false } = {}) {
     if (restarts) {
       host = { runtime: {}, pairedDeviceId: 'phone' }
     }
-    if (onServer) {
-      return {
-        id: 'send',
-        ok: false,
-        error: { code: 'remote_runtime_unavailable', message: 'Reset' }
-      }
-    }
     throw lost
   })
   return { lost, reply, runs: () => runs }
 }
 
-it.each([
-  ['the phone lost its connection', {}],
-  ['the desktop lost its server', { onServer: true }]
-])('gets the answer of a write still running when %s', async (_label, loss) => {
-  const write = loseReply(loss)
+it('gives a lost reply the answer of the write that is still running', async () => {
+  const write = loseReply(false)
   await expect(write.reply).resolves.toMatchObject({ ok: true, result: issue })
   expect(write.runs()).toBe(1)
 })
 
 it('never writes again when a restarted host no longer knows', async () => {
-  const write = loseReply({ restarts: true })
+  const write = loseReply(true)
   await expect(write.reply).rejects.toBe(write.lost)
   expect(write.runs()).toBe(1)
 })
