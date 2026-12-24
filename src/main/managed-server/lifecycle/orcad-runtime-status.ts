@@ -12,6 +12,7 @@ import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
+import { installedFormOfOrcad } from './orcad-bun-deploy'
 import { availableManagedOrcadUpdate } from './orcad-managed-update-decision'
 
 /** Read host records without repairing them. */
@@ -22,39 +23,38 @@ export async function getManagedOrcadRuntimeStatus(
   options: { terminalCensus?: boolean } = {}
 ): Promise<OrcadManagedRuntimeStatus> {
   const { environment, deployment } = await requireManagedOrcadEnvironment(userDataPath, selector)
-  const { status, record, serverTarget } = await runTargetLifecycle(
-    deployment.sshTargetId,
-    async () => {
-      const context = await resolveLinkedOrcadContext(environment, deployment, signal)
-      const record = context.activationRecord
-      const transaction = await readOrcadActivationTransaction({
-        conn: context.connection,
-        host: context.host,
-        remoteHome: context.remoteHome,
-        signal
-      })
-      const status: OrcadManagedRuntimeStatus = {
-        environmentId: environment.id,
-        sshTargetId: context.target.id,
-        activeVersion: record.active,
-        activeAppVersion: record.active ? (record.activeAppVersion ?? null) : null,
-        previousVersion: record.previous,
-        activatedAt: record.activatedAt,
-        rollbackAvailable: Boolean(record.previous && record.snapshot),
-        recovery: transaction ? managedRecoveryStatus(transaction) : null,
-        terminals:
-          options.terminalCensus === false
-            ? UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-            : await collectManagedTerminalCensus(userDataPath, environment, record),
-        migration: migrationStatus(userDataPath, environment.id),
-        deferredUpdate: currentManagedOrcadUpdateDeferral(environment.id, record)
-      }
-      return { status, record, serverTarget: context.serverTarget }
+  const { status, record, context } = await runTargetLifecycle(deployment.sshTargetId, async () => {
+    const context = await resolveLinkedOrcadContext(environment, deployment, signal)
+    const record = context.activationRecord
+    const transaction = await readOrcadActivationTransaction({
+      conn: context.connection,
+      host: context.host,
+      remoteHome: context.remoteHome,
+      signal
+    })
+    const status: OrcadManagedRuntimeStatus = {
+      environmentId: environment.id,
+      sshTargetId: context.target.id,
+      activeVersion: record.active,
+      activeAppVersion: record.active ? (record.activeAppVersion ?? null) : null,
+      previousVersion: record.previous,
+      activatedAt: record.activatedAt,
+      rollbackAvailable: Boolean(record.previous && record.snapshot),
+      recovery: transaction ? managedRecoveryStatus(transaction) : null,
+      terminals:
+        options.terminalCensus === false
+          ? UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+          : await collectManagedTerminalCensus(userDataPath, environment, record),
+      migration: migrationStatus(userDataPath, environment.id),
+      deferredUpdate: currentManagedOrcadUpdateDeferral(environment.id, record)
     }
-  )
+    return { status, record, context }
+  })
   // Outside the host queue: hashing the local template must not hold up host actions.
   // A local template fault hides only the offer, never the host's status.
-  const candidateVersion = await bundledManagedOrcadVersion(serverTarget).catch(() => null)
+  const candidateVersion = await bundledManagedOrcadVersion(context.serverTarget)
+    .then((bundled) => installedFormOfOrcad(context, record, bundled))
+    .catch(() => null)
   return {
     ...status,
     availableUpdate: availableManagedOrcadUpdate({
