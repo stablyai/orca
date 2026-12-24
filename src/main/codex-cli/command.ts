@@ -2,10 +2,12 @@ import {
   resolveCliCommandAsync,
   type AsyncResolveCommandOptions
 } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
+import {
+  runCliFsReadsAsync,
+  type CliFsReads
+} from '../../shared/shell/command-resolution/cli-fs-reads'
 import {
   findCliCommand,
-  firstRunnable,
   resolveCliCommand
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
@@ -154,14 +156,24 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   if (managed || !allowed) {
     return managed ?? 'opencode'
   }
-  // Preserve execvp's last resort for entries the CLI search dropped or trimmed, with the same mount check.
-  const extra = process.env.PATH?.split(':').filter((dir) => !dir || dir.trim() !== dir) ?? []
-  const fallback = await runCliFsReadsAsync(
-    firstRunnable(process.platform, extra, ['opencode']),
-    {},
-    allowed
+  return (
+    (await runCliFsReadsAsync(guestOpenCodeFallback(), {}, allowed)) ??
+    `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
   )
-  return fallback ? resolve(fallback) : `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
+}
+
+// execvp preserves empty entries, whitespace and symlink/.. traversal that trim and join can lose.
+function* guestOpenCodeFallback(): CliFsReads<string | null> {
+  for (const dir of process.env.PATH?.split(':') ?? []) {
+    if (dir && dir.trim() === dir && !dir.split('/').includes('..')) {
+      continue
+    }
+    const path = `${dir || '.'}/opencode`
+    if (yield { kind: 'runnable', platform: process.platform, path }) {
+      return path
+    }
+  }
+  return null
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
