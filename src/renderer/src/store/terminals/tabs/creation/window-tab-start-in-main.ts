@@ -1,4 +1,4 @@
-// Main starts window-drawn tabs under their IDs after recording them; panes attach (D1b-1). A saved resume keeps the window's spawn (L251).
+// Main starts window-drawn tabs under their IDs after recording them; panes attach. A saved resume keeps the window's spawn.
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {

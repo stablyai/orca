@@ -15,7 +15,7 @@ import type { OutrankedSeat, SeatFeedCell, ShadowSeat, ShadowSeatDirectory } fro
 
 // Director estimates/picks from its memory map, but the cell decides every booking; other hosts retain database placement.
 
-// A leaver may rejoin its cell from memory this long, as the cell's own rule 2 allows.
+// A leaver may rejoin its cell from memory this long, as the cell itself allows.
 export const RESERVE_STICKY_RECENT_MS = 10 * 60_000
 // A starting director waits this long for every live cell before it answers.
 export const RESERVE_STARTUP_GATE_MS = 30_000

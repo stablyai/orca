@@ -89,7 +89,7 @@ function string(row: SqlRow, field: string): string {
   return value
 }
 
-// Memory confirms renew a device at most this often (design decision 3: at most once a day of use).
+// Memory confirms renew a device at most this often (at most once a day of use).
 export const RESUME_RENEWAL_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 function tokenFamily(device: SqlRow) {

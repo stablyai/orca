@@ -45,7 +45,7 @@ const SeatChangeSchema = z.object({
   generation: z.number().int(),
   state: z.string().optional(),
   closeCode: z.number().int().optional(),
-  // Step 5: on `reserve`, and on the join a booking admitted.
+  // On `reserve`, and on the join a booking admitted.
   reservedBy: z.string().optional(),
   at: z.number()
 })
@@ -77,7 +77,7 @@ const SeatFeedSchema = z.object({
       seats: z.number().int().nonnegative(),
       // Drops at the start of a close handshake, up to ~30 s before the leave lands.
       controls: z.number().int().nonnegative(),
-      // Step 5: live bookings, every unit the cell's ledger counts, and its placement ceiling.
+      // Live bookings, every unit the cell's ledger counts, and its placement ceiling.
       bookings: z.number().int().nonnegative(),
       units: z.number().int().nonnegative(),
       ceiling: z.number().int().nonnegative()
@@ -113,7 +113,7 @@ export type SeatFeedCell = {
   requiredForComplete: boolean
   // relay_cell_runtime's: a new one means the process that reported its switches is gone.
   incarnation?: string
-  // Admission state general and not roll-isolated: step 5 places only on these.
+  // Admission state general and not roll-isolated: reserve placement uses only these.
   general?: boolean
   // Zero for a row that can hold no host; absent from callers that do not read it.
   capacityRequests?: number
@@ -213,7 +213,7 @@ export class ShadowSeatDirectory {
   private heartbeats: HeartbeatSnapshot | undefined
   // Per host, the newest database epoch seen and when: stands in for the grant time.
   private readonly databaseEpochs = new Map<string, { epoch: number; firstSeenAt: number }>()
-  // Per host, the newest booking any cell reported (step 5 epoch mint). Age-ordered.
+  // Per host, the newest booking any cell reported. Age-ordered.
   private readonly bookings = new Map<string, { cellId: string; epoch: number; at: number }>()
   onBookedJoin?: (join: BookedJoin) => void
   onOutranked?: (seat: OutrankedSeat) => void

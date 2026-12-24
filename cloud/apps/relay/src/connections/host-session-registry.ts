@@ -729,7 +729,7 @@ export class HostSessionRegistry {
     return seat || (left && !NO_REJOIN_CLOSE_CODES.has(left.closeCode ?? 0)) ? 'seated' : null
   }
 
-  // Rule 2: seated here at this epoch, or left here at it within 10 minutes for a reason that
+  // Seated here at this epoch, or left here at it within 10 minutes for a reason that
   // did not move the host away.
   private seatedHereAt(userId: string, relayHostId: string, epoch: number): boolean {
     if (this.drainSentHosts.has(relayHostId)) return false
