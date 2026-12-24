@@ -79,12 +79,18 @@ async function postDue(groups: BotGroupRuntime): Promise<void> {
 async function postScheduled(groups: BotGroupRuntime, post: BotGroupScheduledPost): Promise<void> {
   const { groupId, threadId, author, text, id } = post
   if (author.id !== null) {
+    const request = groups.db.readBotGroupScheduledRequest(id)
+    if (!request) {
+      throw new Error('The request this post belongs to can’t be verified.')
+    }
     await postAsGroupBot(
       groups,
       { groupId, threadId },
       { id: author.id, name: author.name },
       id,
-      text
+      text,
+      request,
+      true
     )
     return
   }

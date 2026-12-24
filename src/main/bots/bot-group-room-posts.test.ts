@@ -7,11 +7,13 @@ import { botGroupTurnBody } from './bot-group-turn-body'
 import {
   editGroupPost,
   findGroupPost,
+  postAsGroupBot,
   reactToGroupPost,
   searchGroupPosts
 } from './bot-group-room-posts'
 import { armGroupScheduledPosts } from './bot-group-scheduled-posts'
 import { createBotGroupThread } from './bot-group-thread-create'
+import { groupPostRequest } from './bot-group-post-request'
 import { requireGroupThreadRoot } from './bot-group-thread-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { updateBotGroup } from './bot-group-membership'
@@ -217,7 +219,8 @@ it('posts a scheduled message once, though Orca stopped before removing it', asy
   const { db, groups, store, append } = setup()
   append(room('release'), 'reply-1')
   const later = { groupId: 'release', author: SCOUT, dueAt: 5_000 }
-  db.addBotGroupScheduled({ ...later, id: 'later', text: 'Stand-up notes' })
+  const request = groupPostRequest(groups, 'bot-group-member-release')
+  db.addBotGroupScheduled({ ...later, id: 'later', text: 'Stand-up notes' }, request)
   armGroupScheduledPosts(groups)
   await vi.advanceTimersByTimeAsync(3_000)
   expect(store.message('later')).toBeNull()
@@ -225,9 +228,39 @@ it('posts a scheduled message once, though Orca stopped before removing it', asy
   expect(db.listBotGroupScheduled('release')).toEqual([])
   expect(store.message('later')?.text).toBe('Stand-up notes')
 
-  db.addBotGroupScheduled({ ...later, id: 'later', text: 'Stand-up notes' })
+  db.addBotGroupScheduled({ ...later, id: 'later', text: 'Stand-up notes' }, request)
   armGroupScheduledPosts(groups)
   await vi.advanceTimersByTimeAsync(1_000)
   expect(db.listBotGroupScheduled('release')).toEqual([])
   expect(store.messages('release').filter((post) => post.text === 'Stand-up notes')).toHaveLength(1)
+})
+
+it('ends a bot’s own posts, those it scheduled too, with a person’s Stop of its request', async () => {
+  await loadMarkdownParser()
+  vi.useFakeTimers({ now: 1_000 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const { db, groups, store, append } = setup()
+  const asked = append(room('release'), 'reply-1')
+  const place = { groupId: 'release' }
+  const request = groupPostRequest(groups, 'bot-group-member-release')
+  const post = (id: string) => postAsGroupBot(groups, place, SCOUT, id, 'Next step', request)
+  expect((await post('before')).requestSequence).toBe(asked.sequence)
+
+  db.addBotGroupScheduled(
+    { ...place, id: 'later', author: SCOUT, text: 'Go', dueAt: 2_000 },
+    request
+  )
+  db.addBotGroupScheduled({ ...place, id: 'owners', author: OWNER, text: 'Go', dueAt: 9_000 })
+  await expect(post('owners')).rejects.toThrow('already used')
+
+  const group = store.get('release')
+  const stoppedThroughSequence = store.message('before')!.sequence
+  store.put({ ...group, members: group.members.map((m) => ({ ...m, stoppedThroughSequence })) })
+  await expect(post('after')).rejects.toThrow('stopped')
+  armGroupScheduledPosts(groups)
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(store.message('later')).toBeNull()
+  expect(db.listBotGroupScheduled('release')[0]?.error).toContain('stopped')
 })

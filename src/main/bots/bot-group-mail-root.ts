@@ -1,6 +1,10 @@
 // Which group request a mail to a member continues, decided once for delivery and admission.
 import type { BotGroupMember, BotGroupTurn } from '../../shared/bots/bot-group'
-import { BotGroupPeerScopeSchema, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
+import {
+  BotGroupPeerScopeSchema,
+  type BotGroupPeerScope,
+  botGroupRequestSequence
+} from '../../shared/bots/bot-group-schema'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../runtime/orchestration/db/messages/message-sender-dispatch'
@@ -13,9 +17,10 @@ export const rootOf = (message: {
   sequence: number
   rootRequestId?: string
   rootSequence?: number
+  requestSequence?: number
 }) => ({
   rootRequestId: message.rootRequestId ?? message.id,
-  rootSequence: message.rootSequence ?? message.sequence
+  rootSequence: botGroupRequestSequence(message)
 })
 
 /** Mail that starts a request of its own: a change to the member's items, or a worker's report or

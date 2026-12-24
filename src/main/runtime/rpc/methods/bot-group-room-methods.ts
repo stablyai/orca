@@ -27,10 +27,13 @@ type RoomCaller = {
   actor: BotGroupActor
   groupId: string
   threadId: string | undefined
+  /** A bot's own chat in the group, which its posts are held to; absent for the owner. */
+  sessionId?: string
 }
 
 const loadPosts = () => import('../../../bots/bot-group-room-posts')
 const loadScheduled = () => import('../../../bots/bot-group-scheduled-posts')
+const loadRequest = () => import('../../../bots/bot-group-post-request')
 const loadCanvas = () => import('../../../bots/bot-group-canvas')
 
 /** Who calls and which room: the session the host verified decides a bot's group, never its params. */
@@ -63,7 +66,8 @@ export async function roomCaller(
     groups,
     actor: { id: bot.id, name: bot.name },
     groupId: found.group.id,
-    threadId: place
+    threadId: place,
+    sessionId: found.member.sessionId
   }
 }
 
@@ -131,27 +135,33 @@ export const BOT_GROUP_ROOM_METHODS = [
     share: 'not-shared',
     params: BotGroupPost,
     handler: async (params, context) => {
-      const { groups, actor, groupId, threadId } = await roomCaller(params, context)
-      if (actor.id === null) {
+      const { groups, actor, groupId, threadId, sessionId } = await roomCaller(params, context)
+      if (actor.id === null || !sessionId) {
         throw new InvalidArgumentError('Post as yourself from the room’s message box.')
       }
       const { postAsGroupBot } = await loadPosts()
+      const { assertGroupPostRequest, groupPostRequest } = await loadRequest()
+      const request = groupPostRequest(groups, sessionId)
       const bot = { id: actor.id, name: actor.name }
       let place = { groupId, threadId }
       // A retried call finds its post already stored and starts no second thread.
       const sent = groups.store.message(params.postId)
       if (sent) {
         place = { groupId, threadId: sent.threadId }
-      } else if (params.rootPostId) {
+      } else {
+        // Before a thread is made for a post that would be refused.
+        assertGroupPostRequest(groups, request)
+      }
+      if (!sent && params.rootPostId) {
         const { rootPostId } = params
         const { threadId: opened } = await groups.newThread(groupId, { openTab: true, rootPostId })
         place = { groupId, threadId: opened }
-      } else if (params.newThread) {
+      } else if (!sent && params.newThread) {
         const made = await groups.newThread(groupId, { openTab: true })
         await groups.renameThread({ groupId, threadId: made.threadId, title: params.newThread })
         place = { groupId, threadId: made.threadId }
       }
-      const message = await postAsGroupBot(groups, place, bot, params.postId, params.text)
+      const message = await postAsGroupBot(groups, place, bot, params.postId, params.text, request)
       return {
         ...place,
         postId: message.id,
@@ -189,8 +199,16 @@ export const BOT_GROUP_ROOM_METHODS = [
     share: 'not-shared',
     params: BotGroupSchedule,
     handler: async (params, context) => {
-      const { groups, actor, groupId, threadId } = await roomCaller(params, context)
+      const { groups, actor, groupId, threadId, sessionId } = await roomCaller(params, context)
       const { armGroupScheduledPosts } = await loadScheduled()
+      const { assertGroupPostRequest, groupPostRequest } = await loadRequest()
+      const request = sessionId ? groupPostRequest(groups, sessionId) : undefined
+      if (request) {
+        assertGroupPostRequest(groups, request)
+      }
+      if (groups.store.message(params.postId)) {
+        throw new InvalidArgumentError('That post id is already used.')
+      }
       if (params.dueAt <= Date.now()) {
         throw new InvalidArgumentError('Pick a time that has not passed.')
       }
@@ -207,7 +225,7 @@ export const BOT_GROUP_ROOM_METHODS = [
         text: params.text,
         dueAt: params.dueAt
       }
-      groups.db.addBotGroupScheduled(post)
+      groups.db.addBotGroupScheduled(post, request)
       armGroupScheduledPosts(groups)
       groups.changed(groupId)
       return { post }

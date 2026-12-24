@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Input } from '@/components/ui/input'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroupPost } from '@/lib/bot-group-post-target'
 import { callBotRpc } from '@/lib/bot-hosts'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -20,6 +19,7 @@ export function BotGroupSearchPanel({
   onOpened: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<{ query: string; hits: BotGroupSearchHit[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -94,7 +94,7 @@ export function BotGroupSearchPanel({
                       {hit.threadTitle ? ` · ${hit.threadTitle}` : null}
                     </span>
                     <span className="shrink-0">
-                      {new Date(hit.at).toLocaleDateString(getIntlLocale())}
+                      {new Date(hit.at).toLocaleDateString(intlLocale)}
                     </span>
                   </span>
                   <span className="line-clamp-2 text-[13px] [overflow-wrap:anywhere]">

@@ -6,8 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatBotGroupPostLink } from '../../../../shared/bots/bot-group-post-link'
 import { BOT_GROUP_QUICK_REACTIONS } from '../../../../shared/bots/bot-group-room-marks'
@@ -135,6 +134,7 @@ export function BotGroupPostMarks({
   const t = useTranslate()
   const marks = useContext(BotGroupMarksContext)
   const mark = marks?.byPost.get(postId)
+  const intlLocale = useIntlLocale()
   const thread = mark?.thread?.replies ? mark.thread : null
   if (!marks || !mark || (mark.reactions.length === 0 && !mark.edit && !thread)) {
     return null
@@ -188,7 +188,7 @@ export function BotGroupPostMarks({
       {mark.edit ? (
         <span
           className="text-xs text-chat-foreground-faint"
-          title={new Date(mark.edit.at).toLocaleString(getIntlLocale())}
+          title={new Date(mark.edit.at).toLocaleString(intlLocale)}
         >
           {t('bots.groups.post.edited', 'Edited')}
         </span>

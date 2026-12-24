@@ -15,6 +15,7 @@ import { InvalidArgumentError } from '../runtime/rpc/core'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { deliverTurn } from './bot-group-delivery'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
+import { assertGroupPostRequest, type BotGroupPostRequest } from './bot-group-post-request'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { titleThread } from './bot-group-thread-rename'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
@@ -22,13 +23,16 @@ import { reserveGroupTurns } from './bot-group-turn-reservation'
 export type BotGroupPlace = { groupId: string; threadId?: string }
 
 /** A bot posts in its own words in any room of its group. Each member it names as @Name takes a
- *  turn there, under the same Stop and hand-off rules as a reply that names one. */
+ *  turn there under the request the bot serves, so stopping either one ends it. */
 export async function postAsGroupBot(
   groups: BotGroupRuntime,
   place: BotGroupPlace,
   actor: { id: string; name: string },
   postId: string,
-  text: string
+  text: string,
+  request: BotGroupPostRequest,
+  /** The post is a scheduled one going out, so its id is its own. */
+  scheduled = false
 ): Promise<BotGroupMessage> {
   const prose = await blankMarkdown(text)
   const { message, stored } = await runKeyedSerializedOperation(
@@ -46,13 +50,27 @@ export async function postAsGroupBot(
         }
         return { message: existing, stored: false }
       }
+      // Scheduled ids are listed to every member; taking one would keep that post from going out.
+      if (
+        !scheduled &&
+        groups.db.listBotGroupScheduled(place.groupId).some((post) => post.id === postId)
+      ) {
+        throw new InvalidArgumentError('That post id is already used.')
+      }
+      assertGroupPostRequest(groups, request)
       const room = groups.store.room(place.groupId, place.threadId)
       if (!room.members.some((member) => member.botId === actor.id)) {
         throw new InvalidArgumentError(`${actor.name} is not a member of this room.`)
       }
       const bots = groups.runtime.bots.list()
+      const listening = (botId: string) =>
+        bots.some((bot) => bot.id === botId && !bot.paused) &&
+        room.members.some(
+          (member) =>
+            member.botId === botId && (member.stoppedThroughSequence ?? 0) < request.sequence
+        )
       const named = botGroupReplyMentions(prose, room, bots, actor.id).filter(({ id }) =>
-        bots.some((bot) => bot.id === id && !bot.paused)
+        listening(id)
       )
       // A post that asks no one opens no member's chat.
       const { turns, contexts } =
@@ -72,6 +90,7 @@ export async function postAsGroupBot(
           ...(place.threadId ? { threadId: place.threadId } : {}),
           author: { kind: 'bot', id: actor.id, name: actor.name },
           posted: true,
+          requestSequence: request.sequence,
           text,
           createdAt: Date.now(),
           turns

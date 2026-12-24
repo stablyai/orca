@@ -30,7 +30,8 @@ export function ensureBotGroupMarkTables({ db }: OrchestrationDbConnection): voi
     CREATE TABLE IF NOT EXISTS bot_group_scheduled (
       id TEXT PRIMARY KEY, group_id TEXT NOT NULL, thread_id TEXT NOT NULL,
       actor_id TEXT NOT NULL, actor_name TEXT NOT NULL,
-      text TEXT NOT NULL, due_at INTEGER NOT NULL, error TEXT);`)
+      text TEXT NOT NULL, due_at INTEGER NOT NULL, error TEXT,
+      request_session TEXT, request_sequence INTEGER);`)
 }
 
 export function deleteBotGroupMarks({ db }: OrchestrationDbConnection, groupId: string): void {
@@ -193,12 +194,15 @@ export function listBotGroupScheduled(
 
 export function addBotGroupScheduled(
   this: OrchestrationDbConnection,
-  post: BotGroupScheduledPost
+  post: BotGroupScheduledPost,
+  /** The request a bot serves as it schedules this; a Stop of it keeps the post from going out. */
+  request?: { sessionId: string; sequence: number }
 ): void {
   this.db
     .prepare(
-      `INSERT OR IGNORE INTO bot_group_scheduled(id, group_id, thread_id, actor_id, actor_name, text, due_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT OR IGNORE INTO bot_group_scheduled(id, group_id, thread_id, actor_id, actor_name, text, due_at,
+         request_session, request_sequence)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       post.id,
@@ -207,8 +211,22 @@ export function addBotGroupScheduled(
       actorId(post.author),
       post.author.name,
       post.text,
-      post.dueAt
+      post.dueAt,
+      request?.sessionId ?? null,
+      request?.sequence ?? null
     )
+}
+
+export function readBotGroupScheduledRequest(
+  this: OrchestrationDbConnection,
+  id: string
+): { sessionId: string; sequence: number } | null {
+  const row = this.db
+    .prepare('SELECT request_session, request_sequence FROM bot_group_scheduled WHERE id = ?')
+    .get(id)
+  return row?.request_session == null || row.request_sequence == null
+    ? null
+    : { sessionId: String(row.request_session), sequence: Number(row.request_sequence) }
 }
 
 export function failBotGroupScheduled(
@@ -288,6 +306,7 @@ export const botGroupMarkDbMethods = {
   countBotGroupReactions,
   listBotGroupScheduled,
   addBotGroupScheduled,
+  readBotGroupScheduledRequest,
   failBotGroupScheduled,
   removeBotGroupScheduled,
   searchBotGroupPosts

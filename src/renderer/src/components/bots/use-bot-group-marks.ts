@@ -64,7 +64,8 @@ export function useBotGroupMarks(
     let request = 0
     let closed = false
     const refresh = () => {
-      const current = ++request
+      request += 1
+      const current = request
       void callBotRpc<{ marks: BotGroupPostMark[] }>({ hostId }, 'bots.groups.marks', {
         groupId,
         threadId

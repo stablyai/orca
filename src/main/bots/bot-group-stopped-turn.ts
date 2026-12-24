@@ -4,6 +4,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
+import { botGroupRequestSequence } from '../../shared/bots/bot-group-schema'
 import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -35,7 +36,7 @@ export function isGroupTurnStopped(
     .members.some(
       (member) =>
         member.sessionId === turn.sessionId &&
-        (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
+        (member.stoppedThroughSequence ?? 0) < botGroupRequestSequence(message)
     )
 }
 

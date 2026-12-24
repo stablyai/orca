@@ -47,6 +47,7 @@ export async function sendBotGroupMessage(
     const existing = groups.store.message(input.messageId)
     if (existing) {
       if (
+        existing.author.kind !== 'owner' ||
         existing.groupId !== input.groupId ||
         existing.threadId !== input.threadId ||
         existing.text !== input.text ||

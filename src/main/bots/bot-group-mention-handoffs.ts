@@ -6,7 +6,7 @@ import {
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
 import { botGroupReplyMentions } from '../../shared/bots/bot-group-mentions'
-import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
+import { botGroupRequestSequence, startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { blankMarkdown } from '../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
@@ -26,7 +26,7 @@ export async function handOffGroupMentions(
   isCurrent: () => boolean
 ): Promise<void> {
   const rootRequestId = message.rootRequestId ?? message.id
-  const rootSequence = message.rootSequence ?? message.sequence
+  const rootSequence = botGroupRequestSequence(message)
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
     if (!isCurrent()) {

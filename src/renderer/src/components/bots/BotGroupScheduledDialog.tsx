@@ -8,8 +8,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -26,6 +25,7 @@ export function BotGroupScheduledDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const { hostId, id: groupId } = group
   const [posts, setPosts] = useState<BotGroupScheduledPost[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -75,7 +75,7 @@ export function BotGroupScheduledDialog({
                     {[
                       post.author.id === null ? t('bots.groups.post.you', 'You') : post.author.name,
                       botGroupRoomLabel(group, post.threadId),
-                      new Date(post.dueAt).toLocaleString(getIntlLocale(), {
+                      new Date(post.dueAt).toLocaleString(intlLocale, {
                         dateStyle: 'medium',
                         timeStyle: 'short'
                       })

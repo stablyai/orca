@@ -140,6 +140,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
+    /** On a bot's own post: the request it was serving, which a Stop ends with whoever it woke. */
+    requestSequence: z.number().optional(),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })
@@ -201,6 +203,13 @@ export function startsBotGroupRequest(
     message.fromReports === true ||
     message.posted === true
   )
+}
+
+/** The request a line belongs to, as Stop counts them: one stopped through it runs no more turns. */
+export function botGroupRequestSequence(
+  message: Pick<BotGroupMessage, 'sequence' | 'rootSequence' | 'requestSequence'>
+): number {
+  return message.rootSequence ?? message.requestSequence ?? message.sequence
 }
 
 const WORD_CHARACTER = /[\p{L}\p{N}]/u
