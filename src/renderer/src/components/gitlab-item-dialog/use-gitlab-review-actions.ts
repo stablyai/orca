@@ -232,7 +232,7 @@ export function useGitLabReviewActions(
           iid: item.number,
           discussionId: threadId,
           resolved,
-          projectRef: item.projectRef ?? null
+          projectRef: item.projectRef
         })
         if (res.ok) {
           if (mountedRef.current) {

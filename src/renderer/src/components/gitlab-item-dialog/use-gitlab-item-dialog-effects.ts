@@ -28,7 +28,7 @@ export function useGitLabItemDetailsEffect(
         ...repoSelector,
         iid: item.number,
         type: item.type,
-        projectRef: item.projectRef ?? null
+        projectRef: item.projectRef
       })
       .then((data) => {
         if (stale) {

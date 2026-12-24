@@ -36,7 +36,7 @@ export function useGitLabPrimaryActions(
       const res = await gitLabApiFor(repoSelector).closeMR({
         ...repoSelector,
         iid: item.number,
-        projectRef: item.projectRef ?? null
+        projectRef: item.projectRef
       })
       if (res.ok) {
         if (mountedRef.current) {
@@ -83,7 +83,7 @@ export function useGitLabPrimaryActions(
       const res = await gitLabApiFor(repoSelector).reopenMR({
         ...repoSelector,
         iid: item.number,
-        projectRef: item.projectRef ?? null
+        projectRef: item.projectRef
       })
       if (res.ok) {
         if (mountedRef.current) {
@@ -128,7 +128,7 @@ export function useGitLabPrimaryActions(
       const res = await gitLabApiFor(repoSelector).mergeMR({
         ...repoSelector,
         iid: item.number,
-        projectRef: item.projectRef ?? null
+        projectRef: item.projectRef
       })
       if (res.ok) {
         if (mountedRef.current) {
@@ -179,13 +179,13 @@ export function useGitLabPrimaryActions(
               ...repoSelector,
               iid: item.number,
               body: bodyState.body,
-              projectRef: item.projectRef ?? null
+              projectRef: item.projectRef
             })
           : await gitLabApiFor(repoSelector).addIssueComment({
               ...repoSelector,
               number: item.number,
               body: bodyState.body,
-              projectRef: item.projectRef ?? null
+              projectRef: item.projectRef
             })
       if (res.ok) {
         if (mountedRef.current) {

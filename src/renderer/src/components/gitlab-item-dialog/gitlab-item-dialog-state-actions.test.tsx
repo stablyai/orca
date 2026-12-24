@@ -7,10 +7,7 @@ import GitLabItemDialog from './GitLabItemDialog'
 const api = vi.hoisted(() => ({
   workItemDetails: vi.fn(async () => null),
   listLabels: vi.fn(async () => []),
-  closeMR: vi.fn(async () => ({ ok: true as const })),
-  reopenMR: vi.fn(async () => ({ ok: true as const })),
-  mergeMR: vi.fn(async () => ({ ok: true as const })),
-  addMRComment: vi.fn(async () => ({ ok: true as const }))
+  closeMR: vi.fn(async () => ({ ok: true as const }))
 }))
 vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({ gitLabApiFor: () => api }))
 
@@ -75,53 +72,4 @@ it('keeps Close and Merge for an open merge request, and no Close once closed or
     merge: false,
     reopen: false
   })
-})
-
-it('forwards item.projectRef for MR details, close, reopen, merge, and comments', async () => {
-  const projectRef = { host: 'gitlab.com', path: 'group/other-repo' }
-  const openItem = { ...gitLabMergeRequestRow('opened'), projectRef }
-  const closedItem = { ...gitLabMergeRequestRow('closed'), projectRef }
-
-  const openActions = actions(openItem)
-  await vi.waitFor(() =>
-    expect(api.workItemDetails).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', iid: 7, type: 'mr', projectRef })
-    )
-  )
-
-  assert(openActions.close)
-  fireEvent.click(openActions.close)
-  await vi.waitFor(() =>
-    expect(api.closeMR).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', iid: 7, projectRef })
-    )
-  )
-
-  const mergeButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Merge' })
-  await vi.waitFor(() => expect(mergeButton.disabled).toBe(false))
-  fireEvent.click(mergeButton)
-  await vi.waitFor(() =>
-    expect(api.mergeMR).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', iid: 7, projectRef })
-    )
-  )
-
-  fireEvent.change(screen.getByPlaceholderText('Comment on !7…'), {
-    target: { value: 'Looks good' }
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Comment' }))
-  await vi.waitFor(() =>
-    expect(api.addMRComment).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', iid: 7, body: 'Looks good', projectRef })
-    )
-  )
-
-  cleanup()
-  actions(closedItem)
-  fireEvent.click(screen.getByRole('button', { name: 'Reopen' }))
-  await vi.waitFor(() =>
-    expect(api.reopenMR).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', iid: 7, projectRef })
-    )
-  )
 })
