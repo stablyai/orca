@@ -6,32 +6,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TB_ICON, ToolbarBtn, ToolbarSep } from './editor-animated-toolbar-icons'
 import { activeLineClass, caretClass } from './editor-animated-visual-markup'
 import { useEditorAnimatedVisualAnimation } from './use-editor-animated-visual-animation'
+import { CursorIcon } from '@/components/feature-wall/storyboard-interaction/storyboard-glyphs'
 
 // The animation owns these DOM mutations; React rerenders must not overwrite its timed state.
 
 const KBD_CLASS_DOC =
   'rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground'
-
-function CursorIcon(): JSX.Element {
-  return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 16 16"
-      aria-hidden
-      focusable="false"
-      className="drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]"
-    >
-      <path
-        d="M2 1.5 L2 12 L5 9 L7.2 14.5 L9.5 13.6 L7.3 8 L11.5 8 Z"
-        fill="#fff"
-        stroke="#18181b"
-        strokeWidth={1}
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
 
 function SlashRow(props: {
   refCb?: (el: HTMLDivElement | null) => void

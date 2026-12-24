@@ -165,7 +165,7 @@ export function classifyWorktreeForceDeleteReason(
     return allowUnverifiedPtyStop ? null : 'unstopped-pty'
   }
   if (isSubmoduleWorktreeRemovalRefusal(error)) {
-    return allowUnverifiedPtyStop ? null : 'submodules'
+    return force && allowUnverifiedPtyStop ? null : 'submodules'
   }
   if (force) {
     return null

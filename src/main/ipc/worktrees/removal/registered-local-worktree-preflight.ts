@@ -15,37 +15,32 @@ import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
-  CheckoutIdentityRefusal,
-  SUBMODULE_REMOVAL_REFUSAL
+  SUBMODULE_REMOVAL_REFUSAL,
+  CheckoutIdentityRefusal
 } from '../../../../shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { readRegisteredWorktreeForRemoval } from './registered-worktree-removal-reads'
+import {
+  assertRegisteredLocalWorktreePreflight,
+  readRegisteredWorktreeForRemoval
+} from './registered-worktree-removal-reads'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
-import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
-import {
-  authorizeWindowsCheckout,
-  nativeWindowsMarkerMissing,
-  usesNativeWindowsRemoval
-} from '../../../git/worktrees/removal/windows-worktree-removal'
-import {
-  assertWorktreeCleanForRemoval,
-  WorktreeStatusRefusal
-} from '../../../git/worktrees/removal/worktree-removal-preflight'
-import type { WorktreeRemovalPreflightOptions } from '../../../git/worktrees/worktree-operation-options'
+import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
+import { WorktreeStatusRefusal } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
   isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
 import {
-  formatWorktreeRemovalError,
-  isOrphanCompatiblePreflightError
-} from '../paths/worktree-logic'
+  assertNoNestedRegisteredWorktree,
+  findRegisteredDeletableWorktree
+} from '../../../workspaces/removal/worktree-removal-safety'
+import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
@@ -65,12 +60,21 @@ export async function verifyStaleRemoval(
   repo: Repo,
   path: string,
   options: LocalProjectWorktreeGitOptions,
-  force: boolean,
-  canSkip = false
+  {
+    force,
+    canSkip,
+    discardSubmoduleWork
+  }: { force: boolean; canSkip?: boolean; discardSubmoduleWork?: boolean }
 ): Promise<void> {
   assertPreflightUnlocked(await refreshRemovalRegistration(repo, path, options), force, canSkip)
   if (!(await isAlreadyRemovedWorktreePath(path, options))) {
     throw new Error(staleExistingWorktreeGuidance(path))
+  }
+  if (
+    !(force && discardSubmoduleWork) &&
+    (await hasLinkedWorktreeSubmoduleStore(repo.path, path, options))
+  ) {
+    throw new Error(SUBMODULE_REMOVAL_REFUSAL)
   }
 }
 
@@ -144,18 +148,21 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   canSkipLocked?: boolean
+  verifyCompanions?: () => Promise<void>
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /** Only directly after listing, before any hook, filesystem access or wait. */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
+  verifyBeforeDelete: () => Promise<void>
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
-  const { discardSubmoduleWork = false } = args
+  const discardSubmoduleWork = force && args.discardSubmoduleWork === true
+  await args.verifyCompanions?.()
   const canonicalWorktreePath = registeredWorktree.path
   const { worktrees: refreshedWorktrees, ...reads } = await readRegisteredWorktreeForRemoval({
     repoPath: repo.path,
@@ -198,19 +205,33 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
-  await assertRegisteredLocalWorktreePreflight(
-    repo.path,
-    canonicalWorktreePath,
-    refreshed,
-    force,
-    localOptions,
-    hasLocalOptions,
-    ignoredLinkedPaths,
-    markerMissing,
-    guard.markerOptions,
-    discardSubmoduleWork,
-    reads.forcedCheck
-  )
+  const preflight = (markerOptions = guard.markerOptions, forcedCheck?: () => void) =>
+    assertRegisteredLocalWorktreePreflight(
+      repo.path,
+      canonicalWorktreePath,
+      refreshed,
+      force,
+      localOptions,
+      hasLocalOptions,
+      ignoredLinkedPaths,
+      markerMissing,
+      markerOptions,
+      discardSubmoduleWork,
+      forcedCheck
+    )
+  try {
+    await preflight(guard.markerOptions, reads.forcedCheck)
+  } catch (error) {
+    if (error instanceof CheckoutIdentityRefusal) {
+      throw error
+    }
+    if (error instanceof WorktreeStatusRefusal) {
+      throw new Error(
+        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
+      )
+    }
+    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+  }
   return {
     refreshed,
     guard,
@@ -218,6 +239,26 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     verifyUnlocked: async () => {
       const current = await checkRegistrationBeforeTeardown(repo, refreshed, guard, localOptions)
       assertPreflightUnlocked(current, force, args.canSkipLocked)
+    },
+    verifyBeforeDelete: async () => {
+      await args.verifyCompanions?.()
+      const recheck = () =>
+        captureAcceptedCheckoutGuard(
+          canonicalWorktreePath,
+          { ...localOptions, recognizeAnnexLink: true },
+          guard
+        )
+      let current = await recheck()
+      // A terminal may have written submodule work while stopping or waiting for the delete slot.
+      if (force && !discardSubmoduleWork && current.gitdir !== undefined) {
+        await preflight()
+        current = await recheck()
+      }
+      // Git can remove the last copy of a commit even without force if the checkout disappeared.
+      if (current.markerOptions.forbidAnyMarker) {
+        await preflight(current.markerOptions)
+      }
+      await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
@@ -227,73 +268,6 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         markerMissing,
         localOptions
       )
-  }
-}
-
-export async function assertRegisteredLocalWorktreePreflight(
-  repoPath: string,
-  canonicalWorktreePath: string,
-  worktree: GitWorktreeInfo,
-  force: boolean,
-  localOptions: LocalProjectWorktreeGitOptions,
-  hasLocalOptions: boolean,
-  ignoredLinkedPaths: readonly string[],
-  markerMissing: boolean,
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
-  discardSubmoduleWork = false,
-  forcedCheck?: () => void
-): Promise<void> {
-  try {
-    if (markerOptions.forbidAnyMarker) {
-      // A dead markerless worktree's admin directory can still hold initialized submodule repositories.
-      if (
-        !discardSubmoduleWork &&
-        (await hasLinkedWorktreeSubmoduleStore(repoPath, canonicalWorktreePath, localOptions))
-      ) {
-        throw new Error(SUBMODULE_REMOVAL_REFUSAL)
-      }
-      return
-    }
-    if (usesNativeWindowsRemoval(canonicalWorktreePath, localOptions)) {
-      await authorizeWindowsCheckout(
-        repoPath,
-        canonicalWorktreePath,
-        force,
-        {
-          ...localOptions,
-          ...markerOptions,
-          knownRemovedWorktree: worktree,
-          ignoredUntrackedPaths: ignoredLinkedPaths,
-          discardSubmoduleWork
-        },
-        true
-      )
-    } else if (forcedCheck) {
-      forcedCheck()
-    } else if (!markerMissing) {
-      const preflightOptions: WorktreeRemovalPreflightOptions = {
-        ...(hasLocalOptions ? localOptions : {}),
-        ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {}),
-        ...(discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
-      }
-      await (Object.keys(preflightOptions).length > 0
-        ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, preflightOptions)
-        : assertWorktreeCleanForRemoval(canonicalWorktreePath, force))
-    }
-  } catch (error) {
-    // A refusal names the path, which may itself contain text the orphan classifier matches.
-    if (error instanceof CheckoutIdentityRefusal) {
-      throw error
-    }
-    if (error instanceof WorktreeStatusRefusal) {
-      throw new Error(
-        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
-      )
-    }
-    if (!isOrphanCompatiblePreflightError(error)) {
-      throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
-    }
-    // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
   }
 }
 

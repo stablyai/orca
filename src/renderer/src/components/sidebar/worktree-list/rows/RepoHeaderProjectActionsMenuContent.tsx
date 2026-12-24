@@ -5,7 +5,6 @@ import {
   EyeOff,
   FolderInput,
   FolderTree,
-  // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   SlidersHorizontal,
   Trash2
@@ -23,12 +22,12 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
 import { WslMoveProjectMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { getProjectGroupMoveTargets } from '../../../../../../shared/project/groups/project-group-move-targets'
 import type {
   Repo,
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import '../../../../../../shared/worktree/visibility/ownership'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
@@ -82,6 +81,7 @@ export function RepoHeaderProjectActionsMenuContent({
   sideOffset?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const moveChoices = getProjectGroupMoveTargets(projectGroups, repo)
   return (
     <DropdownMenuContent
       align={align}
@@ -116,14 +116,14 @@ export function RepoHeaderProjectActionsMenuContent({
         <FolderTree className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.cbfd565f83', 'New group from project')}
       </DropdownMenuItem>
-      {projectGroups.length > 0 ? (
+      {moveChoices.length > 0 ? (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <FolderInput className="size-3.5" />
             {t('auto.components.sidebar.WorktreeList.4a08fb55f2', 'Move to group')}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            {projectGroups.map((group) => (
+          <DropdownMenuSubContent scrollable>
+            {moveChoices.map((group) => (
               <DropdownMenuItem
                 key={group.id}
                 disabled={repo.projectGroupId === group.id}
