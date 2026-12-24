@@ -31369,6 +31369,7 @@
       "scrcpyDownloadFailed": "Não foi possível baixar o servidor scrcpy: {{detail}}",
       "scrcpyServerInvalid": "O servidor scrcpy baixado era inválido ou estava incompleto.",
       "simulatorNotResponding": "O simulador parou de responder (o simctl {{command}} atingiu o tempo limite). Reinicie o simulador e tente novamente.",
+      "simulatorChanged": "Este espaço de trabalho não usa mais esse simulador, então nada foi alterado. Tente novamente no atual.",
       "noAppForUrl": "Nenhum aplicativo neste dispositivo pode abrir esse link.",
       "foldersUnsupported": "Pastas não podem ser adicionadas a um dispositivo.",
       "uninstallableFile": "Arquivos {{extension}} não podem ser instalados aqui.",
@@ -31455,6 +31456,14 @@
       "recent": "Links recentes",
       "clearRecent": "Limpar",
       "invalid": "Digite um link completo sem espaços, como https://example.com ou myapp://path."
+    },
+    "keyboard": {
+      "menu": "Teclado",
+      "failed": "Não foi possível alterar o teclado do simulador.",
+      "sendEscape": "Enviar Escape",
+      "toggleSoftware": "Mostrar ou ocultar o teclado virtual",
+      "simulateHardware": "Simular teclado físico",
+      "capture": "Captura do teclado"
     },
     "frame": {
       "label": "Moldura do dispositivo",
