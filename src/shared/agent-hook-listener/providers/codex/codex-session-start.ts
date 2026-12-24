@@ -18,6 +18,7 @@ import {
   setCodexMainAgentTurnState,
   type CodexRemoteRosterAuthority
 } from './codex-state'
+import { isCutCodexTurn, withCutCodexTurn } from './codex-cut-turn'
 import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
 import { settleRetiredRolloutReads } from './codex-rollout-async-reads'
 
@@ -103,21 +104,31 @@ export function reconcileCodexStatusEvent(
   if (event.payload.agentType !== 'codex' || (!event.hookEventName && !event.payload.mainAgent)) {
     return event
   }
-  const replayedStart = event.hookEventName === 'SessionStart' && event.isReplay === true
-  if (
-    replayedStart &&
+  const sessionStart = event.hookEventName === 'SessionStart'
+  const replayedStart = sessionStart && event.isReplay === true
+  // Codex reports idle by OSC 7501 at startup; its SessionStart waits for the first turn.
+  const localIdleBoundary =
+    (sessionStart || !event.hookEventName) &&
+    !event.connectionId &&
+    event.payload.sessionBoundary === true &&
+    event.payload.state === 'done' &&
+    event.toolAgentId === undefined
+  const savedSessionId = previous?.providerSession?.id
+  const continuesPrevious =
+    (sessionStart || localIdleBoundary) &&
     previous?.payload.agentType === 'codex' &&
-    // A local spooled resume must not replace a saved completion with an idle boundary.
-    (event.connectionId ||
-      (event.payload.sessionBoundary === true &&
-        event.payload.state === 'done' &&
-        event.toolAgentId === undefined &&
+    savedSessionId !== undefined &&
+    savedSessionId === event.providerSession?.id &&
+    sameAgentStatusTerminalOwner(previous, event)
+  if (
+    sessionStart &&
+    continuesPrevious &&
+    // A local resume must not replace a saved completion with an idle boundary.
+    ((replayedStart && event.connectionId) ||
+      (localIdleBoundary &&
         previous.payload.state === 'done' &&
         previous.payload.sessionBoundary !== true &&
-        previous.providerSessionOnly !== true)) &&
-    previous.providerSession?.id &&
-    previous.providerSession.id === event.providerSession?.id &&
-    sameAgentStatusTerminalOwner(previous, event)
+        previous.providerSessionOnly !== true))
   ) {
     // The accepted row can include a desktop-inferred end that the cached host never saw.
     const oldLead = state.codexLeadStateByPaneKey.get(event.paneKey)
@@ -130,10 +141,15 @@ export function reconcileCodexStatusEvent(
         previous.payload.mainAgent?.stateStartedAt ??
         previous.stateStartedAt ??
         oldLead?.stateStartedAt,
-      sessionId: previous.providerSession.id,
-      turnId: oldLead?.sessionId === previous.providerSession.id ? oldLead.turnId : null
+      sessionId: savedSessionId,
+      turnId: oldLead?.sessionId === savedSessionId ? oldLead.turnId : null
     })
-    return previous
+    // A live start still names the pane's new process; turn continuity keeps the saved verdict.
+    return replayedStart ? previous : event
+  }
+  if (localIdleBoundary && continuesPrevious && isCutCodexTurn(previous)) {
+    clearCodexSessionState(state, event.paneKey)
+    return withCutCodexTurn(state, event, previous.payload)
   }
   if (!event.connectionId && event.hookEventName) {
     return event

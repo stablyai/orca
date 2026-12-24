@@ -9,6 +9,7 @@ import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
+import { callLocalRuntime } from './local-runtime-call'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 import {
@@ -31,6 +32,7 @@ import {
 } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
 type RuntimeRpcCallOptions = {
+  /** Bounds a paired host's call and the LOCAL_DEADLINE_READS; other local calls ignore it. */
   timeoutMs?: number
   /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
   responseTimeoutMs?: number
@@ -90,60 +92,6 @@ export async function callRuntimeRpc<TResult>(
   options: RuntimeRpcCallOptions = {}
 ): Promise<TResult> {
   return (await callRuntimeRpcResponse<TResult>(target, method, params, options)).result
-}
-
-async function callLocalRuntimeRpcAbortable(
-  method: string,
-  params: unknown,
-  signal: AbortSignal
-): Promise<RuntimeRpcResponse<unknown>> {
-  if (signal.aborted) {
-    throw createRuntimeRpcAbortError()
-  }
-  return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) => {
-    let settled = false
-    let handle: { unsubscribe: () => void } | null = null
-    const cleanup = () => {
-      signal.removeEventListener('abort', onAbort)
-      handle?.unsubscribe()
-      handle = null
-    }
-    const onAbort = () => {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      reject(createRuntimeRpcAbortError())
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    void window.api.runtime
-      .subscribe({ method, params }, (response) => {
-        if (settled) {
-          return
-        }
-        settled = true
-        cleanup()
-        resolve(response)
-      })
-      .then(
-        (opened) => {
-          if (settled) {
-            opened.unsubscribe()
-            return
-          }
-          handle = opened
-        },
-        (error) => {
-          if (settled) {
-            return
-          }
-          settled = true
-          cleanup()
-          reject(error)
-        }
-      )
-  })
 }
 
 export async function callRuntimeRpcResponse<Method extends TypedReplyMethod>(
@@ -288,11 +236,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? options.abortableLocal &&
-        options.signal &&
-        typeof window.api.runtime.subscribe === 'function'
-        ? await callLocalRuntimeRpcAbortable(method, nextParams, options.signal)
-        : await window.api.runtime.call({ method, params: nextParams })
+      ? await callLocalRuntime(method, nextParams, options)
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,
