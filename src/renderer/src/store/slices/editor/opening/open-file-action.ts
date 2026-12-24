@@ -23,6 +23,9 @@ export function createOpenFileAction(
   set: AppStoreSet,
   get: AppStoreGet
 ): Pick<EditorSlice, 'openFile' | 'openFileForLink'> {
+  let openFocusSequence = 0
+  const latestNonFocusSelectingOpenSeqByWorkspace = new Map<string, number>()
+
   const open = (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: OpenFileOptions | undefined,
@@ -31,6 +34,7 @@ export function createOpenFileAction(
     onShown?: (result: EditorOpenResult | null) => void,
     alias?: OpenFile
   ): { fileId: string; result: EditorOpenResult | null } => {
+    const openSeq = ++openFocusSequence
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
     const intent = editorPlacementIntent(get, editorItemWorktreeId)
     const scratch: OpenFileApplyScratch = {
@@ -45,14 +49,18 @@ export function createOpenFileAction(
         return patch
       }
       intent.register(scratch.editorItemFileId)
+      const isForegroundNonFocusOpen = !options?.focusEditor && options?.selection !== 'none'
+      if (isForegroundNonFocusOpen) {
+        latestNonFocusSelectingOpenSeqByWorkspace.set(editorItemWorktreeId, openSeq)
+      }
       // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
-      // Likewise, a foreground non-focus open (e.g. Explorer preview) supersedes any earlier unconsumed focus handoff.
+      // Likewise, a foreground non-focus open (e.g. Explorer preview) supersedes any earlier unconsumed focus handoff in that workspace.
       return {
         ...patch,
         pendingMarkdownAnchor: null,
-        ...(!options?.focusEditor &&
-        options?.selection !== 'none' &&
-        s.pendingEditorFocusRequest !== null
+        ...(isForegroundNonFocusOpen &&
+        s.pendingEditorFocusRequest !== null &&
+        s.pendingEditorFocusRequest.worktreeId === editorItemWorktreeId
           ? { pendingEditorFocusRequest: null }
           : {})
       }
@@ -92,7 +100,10 @@ export function createOpenFileAction(
         onShown?.(null)
         return
       }
-      if (options?.focusEditor) {
+      if (
+        options?.focusEditor &&
+        (latestNonFocusSelectingOpenSeqByWorkspace.get(editorItemWorktreeId) ?? 0) < openSeq
+      ) {
         set({
           pendingEditorFocusRequest: {
             fileId: scratch.editorItemFileId,

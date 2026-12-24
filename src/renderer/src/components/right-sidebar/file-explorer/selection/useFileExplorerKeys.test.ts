@@ -69,10 +69,11 @@ function renderExplorerKeys(
   container: HTMLDivElement,
   overrides: Partial<Parameters<typeof useFileExplorerKeys>[0]> = {}
 ) {
+  const containerRef = { current: container }
   return renderHook(
     (props: Partial<Parameters<typeof useFileExplorerKeys>[0]>) =>
       useFileExplorerKeys({
-        containerRef: { current: container },
+        containerRef,
         rowProjection: createFileExplorerRowProjection([]),
         expandedPaths: new Set(),
         canToggleDirectories: true,
