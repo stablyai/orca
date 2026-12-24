@@ -25,12 +25,14 @@ export async function readAvdConfig(avdName: string): Promise<IniValues | null> 
 // The emulator's order (ConfigDirs::getAvdRootDirectory), checked against 37.3.10.
 function avdRoots(): string[] {
   const { env } = process
-  const prefsRoots = [env.ANDROID_PREFS_ROOT, env.ANDROID_SDK_HOME].filter(Boolean) as string[]
-  const homes = [env.TEST_TMPDIR, env.USER_HOME, homedir()].filter(Boolean) as string[]
   return [
     ...(env.ANDROID_AVD_HOME ? [env.ANDROID_AVD_HOME] : []),
-    ...prefsRoots.flatMap((root) => [join(root, 'avd'), join(root, '.android', 'avd')]),
-    ...homes.map((home) => join(home, '.android', 'avd')),
+    ...[env.ANDROID_PREFS_ROOT, env.ANDROID_SDK_HOME].flatMap((root) =>
+      root ? [join(root, 'avd'), join(root, '.android', 'avd')] : []
+    ),
+    ...[env.TEST_TMPDIR, env.USER_HOME, homedir()].flatMap((home) =>
+      home ? [join(home, '.android', 'avd')] : []
+    ),
     ...(env.ANDROID_EMULATOR_HOME ? [join(env.ANDROID_EMULATOR_HOME, 'avd')] : []),
     // avdmanager writes here, but the emulator ignores it, so an AVD it can start elsewhere wins.
     ...(env.ANDROID_USER_HOME ? [join(env.ANDROID_USER_HOME, 'avd')] : [])
