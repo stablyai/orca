@@ -2,7 +2,7 @@ import { visibleWithOverflow } from '../list-overflow'
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 
 /** Lines a bot shows before "Show N more". */
-export const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
+const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
 
 /** The lines shown before "Show N more": the first few, plus the open one wherever it ranks. */
 export function capBotWorkspaceLines<T>(
@@ -59,7 +59,7 @@ export function rollUpBotStatus(
 }
 
 /** Agent kinds a bot worker line shows by logo before "+N". */
-export const BOT_WORKSPACE_LINE_AGENT_KINDS = 2
+const BOT_WORKSPACE_LINE_AGENT_KINDS = 2
 /** A worker line's logos overlap as a small stack: each logo's size, how far the next one starts, and the clear gap between them. */
 export const BOT_WORKSPACE_LINE_LOGO = { size: 12, step: 8, gap: 1.5 } as const
 
@@ -80,20 +80,6 @@ export const botLineAgentNeedsYou = (state: string): boolean =>
 
 const kindOf = (agent: Pick<LineAgentInput, 'agentType'>): string =>
   agent.agentType && agent.agentType !== 'unknown' ? agent.agentType : 'unknown'
-
-/** Top-level agents only: a subagent works for its parent. Null when no agent works there. */
-export function botWorkspaceLineAgent(
-  agents: readonly LineAgentInput[]
-): BotWorkspaceLineAgent | null {
-  const group = groupBotLineAgents(agents.filter((agent) => !agent.subagent))
-  return (
-    group && {
-      agentTypes: group.agentTypes,
-      others: group.others.length,
-      othersNeedYou: group.others.some((agent) => botLineAgentNeedsYou(agent.state))
-    }
-  )
-}
 
 // Logo placement depends only on kind. Only the remaining agents can change the +N indicator.
 export function groupBotLineAgents<T extends Pick<LineAgentInput, 'agentType'>>(
