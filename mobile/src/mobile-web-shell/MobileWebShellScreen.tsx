@@ -276,7 +276,7 @@ export function MobileWebShellScreen({
     // Never throw from the page error boundary/native frame callback.
     onPageFault: (error, stacks) => {
       recordShellPageFault(hostId, error, stacks, state, pageRoutes, pageRoute.pathname)
-      openTarget.forgetTrail()
+      openTarget.pageLost(false)
       reportShellFailure('page-fault', false, pageFaultSummary(error))
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
@@ -423,6 +423,7 @@ export function MobileWebShellScreen({
         onLoadState={(event) => {
           const parsed = parseMobileWebShellLoadState(event.nativeEvent)
           if (parsed?.state === 'failed') {
+            openTarget.pageLost(parsed.reclaimed === true)
             reportShellFailure(parsed.reason, parsed.reclaimed === true)
           } else if (parsed?.state === 'ready') {
             // Load completion proves only response commit; start waiting for the page’s own first paint here.

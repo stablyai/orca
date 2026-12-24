@@ -54,8 +54,8 @@ export function usePageOpenTarget(args: {
   pageRoute: BridgeInitRoute
   /** Keeps where the page is, and returns it without its spent open intent. */
   recordLocation: (href: string, trail?: string[]) => string
-  /** The next document starts without the stack: a screen on it may be what failed. */
-  forgetTrail: () => void
+  /** Unless the OS reclaimed the page, a screen on its stack may be what failed it, so the next one starts without. */
+  pageLost: (reclaimed: boolean) => void
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
   const { route, sessionId, pageVersion } = args
@@ -136,7 +136,11 @@ export function usePageOpenTarget(args: {
       }
       return href
     },
-    forgetTrail: () => setLocated((current) => current && { ...current, trail: undefined }),
+    pageLost: (reclaimed) => {
+      if (!reclaimed) {
+        setLocated((current) => current && { ...current, trail: undefined })
+      }
+    },
     onRouteParamClear: (param, value) => {
       // Any `open` the page took, restored or tapped since, is newer than the place to restore.
       if (param === BRIDGE_OPEN_ROUTE_PARAM) {

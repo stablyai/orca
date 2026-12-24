@@ -29,6 +29,7 @@ const SPENT_PARAMS: ReadonlySet<string> = new Set([
   'setup',
   'hostWarning',
   'linkNotice',
+  'notice',
   'new',
   'automation',
   'update',

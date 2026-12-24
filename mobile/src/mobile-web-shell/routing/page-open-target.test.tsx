@@ -67,7 +67,7 @@ describe('the stack a replacement page rebuilds', () => {
   it('is dropped when the page itself failed', () => {
     const shell = mountShell({ pathname: SESSION })
     shell.act((target) => target.recordLocation(TRAIL[1], TRAIL))
-    shell.act((target) => target.forgetTrail())
+    shell.act((target) => target.pageLost(false))
     shell.render({ sessionId: 'doc-2' })
     expect(shell.route().trail).toBeUndefined()
   })

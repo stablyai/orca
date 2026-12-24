@@ -9,10 +9,10 @@ import {
   BRIDGE_ROUTE_PATHNAME_PATTERN
 } from './bridge-caps'
 
-// The page's own stack, bottom first, as hrefs that reopen each screen.
+// The page's own stack, bottom first, as hrefs that reopen each screen. One screen alone is no stack: its route already names it.
 export const BridgeRouteTrailSchema = z
   .array(z.string().min(1).max(BRIDGE_MAX_ROUTE_HREF_CHARS).regex(BRIDGE_ROUTE_HREF_PATTERN))
-  .min(1)
+  .min(2)
   .max(BRIDGE_MAX_ROUTE_TRAIL_ENTRIES)
 
 // Serve documents only at /, so init must name their screen. Older shells omit route; show a readable refusal rather than Expo’s Unmatched.
