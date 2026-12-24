@@ -242,5 +242,5 @@ export async function setupTerminals(
   // The desktop focuses `worktreeId` in the sidebar.
   const focus = (worktreeId: string) =>
     store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeWorktreeId: worktreeId })
-  return { runtime, terminals, showInWindow, openEditor, focus }
+  return { runtime, store, terminals, showInWindow, openEditor, focus }
 }

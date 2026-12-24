@@ -9,6 +9,7 @@ import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../../terminal/layout/runtime-layout-apply'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
 import {
   NO_STOP,
@@ -74,6 +75,14 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       ) => this.applyLayoutCommand(...args),
       exited: (ptyId: string) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited',
       connectedPtys: () => [...this.ptysById.values()].filter((pty) => pty.connected),
+      readInventory: async (worktreeId: string) => {
+        const inventory = await this.refreshMobileSessionPtyInventory(worktreeId)
+        // An SSH workspace's inventory is its relay's alone.
+        return inventory?.queriedHostIds.has(LOCAL_EXECUTION_HOST_ID)
+          ? inventory.allLivePtyIds
+          : null
+      },
+      controllerHasPty: (ptyId: string) => this.ptyController?.hasPty?.(ptyId) === true,
       stop: (ptyIds: string[], addressed: string) =>
         this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
       describe: (

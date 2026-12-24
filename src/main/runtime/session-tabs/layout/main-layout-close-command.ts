@@ -27,8 +27,10 @@ export type MainLayoutCloseHost = {
   liveness?: {
     /** Whether its host certified the terminal exited; lost contact is not that. */
     exited: (ptyId: string) => boolean
-    /** Whether the pane, or with null any pane of the tab, has a process starting or not proven exited. */
-    mayRun: (tabId: string, leafId: string | null) => boolean
+    /** Whether the pane, or with null any pane of the tab, has a process starting or connected. */
+    active: (tabId: string, leafId: string | null) => boolean
+    /** Those of the terminals its host's inventory proves absent; none when it did not answer. */
+    readAbsent: (ptyIds: string[]) => Promise<ReadonlySet<string>>
   }
 }
 
@@ -59,7 +61,8 @@ export type MainLayoutClose = {
 /**
  * Closes the pane, or its tab, in main's layout. Null when main's layout holds no such pane. A
  * pinned tab refuses (`terminal_tab_pinned`) unless forced; any other refusal throws its code.
- * With `liveness`, closing a pane whose process ended refuses if anything it would close may run.
+ * With `liveness`, closing a pane that shows no running process refuses if a process came to it
+ * meanwhile, or if another pane it would close is not proven ended.
  */
 export async function closeInMainLayout(
   host: MainLayoutCloseHost,
@@ -78,18 +81,31 @@ export async function closeInMainLayout(
   const { liveness } = host
   const guard = liveness && (!addressedPtyId || liveness.exited(addressedPtyId)) ? liveness : null
   let refused: 'terminal_handle_stale' | 'terminal_tab_live' | null = null
+  const siblingPtyIds = closesTab
+    ? panes.flatMap(({ leafId, ptyId }) => (ptyId && leafId !== target.leafId ? [ptyId] : []))
+    : []
+  // Why all of them: reading the inventory can drop the exit verdicts it agrees with.
+  const absent =
+    guard && siblingPtyIds.some((ptyId) => !guard.exited(ptyId))
+      ? await guard.readAbsent(siblingPtyIds)
+      : null
   // Judged as main writes the close: a process can start while the command waits its turn.
-  const admit = ({ exited, mayRun }: NonNullable<typeof guard>): boolean => {
+  const admit = ({ exited, active }: NonNullable<typeof guard>): boolean => {
+    const ended = (ptyId: string): boolean => exited(ptyId) || absent?.has(ptyId) === true
     const now = host.panesOfTab(target.tabId)
     const current = now.find((entry) => entry.leafId === target.leafId)
-    if (current?.ptyId !== pane.ptyId || mayRun(target.tabId, target.leafId)) {
+    if (current?.ptyId !== pane.ptyId || active(target.tabId, target.leafId)) {
       refused = 'terminal_handle_stale'
     } else if (
       closesTab &&
-      (now.some((entry) => !panes.some(({ leafId }) => leafId === entry.leafId)) ||
-        mayRun(target.tabId, null) ||
+      (active(target.tabId, null) ||
+        now.some(
+          ({ leafId, ptyId }) =>
+            leafId !== target.leafId &&
+            (!panes.some((entry) => entry.leafId === leafId) || (ptyId !== null && !ended(ptyId)))
+        ) ||
         // A sole pane's saved session is its own, and ends with it.
-        (panes.length > 1 && dormant.some((id) => !exited(id))))
+        (panes.length > 1 && dormant.some((id) => id !== pane.ptyId && !exited(id))))
     ) {
       refused = 'terminal_tab_live'
     }

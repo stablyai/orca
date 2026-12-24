@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import {
   setupTerminals,
@@ -53,6 +54,34 @@ async function splitTab(exited: number) {
   return { runtime, dead, sibling, siblingPtyId: started[1]!.ptyId!, panes, beforeCommit }
 }
 
+/** A tab of `count` panes saved by an earlier run, whose terminals this run's host has not registered. */
+async function savedTab(count: 1 | 2) {
+  const earlier = await setupTerminals(1)
+  if (count === 2) {
+    await earlier.runtime.splitTerminal(earlier.terminals[0]!.handle, { direction: 'horizontal' })
+  }
+  const { runtime, store } = await setupTerminals(0)
+  const listProcesses = vi.fn(async (): Promise<PtyProcessInfo[]> => [])
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    listProcesses
+  })
+  const saved = earlier.store.getWorkspaceSession()
+  store.setWorkspaceSession(saved)
+  runtime.attachWindow(1)
+  await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+  const panes = async () => (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals
+  const listed = await panes()
+  if (listed.length !== count || listed.some(({ ptyId }) => ptyId !== null)) {
+    throw new Error('the saved panes are not listed as ended')
+  }
+  const [layout] = Object.values(saved.terminalLayoutsByTabId)
+  const siblingPtyId = layout?.ptyIdsByLeafId?.[listed.at(-1)!.leafId]
+  return { runtime, dead: listed[0]!, siblingPtyId, listProcesses, panes }
+}
+
 describe('closing an exited pane by handle', () => {
   it('closes only that pane, and never a tab whose sibling still runs', async () => {
     const { runtime, dead, sibling, siblingPtyId, panes } = await splitTab(1)
@@ -103,4 +132,27 @@ describe('closing an exited pane by handle', () => {
       expect(await panes()).toHaveLength(2)
     }
   )
+
+  it.each([
+    ['closeTerminal', 1, 0],
+    ['closeTerminal', 2, 1],
+    ['closeTerminalTab', 2, 0]
+  ] as const)('%s closes a tab of %i saved panes after a restart', async (close, count, left) => {
+    const { runtime, dead, panes } = await savedTab(count)
+    await runtime[close](dead.handle)
+    expect(await panes()).toHaveLength(left)
+  })
+
+  it('refuses a saved tab whose sibling still runs, or may', async () => {
+    const { runtime, dead, siblingPtyId, listProcesses, panes } = await savedTab(2)
+    if (!siblingPtyId) {
+      throw new Error('the sibling has no saved terminal')
+    }
+    listProcesses.mockRejectedValueOnce(new Error('no answer'))
+    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    listProcesses.mockResolvedValue([{ id: siblingPtyId, cwd: '/workspace', title: 'zsh' }])
+    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    expect(await panes()).toHaveLength(2)
+    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+  })
 })

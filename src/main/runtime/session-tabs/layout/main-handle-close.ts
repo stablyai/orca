@@ -2,6 +2,7 @@
 
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { provenAbsent } from '../../terminal/surface/main-pane-verdict'
 import type { MainSurfacePublisher } from '../../terminal/surface/main-terminal-surface-publisher'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
@@ -20,7 +21,10 @@ export type MainHandleCloseHost = {
   remoteSessionIdOf: (worktreeId: string, tabId: string) => string | undefined
   /** Whether its host certified the terminal exited; lost contact is not that. */
   exited: (ptyId: string) => boolean
-  connectedPtys: () => Iterable<{ ptyId: string; spawnPaneKey?: string | null }>
+  connectedPtys: () => { ptyId: string; spawnPaneKey?: string | null }[]
+  /** This machine's live terminals, asked afresh; null when it did not answer. */
+  readInventory: (worktreeId: string) => Promise<ReadonlySet<string> | null>
+  controllerHasPty: (ptyId: string) => boolean
   stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
   describe: (
     handle: string,
@@ -30,24 +34,25 @@ export type MainHandleCloseHost = {
   ) => RuntimeTerminalClose
 }
 
-/** Reads main's layout, starts in flight, and terminals the layout has yet to bind. */
-function mayRunIn(
+/** Reads starts in flight and connected terminals, bound by main's layout or yet to be. */
+function activeIn(
   host: MainHandleCloseHost,
   surfaces: MainSurfacePublisher,
   tabId: string,
   leafId: string | null
 ): boolean {
   const covers = (pane: { leafId: string }): boolean => leafId === null || pane.leafId === leafId
+  const connected = host.connectedPtys().filter(({ ptyId }) => !host.exited(ptyId))
   return (
     surfaces
       .panesOfTab(tabId)
       .some(
         (pane) =>
           covers(pane) &&
-          ((pane.ptyId !== null && !host.exited(pane.ptyId)) ||
+          (connected.some(({ ptyId }) => ptyId === pane.ptyId) ||
             surfaces.paneOf(tabId, pane.leafId)?.starting === true)
       ) ||
-    [...host.connectedPtys()].some(({ ptyId, spawnPaneKey }) => {
+    connected.some(({ ptyId, spawnPaneKey }) => {
       const pane = parsePaneKey(spawnPaneKey ?? '')
       return pane?.tabId === tabId && covers(pane) && surfaces.findPaneForPty(ptyId) === null
     })
@@ -84,7 +89,18 @@ export async function closeMainOwnedPaneByHandle(
           remoteSessionIdOf: (tabId) => host.remoteSessionIdOf(target.worktreeId, tabId),
           liveness: {
             exited: host.exited,
-            mayRun: (tabId, leafId) => mayRunIn(host, surfaces, tabId, leafId)
+            active: (tabId, leafId) => activeIn(host, surfaces, tabId, leafId),
+            readAbsent: async (ptyIds) => {
+              const inventoryLivePtyIds = await host.readInventory(target.worktreeId)
+              return new Set(
+                ptyIds.filter((ptyId) =>
+                  provenAbsent(ptyId, {
+                    inventoryLivePtyIds,
+                    controllerHasPty: host.controllerHasPty
+                  })
+                )
+              )
+            }
           },
           stop: host.stop
         },
