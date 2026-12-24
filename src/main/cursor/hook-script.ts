@@ -9,7 +9,8 @@ import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/com
 import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import {
   createManagedCommandMatcher,
-  removeManagedCommands,
+  hasNonEmptySiblingArgs,
+  stripManagedHookEntries,
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
@@ -79,11 +80,13 @@ export function hasStaleManagedCursorCommand(
         return false
       }
       const commands = [
-        definition.command,
-        definition.bash,
-        definition.powershell,
+        ...(hasNonEmptySiblingArgs(definition)
+          ? []
+          : [definition.command, definition.bash, definition.powershell]),
         ...(Array.isArray(definition.hooks)
-          ? definition.hooks.map((hook) => (isPlainObject(hook) ? hook.command : undefined))
+          ? definition.hooks.map((hook) =>
+              isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) ? hook.command : undefined
+            )
           : [])
       ]
       return commands.some((cmd) => isCursorManagedCommand(cmd) && cmd !== expected)
@@ -95,22 +98,7 @@ export function stripManagedCursorHookEntries(
   hooks: Record<string, HookDefinition[] | undefined>,
   skipEvents?: ReadonlySet<string>
 ): boolean {
-  let changed = false
-  for (const [eventName, definitions] of Object.entries(hooks)) {
-    if (skipEvents?.has(eventName) || !Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isCursorManagedCommand)
-    if (cleaned.length !== definitions.length || cleaned.some((d, i) => d !== definitions[i])) {
-      changed = true
-    }
-    if (cleaned.length === 0) {
-      delete hooks[eventName]
-    } else {
-      hooks[eventName] = cleaned
-    }
-  }
-  return changed
+  return stripManagedHookEntries(hooks, isCursorManagedCommand, skipEvents)
 }
 
 export function getPosixManagedCommand(scriptPath: string, eventName: CursorEvent): string {

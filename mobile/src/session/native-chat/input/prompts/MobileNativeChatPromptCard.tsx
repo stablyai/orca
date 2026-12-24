@@ -101,8 +101,7 @@ export function MobileNativeChatPromptCard({
           }
           return accepted
         }}
-        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
-        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
+        onCollapse={onCollapseAsk}
         autoFocus={!collapsedPrompt}
         notice={notice}
       />

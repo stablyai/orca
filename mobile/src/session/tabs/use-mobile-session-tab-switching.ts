@@ -32,6 +32,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     terminalDiagnosticsRef,
     activeHandleRef,
     activeSessionTabIdRef,
+    pendingBrowserFocusPageIdRef,
     tabSwitchSeqRef,
     visibleTerminalHandlesRef,
     activeSessionTabTypeRef,
@@ -55,6 +56,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
   // Why: unsubscribe restores old dims (clears phone-fit banner); resubscribe phone-fits the new one.
   const switchTab = useCallback(
     (handle: string) => {
+      pendingBrowserFocusPageIdRef.current = null
       tabSwitchSeqRef.current += 1
       const matchingTab = sessionTabs.find(
         (tab): tab is Extract<MobileSessionTab, { type: 'terminal' }> =>
@@ -116,6 +118,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
         return
       }
+      pendingBrowserFocusPageIdRef.current = null
       if (tab.type === 'terminal') {
         if (typeof tab.terminal === 'string') {
           if (

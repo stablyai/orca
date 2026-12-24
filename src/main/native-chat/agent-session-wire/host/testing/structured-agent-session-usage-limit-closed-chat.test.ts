@@ -210,7 +210,9 @@ describe('stopped and closed usage-limited sessions clear client stops before re
 
         const remaining = ctx.stops.stopsAt(BEFORE_RESET)
         expect(remaining.map((s) => s.sessionId)).toEqual([OPEN_SESSION])
-        expect(botRowLimit(remaining[0], null, false, 'home-chat', t)).not.toBeNull()
+        expect(
+          botRowLimit(remaining[0], null, false, { chatSessionId: 'home-chat' }, t)
+        ).not.toBeNull()
         ctx.reconnect('live-reconnect', ctx.client)
         expect(ctx.stopIds(ctx.stops)).toEqual([OPEN_SESSION])
         ctx.reconnect('offline-reconnect', ctx.offline)
@@ -253,7 +255,9 @@ describe('stopped and closed usage-limited sessions clear client stops before re
       await host.close(SESSION, 'evict')
       await host.setSessionTabVisibility(SESSION, false)
       expect(stops.stopsAt(BEFORE_RESET)).toEqual([])
-      expect(botRowLimit(stops.stopsAt(BEFORE_RESET)[0], null, false, 'home-chat', t)).toBeNull()
+      expect(
+        botRowLimit(stops.stopsAt(BEFORE_RESET)[0], null, false, { chatSessionId: 'home-chat' }, t)
+      ).toBeNull()
 
       // Retry on another agent (claude) in a sibling workspace; work runs and finishes cleanly.
       const RETRY_SESSION = 'session-retry-claude'
@@ -286,7 +290,9 @@ describe('stopped and closed usage-limited sessions clear client stops before re
 
       // Once the retry settles (busy = false), the old stopped worker's badge does not reappear.
       expect(stops.stopsAt(BEFORE_RESET)).toEqual([])
-      expect(botRowLimit(stops.stopsAt(BEFORE_RESET)[0], null, false, 'home-chat', t)).toBeNull()
+      expect(
+        botRowLimit(stops.stopsAt(BEFORE_RESET)[0], null, false, { chatSessionId: 'home-chat' }, t)
+      ).toBeNull()
     } finally {
       unsubStops()
       unsubClient()
