@@ -23,7 +23,10 @@ import {
   type WslMoveFocusBeforePause,
   type WslMoveInitiator
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type {
+  WslMappedDrive,
+  WslMoveDriveFolder
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import {
   listWslMoveCutoverChain,
   scanWslMoveCutovers,
@@ -85,8 +88,8 @@ export type WslMovePlan = {
   refused: WslMoveScope['refused']
   /** The drives mapped into the distro this plan read; journaled with the move. */
   mappedDrives?: WslMappedDrive[]
-  /** The drives the distro mounts that moving workspaces are on; journaled as mapped drives. */
-  mountedDrives?: WslMappedDrive[]
+  /** The moving workspaces on a Windows drive; journaled with the move. */
+  driveFolders?: WslMoveDriveFolder[]
   /** Workspace folders the host doesn't list; their rows stay here. */
   unmovedPaths?: string[]
 }
@@ -258,13 +261,6 @@ export function planWslMove(
   }
 }
 
-/** Every drive letter whose paths this plan rewrites: mapped into the distro, or mounted by it. */
-export function wslMovePlanDrives(
-  plan: Pick<WslMovePlan, 'mappedDrives' | 'mountedDrives'>
-): WslMappedDrive[] {
-  return [...(plan.mappedDrives ?? []), ...(plan.mountedDrives ?? [])]
-}
-
 // Duplicates fail: a doubled id could hide a row the manifest carries but the journal never fences.
 const sameIds = (left: readonly string[], right: readonly string[]): boolean =>
   new Set(left).size === left.length &&
@@ -303,9 +299,8 @@ export function journalWslMove(args: {
     throw new Error('wsl_move_manifest_not_planned')
   }
   const timestamp = (args.now ?? (() => new Date()))().toISOString()
-  const mappedDrives = wslMovePlanDrives(plan)
   const cutover: WslMoveCutover = {
-    version: wslMoveCutoverVersionFor(mappedDrives),
+    version: wslMoveCutoverVersionFor(plan.mappedDrives),
     migrationId: manifest.migrationId,
     phase: 'prepared',
     startedAt: timestamp,
@@ -316,7 +311,8 @@ export function journalWslMove(args: {
     manifestSha256: manifest.manifestSha256,
     provenExitedSessionIds: [],
     rewrittenStores: [],
-    ...(mappedDrives.length ? { mappedDrives } : {}),
+    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
+    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
     ...(plan.unmovedPaths?.length ? { unmovedWorktreePaths: plan.unmovedPaths } : {}),
     ...(plan.supersedesMigrationId ? { supersedesMigrationId: plan.supersedesMigrationId } : {}),
     ...(args.automationsToReenable?.length

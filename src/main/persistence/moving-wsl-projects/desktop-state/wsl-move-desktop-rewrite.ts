@@ -3,6 +3,7 @@ import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/exec
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope,
+  wslMoveRewriteDrives,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
@@ -44,7 +45,7 @@ export function wslMoveDesktopRewriteContext(
     cutover,
     rewritePath: createUncToLinuxPathRewriter(
       cutover.manifest.source.distro,
-      cutover.mappedDrives,
+      wslMoveRewriteDrives(cutover),
       {
         linuxRoots: wslMoveScopeRootPaths(cutover.manifest),
         unmovedPaths: cutover.unmovedWorktreePaths
@@ -231,6 +232,7 @@ export function listPendingWslMoveRendererRewrites(
           : []
       const { source } = cutover.manifest
       const scope = wslMoveCutoverScope(cutover)
+      const rewriteDrives = wslMoveRewriteDrives(cutover)
       return [
         {
           migrationId: cutover.migrationId,
@@ -241,7 +243,7 @@ export function listPendingWslMoveRendererRewrites(
           scopeRepoIds: scope.repoIds,
           scopeFolderWorkspaceIds: scope.folderWorkspaceIds,
           scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest),
-          ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {}),
+          ...(rewriteDrives.length ? { mappedDrives: rewriteDrives } : {}),
           ...(cutover.unmovedWorktreePaths?.length
             ? { unmovedWorktreePaths: cutover.unmovedWorktreePaths }
             : {})

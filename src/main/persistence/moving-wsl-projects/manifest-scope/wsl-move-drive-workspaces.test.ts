@@ -23,6 +23,9 @@ import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { applyWslMoveHostSessionSeed } from '../desktop-state/wsl-move-main-rewrite-stores'
 import { wslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
+import { wslMoveRendererRewriteScope } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-scope'
+import { wslMoveRewriteDrives } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveFenceFromCutovers } from '../quiescence/wsl-move-fence'
 import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
 import {
   hasUnsettledWslMoveDriveTabs,
@@ -39,7 +42,12 @@ const APP: Repo = {
   badgeColor: '#000',
   addedAt: 0
 }
+/** An ordinary Windows project inside the moved workspace's folder. */
+const WINDOWS: Repo = { ...APP, id: 'win', path: 'C:\\trees\\App-wt\\tool', displayName: 'tool' }
 const HERE = 'app::C:\\trees\\App-wt'
+/** Added by hand with Git: tabs, but no saved details. */
+const BY_HAND = 'app::C:\\trees\\by-hand'
+const BY_HAND_ON_HOST = 'app::/mnt/c/trees/by-hand'
 const GONE = 'app::C:\\trees\\gone'
 const ON_HOST = 'app::/mnt/c/trees/App-wt'
 
@@ -102,9 +110,23 @@ describe('a move of a project with a workspace on a Windows drive', () => {
 
   it('opens its tabs, details and unsaved edits under the path the host lists', async () => {
     const file = 'C:\\trees\\App-wt\\src\\a.ts'
+    const notes = 'C:\\Users\\me\\notes.txt'
+    const windowsId = `win::${WINDOWS.path}`
+    const windowsFile = {
+      filePath: `${WINDOWS.path}\\b.ts`,
+      relativePath: 'b.ts',
+      worktreeId: windowsId,
+      language: 'typescript',
+      dirtyDraftContent: 'theirs'
+    }
     const session: WorkspaceSessionState = {
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [HERE]: [terminal(HERE, 'kept')], [GONE]: [terminal(GONE, 'stale')] },
+      tabsByWorktree: {
+        [HERE]: [terminal(HERE, 'kept')],
+        [BY_HAND]: [terminal(BY_HAND, 'by-hand')],
+        [GONE]: [terminal(GONE, 'stale')],
+        [windowsId]: [terminal(windowsId, 'theirs')]
+      },
       activeTabIdByWorktree: { [HERE]: 'kept' },
       openFilesByWorktree: {
         [HERE]: [
@@ -115,33 +137,39 @@ describe('a move of a project with a workspace on a Windows drive', () => {
             language: 'typescript',
             dirtyDraftContent: 'unsaved',
             lastKnownDiskSignature: '1-2-3'
-          }
-        ]
+          },
+          { filePath: notes, relativePath: notes, worktreeId: HERE, language: 'plaintext' }
+        ],
+        [windowsId]: [windowsFile]
       },
       activeFileIdByWorktree: { [HERE]: file }
     }
     const source = {
       ...getDefaultPersistedState('/tmp'),
-      repos: [APP],
+      repos: [APP, WINDOWS],
       workspaceSession: session,
       worktreeMeta: { [HERE]: { ...DETAILS, displayName: 'My fix' } }
     }
     const planned = planWslMove(
       userDataPath,
-      { repos: [APP], folderWorkspaces: [], projectGroups: [] },
+      { repos: [APP, WINDOWS], folderWorkspaces: [], projectGroups: [] },
       'Ubuntu',
       { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] },
       undefined,
       {},
-      await read(session, guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true }))
+      await read(
+        session,
+        guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true, '/mnt/c/trees/by-hand': true })
+      )
     )
     if (planned.outcome !== 'ready') {
       throw new Error(planned.code)
     }
     const { plan } = planned
+    expect(plan.repoIds).toEqual(['app'])
     const { manifest, blockers, worktrees } = exportWslMoveManifest(
       {
-        getRepos: () => [APP],
+        getRepos: () => [APP, WINDOWS],
         getFolderWorkspaces: () => [],
         getProjectGroups: () => [],
         inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
@@ -172,12 +200,13 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       activeTabIdByWorktree: { [ON_HOST]: 'kept' }
     })
     // The folder nothing lists stays in this computer's copy.
-    expect(Object.keys(host.workspaceSession.tabsByWorktree)).toEqual([ON_HOST])
+    expect(Object.keys(host.workspaceSession.tabsByWorktree)).toEqual([ON_HOST, BY_HAND_ON_HOST])
 
     journalWslMove({ userDataPath, plan, manifest, destinationName: 'Ubuntu' })
     const [cutover] = listWslMoveCutovers(userDataPath)
-    // Version 2 is what v1.4.263 and later read; a higher one costs their users the saved tabs.
-    expect(cutover.version).toBe(2)
+    // A version 2 record tells released builds the whole drive letter is the distro's.
+    expect(cutover.version).toBe(1)
+    expect(cutover.mappedDrives).toBeUndefined()
     let seeded = getDefaultWorkspaceSession()
     applyWslMoveHostSessionSeed(
       {
@@ -200,9 +229,37 @@ describe('a move of a project with a workspace on a Windows drive', () => {
           runtimeEnvironmentId: 'wsl:Ubuntu',
           dirtyDraftContent: 'unsaved',
           lastKnownDiskSignature: '1-2-3'
+        },
+        // Outside every worktree Git listed: its path stays, as before (relative ones always get `/`).
+        {
+          filePath: notes,
+          relativePath: 'C:/Users/me/notes.txt',
+          worktreeId: ON_HOST,
+          language: 'plaintext'
         }
       ]
     })
+
+    // The Windows project is untouched, though its folder is inside the moved one.
+    expect(JSON.stringify(manifest)).not.toContain('win::')
+    expect(session.openFilesByWorktree?.[windowsId]).toEqual([windowsFile])
+    const { hidden, sessionFrozen, fencedRoots } = wslMoveFenceFromCutovers([
+      { ...cutover, phase: 'quiesced' }
+    ])
+    expect([...hidden.repoIds, ...sessionFrozen.repoIds]).toEqual(['app'])
+    expect(fencedRoots.every((fenced) => fenced.mappedDrives === undefined)).toBe(true)
+    const renderer = wslMoveRendererRewriteScope({
+      distro: 'Ubuntu',
+      scopeRepoIds: ['app'],
+      scopeFolderWorkspaceIds: [],
+      destinationHostId: 'runtime:wsl%3AUbuntu',
+      destinationEnvironmentId: 'wsl:Ubuntu',
+      scopeRootPaths: ['/home/me/app', '/mnt/c/trees/App-wt'],
+      mappedDrives: wslMoveRewriteDrives(cutover)
+    })
+    expect(renderer.hostWorktreeId(HERE)).toBe(ON_HOST)
+    expect(renderer.hostWorktreeId(windowsId)).toBeNull()
+    expect(renderer.hostPath(notes)).toBeNull()
   })
 })
 
@@ -216,7 +273,9 @@ describe('readWslMoveDriveWorkspaces', () => {
       await read(tabs(HERE), guest({ '/drives/c/trees/App-wt': true }, { C: '/drives/c' }))
     ).get('app')
     expect(project).toMatchObject({
-      drives: [{ letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\drives\\c' }],
+      driveFolders: [
+        { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\drives\\c', folder: 'C:\\trees\\App-wt' }
+      ],
       unmovedPaths: []
     })
   })

@@ -11,15 +11,15 @@
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
 import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
-import type {
-  WslMoveCutover,
-  WslMoveFocusBeforePause
+import {
+  wslMoveRewriteDrives,
+  type WslMoveCutover,
+  type WslMoveFocusBeforePause
 } from '../../../shared/wsl-move/wsl-move-cutover'
 import {
   removeWslMoveCutover,
   writeWslMoveCutover
 } from './cutover-recovery/wsl-move-cutover-journal'
-import { wslMovePlanDrives } from './manifest-scope/wsl-move-delta-plan'
 import { journalSleptWslMove } from './execution/wsl-move-driver-journal'
 import { withWslMoveLeftOnSource } from './execution/wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps, WslMoveHost } from './execution/wsl-move-driver-ports'
@@ -141,7 +141,7 @@ async function runMove(
     migrationId,
     scope.workspaceIds,
     request.sleptPanes,
-    wslMovePlanDrives(prepared.plan)
+    wslMoveRewriteDrives(prepared.plan)
   )
   try {
     const journaled = await journalSleptWslMove(

@@ -11,7 +11,8 @@ import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   wslMappedDriveOf,
   wslMoveSourcePathToLinux,
-  type WslMappedDrive
+  type WslMappedDrive,
+  type WslMoveDriveFolder
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
@@ -49,8 +50,8 @@ export type WslMoveProjectDriveWorkspaces =
       }
     }
   | {
-      /** The distro's mounts of the drives its carried workspaces are on, as mapped drives. */
-      drives: WslMappedDrive[]
+      /** Its carried workspaces on a Windows drive. */
+      driveFolders: WslMoveDriveFolder[]
       /** Saved under a path the host won't list; their rows stay here. */
       unmovedPaths: string[]
       /** Every path looked at, so tabs opened in another one since show up before the commit. */
@@ -222,11 +223,15 @@ async function settleDriveWorkspaces(
   if (unreachable.length > 0) {
     return { refusal: { reason: 'outside-workspace-tabs', outsideWorkspaces: unreachable } }
   }
-  const letters = new Set(
-    [...carried.values()].filter(isDrivePath).map((path) => path[0].toUpperCase())
-  )
   return {
-    drives: mounted.filter(({ letter }) => letters.has(letter)),
+    driveFolders: [...carried.values()]
+      .filter(isDrivePath)
+      .sort()
+      .flatMap((folder) =>
+        mounted
+          .filter(({ letter }) => letter === folder[0].toUpperCase())
+          .map((drive) => ({ ...drive, folder }))
+      ),
     unmovedPaths: [...unmoved].sort(),
     settledPaths: [...settled]
   }
@@ -236,17 +241,17 @@ async function settleDriveWorkspaces(
 export function wslMovePlannedDriveWorkspaces(
   workspaces: WslMoveDriveWorkspaces,
   repoIds: readonly string[]
-): { mountedDrives: WslMappedDrive[]; unmovedPaths: string[] } {
-  const drives = new Map<string, WslMappedDrive>()
+): { driveFolders: WslMoveDriveFolder[]; unmovedPaths: string[] } {
+  const driveFolders: WslMoveDriveFolder[] = []
   const unmovedPaths = new Set<string>()
   for (const repoId of repoIds) {
     const project = workspaces.get(repoId)
-    if (project && 'drives' in project) {
-      project.drives.forEach((drive) => drives.set(drive.letter, drive))
+    if (project && 'driveFolders' in project) {
+      driveFolders.push(...project.driveFolders)
       project.unmovedPaths.forEach((path) => unmovedPaths.add(path))
     }
   }
-  return { mountedDrives: [...drives.values()], unmovedPaths: [...unmovedPaths].sort() }
+  return { driveFolders, unmovedPaths: [...unmovedPaths].sort() }
 }
 
 export function settledWslMoveDrivePaths(

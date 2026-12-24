@@ -36,7 +36,8 @@ import type { Store } from '../../loading-store/store'
 import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
 import {
   wslMoveSourcePathToLinux,
-  type WslMappedDrive
+  type WslMappedDrive,
+  type WslMoveDriveFolder
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
 import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
@@ -60,8 +61,8 @@ export type WslMoveManifestExportRequest = {
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
-  /** The drives the distro mounts that moving workspaces are on. */
-  mountedDrives?: readonly WslMappedDrive[]
+  /** The moving workspaces on a Windows drive. */
+  driveFolders?: readonly WslMoveDriveFolder[]
   /** Workspace folders the host doesn't list; their rows stay here. */
   unmovedPaths?: readonly string[]
 }
@@ -190,7 +191,7 @@ export function exportWslMoveManifest(
   const usedLetters = new Set<string>()
   const rewriter = createUncToLinuxPathRewriter(
     request.distro,
-    [...(request.mappedDrives ?? []), ...(request.mountedDrives ?? [])],
+    [...(request.mappedDrives ?? []), ...(request.driveFolders ?? [])],
     { onMappedDrive: (letter) => usedLetters.add(letter), unmovedPaths: request.unmovedPaths }
   )
   const payload = rewriteOrcadMigrationPayloadPaths(

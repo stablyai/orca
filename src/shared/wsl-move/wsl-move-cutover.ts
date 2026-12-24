@@ -8,7 +8,11 @@ import type {
 } from '../orcad-migration/orcad-migration-manifest'
 import { isOrcadMigrationLocalWslSource } from '../orcad-migration/orcad-migration-source-kind'
 import { WslMoveBrowserCookieCopySchema } from './wsl-move-browser-cookie-copy'
-import { WslMappedDrivesSchema } from './wsl-mapped-drive-paths'
+import {
+  WslMappedDrivesSchema,
+  WslMoveDriveFoldersSchema,
+  type WslMappedDrive
+} from './wsl-mapped-drive-paths'
 import { isWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import {
@@ -108,10 +112,13 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
       .catch(undefined),
     // Startup's catch-up ran for this pre-local-automations move, so it never re-disables a copy re-enabled here.
     localAutomationsCaughtUp: z.literal(true).optional().catch(undefined),
-    // Drive letters mapped into the distro when the move was planned, and the drives it mounts that
-    // moved workspaces sit on (`C` at `…\mnt\c`); every recovery reads these, never the drive.
-    // Strict: a malformed list fails closed.
+    // Drive letters mapped into the distro when the move was planned; every recovery reads these,
+    // never the drive. Strict: a malformed list fails closed.
     mappedDrives: WslMappedDrivesSchema.optional(),
+    // Moved workspaces on a Windows drive, by folder. Kept out of mappedDrives, whose readers take
+    // the whole letter for the distro's. Set with the record, never changed after. Lenient, as an
+    // older build drops it: without it those workspaces' unsaved edits stay in the saved copy here.
+    driveFolders: WslMoveDriveFoldersSchema.optional().catch(undefined),
     // Workspace folders the host doesn't list, whose rows stay here. Set with the record, never
     // changed after. Lenient: without it their ids map onto the host too, where nothing lists them.
     unmovedWorktreePaths: z
@@ -155,6 +162,13 @@ export type WslMoveFocusBeforePause = NonNullable<WslMoveCutover['focusBeforePau
 /** One in-flight move per distro; WSL resolves distro names case-insensitively. */
 export function wslMoveJournalKey(distro: string): string {
   return `local-wsl:${distro.toLowerCase()}`
+}
+
+/** Every drive path the move's rewrites map. Whether a project moved is mappedDrives' alone. */
+export function wslMoveRewriteDrives(
+  move: Pick<WslMoveCutover, 'mappedDrives' | 'driveFolders'>
+): WslMappedDrive[] {
+  return [...(move.mappedDrives ?? []), ...(move.driveFolders ?? [])]
 }
 
 /** The record version a move with these mapped drives is written as. */

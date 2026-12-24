@@ -203,7 +203,7 @@ export function exportRequestOf(
     repoIds: plan.repoIds,
     folderWorkspaceIds: plan.folderWorkspaceIds,
     ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
-    ...(plan.mountedDrives?.length ? { mountedDrives: plan.mountedDrives } : {}),
+    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
     ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {})
   }
 }
