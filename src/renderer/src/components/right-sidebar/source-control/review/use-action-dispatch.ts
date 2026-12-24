@@ -1,16 +1,16 @@
 import type React from 'react'
 import { useCallback } from 'react'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import type { DropdownActionKind } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
 import type { SourceControlCommitAction } from '../commit/use-commit-action'
 import { handleSourceControlCommitShortcut } from '../commit/commit-shortcut'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
-import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlConflictAbort } from '../sync/use-conflict-abort'
 import type { SourceControlRebaseContinue } from '../sync/use-rebase-continue'
-import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
+import type { SourceControlCommitFlows } from '../commit/use-commit-flows'
 import type { SourceControlActionModel } from './use-action-model'
 import type { SourceControlHostedReviewCreation } from './use-hosted-review-creation'
+import type { CreatePrIntentRunOptions } from './use-create-pr-intent-run'
+import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 
 /** Share the in-flight guard across primary/dropdown/header actions and the commit shortcut. */
 export function useSourceControlActionDispatch({
@@ -21,12 +21,11 @@ export function useSourceControlActionDispatch({
   handleContinueRebase,
   handleCreatePullRequest,
   handleStageAllPrimary,
+  hostedReviewCreation,
   isCreatePrIntentInFlight,
   isCreatingPr,
   primaryAction,
   prGenerating,
-  remoteStatus,
-  remoteStatusForActions,
   runCompoundCommitAction,
   runCreatePrIntent,
   runRemoteAction
@@ -38,15 +37,14 @@ export function useSourceControlActionDispatch({
   handleCommit: SourceControlCommitAction['handleCommit']
   handleCreatePullRequest: SourceControlHostedReviewCreation['handleCreatePullRequest']
   handleStageAllPrimary: SourceControlFileListing['handleStageAllPrimary']
+  hostedReviewCreation: HostedReviewCreationEligibility | null | undefined
   isCreatePrIntentInFlight: boolean
   isCreatingPr: boolean
   primaryAction: SourceControlActionModel['primaryAction']
   prGenerating: boolean
-  remoteStatus: SourceControlWorktreeContext['remoteStatus']
-  remoteStatusForActions: SourceControlWorktreeContext['remoteStatus']
-  runCompoundCommitAction: SourceControlRemoteActionRunner['runCompoundCommitAction']
-  runCreatePrIntent: () => Promise<void>
-  runRemoteAction: SourceControlRemoteActionRunner['runRemoteAction']
+  runCompoundCommitAction: SourceControlCommitFlows['runCompoundCommitAction']
+  runCreatePrIntent: (options?: CreatePrIntentRunOptions) => Promise<void>
+  runRemoteAction: SourceControlCommitFlows['runRemoteAction']
 }) {
   const handleActionInvoke = useCallback(
     (kind: DropdownActionKind): void => {
@@ -73,6 +71,12 @@ export function useSourceControlActionDispatch({
           void handleContinueRebase()
           return
         case 'create_pr':
+          // Unpushed commits only need a plain push, so push and then create instead of refusing.
+          // Never escalate to Force Push if the branch was rewritten after the menu rendered.
+          if (hostedReviewCreation?.blockedReason === 'needs_push') {
+            void runCreatePrIntent({ allowForcePush: false })
+            return
+          }
           void handleCreatePullRequest()
           return
         case 'push_create_pr':
@@ -95,6 +99,7 @@ export function useSourceControlActionDispatch({
       handleAbortMerge,
       handleAbortRebase,
       handleContinueRebase,
+      hostedReviewCreation,
       isCreatingPr,
       isCreatePrIntentInFlight,
       prGenerating,
@@ -112,11 +117,7 @@ export function useSourceControlActionDispatch({
         return
       case 'push':
         // Force Push retains kind push in the primary model; dispatch the explicit force path.
-        handleActionInvoke(
-          shouldForcePushWithLeaseForUpstream(remoteStatusForActions ?? remoteStatus)
-            ? 'force_push'
-            : 'push'
-        )
+        handleActionInvoke(primaryAction.requiresForceWithLease ? 'force_push' : 'push')
         return
       case 'commit':
       case 'pull':
@@ -132,8 +133,7 @@ export function useSourceControlActionDispatch({
     handleActionInvoke,
     handleStageAllPrimary,
     primaryAction.kind,
-    remoteStatus,
-    remoteStatusForActions,
+    primaryAction.requiresForceWithLease,
     runCreatePrIntent
   ])
 

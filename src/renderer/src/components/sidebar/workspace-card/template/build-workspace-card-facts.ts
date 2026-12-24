@@ -9,7 +9,9 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 const showOptionsCache = new WeakMap<readonly WorktreeCardProperty[], WorkspaceCardShowOptions>()
 
 // Why cached: every card shares one properties array, so the toggles are built once per change.
-function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardShowOptions {
+export function workspaceCardShowOptions(
+  cardProps: readonly WorktreeCardProperty[]
+): WorkspaceCardShowOptions {
   const cached = showOptionsCache.get(cardProps)
   if (cached) {
     return cached
@@ -38,7 +40,18 @@ function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardS
 /** Projects the card controller into the documented fact model a template reads. */
 export function buildWorkspaceCardFacts(card: WorktreeCardController): WorkspaceCardFacts {
   const { worktree, repo, hoverReview } = card
-  const runtimeHost = !repo?.connectionId && card.parsedRepoHost?.kind === 'runtime'
+  const attachments = getReadonlyWorkspaceAttachments(worktree)
+  let nonReviewCount = 0
+  let reviewAttachmentCount = 0
+  for (let index = 0; index < attachments.length; index += 1) {
+    if (attachments[index].type === 'issue') {
+      nonReviewCount += 1
+    } else {
+      reviewAttachmentCount += 1
+    }
+  }
+  const runtimeHost =
+    !repo?.connectionId && (card.parsedRepoHost?.kind === 'runtime' || Boolean(card.runtimeHostId))
   return {
     ws: {
       id: worktree.id,
@@ -94,7 +107,9 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       pending: card.reviewChecks.pending
     },
     links: {
-      count: getReadonlyWorkspaceAttachments(worktree).length,
+      count: attachments.length,
+      nonReviewCount,
+      hasReview: reviewAttachmentCount > 0 || card.statusLaneReview != null,
       issue: Boolean(card.hoverIssue),
       linearIssue: Boolean(card.hoverLinearIssue),
       jiraIssue: Boolean(card.hoverJiraIssue)
@@ -105,6 +120,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       bot: Boolean(card.metaBot)
     },
     ports: { count: card.workspacePorts.length },
+    agents: { count: card.inlineAgentRows.length },
     lineage: {
       childCount: card.lineageChildCount,
       collapsed: card.lineageCollapsed,
@@ -115,6 +131,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       inPinnedSection: card.inPinnedSection,
       hideRepoBadge: card.hideRepoBadge === true,
       showProjectName: card.showProjectName === true,
+      showProjectNameBadge: card.showProjectNameBadge === true,
       affiliateList: card.affiliateListMode,
       deleteQuickAction: card.showDeleteQuickAction,
       compactLine: card.compactLine,
@@ -125,12 +142,21 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
         card.runtimeHostId !== card.lineOwnerHostId &&
         !card.isRuntimeDisconnected
           ? card.runtimeHostLabel
-          : null
+          : null,
+      windowMarkerLabel: card.windowMarkerLabel ?? card.windowMarkerOwnerKey ?? null
     },
     options: {
-      style: card.newCardStyle ? 'new' : card.compactCards ? 'compact' : 'classic',
-      show: showOptions(card.cardProps),
-      detailsRow: card.settings?.worktreeCardDetailsRow !== false,
+      style: card.newCardStyleV2
+        ? 'v2'
+        : card.newCardStyle
+          ? 'new'
+          : card.compactCards
+            ? 'compact'
+            : 'classic',
+      show: workspaceCardShowOptions(card.cardProps),
+      detailsRow: card.newCardStyleV2 ? true : card.settings?.worktreeCardDetailsRow !== false,
+      projectBadge: card.settings?.worktreeCardProjectBadge !== false,
+      projectName: card.settings?.worktreeCardProjectName !== false,
       agentRows: card.agentActivityDisplayMode === 'compact' ? 'compact' : 'full'
     },
     env: { projectGroups: card.hasProjectGroups }

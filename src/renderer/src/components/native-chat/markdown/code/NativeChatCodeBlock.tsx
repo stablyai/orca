@@ -3,6 +3,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react'
 import { WrapText } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { withoutRenderedCodeNewline } from '@/lib/clipboard/clipboard-line-endings'
 import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
@@ -54,7 +55,7 @@ export function NativeChatCodeBlock({
       <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
       <NativeChatCopyButton
         platformLineEndings
-        text={code}
+        text={withoutRenderedCodeNewline(code)}
         label={t('components.native-chat.copyCode', 'Copy code')}
       />
     </>
@@ -62,6 +63,7 @@ export function NativeChatCodeBlock({
 
   return (
     <div
+      dir="ltr"
       data-native-chat-code-block={code ? '' : undefined}
       className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface"
     >
@@ -81,6 +83,8 @@ export function NativeChatCodeBlock({
           ) : (
             <span
               data-code-language={language}
+              // Chrome, not the message's words: Find counts what the message says.
+              data-native-chat-find-skip
               className="min-w-0 font-sans text-xs text-chat-foreground-faint"
             >
               <span className="truncate">{getCodeFenceLanguageLabel(language)}</span>
@@ -104,7 +108,11 @@ export function NativeChatCodeBlock({
         {highlights && language ? (
           <code>
             {colored && !previewing ? (
-              <NativeChatHighlightedCode code={code} language={language} />
+              <NativeChatHighlightedCode
+                code={code}
+                language={language}
+                streaming={growing && !fenceClosed}
+              />
             ) : (
               code
             )}

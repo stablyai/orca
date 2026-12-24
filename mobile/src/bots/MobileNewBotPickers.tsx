@@ -6,6 +6,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../components/icons/HostKindIcon'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing } from '../theme/mobile-theme'
@@ -13,10 +14,13 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
-import { refusedForOlderHostPurposeLimit } from '../../../src/shared/bots/bot-proposal'
+import {
+  refusedForOlderHostPurposeLimit,
+  type BotProposal
+} from '../../../src/shared/bots/bot-proposal'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
   readNewBotAgentChoices,
@@ -25,28 +29,37 @@ import {
 } from './new-bot-host-reads'
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
-export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle: () => void }) {
+export function NewBotPicture(props: {
+  avatar: MobileBotAvatarSource
+  onShuffle: () => void
+  disabled?: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
-    <View>
-      <MobileBotAvatar avatar={props.avatar} size={72} />
-      <Pressable
-        style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}
-        onPress={props.onShuffle}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={t('bots.new.shuffle', 'Another picture')}
-      >
+    <Pressable
+      style={({ pressed }) => pressed && styles.pressed}
+      onPress={props.onShuffle}
+      disabled={props.disabled}
+      hitSlop={spacing.sm}
+      accessibilityRole="button"
+      accessibilityLabel={t('bots.new.shuffle', 'Another picture')}
+    >
+      <MobileBotAvatar avatar={props.avatar} size={BOT_HERO_FACE} />
+      <View style={styles.shuffle}>
         <Shuffle size={14} color={colors.textSecondary} />
-      </Pressable>
-    </View>
+      </View>
+    </Pressable>
   )
 }
 
-/** The chosen computer's agent choices; null until it answers. */
-export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoices | null {
+/** The chosen computer's agent choices; null until it answers. `read` may share one read across
+ *  callers (`readOfferAgentChoices`). */
+export function useNewBotAgentChoices(
+  client: RpcClient | null,
+  read: (client: RpcClient) => Promise<NewBotAgentChoices> = readNewBotAgentChoices
+): NewBotAgentChoices | null {
   const [answer, setAnswer] = useState<{ client: RpcClient; choices: NewBotAgentChoices } | null>(
     null
   )
@@ -55,7 +68,7 @@ export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoi
       return
     }
     let live = true
-    void readNewBotAgentChoices(client).then((choices) => {
+    void read(client).then((choices) => {
       if (live) {
         setAnswer({ client, choices })
       }
@@ -63,7 +76,7 @@ export function useNewBotAgentChoices(client: RpcClient | null): NewBotAgentChoi
     return () => {
       live = false
     }
-  }, [client])
+  }, [client, read])
   return answer && answer.client === client ? answer.choices : null
 }
 
@@ -96,16 +109,18 @@ export function useOtherOrcaAccount(
 export function NewBotRunsOnRow(props: {
   computer: NewBotComputer | undefined
   locked: boolean
+  busy: boolean
   onPick: () => void
 }) {
   const t = useMobileTranslation()
-  const label = props.computer?.label ?? ''
+  const label = props.computer?.label ?? t('bots.link.computer', 'your computer')
   return (
     <ListRow
       title={t('bots.new.runsOn', 'Runs on')}
       value={label}
       valueIcon={<HostKindIcon hostId={props.computer?.hostId} size={14} />}
-      navigates={!props.locked}
+      picker={!props.locked}
+      busy={props.busy}
       {...(props.locked ? {} : { onPress: props.onPick })}
     />
   )
@@ -116,6 +131,7 @@ export function NewBotAgentRow(props: {
   agent: BotAgent | null
   /** The computer hasn't said which agents it has yet: the row waits, as the desktop's picker does. */
   loading: boolean
+  busy: boolean
   onPick: () => void
 }) {
   const colors = useMobileColors()
@@ -124,13 +140,15 @@ export function NewBotAgentRow(props: {
   return (
     <ListRow
       title={t('bots.new.agent', 'Agent')}
-      value={agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')}
+      value={
+        props.loading ? undefined : agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')
+      }
       {...(agent ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
       accessory={
         props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
       }
-      navigates={agent !== null}
-      busy={props.loading}
+      picker={agent !== null}
+      busy={props.loading || props.busy}
       {...(agent ? { onPress: props.onPick } : {})}
     />
   )
@@ -139,9 +157,18 @@ export function NewBotAgentRow(props: {
 /** The one thing true of the chosen computer that stops or changes the bot, under its rows. */
 export function newBotComputerNote(
   t: ReturnType<typeof useMobileTranslation>,
-  facts: { host: string; reachable: boolean; otherAccount: string | null; noAgents: boolean }
+  facts: {
+    host: string
+    reachable: boolean
+    canSwitch: boolean
+    otherAccount: string | null
+    noAgents: boolean
+  }
 ): string | null {
   if (!facts.reachable) {
+    if (!facts.canSwitch) {
+      return t('bots.new.unreachable', 'Can’t reach {{host}}.', { host: facts.host })
+    }
     return t('bots.new.cantReach', 'Can’t reach {{host}}. Pick another computer.', {
       host: facts.host
     })
@@ -178,7 +205,14 @@ export function NewBotComputerSheet(props: {
         renderIcon: () => <HostKindIcon hostId={computer.hostId} size={16} />,
         checked: computer.id === props.chosen,
         disabled: computer.refusal !== undefined,
-        ...(computer.refusal ? { hint: computer.refusal } : {}),
+        mutedWhenDisabled: true,
+        ...(computer.refusal
+          ? {
+              hint: computer.refusal,
+              hintLines: 0,
+              accessibilityLabel: `${computer.label}, ${computer.refusal}`
+            }
+          : {}),
         onPress: () => props.onPick(computer.id)
       }))}
     />
@@ -271,5 +305,77 @@ export function isOlderHostPurposeRefusal(error: unknown, purpose: string): bool
   return (
     error instanceof RpcRefusedError &&
     refusedForOlderHostPurposeLimit(error.code, error.message, purpose)
+  )
+}
+
+/** The agent a card asked for, which the computer only offers to install first: not picked at first. */
+export function askedNotRunnable(
+  seed: NewBotSeed | undefined,
+  agent: BotAgent,
+  answer: NewBotAgentChoices | null
+): boolean {
+  return Boolean(
+    seed?.askedBy && seed.agent === agent && answer?.unavailable?.[agent] !== undefined
+  )
+}
+
+/** The owner's pick, else the seed's agent, while the computer offers it; until it answers, kept. A
+ *  card's asked-for agent the computer would only install first isn't picked for the owner. */
+export function keptAgent(
+  picked: BotAgent | undefined,
+  seed: NewBotSeed | undefined,
+  answer: NewBotAgentChoices | null
+): BotAgent | undefined {
+  const wanted = picked ?? seed?.agent
+  const choices = answer?.agents
+  if (!wanted || !choices?.length) {
+    return wanted
+  }
+  return choices.includes(wanted) && (picked || !askedNotRunnable(seed, wanted, answer))
+    ? wanted
+    : undefined
+}
+
+export type NewBotSeed = {
+  proposal: BotProposal
+  /** The card's asked-for agent, else the proposer's; absent when this build doesn't know it. */
+  agent?: BotAgent
+  /** The proposer, when its card asked for `agent`. */
+  askedBy?: string
+  fromOffer?: { botId: string; offerId: string }
+  /** Its first turn is the hand-over, sent once the workspace moved. */
+  takingOver?: true
+  /** "Proposed by …" under the title. */
+  origin: string
+}
+
+/** Under Agent, until the owner picks one (`picked`): the agent a bot's card asked for (`askedBy`), and when
+ *  the computer `on` can't run it, so the form shows the computer's own. */
+export function NewBotAskedAgentNote(props: {
+  seed: NewBotSeed | undefined
+  picked: BotAgent | undefined
+  answer: NewBotAgentChoices | null
+  on: string | undefined
+}) {
+  const t = useMobileTranslation()
+  const { seed, answer } = props
+  if (!seed?.askedBy || !seed.agent || props.picked || !answer?.agents.length) {
+    return null
+  }
+  const values = {
+    bot: seed.askedBy,
+    agent: botAgentLabel(seed.agent),
+    computer: props.on || t('bots.link.computer', 'your computer')
+  }
+  return (
+    <SettingsNote>
+      {answer.agents.includes(seed.agent) && !askedNotRunnable(seed, seed.agent, answer)
+        ? t('bots.new.agentAsked', '{{bot}} asked for {{agent}}.', values)
+        : t(
+            'bots.new.agentAskedUnavailableOn',
+            '{{bot}} asked for {{agent}}, which {{computer}} can’t run.',
+            values
+          )}
+    </SettingsNote>
   )
 }

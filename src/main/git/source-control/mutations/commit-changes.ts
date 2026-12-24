@@ -3,14 +3,19 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { detectConflictOperation } from './git-conflict-operation'
+import { detectConflictOperation, readOperationInProgress } from './git-conflict-operation'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
+import { HOST_COPY, type GitCommitOutcome } from '../../../../shared/host-copy/host-copy'
 
-export function commitChanges(
+export async function commitChanges(
   worktreePath: string,
   message: string,
   options: GitRuntimeOptions = {}
-): Promise<{ success: boolean; error?: string }> {
+): Promise<GitCommitOutcome> {
+  // A commit concludes a paused merge, cherry-pick or revert, but under git am it moves HEAD mid-run.
+  if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
+    return { success: false, error: HOST_COPY.gitAmInProgress, errorCode: 'gitAmInProgress' }
+  }
   return runCommit(worktreePath, ['commit', '-m', message], options)
 }
 
@@ -18,10 +23,10 @@ export function commitChanges(
 export async function completeMerge(
   worktreePath: string,
   options: GitRuntimeOptions = {}
-): Promise<{ success: boolean; error?: string }> {
+): Promise<GitCommitOutcome> {
   // Without MERGE_HEAD, --no-edit would commit staged changes under commit.template text.
   if ((await detectConflictOperation(worktreePath, options)) !== 'merge') {
-    return { success: false, error: 'There is no merge in progress.' }
+    return { success: false, error: HOST_COPY.noMergeInProgress, errorCode: 'noMergeInProgress' }
   }
   return runCommit(worktreePath, ['commit', '--no-edit', '--cleanup=strip'], options)
 }

@@ -3,14 +3,7 @@ import {
   diffCommentSendKey,
   isNoteInFlight
 } from '@/components/notes/delivery/notes-send-in-flight'
-import {
-  createStore,
-  host,
-  note,
-  OWNER,
-  shown,
-  WT
-} from './diff-comment-delivery-cleanup.test-fixture'
+import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 
 type ToastOptions = { action?: { label: string; onClick: () => void } }
 const toastError = vi.hoisted(() => vi.fn<(message: string, options?: ToastOptions) => void>())

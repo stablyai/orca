@@ -1,7 +1,14 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem,
+  AgentJournalTurnItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readCodexJournalRecord } from '../../structured/journal/codex-structured-journal-translation-values'
 
-export function savedTurnFacts(saved: AgentJournalRenderItem | null): Record<string, unknown> {
+export function savedTurnFacts(
+  saved: AgentJournalRenderItem | null,
+  settling: boolean
+): Record<string, unknown> {
   const body = saved?.body
   return body?.kind !== 'turn'
     ? {}
@@ -15,7 +22,9 @@ export function savedTurnFacts(saved: AgentJournalRenderItem | null): Record<str
           : body.state === 'interrupted'
             ? { status: 'interrupted' }
             : {}),
-        ...(body.startedAt !== undefined ? { startedAt: body.startedAt / 1000 } : {}),
+        ...(body.startedAt !== undefined && !(settling && body.state === 'running')
+          ? { startedAt: body.startedAt / 1000 }
+          : {}),
         ...(body.completedAt !== undefined ? { completedAt: body.completedAt / 1000 } : {}),
         ...(body.durationMs !== undefined ? { durationMs: body.durationMs } : {})
       }
@@ -73,4 +82,29 @@ export function retainedSize(value: unknown, saved: AgentJournalRenderItem | nul
     )
   }
   return measure(value)
+}
+
+/** A turn row rebuilt from history keeps the timing, outcome and prompt its saved row holds. */
+export function withSavedTurnTiming(
+  body: AgentJournalTurnItem,
+  saved: AgentJournalItemBody | undefined
+): void {
+  if (saved?.kind !== 'turn') {
+    return
+  }
+  for (const key of [
+    'startedAt',
+    'requestedAt',
+    'completedAt',
+    'durationMs',
+    'outcome',
+    'userItemId'
+  ] as const) {
+    if (saved[key] !== undefined) {
+      Object.assign(body, { [key]: saved[key] })
+    }
+  }
+  if (saved.state === 'interrupted') {
+    body.state = saved.state
+  }
 }

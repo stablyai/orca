@@ -38,7 +38,8 @@ function nativeFs(): NativeFs {
   return resolved
 }
 
-// Why no win32 gate: OS-provided paths like import/upload sources are never inside an archive.
+// Why no win32 gate: callers pass OS-listed paths (imports, uploads, explorer and files.* mutations),
+// which name an archive itself, never an entry inside one.
 /** `fs.promises.rm` that sees a `*.asar` as the file it is rather than as a directory. */
 export const rm: typeof nodeFs.promises.rm = (path, options) =>
   nativeFs().promises.rm(path, options)
@@ -46,7 +47,11 @@ export const readdir = (path: string): Promise<string[]> => nativeFs().promises.
 export const readdirWithFileTypes = (path: string): Promise<nodeFs.Dirent[]> =>
   nativeFs().promises.readdir(path, { withFileTypes: true })
 export const unlink = (path: string): Promise<void> => nativeFs().promises.unlink(path)
+export const rename = (oldPath: string, newPath: string): Promise<void> =>
+  nativeFs().promises.rename(oldPath, newPath)
 export const rmdir = (path: string): Promise<void> => nativeFs().promises.rmdir(path)
+export const copyFile = (src: string, dest: string, mode?: number): Promise<void> =>
+  nativeFs().promises.copyFile(src, dest, mode)
 export const lstat = (path: string): Promise<nodeFs.Stats> => nativeFs().lstat(path)
 export const realpath = (path: string): Promise<string> => nativeFs().realpath(path)
 export const open: typeof nodeFs.promises.open = (path, flags, mode) =>
@@ -69,3 +74,5 @@ export const lstatWithoutArchiveLock = (path: string): Promise<nodeFs.Stats> =>
   pathProbeFs().lstat(path)
 export const realpathWithoutArchiveLock = (path: string): Promise<string> =>
   pathProbeFs().realpath(path)
+export const openWithoutArchiveLock: typeof nodeFs.promises.open = (path, flags, mode) =>
+  process.platform === 'win32' ? open(path, flags, mode) : patchedFsPromises.open(path, flags, mode)

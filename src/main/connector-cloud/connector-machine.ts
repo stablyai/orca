@@ -2,6 +2,7 @@ import type { ConnectorTurnEvents } from './connector-turn-events'
 import type {
   ConnectorBot,
   ConnectorDelivery,
+  ConnectorDeliveryResult,
   ConnectorTrigger
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
@@ -22,9 +23,12 @@ export type ConnectorMachine = {
   orcaVersion: string
   /** Read per hello: the computer's display name (Settings, else macOS ComputerName), never the raw hostname. */
   hostName: () => string
+  /** Read per hello: the signed-in Orca account's display name, cut to the contract's length. */
+  ownerName?: () => string
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
   bots: () => ConnectorBot[]
+  previewBots?: () => (account: string | null) => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */
   beforeFirstHello?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
@@ -45,6 +49,32 @@ export type ConnectorMachine = {
   ) => Promise<boolean>
   /** Holds the event for the wake of the bot whose worker owns the pull request, if one here does. */
   prEvent?: (delivery: Extract<ConnectorDelivery, { kind: 'pr_event' }>) => Promise<void>
+  /** An invite on a bot's share list signed in as an Orca account; false once the share isn't that email's. */
+  shareResolved?: (
+    delivery: Extract<ConnectorDelivery, { kind: 'share_resolved' }>
+  ) => Promise<boolean>
+  /** A teammate's device asked to reach a bot shared with them; false once the share isn't theirs. */
+  shareAccept?: (delivery: Extract<ConnectorDelivery, { kind: 'share_accept' }>) => Promise<boolean>
+  /** Whether `shareAccept` takes one from a teammate's phone with no computer. */
+  takesSharePhones?: () => boolean
+  /** A teammate declined a bot shared with them; false once the share isn't theirs. */
+  shareDeclined?: (
+    delivery: Extract<ConnectorDelivery, { kind: 'share_declined' }>
+  ) => Promise<boolean>
+  /** Teammates' messages held while this machine was away. `hostKey`, read per hello, is the key they
+   *  are sealed to; null (no pairing identity) holds nothing. `deliver` settles once it is written. */
+  shareSend?: {
+    hostKey: () => string | null
+    deliver: (
+      delivery: Extract<ConnectorDelivery, { kind: 'share_send' }>
+    ) => Promise<ConnectorDeliveryResult>
+  }
+  /** Records a Slack item-card answer directly on its item; never starts a chat turn. */
+  itemAnswer?: (
+    delivery: Extract<ConnectorDelivery, { kind: 'item_answer' }>
+  ) => Promise<ConnectorDeliveryResult>
+  /** Whether this host opted into Slack item-question cards (`experimentalSlackQuestionCards`). */
+  itemAskCardsEnabled?: () => boolean
   /** The cloud took a hello: what it takes now, and the hooks deleted while this machine was away. */
   helloAnswered?: (answer: { webhookTombstones?: string[] }) => void
   /** Signed out or switched account: drop what the linked conversations' cloud was last shown. */
@@ -68,6 +98,10 @@ export type ConnectorPollClientOptions = {
   random?: () => number
   /** Opens wake sockets; tests pass a fake. */
   wakeSocketFactory?: ConnectorWakeSocketFactory
+  /** The wake socket said the account's shares changed. */
+  onSharesChanged?: () => void
+  /** The cloud asked this host to re-send open Slack item-ask cards. */
+  onRefillItemAsks?: () => void
   /** The cloud stopped this client, for good. */
   onHalt?: (reason: string) => void
 }

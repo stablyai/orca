@@ -42,7 +42,7 @@ const installed = (fields: Record<string, unknown> = {}) => ({
   installerUserId: 'U-alice',
   installerName: 'Alice',
   postAs: 'person',
-  computerName: 'm4 air',
+  computerName: 'Work Mac',
   ...fields
 })
 

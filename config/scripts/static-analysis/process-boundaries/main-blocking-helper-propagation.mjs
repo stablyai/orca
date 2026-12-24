@@ -1,6 +1,7 @@
 import path from 'node:path'
 import ts from 'typescript-api'
 import { createGatedCallCollector, isValueReference } from './gated-call-use-collector.mjs'
+import { getParsedEventLoopSource } from './main-blocking-import-graph.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 
 // Per-file call counts never see a new caller of an existing sync helper in another file; this
@@ -38,9 +39,9 @@ function scanBody(node) {
   return { references }
 }
 
-/** Top-level functions with their ranges, runtime references, export names and re-exports. */
-function scanDeclarations(file, contents) {
-  const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
+/** Top-level functions with their ranges, lazy runtime references, export names and re-exports. */
+function scanDeclarations(file, contents, parsedSource = undefined) {
+  const source = parsedSource ?? ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
   const functions = []
   const exportNames = new Map()
   const reexports = []
@@ -64,7 +65,13 @@ function scanDeclarations(file, contents) {
     }
   }
   const addFunction = (name, node) => {
-    functions.push({ name, start: node.getStart(source), end: node.getEnd(), ...scanBody(node) })
+    functions.push({
+      name,
+      node,
+      start: node.getStart(source),
+      end: node.getEnd(),
+      references: null
+    })
   }
   for (const statement of source.statements) {
     const exported = hasModifier(statement, ts.SyntaxKind.ExportKeyword)
@@ -186,7 +193,11 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
   const scans = new Map()
   const scan = (file) => {
     if (!scans.has(file)) {
-      scans.set(file, scanDeclarations(file, sources.get(file)))
+      const contents = sources.get(file)
+      scans.set(
+        file,
+        scanDeclarations(file, contents, getParsedEventLoopSource(sources, file, contents))
+      )
     }
     return scans.get(file)
   }
@@ -204,16 +215,23 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
       }
     }
     // A function calling a marked function in its own file reaches the same blocking call.
-    for (let changed = true; changed;) {
-      changed = false
+    if (marked.size > 0) {
       for (const fn of functions) {
-        if (marked.has(fn.name)) {
-          continue
+        if (fn.references === null) {
+          fn.references = scanBody(fn.node).references
         }
-        const via = [...fn.references].find((name) => marked.has(name))
-        if (via) {
-          marked.set(fn.name, marked.get(via))
-          changed = added = true
+      }
+      for (let changed = true; changed;) {
+        changed = false
+        for (const fn of functions) {
+          if (marked.has(fn.name)) {
+            continue
+          }
+          const via = [...fn.references].find((name) => marked.has(name))
+          if (via) {
+            marked.set(fn.name, marked.get(via))
+            changed = added = true
+          }
         }
       }
     }
@@ -227,7 +245,9 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
       markSites(file, sites)
     }
   }
-  const barrels = [...sources.keys()].filter((file) => scan(file).reexports.length > 0)
+  const barrels = [...sources.keys()].filter(
+    (file) => sources.get(file).includes('export') && scan(file).reexports.length > 0
+  )
   for (let round = 0; ; round++) {
     // module key -> exported name -> what it reaches
     const reachesByModule = new Map()
@@ -284,7 +304,11 @@ export function collectBlockingHelperUses(sources, direct, { depth = Infinity } 
     const uses = new Map()
     let grew = false
     for (const [file, contents] of sources) {
-      const { count, sites } = collector.collectUses(file, contents)
+      const { count, sites } = collector.collectUses(
+        file,
+        contents,
+        getParsedEventLoopSource(sources, file, contents)
+      )
       if (count === 0) {
         continue
       }

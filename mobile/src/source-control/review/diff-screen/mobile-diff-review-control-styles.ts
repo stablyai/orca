@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { feedback, radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 export const mobileDiffReviewControlStylesSheet = themedStyleSheet((colors) => ({
@@ -29,50 +29,17 @@ export const mobileDiffReviewControlStylesSheet = themedStyleSheet((colors) => (
     alignItems: 'center',
     justifyContent: 'center'
   },
-  primaryButton: {
-    flex: 1,
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.textPrimary
-  },
-  primaryButtonText: {
-    color: colors.bgBase,
-    fontSize: 15,
-    fontWeight: '600'
-  },
-  destructiveText: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
+  footerPrimary: {
+    flex: 1
   },
   buttonPressed: {
     opacity: feedback.pressedOpacity
-  },
-  buttonDisabled: {
-    opacity: feedback.disabledOpacity
-  },
-  drawerTitle: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600'
-  },
-  drawerSubtitle: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    marginTop: 2
   },
   rangeField: {
     minHeight: 96,
     alignItems: 'flex-start'
   },
   drawerButtonRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
     marginTop: spacing.md
   }
 }))

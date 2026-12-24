@@ -13,18 +13,16 @@ const HELD_LINES = [
 export const held = defineFixture({
   width: 640,
   render: () => (
-    <div className="relative h-48 overflow-hidden bg-background">
-      <div className="flex h-7.5 items-center px-2">
-        <RemoteViewportHeldChip onFitHere={() => {}} />
-      </div>
+    <div className="relative h-48 overflow-hidden bg-background p-3">
       {/* Mimics a pane parked at a narrower grid owned by another window. */}
-      <div className="mx-1 w-[420px] border-r border-dashed border-border font-mono text-xs text-foreground">
+      <div className="w-[420px] border-r border-dashed border-border font-mono text-xs text-foreground">
         {HELD_LINES.map((line) => (
           <div key={line} className="whitespace-pre">
             {line}
           </div>
         ))}
       </div>
+      <RemoteViewportHeldChip onFitHere={() => {}} />
     </div>
   )
 })

@@ -4,13 +4,18 @@
 // key entered again.
 import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import {
   botToolCredentialsTransaction,
   type BotToolCredentialsReader
 } from '../bot-tool-credentials'
 import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
+import { botToolUrlOf } from '../bot-tools-path'
+import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
+import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
 export type BotToolLostLogin = 'missing' | 'unreadable'
 
@@ -36,46 +41,133 @@ export function lostBotToolLogin(
 // read and its problems check don't probe an unreachable server back to back.
 const FIX_TTL_MS = 10 * 60_000
 const FAILURE_TTL_MS = 30_000
-type CachedFix = { at: number; ttl: number; fix: Promise<BotToolLostLoginFix> }
+// One probe is shared by every caller, so none of their signals stop it: its own deadline does,
+// counted from when it is asked for, so a queue for a slot can't stretch it.
+const PROBE_DEADLINE_MS = 10_000
+let probeDeadlineMs = PROBE_DEADLINE_MS
+const probeSlots = new PrioritySemaphore(4)
+type CachedFix = {
+  at: number
+  ttl: number
+  fix: Promise<BotToolLostLoginFix>
+  /** Set once the probe settles. */
+  answer?: BotToolLostLoginFix
+  /** What lists show until it settles: the answer before this probe. */
+  shown: BotToolLostLoginFix
+  /** Tools folders that listed this address, re-read when the answer differs from `shown`. */
+  listed: Set<string>
+}
 const fixes = new BoundedMap<string, CachedFix>({ maxEntries: 256 })
 
-export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+  const deadline = AbortSignal.timeout(probeDeadlineMs)
+  let release: (() => void) | undefined
+  try {
+    release = await probeSlots.acquire(0, deadline)
+    const need = await discoverBotToolAuth(url, {
+      ...discoveryOptions(deadline),
+      clientRefusalIsUnsupported: true
+    })
+    return need.kind === 'oauth' ? 'sign-in' : need.kind === 'unavailable' ? null : 'key'
+  } catch {
+    return null
+  } finally {
+    release?.()
+  }
+}
+
+function isInsecureOAuthUrl(url: string): boolean {
+  try {
+    return !isSecureOAuthEndpoint(new URL(url))
+  } catch {
+    return false
+  }
+}
+
+function cachedFix(url: string): CachedFix {
   const kept = fixes.get(url)
   if (kept && now() - kept.at < kept.ttl) {
-    return kept.fix
+    return kept
   }
-  const fix = Promise.resolve()
-    .then(() =>
-      discoverBotToolAuth(url, { ...discoveryOptions(), clientRefusalIsUnsupported: true })
-    )
-    .then(
-      (need): BotToolLostLoginFix =>
-        need.kind === 'oauth' ? 'sign-in' : need.kind === 'unavailable' ? null : 'key',
-      (): BotToolLostLoginFix => null
-    )
-  const entry: CachedFix = { at: now(), ttl: FIX_TTL_MS, fix }
+  // A settled null is an answer too: only a probe still running falls back to what it showed.
+  const shown = !kept ? null : kept.answer !== undefined ? kept.answer : kept.shown
+  const entry: CachedFix = {
+    at: now(),
+    ttl: FIX_TTL_MS,
+    fix: probeLostBotToolLoginFix(url),
+    shown,
+    listed: new Set(kept?.listed)
+  }
   fixes.set(url, entry)
-  void fix.then((answer) => {
+  void entry.fix.then((answer) => {
+    entry.answer = answer
     if (answer === null && fixes.get(url) === entry) {
       entry.at = now()
       entry.ttl = FAILURE_TTL_MS
     }
+    if (answer !== shown) {
+      // Folders still showing this lost login re-register on the re-read this triggers.
+      const folders = [...entry.listed]
+      entry.listed.clear()
+      for (const folder of folders) {
+        announceBotToolSignInChanged(folder, { displayOnly: true })
+      }
+    }
   })
-  return fix
+  return entry
 }
 
-/** Each lost login among `servers`, by credential id, with how it is replaced. */
-export async function lostBotToolLogins(
+export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+  if (isInsecureOAuthUrl(url)) {
+    return Promise.resolve('key')
+  }
+  return cachedFix(url).fix
+}
+
+function lostLogins(
   reader: BotToolCredentialsReader,
   servers: readonly BotToolServer[]
-): Promise<Map<string, BotToolLostLoginFix>> {
-  const lost = servers.flatMap((server) =>
+): (readonly [credential: string, url: string])[] {
+  return servers.flatMap((server) =>
     'url' in server && server.credential && lostBotToolLogin(reader, server)
       ? [[server.credential, server.url] as const]
       : []
   )
-  const answers = await Promise.all(lost.map(([, url]) => lostBotToolLoginFix(url)))
+}
+
+/** Each lost login among `servers`, by credential id, with how it is replaced. `signal` stops only this wait. */
+export async function lostBotToolLogins(
+  reader: BotToolCredentialsReader,
+  servers: readonly BotToolServer[],
+  signal?: AbortSignal
+): Promise<Map<string, BotToolLostLoginFix>> {
+  const lost = lostLogins(reader, servers)
+  const answers = await waitForPromiseWithSignal(
+    Promise.all(lost.map(([, url]) => lostBotToolLoginFix(url))),
+    signal
+  )
   return new Map(lost.map(([id], i) => [id, answers[i]!]))
+}
+
+/**
+ * `lostBotToolLogins` without waiting on a server: what each last answered, while a probe runs in
+ * the background and, when its answer changes what `folder`'s list shows, has its clients read again.
+ */
+export function knownLostBotToolLogins(
+  reader: BotToolCredentialsReader,
+  servers: readonly BotToolServer[],
+  folder: string
+): Map<string, BotToolLostLoginFix> {
+  return new Map(
+    lostLogins(reader, servers).map(([id, url]) => {
+      if (isInsecureOAuthUrl(url)) {
+        return [id, 'key' as const]
+      }
+      const entry = cachedFix(url)
+      entry.listed.add(folder)
+      return [id, entry.answer !== undefined ? entry.answer : entry.shown]
+    })
+  )
 }
 
 /** A lost saved login as its row's problem: a sign-in, or the key to enter again. */
@@ -90,7 +182,9 @@ export function lostBotToolLoginProblems(
         return []
       }
       const problem: BotToolProblem =
-        fix === 'sign-in' ? { kind: 'sign-in' } : { kind: 'failed', detail: BOT_TOOL_LOST_LOGIN }
+        fix === 'sign-in'
+          ? { kind: 'sign-in' }
+          : { kind: 'failed', reason: 'lost-login', detail: BOT_TOOL_LOST_LOGIN }
       return [[server.name, problem]]
     })
   )
@@ -115,18 +209,28 @@ export async function adoptLostBotToolSignIn(
   if (need.kind !== 'oauth') {
     throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
   }
-  const adopted = await botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuthAsync(
+  const adopted = await botToolCredentialsTransaction(folder, async () => {
+    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
+    if ((await botToolUrlOf(folder, credentialId)) !== url) {
+      return undefined
+    }
+    return commitBotToolOAuthAsync(
       folder,
       credentialId,
       (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),
       { replaceUnreadable: lost === 'unreadable' }
     )
-  )
+  })
   return Boolean(adopted)
 }
 
 /** Test-only: forget every server's answer. */
 export function _resetLostBotToolLoginsForTests(): void {
   fixes.clear()
+  probeDeadlineMs = PROBE_DEADLINE_MS
+}
+
+/** Test-only: a shorter probe deadline, so a test can wait it out. */
+export function _setLostBotToolLoginProbeDeadlineForTests(ms: number): void {
+  probeDeadlineMs = ms
 }

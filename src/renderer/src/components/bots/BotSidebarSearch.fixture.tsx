@@ -2,6 +2,7 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from '../sidebar/SidebarBotsSplit'
@@ -14,7 +15,7 @@ import { setBotPurpose } from './bot-purpose-cache'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useRef } from 'react'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import WorktreeList from '../sidebar/worktree-list/listing/WorktreeList'
+import { WorktreeListGate } from '../sidebar/worktree-list/listing/WorktreeListGate'
 import {
   repo,
   worktree
@@ -75,8 +76,7 @@ const PURPOSES: Record<string, string> = {
 function store(hidePausedBots: boolean, bots: Bot[] = BOTS) {
   return {
     sidebarBotsHeight: 4000,
-    collapsedGroups: new Set<string>(),
-    botSidebarView: { sortBy: 'manual' as const, hidePausedBots, hideSleepingWorkers: false },
+    botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, hidePausedBots },
     folderWorkspaces: bots.map((owner) =>
       makeFolderWorkspace({
         id: owner.folderWorkspaceId,
@@ -188,7 +188,7 @@ export const noChildren = defineFixture({
   render: () => <Sidebar />
 })
 
-/** The field just opened: the list shows as it was, with no drag handles. */
+/** An empty search keeps the normal list draggable. */
 export const openEmpty = defineFixture({ width: 300, ...searching('') })
 
 function localizedSearch(locale: SupportedUiLocale, width = 252) {
@@ -376,9 +376,9 @@ function capped(
 }
 
 function ProjectWorkspaces(): React.JSX.Element {
-  const scrollOffsetRef = useRef(0)
-  const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
-  return <WorktreeList scrollOffsetRef={scrollOffsetRef} scrollAnchorRef={scrollAnchorRef} />
+  const offset = useRef(0)
+  const anchor = useRef<VirtualizedScrollAnchor>(null)
+  return <WorktreeListGate visible scrollOffsetRef={offset} scrollAnchorRef={anchor} />
 }
 
 /** Opened over a long list that overflows the split: the list starts under the field, not behind it. */

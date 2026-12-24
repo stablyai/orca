@@ -3,16 +3,16 @@ import {
   dragOver,
   NewBot,
   openGenerate,
-  openGenerateAgainBox,
+  pressGenerate,
   openPicture,
   paste,
   artPng,
   READY,
   Settings,
   settle,
-  step,
   stubGeneration,
-  stubUpload
+  stubUpload,
+  pressUse
 } from '../../component-fixtures/fixture-bot-picture'
 
 export const newIdle = defineFixture({
@@ -183,20 +183,27 @@ export const generateAgentPicker = defineFixture({
   render: () => <Settings />,
   interact: async (frame) => {
     await openGenerate(frame, 'a friendly orange fox astronaut')
-    await openGenerateAgainBox()
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label^="Generate with"]')
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     await settle()
   }
 })
 
-export const generateEditing = defineFixture({
+export const generateNoAgent = defineFixture({
   width: 420,
-  setup: stubGeneration(READY, 'image'),
+  setup: stubUpload,
   render: () => <Settings />,
-  interact: async (frame) => {
-    await openGenerate(frame, 'a friendly orange fox astronaut')
-    await openGenerateAgainBox()
+  interact: (frame) => openGenerate(frame)
+})
+
+export const newGenerateNoAgent = defineFixture({
+  width: 560,
+  setup: stubUpload,
+  render: () => <NewBot />,
+  interact: async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label="Change picture"]')?.click()
+    await settle(300)
+    await pressGenerate()
   }
 })
 
@@ -207,13 +214,85 @@ export const generateOneAgent = defineFixture({
   interact: (frame) => openGenerate(frame, 'a friendly orange fox astronaut')
 })
 
-export const generateBackToMascot = defineFixture({
+export const generateUsed = defineFixture({
   width: 420,
   setup: stubGeneration(READY, 'image'),
   render: () => <Settings />,
   interact: async (frame) => {
     await openGenerate(frame, 'a friendly orange fox astronaut')
-    await step('ArrowRight')
-    await settle(400)
+    await pressUse()
+  }
+})
+
+export const generateAgentPickerSignedOut = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'ready' },
+        { agent: 'grok', status: 'ready' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image'
+  ),
+  render: () => <Settings />,
+  interact: async (frame) => {
+    await openGenerate(frame)
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label^="Generate with"]')
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await settle()
+  }
+})
+
+export const generateSignedOutSwitched = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'ready' },
+        { agent: 'grok', status: 'ready' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image',
+    { remembered: 'antigravity' }
+  ),
+  render: () => <Settings />,
+  interact: (frame) => openGenerate(frame)
+})
+
+export const generateAllSignedOut = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'signed-out' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image'
+  ),
+  render: () => <Settings />,
+  interact: (frame) => openGenerate(frame)
+})
+
+export const generateAllSignedOutPicker = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'signed-out' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image'
+  ),
+  render: () => <Settings />,
+  interact: async (frame) => {
+    await openGenerate(frame)
+    const trigger = document.querySelector<HTMLButtonElement>('[data-slot="dropdown-menu-trigger"]')
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await settle()
   }
 })

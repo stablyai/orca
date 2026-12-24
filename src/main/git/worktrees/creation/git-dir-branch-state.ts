@@ -83,13 +83,9 @@ export async function readGitDirState(
         return read.value
       })
       heads.set(gitDir, normalizeHead(head))
-      for (const line of [rebaseMerge, rebaseApply, updateRefs].flatMap((text) =>
-        text.split('\n')
-      )) {
-        if (line.startsWith('refs/heads/')) {
-          reserved.add(trimGitSpace(line))
-        }
-      }
+      collectReservedRefs(rebaseMerge, reserved)
+      collectReservedRefs(rebaseApply, reserved)
+      collectReservedRefs(updateRefs, reserved)
       const bisected = trimGitSpace(bisectStart)
       if (bisected) {
         reserved.add(bisected.startsWith('refs/') ? bisected : `refs/heads/${bisected}`)
@@ -128,6 +124,24 @@ export async function readRefLink(path: string): Promise<string | undefined> {
 
 // Refs are a short line; anything larger, or not a regular file, is left to Git's listing.
 const MAX_REF_BYTES = 4096
+
+function collectReservedRefs(text: string, reserved: Set<string>): void {
+  if (!text) {
+    return
+  }
+  let start = 0
+  while (start < text.length) {
+    const end = text.indexOf('\n', start)
+    const sliceEnd = end === -1 ? text.length : end
+    if (text.startsWith('refs/heads/', start)) {
+      reserved.add(trimGitSpace(text.slice(start, sliceEnd)))
+    }
+    if (end === -1) {
+      break
+    }
+    start = end + 1
+  }
+}
 
 /** A ref's content; '' for a directory (`refs/heads/feature/` beside an unborn `feature` holds no ref). */
 async function readSmallRef(path: string, extraFlags = 0): Promise<string> {

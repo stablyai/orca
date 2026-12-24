@@ -161,8 +161,16 @@ export function launchProviderRelayFrontPin(
   return pinned
 }
 
-/** The launch is over (started or failed): its pin goes, and no other launch's. */
-export function takeProviderRelayFrontPin(launch: ProviderRelayFrontLaunch): string | null {
+/** The launch is over (started or failed): its pin goes; a legacy chat-wide cleanup removes all. */
+export function takeProviderRelayFrontPin(
+  launch: ProviderRelayFrontLaunch | string
+): string | null {
+  if (typeof launch === 'string') {
+    const first = pinKeysByChat.get(launch)?.values().next().value
+    const pinned = first ? (pins.get(first)?.daemonInstance ?? null) : null
+    dropChatPins(launch)
+    return pinned
+  }
   const key = keyOf(launch)
   const pinned = pins.get(key)?.daemonInstance ?? null
   dropPin(key)
@@ -175,12 +183,15 @@ const FRONT_UNUSED_DETAIL =
   "Orca couldn't start this chat under its background service, so nothing ran. Send again."
 
 /** The daemon start changed between the launch's tools and its spawn; the next send starts afresh. */
+export type ProviderRelayNoSpawnReason = 'daemon-pre-spawn-refusal' | 'no-control-socket'
+
 export class ProviderRelayFrontMovedError extends Error {
   readonly providerDiagnostic: ReturnType<typeof providerDiagnostic>
 
   constructor(
     readonly chatKey: string,
-    detail = FRONT_MOVED_DETAIL
+    detail = FRONT_MOVED_DETAIL,
+    readonly noSpawnReason?: ProviderRelayNoSpawnReason
   ) {
     super('agent_tool_front_moved')
     this.name = 'ProviderRelayFrontMovedError'
@@ -207,13 +218,14 @@ export function takeProviderRelayFrontRefused(chatKey: string): boolean {
 export function refuseUnrelayedFront<R>(
   relay: { chatKey: string; only?: 'spawn' | 'reattach' },
   front: ProviderRelayFrontPin | null,
-  relayed: R | null
+  relayed: R | null,
+  noSpawnReason?: ProviderRelayNoSpawnReason
 ): R | null {
   if (relayed !== null || front === null || relay.only === 'reattach') {
     return relayed
   }
   frontRefused.set(relay.chatKey, true)
-  throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL)
+  throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL, noSpawnReason)
 }
 
 /** A launch that never relays (a pooled thread) refuses a front any launch of the chat was given. */

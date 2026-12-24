@@ -15,6 +15,9 @@ import {
   WslHostPairedAccountMissingError
 } from '../orcad/wsl-orcad-account-facts'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
+import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
 
 export type WslHostUserConnectPort = {
   deps: WslHostServiceDependencies
@@ -29,6 +32,9 @@ export async function connectWslHostForUser(
   record: WslHostDeploymentRecord,
   {
     withdrawPendingRemoval,
+    noBoot,
+    background,
+    acceptReplacedDistro,
     ...options
   }: WslHostConnectRequest & { withdrawPendingRemoval: boolean }
 ): Promise<void> {
@@ -37,14 +43,30 @@ export async function connectWslHostForUser(
   await admitConnectToPendingHost(port.deps.userDataPath(), record, withdrawPendingRemoval)
   port.connector.forgetPairingFailures?.(environmentId)
   port.parked.delete(environmentId)
-  const { intent, pastUncountedTerminals } = options
+  const { intent, pastLiveTerminals } = options
   if (intent !== 'restart-as-wsl-host') {
-    const connect = (signal?: AbortSignal) =>
-      port.connector.connect(distro, {
+    // Only the user's own click may pair with a replaced distro's server; every other connect
+    // (automatic preparation, runtime calls, Add's keep) holds to the pinned check.
+    const replacedGuid = acceptReplacedDistro
+      ? await replacedWslDistroGuid(port.deps, record)
+      : null
+    const connect = async (signal?: AbortSignal, more: WslOrcadConnectIntent = {}) => {
+      // Read here, past every await above: the user may have disconnected the host meanwhile.
+      if (background && isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+        throw new Error(`${distro}'s WSL host was disconnected by the user.`)
+      }
+      return port.connector.connect(distro, {
         ...(intent ? { intent } : {}),
-        ...(pastUncountedTerminals ? { pastUncountedTerminals } : {}),
-        ...(signal ? { signal } : {})
+        ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
+        ...(signal ? { signal } : {}),
+        ...(noBoot ? { noBoot } : {}),
+        ...(background ? { background } : {}),
+        ...more
       })
+    }
+    if (replacedGuid) {
+      return connectReplacedWslDistro(port, record, replacedGuid, connect)
+    }
     await connect().catch(async (error: unknown) => {
       // #49180: an unpinned host's paired server may run under another Linux user of the distro.
       const mismatch =

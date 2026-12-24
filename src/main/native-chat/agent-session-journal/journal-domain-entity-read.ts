@@ -145,11 +145,17 @@ export function readJournalDomainEntity(
         }
       }
       const row = db
-        .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')} FROM journal_items
+        .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')},item_owner_json FROM journal_items
         WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
         .get(...prefix, operation.itemId)
       const item: AgentJournalRenderItem | null = row
-        ? readJournalStoredItem(db, prefix, boundedStoredJson(row, 'payload_json'))
+        ? readJournalStoredItem(
+            db,
+            prefix,
+            boundedStoredJson(row, 'payload_json'),
+            undefined,
+            row.item_owner_json
+          )
         : null
       return { kind: operation.kind, item }
     }

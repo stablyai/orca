@@ -127,13 +127,20 @@ export function useMcpServersData(
         refetchList({ cancelRefetch: false }),
         refetchDiscovered({ cancelRefetch: false })
       ]
-      // A failed read (a stopped WSL distro) is retried on focus; pull-to-refresh refreshes everything.
+      // A failed read (a stopped WSL distro or transient catalog error) is retried on focus; pull-to-refresh refreshes everything.
       const agentsKey = hostQueryKey(hostId, agentsQuery.family, target, NO_HOST_LIST_INPUT)
       if (force || queryClient.getQueryState(agentsKey)?.status === 'error') {
         reads.push(refetchAgents({ cancelRefetch: false }))
       }
+      const reposKey = hostQueryKey(hostId, hostRepoCatalogQuery.family, target, NO_HOST_LIST_INPUT)
+      if (force || queryClient.getQueryState(reposKey)?.status === 'error') {
+        reads.push(refetchRepos({ cancelRefetch: false }))
+      }
+      const foldersKey = hostQueryKey(hostId, foldersQuery.family, target, NO_HOST_LIST_INPUT)
+      if (force || queryClient.getQueryState(foldersKey)?.status === 'error') {
+        reads.push(refetchFolders({ cancelRefetch: false }))
+      }
       if (force) {
-        reads.push(refetchRepos({ cancelRefetch: false }), refetchFolders({ cancelRefetch: false }))
         setProblemsRefresh((count) => count + 1)
       }
       await Promise.allSettled(reads)
@@ -229,22 +236,31 @@ export function useMcpServersData(
   )
 
   const workspaces = useMemo((): McpWorkspace[] => {
+    const excludedKeys = list.data?.projectBoundBotHomeKeys
+    const excluded = excludedKeys && excludedKeys.length > 0 ? new Set(excludedKeys) : null
     const local = (repos.data?.catalog ?? []).filter(
       (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     )
     return [
       ...local.map((repo) => ({ key: repo.id, name: repo.displayName, folder: false })),
       ...(folders.data ?? [])
-        .filter((folder) => !folder.connectionId && !folder.executionHostId && !folder.isArchived)
+        .filter(
+          (folder) =>
+            !folder.connectionId &&
+            !folder.executionHostId &&
+            !folder.isArchived &&
+            !excluded?.has(`folder:${folder.id}`)
+        )
         .map((folder) => ({
           key: `folder:${folder.id}`,
           name: folder.name || getRuntimePathBasename(folder.folderPath),
           folder: true
         }))
     ]
-  }, [repos.data, folders.data])
+  }, [repos.data, folders.data, list.data?.projectBoundBotHomeKeys])
 
-  const workspacesLoaded = !repos.isPending && !folders.isPending
+  // Both catalogs must succeed before "Workspaces added later" or subtitle filtering treats the list as complete.
+  const workspacesLoaded = repos.isSuccess && folders.isSuccess
   const problems = useMcpServerProblems(client, list.data?.servers ?? null, online, problemsRefresh)
 
   return {

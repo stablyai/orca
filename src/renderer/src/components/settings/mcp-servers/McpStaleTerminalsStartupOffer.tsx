@@ -4,7 +4,7 @@
 import { useEffect } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { toast } from 'sonner'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers'
@@ -92,17 +92,18 @@ function recheckHost(hostKey: string): void {
 
 export function McpStaleTerminalsStartupOffer(): null {
   // Restoration has adopted every terminal that outlived the restart by then.
-  const localReady = useAppStore(
+  const localReady = useAppStoreFields(
+    ['workspaceSessionReady', 'terminalStartupRestorationReady'],
     (state) => state.workspaceSessionReady && state.terminalStartupRestorationReady
   )
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const statuses = useRuntimeStatusByEnvironmentId()
   useEffect(() => {
     // A paired web client's local host is its paired host, asked below as an environment.
     if (!localReady || isWebClientLocation()) {
       return
     }
-    // A host without the MCP switch on has no such terminals: it isn't asked at all.
+    // A host too old for MCP servers has no such terminals: it isn't asked at all.
     void ensureLocalRuntimeCapabilities().then((capabilities) => {
       if (capabilities?.includes(MCP_SERVERS_RUNTIME_CAPABILITY)) {
         askOnce('local', { run: 'local', contact: 0 }, { kind: 'local' }, null)

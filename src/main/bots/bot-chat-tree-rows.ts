@@ -1,6 +1,10 @@
 // A bots.chatTree row's own state (live, read) from the host's status rows, and the rows that are not
 // native chats: terminal-only automation runs.
-import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
+import {
+  isWindowlessAgentCleared,
+  isWindowlessAgentUnread
+} from '../../shared/agent-status/presentation/agent-turn-unread'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { getAutomationRunLastRunAt } from '../../shared/automations/history/automation-run'
 import { getToneForAutomationRunStatus } from '../../shared/automation-last-run'
@@ -16,9 +20,20 @@ export function chatLive(row: AgentStatusIpcPayload | undefined): BotChatFacts['
   return row?.state === 'working' ? 'replying' : 'idle'
 }
 
-/** Unread as the desktop window's Agents list says; a host without a window says nothing. */
-export function chatReadUnread(verdict: AgentListVerdict | undefined): boolean {
-  return verdict?.unread === true
+export type BotChatUnread = (paneKey: string, status?: AgentStatusIpcPayload) => boolean
+
+/** Snapshot the read source once for all rows. A reloading desktop still owns its marks. */
+export function botChatUnreadForTree(runtime: OrcaRuntimeService): BotChatUnread {
+  const publication = runtime.readAgentListPublication()
+  if (publication) {
+    return (paneKey) => publication.verdicts[paneKey]?.unread === true
+  }
+  const marks = runtime.readWindowlessMarks()
+  return (paneKey, status) =>
+    !!marks &&
+    !!status &&
+    !isWindowlessAgentCleared(status, marks, paneKey) &&
+    isWindowlessAgentUnread(status, marks, paneKey)
 }
 
 /** Automation runs with no chat of their own, each listed as a chat row like a run that has one. */

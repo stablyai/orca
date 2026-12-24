@@ -5,7 +5,8 @@ import {
 } from '../scan-service/session-scanner-background'
 import {
   carryOverUnconfirmedWslSessions,
-  resetAiVaultWslSessionCarryover
+  resetAiVaultWslSessionCarryover,
+  startAiVaultWslSessionScan
 } from './ai-vault-wsl-session-carryover'
 import {
   isAiVaultScanCancelledError,
@@ -89,6 +90,7 @@ export async function listAiVaultSessions(
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
   const startForcedRefresh = forcedRefreshEpoch
+  const wslScan = startAiVaultWslSessionScan()
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
@@ -107,7 +109,20 @@ export async function listAiVaultSessions(
         throw new Error('Local scan progress was not created.')
       }
       const scope = await resolveAiVaultScopeRealPaths(args?.scopePaths ?? [])
-      const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots()
+      const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots({
+        includeAntigravitySummaryReaders: true,
+        includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
+      })
+      const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
+        ...scanProgress,
+        partialSessions: (sessions) => {
+          const aliased = attachAiVaultScopeCwdAliases(
+            { sessions, issues: [], scannedAt: '' },
+            scope
+          ).sessions
+          scanProgress.partialSessions?.(aliased)
+        }
+      }
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
@@ -120,14 +135,18 @@ export async function listAiVaultSessions(
           cursorAcpSessions: cursorChatAcpSessions()
         },
         scanSignal,
-        scanProgress
+        scanProgressWithAliases
       )
       const result = carryOverUnconfirmedWslSessions(
         key,
         { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed
+        wslConfirmed,
+        wslScan
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
+      const preparingWslReader =
+        result.wslReaderPreparing === true ||
+        result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
       if (
         !scanSignal.aborted &&
         startGeneration === cacheGeneration &&
@@ -146,12 +165,14 @@ export async function listAiVaultSessions(
             forgetAllCachedLists()
             forcedRefreshEpoch++
           }
-          rememberCachedList({
-            key,
-            depth,
-            result,
-            expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
-          })
+          if (!preparingWslReader) {
+            rememberCachedList({
+              key,
+              depth,
+              result,
+              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+            })
+          }
         }
       }
       return result

@@ -13,13 +13,16 @@ import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
+import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import type { RepoSummary, LinearTeam } from '../mobile-tasks-provider-detail-types'
 import {
+  gitHubOriginSource,
   hasGitHubIssueSourceChoice,
   issueSourceSlug
 } from '../item-detail/mobile-tasks-reviewer-linear'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useCreateRepoGitHubSources } from './create-repo-github-sources'
 
 export function renderMobileTasksCreateDrawer(model: ConnectionPresentationModel) {
   return <MobileTasksCreateDrawer model={model} />
@@ -30,17 +33,22 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const {
+    client,
     createBody,
     createTask,
     createTitle,
+    createSource,
+    createSources,
     creatingTask,
-    provider,
+    githubRepoSources,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
     selectedCreateRepo,
     selectedCreateTarget,
     selectedCreateTargetLabel,
+    selectedHostedRepos,
     setCreateBody,
+    setCreateSource,
     setCreateTitle,
     setGitHubIssueSourcePreference,
     setShowCreateTargetPicker,
@@ -50,23 +58,39 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   } = model
   const t = useMobileTranslation()
   const [pickingFileIn, setPickingFileIn] = useState(false)
+  const [pickingSource, setPickingSource] = useState(false)
   const bodyRef = useRef<TextInputInstance>(null)
-  const repoProvider = provider === 'github' || provider === 'gitlab'
+  const repoProvider = createSource === 'github' || createSource === 'gitlab'
+  const visible = taskUiReady && showCreateTask
+  const effectiveCreateGitHubSources = useCreateRepoGitHubSources({
+    visible,
+    client,
+    createSource,
+    selectedCreateRepo,
+    selectedCreateGitHubSources,
+    selectedHostedRepos,
+    githubRepoSources
+  })
   const sources =
-    provider === 'github' &&
+    createSource === 'github' &&
     selectedCreateRepo &&
-    hasGitHubIssueSourceChoice(selectedCreateGitHubSources)
-      ? selectedCreateGitHubSources
+    hasGitHubIssueSourceChoice(effectiveCreateGitHubSources)
+      ? effectiveCreateGitHubSources
       : null
   const fileInSlug = (preference: 'upstream' | 'origin') =>
-    issueSourceSlug(t, preference === 'origin' ? sources?.prs : sources?.upstreamCandidate)
+    issueSourceSlug(
+      t,
+      preference === 'origin' ? gitHubOriginSource(sources) : sources?.upstreamCandidate
+    )
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
   }
-  const visible = taskUiReady && showCreateTask
   // The picker only opens from the open sheet; a sheet that closed another way must not bring it back.
-  if (!visible && pickingFileIn) {
+  if (!visible && (pickingFileIn || pickingSource)) {
+    setPickingFileIn(false)
+    setPickingSource(false)
+  } else if (sources === null && pickingFileIn) {
     setPickingFileIn(false)
   }
   return (
@@ -110,6 +134,16 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             placeholder={t('tasks.tasksCreateDrawers.description', 'Description')}
             style={groupFieldStyles.lines}
           />
+          {createSources.length > 1 ? (
+            <ListRow
+              key="source"
+              title={t('tasks.tasksCreateDrawers.source', 'Create in')}
+              value={PROVIDER_LABELS[createSource]}
+              picker
+              disabled={!taskUiReady || creatingTask}
+              onPress={() => setPickingSource(true)}
+            />
+          ) : null}
           <ListRow
             key="target"
             title={
@@ -128,7 +162,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
                 />
               ) : undefined
             }
-            navigates
+            picker
             disabled={!taskUiReady}
             onPress={() => setShowCreateTargetPicker(true)}
           />
@@ -137,12 +171,20 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
               key="file-in"
               title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
               value={fileInSlug(selectedCreateIssuePreference)}
-              navigates
+              picker
               onPress={() => setPickingFileIn(true)}
             />
           ) : null}
         </ListGroup>
       </BottomDrawer>
+      <PickerModal
+        visible={visible && pickingSource && !creatingTask}
+        title={t('tasks.tasksCreateDrawers.source', 'Create in')}
+        options={createSources.map((source) => ({ value: source, label: PROVIDER_LABELS[source] }))}
+        selected={createSource}
+        onSelect={setCreateSource}
+        onClose={() => setPickingSource(false)}
+      />
       <PickerModal
         visible={visible && sources !== null && pickingFileIn}
         title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
@@ -170,8 +212,8 @@ const TITLE_LINES = { min: 1, max: 3 }
 
 export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentationModel) {
   const {
+    createSource,
     createTargetOptions,
-    provider,
     selectedCreateTarget,
     setCreateRepoId,
     setCreateTeamId,
@@ -185,18 +227,18 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
     <PickerModal
       visible={taskUiReady && showCreateTask && showCreateTargetPicker}
       title={
-        provider === 'linear'
+        createSource === 'linear'
           ? t('tasks.tasksCreateDrawers.linearTeam', 'Linear Team')
           : t('tasks.tasksCreateDrawers.repository', 'Repository')
       }
       options={createTargetOptions}
       selected={
-        provider === 'github' || provider === 'gitlab'
+        createSource === 'github' || createSource === 'gitlab'
           ? ((selectedCreateTarget as RepoSummary | null)?.id ?? '')
           : ((selectedCreateTarget as LinearTeam | null)?.id ?? '')
       }
       onSelect={(value) => {
-        if (provider === 'github' || provider === 'gitlab') {
+        if (createSource === 'github' || createSource === 'gitlab') {
           setCreateRepoId(value)
         } else {
           setCreateTeamId(value)

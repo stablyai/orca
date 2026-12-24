@@ -4,10 +4,7 @@ import {
   type AntigravityCredentialBackend
 } from './native-account-service'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
-import {
-  parseAntigravityNativeCredential,
-  type AntigravityCredentialIdentity
-} from './native-credential-codec'
+import { parseAntigravityNativeCredential } from './native-credential-codec'
 
 export function credential(subject: string, generation = 1, email = `${subject}@example.invalid`) {
   const claims = {
@@ -29,11 +26,15 @@ export function credential(subject: string, generation = 1, email = `${subject}@
   })
 }
 
-// agy's refresh keeps the grant's refresh_token but stores no id_token (agy 1.4.7).
-export function refreshedWithoutIdToken(generation: number, refreshToken = 'refresh-1') {
+// agy's refresh keeps the grant's refresh_token and id_token_email but stores no id_token.
+export function refreshedWithoutIdToken(
+  generation: number,
+  refreshToken = 'refresh-1',
+  email: string | null = 'a@example.invalid'
+) {
   return JSON.stringify({
     auth_method: 'consumer',
-    id_token_email: 'a@example.invalid',
+    ...(email === null ? {} : { id_token_email: email }),
     token: {
       access_token: `synthetic-${generation}`,
       refresh_token: refreshToken,
@@ -43,11 +44,25 @@ export function refreshedWithoutIdToken(generation: number, refreshToken = 'refr
 }
 
 /** `keychain`: agy's login sits where reading it may raise a dialog, as in the macOS keychain;
- *  its fingerprint changes with every write. */
-export function harness(initial: string | null = credential('a'), { keychain = false } = {}) {
+ *  its fingerprint changes with every write. `cdat`: every write updates that item in place,
+ *  keeping its creation time, as `security add-generic-password -U` does. */
+export function harness(
+  initial: string | null = credential('a'),
+  {
+    keychain = false,
+    cdat,
+    accountSwitchingEnabled = () => false
+  }: {
+    keychain?: boolean
+    cdat?: string
+    accountSwitchingEnabled?: () => boolean
+  } = {}
+) {
   let native = initial
+  let createdAt = cdat
   let revision = 0
   let signInHeld = false
+  let driftingAccounts = new Set<string>()
   let vault: AntigravityAccountVault = { accounts: [], selectedAccountId: null }
   const store: AntigravityAccountStore = {
     read: vi.fn(async () => structuredClone(vault)),
@@ -68,29 +83,42 @@ export function harness(initial: string | null = credential('a'), { keychain = f
       ? {
           readWithoutPrompt: vi.fn(async () =>
             native
-              ? { fingerprint: `revision-${revision}`, stableFrom: 0, settled: true }
+              ? {
+                  fingerprint: `revision-${revision}`,
+                  ...(createdAt ? { createdAt } : {}),
+                  stableFrom: 0,
+                  settled: true
+                }
               : { credential: null }
           )
         }
       : {})
   }
-  const lookupIdentity = vi.fn<(accessToken: string) => Promise<AntigravityCredentialIdentity>>(
-    async () => {
-      throw new Error('Google did not confirm')
-    }
-  )
   return {
     store,
     backend,
-    lookupIdentity,
-    service: new AntigravityAccountService(store, backend, Date.now, lookupIdentity, {
-      signInHoldsLogin: () => signInHeld
-    }),
+    service: new AntigravityAccountService(
+      store,
+      backend,
+      Date.now,
+      {
+        signInHoldsLogin: () => signInHeld,
+        mayHaveDrifted: (id) => driftingAccounts.has(id),
+        onLoginObserved: (id) => {
+          driftingAccounts = new Set([...driftingAccounts].filter((x) => x === id))
+        }
+      },
+      accountSwitchingEnabled
+    ),
     setSignInHeld: (held: boolean) => {
       signInHeld = held
     },
-    setNative: (contents: string | null) => {
+    setDriftingAccounts: (ids: Iterable<string>) => void (driftingAccounts = new Set(ids)),
+    setNative: (contents: string | null, nextCdat?: string) => {
       native = contents
+      if (nextCdat !== undefined) {
+        createdAt = nextCdat
+      }
       revision++
     },
     getNative: () => native,

@@ -11,6 +11,7 @@ import type { UsageLimitDockFocusController } from './native-chat-usage-limit-do
 import {
   finishUsageLimitDockLeave,
   initialUsageLimitDockState,
+  nativeChatUsageLimitDockCut,
   nextUsageLimitDockState,
   resolveActiveUsageLimitStop
 } from './native-chat-usage-limit-dock-state'
@@ -22,6 +23,7 @@ import {
 export function NativeChatUsageLimitDock({
   messages,
   agentName,
+  model,
   joinTo,
   scopeKey = 'default',
   focusController,
@@ -29,6 +31,8 @@ export function NativeChatUsageLimitDock({
 }: {
   messages: readonly NativeChatMessage[]
   agentName?: string
+  /** The chat's current model, which names a per-model limit. */
+  model?: string
   joinTo: NativeChatDockJoinTarget
   /** Identifies the chat scope (`host:session:epoch`); changes clear any fading snapshot immediately. */
   scopeKey?: string
@@ -37,22 +41,17 @@ export function NativeChatUsageLimitDock({
 }): React.JSX.Element {
   const view = useNativeChatOrcaStopView()
   const reducedMotion = usePrefersReducedMotion()
-  // Prefer the journal cut when present (stays non-null across sending/blocked); fall back to
-  // usageLimitTurnItemId for fixtures or callers that only provide the actionable id.
+  // The journal cut stays non-null across sending/blocked, so the card keeps its place meanwhile.
+  const { usageLimitCut, usageLimitTurnItemId } = view
   const activeCut = useMemo(
-    () =>
-      view.usageLimitCut !== undefined
-        ? view.usageLimitCut
-        : view.usageLimitTurnItemId !== null
-          ? { turnItemId: view.usageLimitTurnItemId }
-          : null,
-    [view.usageLimitCut, view.usageLimitTurnItemId]
+    () => nativeChatUsageLimitDockCut({ usageLimitCut, usageLimitTurnItemId }),
+    [usageLimitCut, usageLimitTurnItemId]
   )
   const current = useMemo(
     () => resolveActiveUsageLimitStop(messages, activeCut, agentName),
     [messages, activeCut, agentName]
   )
-  const actionable = view.usageLimitTurnItemId !== null
+  const actionable = usageLimitTurnItemId !== null
 
   const [dockState, setDockState] = useState(() =>
     initialUsageLimitDockState(scopeKey, current, actionable)
@@ -141,6 +140,7 @@ export function NativeChatUsageLimitDock({
             failure={shown.failure}
             detail={shown.detail}
             agentName={agentName}
+            model={model}
             actionable={nextState.actionable}
             closing={leaving}
             portalOwnerId={focusController?.instanceId}
@@ -153,6 +153,7 @@ export function NativeChatUsageLimitDock({
       leaving,
       inertApplied,
       agentName,
+      model,
       nextState.actionable,
       focusController,
       onAnimationEnd,

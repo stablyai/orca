@@ -1,15 +1,18 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { readJsonlCursor } from '../codex/codex-rollout-jsonl-cursor'
 import { type JsonlCursor, type JsonRecord, record } from '../codex/codex-rollout-jsonl-format'
 
 // Muse stores local-date shards under <XDG_DATA_HOME>/muse/sessions (default ~/.local/share/muse/sessions): YYYY/MM/DD/<uuid>/session.jsonl. No upstream override exists.
 export function resolveMuseSessionsDir(override?: string): string {
-  if (override?.trim()) {
-    return override.trim()
+  const trimmedOverride = override?.trim()
+  if (trimmedOverride && isAbsolute(trimmedOverride)) {
+    return trimmedOverride
   }
-  const dataHome = process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share')
+  // A relative XDG_DATA_HOME is invalid per the XDG spec; ignore it like a missing one.
+  const xdg = process.env.XDG_DATA_HOME?.trim()
+  const dataHome = xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'share')
   return join(dataHome, 'muse', 'sessions')
 }
 

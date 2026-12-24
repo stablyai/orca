@@ -1,9 +1,19 @@
 import * as z from 'zod'
+import { browserTabClientHostSchema } from '../../browser/client-hosting/browser-tab-client-host'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { SleepCommand, StartPaneCommand, WakeCommand } from './workspace-layout-sleep-wake-params'
+import {
+  RestartPaneCommand,
+  SleepCommand,
+  StartPaneCommand,
+  WakeCommand
+} from './workspace-layout-sleep-wake-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
-import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
+import {
+  SetDrawnGroupRatiosCommand,
+  SetGroupRatiosCommand,
+  SetPaneRatiosCommand
+} from './workspace-layout-ratio-params'
 import {
   ApplyDefaultTabsCommand,
   CreateTerminalTabCommand,
@@ -15,7 +25,11 @@ export const LayoutSubscribeParams = lazyZodSchema(() =>
   z
     .object({
       /** Workspace keys to receive; every workspace when absent or 'all'. */
-      workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional()
+      workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional(),
+      /** Paired server environment to fan out from desktop main's single upstream stream. */
+      environmentId: z.string().min(1).optional(),
+      /** Refresh a live paired upstream before emitting the initial snapshot (stall recovery). */
+      refresh: z.literal(true).optional()
     })
     .nullish()
 )
@@ -26,12 +40,41 @@ export const LayoutUnsubscribeParams = lazyZodSchema(() =>
   })
 )
 
+function reportedWorkspaceView() {
+  const id = z.string().min(1)
+  return z.object({
+    activeGroupId: id.nullable(),
+    activeTabByGroup: z.record(id, id.nullable()).optional(),
+    recentTabsByGroup: z.record(id, z.array(id)).optional(),
+    focusedLeafByTab: z.record(id, id.nullable()).optional(),
+    expandedLeafByTab: z.record(id, id.nullable()).optional(),
+    editorFiles: z
+      .record(
+        id,
+        z.object({
+          isDirty: z.literal(true).optional(),
+          isUntitled: z.literal(true).optional(),
+          draftVersion: z.string().optional()
+        })
+      )
+      .optional()
+  })
+}
+
 /** A paired desktop's view of the server's workspaces: each one's shown group, null for none. */
 export const LayoutReportViewParams = lazyZodSchema(() =>
   z.object({
     activeGroupByWorkspace: z.record(z.string().min(1), z.string().min(1).nullable()),
+    /** Each named workspace's whole view; older servers strip it and keep the group only. */
+    viewByWorkspace: z.record(z.string().min(1), reportedWorkspaceView()).optional(),
     /** A re-send after a reconnect, not a change the user made: it never outranks a live report. */
-    refresh: z.literal(true).optional()
+    refresh: z.literal(true).optional(),
+    /** Window identity within a shared control connection; omitted by older callers. */
+    viewId: z.string().min(1).optional(),
+    /** Explicit cleanup when a paired desktop window closes while its control connection stays open. */
+    closed: z.literal(true).optional(),
+    /** Full set of currently live window viewIds on this connection; prunes crashed windows without closing the socket. */
+    liveViewIds: z.array(z.string().min(1)).optional()
   })
 )
 
@@ -59,7 +102,9 @@ function buildWorkspaceLayoutApplySchema() {
     index: z.number().int().nonnegative().optional(),
     createdAt: z.number().int().nonnegative().optional(),
     browserCreatedAt: z.number().int().nonnegative().optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    // A paired desktop's own tab; its server stamps the pairing. Older servers drop it.
+    clientHost: browserTabClientHostSchema.optional()
   })
 
   /** Preserve window chat IDs for status/attention; refuse collisions and replay opens idempotently. */
@@ -115,6 +160,12 @@ function buildWorkspaceLayoutApplySchema() {
   })
 
   const PromotePreviewTabCommand = z.object({ type: z.literal('promotePreviewTab'), ...onTab })
+
+  const ClearEditorFileUntitledCommand = z.object({
+    type: z.literal('clearEditorFileUntitled'),
+    workspace,
+    fileId: z.string().min(1)
+  })
 
   /** The window applied the workspace's default tabs (or it had none); main records it, once. */
   const SetDefaultTabsAppliedCommand = z.object({
@@ -185,11 +236,16 @@ function buildWorkspaceLayoutApplySchema() {
       pane.RenamePaneCommand,
       pane.EqualizePanesCommand,
       pane.MovePaneCommand,
+      pane.MovePaneToTabCommand,
       SetPaneRatiosCommand,
       pane.SetChatPaneCommand,
       pane.MoveTabCommand,
+      pane.MoveTabsCommand,
       pane.SplitGroupCommand,
+      pane.CreateEmptyGroupCommand,
+      pane.CloseEmptyGroupCommand,
       SetGroupRatiosCommand,
+      SetDrawnGroupRatiosCommand,
       pane.CloseTabsCommand,
       pane.RenameTabCommand,
       RenameTabsCommand,
@@ -203,6 +259,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.OpenEditorTabCommand,
       OpenAgentSessionTabCommand,
       PromotePreviewTabCommand,
+      ClearEditorFileUntitledCommand,
       OpenSimulatorTabCommand,
       OpenRoomTabCommand,
       MoveTabToWorkspaceCommand,
@@ -210,9 +267,12 @@ function buildWorkspaceLayoutApplySchema() {
       SleepCommand,
       WakeCommand,
       StartPaneCommand,
+      RestartPaneCommand,
       SetDefaultTabsAppliedCommand,
       ApplyDefaultTabsCommand
-    ])
+    ]),
+    /** Force save-first durability on the server (used by paired-server ownership-port commits). */
+    durable: z.boolean().optional()
   })
 }
 

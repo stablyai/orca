@@ -99,7 +99,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
   return (
     <DndContext>
       <TabStripTooltipProvider>
-        <div className="flex h-8 items-stretch bg-card">
+        <div className="flex h-(--workspace-tab-row-height) items-center gap-tab-strip-gap bg-tab-bar px-tab-strip-inset">
           {ids.map((id) => {
             const chat = CHATS.find((entry) => entry.id === id)!
             const item: TabBarItem = {
@@ -110,7 +110,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
               data: chatTab(chat)
             }
             return (
-              <div key={id} className="flex h-8" style={width ? { width } : undefined}>
+              <div key={id} className="flex h-full" style={width ? { width } : undefined}>
                 <TabBarItemRow
                   item={item}
                   actions={actions}
@@ -123,7 +123,6 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
                   isActive={id === activeId}
                   isExpanded={false}
                   dropIndicator={null}
-                  includeTopTabBorder
                   canToggleViewMode={false}
                   isChatView
                   viewModeTabId={undefined}
@@ -159,19 +158,6 @@ export const tabsFromFeed = defineFixture({
         ids={['legacy-fork', 'legacy-renamed-source', 'user-named', 'orphan']}
         width={300}
       />
-    </div>
-  )
-})
-
-export const widthThreshold = defineFixture({
-  width: 760,
-  store,
-  setup: stubNamingFeed,
-  render: () => (
-    <div className="space-y-2">
-      <TabStrip ids={['fork', 'unnamed-fork']} width={179} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={180} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={181} activeId="fork" />
     </div>
   )
 })

@@ -1,11 +1,16 @@
-import type { BrowserWindow } from 'electron'
+import {
+  broadcastToFullWindowsOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
   OrcaRuntimeService,
-  'notifyWorktreeCatalogChangedForRemoteClients' | 'notifyGitStatusChangedForRemoteClients'
+  | 'notifyWorktreeCatalogChangedForRemoteClients'
+  | 'notifyWorktreeHeadsPatchedForRemoteClients'
+  | 'notifyGitStatusChangedForRemoteClients'
 >
 
 let remoteClientNotifier: WorktreeCatalogRemoteClientNotifier | null = null
@@ -17,11 +22,26 @@ export function setWorktreeCatalogRemoteClientNotifier(
 }
 
 export function notifyWatchedWorktreeCatalogChanged(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   repoId: string
 ): void {
   notifyWorktreesChanged(mainWindow, repoId)
   notifyRemoteClientsOfWatchedCatalogChange(repoId)
+}
+
+/** Every invalidator already ran after the change; the renderer and remote clients still refetch. */
+export function notifyWatchedWorktreeCatalogSettled(
+  mainWindow: BroadcastableWindow | null,
+  repoId: string
+): void {
+  if (mainWindow) {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('worktrees:changed', { repoId })
+    }
+  } else {
+    broadcastToFullWindowsOrFallback(null, 'worktrees:changed', { repoId })
+  }
+  notifyWatchedWorktreeHeadsPatched(repoId)
 }
 
 /** Listed heads moved without structure: stale owners must rescan, but the local renderer patches its rows. */
@@ -32,7 +52,11 @@ export function notifyWatchedWorktreeHeadsMoved(repoId: string): void {
 
 /** Notify remote clients after spawn-free head reads patched the cached catalog in place. */
 export function notifyWatchedWorktreeHeadsPatched(repoId: string): void {
-  notifyRemoteClientsOfWatchedCatalogChange(repoId)
+  try {
+    remoteClientNotifier?.notifyWorktreeHeadsPatchedForRemoteClients(repoId)
+  } catch (error) {
+    console.error('[worktrees] failed to notify remote clients of patched worktree heads', error)
+  }
 }
 
 function notifyRemoteClientsOfWatchedCatalogChange(repoId: string): void {

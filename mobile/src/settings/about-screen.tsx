@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { View, Text } from 'react-native'
+import { Pressable, View, Text } from 'react-native'
 import { Globe } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing, typography } from '../theme/mobile-theme'
+import { spacing, type, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
@@ -32,11 +32,14 @@ export default function AboutScreen({
   onBack,
   openExternal,
   versionLabel,
+  onVersionPress,
   children
 }: {
   onBack: () => void
   openExternal: (url: string) => Promise<unknown>
   versionLabel: string
+  /** The app's hidden crash test counts taps here. */
+  onVersionPress?: () => void
   /** The app's update rows, under the links. */
   children?: ReactNode
 }) {
@@ -85,7 +88,10 @@ export default function AboutScreen({
 
       {children}
 
-      <Text style={styles.versionText}>{versionLabel}</Text>
+      {/* Not a control to a screen reader: the taps only open the crash test. */}
+      <Pressable accessible={false} onPress={onVersionPress}>
+        <Text style={styles.versionText}>{versionLabel}</Text>
+      </Pressable>
       {error && (
         <Text accessibilityRole="alert" style={styles.errorText}>
           {t('settings.aboutScreen.openLinkFailed', 'Could not open the link. Try again.')}
@@ -101,8 +107,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xl
   },
   brandName: {
-    fontSize: 22,
-    fontWeight: '800',
+    ...type.pageTitle,
     color: colors.textPrimary,
     marginTop: spacing.sm
   },

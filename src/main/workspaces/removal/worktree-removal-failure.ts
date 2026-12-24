@@ -1,12 +1,14 @@
 import {
+  CheckoutIdentityRefusal,
   isRecordedCheckout,
-  registeredRemovalCheckout,
-  isUnregisteredRemovalLeftover
+  isUnregisteredRemovalLeftover,
+  registeredRemovalCheckout
 } from './worktree-removal-leftover'
+import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
 import type { WorktreeRemovalFailure, WorktreeRemovalRecord } from './worktree-removal-records'
 import { worktreeCheckoutExists } from './worktree-removal-table'
 
-/** Keep the branch and push target until a retry removes the folder, so a half-done delete loses nothing. */
+/** Keep retryable state for moved-aside trash, already-gone folders, still-registered checkouts, and unregistered leftovers left by Git. */
 export async function failureLeftByGit(
   record: WorktreeRemovalRecord,
   error: unknown
@@ -20,6 +22,12 @@ export async function failureLeftByGit(
     ),
     failedAt: Date.now()
   }
+  if (record.trashPath) {
+    return failure
+  }
+  if (error instanceof CheckoutIdentityRefusal) {
+    return undefined
+  }
   if (!(await worktreeCheckoutExists(record.worktreePath))) {
     return failure
   }
@@ -28,11 +36,31 @@ export async function failureLeftByGit(
     if (registered) {
       return isRecordedCheckout(registered, record) ? { ...failure, message } : undefined
     }
-    return (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))
-      ? failure
-      : undefined
-  } catch (error) {
-    console.warn(`[worktrees] could not inspect failed removal of ${record.worktreePath}`, error)
-    return failure
+    const root = await readCheckoutRootState(record.worktreePath)
+    if (root.kind === 'absent') {
+      return failure
+    }
+    if (root.kind !== 'directory') {
+      return undefined
+    }
+    const marker = await readCheckoutMarkerState(record.worktreePath)
+    if (marker.kind === 'absent') {
+      return failure
+    }
+    if (
+      marker.kind === 'file' &&
+      Boolean(record.gitdir) &&
+      marker.identity === record.gitdir &&
+      (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))
+    ) {
+      return failure
+    }
+    return undefined
+  } catch (inspectError) {
+    console.warn(
+      `[worktrees] could not inspect failed removal of ${record.worktreePath}`,
+      inspectError
+    )
+    return undefined
   }
 }

@@ -42,6 +42,9 @@ export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 
 export type RuntimeMessageWaiter = {
   handle: string
+  questionDispatchId?: string
+  /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
+  named?: boolean
   typeFilter: string[] | undefined
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
@@ -50,6 +53,7 @@ export type RuntimeMessageWaiter = {
 
 export class RuntimeMessageWaiters {
   private readonly waitersByHandle = new Map<string, Set<RuntimeMessageWaiter>>()
+  private readonly questionWaitCounts = new Map<string, number>()
 
   private readonly waitEndedListeners = new Set<(handle: string) => void>()
 
@@ -84,11 +88,16 @@ export class RuntimeMessageWaiters {
       typeFilter?: string[]
       timeoutMs?: number
       signal?: AbortSignal
+      questionDispatchId?: string
+      named?: boolean
     }
   ): Promise<MessageWaitResult> {
     return new Promise((resolve) => {
+      const questionDispatchId = options?.questionDispatchId
       const waiter: RuntimeMessageWaiter = {
         handle,
+        questionDispatchId,
+        named: options?.named,
         typeFilter: options?.typeFilter,
         resolve,
         timeout: null,
@@ -117,6 +126,12 @@ export class RuntimeMessageWaiters {
         this.waitersByHandle.set(handle, waiters)
       }
       waiters.add(waiter)
+      if (questionDispatchId) {
+        this.questionWaitCounts.set(
+          questionDispatchId,
+          (this.questionWaitCounts.get(questionDispatchId) ?? 0) + 1
+        )
+      }
     })
   }
 
@@ -139,13 +154,15 @@ export class RuntimeMessageWaiters {
     }
   }
 
-  cancel(handle: string): void {
+  cancel(handle: string, options?: { keepNamed?: boolean }): void {
     const waiters = this.waitersByHandle.get(handle)
     if (!waiters) {
       return
     }
     for (const waiter of waiters) {
-      this.resolve(waiter, 'cancelled')
+      if (!options?.keepNamed || !waiter.named) {
+        this.resolve(waiter, 'cancelled')
+      }
     }
   }
 
@@ -156,6 +173,10 @@ export class RuntimeMessageWaiters {
 
   has(handle: string): boolean {
     return (this.waitersByHandle.get(handle)?.size ?? 0) > 0
+  }
+
+  hasQuestionAnswerWait(dispatchId: string): boolean {
+    return this.questionWaitCounts.has(dispatchId)
   }
 
   get map(): ReadonlyMap<string, ReadonlySet<RuntimeMessageWaiter>> {
@@ -183,10 +204,18 @@ export class RuntimeMessageWaiters {
     waiter.abortCleanup?.()
     waiter.abortCleanup = null
     const waiters = this.waitersByHandle.get(waiter.handle)
-    if (!waiters) {
+    if (!waiters?.delete(waiter)) {
       return
     }
-    waiters.delete(waiter)
+    const dispatchId = waiter.questionDispatchId
+    if (dispatchId) {
+      const count = this.questionWaitCounts.get(dispatchId) ?? 0
+      if (count > 1) {
+        this.questionWaitCounts.set(dispatchId, count - 1)
+      } else {
+        this.questionWaitCounts.delete(dispatchId)
+      }
+    }
     if (waiters.size === 0) {
       this.waitersByHandle.delete(waiter.handle)
       if (typeof result === 'string') {

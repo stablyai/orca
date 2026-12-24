@@ -8,7 +8,7 @@ import {
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
@@ -28,7 +28,7 @@ function normalizeConnectError(error: unknown): unknown {
   return error
 }
 
-/** The host's answer; any refusal (switch off, a Look around, an older host) is a server with no tools. */
+/** The host's answer; any refusal (a Look around, an older host) is a server with no tools. */
 async function readConnection(
   client: RuntimeClient,
   params: {
@@ -72,7 +72,7 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
   const id = getRequiredStringFlag(flags, 'id')
   const agent = getRequiredStringFlag(flags, 'agent')
   const given = {
-    workspace: getOptionalStringFlag(flags, 'workspace'),
+    workspace: getPresentNonBlankStringFlag(flags, 'workspace'),
     outside: flags.get('outside-workspace') === true
   }
   let initial = true
@@ -89,7 +89,8 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
       },
       readOrcaCliVersion() ?? '0.0.0',
       runMcpCommandBridge,
-      cwd
+      cwd,
+      { normalizeForAntigravity: agent === 'antigravity' }
     )
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.

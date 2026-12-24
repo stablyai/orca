@@ -169,3 +169,58 @@ it('restores a write batch result in its own command, before a later write chang
   expect(Object.getOwnPropertyDescriptor(read!.body, 'output')?.get).toBeUndefined()
   expect(read!.body).toMatchObject({ output: { head: OUTPUT, truncated: false } })
 })
+
+it('omits item_owner_json from preview items-by-kind queries while preserving it on full reads', () => {
+  const db = chat()
+  const owner = { botId: 'bot-1', name: 'Triage Bot' }
+  const mailItem: AgentJournalRenderItem = {
+    itemId: 'mail-1',
+    revision: 1,
+    sequence: 11,
+    observedAt: 2,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'item update' }],
+      itemOwner: owner
+    }
+  }
+  runJournalTransaction(db, () =>
+    writeJournalDomainCurrentItem(db, target, { item: mailItem, hidden: false, ownerFence: 1 })
+  )
+  const stored = db
+    .prepare(`SELECT item_owner_json FROM journal_items WHERE item_id='mail-1'`)
+    .get()!
+  expect(stored.item_owner_json).toBe(JSON.stringify(owner))
+
+  const preview = readJournalDomainItems(db, target, {
+    kind: 'items-by-kind',
+    kinds: ['message'],
+    afterOrdinal: -1,
+    limit: 10,
+    outputs: 'preview'
+  })
+  expect(preview.kind).toBe('items-by-kind')
+  if (preview.kind === 'items-by-kind') {
+    expect(preview.items).toHaveLength(1)
+    expect(preview.items[0]!.body.kind).toBe('message')
+    if (preview.items[0]!.body.kind === 'message') {
+      expect(preview.items[0]!.body.itemOwner).toBeUndefined()
+    }
+  }
+
+  const full = readJournalDomainItems(db, target, {
+    kind: 'items-by-kind',
+    kinds: ['message'],
+    afterOrdinal: -1,
+    limit: 10
+  })
+  expect(full.kind).toBe('items-by-kind')
+  if (full.kind === 'items-by-kind') {
+    expect(full.items).toHaveLength(1)
+    expect(full.items[0]!.body.kind).toBe('message')
+    if (full.items[0]!.body.kind === 'message') {
+      expect(full.items[0]!.body.itemOwner).toEqual(owner)
+    }
+  }
+})

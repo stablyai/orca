@@ -57,6 +57,7 @@ export function MobileSourceControlHubCommitsPage({
       busyAction={state.busyAction}
       actionError={state.actionError}
       pushLabel={branchRemoteAction?.label}
+      pushDirection={branchRemoteAction?.direction}
       pushDisabled={branchRemoteAction?.disabled}
       pushBusy={branchRemoteAction?.loading}
       onPush={runBranchRemoteAction}

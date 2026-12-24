@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react-native'
 import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { scaledType, TRANSCRIPT_CHEVRON_SIZE } from '../messages/mobile-native-chat-message-styles'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
@@ -33,9 +33,6 @@ export function MobileNativeChatNoticeDisclosure({
       onLongPress={onLongPress}
       style={({ pressed }) => [styles.disclosure, pressed && pressedStyle]}
     >
-      <View style={expanded ? toolStyles.caretOpen : undefined}>
-        <ChevronRight size={16 * fontScale} color={colors.textMuted} />
-      </View>
       <Text
         selectable={INLINE_TEXT_SELECTION}
         numberOfLines={1}
@@ -43,6 +40,9 @@ export function MobileNativeChatNoticeDisclosure({
       >
         {summary}
       </Text>
+      <View style={expanded ? toolStyles.caretOpen : undefined}>
+        <ChevronRight size={TRANSCRIPT_CHEVRON_SIZE * fontScale} color={colors.textMuted} />
+      </View>
     </Pressable>
   )
 }

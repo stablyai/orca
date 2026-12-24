@@ -1,48 +1,14 @@
-import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
-import type * as OrcaJournalWorker from './session-scanner-orca-journal-worker'
 
-const workerClientHolder = vi.hoisted(
-  (): { current: OrcaJournalWorker.OrcaJournalSqliteWorkerClient | null } => ({ current: null })
+vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
+  (await import('./session-scanner-orca-journal-worker.test-fixture')).realOrcaJournalWorker(
+    await importOriginal()
+  )
 )
-
-vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) => {
-  const actual = await importOriginal<typeof OrcaJournalWorker>()
-  const require = createRequire(import.meta.url)
-  const loader = require.resolve('tsx/cjs')
-  const entry = resolve('src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts')
-  const client = () => {
-    workerClientHolder.current ??= new actual.OrcaJournalSqliteWorkerClient({
-      workerFactory: () =>
-        spawnWorkerThread(`require(${JSON.stringify(loader)}); require(${JSON.stringify(entry)})`, {
-          name: 'orca-foreign-sqlite-reader',
-          eval: true,
-          execArgv: ['--conditions=orca-source']
-        })
-    })
-    return workerClientHolder.current
-  }
-  return {
-    ...actual,
-    getOrcaJournalSqliteClient: async () => client(),
-    discoverOrcaJournalRowsViaWorker: (
-      args: Parameters<typeof actual.discoverOrcaJournalRowsViaWorker>[0]
-    ) => client().discover(args),
-    parseOrcaJournalSessionViaWorker: (
-      args: Parameters<typeof actual.parseOrcaJournalSessionViaWorker>[0]
-    ) => client().parse(args),
-    captureOrcaJournalSessionViaWorker: (
-      args: Parameters<typeof actual.captureOrcaJournalSessionViaWorker>[0]
-    ) => client().capture(args)
-  }
-})
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
 import {
   canContinueAiVaultSessionInNewSession,
   prepareAiVaultSessionContinuation
@@ -50,143 +16,34 @@ import {
 import type { AiVaultSearchResponse } from '../../../../shared/ai-vault/search/ai-vault-search-types'
 import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import Database from '../../../sqlite/sync-database'
-import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
-import { ensureJournalTextTailTable } from '../../../native-chat/agent-session-journal/database/journal-text-tail-schema'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SessionSearchDirectoryListings } from '../../../ai-vault-search/discovery/session-search-directory-listings'
 import { registerSessionSearchIndexConsumer } from '../../../ai-vault-search/indexing/session-search-index-consumer'
 import { runSessionSearchPass } from '../../../ai-vault-search/indexing/session-search-pass'
 import { SessionSearchEngine } from '../../../ai-vault-search/query/session-search-engine'
+import {
+  searchSessionService,
+  setSessionSearchService
+} from '../../../ai-vault-search/session-search-service-registry'
 import { SessionSearchStore } from '../../../ai-vault-search/storage/session-search-store'
 import { validateAiVaultSessionDeleteTarget } from '../../deletion/session-delete-target'
 import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
 import { isolatedScanRoots } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../../session-scanner'
 import {
+  finalizeUnprojectedSearchResponse,
   OPENS_EVERY_STRUCTURED_CHAT,
   projectStructuredAiVaultSearchResponse,
-  projectStructuredAiVaultSessions
+  projectStructuredAiVaultSessions,
+  searchWithStructuredOwners
 } from '../../structured-sessions/structured-session-ownership'
 import { installChats } from '../../structured-sessions/structured-session-ownership.test-support'
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
-
-type SeedMessage = {
-  itemId: string
-  ordinal: number
-  role: 'user' | 'assistant'
-  text: string
-  createdAt?: number
-  tailText?: string
-}
-
-type SeedChat = {
-  record: AgentSessionRecord
-  lastActivityAt: number
-  lastSequence: number
-  messages: readonly SeedMessage[]
-  forgotten?: boolean
-}
-
-function acpHandle(agent: 'devin' | 'cursor', nativeId: string): AgentSessionProviderHandle {
-  return { transport: 'acp', agent, nativeId }
-}
-
-function makeRecord(overrides: {
-  sessionId: string
-  provider: AgentSessionRecord['provider']
-  workspaceId: string
-  workspaceKind?: 'git-worktree' | 'folder'
-  launchDirectory?: string
-  conversationName?: string
-  handle?: AgentSessionProviderHandle
-  createdAt?: number
-}): AgentSessionRecord {
-  const base = agentSessionRecordFixture()
-  const handle = overrides.handle ?? acpHandle('devin', `native-${overrides.sessionId}`)
-  return {
-    ...base,
-    sessionId: overrides.sessionId,
-    provider: overrides.provider,
-    createdAt: overrides.createdAt ?? 1_775_000_000_000,
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: overrides.workspaceId,
-      workspaceKind: overrides.workspaceKind ?? 'git-worktree'
-    },
-    ...(overrides.launchDirectory ? { launchDirectory: overrides.launchDirectory } : {}),
-    ...(overrides.conversationName ? { conversationName: overrides.conversationName } : {}),
-    providerHandleChain: [
-      {
-        ...base.providerHandleChain[0]!,
-        linkId: `link-${overrides.sessionId}`,
-        handle
-      }
-    ]
-  }
-}
-
-function seedJournalDb(dbPath: string, chats: readonly SeedChat[]): void {
-  const db = new Database(dbPath)
-  try {
-    db.exec(JOURNAL_DOMAIN_SCHEMA_001)
-    ensureJournalTextTailTable(db)
-    for (const chat of chats) {
-      const { sessionId } = chat.record
-      const workspaceId = chat.record.location.workspaceId
-      db.prepare('INSERT INTO agent_session_records(session_id, record_json) VALUES (?, ?)').run(
-        sessionId,
-        JSON.stringify(chat.record)
-      )
-      db.prepare(
-        `INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence, last_activity_at)
-         VALUES (?, ?, 'epoch-1', ?, 1, ?)`
-      ).run(sessionId, workspaceId, chat.lastSequence, chat.lastActivityAt)
-      if (chat.forgotten) {
-        db.prepare('INSERT INTO agent_session_store_meta(key, value) VALUES (?, ?)').run(
-          `journal.forgotten-chat:${sessionId}`,
-          '{}'
-        )
-      }
-      for (const message of chat.messages) {
-        const observedAt = message.createdAt ?? chat.lastActivityAt
-        const payload = {
-          itemId: message.itemId,
-          revision: 1,
-          sequence: message.ordinal,
-          observedAt,
-          body: {
-            kind: 'message',
-            role: message.role,
-            blocks: [{ type: 'text', text: message.text }]
-          }
-        }
-        db.prepare(
-          `INSERT INTO journal_items(
-             session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
-             owner_fence, hidden, root, kind, message_role, payload_json
-           ) VALUES (?, 'epoch-1', ?, ?, 1, ?, 0, 1, 0, 1, 'message', ?, ?)`
-        ).run(
-          sessionId,
-          message.itemId,
-          message.ordinal,
-          message.ordinal,
-          message.role,
-          JSON.stringify(payload)
-        )
-        if (message.tailText) {
-          db.prepare(
-            `INSERT INTO journal_text_tail(
-               session_id, epoch, item_id, seq, text, saved_chars, folded_chars, saved_hash, skeleton
-             ) VALUES (?, 'epoch-1', ?, 2, ?, 0, 0, '', '')`
-          ).run(sessionId, message.itemId, message.tailText)
-        }
-      }
-    }
-  } finally {
-    db.close()
-  }
-}
+import {
+  acpHandle,
+  makeRecord,
+  seedJournalDb
+} from './session-scanner-orca-journal-seed.test-fixture'
 
 describe('Orca journal session scanner & search indexing', () => {
   let root: string
@@ -205,10 +62,7 @@ describe('Orca journal session scanner & search indexing', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  afterAll(() => {
-    workerClientHolder.current?.dispose()
-    workerClientHolder.current = null
-  })
+  afterAll(disposeRealOrcaJournalWorker)
 
   it('recovers tabless embedded Devin ACP chats across worktree and folder scopes while filtering empty/forgotten chats', async () => {
     const roots = isolatedScanRoots(root)
@@ -489,6 +343,15 @@ describe('Orca journal session scanner & search indexing', () => {
         recentPerAgent: Number.POSITIVE_INFINITY,
         listings: new SessionSearchDirectoryListings()
       })
+      // A recent pass leaves the older chat undiscovered; that must not degrade the journal root.
+      const recentPass = await runSessionSearchPass({
+        store: searchStore,
+        roots,
+        full: false,
+        recentPerAgent: 1,
+        listings: new SessionSearchDirectoryListings()
+      })
+      expect(recentPass.degradedRoots).toEqual([])
 
       const toResponse = (
         raw: ReturnType<SessionSearchEngine['search']>
@@ -532,6 +395,7 @@ describe('Orca journal session scanner & search indexing', () => {
       try {
         const raw = new SessionSearchEngine(readDb).search({ query: 'heliopause' })
         expect(raw.hits.map((hit) => hit.sessionId)).toEqual(['devin-search-native-1'])
+        expect(raw.hits[0]?.messageCount).toBe(2)
 
         const response = toResponse(raw)
         const ipcProjected = projectStructuredAiVaultSearchResponse(
@@ -607,6 +471,7 @@ describe('Orca journal session scanner & search indexing', () => {
           query: 'magnetosphere'
         })
         expect(updatedRaw.hits.map((hit) => hit.sessionId)).toEqual(['devin-search-native-1'])
+        expect(updatedRaw.hits[0]?.messageCount).toBe(3)
 
         // Even before the next search sweep, forgetting the chat hides its stale search hit immediately.
         installChats([siblingDevinChat])
@@ -646,8 +511,199 @@ describe('Orca journal session scanner & search indexing', () => {
       } finally {
         afterDeleteDb.close()
       }
+      // Delete the remaining final chat too: an empty journal DB still retires the last FTS row.
+      const deleteFinalDb = new Database(roots.orcaJournalDbPath)
+      try {
+        deleteFinalDb
+          .prepare('DELETE FROM agent_session_records WHERE session_id = ?')
+          .run(siblingDevinChat.sessionId)
+      } finally {
+        deleteFinalDb.close()
+      }
+
+      await runSessionSearchPass({
+        store: searchStore,
+        roots,
+        full: true,
+        recentPerAgent: Number.POSITIVE_INFINITY,
+        listings: new SessionSearchDirectoryListings()
+      })
+
+      const afterFinalDeleteDb = new Database(indexDbPath, { readonly: true })
+      try {
+        expect(
+          new SessionSearchEngine(afterFinalDeleteDb).search({ query: 'nonempty' }).hits
+        ).toEqual([])
+      } finally {
+        afterFinalDeleteDb.close()
+      }
     } finally {
       searchStore.close()
+    }
+  })
+
+  it('repairs previously indexed zero-count journal rows on reopen without changing mtime', async () => {
+    const roots = isolatedScanRoots(root)
+    const devinChat = makeRecord({
+      sessionId: 'orca-repair-devin',
+      provider: 'devin',
+      workspaceId: `repo-repair::${join(root, 'ws-repair')}`,
+      launchDirectory: join(root, 'ws-repair'),
+      handle: acpHandle('devin', 'devin-repair-native-1')
+    })
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record: devinChat,
+        lastActivityAt: 1_775_000_500_000,
+        lastSequence: 12,
+        messages: [
+          { itemId: 'r1', ordinal: 1, role: 'user', text: 'Repair zerocount beacon' },
+          { itemId: 'r2', ordinal: 2, role: 'assistant', text: 'Reindexed with real count.' }
+        ]
+      }
+    ])
+
+    const indexDbPath = join(root, 'search-index-repair.sqlite')
+    const initialStore = new SessionSearchStore(indexDbPath)
+    registerSessionSearchIndexConsumer(initialStore)
+    try {
+      await runSessionSearchPass({
+        store: initialStore,
+        roots,
+        full: true,
+        recentPerAgent: Number.POSITIVE_INFINITY,
+        listings: new SessionSearchDirectoryListings()
+      })
+    } finally {
+      initialStore.close()
+    }
+
+    // Simulate a pre-fix index where message_count was stored as 0 and the repair marker has not run.
+    const tamperDb = new Database(indexDbPath)
+    try {
+      tamperDb
+        .prepare("UPDATE sessions SET message_count = 0 WHERE session_id = 'devin-repair-native-1'")
+        .run()
+      tamperDb
+        .prepare("DELETE FROM meta WHERE key = 'orca_journal_message_count_files_version'")
+        .run()
+    } finally {
+      tamperDb.close()
+    }
+
+    const reopenedStore = new SessionSearchStore(indexDbPath)
+    registerSessionSearchIndexConsumer(reopenedStore)
+    try {
+      await runSessionSearchPass({
+        store: reopenedStore,
+        roots,
+        full: true,
+        recentPerAgent: Number.POSITIVE_INFINITY,
+        listings: new SessionSearchDirectoryListings()
+      })
+      const readDb = new Database(indexDbPath, { readonly: true })
+      try {
+        const repaired = new SessionSearchEngine(readDb).search({ query: 'zerocount' })
+        expect(repaired.hits).toHaveLength(1)
+        expect(repaired.hits[0]?.messageCount).toBe(2)
+      } finally {
+        readDb.close()
+      }
+    } finally {
+      reopenedStore.close()
+    }
+  })
+
+  it('suppresses unowned and unprojected Orca journal hits before relay redaction strips filePath', async () => {
+    const dbPath = '/tmp/agent-sessions.sqlite'
+    const journalPath = `${dbPath}#orca-journal:orca-mobile-deleted`
+    const nativePath = '/tmp/.claude/projects/ws/native-1.jsonl'
+    const rawResponse: AiVaultSearchResponse = {
+      kind: 'results',
+      hits: [
+        {
+          agent: 'devin',
+          sessionId: 'orca-mobile-deleted',
+          title: 'Deleted journal chat',
+          cwd: '/tmp/ws',
+          branch: null,
+          updatedAt: '2026-11-30T00:01:00.000Z',
+          messageCount: 2,
+          score: 1,
+          source: { presence: 'present', filePath: journalPath },
+          evidence: { snippet: 'secret deleted snippet', role: 'user', timestamp: null },
+          resumeCommand: ''
+        },
+        {
+          agent: 'claude',
+          sessionId: 'native-1',
+          title: 'Regular native chat',
+          cwd: '/tmp/ws',
+          branch: null,
+          updatedAt: '2026-11-30T00:01:00.000Z',
+          messageCount: 4,
+          score: 0.9,
+          source: { presence: 'present', filePath: nativePath },
+          evidence: { snippet: 'regular native snippet', role: 'user', timestamp: null },
+          resumeCommand: 'claude --resume native-1'
+        }
+      ],
+      page: { cursor: null, hasMore: false },
+      generation: 1,
+      truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+      durationMs: 1
+    }
+
+    setSessionSearchService({
+      search: async () => rawResponse,
+      status: async () => {
+        throw new Error('unused')
+      },
+      reconcile: async () => undefined
+    })
+    try {
+      installChats([])
+      const unredacted = searchSessionService({ query: 'snippet' }, 'relay', undefined, {
+        redact: false
+      })
+      const mobileProjected = await searchWithStructuredOwners(() => unredacted, {
+        query: 'snippet',
+        transport: 'relay',
+        opensChat: OPENS_EVERY_STRUCTURED_CHAT
+      })
+      expect(mobileProjected.kind).toBe('results')
+      if (mobileProjected.kind === 'results') {
+        expect(mobileProjected.hits.map((hit) => hit.sessionId)).toEqual(['native-1'])
+        expect(mobileProjected.hits[0]?.source.filePath).toBeUndefined()
+        expect(mobileProjected.hits[0]?.resumeCommand).toBeUndefined()
+      }
+
+      // When ownership host installation fails or a client skips projection, journal hits stay hidden.
+      const hostFailed = await searchWithStructuredOwners(
+        () => searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
+        {
+          query: 'snippet',
+          ensureHost: async () => {
+            throw new Error('host unavailable')
+          },
+          transport: 'relay',
+          opensChat: OPENS_EVERY_STRUCTURED_CHAT
+        }
+      )
+      expect(hostFailed.kind).toBe('results')
+      if (hostFailed.kind === 'results') {
+        expect(hostFailed.hits.map((hit) => hit.sessionId)).toEqual(['native-1'])
+        expect(hostFailed.hits[0]?.source.filePath).toBeUndefined()
+      }
+
+      const unprojected = finalizeUnprojectedSearchResponse(rawResponse, 'relay')
+      expect(unprojected.kind).toBe('results')
+      if (unprojected.kind === 'results') {
+        expect(unprojected.hits.map((hit) => hit.sessionId)).toEqual(['native-1'])
+        expect(unprojected.hits[0]?.source.filePath).toBeUndefined()
+      }
+    } finally {
+      setSessionSearchService(null)
     }
   })
 })
