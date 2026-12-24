@@ -58,6 +58,7 @@ type ComposerBaseBranchInput = Pick<
   | 'initialWorkspaceTarget'
   | 'newWorkspaceDraft'
   | 'persistDraft'
+  | 'selectedEphemeralVmRecipeId'
   | 'selectedRepo'
 >
 
@@ -68,13 +69,15 @@ export function useComposerBaseBranch({
   initialWorkspaceTarget,
   newWorkspaceDraft,
   persistDraft,
+  selectedEphemeralVmRecipeId,
   selectedRepo
 }: ComposerBaseBranchInput) {
   const repoId = selectedRepo?.id
   const hostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : undefined
   const pinnedBase = selectedRepo?.worktreeBaseRef
-  // Repo ids can repeat across hosts, and another host may not have the parent's branch.
+  // Repo ids can repeat across hosts, and another host or VM checkout may lack the parent's branch.
   const onParentProject =
+    !selectedEphemeralVmRecipeId &&
     hostId !== undefined &&
     repoId === initialRepoId &&
     (!initialWorkspaceTarget || sameExecutionHostId(hostId, initialWorkspaceTarget.hostId))

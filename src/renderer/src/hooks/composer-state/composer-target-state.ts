@@ -108,6 +108,7 @@ export function useComposerTargetState(
     name: sourceContextState.name,
     newWorkspaceDraft: composerTargetStore.newWorkspaceDraft,
     persistDraft: composerTargetStore.persistDraft,
+    selectedEphemeralVmRecipeId: runtimeTargetSelection.selectedEphemeralVmRecipeId,
     selectedRepo: runtimeTargetSelection.selectedRepo,
     selectedRepoConnectionId: runtimeTargetSelection.selectedRepoConnectionId,
     selectedRepoRuntimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId,

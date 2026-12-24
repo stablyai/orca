@@ -15,6 +15,7 @@ type WorkspaceIdentityStateInput = Pick<
   | 'name'
   | 'newWorkspaceDraft'
   | 'persistDraft'
+  | 'selectedEphemeralVmRecipeId'
   | 'selectedRepo'
   | 'selectedRepoConnectionId'
   | 'selectedRepoRuntimeEnvironmentId'
@@ -67,6 +68,7 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     name,
     newWorkspaceDraft,
     persistDraft,
+    selectedEphemeralVmRecipeId,
     selectedRepo,
     selectedRepoConnectionId,
     selectedRepoRuntimeEnvironmentId,
@@ -125,6 +127,7 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     initialWorkspaceTarget,
     newWorkspaceDraft,
     persistDraft,
+    selectedEphemeralVmRecipeId,
     selectedRepo
   })
   // Branch-as-name selections get source pills; checkout-base picks must not hide the typed name.
