@@ -144,29 +144,20 @@ export function seatOptionsAfterLaunchEdit(
   bot: Readonly<Record<string, string>>,
   keys: readonly string[]
 ): Record<string, string> {
-  const next: Record<string, string> = { ...seat }
-  delete next.model
-  const model = keys.includes('model') ? bot.model : seat.model
-  if (model !== seat.model) {
-    const offered = model === undefined ? {} : optionsModelOffers(agent, model, next)
-    for (const [key, value] of Object.entries(next)) {
-      if (value !== bot[key] && !(key in offered)) {
-        delete next[key]
-      }
-    }
+  // A seat that takes the bot's model takes its whole launch, as Home Chats do.
+  if (keys.includes('model')) {
+    return { ...bot }
   }
+  const next: Record<string, string> = { ...seat }
   for (const key of keys) {
     const value = bot[key]
     if (value === undefined) {
       delete next[key]
-    } else if (
-      key !== 'model' &&
-      (model === bot.model || modelMayRunOption(agent, model, key, value))
-    ) {
+    } else if (seat.model === bot.model || modelMayRunOption(agent, seat.model, key, value)) {
       next[key] = value
     }
   }
-  return model === undefined ? next : { ...next, model }
+  return next
 }
 
 /** A model or option picked in one of the bot's own conversations, kept on the bot as the owner's

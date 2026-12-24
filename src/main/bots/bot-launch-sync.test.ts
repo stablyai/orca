@@ -362,7 +362,7 @@ describe('bot launch settings apply on the next turn', () => {
       await save({ launch: { model: opus, options: { effort: 'medium' } } })
       const kept = [
         { model: opus, effort: 'medium' },
-        { model: opus, effort: 'high' }
+        { model: opus, effort: 'medium' }
       ]
       expect(seats()).toEqual(kept)
       expect(cur.host.agentRunning(room)).toBe(true)

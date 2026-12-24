@@ -63,7 +63,7 @@ function excludedNonHomeRoots(
   return excluded
 }
 
-/** Room and thread seats take each key the save edited, a value picked in the room included. */
+/** Room and thread seats take each key the save edited over a value picked in the room; a model edit brings the whole launch. */
 async function syncGroupSeats(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,

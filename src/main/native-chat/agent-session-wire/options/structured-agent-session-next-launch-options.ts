@@ -9,7 +9,7 @@ const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_
 export type LaunchOptionsEdit = {
   options: Readonly<Record<string, string>>
   previousOptions?: Readonly<Record<string, string>>
-  /** Set for group seats: only these keys follow the bot. */
+  /** Set for group seats: only these keys follow the bot, or its whole launch when `model` is one. */
   editedKeys?: readonly string[]
 }
 

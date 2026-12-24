@@ -34,13 +34,11 @@ describe('botLaunchWithPicks', () => {
 })
 
 describe('seatOptionsAfterLaunchEdit', () => {
-  it('drops an effort the new model does not offer and keeps one it does', () => {
-    const moved = (effort: string) =>
-      seatOptionsAfterLaunchEdit('codex', { model: 'gpt-5.6-sol', effort }, { model: 'gpt-5.5' }, [
-        'model'
-      ])
-    expect(moved('ultra')).toEqual({ model: 'gpt-5.5' })
-    expect(moved('high')).toEqual({ model: 'gpt-5.5', effort: 'high' })
+  it("gives the seat the bot's whole launch on a model save", () => {
+    const moved = (bot: Record<string, string>) =>
+      seatOptionsAfterLaunchEdit('codex', { model: 'gpt-5.6-sol', effort: 'xhigh' }, bot, ['model'])
+    expect(moved({ model: 'gpt-5.5' })).toEqual({ model: 'gpt-5.5' })
+    expect(moved({ model: 'gpt-5.5', effort: 'low' })).toEqual({ model: 'gpt-5.5', effort: 'low' })
   })
 
   it("keeps the bot's own values on a model save when the catalog does not list them", () => {
