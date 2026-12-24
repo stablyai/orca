@@ -29,6 +29,7 @@ import { botPlaceClient, useOpenBotHome } from './use-open-bot-home'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import {
+  botLinkPublishGeneration,
   clearBotLink,
   continueBotLink,
   isPendingBotLink,
@@ -54,14 +55,12 @@ export function BotLinkRouter() {
   const openBotHome = useOpenBotHome()
   const router = useRouter()
   const t = useMobileTranslation()
-  // Each open supersedes the last, so a slower host's late answer never navigates back.
-  const opens = useRef(0)
   const open = useCallback(
     ({ computer, bot, botItem, hostBots, runtimeId }: BotLinkOpen) => {
-      const generation = ++opens.current
-      const current = (): boolean => opens.current === generation
-      const sourceId = computer.installationId
-      const source = runtimeId && sourceId ? { sourceId, runtimeId } : undefined
+      // A newer link supersedes this open from the moment it is published, not once it opens something.
+      const generation = botLinkPublishGeneration()
+      const current = (): boolean => botLinkPublishGeneration() === generation
+      const source = runtimeId ? { sourceId: computer.installationId, runtimeId } : undefined
       openBotHome(computer, bot, { current, item: botItem, hostBots, source })
     },
     [openBotHome]

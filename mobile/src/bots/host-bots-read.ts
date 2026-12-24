@@ -36,12 +36,6 @@ import { translate } from '../i18n/mobile-i18n'
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
 export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'>
 
-/** What one paired host said about its bots; `no-capability` is a host too old to list them for phones. */
-export type HostBotsAnswer =
-  | { kind: 'bots'; bots: HostBot[]; sessionItemLinks?: true }
-  | { kind: 'no-capability' }
-  | { kind: 'unreadable' }
-
 export type HostBotsRead =
   | {
       kind: 'bots'
@@ -257,9 +251,9 @@ function botHostChanged(error: unknown): boolean {
 
 class UnverifiedBotHomeError extends Error {}
 
-type HomeOptions = SendRequestOptions & {
-  envelope?: { expectedRuntimeSource?: ExpectedRuntimeSource }
-}
+export type BotHomeSource = { runtimeId: string; sourceId?: string }
+
+type HomeOptions = SendRequestOptions & { source?: BotHomeSource }
 
 const botHomeChatOpen = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -280,12 +274,19 @@ export async function openBotHomeChat(
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
 ): Promise<{ sessionId: string } | { refusal: string }> {
-  const expected = options?.envelope?.expectedRuntimeSource
-  let awaitingReply = !!expected
+  const { source, ...request } = options ?? {}
+  if (source?.sourceId) {
+    const expectedRuntimeSource: ExpectedRuntimeSource = {
+      sourceId: source.sourceId,
+      runtimeId: source.runtimeId
+    }
+    request.envelope = { ...request.envelope, expectedRuntimeSource }
+  }
+  let awaitingReply = !!source
   try {
-    const response = await botHomeChatOpen.request(client, { botId }, options)
+    const response = await botHomeChatOpen.request(client, { botId }, source ? request : options)
     awaitingReply = false
-    if (expected && response._meta?.runtimeId !== expected.runtimeId) {
+    if (source && response._meta?.runtimeId !== source.runtimeId) {
       throw new UnverifiedBotHomeError()
     }
     return botHomeChatOpen.interpret(response)

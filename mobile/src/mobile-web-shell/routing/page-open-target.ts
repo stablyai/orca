@@ -57,33 +57,42 @@ export function usePageOpenTarget(args: {
   }
   const requested = route.params?.[BRIDGE_OPEN_ROUTE_PARAM]
   const requestedOpenIntent = route.params?.[BRIDGE_OPEN_INTENT_ROUTE_PARAM]
-  const nextOwner = requestedOpenIntent === undefined ? null : (openIntentOwner ?? sessionId)
+  const requestedBotRuntime = route.params?.expectedBotRuntimeId
+  // Older pages can consume the open intent without acknowledging its runtime.
+  const nextOwner =
+    requestedOpenIntent === undefined && requestedBotRuntime === undefined
+      ? null
+      : (openIntentOwner ?? sessionId)
   if (nextOwner !== openIntentOwner) {
     setOpenIntentOwner(nextOwner)
   }
   const opensTargets = pageVersion !== null && pageVersion >= MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
   const goesNative = requested !== undefined && pageVersion !== null && !opensTargets
+  const replaced = sessionId !== null && openIntentOwner !== null && openIntentOwner !== sessionId
+  const dropBotRuntime = requestedBotRuntime !== undefined && replaced
   const dropOpenIntent =
     requestedOpenIntent !== undefined &&
-    ((pageVersion !== null && pageVersion < MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT) ||
-      (sessionId !== null && openIntentOwner !== null && openIntentOwner !== sessionId))
+    ((pageVersion !== null && pageVersion < MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT) || replaced)
   const open = goesNative
     ? undefined
     : (requested ?? (opensTargets ? (restore ?? undefined) : undefined))
 
   const pageRoute = useMemo(() => {
-    if (open === requested && !dropOpenIntent) {
+    if (open === requested && !dropOpenIntent && !dropBotRuntime) {
       return route
     }
     const { [BRIDGE_OPEN_ROUTE_PARAM]: _requested, ...params } = route.params ?? {}
     if (dropOpenIntent) {
       delete params[BRIDGE_OPEN_INTENT_ROUTE_PARAM]
     }
+    if (dropBotRuntime) {
+      delete params.expectedBotRuntimeId
+    }
     return {
       ...route,
       params: open === undefined ? params : { ...params, [BRIDGE_OPEN_ROUTE_PARAM]: open }
     }
-  }, [dropOpenIntent, open, requested, route])
+  }, [dropBotRuntime, dropOpenIntent, open, requested, route])
 
   const pushNatively = useEffectEvent((target: string) => {
     args.onRouteParamClear?.(BRIDGE_OPEN_ROUTE_PARAM, target)
@@ -98,14 +107,17 @@ export function usePageOpenTarget(args: {
     }
   }, [goesNative, requested])
 
-  const clearOpenIntent = useEffectEvent((v: string) =>
-    args.onRouteParamClear?.(BRIDGE_OPEN_INTENT_ROUTE_PARAM, v)
+  const clearRequest = useEffectEvent((param: BridgeClearableRouteParam, value: string) =>
+    args.onRouteParamClear?.(param, value)
   )
   useEffect(() => {
-    if (dropOpenIntent && requestedOpenIntent !== undefined) {
-      clearOpenIntent(requestedOpenIntent)
+    if (dropOpenIntent) {
+      clearRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM, requestedOpenIntent)
     }
-  }, [dropOpenIntent, requestedOpenIntent])
+    if (dropBotRuntime) {
+      clearRequest('expectedBotRuntimeId', requestedBotRuntime)
+    }
+  }, [dropBotRuntime, dropOpenIntent, requestedBotRuntime, requestedOpenIntent])
 
   return {
     pageRoute,

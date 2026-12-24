@@ -1,6 +1,4 @@
 import { LogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
-import type { ExpectedRuntimeSource } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { hostConnectionEpoch } from '../query/host-status-query'
 import { useCallback } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
@@ -15,7 +13,13 @@ import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-read'
+import {
+  botHomeWorktreeId,
+  ensureBotHomeChat,
+  hostBotsKey,
+  type BotHomeSource,
+  type HostBot
+} from './host-bots-read'
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { translate } from '../i18n/mobile-i18n'
@@ -34,7 +38,7 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
 }
 
 type OpenBotHomeOptions = {
-  source?: ExpectedRuntimeSource
+  source?: BotHomeSource
   homeDraft?: string
   current?: () => boolean
   item?: number
@@ -78,6 +82,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
+          expectedBotRuntimeId: source?.runtimeId,
           worktreeId: botHomeWorktreeId(home),
           name: home.name,
           ...(itemUid
@@ -115,7 +120,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       const scoped = botPlaceClient(client, place)
       if (item !== undefined) {
-        void readBotItemNumberTarget(scoped, item, bot, () => hostBots, translate).then(
+        const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
+        void readBotItemNumberTarget(scoped, hostKey, item, bot, () => hostBots, translate).then(
           (target) => {
             if (current?.() === false) {
               return
@@ -124,18 +130,17 @@ export function useOpenBotHome({ standalone = false } = {}): (
               Alert.alert(target.line)
               return
             }
+            target.seed()
             openHome(null, target.uid, target.panel)
           }
         )
         return
       }
-      const epoch = hostConnectionEpoch(client)
       const connected = () =>
         clients.getExistingClient(place.pairedHostId) === client &&
-        client.getState() === 'connected' &&
-        hostConnectionEpoch(client) === epoch
+        client.getState() === 'connected'
       const guarded = source && {
-        envelope: { expectedRuntimeSource: source },
+        source,
         failWhenDisconnected: true,
         beforeSend: () => {
           if (!connected() || current?.() === false) {
@@ -145,7 +150,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       void ensureBotHomeChat(scoped, bot.id, guarded).then(({ sessionId, unverified }) => {
         if (current?.() !== false) {
-          if (unverified || (source && !connected())) {
+          if (source && (unverified || !connected())) {
             Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
             return
           }

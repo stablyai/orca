@@ -34,6 +34,7 @@ export default function MobileSessionScreen() {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     executionHost?: string | string[]
+    expectedBotRuntimeId?: string | string[]
     worktreeId?: string | string[]
     name?: string | string[]
     created?: string | string[]
@@ -55,6 +56,7 @@ export default function MobileSessionScreen() {
   const paneKey = firstParam(params.paneKey) ?? ''
   const botItem = firstParam(params.botItem) ?? ''
   const homeDraft = firstParam(params.homeDraft) ?? ''
+  const expectedBotRuntimeId = firstParam(params.expectedBotRuntimeId)
   const openIntent = firstParam(params.openIntent) ?? ''
   // Clear only the consumed request; a newer tap must survive.
   const eraseRequest = useCallback(
@@ -63,6 +65,7 @@ export default function MobileSessionScreen() {
         paneKey,
         botItem,
         homeDraft,
+        expectedBotRuntimeId,
         openIntent
       }
       if (value === '' || value !== held[param]) {
@@ -70,7 +73,7 @@ export default function MobileSessionScreen() {
       }
       router.setParams({ [param]: '' })
     },
-    [botItem, homeDraft, openIntent, paneKey, router]
+    [botItem, expectedBotRuntimeId, homeDraft, openIntent, paneKey, router]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.

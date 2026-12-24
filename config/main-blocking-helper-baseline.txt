@@ -49,7 +49,7 @@
 1 src/main/ai-vault/parse-cache/session-scanner-sidecar-enrichment.ts
 1 src/main/ai-vault/prompts/session-first-user-prompt-handler.ts
 4 src/main/ai-vault/scan-service/session-scanner-background.ts
-3 src/main/ai-vault/scan-service/session-scanner-service-entry-path.ts
+1 src/main/ai-vault/scan-service/session-scanner-service-entry-path.ts
 11 src/main/ai-vault/scan-service/session-scanner-service-spawn.ts
 2 src/main/ai-vault/scanners/devin/session-scanner-devin-db.ts
 1 src/main/ai-vault/scanners/hermes/session-scanner-hermes-sources.ts
@@ -83,7 +83,6 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/bot-access-request-watch.ts
-1 src/main/bots/bot-group-store-tables.ts # indexRemoteAsks at store open (one-shot startup); its SQL is in main-blocking-sqlite-baseline
 1 src/main/bots/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 3 src/main/bots/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/bot-look-around-store.ts
@@ -331,6 +330,7 @@
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 18 src/main/codex/trust/toml/config-toml-trust.ts
 6 src/main/command-code/hook-service.ts
+1 src/main/command-path/command-path-directory-worker-client.ts
 5 src/main/composio/composio-bot-tool.ts
 5 src/main/composio/composio-bots.ts
 1 src/main/computer/macos-native/macos-native-provider-paths.ts
@@ -373,25 +373,23 @@
 4 src/main/daemon/health/daemon-health.ts
 3 src/main/daemon/health/daemon-liveness-report.ts
 4 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
-13 src/main/daemon/history/storage/history-manager.ts
+12 src/main/daemon/history/storage/history-manager.ts
 3 src/main/daemon/history/storage/terminal-history-file-reader.ts
-6 src/main/daemon/history/storage/terminal-history-metadata.ts
+4 src/main/daemon/history/storage/terminal-history-metadata.ts
 2 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 2 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 3 src/main/daemon/launch/daemon-endpoint-adoption.ts
-5 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
+2 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
 11 src/main/daemon/launch/daemon-out-of-process-launcher.ts
 1 src/main/daemon/launch/daemon-preserved-handle.ts # moved unchanged from daemon-out-of-process-launcher.ts (total unchanged at 16)
-1 src/main/daemon/launch/daemon-protocol-cleanup.ts
-7 src/main/daemon/launch/daemon-replacement-preflight.ts
+6 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
 1 src/main/daemon/launch/daemon-stale-kill.ts
-1 src/main/daemon/launch/local-terminal-daemon-stop.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
 10 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
@@ -408,7 +406,7 @@
 4 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
 3 src/main/daemon/providers/lifecycle/daemon-severed-restart.ts
 1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
-7 src/main/daemon/providers/routing/daemon-newer-protocol-hold.ts
+3 src/main/daemon/providers/routing/daemon-newer-protocol-hold.ts
 1 src/main/daemon/providers/wsl/daemon-wsl-pane-boot-identity.ts
 1 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
@@ -487,10 +485,9 @@
 18 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
-17 src/main/github/pr-watch/pr-head-evaluation.ts
-3 src/main/github/pr-watch/pr-pending-actions.ts
+16 src/main/github/pr-watch/pr-head-evaluation.ts
+2 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
-3 src/main/github/pr-watch/pr-watch-tables.ts
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-pdf-text-worker-entry.ts
@@ -526,7 +523,6 @@
 2 src/main/ipc/browser/browser-session-profile-ipc.ts
 1 src/main/ipc/browser/lazy-browser-session-profile-ipc.ts # session-profile charge moved from browser.ts; the module imports on first invoke, so readFileSync never runs at boot
 6 src/main/ipc/cli.ts
-1 src/main/ipc/command-path/command-path-directory-worker-client.ts
 2 src/main/ipc/computer-use-permissions.ts
 2 src/main/ipc/custom-app-icon.ts
 1 src/main/ipc/desktop-core-owner-setting-ipc.ts # explicit user toggle of hidden experimental desktop-core-owner.json setting
@@ -551,7 +547,7 @@
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
-3 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
+2 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
 6 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
@@ -563,7 +559,7 @@
 1 src/main/ipc/orca-uninstall.ts
 2 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
-3 src/main/ipc/preflight/preflight-command-exec.ts
+2 src/main/ipc/preflight/preflight-command-exec.ts
 1 src/main/ipc/preflight/preflight-local-env.ts
 1 src/main/ipc/preflight/preflight-wsl-agent-detection.ts
 1 src/main/ipc/preflight/preflight-wsl-command.ts
@@ -635,7 +631,7 @@
 6 src/main/kimi/hook-service.ts
 8 src/main/kiro/hook-service.ts
 5 src/main/kiro/standalone-hooks.ts
-17 src/main/linear/accounts/linear-account-client.ts
+16 src/main/linear/accounts/linear-account-client.ts
 1 src/main/linear/accounts/linear-legacy-viewer-store.ts
 1 src/main/linear/accounts/linear-login-store.ts
 10 src/main/linear/accounts/linear-token-store.ts
@@ -712,10 +708,8 @@
 2 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts # worker-only: the retired prune settles its pending entry on the journal SQL worker
 1 src/main/native-chat/agent-session-journal/journal-forgotten-chats.ts
 2 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format.ts
-4 src/main/native-chat/agent-session-journal/replay/journal-read-row.ts
 3 src/main/native-chat/agent-session-journal/writing/command-receipt-table.ts
 1 src/main/native-chat/agent-session-journal/writing/command-receipt-transaction.ts
-2 src/main/native-chat/agent-session-journal/writing/journal-row-writer.ts
 1 src/main/native-chat/agent-session-journal/writing/mail-withdrawal-receipts.ts
 1 src/main/native-chat/agent-session-wire/acquisition/imported-agent-session-fork-tip.ts
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
@@ -780,7 +774,7 @@
 10 src/main/orca-profiles/project-transfer/profile-project-domain-state.ts
 13 src/main/orca-profiles/project-transfer/profile-project-move-intent.ts
 2 src/main/orca-profiles/project-transfer/profile-project-move-record.ts
-15 src/main/orca-profiles/project-transfer/profile-project-state-file.ts
+14 src/main/orca-profiles/project-transfer/profile-project-state-file.ts
 2 src/main/orca-profiles/project-transfer/profile-project-transfer-migration.ts
 13 src/main/orca-profiles/project-transfer/profile-project-transfer.ts
 2 src/main/orca-profiles/storage/new-profile-state.ts
@@ -849,8 +843,6 @@
 3 src/main/orcad/serve-startup/orcad-command-startup.ts
 2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
 3 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes, and the activation lock around the Bun pair record
-2 src/main/orcad/updates/orcad-standalone-slot-gc.ts # moved from orcad-remote-updater-staging.ts (its row went 4 to 2)
-1 src/main/orcad/updates/orcad-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
 1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
@@ -915,7 +907,7 @@
 5 src/main/persistence/profile-state/documents/profile-state-document-reader.ts
 22 src/main/persistence/profile-state/documents/profile-state-documents.ts
 8 src/main/persistence/profile-state/documents/profile-state-domain-reader.ts
-12 src/main/persistence/profile-state/documents/profile-state-domain-writes.ts
+11 src/main/persistence/profile-state/documents/profile-state-domain-writes.ts
 7 src/main/persistence/profile-state/legacy-json/profile-state-authority-exports.ts
 5 src/main/persistence/profile-state/legacy-json/profile-state-json-acceptance.ts
 8 src/main/persistence/profile-state/legacy-json/profile-state-recovery.ts
@@ -1016,7 +1008,7 @@
 1 src/main/rate-limits/service/service-full-cycle-application.ts
 1 src/main/rate-limits/service/service-state.ts
 1 src/main/remote-policies/release-asset-policy-live-update.ts
-4 src/main/ripgrep/bundled-ripgrep-path.ts
+2 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/ripgrep/bundled-ripgrep-spawn.ts
 1 src/main/ripgrep/bundled-ripgrep-text-search.ts
 2 src/main/runtime/agent-senders/agent-sender-principals.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
@@ -1037,7 +1029,7 @@
 1 src/main/runtime/client/settings/runtime-client-settings-hook-reconcile.ts # existing isWslHostOrcadProcess check moved here from runtime-client-settings.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
-1 src/main/runtime/files/paths/orca-runtime-read-kitty-file.ts
+1 src/main/runtime/files/paths/runtime-kitty-file-reader.ts
 1 src/main/runtime/files/staged-file-saves.ts
 16 src/main/runtime/host-instance-identity.ts
 1 src/main/runtime/hosts/platform-probe/host-descriptor.ts
@@ -1225,7 +1217,8 @@
 1 src/main/ssh/system-transport/ssh-transport-selection.ts
 3 src/main/ssh/system-transport/system-ssh-args.ts
 1 src/main/ssh/system-transport/system-ssh-binary.ts
-4 src/main/ssh/system-transport/system-ssh-command.ts
+2 src/main/ssh/system-transport/system-ssh-command.ts
+2 src/main/ssh/system-transport/system-ssh-termination.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); then one process handle per ended ssh (microseconds)
 3 src/main/ssh/targets/ssh-connection-store.ts
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
@@ -1267,7 +1260,7 @@
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
 3 src/main/startup/runtime-startup/main-process-runtime-service.ts
 1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts
-3 src/main/startup/serve-launch/main-process-serve.ts
+2 src/main/startup/serve-launch/main-process-serve.ts
 3 src/main/startup/serve-launch/serve-cli-registration.ts
 1 src/main/startup/serve-launch/serve-user-data-path-guard.ts
 3 src/main/startup/shell-environment/windows-shell-path-hydration.ts
@@ -1335,7 +1328,7 @@
 2 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
-4 src/main/workspace-hooks/hooks.ts
+2 src/main/workspace-hooks/hooks.ts
 3 src/main/workspace-hooks/issue-command-file.ts
 6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
@@ -1385,7 +1378,7 @@
 1 src/main/wsl/host-lifecycle/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 2 -> 1): one small JSON save per host connect, 15-min relearn, forget or due wake, never per keystroke or stream chunk
 3 src/main/wsl/host-lifecycle/wsl-host-connector.ts
-6 src/main/wsl/host-lifecycle/wsl-host-kept-for-peers.ts
+5 src/main/wsl/host-lifecycle/wsl-host-kept-for-peers.ts
 2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
 1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
@@ -1425,7 +1418,7 @@
 4 src/shared/agent-hook-listener/transport/agent-hook-spool.ts
 1 src/shared/agent-hook-listener/transport/endpoint-publication.ts
 2 src/shared/agent-launch/plugins/opencode/opencode-installed-plugin.ts
-4 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
+3 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 9 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
@@ -1460,7 +1453,7 @@
 1 src/shared/secure-storage/bounded-secure-json-file.ts
 4 src/shared/secure-storage/secure-file-async-write.ts # Windows compatible async path moves handle.sync and retry backoff off-thread; retains in-process DACL create and guarded renameSync
 21 src/shared/secure-storage/secure-file.ts # renameFileWithWindowsRetry replaces bare renameSync; recordPublishedSecureFile shared with Windows async publish
-6 src/shared/secure-storage/secure-path-windows-acl.ts
+5 src/shared/secure-storage/secure-path-windows-acl.ts
 2 src/shared/secure-storage/windows-security-addon.ts
 3 src/shared/shell/command-resolution/cli-fs-reads.ts # sync runner for CLI lookups; isNativeExecutable moved here from node-cli-command-resolution (16 -> 13) so withCliRuntimeOnPath has an async form
 10 src/shared/shell/command-resolution/node-cli-command-resolution.ts
