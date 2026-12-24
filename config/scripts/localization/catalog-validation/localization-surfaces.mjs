@@ -9,6 +9,7 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const GOOGLE_HOST_COPY = path.join('src', 'shared', 'host-copy', 'google-host-copy-text.ts')
 const REPORTED_SKILL_COPY = path.join(
   'src',
   'shared',
@@ -102,6 +103,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY,
+      GOOGLE_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
@@ -181,6 +183,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY,
+      GOOGLE_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
