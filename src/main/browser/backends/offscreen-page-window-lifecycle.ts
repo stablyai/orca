@@ -3,7 +3,6 @@ import { BrowserWindow } from 'electron'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
-import { browserPageAttachFailureReason } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BrowserError } from '../browser-error'
 import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
@@ -138,21 +137,6 @@ export async function prepareOffscreenProfile<T>(
         assertOffscreenSessionReady(profile.partition)
         break
       } catch (error) {
-        const reason = browserPageAttachFailureReason(error)
-        if (reason === 'keychain_locked') {
-          throw new BrowserError(
-            'browser_session_cookie_restore_unread',
-            'Cannot read saved cookies. Unlock the host’s keychain and try again.'
-          )
-        }
-        if (reason === 'keychain_unavailable') {
-          throw new BrowserError(
-            'browser_session_cookie_restore_unread',
-            process.platform === 'linux'
-              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, restart Orca with the matching --password-store setting, then try again.'
-              : 'Cannot read saved cookies. Unlock the host’s login keychain, restart orca serve from a signed-in desktop session, then try again.'
-          )
-        }
         if (!(error instanceof CookieClearInProgress)) {
           throw error
         }

@@ -1,3 +1,4 @@
+import type { TargetAccount } from '../agent-session/launch/structured-agent-account-route'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import type { paneAgentIdentity } from '../../agent-hooks/server/pane-agent-identity'
 import type {
@@ -107,7 +108,9 @@ export type RuntimeConstructionDependencies = {
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
-    assertHome?: (home: string | null) => void
+    targetAccount?: TargetAccount
+    onVerified?: (check: (path: string | null) => Promise<void>) => void
+    assertHome?: (home: string | null) => void | Promise<void>
     reusePreparedLaunch?: boolean
     launchEnv: NodeJS.ProcessEnv
     pollWindowsSandboxMarker?: boolean

@@ -14,6 +14,7 @@ import {
   clearRuntimeCompatibilityCache,
   markRuntimeEnvironmentCompatible
 } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { assertRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -309,7 +310,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     } catch (err) {
       console.error('Failed to switch runtime environment:', err)
       toast.error(translate('auto.store.slices.settings.e12dab333b', 'Failed to switch servers'), {
-        description: err instanceof Error ? err.message : String(err)
+        description: readIpcErrorDetail(err) ?? (err instanceof Error ? undefined : String(err))
       })
       return false
     }

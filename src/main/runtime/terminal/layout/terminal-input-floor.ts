@@ -270,7 +270,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     if (this.isResizeSuppressed()) {
       return false
     }
-    this.freshSubscribeGuard.add(ptyId)
+    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
     try {
       const result = await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
       if (result.ok) {
@@ -278,7 +278,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       }
       return result.ok
     } finally {
-      this.freshSubscribeGuard.delete(ptyId)
+      releaseFreshLayout()
     }
   }
 

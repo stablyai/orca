@@ -13,6 +13,7 @@ import {
   PCM_BYTES_PER_SAMPLE
 } from '../../../src/shared/rpc-contract/speech/speech-params'
 import type { DictationCapture } from '../platform/audio-capture/dictation-capture-contract'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 const WINDOW_MS = 50
 const WINDOW_SAMPLES = (DICTATION_SAMPLE_RATE * WINDOW_MS) / 1000
@@ -40,7 +41,7 @@ type QueuedWindow = { readonly meter: DictationMeterState; readonly durationMs: 
 
 // Measure the 16-bit PCM the phone already streams, so both shells get a level without a native event crossing the page bridge.
 export function createMobileDictationMeter(): MobileDictationMeter {
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   let snapshot = IDLE_METER
   let analyzer: DictationMeterAnalyzerState = createDictationMeterAnalyzerState()
   let sampleClockMs = 0
@@ -56,9 +57,7 @@ export function createMobileDictationMeter(): MobileDictationMeter {
       return
     }
     snapshot = next
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
 
   // Play windows back at the pace they were captured, so a page batch moves the dots smoothly instead of in one jump.
@@ -93,12 +92,7 @@ export function createMobileDictationMeter(): MobileDictationMeter {
   }
 
   return {
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    subscribe: listeners.subscribe,
     getSnapshot: () => snapshot,
     start: () => {
       stop()

@@ -41,6 +41,41 @@ export type LocalChatActions = {
 export const USE_REPLY_REFUSAL =
   "This is the conversation that woke you. Nothing sent. Use `orca bot reply --text '...'` or your final answer."
 
+/** Returns a refusal if the caller aborted the RPC before an outbound mutation started. */
+export function abortedLocalAction(
+  signal: AbortSignal | undefined,
+  nothing = 'Nothing sent.'
+): Extract<ConnectorActionResponse, { ok: false }> | null {
+  return signal?.aborted
+    ? { ok: false, refusal: 'request_aborted', message: `Request cancelled. ${nothing}` }
+    : null
+}
+
+/** Resolves a running local connector host, lazily starting it if configured on this host. */
+export async function resolveLocalActionHost<THost>(
+  live: unknown,
+  lifecycle: { startIfConfigured(): Promise<unknown> } | null | undefined,
+  isHost: (value: unknown) => value is THost
+): Promise<THost | null> {
+  const candidate = live ?? (await lifecycle?.startIfConfigured().catch(() => null))
+  return isHost(candidate) ? candidate : null
+}
+
+/** Wraps a local chat-action adapter so its implementation module loads only once configured or invoked. */
+export function createLazyLocalChatActions(
+  source: LocalConnectorSource,
+  isConfigured: (bot: Bot) => boolean,
+  load: () => Promise<LocalChatActions>
+): LocalChatActions {
+  return {
+    source,
+    places: async (bot, runtime) => (isConfigured(bot) ? (await load()).places(bot, runtime) : []),
+    capabilities: async (bot, runtime) =>
+      isConfigured(bot) ? (await load()).capabilities(bot, runtime) : null,
+    act: async (input, context) => (await load()).act(input, context)
+  }
+}
+
 const localAdapters = new Map<LocalConnectorSource, LocalChatActions>()
 
 export function registerLocalChatActions(adapter: LocalChatActions): () => void {

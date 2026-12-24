@@ -14,11 +14,29 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SectionHeader } from '../components/list/ListGroup'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
-import { useSharedNow } from '../hooks/use-now'
+import { agentRowStateDecaysAfter } from '../../../src/shared/agent-status/presentation/agent-row-decay-state'
+import { useSharedNowSnapshot } from '../hooks/use-now'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
+import { BOT_LANE } from './BotFace'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
+
+function useNeedsYouCount(needs: NonNullable<WorktreeRowView['botsPaused']>['needs']) {
+  const canExpire = needs.some(({ agents }) =>
+    agents.some(
+      (row) =>
+        (row.state === 'blocked' || row.state === 'waiting') &&
+        agentRowStateDecaysAfter(row) !== undefined
+    )
+  )
+  return useSharedNowSnapshot(
+    30_000,
+    (now) =>
+      needs.reduce((sum, fact) => sum + mobileBotRowNeedsYou(fact.line, fact.agents, now), 0),
+    canExpire
+  )
+}
 
 /** The Bots section's header: the same header as a project's, with "+" before its chevron. */
 export function MobileBotsSectionHeader({
@@ -38,7 +56,6 @@ export function MobileBotsSectionHeader({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const now = useSharedNow(30_000)
   const reducedMotion = useReduceMotion()
   const addRef = useRef<HostInstance | null>(null)
   const facts = section.botPreview ?? []
@@ -49,10 +66,7 @@ export function MobileBotsSectionHeader({
   const collapsed = canCollapse && savedCollapsed
   const preview = summarizeBotPreview(facts)
   // Folded, the rows' own Needs you counts add up here; else whether any works. Unfolded, the rows say it.
-  const needsYou = facts.reduce(
-    (sum, bot) => sum + mobileBotRowNeedsYou(bot.needs.line, bot.needs.agents, now),
-    0
-  )
+  const needsYou = useNeedsYouCount(facts.map((bot) => bot.needs))
   const mark = !collapsed ? null : needsYou > 0 ? (
     <MobileBotNeedsYouCount count={needsYou} />
   ) : preview.working > 0 ? (
@@ -103,8 +117,7 @@ export function MobileBotsSectionHeader({
   return (
     <SectionHeader
       title={t('bots.section.title', 'Bots')}
-      count={count > 0 ? count : undefined}
-      disclosureBand
+      variant="prominent"
       titleAccessory={indicator}
       trailing={mark}
       action={action}
@@ -170,13 +183,7 @@ export function MobileBotsPausedHeader({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const now = useSharedNow(30_000)
-  const needsYou = facts.open
-    ? 0
-    : facts.needs.reduce(
-        (sum, needs) => sum + mobileBotRowNeedsYou(needs.line, needs.agents, now),
-        0
-      )
+  const needsYou = useNeedsYouCount(facts.open ? [] : facts.needs)
   const title = t('bots.list.paused', 'Paused')
   return (
     <Pressable
@@ -207,7 +214,7 @@ export function MobileBotsPausedHeader({
           <View style={styles.faces}>
             {facts.faces.map(({ id, avatar }, index) => (
               <View key={id} style={[styles.face, index > 0 && styles.faceOverlap]}>
-                <MobileBotAvatar avatar={avatar} size={PAUSED_FACE} />
+                <MobileBotAvatar avatar={avatar} size={PAUSED_FACE} circular />
               </View>
             ))}
           </View>
@@ -222,8 +229,8 @@ const PAUSED_FACE = 18
 const HEADER_ICON_SIZE = 16
 const SPINNER_SIZE = 14
 
-// Where a bot row's name starts: its padding, the 32 pt picture and its gap.
-const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
+// Where a bot row's name starts: its padding, its face's lane and the gap.
+const BOT_ROW_TEXT_INSET = spacing.lg + BOT_LANE + spacing.md
 // A 44 pt target around the 18 pt header line that leaves the header's height alone.
 const ADD_TARGET = 44
 const ADD_OVERHANG = -(ADD_TARGET - type.sectionHeader.lineHeight) / 2
@@ -278,6 +285,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   spacer: { flex: 1 },
   faces: { flexDirection: 'row' },
   // A ring in the list's colour keeps the overlapping faces apart.
-  face: { borderWidth: 2, borderColor: colors.bgBase, borderRadius: PAUSED_FACE / 4 + 2 },
+  face: { borderWidth: 2, borderColor: colors.bgBase, borderRadius: PAUSED_FACE },
   faceOverlap: { marginLeft: -6 }
 }))

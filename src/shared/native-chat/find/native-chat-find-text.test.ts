@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../native-chat-types'
+import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import {
   nativeChatFindMessageText,
   nativeChatFindSource,
@@ -56,4 +57,22 @@ describe('nativeChatFindSource with carded text attachments', () => {
     expect(nativeChatFindMessageText(message('assistant', `@${dir}/orca-paste-1.txt`))).toBe('')
     expect(nativeChatFindMessageText(message('user', `@${dir}/report.pdf`))).toBe('')
   })
+})
+
+it('reads a Claude Code insight as the callout the transcript draws', () => {
+  const reply = [
+    'Done.',
+    '`★ Insight ─────────────────────────────────────`',
+    '- first',
+    '- second',
+    '`─────────────────────────────────────────────────`',
+    'After'
+  ].join('\n')
+  expect(nativeChatFindText(reply).split(NATIVE_CHAT_FIND_SEGMENT_BREAK)).toEqual([
+    'Done.',
+    'Insight',
+    'first',
+    'second',
+    'After'
+  ])
 })

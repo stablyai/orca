@@ -43,6 +43,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { createHostSidecarPromptSuggestions } from '../../../native-chat/prompt-suggestions/structured-prompt-suggestion-host-factory'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -95,6 +96,7 @@ export async function installOnJournal(
   host = new StructuredAgentSessionHost({
     store,
     adapter,
+    sidecarPromptSuggestions: createHostSidecarPromptSuggestions(deps, store, adapter, () => host),
     nameProviderConversation: (record) => {
       if (!isReadOnly(record.sessionId)) {
         void providerNaming.push(record, true)
@@ -108,11 +110,15 @@ export async function installOnJournal(
     ...(deps.assertQueuedMessageAllowed
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
+    ...(deps.restartContinued ? { restartContinued: deps.restartContinued } : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.createWorkspacePathResolver
+      ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
+      : {}),
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
@@ -125,6 +131,7 @@ export async function installOnJournal(
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.onContextCleared ? { onContextCleared: deps.onContextCleared } : {}),
     ...(deps.resolveDefaultTargetSelection
       ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
       : {}),
@@ -137,11 +144,10 @@ export async function installOnJournal(
     },
     observeCommittedRows: observePRWatchCommittedRows,
     onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
+    onSessionAtRest: deps.onSessionAtRest,
     bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
-    ...(deps.sessionMembershipCurrent
-      ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
-      : {}),
+    sessionMembershipCurrent: deps.sessionMembershipCurrent,
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
@@ -212,6 +218,20 @@ export async function installOnJournal(
   let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
+  const stopOwnedWork = (): Promise<void> => {
+    stopAccountRecovery?.()
+    stopCodexProofPruning()
+    turnAttention?.stop()
+    stopTurnAttention?.()
+    const namingStopped = providerNaming.stop()
+    detachCatalog?.()
+    stopCommands?.()
+    stopChatFileSweep?.()
+    deps.turnContext?.dispose?.()
+    deps.attentionDelivery?.clear()
+    host?.deps.sidecarPromptSuggestions?.dispose()
+    return namingStopped
+  }
   try {
     stopAccountRecovery = subscribeAccountRecoveryFeed(
       host,
@@ -268,16 +288,7 @@ export async function installOnJournal(
     setStructuredAgentSessionHost(host)
     turnAttention?.start()
   } catch (error) {
-    stopAccountRecovery?.()
-    stopCodexProofPruning()
-    turnAttention?.stop()
-    stopTurnAttention?.()
-    detachCatalog?.()
-    stopCommands?.()
-    stopChatFileSweep?.()
-    deps.turnContext?.dispose?.()
-    deps.attentionDelivery?.clear()
-    await providerNaming.stop()
+    await stopOwnedWork()
     throw error
   }
   return {
@@ -290,18 +301,6 @@ export async function installOnJournal(
       store,
       deps.logger
     ),
-    stopBackgroundWork: () => {
-      stopAccountRecovery?.()
-      stopCodexProofPruning()
-      turnAttention?.stop()
-      stopTurnAttention?.()
-      const namingStopped = providerNaming.stop()
-      detachCatalog?.()
-      stopCommands?.()
-      stopChatFileSweep?.()
-      deps.turnContext?.dispose?.()
-      deps.attentionDelivery?.clear()
-      return namingStopped
-    }
+    stopBackgroundWork: stopOwnedWork
   }
 }

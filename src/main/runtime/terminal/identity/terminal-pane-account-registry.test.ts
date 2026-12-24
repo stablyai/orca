@@ -11,7 +11,10 @@ import {
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
 } from './terminal-pane-account-registry'
-import { matchTerminalPaneAccount } from './terminal-pane-account-match'
+import {
+  createPersistedPaneAccountOps,
+  matchTerminalPaneAccount
+} from './terminal-pane-account-match'
 import { appendBatch } from './terminal-pane-account-storage'
 import type * as Storage from './terminal-pane-account-storage'
 import {
@@ -88,13 +91,19 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     for (const mismatch of [
       { incarnationId: 'inc-reused' },
       { launchTokenHash: 'hash-foreign' },
-      { sessionId: 'sess-foreign' }
+      { incarnationId: 'inc-reused', sessionId: 'sess-foreign' },
+      { launchTokenHash: 'hash-foreign', sessionId: 'sess-foreign' }
     ]) {
       expect(matchTerminalPaneAccount(record, { ...identity, ...mismatch })).toEqual({
         matched: false,
         hasRecord: true
       })
     }
+    expect(matchTerminalPaneAccount(record, { ...identity, sessionId: 'sess-next' })).toEqual({
+      matched: false,
+      hasRecord: true,
+      sameTerminal: { accountId: null }
+    })
 
     // Teardown clears persisted record.
     forgetTerminalPaneAccount('pty-1')
@@ -206,5 +215,97 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     // When early startup returned before PTY hydration, marking unhydrated allows one post-hydration retry.
     outcomes.get('pane-a')!.unhydrated = true
     expect(isTerminalOutcomeHandled(outcomes.get('pane-a'), replayedRow)).toBe(false)
+  })
+
+  it('matches moved panes by leaf UUID for pre-upgrade records while still refusing different processes or leaves', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-pane-move-'))
+    const leaf = '65d25c4b-e211-4572-ba1d-58df10dbb08f'
+    const otherLeaf = '99999999-e211-4572-ba1d-58df10dbb08f'
+    const oldPane = `08246227-92a4-4d56-9b8c-64bde6f3a2cb:${leaf}`
+    const newPane = `595d32b9-687a-47b7-b8ef-c0372075dea2:${leaf}`
+    const otherPane = `595d32b9-687a-47b7-b8ef-c0372075dea2:${otherLeaf}`
+
+    // Pre-fix v1 snapshot on disk with the original tab ID before the pane was dragged.
+    writeFileSync(
+      join(tempDir, 'terminal-pane-accounts.json'),
+      JSON.stringify({
+        version: 1,
+        panes: {
+          'pty-codex': {
+            provider: 'codex',
+            paneKey: oldPane,
+            incarnationId: 'inc-codex',
+            launchTokenHash: 'tok-codex',
+            accountId: 'acct-codex-a',
+            sessionId: 'sess-codex'
+          },
+          'pty-claude': {
+            provider: 'claude',
+            paneKey: oldPane,
+            incarnationId: 'inc-claude',
+            launchTokenHash: 'tok-claude',
+            accountId: 'acct-claude-a',
+            sessionId: 'sess-claude'
+          },
+          'pty-agy': {
+            provider: 'antigravity',
+            paneKey: oldPane,
+            incarnationId: 'inc-agy',
+            launchTokenHash: 'tok-agy',
+            accountId: 'acct-agy-a',
+            sessionId: 'sess-agy'
+          }
+        }
+      })
+    )
+    await warmTerminalPaneAccounts()
+
+    const cases = [
+      ['codex', 'pty-codex', 'inc-codex', 'tok-codex', 'acct-codex-a', 'sess-codex'],
+      ['claude', 'pty-claude', 'inc-claude', 'tok-claude', 'acct-claude-a', 'sess-claude'],
+      ['antigravity', 'pty-agy', 'inc-agy', 'tok-agy', 'acct-agy-a', 'sess-agy']
+    ] as const
+
+    for (const [provider, ptyId, incarnationId, launchTokenHash, accountId, sessionId] of cases) {
+      const record = peekTerminalPaneAccount(ptyId)
+      const movedIdentity = {
+        provider,
+        paneKey: newPane,
+        incarnationId,
+        launchTokenHash,
+        sessionId
+      }
+      expect(matchTerminalPaneAccount(record, movedIdentity)).toEqual({
+        matched: true,
+        accountId
+      })
+      for (const bad of [
+        { paneKey: otherPane },
+        { paneKey: 'legacy-other' },
+        { incarnationId: 'inc-other' },
+        { incarnationId: null },
+        { launchTokenHash: 'tok-other' }
+      ]) {
+        expect(matchTerminalPaneAccount(record, { ...movedIdentity, ...bad })).toEqual({
+          matched: false,
+          hasRecord: true
+        })
+      }
+      expect(
+        matchTerminalPaneAccount(record, { ...movedIdentity, sessionId: 'sess-other' })
+      ).toEqual({ matched: false, hasRecord: true, sameTerminal: { accountId } })
+    }
+
+    // note() after a tab move preserves existing launchTokenHash when hooks have no hydrated hash.
+    const ptys = new Map([['pty-claude', { incarnationId: 'inc-claude' }]])
+    const ops = createPersistedPaneAccountOps(ptys, () => ({ paneKey: newPane }), {
+      getHydratedLaunchTokenHashForPaneKey: () => undefined
+    })
+    ops.note('claude', 'pty-claude', 'acct-claude-b', 'sess-claude')
+    expect(peekTerminalPaneAccount('pty-claude')).toMatchObject({
+      paneKey: newPane,
+      accountId: 'acct-claude-b',
+      launchTokenHash: 'tok-claude'
+    })
   })
 })

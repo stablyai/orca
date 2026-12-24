@@ -17,9 +17,8 @@ import {
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
-  postTelegramPrompt,
+  handleTelegramPromptSeamEvent,
   resolveTelegramCallback,
-  retireTelegramPrompts,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import {
@@ -37,6 +36,7 @@ import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
+import { telegramStatusText } from './telegram-turn-status'
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -45,6 +45,7 @@ export type TelegramBridgeDeps = {
   getClient: (id: string) => TelegramBotApiClient | null
   listConnectedBotIds: () => string[]
   getBotForTelegramId: (id: string) => Bot | null
+  getInstallationId?: (id: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
   statusThrottleMs?: number
@@ -195,7 +196,8 @@ export class TelegramBridge {
           host: this.deps.host,
           resolveStop: (token) => this.turnUi.resolveStopByToken(token),
           prompts: this.prompts,
-          answering: this.answering
+          answering: this.answering,
+          stateStore: this.deps.stateStore
         })
       : Promise.resolve()
   }
@@ -242,7 +244,7 @@ export class TelegramBridge {
         telegramBotId: id,
         client,
         getBot: () => this.deps.getBotForTelegramId(id),
-        finishSlot: (extId, count, ids) => finishTelegramTurns(this.turnUi, extId, count, ids),
+        finishSlot: (extId, ids) => finishTelegramTurns(this.turnUi, extId, ids),
         clearAckReactions: (deliveryIds) => this.ackReactions.clear(id, deliveryIds),
         progress: this.progress,
         onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
@@ -288,10 +290,7 @@ export class TelegramBridge {
     }
     if (
       client &&
-      (await this.prompts.handle(event, {
-        post: (p) => postTelegramPrompt(client, this.deps.stateStore, target, externalId, p),
-        retire: (cards, why) => retireTelegramPrompts(client, cards, why)
-      }))
+      (await handleTelegramPromptSeamEvent(this.prompts, client, this.deps, target, event))
     ) {
       return
     }
@@ -300,7 +299,7 @@ export class TelegramBridge {
       return finishAdmittedTelegramTurns({ ...shared, botId: target.telegramBotId })
     }
     if (event.kind === 'activity' && client) {
-      await this.turnUi.handleActivity(externalId, event.text || 'Working on it…', event.turnId)
+      await this.turnUi.handleActivity(externalId, telegramStatusText(event), event.turnId)
     } else if (event.kind === 'turn-ended') {
       await settleTelegramTurnEnd({
         ...shared,
@@ -310,6 +309,7 @@ export class TelegramBridge {
         bot: this.deps.getBotForTelegramId(target.telegramBotId),
         event,
         hasJournal: Boolean(this.deps.replyJournal?.()),
+        now: this.now,
         drainReplies: (botId) => this.drainReplies(botId)
       })
     }

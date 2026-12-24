@@ -24,7 +24,6 @@ import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
 import {
-  anySleepKeyNames,
   hostSleepKey,
   listSleepWorkspaceId,
   resolveSleepScope
@@ -270,11 +269,9 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     awake?: boolean
   ): boolean {
     if (!hostId) {
-      const states = this.terminalSleepStateByHostWorktree
-      return anySleepKeyNames(
-        states.keys(),
+      return this.terminalSleepStateByHostWorktree.hasWorktree(
         worktreeId,
-        awake ? (key) => !states.get(key)?.workerRelease?.stopped : undefined
+        awake ? (state) => !state.workerRelease?.stopped : undefined
       )
     }
     const state = this.terminalSleepStateByHostWorktree.get(hostSleepKey(hostId, worktreeId))
