@@ -50,6 +50,7 @@ it('keeps a relayed host’s other terminals live, both ways, when one terminal 
   cleanups.push(() => laptop.close())
 
   const events: unknown[] = []
+  const errorFrames: [number, string][] = []
   let output = ''
   let closed = false
   const ready = Promise.withResolvers<void>()
@@ -66,6 +67,8 @@ it('keeps a relayed host’s other terminals live, both ways, when one terminal 
         const frame = decodeTerminalStreamFrame(bytes)
         if (frame?.streamId === STAYING && frame.opcode === TerminalStreamOpcode.Output) {
           output += decodeTerminalStreamText(frame.payload)
+        } else if (frame?.opcode === TerminalStreamOpcode.Error) {
+          errorFrames.push([frame.streamId, decodeTerminalStreamText(frame.payload)])
         }
       },
       onError: () => {},
@@ -101,16 +104,14 @@ it('keeps a relayed host’s other terminals live, both ways, when one terminal 
   })
 
   await runtime.onPtyExit('pty-ending', 0)
-  await vi.waitFor(() =>
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: 'error',
-        // Older windows retry most other wordings at once, without end.
-        message: 'terminal_handle_stale',
-        ended: { streamId: ENDING, verdict: 'exited' }
-      })
-    )
-  )
+  await vi.waitFor(() => {
+    expect(events).toContainEqual({
+      type: 'terminal-ended',
+      ended: { streamId: ENDING, verdict: 'exited' }
+    })
+    // Older windows retry most other wordings at once, without end.
+    expect(errorFrames).toEqual([[ENDING, expect.stringContaining('terminal_handle_stale')]])
+  })
 
   runtime.onPtyData('pty-staying', 'still here', 1)
   send(TerminalStreamOpcode.Input, STAYING, encodeTerminalStreamText('ls\r'))

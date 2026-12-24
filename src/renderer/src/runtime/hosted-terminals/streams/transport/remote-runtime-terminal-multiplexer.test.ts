@@ -73,13 +73,10 @@ it.each(['end', 'early end', 'end on a shared channel', 'transport close'])(
           if (termination === 'transport close') {
             callbacks.onClose?.()
           } else if (termination === 'end on a shared channel') {
-            // An older relay renumbered the outer id, never the nested one.
             callbacks.onResponse({
               ok: true,
               result: {
-                type: 'error',
-                streamId: 9,
-                message: 'terminal_handle_stale',
+                type: 'terminal-ended',
                 ended: { streamId: 1, verdict: 'exited' }
               }
             })
@@ -202,18 +199,24 @@ it('stops one ended terminal from cutting off the others again on a host that cl
     stream.onResponse({ ok: true, result: { type: 'end', streamId, closedChannel: true } })
     stream.onClose?.()
   }
+  await watch('exited')
   await watch('ended')
   await watch('live')
   // An older relay renumbers event ids; `subscribed` names the terminal each id stands for.
+  for (const [streamId, terminal] of [
+    [2, 'exited'],
+    [3, 'ended'],
+    [1, 'live']
+  ]) {
+    streams[0]!.onResponse({ ok: true, result: { type: 'subscribed', streamId, terminal } })
+  }
+  // A nested id is never renumbered.
   streams[0]!.onResponse({
     ok: true,
-    result: { type: 'subscribed', streamId: 2, terminal: 'ended' }
+    result: { type: 'terminal-ended', ended: { streamId: 1, verdict: 'exited' } }
   })
-  streams[0]!.onResponse({
-    ok: true,
-    result: { type: 'subscribed', streamId: 1, terminal: 'live' }
-  })
-  endOneTerminal(streams[0]!, 2)
+  expect(heard.splice(0)).toEqual(['exited ended'])
+  endOneTerminal(streams[0]!, 3)
   expect(heard).toEqual(['ended ended', 'live cut true'])
 
   await watch('live')

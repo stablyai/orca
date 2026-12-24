@@ -1,3 +1,9 @@
+import {
+  encodeTerminalStreamFrame,
+  encodeTerminalStreamText,
+  TerminalStreamOpcode
+} from './terminal-stream-protocol'
+
 export type TerminalStreamEndVerdict = 'exited' | 'unverifiable'
 
 export function parseTerminalStreamEndVerdict(value: unknown): TerminalStreamEndVerdict {
@@ -23,16 +29,28 @@ export function markTerminalStreamEndClosedChannel(end: TerminalStreamEnd) {
   return { ...end, closedChannel: true }
 }
 
-/** One terminal's end on a shared binary channel. Every hop closes the channel on `type: 'end'`, so it
- *  goes as an error older windows know: stale waits for a new terminal, no-PTY retries with backoff. */
+/** One terminal's end on a shared binary channel, where every hop closes the channel on `type: 'end'`.
+ *  The id is nested because older relays renumber a top-level one; older windows ignore this event. */
 export function channelTerminalStreamEnd({ streamId, verdict }: TerminalStreamEnd) {
-  return {
-    type: 'error',
+  return { type: 'terminal-ended', ended: { streamId, verdict } }
+}
+
+const OLDER_WINDOW_END_SUFFIX = ' (terminal ended)'
+
+/** The same end for older windows, as an error frame since relays never renumber binary frames.
+ *  Stale waits for a new terminal; no-PTY retries with backoff. Other wordings retry at once. */
+export function olderWindowTerminalStreamEnd({ streamId, verdict }: TerminalStreamEnd): Uint8Array {
+  const code = verdict === 'exited' ? 'terminal_handle_stale' : 'no_connected_pty'
+  return encodeTerminalStreamFrame({
+    opcode: TerminalStreamOpcode.Error,
     streamId,
-    message: verdict === 'exited' ? 'terminal_handle_stale' : 'no_connected_pty',
-    // Nested, since older relays renumber a top-level streamId.
-    ended: { streamId, verdict }
-  }
+    seq: 0,
+    payload: encodeTerminalStreamText(code + OLDER_WINDOW_END_SUFFIX)
+  })
+}
+
+export function isOlderWindowTerminalStreamEnd(message: string): boolean {
+  return message.endsWith(OLDER_WINDOW_END_SUFFIX)
 }
 
 /** The end a `channelTerminalStreamEnd` event carries, or null for any other event. */

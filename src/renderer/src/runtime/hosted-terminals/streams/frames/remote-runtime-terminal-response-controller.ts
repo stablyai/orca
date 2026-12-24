@@ -67,11 +67,10 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
       return
     }
     let event: TerminalMultiplexEvent
-    let endedOnChannel = false
+    let channelEnd: ReturnType<typeof readChannelTerminalStreamEnd>
     try {
       const received = unwrapRuntimeRpcResult(response) as TerminalMultiplexEvent
-      const channelEnd = readChannelTerminalStreamEnd(received)
-      endedOnChannel = channelEnd !== null
+      channelEnd = readChannelTerminalStreamEnd(received)
       event = channelEnd ?? received
     } catch (error) {
       this.failConnection(error instanceof Error ? error : new Error(String(error)))
@@ -87,13 +86,16 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
     if (!('streamId' in event) || typeof event.streamId !== 'number') {
       return
     }
+    let endedOnChannel = channelEnd !== null
     if ('closedChannel' in event && event.closedChannel === true) {
       endedOnChannel = true
       this.onSharedStreamCut?.(this.environmentId)
     }
     const stream = this.soleTerminal
       ? this.streams.values().next().value
-      : this.eventStreamIds.find(event, event.streamId, this.streams)
+      : channelEnd // no relay renumbers its nested id
+        ? this.streams.get(channelEnd.streamId)
+        : this.eventStreamIds.find(event, event.streamId, this.streams)
     if (!stream) {
       return
     }

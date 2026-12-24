@@ -37,7 +37,8 @@ import {
 import type { OpenedBinaryChannel } from './runtime-binary-channels'
 import {
   channelTerminalStreamEnd,
-  isTerminalStreamEnd
+  isTerminalStreamEnd,
+  olderWindowTerminalStreamEnd
 } from '../../../../shared/terminal/stream/terminal-stream-end-verdict'
 import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
 import {
@@ -212,13 +213,15 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
         device.view && answer.ok
           ? { ...answer, result: homeAnswerToView(answer.result, device.view) }
           : answer
+      const ended =
+        channel && viewed.ok && isTerminalStreamEnd(viewed.result) ? viewed.result : null
       const response =
-        channel && viewed.ok && isTerminalStreamEnd(viewed.result)
-          ? { ...viewed, result: channelTerminalStreamEnd(viewed.result) }
-          : viewed
+        ended && viewed.ok ? { ...viewed, result: channelTerminalStreamEnd(ended) } : viewed
       const whole = replyForRequest(JSON.stringify(response))
       if (!whole || !response.ok || !response.streaming || isEndResult(response.result)) {
         channel?.release()
+      } else if (ended) {
+        channel?.sendBinary(olderWindowTerminalStreamEnd(ended))
       }
     }
     // A stream on a binary channel is its own connection, as if it had a socket of its own.
