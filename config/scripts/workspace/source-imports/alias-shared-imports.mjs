@@ -33,7 +33,7 @@ function isModuleSpecifier(node, source) {
   )
 }
 
-export function aliasSharedImports(file, contents, exists) {
+function aliasSharedImports(file, contents, exists) {
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
   const edits = []
   const visit = (node) => {
