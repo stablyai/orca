@@ -17,7 +17,7 @@ import {
   readHookTrustEntries,
   upsertHookTrustEntries,
   type CodexEventLabel,
-  type CodexTrustEntry
+  type CodexHookTrustWrite
 } from '../toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
@@ -28,7 +28,7 @@ import {
 } from '../identity/codex-trust-identity'
 import {
   CODEX_EVENT_NAME_BY_LABEL,
-  createCodexHookTrustEntry,
+  createCodexUserHookEntry,
   getCodexUserHookMirrorSignature,
   getCodexManagedScriptFileName
 } from '../../hooks/definitions/codex-hook-identity'
@@ -176,7 +176,7 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
   }
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
 
-  const promotions: CodexTrustEntry[] = []
+  const promotions: CodexHookTrustWrite[] = []
   for (const [key, state] of runtimeTrust) {
     if (!state.trustedHash) {
       continue
@@ -211,10 +211,10 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
       ? definition.hooks[parsed.handlerIndex]
       : undefined
     // Keep managed-hook trust confined to the runtime home.
-    if (!definition || !hook?.command || isManagedCommand(hook.command)) {
+    if (!definition || !hook || isManagedCommand(hook.command)) {
       continue
     }
-    const runtimeEntry = createCodexHookTrustEntry(
+    const runtimeEntry = createCodexUserHookEntry(
       canonicalRuntimeHooksPath,
       eventName,
       parsed.groupIndex,
@@ -243,7 +243,7 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
 
 // Match by content because runtime positions differ; promote to every identical system hook.
 function collectSystemPromotionTargets(
-  promotions: CodexTrustEntry[],
+  promotions: CodexHookTrustWrite[],
   systemHooksPath: string,
   systemHooks: Record<string, HookDefinition[]>,
   eventName: string,
@@ -262,7 +262,7 @@ function collectSystemPromotionTargets(
       if (isManagedCommand(systemHook.command)) {
         return
       }
-      const systemEntry = createCodexHookTrustEntry(
+      const systemEntry = createCodexUserHookEntry(
         systemHooksPath,
         eventName,
         groupIndex,

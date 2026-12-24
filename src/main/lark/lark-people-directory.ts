@@ -19,6 +19,7 @@ const MAX_MEMBER_CHATS = 20
 type CachedDirectory = {
   members: Map<string, { name: string; appId?: string }>
   groups: ConnectorLarkGroup[]
+  groupsComplete: boolean
   complete: boolean
 }
 
@@ -67,7 +68,7 @@ async function loadDirectory(client: DirectoryClient): Promise<LoadedDirectory> 
       byMemberId.set(openId, member)
     }
   }
-  return { members: byMemberId, groups, complete, hadMemberFailure }
+  return { members: byMemberId, groups, groupsComplete: !hasMore, complete, hadMemberFailure }
 }
 
 function cachedDirectory(
@@ -91,14 +92,15 @@ function cachedDirectory(
       if (directoryByApp.get(appId)?.directory === directory) {
         directoryByApp.delete(appId)
       }
-      return { members: new Map(), groups: [], complete: false }
+      return { members: new Map(), groups: [], groupsComplete: false, complete: false }
     }
   )
   directoryByApp.set(appId, { at: now, directory })
   return directory
 }
 
-export async function listLarkCandidatePeople(
+/** `groupsComplete`: every group the bot is in was listed; `complete` also needs their members. */
+export async function listLarkDirectory(
   host: {
     stateStore: Pick<LarkHostService['stateStore'], 'listSeenPeople'>
     getRestClient: (appId: string) => DirectoryClient | null
@@ -107,7 +109,7 @@ export async function listLarkCandidatePeople(
   ownApps: readonly { appId: string }[],
   query: string,
   now: number = Date.now()
-): Promise<ConnectorLarkPeopleResult> {
+): Promise<ConnectorLarkPeopleResult & { groupsComplete: boolean }> {
   // Never offered: a bot can't ask itself, through this app or another of its own.
   const own = new Set([appId, ...ownApps.map((app) => app.appId)])
   const byId = new Map<string, Omit<ConnectorLarkPerson, 'openId'>>()
@@ -132,5 +134,17 @@ export async function listLarkCandidatePeople(
     (g) =>
       !needle || g.name.toLowerCase().includes(needle) || g.chatId.toLowerCase().includes(needle)
   )
-  return { people, groups, complete: dir?.complete ?? true }
+  return {
+    people,
+    groups,
+    groupsComplete: dir?.groupsComplete ?? false,
+    complete: dir?.complete ?? true
+  }
+}
+
+export async function listLarkCandidatePeople(
+  ...args: Parameters<typeof listLarkDirectory>
+): Promise<ConnectorLarkPeopleResult> {
+  const { people, groups, complete } = await listLarkDirectory(...args)
+  return { people, groups, complete }
 }
