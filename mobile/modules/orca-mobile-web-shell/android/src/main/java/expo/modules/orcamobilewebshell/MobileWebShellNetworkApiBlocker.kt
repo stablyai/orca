@@ -1,6 +1,7 @@
 package expo.modules.orcamobilewebshell
 
 import android.content.Context
+import android.os.Build
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler
@@ -61,13 +62,19 @@ internal val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_BYTES =
 
 private val LEADING_DOCTYPE = Regex("^\uFEFF?\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE)
 
-/** Make the blocker the document's first token after the doctype, so no comment or earlier script can precede it.
+/** Make the fallback blocker the document's first token after the doctype, so no earlier script can precede it.
  * The parser opens html and head around it; the document's own <html> attributes still apply. */
-internal fun withMobileWebShellNetworkApiBlockerScript(document: ByteArray): ByteArray {
+internal fun withMobileWebShellDocumentPrelude(document: ByteArray, blockerInDocument: Boolean): ByteArray {
+  val prelude = buildString {
+    if (blockerInDocument) append("<script src=\"$MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH\"></script>")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      append("<meta name=\"orca-live-input-ime-learning\" content=\"1\">")
+    }
+  }
+  if (prelude.isEmpty()) return document
   val html = document.toString(Charsets.UTF_8)
   val insertAt = LEADING_DOCTYPE.find(html)?.range?.last?.plus(1) ?: 0
-  val tag = "<script src=\"$MOBILE_WEB_SHELL_NETWORK_API_BLOCKER_PATH\"></script>"
-  return (html.substring(0, insertAt) + tag + html.substring(insertAt)).toByteArray(Charsets.UTF_8)
+  return (html.substring(0, insertAt) + prelude + html.substring(insertAt)).toByteArray(Charsets.UTF_8)
 }
 
 /** Requires DOCUMENT_START_SCRIPT; stable WebView has it from Chromium 101.
