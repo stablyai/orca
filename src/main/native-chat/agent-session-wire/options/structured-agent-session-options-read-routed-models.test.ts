@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
@@ -8,7 +11,11 @@ import {
 } from '../../../../shared/agent-launch/model-routes/agent-model-routes'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 import { hostTestRestingOptionsRecord } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
-import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionRecordStore
+} from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { seedTestAgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 
 const sources = normalizeAgentModelRouteSources([
   {
@@ -118,33 +125,22 @@ describe('live ACP Hermes routed models', () => {
     })
   })
 
-  it('keeps crossesAgentModelRoute safety intact for live Hermes model picks', async () => {
-    let record = {
+  it('keeps crossesAgentModelRoute safety intact for live Hermes model picks', async ({
+    onTestFinished
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-routed-model-picks-'))
+    onTestFinished(async () => {
+      await closeTestAgentSessionDatabase(directory)
+      await rm(directory, { recursive: true, force: true })
+    })
+    const record: ReturnType<typeof hostTestRestingOptionsRecord> = {
       ...hostTestRestingOptionsRecord('session-1'),
       provider: 'hermes',
-      options: { model: 'NemoChonk-Nano-95B' } as Readonly<Record<string, string>>
+      options: { model: 'NemoChonk-Nano-95B' }
     }
-    const deps = {
-      store: {
-        getRecord: () => record,
-        replaceSessionOptions: async () => record,
-        updateRecord: async (
-          _sessionId: string,
-          command: Parameters<
-            Parameters<typeof recordStructuredAgentSessionOptionIntent>[0]['store']['updateRecord']
-          >[1]
-        ) => {
-          if (command.kind === 'pick-option') {
-            const picked = pickAgentSessionOption(record, command.args)
-            record = { ...record, options: { ...picked.options } }
-          }
-          return record
-        }
-      } as Parameters<typeof recordStructuredAgentSessionOptionIntent>[0]['store'],
-      agents: {
-        definition: () => hermesDefinition
-      }
-    }
+    await seedTestAgentSessionRecordStore(directory, { records: [record] })
+    const store = await openTestAgentSessionRecordStore(directory)
+    const deps = { store, agents: { definition: () => hermesDefinition } }
     const ctx = {
       sessionId: 'session-1',
       fence: record.lease.runtimeFence,
@@ -158,7 +154,7 @@ describe('live ACP Hermes routed models', () => {
       value: 'Qwen3.8-30B'
     })
     expect(sameSource.ok).toBe(true)
-    expect(record.options?.model).toBe('Qwen3.8-30B')
+    expect(store.getRecord(record.sessionId)?.options?.model).toBe('Qwen3.8-30B')
 
     // Different route source (omniroute): refused.
     const otherSource = await recordStructuredAgentSessionOptionIntent(deps, ctx, {
