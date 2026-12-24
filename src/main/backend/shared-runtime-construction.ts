@@ -183,7 +183,7 @@ export function configureSharedCloudServices(
   options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
-  runtime.setArtifactService(
+  runtime.artifacts.setService(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),

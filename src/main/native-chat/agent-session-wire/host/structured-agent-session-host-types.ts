@@ -112,6 +112,8 @@ export type StructuredAgentSessionChildClose = {
 export type StructuredAgentSessionProviderChild = StructuredAgentSessionProviderChildIdentity & {
   /** No input or authoritative options until host open settles. */
   phase: Provider.StructuredAgentSessionProviderChildPhase
+  /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
+  startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
   readonly startedFor?: string
   /** Launch-time permission mode, memory-only (updated if a first-start Auto falls back to Ask). */

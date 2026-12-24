@@ -10,9 +10,11 @@ const threadFields = (withThreadSubject: boolean): string => `
   comments(first: 100) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} path } }
 `
 export type PRConversationSource = 'comments' | 'reviews' | 'reviewThreads'
+/** Field pairs an older GitHub Enterprise schema may lack. */
+export type PRConversationField = 'threadSubject' | 'hiddenComment'
 
 export function reviewConversationQuery(
-  withThreadSubject: boolean,
+  without: ReadonlySet<PRConversationField>,
   source?: PRConversationSource
 ): string {
   const connection = (name: PRConversationSource): string => {
@@ -21,8 +23,8 @@ export function reviewConversationQuery(
     }
     const fields =
       name === 'reviewThreads'
-        ? threadFields(withThreadSubject)
-        : `${COMMENT_FIELDS}${name === 'reviews' ? ' submittedAt' : ''}`
+        ? threadFields(!without.has('threadSubject'))
+        : `${COMMENT_FIELDS} ${without.has('hiddenComment') ? '' : 'isMinimized minimizedReason'}${name === 'reviews' ? ' submittedAt' : ''}`
     return `${name}(first: 100${source ? ', after: $cursor' : ''}) { ${PAGE_INFO} nodes { ${fields} } }`
   }
   return `query($owner: String!, $repo: String!, $pr: Int!${source ? ', $cursor: String!' : ''}) {
