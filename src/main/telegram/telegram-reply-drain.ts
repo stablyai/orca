@@ -4,7 +4,10 @@ import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
-import { notifyLocalLeaveLineTaken } from '../external-conversations/external-conversation-leave-lines'
+import {
+  leaveLineOutdated,
+  notifyLocalLeaveLineTaken
+} from '../external-conversations/external-conversation-leave-lines'
 import {
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
@@ -224,7 +227,10 @@ async function drainAnswer(
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
     const botName = p.getBot()?.name ?? 'Orca'
-    const sentence = progress.posted ? null : localReplyText(fill, botName, botName)
+    const sentence =
+      progress.posted || leaveLineOutdated({ source: 'telegram', externalId }, first)
+        ? null
+        : localReplyText(fill, botName, botName)
     if (sentence) {
       const durationSec =
         fill.tookMs !== undefined
