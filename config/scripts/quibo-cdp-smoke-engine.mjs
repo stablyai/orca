@@ -114,16 +114,18 @@ function addTicket(state, { title, body = '' }, more = {}) {
 
 const ACTIONS = {
   'tickets.history': (state, [ticketId]) => stepHistory(state, ticketId),
-  'tickets.comments': (_state, [ticketId]) =>
-    ticketId === 't104'
-      ? [
-          {
-            id: 'c1',
-            body: 'Which **staging key** should I use?',
-            createdAt: new Date().toISOString()
-          }
-        ]
-      : [],
+  'tickets.comments': (state, [ticketId]) =>
+    state.comments.filter((comment) => comment.ticketId === ticketId),
+  'tickets.comment': (state, [ticketId, body]) => {
+    const comment = {
+      id: `c${state.comments.length}`,
+      ticketId,
+      body,
+      createdAt: new Date().toISOString()
+    }
+    state.comments.push(comment)
+    return comment
+  },
   'autoStart.get': (state) => ({ enabled: state.autoStart }),
   'autoStart.set': (state, [enabled]) => {
     state.autoStart = enabled
@@ -195,6 +197,14 @@ export function startSmokeEngine(port) {
     tickets: new Map(),
     approvals: new Map(),
     created: [],
+    comments: [
+      {
+        id: 'question',
+        ticketId: 't104',
+        body: 'Which **staging key** should I use?',
+        createdAt: new Date().toISOString()
+      }
+    ],
     members: [],
     autoStart: false
   }

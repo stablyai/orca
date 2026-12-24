@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  QuiboAnswerTicketParams,
   QuiboCancelTicketParams,
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
@@ -48,6 +49,7 @@ import {
   makeQuiboTicketDiagrams,
   postQuiboTicketDiagrams
 } from '../../../../quibo-control-room/ticket-changes/ticket-changes-service'
+import { answerQuiboTicket } from '../../../../quibo-control-room/answer-ticket'
 import { getQuiboTicketComments } from '../../../../quibo-control-room/ticket-comments'
 import { getQuiboTicketSteps } from '../../../../quibo-control-room/ticket-steps'
 import { watchQuiboOrgChanges } from '../../../../quibo-control-room/watch-org-changes'
@@ -188,6 +190,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboLaunchTicketParams,
     handler: async (params) => launchQuiboTicket(params)
+  }),
+  defineMethod({
+    name: 'quibo.answerTicket',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboAnswerTicketParams,
+    handler: async (params) => answerQuiboTicket(params)
   }),
   defineMethod({
     name: 'quibo.cancelTicket',

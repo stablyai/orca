@@ -4,10 +4,12 @@ import { CheckCircle2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatComputerName } from './QuiboTopBar'
+import { QuiboNeedsYouAnswer } from './QuiboNeedsYouAnswer'
 import { QuiboRejectNote } from './QuiboRejectNote'
 import { QuiboSourceActionButton } from './QuiboSourceActionButton'
 import { checkedHttpsUrl, openCheckedUrl } from './quibo-https-url'
 import type { QuiboSourcedApproval, QuiboSourcedTicket, QuiboWorkItems } from './quibo-work-items'
+import type { QuiboShellState } from './use-quibo-shell-state'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 
 /** An item to show; a new object asks again, also for the same item. */
@@ -27,6 +29,7 @@ type QuiboNeedsYouViewProps = {
     note?: string
   ) => void
   onLaunchTicket: (ticket: QuiboSourcedTicket) => void
+  onAnswerTicket: QuiboShellState['answerTicket']
   onRefresh: () => void
 }
 
@@ -40,11 +43,13 @@ export function QuiboNeedsYouView({
   actionNotice,
   onDecide,
   onLaunchTicket,
+  onAnswerTicket,
   onRefresh
 }: QuiboNeedsYouViewProps): React.JSX.Element {
   const t = useTranslate()
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [rejectingId, setRejectingId] = useState<string | null>(null)
+  const [answeringId, setAnsweringId] = useState<string | null>(null)
   const { approvals, gateTickets } = workItems
   const [shownRequest, setShownRequest] = useState<QuiboNeedsYouRequest | null>(null)
   if (request !== shownRequest) {
@@ -56,6 +61,8 @@ export function QuiboNeedsYouView({
     requestedRef.current?.scrollIntoView({ block: 'nearest' })
     requestedRef.current?.focus({ preventScroll: true })
   }, [request])
+  const answers = ({ status, source, heldBy }: QuiboSourcedTicket): boolean =>
+    status === 'needs-owner' && source !== null && !heldBy && snapshot?.actorRole !== 'viewer'
   const rowProps = (key: string): React.ComponentProps<'div'> => {
     const requested = request?.key === key
     return {
@@ -240,6 +247,18 @@ export function QuiboNeedsYouView({
                         {t('quibo.shell.needsYou.openPullRequest', 'Open pull request')}
                       </Button>
                     ) : null}
+                    {answers(ticket) ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-expanded={answeringId === ticket.key}
+                        onClick={() =>
+                          setAnsweringId(answeringId === ticket.key ? null : ticket.key)
+                        }
+                      >
+                        {t('quibo.shell.answer.open', 'Answer')}
+                      </Button>
+                    ) : null}
                     {ticket.status === 'needs-owner' ? (
                       <QuiboSourceActionButton
                         source={ticket.source}
@@ -254,6 +273,13 @@ export function QuiboNeedsYouView({
                     ) : null}
                   </div>
                 </div>
+                {answers(ticket) && answeringId === ticket.key ? (
+                  <QuiboNeedsYouAnswer
+                    ticket={ticket}
+                    syncedAt={snapshot?.syncedAt ?? null}
+                    state={{ busyActionId, actionNotice, answerTicket: onAnswerTicket }}
+                  />
+                ) : null}
                 {isExpanded && ticket.body ? (
                   <pre className="max-h-60 overflow-y-auto scrollbar-sleek rounded-md border border-[#1c1c20] bg-[#101012] p-3 font-mono text-[11.5px] whitespace-pre-wrap text-[#a1a1aa]">
                     {ticket.body}

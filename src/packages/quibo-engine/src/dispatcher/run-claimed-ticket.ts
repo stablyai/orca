@@ -17,6 +17,7 @@ import { positionedPoint } from './resume-point'
 import type { Move, Position } from './position'
 import { moveOn } from './position-moves'
 import { endOfStep, type StepEnd } from './finished-step'
+import { messagesFromPeople } from './ticket-messages'
 import { promptSections } from './verdict'
 import { recordCost, stepRecordId } from './step-records'
 import { explainError, reasonLine, unexplained } from './stop-report'
@@ -198,11 +199,12 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       if (!ours || (!waits && current.status !== 'running')) {
         return
       }
+      const messages = await online(() => messagesFromPeople(context, actor, ticket.id))
       stepRunning = !waits
       budgetStop = null
       const request = {
         ...requestFor(current, step),
-        ...promptSections(position, claim, step, index)
+        ...promptSections(position, claim, step, index, messages)
       }
       session = adopted ?? (await startAgent(context, actor, request))
       adopted = null

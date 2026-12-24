@@ -229,7 +229,7 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await page.getByTestId('quibo-nav-tasks').click()
     })
 
-    await test.step('The bell opens the ticket in the drawer, and Resume launches it', async () => {
+    await test.step('The bell opens the ticket in the drawer, and an answer launches it', async () => {
       const bell = page.getByTestId('quibo-bell')
       await expect(bell).toHaveText('2')
       await bell.click()
@@ -238,8 +238,11 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
         .getByRole('button', { name: 'Rotate staging API keys' })
         .click()
       await expect(drawer.getByRole('heading', { level: 2 })).toHaveText('Rotate staging API keys')
-      await drawer.getByRole('button', { name: 'Resume', exact: true }).click()
-      await expect(drawer.getByText('Launched ticket.')).toBeVisible()
+      await drawer.getByRole('textbox', { name: 'Your answer' }).fill('Use the new staging key')
+      await drawer.getByRole('button', { name: 'Send answer' }).click()
+      await expect(drawer.getByRole('region', { name: 'Messages' })).toContainText(
+        'Use the new staging key'
+      )
       await expect(drawer.getByRole('button', { name: 'Resume', exact: true })).toBeHidden()
       await expect(bell).toHaveText('1')
     })

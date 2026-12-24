@@ -7,16 +7,23 @@ import { QuiboTicketNote, QuiboTicketSection, QuiboTicketTime } from './QuiboTic
 /** What agents and people wrote on the ticket, newest first; only the newest until it is expanded. */
 export function QuiboTicketMessages({
   messages,
-  all
+  all,
+  children
 }: {
   messages: QuiboTicketComments | null
   all: boolean
+  /** Shown under the messages, such as a way to answer them. */
+  children?: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!messages || (messages.status === 'ready' && messages.comments.length === 0)) {
-    return null
-  }
   const title = t('quibo.shell.drawer.messages', 'Messages')
+  if (!messages || (messages.status === 'ready' && messages.comments.length === 0)) {
+    return children ? (
+      <QuiboTicketSection id="messages" title={title}>
+        {children}
+      </QuiboTicketSection>
+    ) : null
+  }
   if (messages.status !== 'ready') {
     return (
       <QuiboTicketSection id="messages" title={title}>
@@ -28,6 +35,7 @@ export function QuiboTicketMessages({
               )
             : t('quibo.shell.drawer.messagesUnread', 'Could not read the messages right now.')}
         </QuiboTicketNote>
+        {children}
       </QuiboTicketSection>
     )
   }
@@ -49,6 +57,7 @@ export function QuiboTicketMessages({
           </li>
         ))}
       </ol>
+      {children}
     </QuiboTicketSection>
   )
 }

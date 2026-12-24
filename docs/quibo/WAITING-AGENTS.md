@@ -46,6 +46,11 @@ told it how to go on.
   and its pane is gone too, as it did before for a finished run.
 - **Launch counts as reopening.** Launching a waiting ticket, from this machine or another, reopens it
   at once and starts when the claim is released, normally within seconds.
+- **Answering from Quibo starts a new agent.** The answer is saved as a message on the ticket, which is
+  then launched. The next agent's prompt has the last five messages people wrote, each after the
+  message before it, and it works in the same checkout. The old agent's conversation is lost; to keep
+  it, answer in its own terminal. Nothing is typed into that terminal from here: at a permission
+  prompt, a stray Enter would approve it.
 - **Slots.** A waiting run does not count, like a run waiting for approval: an unanswered question
   would otherwise stop the machine. A resumed agent is already at work, so it counts again at once
   even if all slots are full. The machine can then be over `maxConcurrent` for a while, and starts

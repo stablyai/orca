@@ -217,6 +217,29 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('feature, bugfix and chore flows', (
     await isDone(id)
   })
 
+  it("gives the next agent a person's answer after the question it answers", async () => {
+    const { outcome } = context.runner
+    context.runner.outcome = async () => ({
+      kind: 'blocked',
+      cost: 0,
+      reason: 'needs input',
+      question: 'Which key?'
+    })
+    const id = await create('bugfix')
+    await expect
+      .poll(async () => (await context.tickets.get(owner, id)).status, { timeout: 5_000 })
+      .toBe('needs-owner')
+    expect(requests[0].sections?.join('\n') ?? '').not.toContain('A person wrote')
+
+    context.runner.outcome = outcome
+    await context.tickets.comment(owner, id, 'Use the new one')
+    await dispatcher.launch(owner, id)
+    await isAt(id, 'review')
+    const prompt = requests[1].sections!.join('\n')
+    expect(requests[1].step.name).toBe('implementation')
+    expect(prompt).toMatch(/Quibo wrote:\n[^]*Which key\?[^]*A person wrote:\nUse the new one\n/)
+  })
+
   it('takes a bugfix to its deploy', async () => {
     const id = await create('bugfix')
     await isAt(id, 'review')

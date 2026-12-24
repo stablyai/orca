@@ -122,6 +122,7 @@ export function QuiboShellContent({
       actionNotice={state.actionNotice}
       onDecide={(item, decision, note) => void state.decideApproval(item, decision, note)}
       onLaunchTicket={(ticket) => void state.launchTicket(ticket)}
+      onAnswerTicket={state.answerTicket}
       onRefresh={() => void state.refreshAll()}
     />
   ) : state.section === 'tasks' ? (

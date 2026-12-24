@@ -5566,6 +5566,16 @@
         "holder": "Who has it",
         "hideFinished": "Hide finished",
         "showFinished": "Show finished"
+      },
+      "answer": {
+        "label": "Your answer",
+        "hint": "A new agent goes on from the work so far, with your answer. To talk to the same agent, open it.",
+        "sending": "Sending…",
+        "send": "Send answer",
+        "open": "Answer",
+        "failed": "The answer could not be sent.",
+        "needsUpdate": "Update Quibo on the computer of this ticket to answer from here.",
+        "sent": "Answer sent. The next agent on this ticket reads it."
       }
     },
     "ticket": {

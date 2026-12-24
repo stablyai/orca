@@ -10,6 +10,8 @@ export const QuiboGetOrgSnapshotParams = lazyZodSchema(() =>
   })
 )
 
+export const QUIBO_MAX_ANSWER_CHARS = 4_000
+
 export const QuiboDecideApprovalParams = lazyZodSchema(() =>
   z.object({
     orgName: z.string().min(1),
@@ -30,6 +32,14 @@ export const QuiboLaunchTicketParams = lazyZodSchema(() =>
   z.object({
     orgName: z.string().min(1),
     ticketId: z.string().min(1)
+  })
+)
+
+export const QuiboAnswerTicketParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    ticketId: z.string().min(1),
+    text: z.string().trim().min(1).max(QUIBO_MAX_ANSWER_CHARS)
   })
 )
 
@@ -182,6 +192,7 @@ export type QuiboCreateTicketArgs = z.infer<typeof QuiboCreateTicketParams>
 export type QuiboInviteMemberArgs = z.infer<typeof QuiboInviteMemberParams>
 export type QuiboGetGithubRepositoryFactsArgs = z.infer<typeof QuiboGetGithubRepositoryFactsParams>
 export type QuiboListOwnPullRequestsArgs = z.infer<typeof QuiboListOwnPullRequestsParams>
+export type QuiboAnswerTicketArgs = z.infer<typeof QuiboAnswerTicketParams>
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>
 export type QuiboStartEvaluationArgs = z.infer<typeof QuiboStartEvaluationParams>
 export type QuiboGetTicketStepsArgs = z.infer<typeof QuiboGetTicketStepsParams>

@@ -80,6 +80,7 @@ export const mergeOnGithub = defineFixture({
         actionNotice={null}
         onDecide={() => {}}
         onLaunchTicket={() => {}}
+        onAnswerTicket={async () => true}
         onRefresh={() => {}}
       />
     </div>

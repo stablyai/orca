@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboActionResult } from '../../../../shared/quibo/control-room-types'
 import type { QuiboActedItem } from './quibo-affected-computers'
 import {
+  answerQuiboTicketRpc,
   cancelQuiboTicketRpc,
   decideQuiboApprovalRpc,
   launchQuiboTicketRpc
@@ -96,6 +97,41 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
     [refreshItem, t]
   )
 
+  /** Whether the engine took the answer; the notice says why it did not. */
+  const answerTicket = useCallback(
+    async ({ id: ticketId, key, source }: QuiboSourcedTicket, text: string): Promise<boolean> => {
+      if (!source) {
+        return false
+      }
+      setActionNotice(null)
+      return runWithBusyId(key, setBusyActionId, async () => {
+        const failed = t('quibo.shell.answer.failed', 'The answer could not be sent.')
+        const result = await answerQuiboTicketRpc(source.target, {
+          orgName: source.orgName,
+          ticketId,
+          text
+        }).catch(() => ({ ok: false, error: failed }))
+        if (!result?.ok) {
+          setActionNotice(
+            result
+              ? (result.error ?? failed)
+              : t(
+                  'quibo.shell.answer.needsUpdate',
+                  'Update Quibo on the computer of this ticket to answer from here.'
+                )
+          )
+          return false
+        }
+        setActionNotice(
+          t('quibo.shell.answer.sent', 'Answer sent. The next agent on this ticket reads it.')
+        )
+        await refreshItem({ computerId: source.computerId, ticketId })
+        return true
+      })
+    },
+    [refreshItem, t]
+  )
+
   /** Answers what went wrong, for the dialog that asked; null when the engine took it. */
   const cancelTicket = useCallback(
     async ({ id: ticketId, key, source }: QuiboSourcedTicket): Promise<string | null> => {
@@ -128,5 +164,5 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
     [refreshItem, t]
   )
 
-  return { busyActionId, actionNotice, decideApproval, launchTicket, cancelTicket }
+  return { busyActionId, actionNotice, decideApproval, launchTicket, answerTicket, cancelTicket }
 }

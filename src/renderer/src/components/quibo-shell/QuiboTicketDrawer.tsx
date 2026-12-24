@@ -7,10 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { NotionGetTaskResult } from '../../../../shared/notion/notion-tasks'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import { TicketPage } from '../quibo-tickets/TicketPage'
-import { useNotionTaskDetail } from '../task-page/notion/use-notion-tasks'
+import { useNotionCard } from './use-notion-card'
 import { checkedHttpsUrl } from './quibo-https-url'
 import type { QuiboPipelineRowActions } from './QuiboPipelineRow'
 import { QuiboTicketActions } from './QuiboTicketActions'
@@ -18,7 +17,7 @@ import { QuiboTicketMenu } from './QuiboTicketMenu'
 import { QuiboTicketChanges } from './QuiboTicketChanges'
 import { drawerWidthStyle, QuiboTicketDrawerResizeHandle } from './QuiboTicketDrawerResizeHandle'
 import type { QuiboStandingAgents } from './QuiboTicketAgents'
-import type { QuiboNotionCard } from './QuiboTicketDescription'
+import { QuiboAnswerAgent } from './QuiboAnswerAgent'
 import { QuiboMissingTicket } from './QuiboMissingTicket'
 import { QuiboTicketMessages } from './QuiboTicketMessages'
 import { QuiboTicketMore } from './QuiboTicketMore'
@@ -34,7 +33,7 @@ import type { QuiboSourcedTicket } from './quibo-work-items'
 import { useQuiboTicketComments, useQuiboTicketSteps } from './use-quibo-ticket-steps'
 import type { QuiboPipelineData } from './use-quibo-pipeline-rows'
 import type { QuiboShellState } from './use-quibo-shell-state'
-import type { QuiboTicketDrawerState, QuiboTicketRef } from './use-quibo-ticket-drawer'
+import type { QuiboTicketDrawerState } from './use-quibo-ticket-drawer'
 
 const WIDTHS = { compact: 460, expanded: 720 }
 const NOTION_HOST = /(^|\.)notion\.(so|com|site)$/
@@ -54,38 +53,6 @@ const openExternal = (url: string): void => {
 const isNotionUrl = (value: string | null | undefined): boolean => {
   const url = checkedHttpsUrl(value)
   return url !== null && NOTION_HOST.test(new URL(url).hostname)
-}
-
-function useNotionCard(
-  ref: QuiboTicketRef,
-  state: QuiboShellState,
-  organisationId: string | undefined,
-  reloads: number
-): QuiboNotionCard | null {
-  const task = ref.kind === 'notion' ? ref.task : null
-  const { result, reload } = useNotionTaskDetail(
-    state.target,
-    null,
-    task?.id ?? null,
-    task?.organisationId ?? organisationId
-  )
-  // Reading again keeps the page on screen until the new answer.
-  const [last, setLast] = useState<NotionGetTaskResult | null>(null)
-  if (result && result !== last) {
-    setLast(result)
-  }
-  const reloadRef = useRef(reload)
-  useEffect(() => {
-    reloadRef.current = reload
-  })
-  useEffect(() => {
-    if (reloads > 0) {
-      reloadRef.current()
-    }
-  }, [reloads])
-  return ref.kind === 'notion'
-    ? { task: ref.task, boardName: ref.boardName, result: result ?? last, retry: reload }
-    : null
 }
 
 function IconAction({
@@ -188,6 +155,16 @@ function OpenTicket({
       ) : null}
     </QuiboTicketActions>
   )
+  const answers =
+    ticket?.status === 'needs-owner' &&
+    detail.waitsAtGate &&
+    !ticket.heldBy &&
+    computer?.snapshot?.actorRole !== 'viewer'
+  const messagesSection = (all: boolean): React.ReactNode => (
+    <QuiboTicketMessages messages={messages} all={all}>
+      {answers ? <QuiboAnswerAgent key={ticket.key} ticket={ticket} state={state} /> : null}
+    </QuiboTicketMessages>
+  )
   const more = (
     <>
       <QuiboTicketMore
@@ -237,7 +214,7 @@ function OpenTicket({
                 <QuiboTicketSummary
                   detail={detail}
                   steps={steps}
-                  messages={<QuiboTicketMessages messages={messages} all />}
+                  messages={messagesSection(true)}
                   card={card}
                   agents={agents}
                   onOpenTicket={openTicket}
@@ -340,7 +317,7 @@ function OpenTicket({
             <QuiboTicketSummary
               detail={detail}
               steps={steps}
-              messages={<QuiboTicketMessages messages={messages} all={expanded} />}
+              messages={messagesSection(expanded)}
               card={card}
               agents={agents}
               onOpenTicket={openTicket}
