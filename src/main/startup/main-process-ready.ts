@@ -1,4 +1,4 @@
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { BrowserHubClosedError } from '../browser/hub/browser-hub-loader'
 import { prepareWindowsTreeStops } from './main-process-launchers'
 import { mainProcessState as state } from './main-process-state'
@@ -19,7 +19,7 @@ export async function initializeMainProcessReady(
   }
   try {
     void prepareWindowsTreeStops()
-    if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode) {
+    if (isDesktopCoreOwnerBackend() && !state.isServeMode) {
       const { initializeBackendOwnedMainProcessReady } =
         await import('./main-process-ready-backend')
       await initializeBackendOwnedMainProcessReady(options)

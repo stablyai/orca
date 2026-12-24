@@ -12,6 +12,7 @@ import { readBots } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { readFolderFromHost } from '@/store/folder-workspaces/folder-workspace-host-read'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
@@ -69,7 +70,7 @@ export function useNativeChatSlackMirror(
     }
     const kept: ExternalConversationLink = JSON.parse(linkJson)
     const ref = { id: botId, hostId }
-    const call = <T>(method: string, params: unknown) => callBotRpc<T>(ref, method, params)
+    const call = <T>(method: RpcMethodName, params: unknown) => callBotRpc<T>(ref, method, params)
     const ok = (answer: Promise<{ ok: boolean }>) =>
       answer.then((value) => value.ok).catch(() => false)
     return {

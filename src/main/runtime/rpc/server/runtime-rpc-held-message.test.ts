@@ -16,6 +16,8 @@ import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../shared/remote-runtime/e
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { PhoneAccountAccess } from '../../../phone-account-access/phone-account-access'
+import { TeammatePhones } from '../../../phone-account-access/teammate-phones'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
@@ -190,6 +192,37 @@ describe('a held message through the dispatcher', () => {
     expect(sends.map((send) => send.envelope)).toEqual([
       expect.objectContaining({ sessionId: OWN_CHAT, clientOperationId: 'msg-1' })
     ])
+  })
+
+  it('is taken from a phone without a pass that counts, and refused once its sign-in ended', async () => {
+    const keys = nacl.sign.keyPair()
+    // Its record isn't gone yet.
+    const teammates = new TeammatePhones({ passes: { verify: vi.fn() }, endPhones: () => {} })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a held message reads only the teammates' phones.
+    server['runtime'].phoneAccess = { teammates } as unknown as PhoneAccountAccess
+    const accountPhone = { accountId: 'acct-alice', sessionId: 'rtf_alice', phoneKey: 'key' }
+    const row = await server.getBotShareDevices()!.add({
+      botId: 'bot-1',
+      accountId: 'acct-alice',
+      scope: 'mobile',
+      accountPhone,
+      devicePublicKeyB64: b64(keys.publicKey)
+    })
+    devices['acct-alice'] = { keys, row }
+    teammates.heard(['rtf_other'])
+    expect(await deliverHeld('acct-alice', { sessionId: OWN_CHAT })).toEqual({
+      outcome: 'accepted'
+    })
+    // It won the phone no time: a live call still needs its pass.
+    expect(server['teammateDevices'].phones.refuses(accountPhone, 'agentSession.send')).toBe(true)
+
+    teammates.heard(['rtf_alice'])
+    expect(await deliverHeld('acct-alice', { sessionId: OWN_CHAT }, 'msg-2')).toEqual({
+      outcome: 'refused',
+      reason: 'unknown_device'
+    })
+    expect(sends).toHaveLength(1)
+    expect(await deliverHeld('acct-bob', { newChatId: 'new-1' })).toEqual({ outcome: 'accepted' })
   })
 
   it('opens one chat when the held new chat lands before the live one', async () => {

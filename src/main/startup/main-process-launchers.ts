@@ -6,6 +6,7 @@ import {
 } from '@orca/process-host/process-spec'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
 import {
+  launchSystemTaskkill,
   setDefaultWindowsTaskkillLauncher,
   WINDOWS_TASKKILL_DEADLINE_MS
 } from '@orca/process-host/windows-tree-kill'
@@ -14,6 +15,7 @@ import {
   setTaskkillWorker,
   WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS
 } from '../pty/process-retirement/windows-process-tree-kill'
+import { isHostStoppingOrShuttingDown } from './quit/host-shutdown-state'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 import {
   launchPlainProcessSpecOnPosixWorker,
@@ -25,7 +27,6 @@ import {
   WorkerThreadChildProcess,
   WorkerThreadChildProcessHost,
   isAbandonedWorkerChildError,
-  canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
@@ -64,7 +65,7 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   })
 }
 
-function workerUnavailable(error: unknown): boolean {
+function isWorkerLossError(error: unknown): boolean {
   return (
     isAbandonedWorkerChildError(error) ||
     (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
@@ -108,7 +109,7 @@ function waitForTaskkill(child: WorkerThreadChildProcess): Promise<number | null
     })
     child.once('error', (error) => {
       clearTimeout(timer)
-      resolve(!child.pid && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE' ? 'unavailable' : null)
+      resolve(!child.pid && isWorkerLossError(error) ? 'unavailable' : null)
     })
   })
 }
@@ -127,12 +128,13 @@ export async function prepareWindowsTreeStops(): Promise<void> {
   // A blocked Git launch must not hold up Stop, or vice versa.
   const stops = new WorkerThreadChildProcessHost()
   setTaskkillWorker(async (pid, native) => {
-    if (!stops.available()) {
+    // At quit the process can exit before the worker creates taskkill, stranding the tree.
+    if (isHostStoppingOrShuttingDown() || !stops.available()) {
       return native()
     }
     const target = { pid, createdBefore: Date.now() }
     const code = await waitForTaskkill(launchTaskkill(target, stops))
-    // Only retry a launch the worker never accepted, with the original cutoff.
+    // A lost worker posts a pid for every process it created, so this launch never ran; keep its cutoff.
     if (code !== 'unavailable') {
       return code
     }
@@ -151,11 +153,11 @@ export function installMainProcessLaunchers(): void {
   }
   // Disabled discovery reports unavailable without moving a launch back onto main.
   setWindowsDiscovery({
-    abandoned: workerUnavailable,
+    abandoned: isWorkerLossError,
     runVersion,
     query: queryWindowsDiscovery,
     spawnShell(spec) {
-      if (workerDisabled() || !canSpawnOnWorkerThread()) {
+      if (workerDisabled()) {
         throw new Error('Shell worker unavailable')
       }
       const child = spawnProcessOnWorkerThread(spec)
@@ -211,12 +213,20 @@ export function installMainProcessLaunchers(): void {
     const first = launch({ pid, id: owned?.id, creationTimeMs, createdBefore })
     return Object.assign(first, {
       async recover(error: unknown) {
-        if (first.pid || !isAbandonedWorkerChildError(error) || childHasExited(root)) {
+        const workerLost = owned ? isAbandonedWorkerChildError(error) : isWorkerLossError(error)
+        if (first.pid || !workerLost || childHasExited(root)) {
           return
         }
         let born = creationTimeMs
         if (createdBefore !== undefined && root.pid === pid) {
-          const result = await queryWindowsDiscovery({ kind: 'identity', pid })
+          const result = await queryWindowsDiscovery({ kind: 'identity', pid }).catch(() => null)
+          if (!result) {
+            // No worker can run taskkill; start it here while the live native handle still pins the PID.
+            return () =>
+              !childHasExited(root) && canSignalNumericPid({ pid })
+                ? launchSystemTaskkill(pid, root)
+                : undefined
+          }
           if (result.kind !== 'identity' || result.born === null || result.born >= createdBefore) {
             return
           }
