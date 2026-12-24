@@ -15,7 +15,8 @@ const PASSING_ITEM_TYPES: ReadonlySet<string> = new Set(['userMessage', CODEX_SU
 
 /** Codex drops the answer it is writing when a steer arrives, so other agents' mail waits until
  *  the turn moves on to its next item or ends. A finished answer still counts: mail that joined
- *  there would push it out of its place as the turn's last words. */
+ *  there would push it out of its place as the turn's last words. Finished commentary does not:
+ *  Codex may next poll a running command, which starts no item. */
 export function noteCodexAnswerWriting(
   session: Pick<CodexSession, 'threadId' | 'writingAnswer'> & {
     events?: Pick<StructuredAgentSessionEventSink, 'publish'>
@@ -30,16 +31,20 @@ export function noteCodexAnswerWriting(
     session.writingAnswer = false
     return
   }
+  const started = event.method === 'item/started'
   const item =
-    event.method === 'item/started'
+    started || event.method === 'item/completed'
       ? readCodexNotificationThreadItem(event.params, readCodexThreadItem)
       : null
   // An async delivery can arrive while a tool runs.
   if (!item || item.delivery === 'async' || PASSING_ITEM_TYPES.has(item.type)) {
     return
   }
+  if (!started && !(item.type === 'agentMessage' && item.phase === 'commentary')) {
+    return
+  }
   const wrote = session.writingAnswer
-  session.writingAnswer = ANSWER_ITEM_TYPES.has(item.type)
+  session.writingAnswer = started && ANSWER_ITEM_TYPES.has(item.type)
   if (wrote && !session.writingAnswer) {
     session.events?.publish({ queueOnly: true })
   }

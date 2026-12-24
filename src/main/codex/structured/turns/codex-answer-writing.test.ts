@@ -36,6 +36,19 @@ describe('whether Codex is writing its answer', () => {
     expect(publish.mock.calls).toEqual([[{ queueOnly: true }]])
   })
 
+  it('lets mail in after finished commentary, and holds again for the answer', () => {
+    const { note, publish } = codexTurn()
+    const commentary = { ...ANSWER, phase: 'commentary' }
+    const finalAnswer = { ...ANSWER, phase: 'final_answer' }
+    expect(note('item/started', commentary)).toBe(true)
+    expect(note('item/completed', commentary)).toBe(false)
+    expect(publish.mock.calls).toEqual([[{ queueOnly: true }]])
+    expect(note('item/started', commentary)).toBe(true)
+    expect(note('item/started', finalAnswer)).toBe(true)
+    expect(note('item/completed', finalAnswer)).toBe(true)
+    expect(publish).toHaveBeenCalledTimes(1)
+  })
+
   it('holds until the ended turn is recorded, and starts the next turn open', () => {
     const { note, publish } = codexTurn()
     note('item/started', { type: 'plan', text: '' })
