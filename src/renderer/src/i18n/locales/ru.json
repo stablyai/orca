@@ -27243,6 +27243,7 @@
         "orcaYamlApprovalTitle": "Скрипты orca.yaml",
         "orcaYamlApprovalDescription": "Разрешить запуск общих скриптов репозитория без запроса подтверждения.",
         "orcaYamlApproved": "Одобрено",
+        "orcaYamlApprovalUnavailable": "Статус одобрения недоступен",
         "orcaYamlNeedsApproval": "Требуется одобрение",
         "approveOrcaYaml": "Одобрить",
         "approveOrcaYamlAria": "Одобрить скрипты orca.yaml",
@@ -29948,6 +29949,17 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Скрыто фильтром репозиториев: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "Скрыт {{count}} элемент: его репозиторий не добавлен в Orca или его не удалось сопоставить с удалённым репозиторием GitHub.",
+      "unmatchedRepos_few": "Скрыто {{count}} элемента: их репозитории не добавлены в Orca или их не удалось сопоставить с удалёнными репозиториями GitHub.",
+      "unmatchedRepos_many": "Скрыто {{count}} элементов: их репозитории не добавлены в Orca или их не удалось сопоставить с удалёнными репозиториями GitHub.",
+      "unmatchedRepos_other": "Скрыто {{count}} элемента: их репозитории не добавлены в Orca или их не удалось сопоставить с удалёнными репозиториями GitHub.",
+      "unselectedRepos_one": "Скрыт {{count}} элемент: его репозиторий не выбран в Orca.",
+      "unselectedRepos_few": "Скрыто {{count}} элемента: их репозитории не выбраны в Orca.",
+      "unselectedRepos_many": "Скрыто {{count}} элементов: их репозитории не выбраны в Orca.",
+      "unselectedRepos_other": "Скрыто {{count}} элемента: их репозитории не выбраны в Orca."
+    },
     "layout": {
       "board": "Доска",
       "roadmap": "Дорожная карта",

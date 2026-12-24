@@ -26258,6 +26258,7 @@
         "orcaYamlApprovalDescription": "Genehmige gemeinsam genutzte Repository-Skripte, damit sie ohne Rückfrage ausgeführt werden können.",
         "orcaYamlApprovalTitle": "Skripte aus orca.yaml",
         "orcaYamlApproved": "Genehmigt",
+        "orcaYamlApprovalUnavailable": "Servergenehmigung nicht abrufbar",
         "orcaYamlNeedsApproval": "Genehmigung erforderlich",
         "revokeOrcaYamlApproval": "Widerrufen",
         "revokeOrcaYamlApprovalAria": "Genehmigung für Skripte aus orca.yaml widerrufen",
@@ -28841,6 +28842,13 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Durch Repository-Filter ausgeblendet: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "{{count}} Element ist ausgeblendet, weil sein Repository nicht zu Orca hinzugefügt wurde oder keinem GitHub-Remote zugeordnet werden konnte.",
+      "unmatchedRepos_other": "{{count}} Elemente sind ausgeblendet, weil ihre Repositorys nicht zu Orca hinzugefügt wurden oder keinem GitHub-Remote zugeordnet werden konnten.",
+      "unselectedRepos_one": "{{count}} Element ist ausgeblendet, weil sein Repository in Orca nicht ausgewählt ist.",
+      "unselectedRepos_other": "{{count}} Elemente sind ausgeblendet, weil ihre Repositorys in Orca nicht ausgewählt sind."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
