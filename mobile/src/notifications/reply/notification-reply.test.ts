@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { notificationReplyFields, readNotificationReplyTarget } from './notification-reply'
-import { readOrcaPushPayload } from '../../../mobile/src/notifications/payload-identity/push-payload'
+import {
+  notificationReplyFields,
+  readNotificationReplyTarget
+} from '../../../../src/shared/notifications/notification-reply'
+import { readOrcaPushPayload } from '../payload-identity/push-payload'
 
 describe('notification reply target decoding', () => {
   it('keeps the original alert when reply fields would exceed the gateway payload budget', () => {

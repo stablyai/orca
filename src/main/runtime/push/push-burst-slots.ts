@@ -120,7 +120,6 @@ export class PushBurstSlots {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserveTargets(
     registry: PushDispatcherRegistry,
     event: MobileNotificationDispatchEvent,
@@ -143,6 +142,7 @@ export class PushBurstSlots {
     })
   }
 
+  /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
     const slot = slotKey(holder, subject)
     if (!reserveNotificationCooldown(this.reservedAt, slot, at)) {

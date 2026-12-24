@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { readNotificationReplyDraftRecord } from '../../../mobile/src/notifications/reply/notification-reply-draft-record'
+import { readNotificationReplyDraftRecord } from './notification-reply-draft-record'
 
 it('ignores corrupt failed-reply records without blocking notification navigation', () => {
   for (const raw of [

@@ -1,13 +1,13 @@
-import { TERMINAL_RUNTIME_CAPABILITIES } from '../terminal/runtime-policy/terminal-runtime-capabilities'
+import { TERMINAL_RUNTIME_CAPABILITIES } from '../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { expect, it } from 'vitest'
 import {
   assertNotificationReplyTerminalSupport,
   notificationReplyTerminalClient
-} from '../../../mobile/src/notifications/reply/notification-reply-terminal-input'
+} from './notification-reply-terminal-input'
 import {
   terminalInputSourceForClient,
   resolveMobileFloorClientId
-} from '../../main/runtime/rpc/methods/terminal/terminal-input-delivery'
+} from '@orca/test-host/main/runtime/rpc/methods/terminal/terminal-input-delivery'
 it('admits the paired headless reply as programmatic input without claiming a mobile subscriber', () => {
   const client = notificationReplyTerminalClient()
   expect(
