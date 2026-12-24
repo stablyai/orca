@@ -9,6 +9,7 @@ import {
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '../../../shared/worktree/types'
 import { isWorkspaceCleanupHeadLanded } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
 import {
   readWorkspaceCleanupRemoteRefs,
@@ -62,7 +63,8 @@ export type WorkspaceCleanupGitEvidencePass = {
     repo: Repo,
     prCache: PRCacheView<PRInfo>,
     repoRefs: WorkspaceCleanupRepoRefs,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    localGitOptions?: LocalProjectWorktreeGitOptions
   ) => WorkspaceCleanupRepoEvidenceReuse
   /** Keeps only rows this pass kept, so a would-remove row is always re-read. */
   commit: (keptWorktreeIds: Iterable<string>) => void
@@ -112,12 +114,13 @@ export class WorkspaceCleanupGitEvidenceReuse {
     const backlog = { count: 0 }
     return {
       reusesEvidence: options.reuse,
-      forRepo: (repo, prCache, repoRefs, signal) =>
+      forRepo: (repo, prCache, repoRefs, signal, localGitOptions) =>
         repoEvidenceReuse({
           repo,
           prCache,
           repoRefs,
           signal,
+          localGitOptions,
           prior,
           next,
           budget,
@@ -139,13 +142,15 @@ function repoEvidenceReuse(args: {
   prCache: PRCacheView<PRInfo>
   repoRefs: WorkspaceCleanupRepoRefs
   signal?: AbortSignal
+  localGitOptions?: LocalProjectWorktreeGitOptions
   prior: ReadonlyMap<string, Entry>
   next: Map<string, Entry>
   budget: WorkspaceCleanupEvidenceReadBudget
   backlog: { count: number }
   now: number
 }): WorkspaceCleanupRepoEvidenceReuse {
-  const { repo, prCache, repoRefs, signal, prior, next, budget, backlog, now } = args
+  const { repo, prCache, repoRefs, signal, localGitOptions, prior, next, budget, backlog, now } =
+    args
   let remoteRefs: Promise<WorkspaceCleanupRemoteRefs | null> | undefined
   const readKeys = async (
     worktree: Worktree,
@@ -158,7 +163,7 @@ function repoEvidenceReuse(args: {
     }
     const [indexMtime, remotes] = await Promise.all([
       readWorktreeIndexMtime(worktree.path),
-      (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))
+      (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal, localGitOptions))
     ])
     if (indexMtime === null || remotes === null) {
       return null
