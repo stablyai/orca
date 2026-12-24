@@ -104,6 +104,10 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     const { registerQuiboProviderHandlers } = await import('../accounts/quibo-providers')
     registerQuiboProviderHandlers(ipc)
   })
+  registerLazyIpcHandleGroup(['quiboNotices:configure'], async (ipc) => {
+    const { registerQuiboNoticeHandlers } = await import('../quibo-notices')
+    registerQuiboNoticeHandlers(ipc)
+  })
   registerLazyIpcHandleGroup(['quiboSecrets:reveal'], async (ipc) => {
     const { registerQuiboSecretHandlers } = await import('../quibo-secrets')
     registerQuiboSecretHandlers(ipc)

@@ -5619,6 +5619,9 @@
         "notMadeHint": "An agent draws these two from the diff. It starts only when you press Make diagrams.",
         "noPullRequest": "This ticket has no pull request on GitHub, so there is nowhere to post the diagrams."
       }
+    },
+    "notices": {
+      "needsYou": "Needs you"
     }
   }
 }

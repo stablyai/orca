@@ -35,6 +35,7 @@ import { useQuiboComputerSessions } from './use-quibo-computer-sessions'
 import { useQuiboHomeSessions } from './use-quibo-home-sessions'
 import { useQuiboOpenApp } from './use-quibo-open-app'
 import { useQuiboOrgApps } from './use-quibo-org-apps'
+import { useQuiboNotices } from './use-quibo-notices'
 import { useQuiboOrgBadges } from './use-quibo-org-badges'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboOrgWork } from './use-quibo-org-work'
@@ -206,6 +207,7 @@ export function QuiboShell({
     state,
     drawer
   )
+  useQuiboNotices(state, drawer.list.close)
   const orgBadges = useQuiboOrgBadges(state, attention, otherOrgs)
 
   return (
