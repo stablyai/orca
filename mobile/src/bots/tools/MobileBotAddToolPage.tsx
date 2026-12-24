@@ -2,6 +2,7 @@
 // reads it as the desktop's Add a tool does (bots.tools.add with its source).
 import { useState, type ReactNode } from 'react'
 import { botToolNameFrom, freeBotToolName } from '../../../../src/shared/bot-tools'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -56,7 +57,7 @@ export function MobileBotAddToolPage(props: {
       .then((response) => props.onAdded(botToolAdd.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(errorMessage(caught))
       })
   }
   return (
