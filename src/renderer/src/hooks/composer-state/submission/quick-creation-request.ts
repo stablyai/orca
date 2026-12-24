@@ -18,7 +18,6 @@ import type { LinkedPluginTask } from '../../../../../shared/plugins/tasks/plugi
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 
 export function quickLaunchRoutes(
@@ -31,7 +30,10 @@ export function quickLaunchRoutes(
     agent: TuiAgent | null
     choice?: AgentLaunchChoice
   }
-): { agentLaunchRoute: AgentLaunchRoute; canSwitchToChat?: boolean } {
+): Pick<AgentLaunchChoice, 'requestedSurface'> & {
+  agentLaunchRoute: AgentLaunchRoute
+  canSwitchToChat?: boolean
+} {
   if (!agent) {
     return { agentLaunchRoute: 'terminal-tui' }
   }
@@ -39,6 +41,7 @@ export function quickLaunchRoutes(
   const agentLaunchRoute = choice?.route ?? resolveAgentLaunchRoute(input)
   return {
     agentLaunchRoute,
+    requestedSurface: choice?.requestedSurface,
     canSwitchToChat: agentLaunchRoute === 'terminal-tui' && structuredAgentLaunchSupported(input)
   }
 }
@@ -69,6 +72,7 @@ export type QuickCreationRequestInput = {
   pushTarget: GitPushTarget | undefined
   agent: TuiAgent | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
+  requestedSurface?: WorktreeCreationRequest['requestedSurface']
   canSwitchToChat?: boolean
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
@@ -157,6 +161,7 @@ export function buildQuickCreationRequest(
     ...(input.pushTarget ? { pushTarget: input.pushTarget } : {}),
     agent: input.agent,
     ...(input.agentLaunchRoute ? { agentLaunchRoute: input.agentLaunchRoute } : {}),
+    ...(input.requestedSurface ? { requestedSurface: input.requestedSurface } : {}),
     ...(input.canSwitchToChat && !input.ephemeralVmRecipe ? { canSwitchToChat: true } : {}),
     ...(input.launchInputs ? { launchInputs: input.launchInputs } : {}),
     ...(input.legacyLaunchInputs ? { legacyLaunchInputs: input.legacyLaunchInputs } : {}),

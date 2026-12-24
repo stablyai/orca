@@ -337,26 +337,27 @@ Panels hear workspace and agent events the same way workers do, with the same ca
 `on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
-To show the workspace's agents, list them once with `agents.list` (`agent:read`), then follow
-`agent.status.changed`. Both name each agent's terminal with `terminalId`, the id
-`workspace.readContext` lists (with each terminal's `title`) and `terminal.sendText` takes; an
-event's `paneKey` is Orca's own pane id. `workspace.changed` (`workspace:read`) carries the new
-`workspace.readContext` answer whenever focus moves to another workspace or its terminals open,
-close or are renamed, and once right when a panel or worker subscribes, so a panel never polls
-and never starts out stale.
+To show the workspace's agents, call `agents.list` (`agent:read`) again on each
+`agent.status.changed`. Don't merge events into the list: they come from every workspace, and a
+native chat has no terminal, so its `terminalId` is `null` in the list and missing from the event.
+Otherwise `terminalId` is the id `workspace.readContext` lists (with each terminal's `title`) and
+`terminal.sendText` takes; an event's `paneKey` is Orca's own pane id. `workspace.changed`
+(`workspace:read`) carries the new `workspace.readContext` answer whenever focus moves to another
+workspace or its terminals open, close or are renamed, and once right when a panel or worker
+subscribes, so a panel never polls and never starts out stale.
 
 ```ts
-import { atom, host, on, read, set, update } from 'orca'
+import { atom, host, on, set } from 'orca'
 const agents = atom<{ terminalId: string | null; title: string | null; state: string }[]>([])
-export async function setup() {
-  set(agents, (await host.call('agents.list')).agents)
-  on('agent.status.changed', ({ terminalId, title, state }) =>
-    update(agents, (list) => [
-      { terminalId: terminalId ?? null, title: title ?? null, state },
-      ...list.filter((agent) => agent.terminalId !== terminalId)
-    ])
-  )
-  on('workspace.changed', async () => set(agents, (await host.call('agents.list')).agents))
+let latest = 0
+async function refresh() {
+  const current = ++latest
+  const result = await host.call('agents.list')
+  if (current === latest) set(agents, result.agents) // a newer refresh replaces this one
+}
+export function setup() {
+  on('agent.status.changed', refresh)
+  on('workspace.changed', refresh)
 }
 ```
 

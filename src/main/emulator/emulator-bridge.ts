@@ -286,6 +286,9 @@ export class EmulatorBridge {
           .catch(() => {})
       })
     )
+    await Promise.allSettled(
+      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
+    )
     this.sessionRegistry.clear()
   }
 
