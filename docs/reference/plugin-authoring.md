@@ -212,17 +212,18 @@ Opening the menu sends nothing. Choosing the command in the row's **…** or rig
 passes `{ sessionHistory: { hostId: 'local', agent, sessionId, workspaceId, chatId? } }`.
 See `SessionHistorySelection` in `orca/worker`. The row's `sessionId` can repeat across accounts
 or fall back to the Orca journal ID. Keep the `chatId` when the local journal identifies the native owner.
-For Pi IDs containing a slash or backslash, the selection uses an opaque ID derived from the
-full original string. This covers journal paths and literal transcript headers. Moving a
-path-backed transcript can change its ID.
+Pi keys containing a slash or backslash become opaque IDs ending in `-pi`. A literal header
+matching the full output format (64 lowercase hex digits followed by `-pi`) is also projected,
+so it cannot alias a path. Store the selection as received. Moving a path-backed transcript
+can change its ID.
 Provider transcripts may share IDs across accounts. An inferred owner alone supplies neither a
 chat ID nor its workspace to the plugin.
 The workspace ID matches `workspace.list` or is `null` if unknown, ambiguous or path-based.
 Never substitute the focused workspace.
 The selection excludes titles, paths and messages and needs no `history:read` grant.
-Only current desktop snapshots can supply a selection. Orca checks the selected source
-again after activation. A transcript can still disappear after that check. If a later
-operation cannot find the session, ask the user to refresh History and select the row again.
+Rows retained for display after a WSL scan fails cannot supply a selection. Orca checks
+the source again after activation, including the session ID in file-backed history.
+A transcript can still disappear after that check. If a later operation cannot find the session, ask the user to refresh History and select the row again.
 
 The palette and shortcuts still run the same command without a selection. Check
 `args?.sessionHistory` before using the row. That argument is reserved for the menu on opted-in

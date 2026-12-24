@@ -4,6 +4,7 @@ import {
   aiVaultSessionListCacheGeneration
 } from '../../ai-vault/listing/cached-session-list'
 import { historySourceToken } from '../../ai-vault/listing/ai-vault-history-source'
+import { isCarriedWslSession } from '../../ai-vault/listing/ai-vault-wsl-session-carryover'
 import { aiVaultScanIssueResult } from '../../ai-vault/listing/session-list-results'
 import { classifyAiVaultScanError } from '../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
 import {
@@ -25,7 +26,9 @@ export async function scanLocalAiVaultSessionsAsIssue(
       ...result,
       sessions: result.sessions.map((session) => ({
         ...session,
-        historyToken: historySourceToken(historyGeneration, session, session.filePath)
+        historyToken: isCarriedWslSession(session)
+          ? undefined
+          : historySourceToken(historyGeneration, session, session.filePath)
       }))
     }
   } catch (error) {

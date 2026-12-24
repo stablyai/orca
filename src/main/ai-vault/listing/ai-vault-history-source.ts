@@ -9,7 +9,17 @@ export function historySourceToken(
   row: { agent: string; sessionId: string },
   filePath: string
 ): string {
+  return historySelectionToken(generation, row.agent, pluginHistorySessionId(row), filePath)
+}
+
+// A menu selection already carries the public ID. Projecting it again changes reserved Pi keys.
+export function historySelectionToken(
+  generation: number,
+  agent: string,
+  sessionId: string,
+  filePath: string
+): string {
   return createHmac('sha256', processKey)
-    .update(JSON.stringify([generation, row.agent, pluginHistorySessionId(row), filePath]))
+    .update(JSON.stringify([generation, agent, sessionId, filePath]))
     .digest('hex')
 }

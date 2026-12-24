@@ -7,7 +7,8 @@ import { aiVaultSessionLogFilePath } from '../../../shared/ai-vault/session-disp
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/commands/plugin-session-history'
-import { historySourceToken } from '../../ai-vault/listing/ai-vault-history-source'
+import { pluginHistorySessionId } from '../../../shared/plugins/workers/plugin-history-session-id'
+import { historySelectionToken } from '../../ai-vault/listing/ai-vault-history-source'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
@@ -38,7 +39,7 @@ export function historySelectionGuard({
 
   function assertCurrent(): void {
     if (
-      historySourceToken(aiVaultSessionListCacheGeneration(), session, sourcePath) !==
+      historySelectionToken(aiVaultSessionListCacheGeneration(), agent, sessionId, sourcePath) !==
         historyToken ||
       journal?.orcaSessionId !== chatId
     ) {
@@ -72,10 +73,30 @@ export function historySelectionGuard({
         return
       }
       const log = aiVaultSessionLogFilePath({ agent, filePath: sourcePath })
-      if (!(await wslGatedStat(sourcePath, 'scan')).isFile()) {
+      const info = await wslGatedStat(sourcePath, 'scan')
+      if (!info.isFile()) {
         unavailable()
       }
       if (log && log !== sourcePath && !(await companionLogAvailable(agent, log))) {
+        unavailable()
+      }
+      // The same metadata path can now describe another session. Bypass the scan cache.
+      const { parseAgentSessionFile } =
+        await import('../../ai-vault/parsing/session-scanner-agent-parser')
+      const row = await parseAgentSessionFile(
+        {
+          agent,
+          file: {
+            path: sourcePath,
+            mtimeMs: info.mtimeMs,
+            modifiedAt: info.mtime.toISOString(),
+            sizeBytes: info.size
+          },
+          codexHome: null
+        },
+        process.platform
+      )
+      if (row?.agent !== agent || pluginHistorySessionId(row) !== sessionId) {
         unavailable()
       }
     } catch {

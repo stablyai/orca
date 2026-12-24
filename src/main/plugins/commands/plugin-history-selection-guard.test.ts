@@ -6,8 +6,8 @@ import { historySourceToken } from '../../ai-vault/listing/ai-vault-history-sour
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import { historySelectionGuard } from './plugin-history-selection-guard'
 
-function selection(agent: 'kiro' | 'codex', sourcePath: string) {
-  const session = { hostId: 'local', agent, sessionId: 'thread', workspaceId: null } as const
+function selection(agent: 'kiro' | 'cline', sourcePath: string, sessionId: string) {
+  const session = { hostId: 'local', agent, sessionId, workspaceId: null } as const
   return {
     revision: 'a'.repeat(64),
     historyToken: historySourceToken(aiVaultSessionListCacheGeneration(), session, sourcePath),
@@ -16,20 +16,43 @@ function selection(agent: 'kiro' | 'codex', sourcePath: string) {
   }
 }
 
+it('binds the projected Pi selection to its original header exactly once', () => {
+  const sourcePath = 'transcript.jsonl'
+  const generation = aiVaultSessionListCacheGeneration()
+  const session = {
+    hostId: 'local',
+    agent: 'pi',
+    sessionId: '1bb5a19d64a0f0d48a2290d738a0f2e17763b22f6d45ac0c5607744491a4effd-pi',
+    workspaceId: null
+  } as const
+  const guardFor = (sessionId: string) =>
+    historySelectionGuard({
+      session,
+      sourcePath,
+      revision: 'a'.repeat(64),
+      historyToken: historySourceToken(generation, { agent: 'pi', sessionId }, sourcePath)
+    })
+
+  guardFor('pi/a').assertCurrent()
+  expect(() => guardFor(session.sessionId).assertCurrent()).toThrow(/no longer current/)
+})
+
 it('allows absent Kiro transcripts but rejects an invalid log or missing metadata', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-history-kiro-'))
   try {
-    for (const [metadata, transcript] of [
-      ['thread.json', 'thread.jsonl'],
-      ['session.json', 'messages.jsonl']
+    const id = 'dc17e658-cf15-4822-80df-0f356f21879a'
+    const v3 = join(dir, `sess_${id}`)
+    await mkdir(v3)
+    for (const [sessionId, sourcePath, log] of [
+      [id, join(dir, `${id}.json`), join(dir, `${id}.jsonl`)],
+      [`sess_${id}`, join(v3, 'session.json'), join(v3, 'messages.jsonl')]
     ] as const) {
-      const sourcePath = join(dir, metadata)
       await writeFile(sourcePath, '{}')
-      const guard = historySelectionGuard(selection('kiro', sourcePath))
+      const guard = historySelectionGuard(selection('kiro', sourcePath, sessionId))
       await guard.verifySource()
-      await mkdir(join(dir, transcript))
+      await mkdir(log)
       await expect(guard.verifySource()).rejects.toThrow(/no longer current/)
-      await rm(join(dir, transcript), { recursive: true })
+      await rm(log, { recursive: true })
       await rm(sourcePath)
       await expect(guard.verifySource()).rejects.toThrow(/no longer current/)
     }
@@ -38,19 +61,22 @@ it('allows absent Kiro transcripts but rejects an invalid log or missing metadat
   }
 })
 
-it('rejects a substituted source and a transcript removed outside Orca without cache invalidation', async () => {
+it('rejects substituted, replaced and deleted Cline metadata without cache invalidation', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-history-source-'))
   try {
-    const sourcePath = join(dir, 'thread.jsonl')
-    const other = join(dir, 'other.jsonl')
-    await writeFile(sourcePath, '{}\n')
-    await writeFile(other, '{}\n')
-    const selected = selection('codex', sourcePath)
+    await mkdir(join(dir, 'first'))
+    const sourcePath = join(dir, 'first', 'first.json')
+    const other = join(dir, 'other.json')
+    await writeFile(sourcePath, '{"session_id":"first","cwd":"/project"}')
+    await writeFile(other, '{"session_id":"first","cwd":"/project"}')
+    const selected = selection('cline', sourcePath, 'first')
     const guard = historySelectionGuard(selected)
     await guard.verifySource()
     await expect(
       historySelectionGuard({ ...selected, sourcePath: other }).verifySource()
     ).rejects.toThrow(/no longer current/)
+    await writeFile(sourcePath, '{"session_id":"other","cwd":"/project"}')
+    await expect(guard.verifySource()).rejects.toThrow(/no longer current/)
     await rm(sourcePath)
     await expect(guard.verifySource()).rejects.toThrow(/no longer current/)
   } finally {
