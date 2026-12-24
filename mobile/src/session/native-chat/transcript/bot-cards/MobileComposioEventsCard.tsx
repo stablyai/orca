@@ -25,7 +25,11 @@ import {
   composioSetUpEvents,
   type MobileComposioEventsStatus
 } from './mobile-composio-operations'
-import { useComposioCall, type MobileComposioScope } from './MobileComposioCardParts'
+import {
+  MobileComposioCardLink,
+  useComposioCall,
+  type MobileComposioScope
+} from './MobileComposioCardParts'
 import { MobileGoogleSetupNotes } from './MobileGoogleSetupCardParts'
 import { MobileSetupSheet } from './MobileGoogleSetupSheet'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -244,6 +248,11 @@ export function MobileComposioEventsCard({
             fontScale={fontScale}
           />
         ) : null}
+        <MobileComposioCardLink
+          label={t('chat.card.moreOptions', 'More options')}
+          onPress={sheet.show}
+          fontScale={fontScale}
+        />
       </MobileNativeChatCard>
       <MobileSetupSheet
         sheet={sheet}
