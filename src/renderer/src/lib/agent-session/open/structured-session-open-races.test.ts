@@ -430,6 +430,21 @@ it('adds and focuses one fresh thread per request without bringing back closed r
   expect(front()).toMatchObject({ contentType: 'room', entityId: 'thread-3' })
 })
 
+it('leaves the person where they went while the host was still making the new thread', async () => {
+  const made = Promise.withResolvers<{ group: BotGroup; threadId: string }>()
+  rpc.mockImplementation(async (method) =>
+    method === 'bots.groups.newThread' ? made.promise : { groups: [room] }
+  )
+
+  const starting = startBotGroupThread(room)
+  selectWorkspace('repo::/moved-on')
+  made.resolve({ group: room, threadId: 'late' })
+  await starting
+  await main!.settle()
+
+  expect(useAppStore.getState().activeWorktreeId).toBe('repo::/moved-on')
+})
+
 it('reuses a new thread opened from the group before its first layout frame arrives', async () => {
   const home = 'folder:research-home'
   const saved: BotGroup = {

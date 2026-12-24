@@ -10,16 +10,19 @@ import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { lastShownThread } from '@/lib/bot-group-room-tab'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { useAppStore } from '@/store/index'
 import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
-/** Opens the group room another window routed here, never sending it back; false when something newer came first. */
+/** Opens the group room another window routed here, or with none named the one this window last showed,
+ *  never sending it back; false when something newer came first. */
 export async function openRoutedGroupRoom(
   request: BotOpenRequest,
-  roomId: string,
+  roomId: string | undefined,
   signal?: AbortSignal
 ): Promise<boolean> {
   cancelPendingBotThreadOpen()
@@ -31,7 +34,13 @@ export async function openRoutedGroupRoom(
   }
   const intent = watchChatOpenIntent()
   try {
-    const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], roomId)
+    const find = () => {
+      const groups = readBotGroupsOnHost(request.hostId) ?? []
+      const room = findBotGroupRoom(groups, roomId ?? request.botId)
+      const last =
+        room && roomId === undefined && lastShownThread(useAppStore.getState(), room.group)
+      return last ? { group: room.group, threadId: last.threadId } : room
+    }
     if (ready && !find()) {
       await refreshBotHostGroups(request.hostId)
     }
@@ -50,7 +59,7 @@ export async function openRoutedGroupRoom(
     const label = botGroupRoomLabel(room.group, room.threadId)
     const current = () => !intent.moved()
     return await runFromOwnerRouting(() =>
-      openBotGroupRoom(room.group, roomId, label, current, signal)
+      openBotGroupRoom(room.group, room.threadId ?? room.group.id, label, current, signal)
     )
   } finally {
     intent.stop()
@@ -58,7 +67,7 @@ export async function openRoutedGroupRoom(
 }
 
 /** The same open for a person in the sending window, which only learns that main delivered it. */
-export async function showRoutedGroupRoom(request: BotOpenRequest, roomId: string): Promise<void> {
+export async function showRoutedGroupRoom(request: BotOpenRequest, roomId?: string): Promise<void> {
   try {
     await openRoutedGroupRoom(request, roomId)
   } catch (error) {

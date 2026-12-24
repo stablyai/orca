@@ -142,11 +142,11 @@ const roomTabIds = () =>
     .getState()
     .unifiedTabsByWorktree[WS]!.filter((tab) => tab.contentType === 'room')
     .map((tab) => tab.id)
-const requestFor = (roomId: string): BotOpenRequest => ({
+const requestFor = (roomId?: string): BotOpenRequest => ({
   hostId: HOST,
   homeWorkspaceKey: WS,
   botId: group.id,
-  target: { kind: 'groupRoom', roomId }
+  target: roomId ? { kind: 'groupRoom', roomId } : { kind: 'groupRoom' }
 })
 
 const initial = useAppStore.getState()
@@ -201,12 +201,14 @@ describe('opening a room', () => {
     expect(useAppStore.getState().tabsByWorktree[WS]).toEqual([])
   })
 
-  it('M2: hands the room to the window holding its home', async () => {
+  it('M2: hands the group, or the very room picked, to the window holding its home', async () => {
     openWindow({ snapshot: HOME_ELSEWHERE })
 
     await openBotGroup(group)
+    expect(openBot).toHaveBeenCalledExactlyOnceWith(requestFor())
+    await openBotGroup(group, group.id)
 
-    expect(openBot).toHaveBeenCalledExactlyOnceWith(requestFor(group.id))
+    expect(openBot).toHaveBeenLastCalledWith(requestFor(group.id))
     expect(applyLayout).not.toHaveBeenCalled()
     expect(select).not.toHaveBeenCalled()
   })
@@ -273,6 +275,35 @@ describe('the window main hands a room to', () => {
     expect(openBot).not.toHaveBeenCalled()
     expect(select).not.toHaveBeenCalled()
     expect(activeTabId()).toBe(ROOM_TAB)
+  })
+
+  it.each([
+    { asked: undefined, front: 'thread-tab' },
+    { asked: group.id, front: ROOM_TAB }
+  ])('keeps the thread it was showing unless a room was picked ($asked)', async (open) => {
+    openWindow({
+      key: HOME_WINDOW,
+      kind: 'workspace',
+      snapshot: HOME_ELSEWHERE,
+      drawsRoom: group.id
+    })
+    const { unifiedTabsByWorktree, groupsByWorktree } = useAppStore.getState()
+    const thread = { id: 'thread-tab', entityId: 'bot-group-thread-1' }
+    useAppStore.setState({
+      activeWorktreeId: WS,
+      activeView: 'terminal',
+      unifiedTabsByWorktree: {
+        [WS]: [...unifiedTabsByWorktree[WS]!, { ...unifiedTabsByWorktree[WS]!.at(-1)!, ...thread }]
+      },
+      groupsByWorktree: { [WS]: [{ ...groupsByWorktree[WS]![0]!, activeTabId: thread.id }] }
+    })
+
+    const reported = vi.spyOn(toast, 'error').mockReturnValue('toast')
+
+    await applyBotOpenRequest(requestFor(open.asked))
+
+    expect(reported).not.toHaveBeenCalled()
+    expect(activeTabId()).toBe(open.front)
   })
 
   it('opens it after its own session restore, and reports a room it cannot find', async () => {

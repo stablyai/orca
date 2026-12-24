@@ -251,7 +251,8 @@ describe('openMovedInBotGroupOnce', () => {
     expect(fetchFolderWorkspaces).toHaveBeenCalledTimes(1)
   })
 
-  it('aborts and does not pull the user back if they switch workspaces before a paired folder fetch finishes', async () => {
+  /** A paired group that just arrived without a room tab, its folder list still being read. */
+  async function arrivingPairedGroup() {
     const remoteHost: ExecutionHostId = 'runtime:paired-env'
     const { group, folder } = makeGroup(
       'group-paired',
@@ -260,7 +261,6 @@ describe('openMovedInBotGroupOnce', () => {
       remoteHost
     )
     const groupWs = folderWorkspaceKey(folder.id)
-    const otherWs = folderWorkspaceKey('fw-other')
     let resolveFetch!: () => void
     const fetchFolderWorkspaces = vi.fn(
       () =>
@@ -306,6 +306,12 @@ describe('openMovedInBotGroupOnce', () => {
 
     openMovedInBotGroupOnce(groupWs, remoteHost)
     await vi.waitFor(() => expect(fetchFolderWorkspaces).toHaveBeenCalledTimes(1))
+    return { groupWs, resolveFetch }
+  }
+
+  it('aborts and does not pull the user back if they switch workspaces before a paired folder fetch finishes', async () => {
+    const { groupWs, resolveFetch } = await arrivingPairedGroup()
+    const otherWs = folderWorkspaceKey('fw-other')
 
     // User switches to another workspace before the paired folder fetch settles.
     useAppStore.setState({ activeWorktreeId: otherWs, activeWorkspaceExecutionHostId: null })
@@ -314,5 +320,27 @@ describe('openMovedInBotGroupOnce', () => {
 
     expect(useAppStore.getState().activeWorktreeId).toBe(otherWs)
     expect(useAppStore.getState().unifiedTabsByWorktree[groupWs] ?? []).toHaveLength(0)
+  })
+
+  it('adds no original room beside a thread that arrived while it was still reading folders', async () => {
+    const { groupWs, resolveFetch } = await arrivingPairedGroup()
+    const thread: Tab = {
+      id: 'thread-tab',
+      entityId: 'thread-1',
+      groupId: 'grp-1',
+      worktreeId: groupWs,
+      contentType: 'room',
+      label: 'Thread',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    }
+
+    useAppStore.setState({ unifiedTabsByWorktree: { [groupWs]: [thread] } })
+    resolveFetch()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(useAppStore.getState().unifiedTabsByWorktree[groupWs]).toEqual([thread])
   })
 })

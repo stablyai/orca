@@ -1,7 +1,9 @@
-import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/bot-group'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
+import { bringHomeUpWithReturn } from './bot-group-home-return'
 import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
+import { lastShownThread, roomTab } from './bot-group-room-tab'
 import { refreshBotHostGroups } from './bot-group-list'
 import { botTarget, callBotRpc } from './bot-hosts'
 import { callBotGroupRpc } from './bot-group-rpc'
@@ -25,7 +27,6 @@ import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
 } from './workspace/ownership/folder-workspace-runtime-owner'
-import { splitWindowsElsewhere } from './workspace/ownership/window-ownership-client'
 import {
   isBotHomeOnlyHere,
   isFromOwnerRouting,
@@ -33,32 +34,10 @@ import {
   routeGroupRoomToOwner
 } from './workspace/ownership/route-bot-open'
 import type { AppState } from '../store/types'
-import {
-  selectActiveTabForWorktree,
-  selectFrontTab
-} from '../store/slices/tabs/active-tab-selection'
+import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
 
 export { BotGroupRoomUnavailableError } from './bot-group-room-open-error'
-
-/** The tab of one room in the group: the original room's, or a thread's. */
-export function roomTab(
-  state: AppState,
-  group: Pick<BotGroup, 'folderWorkspaceId'>,
-  roomId: string
-) {
-  return state.unifiedTabsByWorktree[folderWorkspaceKey(group.folderWorkspaceId)]?.find(
-    (tab) => tab.contentType === 'room' && tab.entityId === roomId
-  )
-}
-
-export function roomTabIsElsewhere(
-  group: Pick<BotGroup, 'folderWorkspaceId' | 'hostId'>,
-  tabId: string
-): boolean {
-  return splitWindowsElsewhere(folderWorkspaceKey(group.folderWorkspaceId), group.hostId).some(
-    (entry) => entry.tabIds.includes(tabId)
-  )
-}
+export { roomTab, roomTabIsElsewhere } from './bot-group-room-tab'
 
 function showRoomTab(workspace: string, tabId: string): void {
   const state = useAppStore.getState()
@@ -70,55 +49,49 @@ function showRoomTab(workspace: string, tabId: string): void {
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Restores the group's last local thread when returning, or opens the requested room. */
+/**
+ * Restores the group's last local thread when returning, or opens the requested room. With no thread
+ * asked for, a window elsewhere holding the home picks the room it last showed.
+ */
 export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string | null> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const state = useAppStore.getState()
-  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   // Activation can change the remembered tab, so resolve the destination before opening the home.
-  const front = threadId === undefined ? selectActiveTabForWorktree(state, workspace) : null
-  const frontThreadId =
-    front?.contentType === 'room' &&
-    front !== selectFrontTab(state) &&
-    !roomTabIsElsewhere(group, front.id)
-      ? findBotGroupRoom([group], front.entityId)?.threadId
-      : undefined
-  const roomId = threadId ?? frontThreadId ?? group.id
-  const current =
-    front && frontThreadId
-      ? () => {
-          const tab = selectActiveTabForWorktree(useAppStore.getState(), workspace)
-          return (
-            tab?.id === front.id &&
-            tab.contentType === 'room' &&
-            tab.entityId === roomId &&
-            !roomTabIsElsewhere(group, tab.id)
-          )
-        }
-      : undefined
-  const opened = await openBotGroupRoom(
-    group,
-    roomId,
-    botGroupRoomLabel(group, roomId === group.id ? undefined : roomId),
-    current
-  )
+  const last = threadId === undefined ? lastShownThread(state, group) : null
+  const front = last?.tab === selectFrontTab(state) ? null : last
+  const roomId = threadId ?? front?.threadId ?? group.id
+  const current = front
+    ? () => {
+        const shown = lastShownThread(useAppStore.getState(), group)
+        return shown?.tab.id === front.tab.id && shown.threadId === roomId
+      }
+    : undefined
+  const label = botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
+  const opened = await openRoom(group, roomId, label, { current, picked: threadId !== undefined })
   return opened ? roomId : null
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
 export async function startBotGroupThread(group: BotGroup): Promise<void> {
-  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
-  const environmentId = runtimeTargetEnvironmentId(botTarget(group))
-  const openTab =
-    environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-  const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
-    group,
-    'bots.groups.newThread',
-    openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
-  )
-  await refreshBotHostGroups(group.hostId)
-  await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
+  // Watched from before the host is asked: a person who moves on meanwhile keeps their place.
+  const intent = watchChatOpenIntent()
+  try {
+    const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+    const environmentId = runtimeTargetEnvironmentId(botTarget(group))
+    const openTab =
+      environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
+    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+      group,
+      'bots.groups.newThread',
+      openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
+    )
+    await refreshBotHostGroups(group.hostId)
+    const label = botGroupRoomLabel(saved, threadId)
+    await openBotGroupRoom(saved, threadId, label, () => !intent.moved())
+  } finally {
+    intent.stop()
+  }
 }
 
 /** Whether the home can come up here; activating one that can't says why. */
@@ -153,6 +126,17 @@ export async function openBotGroupRoom(
   current?: () => boolean,
   signal?: AbortSignal
 ): Promise<boolean> {
+  return openRoom(group, roomId, label, { current, signal, picked: true })
+}
+
+async function openRoom(
+  group: BotGroup,
+  roomId: string,
+  label: string,
+  // `picked`: the person chose this very room, so a window taking it opens no other.
+  request: { current?: () => boolean; signal?: AbortSignal; picked: boolean }
+): Promise<boolean> {
+  const { current, signal, picked } = request
   // Read before the first await: the routed open's mark lasts only for its synchronous part.
   const fromOwnerRouting = isFromOwnerRouting()
   // A caller with its own `current` already watches for a newer navigation.
@@ -160,7 +144,7 @@ export async function openBotGroupRoom(
   const superseded = () =>
     current?.() === false || intent?.moved() === true || signal?.aborted === true
   try {
-    const open = { fromOwnerRouting, superseded, signal }
+    const open = { fromOwnerRouting, superseded, signal, picked }
     return await openRoomWhileCurrent(group, roomId, label, open)
   } finally {
     intent?.stop()
@@ -171,11 +155,18 @@ async function openRoomWhileCurrent(
   group: BotGroup,
   roomId: string,
   label: string,
-  open: { fromOwnerRouting: boolean; superseded: () => boolean; signal?: AbortSignal }
+  open: {
+    fromOwnerRouting: boolean
+    superseded: () => boolean
+    signal?: AbortSignal
+    picked: boolean
+  }
 ): Promise<boolean> {
-  const { fromOwnerRouting, superseded, signal } = open
+  const { fromOwnerRouting, superseded, signal, picked } = open
   const handOff = async (): Promise<boolean> => {
-    const routed = fromOwnerRouting ? null : routeGroupRoomToOwner(group, roomId)
+    const routed = fromOwnerRouting
+      ? null
+      : routeGroupRoomToOwner(group, picked ? roomId : undefined)
     if (routed && !(await waitForPromiseWithSignal(routed, signal))) {
       throw roomNotOpened()
     }
@@ -243,9 +234,9 @@ async function openRoomWhileCurrent(
     return showHere(drawHere)
   }
   // Main answers after its disk write: with no other window to hold the room, the home comes up now.
-  if (isBotHomeOnlyHere(group)) {
-    navigateInActiveChatOpen(bringHomeUp)
-  }
+  const leaveHome = isBotHomeOnlyHere(group)
+    ? navigateInActiveChatOpen(() => bringHomeUpWithReturn(bringHomeUp))
+    : null
   const firstGroupId =
     before.activeGroupIdByWorktree[workspace] ?? before.ensureWorktreeRootGroup(workspace)
   // Read again: a home's first group makes main's frame draw it, which can replace that group.
@@ -281,6 +272,7 @@ async function openRoomWhileCurrent(
     return false
   }
   if (shownId === null) {
+    leaveHome?.()
     throw roomNotOpened()
   }
   const drawn = useAppStore.getState().getTab(shownId) !== null

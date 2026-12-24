@@ -54,9 +54,10 @@ export function openMovedInBotGroupOnce(
     )
   }
 
-  const hasRoom = (): boolean =>
+  /** `opening` leaves out the room this is opening itself, whose own tab is no reason to stop. */
+  const hasRoom = (opening?: string): boolean =>
     (useAppStore.getState().unifiedTabsByWorktree[workspaceKey] ?? []).some(
-      (tab) => tab.contentType === 'room'
+      (tab) => tab.contentType === 'room' && tab.entityId !== opening
     ) || splitWindowsElsewhere(workspaceKey, hostId).some((split) => split.mayHaveRoom)
 
   if (!isSelected() && !isWaitingForInitialActivation()) {
@@ -114,7 +115,8 @@ export function openMovedInBotGroupOnce(
         group,
         group.id,
         botGroupRoomLabel(group, undefined),
-        isSelected,
+        // A room someone opened meanwhile is the one they want.
+        () => isSelected() && !hasRoom(group.id),
         controller.signal
       )
         .catch((error: unknown) => {

@@ -114,10 +114,11 @@ export function isBotHomeOnlyHere(home: Omit<RoutableBotHome, 'id'>): boolean {
   )
 }
 
-/** Open a group's room in the window holding its home: whether main took it, or null to open it here. */
+/** Open a group's room, or with none named the one it last showed, in the window holding its home:
+ *  whether main took it, or null to open it here. */
 export function routeGroupRoomToOwner(
   group: RoutableBotHome,
-  roomId: string
+  roomId?: string
 ): Promise<boolean> | null {
   if (isBotHomeOpenableHere(group)) {
     return null
@@ -126,7 +127,8 @@ export function routeGroupRoomToOwner(
   const taken = new Promise<boolean>((resolve) => {
     settle = resolve
   })
-  return routeBotOpen(group, { kind: 'groupRoom', roomId }, settle) ? taken : null
+  const target = { kind: 'groupRoom', ...(roomId ? { roomId } : {}) } as const
+  return routeBotOpen(group, target, settle) ? taken : null
 }
 
 /** Raise the window showing a group's room tab: whether main did, or null when this client has no windows. */
