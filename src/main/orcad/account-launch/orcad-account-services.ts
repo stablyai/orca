@@ -1,3 +1,5 @@
+import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
@@ -20,12 +22,9 @@ import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/env
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
-type StructuredLaunchInput = {
-  assertHome?: (home: string | null) => void | Promise<void>
-  reusePreparedLaunch?: boolean
-  launchEnv: NodeJS.ProcessEnv
-  pollWindowsSandboxMarker?: boolean
-}
+type StructuredLaunchInput = Parameters<
+  NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
+>[0]
 
 type OrcadAccountServices = {
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
@@ -105,21 +104,21 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({
-        launchEnv,
-        pollWindowsSandboxMarker,
-        assertHome,
-        reusePreparedLaunch
-      }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
-          assertHome,
-          reusePreparedLaunch
-        })) ??
-        prepareCodexHome(undefined, launchEnv, {
-          pollWindowsSandboxMarker,
-          assertHome,
-          reusePreparedLaunch
-        }),
+      prepareCodexStructuredLaunch: async ({ launchEnv, targetAccount, ...context }) => {
+        if (targetAccount) {
+          if (await clientCodexHomes.readLaunchHome(launchEnv)) {
+            throw launchAccountFencedError()
+          }
+          return prepareCodexHome(undefined, launchEnv, context, targetAccount)
+        }
+        const { assertHome, reusePreparedLaunch } = context
+        return (
+          (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
+            assertHome,
+            reusePreparedLaunch
+          })) ?? prepareCodexHome(undefined, launchEnv, context)
+        )
+      },
       resolveCodexStructuredLaunchHome: ({ launchEnv }) => {
         const clientHome = clientCodexHomes.readLaunchHome(launchEnv)
         if (clientHome instanceof Promise) {

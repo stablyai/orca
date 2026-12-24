@@ -13,6 +13,7 @@ import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetec
 import {
   type OrchestrationSkillAgentStatus,
   getOrchestrationSkillAgentStatuses,
+  keptSkillReadableNow,
   sortOrchestrationAgents
 } from '@/lib/skills/orchestration-skill-coverage'
 import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
@@ -124,14 +125,15 @@ export function OrchestrationSkillAgentCoverage(props: {
   const loading = !props.plan && (skillsLoading || agentsLoading || detectedIds === null)
   const ops = props.plan?.skills.find((skill) => skill.name === ORCHESTRATION_SKILL_NAME)?.ops ?? []
   const plannedAgents = sortOrchestrationAgents([...new Set(ops.flatMap((op) => op.agents))])
-  const shared = ops.find((op) => op.role === 'shared')?.observed
+  const sharedOp = ops.find((op) => op.role === 'shared')
+  const shared = sharedOp?.observed
   const readableShared = shared?.kind === 'folder' && shared.skillDigest !== null
   const agentStatuses: AgentCoverageStatus[] = props.plan
     ? plannedAgents.map((agent) => {
         const agentOps = ops.filter((op) => op.agents.some((provider) => provider === agent))
         const installed = agentOps.some(
           (op) =>
-            op.kind === 'keep' ||
+            keptSkillReadableNow(op, sharedOp) ||
             (op.observed.kind === 'folder' && op.observed.skillDigest !== null) ||
             (op.observed.kind === 'link' && op.reason === 'shared-not-current' && readableShared)
         )

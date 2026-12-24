@@ -58,7 +58,9 @@ async function initReplacementFixture() {
 it('refuses a replacement at the same path, branch and Git admin directory', async () => {
   const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
   try {
-    const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
+    )
     const target = await runtime.resolveWorktreeRemovalTarget(`path:${canonicalPath}`)
     const marker = join(path, '.git')
     // Holding the old inode prevents the filesystem from reusing it for the replacement marker.
@@ -92,6 +94,7 @@ it.each([
     const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
     try {
       const store = partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [repo],
         getRepo: (id) => (id === repo.id ? repo : undefined)
       })
@@ -169,7 +172,9 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
     const listed = await listWorktreesStrict(repoPath)
     const parentInfo = listed.find((item) => item.path === canonicalPath)!
     const childInfo = listed.find((item) => item.path.endsWith('nested'))!
-    const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
+    )
     const childMarker = join(childInfo.path, '.git')
     const originalChild = await open(childMarker)
     const lockEntered = Promise.withResolvers<void>()
@@ -225,6 +230,7 @@ it('refuses deletion when the project registration changes after target resoluti
   try {
     let registeredRepo = { ...repo }
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [registeredRepo],
       getRepoForHost: (id, hostId) =>
         id === registeredRepo.id && hostId === 'local' ? registeredRepo : undefined
@@ -241,13 +247,14 @@ it('refuses deletion when the project registration changes after target resoluti
   }
 })
 
-it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', async () => {
+it('guards the paired checkout before removal and reports each branch outcome through worktree.rm', async () => {
   const { scratch, repoPath, canonicalPath, repo, git } = await initReplacementFixture()
   const recordsDir = join(scratch, 'records')
   await mkdir(recordsDir, { recursive: true })
   await loadWorktreeRemovalRecords(recordsDir)
   try {
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       removeWorktreeMeta: () => {}
@@ -256,18 +263,24 @@ it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', asyn
     vi.spyOn(runtime, 'stopPtysForDestructiveWorktreeRemoval').mockResolvedValue(undefined)
     const rpc = new RpcDispatcher({ runtime, methods: [...WORKTREE_METHODS] })
 
-    // deleteBranch: false -> skipped
-    const skippedReply = await rpc.dispatch({
-      id: 'rm-skip',
+    const marker = join(canonicalPath, 'untracked.txt')
+    await writeFile(marker, 'unsaved')
+    const pairedRemoval = (runtimeId: string) => ({
+      id: runtimeId,
       authToken: 'test',
       method: 'worktree.rm',
       params: {
-        worktree: `path:${canonicalPath}`,
+        hostId: 'runtime:paired',
+        worktree: { selector: `id:${repo.id}::${canonicalPath}`, runtimeId },
+        force: true,
         deleteBranch: false,
         allowUnverifiedPtyStop: true,
         waitForBackgroundRemoval: true
       }
     })
+    expect(await rpc.dispatch(pairedRemoval('another-runtime'))).toMatchObject({ ok: false })
+    expect(await readFile(marker, 'utf8')).toBe('unsaved')
+    const skippedReply = await rpc.dispatch(pairedRemoval(runtime.getRuntimeId()))
     expect(skippedReply.ok, JSON.stringify(skippedReply)).toBe(true)
     expect(skippedReply).toMatchObject({
       ok: true,
@@ -361,6 +374,8 @@ it('asks beforePtyStop last, right before PTY teardown, and keeps the checkout w
   await loadWorktreeRemovalRecords(recordsDir)
   try {
     const store = partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getRepos: () => [repo],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       removeWorktreeMeta: () => {},
@@ -440,6 +455,7 @@ it('finishes a stale-registered missing checkout without asking beforePtyStop, s
   try {
     const removedMeta: string[] = []
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       removeWorktreeMeta: (target) => removedMeta.push(target.id)
@@ -480,6 +496,8 @@ it("keeps an unregistered missing checkout, since cleanup's hold finds no worktr
     const meta = mergeWorktreeMetaForWrite(undefined, { displayName: 'feature' })
     const removedMeta: string[] = []
     const store = partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getRepos: () => [repo],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),

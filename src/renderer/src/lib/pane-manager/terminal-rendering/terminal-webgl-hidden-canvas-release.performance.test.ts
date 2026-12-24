@@ -217,12 +217,12 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(canvas.height).toBe(0)
     expect(onRelease).toHaveBeenCalledTimes(1)
 
-    // Restore synchronously with the updated dimensions once both hidden reasons clear.
+    // Restore synchronously at the last measured box, not the hidden regrowth's cell-grid size, once both hidden reasons clear.
     mod.setWebglChatCoverOccluded(terminal, false)
     expect(restore).not.toHaveBeenCalled()
     parkVisibility.visible = true
     parkVisibility.listeners.forEach((listener) => listener())
-    expect(restore).toHaveBeenCalledWith({ width: 1600, height: 900 })
+    expect(restore).toHaveBeenCalledWith({ width: 1280, height: 720 })
     expect(mod.isWebglCanvasBackingReleased(canvas)).toBe(false)
 
     // Reverse overlap: 4.5s chat-cover + window hide + chat close must wait full 30s of window hide.
@@ -232,7 +232,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     parkVisibility.listeners.forEach((listener) => listener())
     mod.setWebglChatCoverOccluded(terminal, false)
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     await vi.advanceTimersByTimeAsync(29_000)
     expect(canvas.width).toBe(0)
 
@@ -247,23 +247,23 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     nativeShown = true
     systemResumedListeners.forEach((cb) => cb())
     await vi.advanceTimersByTimeAsync(0)
-    expect(restore).toHaveBeenCalledWith({ width: 1600, height: 900 })
-    expect(canvas.width).toBe(1600)
+    expect(restore).toHaveBeenCalledWith({ width: 1280, height: 720 })
+    expect(canvas.width).toBe(1280)
 
     // Active DEC-2026 frame defers collapse without forcing a 0x0 release while open, and collapses once settled.
     terminal.modes.synchronizedOutputMode = true
     mod.setWebglChatCoverOccluded(terminal, true)
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     mod.setWebglPaneSuspended(terminal, true)
     mod.setWebglChatCoverOccluded(terminal, false)
     terminal.modes.synchronizedOutputMode = false
     await vi.advanceTimersByTimeAsync(29_500)
     terminal.modes.synchronizedOutputMode = true
     await vi.advanceTimersByTimeAsync(500)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(canvas.width).toBe(1600)
+    expect(canvas.width).toBe(1280)
     terminal.modes.synchronizedOutputMode = false
     await vi.advanceTimersByTimeAsync(250)
     expect(canvas.width).toBe(0)

@@ -33,7 +33,7 @@ import { deliver, type BotChatSender } from './bot-chat-delivery'
 import { botFirstRun } from './bot-first-run'
 import { localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
-import { BOT_APPEND_FIRST_RUN_RULES, BOT_FIRST_RUN_RULES } from './bot-preamble'
+import { BOT_FIRST_RUN_RULES, botFirstRunRules } from './bot-preamble'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 import type { BotTurnLists } from './bot-turn-lists'
@@ -101,7 +101,7 @@ async function setupWiredBotChat(options?: {
       undefined,
       options?.lists ?? (async () => ({ chats: RECENT_DIGEST })),
       undefined,
-      undefined,
+      () => botState,
       options?.turnEndWaitMs
     )
   }
@@ -293,10 +293,9 @@ async function setupWiredBotChat(options?: {
     await rig!.crashRestartHostFromDisk()
     turnContext = makeTurnContext()
     wireFeeds()
-    const record = rig!.store.getRecord(SESSION)
-    expect(record).toBeDefined()
+    expect(rig!.store.getRecord(SESSION)).toBeDefined()
     if (options?.legacyNoKeys) {
-      await rig!.store.updateRecord(SESSION, { kind: 'clear-bot-context-keys' })
+      await rig!.store.updateRecord(SESSION, { kind: 'context-compacted' })
     }
   }
 
@@ -413,7 +412,7 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   expect(chat.launchUpdateOrigins).toEqual(['bot-created'])
   expect(chat.planOrigins).toEqual([])
   expect(kickoff).toContain('## First run')
-  expect(kickoff.startsWith(BOT_APPEND_FIRST_RUN_RULES)).toBe(true)
+  expect(kickoff.startsWith(botFirstRunRules(false))).toBe(true)
   expect(kickoff).not.toContain(BOT_FIRST_RUN_RULES)
   expect(chat.bot().firstRun).toBe(true)
 
@@ -453,7 +452,7 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   expect(card.launchUpdateOrigins).toEqual(['bot-created', 'card-answer'])
   expect(card.planOrigins).toEqual([])
   expect(cardTurn).toContain('## First run')
-  expect(cardTurn).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  expect(cardTurn).toContain(botFirstRunRules(false))
   await eventually(() => expect(card.bot().firstRun).toBeUndefined())
 
   // Owner message with an image attachment routes through launchUpdate and carries first-run rules.
@@ -472,7 +471,7 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   expect(attach.launchUpdateOrigins).toEqual(['bot-created', 'user'])
   expect(attach.planOrigins).toEqual([])
   expect(attachTurn).toContain('## First run')
-  expect(attachTurn).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  expect(attachTurn).toContain(botFirstRunRules(false))
   await eventually(() => expect(attach.bot().firstRun).toBeUndefined())
 
   // Automation turn after kickoff does not prepend first-run rules and clears firstRun.
@@ -565,6 +564,7 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   const chat = await setupWiredBotChat()
   await chat.sendAndComplete(textMsg('Initial'))
   await chat.writeSoul(SOUL_V2)
+  chat.bot().name = 'Juno'
 
   // Hold dispatch open while a compaction commits in flight, then release dispatch so taken runs after compaction.
   const dispatchEntered = Promise.withResolvers<void>()
@@ -584,7 +584,7 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   // Pre-compaction keys from the racing turn must not be written back.
   expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined()
   const next = await chat.sendAndComplete(textMsg('After racing compaction'))
-  expect(next).toContain('Your SOUL.md was updated')
+  expect(next).toContain('Your name is Juno.')
   expect(next).toContain(SOUL_V2.trim())
   expect(next).toContain('Your MEMORY.md changed')
 })

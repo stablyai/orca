@@ -1,3 +1,4 @@
+import type { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   cancelsCut,
@@ -147,6 +148,7 @@ export async function runUsageLimitContinueSweep(args: {
   cold: UsageLimitColdCuts
   attempts: Map<string, Attempt>
   restarts: Map<string, Restart>
+  selected?: SelectedAccountChats
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
   onSwept?: (id: string) => void
@@ -157,19 +159,8 @@ export async function runUsageLimitContinueSweep(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
   publishScheduled: () => Promise<void>
 }): Promise<'moved' | 'stale' | undefined> {
-  const {
-    deps,
-    holds,
-    cold,
-    attempts,
-    restarts,
-    candidates,
-    scopedIds,
-    activeCut,
-    continuable,
-    eligible,
-    publishScheduled
-  } = args
+  const { deps, holds, cold, attempts, restarts, candidates, scopedIds } = args
+  const { activeCut, continuable, eligible, publishScheduled } = args
   holds.beginPass(deps.now())
   let stale = false
   const attributionCurrent = (id: string) => {
@@ -238,6 +229,15 @@ export async function runUsageLimitContinueSweep(args: {
         }
       }
     }
+    const retryAt =
+      attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
+    const selected = args.selected?.take(id, cut)
+    if (selected) {
+      if (deps.now() >= retryAt) {
+        due.push({ kind: 'continue', ...selected })
+      }
+      continue
+    }
     if (cut && rawRead && !cut.signedOut && !cut.switchOnly) {
       const mailWake = deps.updateMailHold?.(id, rawRead, cut, holds, attempts)
       if (mailWake) {
@@ -262,8 +262,6 @@ export async function runUsageLimitContinueSweep(args: {
       }
       continue
     }
-    const retryAt =
-      attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
     const now = deps.now()
     if (holds.ready(id, cut, now, retryAt)) {
       due.push({ kind: 'continue', id, cut, at: attempt?.at ?? 0 })
@@ -288,7 +286,8 @@ export async function runUsageLimitContinueSweep(args: {
     send: (id, _cut, entry) =>
       entry.kind === 'mail'
         ? entry.wake()
-        : sendSwitchedUsageLimitContinue({
+        : (entry.send?.() ??
+          sendSwitchedUsageLimitContinue({
             deps,
             holds,
             cold,
@@ -296,7 +295,7 @@ export async function runUsageLimitContinueSweep(args: {
             eligible,
             id,
             cut: entry.cut
-          })
+          }))
   })
   return movedAny ? 'moved' : stale ? 'stale' : undefined
 }

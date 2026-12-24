@@ -1,3 +1,5 @@
+import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { restorePluginFolders } from '../host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
@@ -26,7 +28,6 @@ import { seedHeadlessTerminalFromSpawnResult } from './terminal-spawn-restore'
 import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './launch-authority'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
-import '../spawn/spawn-outcome'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { ptySizes } from '../delivery/visibility-state'
@@ -65,6 +66,7 @@ export async function completePaneAdoption(
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
     const attempt = await attemptStablePaneAttach(args)
@@ -211,7 +213,7 @@ export async function completePaneAdoption(
       reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
     })
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
-    rememberPaneKeyForPty(result.id, paneKey)
+    rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
       runtime?.windowOwnership?.bindPty(
         result.id,
@@ -233,6 +235,15 @@ export async function completePaneAdoption(
     )
     if (pending) {
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
+    }
+    if (!args.connectionId && !result.wslDistro) {
+      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+    }
+    const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
+    if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
+      void restorePluginFolders(result.id, initial, result.launchAgent, (files) =>
+        hooks.catchUpPlugins(files, () => args.store?.getSettings())
+      ).catch(() => {})
     }
     return {
       result: response,

@@ -196,9 +196,21 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     id: string,
     expectedOwner?: AutomationOwnerPrecondition
   ): Promise<{ removed: boolean; id: string }> {
+    return this.removeAutomationWith(id, () => this.automation.delete(id, expectedOwner))
+  }
+
+  /** Removes a wait that ended on its own: a Run now of it still queued in its chat goes as before. */
+  removeEndedWait(id: string): Promise<{ removed: boolean; id: string }> {
+    return this.removeAutomationWith(id, () => this.automation.removeEndedWait(id))
+  }
+
+  private removeAutomationWith(
+    id: string,
+    remove: () => Promise<{ removed: boolean; id: string }>
+  ): Promise<{ removed: boolean; id: string }> {
     return this.withAutomationProbePriority(() => {
       const selector = this.automationChangeSelector(id)
-      return this.automation.delete(id, expectedOwner).then((result) => {
+      return remove().then((result) => {
         this.publishAutomationDefinitionChange(selector, selector)
         return result
       })
@@ -213,6 +225,23 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     return this.withAutomationProbePriority(async () => {
       await this.loadDeferredAutomations()
       return this.automation.runNow(id, expectedOwner, startedBy)
+    })
+  }
+
+  rerunAutomation(
+    id: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition
+  ): Promise<AutomationRun> {
+    return this.withAutomationProbePriority(async () => {
+      await this.loadDeferredAutomations()
+      const service = this.automation.service
+      if (!service) {
+        throw new Error('runtime_unavailable')
+      }
+      // Unlike Run now, a removed target adds no row: that would be a run for today.
+      this.automation.assertOwner(id, expectedOwner, 'execute')
+      return service.runNow(id, undefined, runId)
     })
   }
 

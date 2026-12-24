@@ -2,19 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, lstat, open, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
-import { parseHooksJsonText } from '../agent-hooks/installation/configuration/hooks-json-read'
-import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import {
+  parseHooksJson,
+  type HooksJsonSnapshot
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 
-export type AsyncGrokHookConfigSnapshot = {
-  raw: string | null
-  config: HooksConfig | null
-}
-
-export async function readGrokHookConfigSnapshot(
-  targetPath: string
-): Promise<AsyncGrokHookConfigSnapshot> {
+export async function readGrokHookConfigSnapshot(targetPath: string): Promise<HooksJsonSnapshot> {
   const raw = await readFileOrNull(targetPath)
-  return raw === null ? { raw: null, config: {} } : { raw, config: parseHooksJsonText(raw) }
+  return raw === null ? { raw: null, config: {} } : { raw, ...parseHooksJson(raw) }
 }
 
 export async function writeGrokHookConfigIfUnchanged(

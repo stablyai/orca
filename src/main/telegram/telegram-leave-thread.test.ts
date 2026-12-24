@@ -10,16 +10,13 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { threadMuteSaves } from '../connector-cloud/connector-thread-mute-saves'
 import {
   installLeaveLines,
-  leaveLineReplyId,
   leaveLines,
   THREAD_LEFT_LINE
 } from '../external-conversations/external-conversation-leave-lines'
+import { leaveLineReplyId } from '../external-conversations/external-conversation-leave-line-rows'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { writeLink } from '../external-conversations/external-conversation-links'
-import {
-  enqueueLocalPostRow,
-  localReplyAccount
-} from '../external-conversations/local-connector-replies'
+import { localLeaveLineJournalDeps } from '../external-conversations/local-connector-replies'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
@@ -239,23 +236,12 @@ describe('TelegramHostService leave-thread end-to-end', () => {
     const lines = leaveLines({
       store,
       cloud: () => null,
-      localReply: async (link, turnId, text) => {
-        const account = localReplyAccount(link)
-        if (!account) {
-          return false
-        }
-        const saved = await enqueueLocalPostRow(journal, {
-          account,
-          postId: leaveLineReplyId(link, turnId),
-          conversation: { source: link.source, externalId: link.externalId },
-          sessionId: link.sessionId,
-          text
-        })
-        if (saved) {
-          host.repliesFilled()
-        }
-        return saved
-      }
+      localReply: localLeaveLineJournalDeps(
+        undefined,
+        () => journal,
+        () => host.repliesFilled(),
+        leaveLineReplyId
+      ).localReply
     })
     installLeaveLines(lines)
     await host.start()
@@ -668,6 +654,22 @@ describe('TelegramHostService leave-thread end-to-end', () => {
     await activeStore.flushPendingOrThrowAsync()
 
     expect(await leaveRpc(chainExtId, 2003)).toEqual({ ok: true })
+    const replyToRoot = {
+      message_id: 50,
+      date: FIXED_NOW_SEC + 10,
+      chat: plainGroup,
+      from: member,
+      text: '@scout_orca_bot check chain'
+    }
+    // Another chain in the same group must not reach the left chain's context when it reopens.
+    fake.pushUpdate(SCOUT_TOKEN, {
+      message: {
+        ...replyToRoot,
+        message_id: 510,
+        reply_to_message: { ...replyToRoot, message_id: 49 },
+        text: 'reply in another chain'
+      }
+    })
     // Unmentioned reply to human message 50 in the chain is ignored, yet stays linked to the chain.
     fake.pushUpdate(SCOUT_TOKEN, {
       message: {
@@ -675,13 +677,7 @@ describe('TelegramHostService leave-thread end-to-end', () => {
         date: FIXED_NOW_SEC + 11,
         chat: plainGroup,
         from: member,
-        reply_to_message: {
-          message_id: 50,
-          date: FIXED_NOW_SEC + 10,
-          chat: plainGroup,
-          from: member,
-          text: '@scout_orca_bot check chain'
-        },
+        reply_to_message: replyToRoot,
         text: 'side chat on the chain'
       }
     })
@@ -716,20 +712,13 @@ describe('TelegramHostService leave-thread end-to-end', () => {
       resumedChain.context
         .filter((c): c is Extract<ConnectorContextItem, { text: string }> => 'text' in c)
         .map((c) => c.text)
-    ).toEqual(['side chat on the chain'])
+    ).toEqual(['side chat on the chain', 'side chat on the chain'])
 
     // Leave chain again -> ignored 2-item album binds every item id, so replying to item 2 reopens the same chain.
     expect(await leaveRpc(chainExtId, 2007)).toEqual({ ok: true })
     const photoOf = (id: string) => [
       { file_id: id, file_unique_id: `u-${id}`, width: 10, height: 10 }
     ]
-    const replyToRoot = {
-      message_id: 50,
-      date: FIXED_NOW_SEC + 10,
-      chat: plainGroup,
-      from: member,
-      text: '@scout_orca_bot check chain'
-    }
     fake.pushUpdate(SCOUT_TOKEN, {
       message: {
         message_id: 53,

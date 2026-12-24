@@ -47,16 +47,6 @@ export function structuredSessionMailCustody(
   return reach.kind === 'unverifiable' ? 'unverifiable' : 'elsewhere'
 }
 
-/** Resolve any lineage session to its live reachable target; null means unreachable here. */
-export function structuredSessionMailTarget(
-  sessionId: string,
-  db: OrchestrationDb | null | undefined,
-  store: AgentSessionRecordReader | null = readAgentSessionRecordStore()
-): StructuredPointerTarget | null {
-  const custody = structuredSessionMailCustody(sessionId, db, store)
-  return typeof custody === 'object' ? custody : null
-}
-
 function withDispatch(custody: StructuredMailboxCustody, dispatchId: string | null) {
   return typeof custody === 'object' ? { ...custody, dispatchId } : custody
 }

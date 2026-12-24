@@ -7,6 +7,10 @@ import {
 } from '../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import {
+  PI_GOAL_EVENT_PRESENTATION,
+  readPiGoalEventFrame
+} from '../../../shared/native-chat/transcript/notices/pi-goal-event'
+import {
   decodeOmpChatTranscriptLine,
   decodeOmpTranscriptLine
 } from './transcript-line-decoders-omp'
@@ -27,6 +31,135 @@ describe('decodeOmpTranscriptLine', () => {
         text: 'Reviewer (concern): check callers',
         presentation: NATIVE_CHAT_ADVISOR_PRESENTATION
       }
+    ])
+  })
+
+  const piGoalLine = (id: string, details: unknown, content = 'raw', display = true): string =>
+    JSON.stringify({
+      type: 'custom_message',
+      id,
+      customType: 'pi-goal-event',
+      display,
+      content,
+      details
+    })
+  const decodePiGoal = (id: string, details: unknown, content = 'raw', display = true) =>
+    decodeOmpChatTranscriptLine(piGoalLine(id, details, content, display), 'fallback')
+
+  it('decodes pi-goal-event v3 and pre-v3 custom messages into compact chat rows while worker reads keep raw prompt', () => {
+    const rawPrompt =
+      'Continue working toward the active thread goal.\n\n<untrusted_objective>\nRefactor\n</untrusted_objective>'
+    const v3Line = piGoalLine(
+      'g1',
+      {
+        kind: 'continuation',
+        goal: {
+          objective: 'Refactor SSH\n  retry\u0007loop with <untrusted> tags',
+          tokenBudget: 50_000,
+          tokensUsed: 12_400,
+          timeUsedSeconds: 185
+        }
+      },
+      rawPrompt
+    )
+    const decoded = decodeOmpChatTranscriptLine(v3Line, 'fallback')
+    expect(decoded?.role).toBe('system')
+    expect(decoded?.blocks).toHaveLength(1)
+    const [block] = decoded!.blocks
+    expect(block).toMatchObject({
+      type: 'text',
+      presentation: PI_GOAL_EVENT_PRESENTATION,
+      text: 'Goal (continuing): Refactor SSH retry loop with <untrusted> tags · 12.4K / 50K tokens'
+    })
+    expect(block!.type === 'text' ? readPiGoalEventFrame(block!.providerFrame) : null).toEqual({
+      kind: 'continuation',
+      objective: 'Refactor SSH\n  retry loop with <untrusted> tags',
+      usage: { tokensUsed: 12_400, tokenBudget: 50_000 }
+    })
+    expect(decodeOmpTranscriptLine(v3Line, 'fallback')?.blocks).toEqual([
+      { type: 'text', text: rawPrompt }
+    ])
+
+    const preV3Line = JSON.stringify({
+      type: 'message',
+      id: 'g2',
+      message: {
+        role: 'custom',
+        customType: 'pi-goal-event',
+        display: true,
+        content: rawPrompt,
+        details: {
+          kind: 'complete',
+          goal: { objective: 'Ship release', tokenBudget: null, timeUsedSeconds: 3_720 }
+        }
+      }
+    })
+    expect(decodeOmpChatTranscriptLine(preV3Line, 'fallback')?.blocks[0]).toMatchObject({
+      type: 'text',
+      presentation: PI_GOAL_EVENT_PRESENTATION,
+      text: 'Goal (achieved): Ship release · 1h 2m'
+    })
+  })
+
+  it('bounds long pi-goal objectives without splitting surrogate pairs and handles numeric edge cases', () => {
+    const block = decodePiGoal('g-long', {
+      kind: 'budget_limited',
+      goal: { objective: '🚀'.repeat(1_500), tokenBudget: 999_950, tokensUsed: 999_950 }
+    })?.blocks[0]
+    expect(block?.type).toBe('text')
+    if (block?.type === 'text') {
+      expect(block.text).toContain('1M / 1M tokens')
+      expect(block.text.includes('\uFFFD')).toBe(false)
+      const frame = readPiGoalEventFrame(block.providerFrame)
+      expect(frame?.objective?.endsWith('…')).toBe(true)
+      expect(frame?.objective?.length).toBeLessThanOrEqual(2_000)
+      expect(frame?.objective?.includes('\uFFFD')).toBe(false)
+    }
+
+    const frac = decodePiGoal('g-frac', {
+      kind: 'active',
+      goal: { objective: 'Check budget', tokenBudget: 0.2, tokensUsed: 3, timeUsedSeconds: 45 }
+    })?.blocks[0]
+    expect(frac).toMatchObject({
+      type: 'text',
+      presentation: PI_GOAL_EVENT_PRESENTATION,
+      text: 'Goal (active): Check budget · 45s'
+    })
+    expect(frac?.type === 'text' ? readPiGoalEventFrame(frac.providerFrame) : null).toEqual({
+      kind: 'active',
+      objective: 'Check budget',
+      usage: { timeUsedSeconds: 45 }
+    })
+
+    const boundary = decodePiGoal('g-boundary', {
+      kind: 'continuation',
+      goal: { objective: `\u0007   ${'a'.repeat(96)} ${'b'.repeat(100)}${' '.repeat(2_100)}` }
+    })?.blocks[0]
+    expect(boundary).toMatchObject({ type: 'text', text: `Goal (continuing): ${'a'.repeat(95)}…` })
+    expect(boundary?.type === 'text' ? readPiGoalEventFrame(boundary.providerFrame) : null).toEqual(
+      {
+        kind: 'continuation',
+        objective: `${'a'.repeat(96)} ${'b'.repeat(100)}`
+      }
+    )
+  })
+
+  it('falls back to raw content on malformed pi-goal-event details and hides display: false rows', () => {
+    const raw = 'Continue working toward the active thread goal.'
+    expect(decodePiGoal('g3', { kind: 'unknown-kind' }, raw)?.blocks).toEqual([
+      { type: 'text', text: raw }
+    ])
+    expect(
+      decodePiGoal('g3b', { kind: 'continuation', goal: { objective: 42 } }, raw)?.blocks
+    ).toEqual([{ type: 'text', text: raw }])
+    expect(decodePiGoal('g4', { kind: 'paused', goal: null }, raw, false)).toBeNull()
+    const legacyAdvisor = JSON.stringify({
+      type: 'message',
+      id: 'legacy-advisor',
+      message: { role: 'custom', customType: 'advisor', display: true, content: 'Legacy advisory' }
+    })
+    expect(decodeOmpTranscriptLine(legacyAdvisor, 'fallback')?.blocks).toEqual([
+      { type: 'text', text: 'Legacy advisory' }
     ])
   })
 

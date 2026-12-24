@@ -32,6 +32,7 @@ it('reports the refusing distro when admission refuses the default-branch read',
   expect(await queries.getDefault('repo')).toEqual({
     defaultBaseRef: null,
     remoteCount: 0,
-    refusedWslDistro: 'Ubuntu'
+    refusedWslDistro: 'Ubuntu',
+    refusedWslDistroState: 'unverifiable'
   })
 })

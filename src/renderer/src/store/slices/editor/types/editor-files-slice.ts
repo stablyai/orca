@@ -92,7 +92,7 @@ export type EditorFilesSlice = {
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options?: OpenFileOptions
   ) => string | Promise<string | undefined>
-  /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main frame in layout-owner builds. */
+  /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main's frame. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
@@ -114,7 +114,7 @@ export type EditorFilesSlice = {
   ) => Promise<void>
   /** Opens an empty `untitled<extension>` at the active workspace root. */
   openBlankFileInActiveWorkspace: (extension: string) => Promise<void>
-  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount. See docs/markdown-internal-link-opening-design.md.
+  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount.
   activateMarkdownLink: (
     rawHref: string | undefined,
     ctx: {
@@ -166,7 +166,11 @@ export type EditorFilesSlice = {
   reopenClosedEditorTab: (worktreeId: string) => boolean
   /** Activation uses the file's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
-  setActiveFile: (fileId: string, targetWorktreeId?: string) => void
+  setActiveFile: (
+    fileId: string,
+    targetWorktreeId?: string,
+    opts?: { preservePreview?: boolean; recordFocus?: boolean }
+  ) => void
   /** `written`: a save made disk match, so even a read-only view may mark its record clean. */
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
   setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void

@@ -6,6 +6,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../bot-types'
+import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
 import {
   CONNECTOR_SOURCE_NAMES,
@@ -13,20 +14,10 @@ import {
   type ConnectorSource
 } from './external-conversation-link'
 
+export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
+
 export const CHAT_APP_SOURCES = ['slack', 'discord', 'lark', 'telegram', 'imessage'] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
-
-export const CORE_CHAT_VERBS = [
-  'find',
-  'check',
-  'read',
-  'post',
-  'attach',
-  'react',
-  'edit',
-  'delete'
-] as const
-export type CoreChatVerb = (typeof CORE_CHAT_VERBS)[number]
 
 export type ChatAppDescriptor = {
   readonly source: ChatAppSource
