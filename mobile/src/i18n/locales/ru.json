@@ -1051,6 +1051,14 @@
       "providerAccounts": "Учётная запись {{agent}}",
       "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
       "accountOutUntil": "Лимит исчерпан до {{time}}",
+      "continuesAt": "Продолжится · {{time}}",
+      "continueAt": "Продолжить · {{time}}",
+      "continueOnReset": "Продолжить после сброса лимита",
+      "sessionReached": "Достигнут лимит на сессию",
+      "weeklyReached": "Достигнут лимит на неделю",
+      "weeklyModelReached": "Достигнут недельный лимит для модели",
+      "creditsReached": "Достигнут лимит дополнительного использования",
+      "limitReached": "Достигнут лимит использования",
       "accountPercentUsed": "Использовано {{value}} %"
     },
     "useImageUpload": {
