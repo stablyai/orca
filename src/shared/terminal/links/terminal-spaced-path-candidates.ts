@@ -16,18 +16,25 @@ const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 const MAX_PATH_NAME_LENGTH = 255
 const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
 
+// Tested on the two characters before a word: line start, a column gap, or a `label: `.
+const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/
+
 // Why: a tool prints `My Docs/a.txt` unquoted, so the path regex starts at its second word.
-// Stops at a sibling file (`a.ts`, `src/a.ts`), a flag, or an `error:` label.
-function growLeftSpacedPathRanges(
+// Every guess costs a host file check, so only the reading from the printed start is offered.
+function growLeftSpacedPathRange(
   lineText: string,
   range: DetectedTerminalFileLinkRange
-): DetectedTerminalFileLinkRange[] {
-  const ranges: DetectedTerminalFileLinkRange[] = []
+): DetectedTerminalFileLinkRange | null {
   let startIndex = range.startIndex
-  for (let words = 0; words < MAX_SPACED_PATH_WORDS; words += 1) {
+  for (let words = 0; words <= MAX_SPACED_PATH_WORDS; words += 1) {
+    if (PRINTED_PATH_START_PATTERN.test(lineText.slice(Math.max(0, startIndex - 2), startIndex))) {
+      return startIndex < range.startIndex
+        ? { text: lineText.slice(startIndex, range.endIndex), startIndex, endIndex: range.endIndex }
+        : null
+    }
     const wordEnd = startIndex - 1
     if (lineText[wordEnd] !== ' ') {
-      break
+      return null
     }
     const earliestStart = Math.max(0, wordEnd - MAX_PATH_NAME_LENGTH)
     let wordStart = wordEnd
@@ -35,27 +42,21 @@ function growLeftSpacedPathRanges(
       wordStart -= 1
     }
     const word = lineText.slice(wordStart, wordEnd)
+    // A sibling file (`a.ts`, `src/a.ts`) or a flag is never part of this path.
     if (
       word === '' ||
       hasPathSeparator(word) ||
       FILENAME_PATTERN.test(word) ||
-      word.startsWith('-') ||
-      word.endsWith(':') ||
-      (wordStart > 0 && !/\s/.test(lineText[wordStart - 1]))
+      word.startsWith('-')
     ) {
-      break
+      return null
     }
     startIndex = wordStart
-    ranges.push({
-      text: lineText.slice(startIndex, range.endIndex),
-      startIndex,
-      endIndex: range.endIndex
-    })
   }
-  return ranges
+  return null
 }
 
-/** Rooted: one reading per following word, up to ten; relative: its first filename, and up to ten words back. `wordEndIndex` ends the path's own word. */
+/** Rooted: one reading per following word, up to ten; relative: its first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
 export function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
@@ -75,8 +76,9 @@ export function growSpacedPathRanges(
     return { ranges, wordEndIndex }
   }
   const relative = !ROOTED_PATH_START_PATTERN.test(path.text)
-  if (relative) {
-    ranges.push(...growLeftSpacedPathRanges(lineText, path))
+  const leftRange = relative ? growLeftSpacedPathRange(lineText, path) : null
+  if (leftRange) {
+    ranges.push(leftRange)
   }
   // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first filename.
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
@@ -103,8 +105,12 @@ export function growSpacedPathRanges(
     )
     if (range) {
       ranges.push(range)
-      if (relative) {
-        ranges.push(...growLeftSpacedPathRanges(lineText, range))
+      if (leftRange) {
+        ranges.push({
+          text: lineText.slice(leftRange.startIndex, range.endIndex),
+          startIndex: leftRange.startIndex,
+          endIndex: range.endIndex
+        })
       }
     }
     if (relative) {
