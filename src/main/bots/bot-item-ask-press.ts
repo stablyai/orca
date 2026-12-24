@@ -241,6 +241,7 @@ async function admitBotItemAskPress(
   // Check idempotency before status so a crash-redelivered press never posts a false stale notice.
   const recorded = await deps.ownerCommentByRequest(item.uid, input.deliveryId)
   if (recorded !== null) {
+    errStage.reason = 'done'
     deps.sendOwedMail()
     return { outcome: 'accepted' }
   }
@@ -270,6 +271,7 @@ async function admitBotItemAskPress(
         input.deliveryId,
         parsed.askEventId
       )
+      errStage.reason = 'done'
       if (!out?.unchanged) {
         bo.reportSlackQuestionCardAnswered()
       }
@@ -278,6 +280,7 @@ async function admitBotItemAskPress(
       return { outcome: 'accepted' }
     } catch (error) {
       if (
+        errStage.reason === 'done' ||
         !(error instanceof BotItemError) ||
         (error.code !== 'item_changed' && error.code !== 'item_closed')
       ) {
@@ -286,10 +289,8 @@ async function admitBotItemAskPress(
     }
   }
   await postStaleNotice(deps, input.botId, input.link, place, input.deliveryId)
-  return refuse(
-    'prompt_not_pending',
-    shape && decision && !reply ? 'invalid_answer' : 'stale_question'
-  )
+  const reason = shape && decision && !reply ? 'invalid_answer' : 'stale_question'
+  return refuse('prompt_not_pending', reason)
 }
 
 export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskPressDeps {

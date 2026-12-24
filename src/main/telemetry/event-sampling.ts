@@ -42,9 +42,10 @@ const unattributedHookReasonsSeen = new Set<string>()
 
 const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
 export type BotOutcomeEvent = keyof typeof BOT_CAPS
-const botCounts = new Map<BotOutcomeEvent, number>()
-const sessionResets = new Set<() => void>()
+const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
+let sessionGeneration = 0
 export const registerEventSamplingSessionReset = (fn: () => void) => void sessionResets.add(fn)
+export const getEventSamplingSessionGeneration = () => sessionGeneration
 export const hasBotOutcomeSessionBudget = (n: BotOutcomeEvent) =>
   (botCounts.get(n) ?? 0) < BOT_CAPS[n]
 const isBotOutcomeEvent = (n: EventName): n is BotOutcomeEvent => n in BOT_CAPS
@@ -142,5 +143,6 @@ export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
   botCounts.clear()
+  sessionGeneration += 1
   sessionResets.forEach((fn) => fn())
 }

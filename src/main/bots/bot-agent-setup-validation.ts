@@ -1,5 +1,4 @@
 import { BOT_AGENTS, type Bot, type BotAgent } from '../../shared/bot-types'
-import type { BotAgentSwitchFailureReason } from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
 import * as bo from '../telemetry/bot-outcomes'
 import {
   mergeBotAgentSetup,
@@ -16,9 +15,15 @@ import { getAgentSessionOptionLaunchCatalog } from '../../shared/agent-session/o
 import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { readAgentSessionUnavailable } from '../../shared/agent-session/failures/agent-session-availability'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
-import * as choicesMod from '../runtime/rpc/methods/bots-agent-choices'
+import {
+  hostBotAgentChoices,
+  type HostBotAgentChoices
+} from '../runtime/rpc/methods/bots-agent-choices'
 import { InvalidArgumentError } from '../runtime/rpc/core'
-import * as callerMod from '../runtime/rpc/callers/rpc-caller-identity'
+import {
+  isAgentRpcCaller,
+  type RpcCallerIdentity
+} from '../runtime/rpc/callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeFolder } from './bot-home'
 import {
@@ -55,7 +60,7 @@ const UNAVAILABLE_REASONS: Readonly<Record<string, string>> = {
 
 function assertAgentRunnable(
   agent: BotAgent,
-  choices: choicesMod.HostBotAgentChoices,
+  choices: HostBotAgentChoices,
   allowInstallFirst: boolean
 ): void {
   const canUse = (id: BotAgent) =>
@@ -103,8 +108,12 @@ async function loadCatalogContext(
   runtime: OrcaRuntimeService,
   agent: BotAgent,
   workspacePath: string,
-  opts: { cliHints: boolean; selectedModel?: string; preservedModel?: string },
-  onFail?: (r: BotAgentSwitchFailureReason) => void
+  opts: {
+    cliHints: boolean
+    selectedModel?: string
+    preservedModel?: string
+    onStage?: (s: bo.BotAgentSwitchStageEvent) => void
+  }
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
   const service = await runtime.structuredAgentModelCatalog()
@@ -148,12 +157,8 @@ async function loadCatalogContext(
         }
       : { kind: 'uncatalogued', catalogAgent }
   }
-  onFail?.(
-    bo.catalogSwitchFailureReason(
-      raw.waitExpired,
-      readAgentSessionUnavailable(raw.unavailable)?.reason
-    )
-  )
+  const u = readAgentSessionUnavailable(raw.unavailable)?.reason
+  opts.onStage?.({ kind: 'failed', reason: bo.catalogSwitchFailureReason(raw.waitExpired, u) })
   invalid(describeCatalogFailure(agent, raw, opts.cliHints))
 }
 
@@ -229,30 +234,32 @@ export async function prepareBotAgentSetupUpdate(
   runtime: OrcaRuntimeService,
   botId: string,
   updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>,
-  caller?: callerMod.RpcCallerIdentity,
+  caller?: RpcCallerIdentity,
   onStage?: (stage: bo.BotAgentSwitchStageEvent) => void
 ) {
-  const sw = bo.createSwitchStageGuard(onStage)
+  const fail = (ok: boolean, reason: bo.BotAgentSwitchFailure) =>
+    ok ? onStage?.({ kind: 'failed', reason }) : undefined
   const reqAgent = updates.setupEdit?.agent ?? updates.agent
   const snapshot = runtime.bots.list().find((entry) => entry.id === botId)
   if (!snapshot) {
-    sw.fail(reqAgent !== undefined, 'bot_not_found')
+    fail(reqAgent !== undefined, 'bot_not_found')
     throw new Error('bot_not_found')
   }
-  const isCli = updates.setupEdit !== undefined || callerMod.isAgentRpcCaller(caller)
+  const isCli = updates.setupEdit !== undefined || isAgentRpcCaller(caller)
   const boundHome = botHomeFolder(snapshot)
   const boundSetup = setupOf(snapshot)
-  const reqDiff = reqAgent !== undefined && reqAgent !== snapshot.agent
-  const tentative = sw.run(reqDiff, 'invalid_setup', () =>
-    computeNextSetup(snapshot, updates, null)
-  )
+  if (reqAgent !== undefined && reqAgent !== snapshot.agent) {
+    onStage?.({ kind: 'requested' })
+  }
+  const tentative = computeNextSetup(snapshot, updates, null)
   const agentSwitch = tentative.agent !== snapshot.agent
   if (agentSwitch) {
-    onStage?.({ kind: 'requested' })
-    const choices = await choicesMod
-      .hostBotAgentChoices(runtime)
-      .catch((e) => (sw.fail(true, 'agent_unavailable'), Promise.reject(e)))
-    sw.run(true, 'agent_unavailable', () => assertAgentRunnable(tentative.agent, choices, !isCli))
+    try {
+      assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
+    } catch (e) {
+      fail(true, 'agent_unavailable')
+      throw e
+    }
   }
   let ctx: CatalogContext | null = null
   const validate = (agent: BotAgent, launch: BotLaunch) =>
@@ -264,39 +271,30 @@ export async function prepareBotAgentSetupUpdate(
     const defaultModel =
       runtime.requireStore().getSettings().agentLaunchChoices?.[tentative.agent]?.model?.trim() ||
       undefined
-    let catFail: BotAgentSwitchFailureReason = 'catalog_unavailable'
-    const opts = {
+    ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
       cliHints: isCli,
       selectedModel: tentative.launch?.model ?? defaultModel,
-      preservedModel: !agentSwitch ? snapshot.launch?.model : undefined
+      preservedModel: !agentSwitch ? snapshot.launch?.model : undefined,
+      onStage: agentSwitch ? onStage : undefined
+    }).catch((e) => (fail(agentSwitch, 'catalog_unavailable'), Promise.reject(e)))
+    const checked = computeNextSetup(snapshot, updates, ctx)
+    if (checked.launch) {
+      validate(checked.agent, checked.launch)
     }
-    ctx = await loadCatalogContext(
-      runtime,
-      tentative.agent,
-      boundHome,
-      opts,
-      (r) => void (catFail = r)
-    ).catch((e) => (sw.fail(agentSwitch, catFail), Promise.reject(e)))
-    sw.run(agentSwitch, 'invalid_setup', () => {
-      const checked = computeNextSetup(snapshot, updates, ctx)
-      void (checked.launch && validate(checked.agent, checked.launch))
-    })
   }
-  const failConc = (m: string): never => (sw.fail(agentSwitch, 'concurrent_edit'), invalid(m))
+  const failConc = (m: string): never => (fail(agentSwitch, 'concurrent_edit'), invalid(m))
   return {
     resolve: (current: Bot): { agent?: BotAgent; launch?: BotLaunch | null } | null => {
       if (current.agent !== snapshot.agent || botHomeFolder(current) !== boundHome) {
         failConc('Bot agent or home folder changed concurrently; retry your update.')
       }
       const currentSetup = setupOf(current)
-      const resolved = sw.run(agentSwitch, 'invalid_setup', () =>
-        computeNextSetup(current, updates, ctx)
-      )
+      const resolved = computeNextSetup(current, updates, ctx)
       if (resolved.validateLaunch && !ctx && !sameBotAgentSetup(boundSetup, currentSetup)) {
         failConc('Bot launch settings changed concurrently; retry your update.')
       }
       if (resolved.validateLaunch && resolved.launch) {
-        sw.run(agentSwitch, 'invalid_setup', () => validate(resolved.agent, resolved.launch!))
+        validate(resolved.agent, resolved.launch)
       }
       return sameBotAgentSetup(currentSetup, setupOf(resolved))
         ? null

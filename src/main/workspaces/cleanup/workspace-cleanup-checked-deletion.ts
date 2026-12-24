@@ -13,7 +13,7 @@ import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import { PreflightWorktreeLockError } from '../../../shared/worktree/removal/removal'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { tagCleanupFailure } from '../../telemetry/bot-outcomes'
+import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
@@ -256,7 +256,7 @@ export async function deleteCheckedWorkspace(args: {
     }
     return tagCleanupFailure(
       { outcome: 'failed', error: describeRemovalError(error) },
-      'removal_failed'
+      signal?.aborted ? 'aborted' : 'removal_failed'
     )
   }
 }

@@ -21,7 +21,6 @@ import {
   hostSupportsTargetAgent,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
-import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { reportBotComposerSwitchRefusal } from '../../../telemetry/bot-outcomes'
 import {
   providerDisplayName,
@@ -98,16 +97,13 @@ export async function failSwitch(
     }),
     { agentName, surface: 'rejection' }
   )
-  const reportExplicitBotRefusal = () => {
-    const explicit = submission.targetSelection
-    const meta = ps.isStructuredAgentSessionTargetSelection(explicit) ? explicit : undefined
-    if (explicit !== undefined && !ps.isExternalStagedTarget(meta)) {
-      const st = record.stagedTargetSelection
-      const stBy =
-        st && !ps.isExternalStagedTarget(st) && st.agent === toAgent ? st.changedBy : undefined
-      reportBotComposerSwitchRefusal(ctx.deps.isBotHome, record, meta?.changedBy ?? stBy, cause)
-    }
-  }
+  const reportRefusal = () =>
+    reportBotComposerSwitchRefusal(ctx.deps.onProviderSwitched, record, toAgent, {
+      exp: submission.targetSelection,
+      cause,
+      read: () =>
+        session.journal.reads.itemBody(agentJournalSubmissionKey(submission.clientMessageId))
+    })
   if (submission.queuedMessageId !== undefined) {
     await session.journal.resolveDispatch({
       clientMessageId: submission.clientMessageId,
@@ -115,7 +111,7 @@ export async function failSwitch(
       state: 'rejected',
       ...words
     })
-    reportExplicitBotRefusal()
+    await reportRefusal()
     return 'continue'
   }
   const select = { only: { clientMessageId: submission.clientMessageId, fence: submission.fence } }
@@ -129,7 +125,7 @@ export async function failSwitch(
   if ('failure' in result) {
     throw restoreJournalSqlFailure(result.failure)
   }
-  reportExplicitBotRefusal()
+  await reportRefusal()
   return 'continue'
 }
 

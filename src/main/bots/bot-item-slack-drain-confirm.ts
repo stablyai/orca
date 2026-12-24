@@ -151,19 +151,11 @@ export function scheduleConfirm(
       return
     }
     if (!res.ok) {
-      return res.status === 401
-        ? void bo.reportSlackQuestionCardConfirm(
-            rKey,
-            'queued_unconfirmed',
-            'confirmation_unauthorized'
-          )
-        : attempt + 1 < delays.length
-          ? scheduleConfirm(ctx, i, num, req, attempt + 1)
-          : void bo.reportSlackQuestionCardConfirm(
-              rKey,
-              'queued_unconfirmed',
-              'confirmation_timeout'
-            )
+      if (res.status !== 401 && attempt + 1 < delays.length) {
+        return scheduleConfirm(ctx, i, num, req, attempt + 1)
+      }
+      const r = res.status === 401 ? 'confirmation_unauthorized' : 'confirmation_timeout'
+      return void bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', r)
     }
     const { status, receiptId, error } = res.value
     if (receiptId) {
@@ -177,14 +169,15 @@ export function scheduleConfirm(
       if (status === 'failed') {
         await noteOnce(rt, i, num, error ?? 'Slack delivery failed')
       }
-      const r = status === 'failed' ? 'delivery_failed' : 'active_cycle_conflict'
-      bo.reportSlackQuestionCardConfirm(rKey, 'failed', r)
+      if (!obsolete(sig)) {
+        const r = status === 'failed' ? 'delivery_failed' : 'active_cycle_conflict'
+        bo.reportSlackQuestionCardConfirm(rKey, 'failed', r)
+      }
     } else if (status === 'queued') {
       if (attempt + 1 < delays.length) {
-        scheduleConfirm(ctx, i, num, req, attempt + 1)
-      } else {
-        bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', 'confirmation_timeout')
+        return scheduleConfirm(ctx, i, num, req, attempt + 1)
       }
+      bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', 'confirmation_timeout')
     }
   }
   const timer = rt.setTimer(() => {

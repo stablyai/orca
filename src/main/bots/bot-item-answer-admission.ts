@@ -95,6 +95,7 @@ async function admitAnswer(
   // Check duplicate receipts before stale-state rejection so retries after commit stay idempotent.
   const recorded = await deps.ownerCommentByRequest(item.uid, delivery.deliveryId)
   if (recorded !== null) {
+    errStage.reason = 'done'
     deps.sendOwedMail()
     return { outcome: 'accepted' }
   }
@@ -152,7 +153,10 @@ async function admitAnswer(
     }
     throw error
   }
-  void (!outcome?.unchanged && bo.reportSlackQuestionCardAnswered())
+  errStage.reason = 'done'
+  if (!outcome?.unchanged) {
+    bo.reportSlackQuestionCardAnswered()
+  }
   deps.changed([item])
   deps.sendOwedMail()
   return { outcome: 'accepted' }

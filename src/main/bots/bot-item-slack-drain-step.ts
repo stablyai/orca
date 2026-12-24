@@ -38,6 +38,8 @@ const retire = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTermina
   c.rt.requestRerun(),
   false
 )
+const passActive = (c: DrainPassCtx) =>
+  !c.rt.stale(c.epoch, c.signal) && c.rt.deps.accountId() === c.accountId
 
 async function sendAndSettle(
   ctx: DrainPassCtx,
@@ -45,9 +47,9 @@ async function sendAndSettle(
   req: ask.ConnectorItemAskSyncRequest,
   num?: number
 ) {
-  const { rt, store, accountId, epoch, signal } = ctx
+  const { rt, store, epoch, signal } = ctx
   const [cKey, rKey] = [cycleKey(i.itemUid, i.cycle), revKey(i.itemUid, i.cycle, i.revision)]
-  if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
+  if (!passActive(ctx)) {
     return false
   }
   const res = await rt.deps.sync(req, signal)
@@ -57,6 +59,7 @@ async function sendAndSettle(
   if (!res.ok) {
     if (res.status === 401) {
       rt.retries.delete(rKey)
+      ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
       return false
     }
     const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
@@ -70,7 +73,7 @@ async function sendAndSettle(
       )
     }
     const r = bo.slackPostFailureReasonForHttpStatus(res.status)
-    ctx.postPass?.failIf(done && req.state === 'open' && !rt.stale(epoch, signal), rKey, r)
+    ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
     return false
   }
   const { status, receiptId, error } = res.value
@@ -81,7 +84,7 @@ async function sendAndSettle(
       await noteOnce(rt, i, num, error ?? "Orca Cloud couldn't post it")
     }
     const cause = status === 'active_cycle_conflict' ? 'active_cycle_conflict' : 'delivery_failed'
-    ctx.postPass?.failIf(done && req.state === 'open' && !rt.stale(epoch, signal), rKey, cause)
+    ctx.postPass?.failIf(done && req.state === 'open', rKey, cause)
     return false
   }
   const acked = await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
@@ -96,12 +99,13 @@ async function sendAndSettle(
   if (receiptId) {
     setBounded(rt.receipts, cKey, receiptId)
   }
-  return (
-    status === 'queued'
-      ? scheduleConfirm(ctx, i, num!, req, 0)
-      : (cancelConfirm(rt, cKey), !rt.stale(epoch, signal) && ctx.postPass?.notePosted(rKey)),
-    true
-  )
+  if (status === 'queued') {
+    scheduleConfirm(ctx, i, num!, req, 0)
+  } else {
+    cancelConfirm(rt, cKey)
+    ctx.postPass?.notePosted(rKey)
+  }
+  return true
 }
 
 /** Sends terminal retirement using original cycle and bound externalId, with redacted title/number when available. */
@@ -204,7 +208,7 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
         'redacting local paths made choices indistinguishable — answer it in Orca'
       )
     }
-    ctx.postPass?.failIf(!rt.stale(epoch, signal), rKey, clean.reason)
+    ctx.postPass?.failIf(true, rKey, clean.reason)
     if (i.ackedRevision > 0) {
       return await retire(ctx, i, col ? 'continue_in_orca' : 'moved_on')
     }
@@ -226,7 +230,7 @@ export async function drainDirtyPages(
   hostId: string,
   active: Set<string>
 ): Promise<{ seen: Set<string>; openExternalIds: Set<string> }> {
-  ctx = { ...ctx, postPass: bo.createSlackQuestionCardPostPass() }
+  ctx = { ...ctx, postPass: bo.createSlackQuestionCardPostPass(() => passActive(ctx)) }
   const { rt, store, accountId, epoch, signal } = ctx
   const seen = new Set<string>()
   const openExternalIds = new Set<string>()
@@ -298,6 +302,6 @@ export async function drainDirtyPages(
     }
     ;({ itemUid: afterUid, cycle: afterCycle } = page.at(-1)!)
   }
-  ctx.postPass?.flush(!rt.stale(epoch, signal))
+  ctx.postPass?.flush()
   return { seen, openExternalIds }
 }

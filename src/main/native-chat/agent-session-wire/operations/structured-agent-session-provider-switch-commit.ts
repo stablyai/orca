@@ -30,12 +30,12 @@ import {
 
 export type ProviderSwitchSource = 'explicit' | 'default-follow'
 
-export type ProviderSwitchedHook = (
+export type ProviderSwitchedHook = ((
   record: AgentSessionRecord,
   previousProvider: StructuredAgentId,
   typedBy?: AgentJournalMessageItem['typedBy'],
   source?: ProviderSwitchSource
-) => Promise<void> | void
+) => Promise<void> | void) & { isOwnerHomeSwitch?: bo.BotOwnerHomeSwitchCheck<AgentSessionRecord> }
 
 export type ProviderSwitchHostContext = Pick<
   StructuredAgentSessionMutationContext,
@@ -232,6 +232,7 @@ async function commitProviderSwitchRecord(
   if (!updated) {
     return null
   }
+  bo.markBotComposerSwitchCommitted(record)
   const providerChanged = record.provider !== target.provider
   if (providerChanged) {
     context.clearPromptSuggestion?.(sessionId)
@@ -258,29 +259,29 @@ async function commitProviderSwitchRecord(
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
-  let [homeSyncFailed, typedBy] = [false, target.typedBy]
-  if (context.deps.onProviderSwitched) {
+  let [homeSyncFailed, typedBy, isConnector] = [false, target.typedBy, false]
+  const onSw = context.deps.onProviderSwitched
+  if (onSw) {
     try {
-      const submitted =
+      const sub =
         target.typedBy === undefined && target.clientMessageId
           ? await session.journal.reads.itemBody(agentJournalSubmissionKey(target.clientMessageId))
           : undefined
-      typedBy = target.typedBy ?? (submitted?.kind === 'message' ? submitted.typedBy : undefined)
-      await context.deps.onProviderSwitched(updated, record.provider, typedBy, target.source)
+      typedBy = target.typedBy ?? (sub?.kind === 'message' ? sub.typedBy : undefined)
+      isConnector = sub?.kind === 'message' && sub.origin === 'connector'
+      await onSw(updated, record.provider, typedBy, target.source)
     } catch (error: unknown) {
       homeSyncFailed = true
       console.warn('[agent-session] onProviderSwitched failed:', error)
     }
   }
-  const fail = homeSyncFailed ? 'home_sync_failed' : undefined
-  bo.reportBotComposerSwitchCommit(context.deps.isBotHome, record, target, typedBy, fail)
+  const fail = homeSyncFailed ? ('home_sync_failed' as const) : undefined
+  bo.reportBotComposerSwitchCommit(onSw, record, target, { tb: typedBy, conn: isConnector, fail })
   return updated
 }
 
 export const commitProviderSwitchOnRecord: typeof commitProviderSwitchRecord = (...a) =>
-  commitProviderSwitchRecord(...a).catch(
-    bo.onBotComposerSwitchError(a[0].deps.isBotHome, a[3], a[4])
-  )
+  commitProviderSwitchRecord(...a).catch(bo.onBotComposerSwitchError(a[0].deps, a[3], a[4]))
 
 export function createHostProviderSwitchHooks(
   input: Pick<

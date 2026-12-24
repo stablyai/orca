@@ -126,7 +126,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (launchChanged && prior.setup) {
     const changedBy = botUpdateChangeOriginOf(context, params)
     const status = await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)
-    void (agentChanged && sw.onSynced(status))
+    if (agentChanged) {
+      sw.onSynced(status)
+    }
   }
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
