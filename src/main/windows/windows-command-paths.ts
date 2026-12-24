@@ -2,7 +2,8 @@ import { win32 } from 'node:path'
 import {
   isBareWindowsExecutable,
   resolveWindowsPathExecutableIfPresent,
-  resolveWindowsPathExecutableIfPresentAsync
+  resolveWindowsPathExecutableIfPresentAsync,
+  STALLED_PROBE_WAIT_MS
 } from '@orca/process-host/windows-path-executable'
 import { windowsSystemRoot } from '@orca/process-host/windows-system-binary'
 
@@ -54,10 +55,21 @@ export async function resolveWindowsCommandAsync(
   if (!isBareWindowsExecutable(command) || /\.[a-z0-9]+$/i.test(command)) {
     return command
   }
-  return (
-    (await resolveWindowsPathExecutableIfPresentAsync(command, env, platform, isFile)) ??
-    (await resolveWindowsPathExecutableIfPresentAsync(`${command}.cmd`, env, platform, isFile)) ??
-    (await resolveWindowsPathExecutableIfPresentAsync(`${command}.bat`, env, platform, isFile)) ??
-    command
-  )
+  const names = [command, `${command}.cmd`, `${command}.bat`]
+  for (const name of names) {
+    const resolved = await resolveWindowsPathExecutableIfPresentAsync(name, env, platform, isFile)
+    if (resolved !== null) {
+      return resolved
+    }
+  }
+  // Wait for a stalled PATH directory only once no healthy one has any of these names.
+  for (const name of names) {
+    const resolved = await resolveWindowsPathExecutableIfPresentAsync(name, env, platform, isFile, {
+      stalledWaitMs: STALLED_PROBE_WAIT_MS
+    })
+    if (resolved !== null) {
+      return resolved
+    }
+  }
+  return command
 }

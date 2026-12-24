@@ -204,7 +204,10 @@ describe('resolveWindowsPathExecutableAsync', () => {
     let recover = false
     const isFile = vi.fn(async (p: string) => {
       if (recover) {
-        return p === 'C:\\Third\\git.exe'
+        return p === 'D:\\Third\\git.exe'
+      }
+      if (p.startsWith('C:')) {
+        return false
       }
       active += 1
       peak = Math.max(peak, active)
@@ -219,7 +222,7 @@ describe('resolveWindowsPathExecutableAsync', () => {
       Array.from({ length: 6 }, (_, i) =>
         resolveWindowsPathExecutableDetailedAsync(
           'git',
-          { PATH: `Z:\\Hung${i};C:\\Third`, SystemRoot: 'C:\\Windows' },
+          { PATH: `Z:\\Hung${i};D:\\Third`, SystemRoot: 'C:\\Windows' },
           'win32',
           isFile,
           { cache: true, probeTimeoutMs: 25 }
@@ -239,12 +242,54 @@ describe('resolveWindowsPathExecutableAsync', () => {
     expect(
       await resolveWindowsPathExecutableIfPresentAsync(
         'git',
-        { PATH: 'Z:\\Hung0;C:\\Third', SystemRoot: 'C:\\Windows' },
+        { PATH: 'Z:\\Hung0;D:\\Third', SystemRoot: 'C:\\Windows' },
         'win32',
         isFile,
         { cache: true, probeTimeoutMs: 25 }
       )
-    ).toBe('C:\\Third\\git.exe')
+    ).toBe('D:\\Third\\git.exe')
+  })
+
+  it('searches a directory again when its slow probe answers, instead of reporting a present tool absent', async () => {
+    const slowProbe = deferred<boolean>()
+    const isFile = vi.fn(async (p: string) =>
+      p === 'D:\\Slow\\git.com' ? slowProbe.promise : p === 'D:\\Slow\\git.exe'
+    )
+    const env = { PATH: 'D:\\Slow', SystemRoot: 'C:\\Windows' }
+    const opts = { cache: true, probeTimeoutMs: 25 }
+
+    const waiting = resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, opts)
+    // The lookup that does not wait gives up now, and must not decide the result of the one that does.
+    expect(
+      await resolveWindowsPathExecutableDetailedAsync('git', env, 'win32', isFile, opts)
+    ).toEqual({ resolved: null, timedOut: true })
+    slowProbe.resolve(false)
+    expect(await waiting).toBe('D:\\Slow\\git.exe')
+    expect(isFile.mock.calls.filter(([p]) => p === 'D:\\Slow\\git.com')).toHaveLength(1)
+  })
+
+  it('reaches the system drive past two hung directories without probing a third', async () => {
+    const gates: { resolve: (value: boolean) => void }[] = []
+    const isFile = async (p: string) => {
+      if (!p.startsWith('Z:')) {
+        return p === 'C:\\Git\\git.exe'
+      }
+      const gate = deferred<boolean>()
+      gates.push(gate)
+      return gate.promise
+    }
+    const env = { PATH: 'Z:\\A;Z:\\B;Z:\\C;C:\\Git', SystemRoot: 'C:\\Windows' }
+    try {
+      expect(
+        await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, { probeTimeoutMs: 25 })
+      ).toBe('C:\\Git\\git.exe')
+      expect(gates).toHaveLength(2)
+    } finally {
+      for (const gate of gates) {
+        gate.resolve(false)
+      }
+      await flushMacrotask()
+    }
   })
 
   it('retains warm cached.resolved within TTL when positive revalidation times out', async () => {

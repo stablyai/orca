@@ -6,17 +6,18 @@ import {
   probeCandidateAsync,
   searchWindowsPathDirectories
 } from './windows-path-probe-async'
+import {
+  candidateNames,
+  probeWindowsPathThroughStalls,
+  STALLED_PROBE_WAIT_MS,
+  type WindowsPathExecutableAsyncResult
+} from './windows-path-async-scan'
 import { windowsSystem32Binary, windowsSystemRoot } from './windows-system-binary'
 
-// Match libuv uv__search_path: only native .com/.exe binaries (never .bat/.cmd, which Node rejects without a shell).
-const LIBUV_WINDOWS_EXTENSIONS = ['.com', '.exe'] as const
-// cmd.exe runs these and also searches cwd first, so an explicit bare shim name resolves by its exact name.
-const CMD_SHIM_EXTENSIONS = ['.cmd', '.bat'] as const
 const CACHE_LIMIT = 256
 const POSITIVE_CACHE_TTL_MS = 5_000
 const NEGATIVE_CACHE_TTL_MS = 5_000
 const DEFAULT_PROBE_TIMEOUT_MS = 3_000
-
 type CacheEntry = {
   resolved: string | null
   expiresAt: number
@@ -26,12 +27,11 @@ export type WindowsPathExecutableAsyncOptions = {
   now?: () => number
   cache?: boolean
   probeTimeoutMs?: number
+  /** Before reporting a tool absent, how long to wait for a timed-out PATH directory to answer. */
+  stalledWaitMs?: number
 }
 
-export type WindowsPathExecutableAsyncResult = {
-  resolved: string | null
-  timedOut: boolean
-}
+export { STALLED_PROBE_WAIT_MS, type WindowsPathExecutableAsyncResult }
 
 const executableCache = new Map<string, CacheEntry>()
 const inFlightAsync = new Map<string, Promise<WindowsPathExecutableAsyncResult>>()
@@ -103,14 +103,6 @@ export function isBareWindowsExecutable(program: string): boolean {
   )
 }
 
-function candidateNames(program: string): string[] {
-  const lower = program.toLowerCase()
-  if ([...LIBUV_WINDOWS_EXTENSIONS, ...CMD_SHIM_EXTENSIONS].some((ext) => lower.endsWith(ext))) {
-    return [program]
-  }
-  return LIBUV_WINDOWS_EXTENSIONS.map((ext) => `${program}${ext}`)
-}
-
 function probeWindowsPath(
   program: string,
   pathValue: string,
@@ -127,32 +119,6 @@ function probeWindowsPath(
     }
   }
   return null
-}
-
-async function probeWindowsPathAsync(
-  program: string,
-  pathValue: string,
-  env: NodeJS.ProcessEnv,
-  isFile: (filePath: string) => Promise<boolean>,
-  probeTimeoutMs: number
-): Promise<WindowsPathExecutableAsyncResult> {
-  const names = candidateNames(program)
-  let timedOut = false
-  for (const dir of searchWindowsPathDirectories(pathValue, env)) {
-    const dirKey = normalizeWindowsDirKey(dir)
-    for (const name of names) {
-      const candidate = win32.join(dir, name)
-      const outcome = await probeCandidateAsync(candidate, dirKey, isFile, probeTimeoutMs)
-      if (outcome === 'found') {
-        return { resolved: candidate, timedOut }
-      }
-      if (outcome === 'timeout') {
-        timedOut = true
-        break
-      }
-    }
-  }
-  return { resolved: null, timedOut }
 }
 
 /**
@@ -238,9 +204,12 @@ export async function resolveWindowsPathExecutableDetailedAsync(
   const now = useCache ? (options?.now ? options.now() : Date.now()) : 0
   const cacheKey = useCache ? `${program}\0${pathValue}\0${systemRootValue}` : ''
   const probeTimeoutMs = options?.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS
+  const stalledWaitMs = options?.stalledWaitMs ?? 0
+  // A lookup that waits must not join one that gives up at the first timeout.
+  const inFlightKey = `${cacheKey}\0${stalledWaitMs}`
 
   if (useCache) {
-    const pending = inFlightAsync.get(cacheKey)
+    const pending = inFlightAsync.get(inFlightKey)
     if (pending) {
       return pending
     }
@@ -275,7 +244,14 @@ export async function resolveWindowsPathExecutableDetailedAsync(
       }
     }
 
-    const result = await probeWindowsPathAsync(program, pathValue, env, isFile, probeTimeoutMs)
+    const result = await probeWindowsPathThroughStalls(
+      program,
+      pathValue,
+      env,
+      isFile,
+      probeTimeoutMs,
+      stalledWaitMs
+    )
     if (useCache && !result.timedOut && cacheGeneration === startGeneration) {
       storeExecutableCache(cacheKey, result.resolved, now)
     }
@@ -284,10 +260,10 @@ export async function resolveWindowsPathExecutableDetailedAsync(
 
   const promise = run()
   if (useCache) {
-    inFlightAsync.set(cacheKey, promise)
+    inFlightAsync.set(inFlightKey, promise)
     const cleanup = (): void => {
-      if (inFlightAsync.get(cacheKey) === promise) {
-        inFlightAsync.delete(cacheKey)
+      if (inFlightAsync.get(inFlightKey) === promise) {
+        inFlightAsync.delete(inFlightKey)
       }
     }
     void promise.then(cleanup, cleanup)
@@ -302,12 +278,20 @@ export async function resolveWindowsPathExecutableIfPresentAsync(
   return (await resolveWindowsPathExecutableDetailedAsync(...args)).resolved
 }
 
-/** Async counterpart of `resolveWindowsPathExecutable`. */
+/** Async counterpart of `resolveWindowsPathExecutable`; waits out a stalled PATH directory before reporting absence. */
 export async function resolveWindowsPathExecutableAsync(
-  ...args: Parameters<typeof resolveWindowsPathExecutableDetailedAsync>
+  program: string,
+  env?: NodeJS.ProcessEnv,
+  platform?: NodeJS.Platform,
+  isFile?: (filePath: string) => Promise<boolean>,
+  options?: WindowsPathExecutableAsyncOptions
 ): Promise<string> {
-  return (
-    (await resolveWindowsPathExecutableIfPresentAsync(...args)) ??
-    windowsSystem32Binary(args[0], args[1])
+  const resolved = await resolveWindowsPathExecutableIfPresentAsync(
+    program,
+    env,
+    platform,
+    isFile,
+    { stalledWaitMs: STALLED_PROBE_WAIT_MS, ...options }
   )
+  return resolved ?? windowsSystem32Binary(program, env)
 }
