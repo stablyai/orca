@@ -6,7 +6,10 @@ import { translate } from '@/i18n/i18n'
 import { continueRuntimeGitRebase } from '@/runtime/source-control/git/runtime-git-rebase-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { ContinueRebaseResult } from '../../../../../../shared/git/status/git-status-types'
-import type { RebaseStopReading } from '../panel/worktree-operation-store'
+import {
+  isWorktreeOperationStoreRetired,
+  type RebaseStopReading
+} from '../panel/worktree-operation-store'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { recordRebaseStopReading } from './orca-rebase-marker'
 
@@ -134,9 +137,10 @@ export async function inspectRebaseStop(
         result.stop.head !== statusHead
       ) {
         // Publishing the mismatched stop would immediately trigger another inspection.
-        await refreshStatus(isCurrent)
+        const stillCurrent = () => isCurrent() && !isWorktreeOperationStoreRetired(operationStore)
+        await refreshStatus(stillCurrent)
         if (
-          isCurrent() &&
+          stillCurrent() &&
           useAppStore.getState().gitStatusHeadByWorktree[context.worktreeId] === statusHead
         ) {
           operationStore.setState({
