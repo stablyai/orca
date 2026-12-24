@@ -2,6 +2,8 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { resolveHostSessionTabIdForWebSessionTab } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
 import { subscribeHostSessionTabMappings } from '@/runtime/web-session-tabs-sync/state'
+import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
   structuredAgentSessionFocusOwner,
   structuredAgentSessionTargetForHost
@@ -26,16 +28,21 @@ function isStopSettled(row: SavedThread, saved: SavedThread | undefined, tabs: C
     return false
   }
   const tab = findChatTab(row, tabs)
-  const target = tab && structuredAgentSessionTargetForHost(row.host)
+  const target = structuredAgentSessionTargetForHost(row.host)
+  if (!tab || !target) {
+    return false
+  }
+  const { environmentId } = structuredAgentSessionFocusOwner(target)
+  const address = { environmentId, worktreeId: row.workspace, tabId: tab.id }
+  // Workspaces drawn from a server's layout frames record no mapping; the frames name the tab.
   const hostTabId =
-    target &&
-    resolveHostSessionTabIdForWebSessionTab({
-      ...structuredAgentSessionFocusOwner(target),
-      worktreeId: row.workspace,
-      tabId: tab.id
-    })
-  // An unmapped tab is not yet confirmed by its host.
-  return !!hostTabId && hostTabId !== saved.pendingClose.tabId
+    resolveHostSessionTabIdForWebSessionTab(address) ??
+    serverLayoutApplyRoute(environmentId, row.workspace)?.serverTabId(tab.id)
+  // Without either, the host has not confirmed the tab yet.
+  return (
+    !!hostTabId &&
+    resolveStructuredSessionHostTabId(tab.entityId, hostTabId) !== saved.pendingClose.tabId
+  )
 }
 
 export function useSettledChatStops(
