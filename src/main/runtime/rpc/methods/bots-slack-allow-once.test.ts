@@ -96,10 +96,10 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
     }
   }
   const method = BOT_SLACK_METHODS.find((entry) => entry.name === name)!
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named method takes these fields and reads only this much of the context.
-  return Promise.resolve(
-    method.handler(method.params!.parse(params) as never, context as unknown as RpcContext)
-  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
+  const parsed = method.params!.parse(params) as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.
+  return Promise.resolve(method.handler(parsed, context as unknown as RpcContext))
 }
 const setUp = (extra: object = {}, scope?: object) =>
   call('bots.slack.setUpApp', { botId: 'scout', teamId: 'T1', ...extra }, scope)

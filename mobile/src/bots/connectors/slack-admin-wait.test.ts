@@ -39,12 +39,12 @@ let renderer: ReactTestRenderer
 let view: PhoneSlackView
 let answer: object
 let sent: Record<string, unknown>[]
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the setup only sends requests.
 const client = {
   sendRequest: async (method: string, params: object) => {
     sent.push({ method, ...params })
     return { id: 'x', ok: true, result: answer, _meta: { runtimeId: 'r' } }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the setup only sends requests.
 } as unknown as RpcClient
 const slack = {
   get view() {

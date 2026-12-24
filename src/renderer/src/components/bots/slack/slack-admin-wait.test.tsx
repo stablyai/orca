@@ -83,7 +83,7 @@ beforeEach(() => {
       return answered(state)
     }
     if (method.startsWith('bots.slack.setUpApp')) {
-      sent.push({ method, ...(params as object) })
+      sent.push({ method, ...Object(params) })
       return answer
     }
     throw new Error(method)
@@ -174,6 +174,17 @@ it('sends nothing when a setup is opened again, also after a failed hand-off', a
   await act(async () => void (await setup.retry('T1', true)))
   expect(setup.step).toMatchObject({ kind: 'prepare', teamId: 'T1', handOff: true })
   expect(sent).toEqual([])
+})
+
+it('goes from Orca’s first approval straight to asking the admin', async () => {
+  state = { state: 'not_created', viaOrca: [{ teamId: 'T1', teamName: 'Acme', step: 'waiting' }] }
+  await open('first')
+  expect(setup.step.kind).toBe('orca')
+  state = created('ready')
+  answer = admin('needed')
+  await pass(3_100)
+  expect(setup.step).toMatchObject({ kind: 'admin', approval: 'needed' })
+  expect(sent.map((call) => call.adminRequest)).toEqual(['offer'])
 })
 
 it('keeps Slack’s new link when Orca’s approval is gone, though the bot has an app', async () => {
