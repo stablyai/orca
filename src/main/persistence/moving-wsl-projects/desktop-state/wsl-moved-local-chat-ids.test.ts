@@ -22,6 +22,14 @@ it("lists the chats kept here, not the host's", async () => {
   ])
 })
 
+it('lists the chats a moved folder workspace keeps here', async () => {
+  const folder: WslMovedProject = { ...MOVED, kind: 'folder', id: 'notes' }
+  const location = { executionHostId: 'local' as const, workspaceId: 'folder:notes' }
+  await expect(
+    withLocalWslMovedChatIds([folder], async () => [{ sessionId: 'kept', location }])
+  ).resolves.toEqual([{ ...folder, localChatIds: ['kept'] }])
+})
+
 it('still lists the project when the saved chats cannot be read', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const unreadable = vi.fn().mockRejectedValue(new Error('locked'))

@@ -7,6 +7,7 @@ import {
   wslMovedRepoOfLocalWorktree,
   type WslMovedProject
 } from '../../../../shared/wsl-move/wsl-moved-project'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 type SavedChat = {
   sessionId: string
@@ -33,7 +34,7 @@ export async function withLocalWslMovedChatIds(
   for (const { sessionId, location } of chats) {
     const project =
       location.executionHostId === LOCAL_EXECUTION_HOST_ID
-        ? wslMovedRepoOfLocalWorktree(moved, location.workspaceId)
+        ? movedProjectOfLocalChat(moved, location.workspaceId)
         : null
     if (project) {
       idsByProject.set(project, [...(idsByProject.get(project) ?? []), sessionId])
@@ -43,4 +44,14 @@ export async function withLocalWslMovedChatIds(
     const localChatIds = idsByProject.get(project)
     return localChatIds ? { ...project, localChatIds } : project
   })
+}
+
+function movedProjectOfLocalChat(
+  moved: readonly WslMovedProject[],
+  workspaceId: string
+): WslMovedProject | null {
+  const scope = parseWorkspaceKey(workspaceId)
+  return scope?.type === 'folder'
+    ? (moved.find(({ kind, id }) => kind === 'folder' && id === scope.folderWorkspaceId) ?? null)
+    : wslMovedRepoOfLocalWorktree(moved, workspaceId)
 }

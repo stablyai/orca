@@ -9,6 +9,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
 import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
+import { heldServerTabs } from '@/store/repos/wsl-moved-folder-chats'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -26,7 +27,6 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
-  DESKTOP_CREATED_SERVER_TAB_HOLDS,
   forgetPublishedServerTabs,
   pruneDesktopCreatedServerTabs
 } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
@@ -180,7 +180,7 @@ function openServerFrames(
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
     },
-    heldTabs: DESKTOP_CREATED_SERVER_TAB_HOLDS,
+    heldTabs: heldServerTabs(store.getState),
     translate: (frame) => {
       const translated = translator.translate(frame)
       // A tab this desktop created that the server now lists is the server's from here on.

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { emptyDormantPayload } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
@@ -60,14 +61,36 @@ const session: WorkspaceSessionState = {
   tabGroupLayouts: { [KEY]: { type: 'leaf', groupId: 'g1' } }
 }
 
-it("leaves a project's chat tabs out of the manifest and still counts them", () => {
+const folder: FolderWorkspace = {
+  id: 'notes',
+  projectGroupId: 'g',
+  name: 'Notes',
+  folderPath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  createdAt: 0,
+  updatedAt: 0
+}
+const folderSession: WorkspaceSessionState = JSON.parse(
+  JSON.stringify(session).replaceAll(JSON.stringify(KEY).slice(1, -1), 'folder:notes')
+)
+
+it.each([
+  ['project', session],
+  ['folder workspace', folderSession]
+])("leaves a %s's chat tabs out of the manifest and still counts them", (_kind, saved) => {
   const exported = exportWslMoveManifest(
     {
       getRepos: () => [repo],
-      getFolderWorkspaces: () => [],
+      getFolderWorkspaces: () => [folder],
       getProjectGroups: () => [],
       inspectOrcadMigrationSourceDormantState: () => ({
-        payload: { ...emptyDormantPayload(), workspaceSession: session },
+        payload: { ...emptyDormantPayload(), workspaceSession: saved },
         blockedCounts: {
           'worktree-metadata': 0,
           'worktree-lineage': 0,
@@ -95,7 +118,7 @@ it("leaves a project's chat tabs out of the manifest and still counts them", () 
       destinationEnvironmentId: 'wsl:Ubuntu',
       generation: 1,
       repoIds: ['repo-1'],
-      folderWorkspaceIds: []
+      folderWorkspaceIds: ['notes']
     }
   )
 

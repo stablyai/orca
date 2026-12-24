@@ -1,0 +1,331 @@
+// A moved folder workspace has one key on both computers: its host's tabs and the chats kept here.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  createFakeLayoutStreams,
+  runtimeEnvironment,
+  runtimeStatusEntry,
+  serverLayout,
+  settle
+} from '../../runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { createFakeServerMain } from '../../runtime/workspace-layout/server/testing/server-layout-editor-handover.test-fixture'
+import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+
+type Mocks = {
+  streams: ReturnType<typeof createFakeLayoutStreams> | null
+  server: ReturnType<typeof createFakeServerMain> | null
+  calls: [target: string, tabId?: string][]
+}
+const mocks = vi.hoisted((): Mocks => ({ streams: null, server: null, calls: [] }))
+vi.mock('../../runtime/workspace-layout/frames/runtime-layout-client', () => ({
+  subscribeRuntimeLayout: (
+    ...args: Parameters<ReturnType<typeof createFakeLayoutStreams>['subscribe']>
+  ) => mocks.streams!.subscribe(...args)
+}))
+vi.mock('../../runtime/rpc/calls/runtime-rpc-call', async (original) => ({
+  ...(await original<object>()),
+  callRuntimeRpc: async (
+    target: { kind: string },
+    method: string,
+    params: { command: LayoutCommand; tabId?: string }
+  ) => {
+    if (method === 'layout.apply' && target.kind === 'environment') {
+      return mocks.server!.reply(params.command)
+    }
+    if (method === 'session.tabs.close' || method === 'agentSession.close') {
+      mocks.calls.push([target.kind, params.tabId])
+    }
+    return { closed: true }
+  }
+}))
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { PublishedTab } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import { installServerLayoutFrames } from '../../runtime/workspace-layout/server/server-layout-frames'
+import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
+import { buildWorkspaceSessionHostSnapshots } from '../../lib/workspace/persistence/workspace-session-host-persistence'
+import { buildWorkspaceSessionPayload } from '../../lib/workspace/persistence/workspace-session'
+import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
+import { AcknowledgedWorkspaceSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
+import { activateWslMovedWorkspace } from '../../lib/workspace/activation/wsl-moved-chat-activation'
+import { createWorkspaceTabCloseCommands } from '../../lib/workspace/tabs/close/workspace-tab-close-commands'
+import { captureWorkspaceChatDraftKeys } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
+import { useAppStore } from '../index'
+import { wslMovedSessionReadApi } from './wsl-moved-local-session-rows'
+import {
+  collectWslMovedWorkspaceKeysFromSession,
+  selectWslMovedChatWorkspaces
+} from './wsl-moved-projects'
+
+const HOST: ExecutionHostId = 'runtime:wsl%3AUbuntu'
+const KEY = 'folder:notes'
+const moved: WslMovedProject = {
+  kind: 'folder',
+  id: 'notes',
+  displayName: 'Notes',
+  path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
+  distro: 'Ubuntu',
+  localChatIds: ['kept']
+}
+
+function partition(host: ExecutionHostId, chats: string[]): WorkspaceSessionState {
+  return {
+    activeRepoId: null,
+    activeWorktreeId: null,
+    activeTabId: null,
+    tabsByWorktree: { [KEY]: [] },
+    terminalLayoutsByTabId: {},
+    unifiedTabs: {
+      [KEY]: chats.map((entityId, sortOrder) => ({
+        id: `tab-${entityId}`,
+        entityId,
+        groupId: `group-${host}`,
+        worktreeId: KEY,
+        contentType: 'agent-session' as const,
+        agentSessionAgent: 'claude' as const,
+        label: 'Claude Chat',
+        customLabel: null,
+        color: null,
+        sortOrder,
+        createdAt: 0,
+        executionHostId: host
+      }))
+    },
+    tabGroups: {
+      [KEY]: [
+        {
+          id: `group-${host}`,
+          worktreeId: KEY,
+          activeTabId: `tab-${chats[0]}`,
+          tabOrder: chats.map((id) => `tab-${id}`)
+        }
+      ]
+    },
+    tabGroupLayouts: { [KEY]: { type: 'leaf', groupId: `group-${host}` } }
+  }
+}
+
+const hostChat = (entityId: string): PublishedTab => ({
+  id: `tab-${entityId}`,
+  kind: 'agent-session',
+  entityId,
+  executionHostId: 'local',
+  customTitle: null,
+  color: null,
+  createdAt: 0
+})
+const hostLayout = (...chats: string[]) => ({
+  ...serverLayout(chats.map(hostChat)),
+  worktreeId: KEY
+})
+/** Each group's tab order. */
+const chatsHere = () =>
+  (useAppStore.getState().groupsByWorktree[KEY] ?? []).map(({ tabOrder }) => tabOrder)
+
+let uninstall = (): void => {}
+
+async function hydrate(): Promise<void> {
+  const group: ProjectGroup = {
+    id: 'g',
+    name: 'g',
+    parentPath: null,
+    parentGroupId: null,
+    createdFrom: 'manual',
+    tabOrder: 0,
+    isCollapsed: false,
+    color: null,
+    createdAt: 0,
+    updatedAt: 0,
+    executionHostId: HOST
+  }
+  const folder: FolderWorkspace = {
+    id: 'notes',
+    projectGroupId: 'g',
+    name: 'Notes',
+    folderPath: '/home/dev/notes',
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    executionHostId: HOST
+  }
+  useAppStore.setState({
+    wslMovedProjects: [moved],
+    projectGroups: [group],
+    folderWorkspaces: [folder],
+    runtimeEnvironments: [runtimeEnvironment('wsl:Ubuntu', 'r1', 1)]
+  })
+  const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
+    wslMovedSessionReadApi([moved], {
+      get: async (hostId) =>
+        hostId ? partition(HOST, ['host-1', 'host-2']) : partition('local', ['kept'])
+    }),
+    [],
+    [HOST]
+  )
+  const options = {
+    wslMovedChatWorkspaceKeys: collectWslMovedWorkspaceKeysFromSession(
+      read.session,
+      [moved],
+      read.runtimeHostIdByWorkspaceSessionKey
+    )
+  }
+  useAppStore.getState().hydrateWorkspaceSession(read.session, { ...read, ...options })
+  useAppStore.getState().hydrateTabsSession(read.session, options)
+}
+
+async function connect(): Promise<void> {
+  uninstall = installServerLayoutFrames(useAppStore)
+  useAppStore.setState({
+    runtimeStatusByEnvironmentId: new Map([['wsl:Ubuntu', runtimeStatusEntry('r1', true)]])
+  })
+  await settle()
+  mocks.server!.connect(mocks.streams!.openTo('wsl:Ubuntu'))
+  await settle()
+}
+
+beforeEach(() => {
+  vi.stubGlobal('window', {
+    api: {},
+    dispatchEvent: () => true,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  })
+  mocks.streams = createFakeLayoutStreams()
+  mocks.server = createFakeServerMain(mocks.streams, { [KEY]: hostLayout('host-1', 'host-2') })
+  mocks.calls = []
+})
+
+afterEach(() => {
+  uninstall()
+  uninstall = () => {}
+  vi.unstubAllGlobals()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+describe('a moved folder workspace', () => {
+  it('shows the host’s tabs in order with the chat kept here, before and after the host answers', async () => {
+    await hydrate()
+    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2', 'tab-kept']])
+    await connect()
+    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2', 'tab-kept']])
+    mocks.server!.change(KEY, hostLayout('host-2', 'host-1', 'host-3'))
+    await settle()
+    expect(
+      chatsHere()
+        .flat()
+        .filter((id) => id !== 'tab-kept')
+    ).toEqual(['tab-host-2', 'tab-host-1', 'tab-host-3'])
+    expect(chatsHere().flat()).toContain('tab-kept')
+  })
+
+  it('saves the kept chat in no host partition, on quit or as tabs change', async () => {
+    await hydrate()
+    const patched: string[] = []
+    const record = async (patch: object, hostId?: ExecutionHostId) => {
+      if (hostId === HOST) {
+        patched.push(JSON.stringify(patch))
+      }
+    }
+    let flushNow = async (): Promise<void> => {}
+    const stop = subscribeWorkspaceSessionHostWrites({
+      store: useAppStore,
+      api: {
+        get: async () => partition(HOST, []),
+        patch: record,
+        patchEntries: async (patch, hostId) => {
+          await record(patch, hostId)
+          return { status: 'applied' }
+        }
+      },
+      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+      onReady: (controls) => {
+        flushNow = controls.flushNow
+      }
+    })
+    useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+    await flushNow()
+    useAppStore.getState().activateTab('tab-host-2', { worktreeId: KEY })
+    await flushNow()
+    stop()
+    expect(patched.join()).toContain('tab-host-2')
+    expect(patched.join()).not.toContain('tab-kept')
+
+    const state = useAppStore.getState()
+    const { snapshots } = buildWorkspaceSessionHostSnapshots(
+      buildWorkspaceSessionPayload(state),
+      state
+    )
+    const saved = snapshots.find(({ hostId }) => hostId === HOST)!.state
+    expect(saved.unifiedTabs?.[KEY]?.map(({ id }) => id)).toEqual(['tab-host-1', 'tab-host-2'])
+    expect(saved.tabGroups?.[KEY]?.map(({ tabOrder }) => tabOrder)).toEqual([
+      ['tab-host-1', 'tab-host-2']
+    ])
+  })
+
+  it('lists only the chat kept here under the moved project, and opens it', async () => {
+    await hydrate()
+    expect(
+      selectWslMovedChatWorkspaces(useAppStore.getState()).flatMap(({ workspaces }) =>
+        workspaces.flatMap(({ chats }) => chats.map(({ id }) => id))
+      )
+    ).toEqual(['tab-kept'])
+    expect(activateWslMovedWorkspace(KEY, 'tab-kept')).toBe(true)
+    expect(useAppStore.getState().groupsByWorktree[KEY]?.[0]?.activeTabId).toBe('tab-kept')
+  })
+
+  it('closes the kept chat on this computer only', async () => {
+    await hydrate()
+    await connect()
+    useAppStore.getState().closeUnifiedTab('tab-kept')
+    await settle()
+    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2']])
+    expect(mocks.server!.sent).toEqual([])
+    expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
+  })
+
+  // Close others and close all send one close per tab, as the tab bar does.
+  it.each([
+    ['a host tab', ['host-1'], ['tab-host-2', 'tab-kept']],
+    ['the others of the kept chat', ['host-1', 'host-2'], ['tab-kept']],
+    ['every tab', ['host-1', 'host-2', 'kept'], []]
+  ])('closes %s on each tab’s own computer', async (_name, closing, left) => {
+    await hydrate()
+    await connect()
+    const { closeItem } = createWorkspaceTabCloseCommands({
+      worktreeId: KEY,
+      groupTabs: useAppStore.getState().unifiedTabsByWorktree[KEY]!
+    })
+    for (const id of closing) {
+      closeItem(`tab-${id}`, { skipRunningProcessConfirm: true })
+    }
+    await settle()
+    expect(chatsHere().flat()).toEqual(left)
+    expect(mocks.calls).toEqual(
+      closing.map((id) => [id === 'kept' ? 'local' : 'environment', `agent-session:${id}`])
+    )
+  })
+
+  it('keeps the chat when the host’s workspace is deleted', async () => {
+    await hydrate()
+    await connect()
+    expect(
+      captureWorkspaceChatDraftKeys(useAppStore.getState(), [
+        { workspaceId: KEY, executionHostId: HOST }
+      ]).conversations
+    ).toHaveLength(2)
+    await useAppStore.getState().deleteFolderWorkspace('notes', {
+      executionHostId: HOST,
+      remove: async () => true
+    })
+    expect(chatsHere()).toEqual([['tab-kept']])
+    expect(mocks.calls).toEqual([])
+  })
+})
