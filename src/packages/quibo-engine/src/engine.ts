@@ -30,6 +30,7 @@ import { createReconciler } from './reconciler'
 import { configuredPullRequests } from './reconciler/github'
 import { createRecovery } from './recovery'
 import { createTriage, createTriageAgent } from './triage'
+import { createLessons } from './lessons'
 import { createFakeRunner } from './runner/fake'
 import { createHerdrRunner } from './runner/herdr'
 import { createOrcaRunner } from './runner/orca'
@@ -100,6 +101,7 @@ export function createEngine(
   context.triage = triage
   const evaluations = createEvaluations(context, configuredPullRequests(context))
   context.evaluations = evaluations
+  const lessons = createLessons(context)
   const recovery = createRecovery(context)
   context.recovery = recovery
   const doctor = createDoctor(context, createDoctorAgent(context))
@@ -124,6 +126,7 @@ export function createEngine(
       await context.dispatcher.start()
       reconciler.start()
       evaluations.watch()
+      lessons.watch()
       return url
     },
     stop() {
@@ -137,6 +140,7 @@ export function createEngine(
           await context.dispatcher.stop()
           await triage.stop()
           await evaluations.stop()
+          await lessons.stop()
           await stopSync?.()
         } finally {
           await central?.close()

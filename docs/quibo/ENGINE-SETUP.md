@@ -267,6 +267,20 @@ When GitHub cannot be reached, the last known facts stay. A cloud runner records
 
 The pull request is read with `gh`, as for the facts above.
 
+## Lessons of done tickets
+
+When a ticket is done, the engine can write for the lead what it teaches: what cost time, what was missing, and what would have prevented it. It appends one entry to the organisation's lessons file. Set the file in the `QUIBO_ENGINE_OPTIONS` of that organisation's engine; without it nothing is written or spent:
+
+```json
+{ "lessons": { "file": "/path/to/org-config/knowledge/lessons.md" } }
+```
+
+- The path is absolute, on the engine's computer. The folder has to exist; the file is created. The engine only appends: a person or the lead commits the file and moves what matters into the rules.
+- It looks once a minute and tries each ticket once, on the machine that last worked on it. Tickets done more than an hour before the engine started, and cancelled ones, get no entry. Neither does a ticket that taught nothing new.
+- `command`, `model`, `timeoutMs`, `maxCostPerRun` (0.5), `maxCost` (3) and `budgetWindowHours` work as for [evaluations](#evaluate-done-tickets), with their own budget. The cost counts as spend on the ticket.
+- The agent is headless Claude Code with no tools. It gets the ticket, its comments and its history as untrusted data. The engine keeps three lines of plain text and removes secret-looking values.
+- The ticket's history says whether a lesson was added, skipped, refused or failed.
+
 ## Back up and restore
 
 See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).
