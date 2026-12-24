@@ -5,6 +5,7 @@ import {
   agentModelCatalogProbeUnavailability,
   AgentModelCatalogListingStoppedError
 } from './agent-model-catalog-failures'
+import { createAgentModelCatalogAttempts } from './agent-model-catalog-attempts'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import type {
   AgentModelCatalogEntry,
@@ -44,6 +45,8 @@ export type AgentModelCatalogListingBudget = {
 
 export type InFlightListing = {
   agent: string
+  /** Starts the process over once it may be hung; readers, holders and the slot carry on. */
+  restartIfSlow: () => void
   targets: Set<string>
   current: () => boolean
   /** Adds a queued holder until its signal aborts; admitted probes need none. */
@@ -131,8 +134,10 @@ export function refreshAgentModelCatalogListing(input: {
     }
   }
   let flush: (model?: string) => void = () => {}
+  const attempts = createAgentModelCatalogAttempts()
   const flight: InFlightListing = {
     agent,
+    restartIfSlow: attempts.restartIfSlow,
     targets: new Set(input.selectedModel ? [input.selectedModel] : []),
     current: () =>
       !lifetime?.aborted && (admitted || deadline === undefined || Date.now() < deadline),
@@ -212,14 +217,17 @@ export function refreshAgentModelCatalogListing(input: {
       entry = input.writeSuccess(fingerprint, agent, success, 'discovery', settled, accountKnown)
       input.listingWaiters.notify(fingerprint)
     }
-    const progress: AgentModelCatalogProgress = Object.assign(publish, {
-      defer: (read: () => AgentModelCatalogSuccess, known: (model: string) => boolean) => {
-        if (current() && !stopped.signal.aborted) {
-          deferred = { read, known }
-        }
-      },
-      demanded: () => flight.targets
-    })
+    const list = (targets: readonly string[] | undefined) =>
+      attempts.run({
+        stopped: stopped.signal,
+        current,
+        publish,
+        defer: (observation) => {
+          deferred = observation
+        },
+        demanded: () => flight.targets,
+        list: (owner, progress) => listModels(targets, owner, progress)
+      })
     flush = (model) => {
       if (!current() || stopped.signal.aborted || !deferred || (model && !deferred.known(model))) {
         return
@@ -238,17 +246,13 @@ export function refreshAgentModelCatalogListing(input: {
       span.setAttribute('queuedMs', Date.now() - queuedAt)
       held = true
       setDeadline(undefined)
-      const owner: StructuredAgentResolutionOperation = {
-        current: () => current() && !stopped.signal.aborted,
-        signal: stopped.signal
-      }
       let targets = flight.targets.size > 0 ? [...flight.targets] : undefined
       const tried = new Set<string>()
       do {
         for (const target of targets ?? []) {
           tried.add(target)
         }
-        const success = await listModels(targets, owner, progress)
+        const success = await list(targets)
         if (!current()) {
           return
         }

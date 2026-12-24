@@ -212,7 +212,9 @@ export function agentLaunchSetupCatalogState(
   const hasModels = models.some((model) => !model.hidden)
   const hasUsableModels =
     hasModels || Boolean(currentModel && !models.some((model) => model.id === currentModel))
-  const catalogPending = !hasUsableModels && entry.catalogRead === 'pending'
+  // Past the host's wait the listing still runs, but the picker offers Retry instead of loading on.
+  const catalogPending =
+    !hasUsableModels && entry.catalogRead === 'pending' && !entry.catalog.waitExpired
   const settled = !hasUsableModels && !catalogPending
   const unsupported =
     settled &&

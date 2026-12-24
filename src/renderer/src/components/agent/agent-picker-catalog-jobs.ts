@@ -21,6 +21,35 @@ export type AgentPickerCatalogJob = {
   pendingModels?: string[]
   demandedModels?: Set<string>
 }
+export type AgentPickerReadKind = 'catalog' | 'refresh' | 'support'
+/** A Retry waits out its listing, so it takes no slot from other agents' reads. */
+export function agentPickerReadSlots(
+  kind: AgentPickerReadKind,
+  job: AgentPickerCatalogJob | undefined
+): 0 | 1 {
+  return kind === 'catalog' && job?.relist ? 0 : 1
+}
+/** The next queued read a slot allows, the shown agents' first. Support reads queue entry indexes. */
+export function nextAgentPickerRead(
+  kind: AgentPickerReadKind,
+  queued: ReadonlySet<number>,
+  outstanding: number,
+  view: {
+    jobs: readonly AgentPickerCatalogJob[]
+    entries: readonly AgentPickerEntry[]
+    selected: readonly (AgentPickerEntry['agent'] | undefined)[]
+  }
+): number | undefined {
+  const { jobs, entries, selected } = view
+  const usable = [...queued].filter(
+    (index) => outstanding + agentPickerReadSlots(kind, jobs[index]) <= 2
+  )
+  return (
+    usable.find((index) =>
+      selected.includes(entries[kind === 'support' ? index : jobs[index].index].agent)
+    ) ?? usable[0]
+  )
+}
 export function resetAgentPickerJob(job: AgentPickerCatalogJob): AgentPickerCatalogJob {
   return { index: job.index, ...(job.relist ? { relist: job.relist } : {}) }
 }
@@ -50,6 +79,9 @@ export function requeueAgentPickerCatalogs(
     queued.catalog.add(index)
     return updateAgentPickerCatalog(next, job, {
       ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      ...(mode === 'relist' && view.catalog.waitExpired
+        ? { catalog: { ...view.catalog, waitExpired: undefined } }
+        : {}),
       catalogRead: 'pending'
     })
   }, entries)

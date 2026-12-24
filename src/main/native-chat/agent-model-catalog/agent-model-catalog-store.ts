@@ -198,8 +198,9 @@ export class AgentModelCatalogStore {
 
   expireScopes = (agent?: string): void => this.inputs.expireScopes(agent)
 
-  /** A user's Refresh of one catalog: a listing already running for it stands, else its next read
-   *  lists again past any failure hold. Its agent's other catalogs and chats are untouched. */
+  /** A user's Refresh of one catalog: a listing already running for it stands, started over
+   *  once slow, else its next read lists again past any failure hold. Its agent's other catalogs
+   *  and chats are untouched. */
   relistScope = (fingerprint: string): void => this.inputs.relistScope(fingerprint)
 
   /** These catalogs' login now holds another account: the rows seen under it go, they list again. */
