@@ -417,13 +417,8 @@ function BotSidebarChat({
             // Starts under the names, which the badge and logo before them move.
             className={cn(
               'pr-2 pb-1',
-              projectBadge
-                ? agentIcon
-                  ? 'pl-14.25'
-                  : 'pl-9.25'
-                : agentIcon
-                  ? 'pl-8.75'
-                  : 'pl-3.75'
+              agentIcon ? 'pl-8.75' : 'pl-3.75',
+              projectBadge && (agentIcon ? 'pl-14.25' : 'pl-9.25')
             )}
           />
         </div>
