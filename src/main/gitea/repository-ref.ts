@@ -1,6 +1,7 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 
 export type GiteaRepoRef = {
   host: string
@@ -28,14 +29,6 @@ export function _getGiteaRepoRefCacheSize(): number {
   return repoRefProbeCache.size()
 }
 
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
 function parsePath(pathname: string): { owner: string; repo: string; basePath: string } | null {
   const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
   const parts = withoutSuffix
@@ -46,8 +39,8 @@ function parsePath(pathname: string): { owner: string; repo: string; basePath: s
     return null
   }
 
-  const owner = decodeSegment(parts.at(-2) ?? '')
-  const repo = decodeSegment(parts.at(-1) ?? '')
+  const owner = decodeURIComponentOrOriginal(parts.at(-2) ?? '')
+  const repo = decodeURIComponentOrOriginal(parts.at(-1) ?? '')
   if (!owner || !repo) {
     return null
   }

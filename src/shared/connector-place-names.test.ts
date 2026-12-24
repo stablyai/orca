@@ -8,6 +8,7 @@ describe('legacyPlaceOf', () => {
       'CABCDEFGH',
       'c0123abcd',
       'https://acme.slack.com/archives/C0123ABCD',
+      'https://notslack.com/archives/C0123ABCD',
       'general',
       'dev',
       'customers'
@@ -17,6 +18,7 @@ describe('legacyPlaceOf', () => {
       'CABCDEFGH',
       'C0123ABCD',
       'C0123ABCD',
+      null,
       null,
       null,
       null

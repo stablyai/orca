@@ -10,7 +10,7 @@ import {
   botItemActorName,
   showsBotItemSenderHeader
 } from '../../../../../shared/bots/bot-item-actor-name'
-import { BotAvatarTile } from '../BotAvatar'
+import { BotAvatarTile } from '../avatars/BotAvatar'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemStatusIcon } from './BotItemStatusIcon'

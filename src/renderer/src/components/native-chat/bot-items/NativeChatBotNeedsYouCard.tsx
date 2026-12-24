@@ -3,8 +3,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
-import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { botItemQuestionLine } from '#shared/bots/bot-item-ask'
+import type { NativeChatBotAskedItem } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,

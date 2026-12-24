@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { providerLaunchFolderMissing } from '../../provider-process/provider-executable-missing'
 import { spawnCodexAppServerConnection } from './codex-app-server-connection'
 
-describe.skipIf(process.platform === 'win32')('spawnCodexAppServerConnection', () => {
+describe('spawnCodexAppServerConnection', () => {
   it('rejects with the recorded spawn failure when the process never got a pid', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-codex-connection-'))
     try {
