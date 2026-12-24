@@ -61,16 +61,24 @@ export function useNativeChatTranscriptScroll({
   const previousIsVisibleRef = useRef(isVisible)
   const previousDistanceFromEndRef = useRef(Number.POSITIVE_INFINITY)
 
-  const syncScrollState = useCallback((): ScrollGeometry | null => {
-    const element = scrollRef.current
-    if (!isVisibleRef.current || !hasMeasurableViewport(element)) {
-      return null
-    }
-    const geometry = geometryOf(element)
-    detachedScrollTopRef.current = followingRef.current ? null : geometry.scrollTop
-    setShowJump(shouldShowJumpToLatest(followingRef.current, geometry))
-    return geometry
-  }, [scrollRef, setShowJump])
+  const syncScrollState = useCallback(
+    (knownGeometry?: ScrollGeometry): ScrollGeometry | null => {
+      if (followingRef.current) {
+        detachedScrollTopRef.current = null
+        setShowJump(false)
+        return knownGeometry ?? null
+      }
+      const element = scrollRef.current
+      if (!isVisibleRef.current || !hasMeasurableViewport(element)) {
+        return null
+      }
+      const geometry = knownGeometry ?? geometryOf(element)
+      detachedScrollTopRef.current = geometry.scrollTop
+      setShowJump(shouldShowJumpToLatest(false, geometry))
+      return geometry
+    },
+    [scrollRef, setShowJump]
+  )
 
   const leaveEnd = useCallback(() => {
     followingRef.current = false
@@ -142,7 +150,7 @@ export function useNativeChatTranscriptScroll({
       }
       reconcileReaderScroll(false)
       previousDistanceFromEndRef.current = distanceFromBottom(geometry)
-      syncScrollState()
+      syncScrollState(geometry)
       if (readerReturn.readerReturned(geometry, programmatic)) {
         onReturnToEnd?.()
       }
@@ -185,6 +193,12 @@ export function useNativeChatTranscriptScroll({
     },
     [clearForwardedScroll, onReturnToEnd, scrollToEndWhenMeasurable, setShowJump]
   )
+
+  const repinIfFollowing = useCallback(() => {
+    if (followingRef.current) {
+      scrollToEndWhenMeasurable()
+    }
+  }, [scrollToEndWhenMeasurable])
 
   const scrollMessageToTop = useCallback(
     (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
@@ -270,6 +284,7 @@ export function useNativeChatTranscriptScroll({
     onScroll,
     scrollToBottom,
     readerAtEnd: readerReturn.readerAtEnd,
+    repinIfFollowing,
     scrollMessageToTop,
     readerLeavesEnd,
     isFollowingEnd: readerReturn.isFollowingEnd,

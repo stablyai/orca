@@ -227,12 +227,17 @@ export async function syncAntigravitySwarmMembers(
     return
   }
   if (next.kind !== 'snapshot') {
+    if (next.kind === 'unchanged' && next.stat) {
+      state.stat = next.stat
+    }
     await stopKilledSwarmChildren(ctx)
     return
   }
   const ignoreNewStopped = !state.hasSeenSnapshot
   const presentIds = new Set(next.members.map((member) => member.id))
   ctx.killWatch?.takeTargets()
+  // Until this snapshot is fully applied, no cached content describes the roster.
+  state.stat = { mtimeMs: 0, size: 0 }
 
   // Reconcile vanished swarm members first so their slots drain and become evictable before new admissions.
   if (!(await stopAndDrainVanishedSwarmMembers(ctx, presentIds))) {

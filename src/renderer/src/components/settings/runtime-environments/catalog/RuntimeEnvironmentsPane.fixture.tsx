@@ -48,10 +48,32 @@ const wslHost: PublicKnownRuntimeEnvironment = {
   orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
 }
 
+const oldManualServer = environment('build-box', 'ws://192.0.2.17:6768')
+
 function update(
   server: PublicKnownRuntimeEnvironment,
   phase: RemoteServerUpdateEntry['phase']
 ): RemoteServerUpdateEntry {
+  if (server.id === oldManualServer.id) {
+    return {
+      environmentId: server.id,
+      name: server.name,
+      phase: 'manual',
+      currentVersion: '1.8.0',
+      targetVersion: null,
+      progress: null,
+      runtimeId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      isLinuxOrcad: true,
+      support: {
+        installMode: 'unsupported-headless-serve',
+        automatic: false,
+        reason: 'updater-unavailable'
+      },
+      error: null
+    }
+  }
   return {
     environmentId: server.id,
     name: server.name,
@@ -258,6 +280,16 @@ export const unlistedDefault = paneFixture({
   saved: [...servers, wslHost]
 })
 export const missingDefault = paneFixture({ activeId: 'retired-server' })
+/** An older server that must be updated once by hand before remote updates work. */
+export const oldServerManualUpdate = paneFixture({ saved: [...servers, oldManualServer] })
+export const oldServerManualUpdateFocus = {
+  ...oldServerManualUpdate,
+  interact: async (frame: HTMLElement) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    frame.querySelector<HTMLButtonElement>('button[aria-label="About manual update"]')?.focus()
+    await new Promise((resolve) => setTimeout(resolve, 120))
+  }
+}
 export const beforeHydration = paneFixture({ hydrated: false })
 export const minimumNoTargetVersion = paneFixture({
   width: 276,

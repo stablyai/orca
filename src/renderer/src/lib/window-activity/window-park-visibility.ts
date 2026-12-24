@@ -1,11 +1,15 @@
 import { isWindowVisible } from './window-visibility-interval'
 import {
   isDocumentVisibilityProvenStale,
+  isWindowNativelyHidden,
   registerStaleDocumentVisibilityRecovery
 } from '@/components/terminal-pane/viewport/visibility/stale-document-visibility'
 
-// macOS can latch visibilityState hidden without later events; stale-latch proof prevents parking visible work forever, including terminal output.
+// macOS can latch visibilityState hidden without later events, while native minimize can keep visibilityState 'visible'.
 export function getWindowParkVisible(): boolean {
+  if (isWindowNativelyHidden()) {
+    return false
+  }
   return isWindowVisible() || isDocumentVisibilityProvenStale()
 }
 

@@ -68,8 +68,7 @@ import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-j
 
 /** Single-writer records/operation ledger in the host chat-journal database. */
 
-export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
-  AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
+export const AGENT_SESSION_LEASE_TTL_MS = 180_000
 
 export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
@@ -79,9 +78,10 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     readonly hostId: string,
     journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
-    private readonly teammateHomeBots: TeammateHomeBots
+    private readonly teammateHomeBots: TeammateHomeBots,
+    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
-    super(transactions, journalDatabase, deletedChats)
+    super(transactions, journalDatabase, deletedChats, loadedLocalFolderWorkspaceIds)
     const founding = createAgentSessionFoundingStore(transactions)
     this.founding = {
       ...founding,
@@ -109,7 +109,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, ...records } = args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
@@ -122,7 +122,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       args.hostId,
       args.journalDatabase,
       args.deletedChats ?? [],
-      args.teammateHomeBots
+      args.teammateHomeBots,
+      localFolderWorkspaceIds
     )
   }
 
@@ -176,6 +177,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
 
   /** Records whose lease may be held: what renewal and restart reconciliation visit. */
+  hasUnreconciledLease = (): boolean => this.transactions.leaseHolders.hasUnreconciled()
+
   listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
 
   /** Replaced runtimes captured at load; absent for sessions this runtime created. */

@@ -23,10 +23,13 @@ export function stepCalmConnectionState(
     shown?: ConnectionState
     background?: boolean
     resumedAt?: number | null
+    /** Confirmed non-healing drops (manual disconnect, pairing refusal, host-offline) reveal immediately. */
+    immediate?: boolean
   }
 ): { next: CalmStatusReveal; presented: ConnectionState; recheckInMs: number | null } {
   // Why 'disconnected' waits too: an app suspend publishes it and the resume redials at once.
-  const healing = input.state !== 'auth-failed' && input.lastConnectedAt !== null
+  const healing =
+    !input.immediate && input.state !== 'auth-failed' && input.lastConnectedAt !== null
   // Background drops must not burn the foreground calm window, but an already-visible outage stays visible.
   if (healing && input.background && previous.shownAt === null) {
     return { next: CALM_STATUS_IDLE, presented: 'connected', recheckInMs: null }

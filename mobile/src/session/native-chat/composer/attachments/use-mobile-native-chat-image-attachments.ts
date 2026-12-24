@@ -8,6 +8,7 @@ import {
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useCallback, useMemo } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
@@ -72,6 +73,7 @@ type Args = {
   ) => Promise<MobileNativeChatSendOutcome>
   /** Structured sessions send attachments without the terminal paste path. */
   readonly structuredNativeChat: boolean
+  readonly attachmentSessionId: string | null
   /** A structured chat's stored files ride the next send beside its images. */
   readonly files?: readonly PendingNativeChatFile[]
   /** Drops the files a send carried once the host took it. */
@@ -87,6 +89,7 @@ type Args = {
 }
 
 export type MobileNativeChatImageAttachments = {
+  readonly phoneAttachments: boolean
   /** Pending chips for the active scope (tab) only. */
   readonly attachments: PendingNativeChatImage[]
   readonly isAttaching: boolean
@@ -98,6 +101,9 @@ export type MobileNativeChatImageAttachments = {
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
+const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
+const notSentDisconnected = () =>
+  translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
 
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms))
@@ -111,16 +117,14 @@ export function useMobileNativeChatImageAttachments({
   connState,
   scopeKey,
   enabled,
-  showToast,
   onSendError,
   baseSend,
   structuredNativeChat,
   files = NO_FILES,
   onFilesSent,
   readSeededLaunchDraft,
-  onUploadStart,
-  onError,
-  sleep = defaultSleep
+  sleep = defaultSleep,
+  ...upload
 }: Args): MobileNativeChatImageAttachments {
   const images = useMobileNativeChatDraftInputs(scopeKey, 'images')
   const pending = useMobileNativeChatDraftInputs(scopeKey, 'pending')
@@ -133,10 +137,8 @@ export function useMobileNativeChatImageAttachments({
     connState,
     scopeKey,
     structuredNativeChat,
-    showToast,
-    onImagesUploaded: addMobileNativeChatDraftImages,
-    onUploadStart,
-    onError
+    ...upload,
+    onImagesUploaded: addMobileNativeChatDraftImages
   })
 
   const removeAttachment = useCallback(
@@ -157,7 +159,7 @@ export function useMobileNativeChatImageAttachments({
       // a card tap can't interleave into a mid-flight paste sequence either.
       const operationTerminal = activeHandleRef.current
       if (operationTerminal && !acquireMobileNativeChatTerminalWrite(operationTerminal)) {
-        onSendError('Message not sent')
+        onSendError(notSent())
         return false
       }
       // Use one action budget across paste, settle and text so per-leg clocks cannot double the composer lock.
@@ -193,7 +195,7 @@ export function useMobileNativeChatImageAttachments({
           : intent
         if (structuredNativeChat && hasAttachments) {
           if (!client || !enabled || connState !== 'connected') {
-            onSendError('Message not sent (disconnected)')
+            onSendError(notSentDisconnected())
             return false
           }
           const previews = pendingImages.map((attachment) => attachment.previewUri)
@@ -221,7 +223,7 @@ export function useMobileNativeChatImageAttachments({
           if (staleTerminal && isMobileNativeChatInputStale(staleTerminal)) {
             // Healing writes also need the input lease; retry once ready instead of latching every subsequent send as failed.
             if (!client || !enabled || connState !== 'connected') {
-              onSendError('Message not sent (disconnected)')
+              onSendError(notSentDisconnected())
               return false
             }
             const healed = await healMobileNativeChatStaleInput({
@@ -232,7 +234,7 @@ export function useMobileNativeChatImageAttachments({
             })
             // Abort after a tab switch during clear rather than sending text to a different terminal.
             if (!healed || activeHandleRef.current !== staleTerminal) {
-              onSendError('Message not sent')
+              onSendError(notSent())
               return false
             }
           }
@@ -243,7 +245,7 @@ export function useMobileNativeChatImageAttachments({
         }
         const handle = activeHandleRef.current
         if (!client || !handle || !enabled || connState !== 'connected') {
-          onSendError('Message not sent (disconnected)')
+          onSendError(notSentDisconnected())
           return false
         }
         let inputWriteStarted = false
@@ -266,7 +268,7 @@ export function useMobileNativeChatImageAttachments({
             if (inputWriteStarted) {
               markMobileNativeChatInputStale(handle)
             }
-            onSendError('Message not sent')
+            onSendError(notSent())
             return false
           }
           clearMobileNativeChatInputStale(handle)
@@ -277,7 +279,7 @@ export function useMobileNativeChatImageAttachments({
           // Abort if the target changed during settle; retain scoped chips and let retry clear the stale paste.
           if (activeHandleRef.current !== handle) {
             markMobileNativeChatInputStale(handle)
-            onSendError('Message not sent')
+            onSendError(notSent())
             return false
           }
           const outcome = await baseSend(
@@ -302,7 +304,7 @@ export function useMobileNativeChatImageAttachments({
           if (inputWriteStarted) {
             markMobileNativeChatInputStale(handle)
           }
-          onSendError('Message not sent')
+          onSendError(notSent())
           return false
         }
       } finally {
@@ -330,6 +332,7 @@ export function useMobileNativeChatImageAttachments({
   )
 
   return {
+    phoneAttachments: Boolean(upload.attachmentSessionId),
     attachments,
     isAttaching: isAttaching || (pending ?? 0) > 0,
     attachImage,
