@@ -132,6 +132,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   }
   const itemActions = useTabBarItemActions({
     props,
+    orderedItems,
+    pinnedHomeId,
     togglePinned,
     toggleTabViewMode: runtime.toggleTabViewMode
   })
