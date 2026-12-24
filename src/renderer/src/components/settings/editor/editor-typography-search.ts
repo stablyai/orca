@@ -4,7 +4,6 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 import { isMacUserAgent } from '../../../app-shell/platform/user-agent-platform'
-import type { SettingsSearchEntry } from '../search/settings-search'
 
 function editorTypographyKeywords(): string[] {
   return [
@@ -101,12 +100,6 @@ export const getEditorTypographySearchEntries = createLocalizedCatalog(() => ({
     ]
   }
 }))
-
-/** Font smoothing only exists on macOS, so search must not reveal a row that never renders. */
-export function getVisibleEditorTypographySearchEntries(): SettingsSearchEntry[] {
-  const { fontSmoothing, ...entries } = getEditorTypographySearchEntries()
-  return isMacUserAgent() ? [...Object.values(entries), fontSmoothing] : Object.values(entries)
-}
 
 export const getVisibleEditorTypographySearchDescriptors = createLocalizedCatalog(() => {
   const entries = getEditorTypographySearchEntries()
