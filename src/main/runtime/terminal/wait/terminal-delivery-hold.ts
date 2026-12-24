@@ -24,6 +24,7 @@ export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: stri
 }
 
 // Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
+// A dispatch refuses on this with no cap, so a misread draft blocks it for as long as it shows.
 export function hasComposerDraft(
   agent: TerminalAgent | null,
   context: TerminalCursorContext | null
