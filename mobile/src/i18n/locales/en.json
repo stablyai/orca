@@ -1067,7 +1067,14 @@
       "readFailed": "Couldn’t load bots on {{host}}.",
       "invites": "Invites",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "sort": {
+        "computer": "Same as computer",
+        "activeLabel": "Sort bots, {{mode}}",
+        "label": "Sort bots",
+        "done": "Done",
+        "by": "Sort by"
+      }
     },
     "computers": {
       "pairComputer": "Pair a computer"

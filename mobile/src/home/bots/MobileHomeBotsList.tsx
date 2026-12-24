@@ -11,10 +11,11 @@ import { MobileHomeBotListRow, type HomeBotAskLine } from './MobileHomeBotListRo
 import { sameNameKeys } from './MobileHomeBotRow'
 
 type Entry =
-  | { kind: 'bot'; at: number; row: HomeBotRow }
+  | { kind: 'bot'; at: number; rank: number; row: HomeBotRow }
   | {
       kind: 'folder'
       at: number
+      rank: number
       folder: HomeBotFolder & { rows: HomeBotRow[]; title: string }
     }
 
@@ -22,9 +23,9 @@ const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityA
 
 /**
  * The Bots tab's list, laid out as Sessions: "Needs you" first, one line per asking bot saying what it
- * asks; then every other bot and the desktop's folders in one list, newest first. A folder sits where
- * its newest bot would and opens in place, its bots indented under a thin line. A search shows one
- * flat list.
+ * asks; then every other bot and the desktop's folders in one list, newest first, or in the order
+ * `listedRows` gives when `keepOrder` is set. A folder sits where its newest bot would and opens in
+ * place, its bots indented under a thin line. A search shows one flat list.
  */
 export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   rows: readonly HomeBotRow[]
@@ -32,6 +33,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   folders: readonly HomeBotFolder[]
   query: string
   narrowed: boolean
+  keepOrder: boolean
   /** Each asking bot's line, by row key, newest ask first. */
   asks: ReadonlyMap<string, HomeBotAskLine>
   /** Every ask behind those lines, for the heading's badge. */
@@ -42,7 +44,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
-  const { rows, listedRows, folders, asks, narrowed } = props
+  const { rows, listedRows, folders, asks, narrowed, keepOrder } = props
   const arranged = useMemo(() => {
     const askingByKey = new Map<string, HomeBotRow>()
     const rest: HomeBotRow[] = []
@@ -70,15 +72,22 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     for (const { name } of filed) {
       names.set(name, (names.get(name) ?? 0) + 1)
     }
+    const position = new Map(rest.map((row, index) => [row.key, index]))
     const entries: Entry[] = [
-      ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
+      ...loose.map((row): Entry => ({
+        kind: 'bot',
+        at: row.activityAt,
+        rank: position.get(row.key) ?? 0,
+        row
+      })),
       ...filed.map((folder): Entry => {
-        const members = [...folder.rows].sort(newestFirst)
+        const members = keepOrder ? folder.rows : [...folder.rows].sort(newestFirst)
         const source = foldersById.get(folder.id)
         const hostLabel = source?.hostLabel ?? ''
         return {
           kind: 'folder',
           at: members[0]?.activityAt ?? 0,
+          rank: position.get(folder.rows[0]?.key ?? '') ?? 0,
           folder: {
             ...folder,
             keys: source?.keys ?? [],
@@ -92,9 +101,9 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           }
         }
       })
-    ].sort((a, b) => b.at - a.at)
+    ].sort((a, b) => (keepOrder ? a.rank - b.rank : b.at - a.at))
     return { asking, entries }
-  }, [listedRows, folders, asks])
+  }, [listedRows, folders, asks, keepOrder])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
     const words = props.query.trim().toLowerCase()

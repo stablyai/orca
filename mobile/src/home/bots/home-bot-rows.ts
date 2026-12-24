@@ -7,6 +7,7 @@ import { hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import type { BotSidebarSortBy } from '../../../../src/shared/bots/bot-sidebar-view'
 import type { HomeBotFolderSource } from './home-bot-folders'
 import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
@@ -45,6 +46,8 @@ export type HomeBots = {
   activityByHost: ReadonlyMap<string, Readonly<Record<string, number>>>
   /** Earliest timestamp `> input.now` at which any row could change solely from time passing. */
   nextTimeChangeAt: number
+  /** Each answering computer's own Bot options sort, by computer key; absent from an older one. */
+  sortByByComputer: Readonly<Record<string, BotSidebarSortBy>>
 }
 
 export type HomeBotRowsInput = {
@@ -188,6 +191,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   const activityByHost = new Map<string, Record<string, number>>()
   let listable = false
   let nextTimeChangeAt = Infinity
+  const sortByByComputer: Record<string, BotSidebarSortBy> = {}
   for (const entry of entries) {
     const { pairedHostId, answer } = entry
     const own = entry.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -215,6 +219,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       continue
     }
     listable = true
+    if (answer.view) {
+      sortByByComputer[entry.key] = answer.view.sortBy
+    }
     const place: Place = {
       placeKey: placeKey(entry),
       computerKey: entry.key,
@@ -282,7 +289,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     listable,
     awaiting,
     activityByHost,
-    nextTimeChangeAt
+    nextTimeChangeAt,
+    sortByByComputer
   }
 }
 
