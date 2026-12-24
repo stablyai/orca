@@ -1,10 +1,9 @@
 // A bot's chats as a read shows them: its base's chats with live status, tabs, read state and seen
 // marks laid over them, read fresh on every read.
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import type { BotChatHostFacts } from '../../shared/bots/bot-chat-tree-model'
 import type { BotChatBaseChat, BotChatInputs } from './bot-chat-tree-base'
-import { chatLive, chatReadUnread, terminalRunChats } from './bot-chat-tree-rows'
+import { chatLive, terminalRunChats, type BotChatUnread } from './bot-chat-tree-rows'
 
 /** The base's chats as a read shows them: each with its live status, tab, read state and seen mark,
  *  then the automation runs that have no chat of their own. */
@@ -13,7 +12,7 @@ export function overlayBotChats(
   inputs: BotChatInputs,
   live: {
     rowByPaneKey: ReadonlyMap<string, AgentStatusIpcPayload>
-    readVerdicts: Readonly<Record<string, AgentListVerdict>> | undefined
+    isUnread: BotChatUnread | undefined
     /** Each chat's tab title, by chat. */
     tabTitles: ReadonlyMap<string, string>
     tabbed: ReadonlySet<string>
@@ -33,8 +32,7 @@ export function overlayBotChats(
         live: chatLive(status),
         ...(chat.liveSessionId ? { liveSessionId: chat.liveSessionId } : {}),
         lastActiveAt: chat.lastActiveAt,
-        // The desktop window's read verdict, so the phone shows what it shows; a desktop re-reads against its own acks.
-        unread: chatReadUnread(live.readVerdicts?.[chat.paneKey]),
+        unread: live.isUnread?.(chat.paneKey, status) ?? false,
         ...(status?.state === 'done' && status.stateStartedAt
           ? { turnDone: { paneKey: chat.paneKey, at: status.stateStartedAt } }
           : {}),

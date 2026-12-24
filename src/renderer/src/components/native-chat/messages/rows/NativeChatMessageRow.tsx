@@ -13,7 +13,10 @@ import type {
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
 import { nativeChatBotMessageCardOf } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { nativeChatMessageBotCard } from '../../native-chat-bot-cards'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  nativeChatRowRendersContent
+} from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { NativeChatReasoningRow } from '../reasoning/NativeChatReasoningRow'
 import { NativeChatAutomationResultRow } from '../../automation-run/NativeChatAutomationResultRow'
 import { NativeChatWaitEndedRow, NativeChatWaitRow } from '../../automation-run/NativeChatWaitRow'
@@ -116,16 +119,6 @@ export type MessageRowProps = {
   workRun?: readonly NativeChatMessage[]
 }
 
-function rowHasContent(content: ReturnType<typeof deriveNativeChatRowContent>): boolean {
-  return (
-    content.markdown.length > 0 ||
-    content.hasImages ||
-    content.tools.length > 0 ||
-    content.subagentGroups.length > 0 ||
-    content.backgroundTasks.length > 0
-  )
-}
-
 /** Memoize settled block identities so stream frames rerender only changed rows. */
 export const MessageRow = memo(function MessageRow(props: MessageRowProps): React.JSX.Element {
   return (
@@ -168,7 +161,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const { scrollToTop, returnToView } = useNativeChatRowNavigation(rowRef, onScrollMessageToTop)
 
   // Return after all hooks to preserve hook order when content disappears.
-  if (run === undefined && !rowHasContent(content) && !isNativeChatOrcaCard(message)) {
+  if (run === undefined && !nativeChatRowRendersContent(blocks) && !isNativeChatOrcaCard(message)) {
     return null
   }
 

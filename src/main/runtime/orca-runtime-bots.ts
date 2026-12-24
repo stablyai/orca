@@ -242,7 +242,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     store: () => this.store,
     // Closed items also go to each bot's memory/journal/.
     notify: (scope) => this.botJournal(scope),
-    sendMail: (mail) => this.botSessions.sendItemMail(mail)
+    sendMail: (mail) => this.botSessions.sendItemMail(mail),
+    orchestrationDb: () => this.getExistingOrchestrationDb()
   })
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
@@ -301,8 +302,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   readonly botChatTreeWorkers = new BotChatTreeWorkerCache()
 
   // Every window's and phone's settings rows re-read on what changes them from outside their settings.
-  protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources(() =>
-    this.botChangeNotices.changed({ kinds: ['settings'] })
+  protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources((botId) =>
+    this.botChangeNotices.changed({ kinds: ['settings'], ...(botId ? { botIds: [botId] } : {}) })
   )
 
   private syncProjectBoundBotMcpScopesSnapshot(): void {

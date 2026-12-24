@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
@@ -87,6 +88,8 @@ export function writeHooksJson(
       return true
     })
     observeFilePublication(writePath, serialized)
+  } catch (error) {
+    rethrowFileWriteError(error, writePath)
   } finally {
     if (existsSync(tmpPath)) {
       try {

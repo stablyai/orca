@@ -40,11 +40,7 @@ import { loadBotSubsystems } from '../../runtime/construction/bot-subsystems-slo
 export { B, C }
 
 export const TEAMMATE = { botId: 'bot-1', accountId: 'usr_mate' }
-export const SCOPE: BotShareCallerScope = {
-  kind: 'bot-share',
-  ...TEAMMATE,
-  workspaceTier: true
-}
+export const SCOPE: BotShareCallerScope = { kind: 'bot-share', ...TEAMMATE, workspaceTier: true }
 export const OTHER = { botId: 'bot-1', accountId: 'usr_other' }
 // The owner's own chat in the agent's Home.
 export const O = 'chat-o-0005'
@@ -109,6 +105,9 @@ function shareDevices(): BotShareDevices {
     revokeBotSharePhone: vi.fn(),
     getE2EEPublicKey: () => null,
     createAccountPhoneOffer: vi.fn(),
+    endAccountPhones: vi.fn(),
+    endTeammatePhones: vi.fn(),
+    forgetAccountPhones: vi.fn(),
     discardPendingMobilePairingDevice: vi.fn(),
     reachedAccounts: () => new Map(),
     deliverBotShareHeldMessage: vi.fn()

@@ -59,6 +59,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   rowUser: {
     alignItems: 'flex-end'
   },
+  // The turn line brings its own inset, so inside a row it steps back out of the row's.
+  statusWithin: { marginHorizontal: -spacing.lg },
   content: {
     maxWidth: '100%'
   },
