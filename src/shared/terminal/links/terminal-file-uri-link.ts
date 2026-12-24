@@ -77,8 +77,16 @@ function toFileUriLink(uriText: string, startIndex: number): ParsedTerminalFileL
   }
 }
 
-export function parseTerminalFileUriDestination(uriText: string): ParsedTerminalFileLink | null {
-  if (uriText.length > MAX_FILE_URI_LENGTH || !FILE_URI_DESTINATION_REGEX.test(uriText)) {
+export function parseTerminalFileUriDestination(
+  uriText: string,
+  { allowUnencodedSpaces = false }: { allowUnencodedSpaces?: boolean } = {}
+): ParsedTerminalFileLink | null {
+  if (uriText.length > MAX_FILE_URI_LENGTH) {
+    return null
+  }
+  // Why: angle-bracket Markdown destinations allow raw spaces; `_` keeps the URI character check.
+  const validationText = allowUnencodedSpaces ? uriText.replaceAll(' ', '_') : uriText
+  if (!FILE_URI_DESTINATION_REGEX.test(validationText)) {
     return null
   }
   return toFileUriLink(uriText, 0)

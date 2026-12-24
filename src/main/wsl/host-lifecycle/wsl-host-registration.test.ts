@@ -59,6 +59,7 @@ function harness(state: WslHostDistro['state'], options: { startFails?: boolean 
     get: () => null,
     isReachable: unused,
     reachability: unused,
+    isConnecting: () => false,
     isSettling: () => false,
     resolveDistroName: unused,
     stopServer: unused,

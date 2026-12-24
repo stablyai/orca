@@ -51,6 +51,14 @@ describe('preparing a relayed WSL host for the request that opens its link', () 
     expect(lastPreparation()).not.toHaveProperty('background')
   })
 
+  it('says a person asked only when their client did', async () => {
+    const hosts = createRuntimeEnvironmentMobileRelayHosts()
+    await hosts.resolve('wsl-1', 'repo.list', undefined, false, 'computer', true).catch(() => null)
+    expect(lastPreparation()).toMatchObject({ wslStart: 'never', personAsked: true })
+    await hosts.resolve('wsl-1', 'repo.list', undefined, false, 'computer').catch(() => null)
+    expect(lastPreparation()).not.toHaveProperty('personAsked')
+  })
+
   it('words its refusal for a paired desktop client as another computer, and a phone’s as before', async () => {
     const hosts = createRuntimeEnvironmentMobileRelayHosts()
     await hosts.resolve('wsl-1', 'repo.list', undefined, false, 'computer').catch(() => null)
