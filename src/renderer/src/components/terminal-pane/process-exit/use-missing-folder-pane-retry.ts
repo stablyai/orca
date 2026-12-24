@@ -1,6 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import { extractMissingWorkingDirectoryPath } from '../../../../../shared/terminal/pty/lifecycle/missing-working-directory-message'
+import {
+  extractMissingWorkingDirectoryPath,
+  isMissingWorkingDirectoryOnlyError
+} from '../../../../../shared/terminal/pty/lifecycle/missing-working-directory-message'
 import type { TerminalErrorsByPaneId } from '../errors/terminal-error-accumulation'
 import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
 
@@ -8,6 +11,30 @@ const MISSING_FOLDER_POLL_INTERVAL_MS = 2_500
 
 type PendingMissingFolderPane = {
   folder: string
+  token: symbol
+}
+
+function extractMissingFolderFromPaneErrors(
+  errors: TerminalErrorsByPaneId[number]
+): string | null {
+  if (errors.length === 0) {
+    return null
+  }
+  let folder: string | null = null
+  for (const entry of errors) {
+    if (!isMissingWorkingDirectoryOnlyError(entry.message)) {
+      return null
+    }
+    const entryFolder = extractMissingWorkingDirectoryPath(entry.message)
+    if (!entryFolder) {
+      return null
+    }
+    if (folder !== null && folder !== entryFolder) {
+      return null
+    }
+    folder = entryFolder
+  }
+  return folder
 }
 
 /**
@@ -28,7 +55,7 @@ export function useMissingFolderPaneRetry({
     options: { focus: boolean }
   ) => void
   paneExists: (paneId: number) => boolean
-}): void {
+}): { forgetPane: (paneId: number) => void } {
   const pendingRef = useRef<Map<number, PendingMissingFolderPane>>(new Map())
   const checkingRef = useRef(false)
   const handleRestartPaneRef = useRef(handleRestartPane)
@@ -36,18 +63,24 @@ export function useMissingFolderPaneRetry({
   handleRestartPaneRef.current = handleRestartPane
   paneExistsRef.current = paneExists
 
+  const forgetPane = useCallback((paneId: number): void => {
+    pendingRef.current.delete(paneId)
+  }, [])
+
   // Record panes refused for a missing folder; keep them even if the toast is dismissed.
   // Drop a pane if it receives a different error or is removed from the layout.
   useEffect(() => {
     const pending = pendingRef.current
-    for (const [paneId, error] of Object.entries(terminalErrorsByPaneId)) {
+    for (const [paneId, errors] of Object.entries(terminalErrorsByPaneId)) {
       const id = Number(paneId)
       if (!Number.isInteger(id)) {
         continue
       }
-      const folder = extractMissingWorkingDirectoryPath(error)
+      const folder = extractMissingFolderFromPaneErrors(errors)
       if (folder) {
-        pending.set(id, { folder })
+        if (pending.get(id)?.folder !== folder) {
+          pending.set(id, { folder, token: Symbol() })
+        }
       } else {
         pending.delete(id)
       }
@@ -86,7 +119,7 @@ export function useMissingFolderPaneRetry({
               return
             }
             const current = pending.get(paneId)
-            if (current?.folder !== entry.folder) {
+            if (current?.token !== entry.token || current.folder !== entry.folder) {
               return
             }
             pending.delete(paneId)
@@ -109,4 +142,6 @@ export function useMissingFolderPaneRetry({
       slowWhileUnfocused: true
     })
   }, [])
+
+  return { forgetPane }
 }

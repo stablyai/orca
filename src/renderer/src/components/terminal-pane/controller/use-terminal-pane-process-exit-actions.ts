@@ -1,3 +1,4 @@
+import { useCallback, useRef } from 'react'
 import { usePaneAccountRestartStartup } from '../account-restart/use-pane-account-restart-startup'
 import { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import { useExitedPaneActions } from '../process-exit/use-exited-pane-actions'
@@ -88,10 +89,19 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     worktreeId
   })
 
+  const forgetMissingFolderPaneRef = useRef<(paneId: number) => void>(() => {})
+  const handleExternalRestartPane = useCallback<typeof handleRestartPane>(
+    (paneId, startup, options) => {
+      forgetMissingFolderPaneRef.current(paneId)
+      handleRestartPane(paneId, startup, options)
+    },
+    [handleRestartPane]
+  )
+
   const { handleRestartExitedPane, handleCloseExitedPane } = useExitedPaneActions({
     executeClosePane,
     setPaneProcessExitsByPaneId,
-    handleRestartPane
+    handleRestartPane: handleExternalRestartPane
   })
 
   const { panePtyLayoutBindings } = useSavedPanePtyBindings({
@@ -108,16 +118,17 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     tabId,
     worktreeId,
     buildAccountRestartStartup,
-    handleRestartPane,
+    handleRestartPane: handleExternalRestartPane,
     panePtyLayoutBindings
   })
 
-  useMissingFolderPaneRetry({
+  const { forgetPane } = useMissingFolderPaneRetry({
     terminalErrorsByPaneId: controller.terminalErrorsByPaneId,
     handleRestartPane,
     paneExists: (paneId) =>
       managerRef.current?.getPanes().some((candidate) => candidate.id === paneId) === true
   })
+  forgetMissingFolderPaneRef.current = forgetPane
 
   return { handleRestartExitedPane, handleCloseExitedPane }
 }
