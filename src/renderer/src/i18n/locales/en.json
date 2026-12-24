@@ -1951,6 +1951,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Highlight ambiguous characters",
+      "ambiguousCharactersDescription": "Box letters that look like common ASCII ones, such as the Turkish dotless i. Markdown is never boxed.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambiguous",
+      "ambiguousCharactersKeywordConfusable": "confusable",
+      "ambiguousCharactersKeywordHighlight": "highlight",
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -2721,6 +2727,7 @@
         "description": "Count workspaces with unread activity. Off by default.",
         "search": {
           "dock": "dock",
+          "taskbar": "taskbar",
           "badge": "badge",
           "unread": "unread"
         }
@@ -3472,6 +3479,19 @@
           "cards": "cards",
           "bots": "bots",
           "items": "items"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Keep local network access in terminals",
+        "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
+        "copy": "Without this, terminals on this Mac can lose your local network (“No route to host”) after Orca updates or its terminal service crashes. Turning it on or off applies after you restart the terminal service. That ends running sessions; quitting Orca isn’t enough.",
+        "restartBanner": "Restart the terminal service to apply the change. This ends running sessions.",
+        "restart": "Restart terminals",
+        "kw": {
+          "localNetwork": "local network",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
         }
       }
     },
@@ -9579,9 +9599,12 @@
           "34f03eb0de": "Board settings",
           "26cbc92150": "Workspace board settings",
           "87d24a0c2f": "Sync board and issue status",
-          "4c2eaa78cc": "Moving a linked workspace updates its Linear issue status when a matching workflow state exists."
+          "4c2eaa78cc": "Moving a linked workspace updates its Linear issue status when a matching workflow state exists.",
+          "hostManagedStatuses": "Host-managed statuses",
+          "hostManagedStatusesReadOnly": "Read-only here. Edit these statuses on their paired hosts."
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "Read-only here. Edit this status on the paired host.",
           "8ad104642b": "Empty",
           "3611d1ae7f": "Resize workspace board columns",
           "2df01a03ff": "No matches",
@@ -10105,6 +10128,8 @@
           "create": "Create workspace"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "This status belongs to a different host.",
+          "statusDropPartiallyRefused": "Some workspaces cannot use a status from another host.",
           "1975a4e480": "Task status sync failed",
           "e02b0d92ff": "Task status sync skipped",
           "c1d2e3f4a5": "Linear issue {{value0}} could not be read.",
@@ -15155,7 +15180,7 @@
           "description": "Open web links in Orca. Sign-in pages and {{shortcut}} use your system browser.",
           "descriptionBase": "Open web links in Orca. Sign-in pages still use your system browser.",
           "shortcutMac": "⇧⌘-click",
-          "shortcutOther": "Shift+Ctrl+click"
+          "shortcutOther": "⇧+Ctrl+click"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Hold Shift to open in your web browser",
@@ -24319,9 +24344,9 @@
         "expand": "Show full goal",
         "pause": "Pause goal",
         "resume": "Resume goal",
-        "pursuing": "Pursuing goal",
-        "set": "Goal set",
-        "paused": "Paused goal",
+        "pursuing": "Goal",
+        "set": "Goal",
+        "paused": "Goal paused",
         "blocked": "Goal blocked",
         "limited": "Goal limited",
         "attachmentsUnsupported": "Remove attachments before setting a goal.",
@@ -26115,6 +26140,8 @@
         "promptSuggestionsPredictorCopy": "Which enabled agent generates sidecar follow-ups when available. Claude and Codex chats always keep their native suggestions.",
         "promptSuggestionsPredictorAuto": "Automatic (fastest available)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (disabled)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} is disabled. Sidecar suggestions are paused until you re-enable it or pick another predictor.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} is disabled on {{host}}. Sidecar suggestions are paused until you re-enable it or pick another predictor.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "next prompt",
         "promptSuggestionsSearchGhost": "ghost text",
@@ -29593,6 +29620,16 @@
       "exportIncompletePreview": "Some saved state in these projects can't move yet:",
       "tooLarge": "These projects have too much saved state to move in one step. Move fewer projects at a time.",
       "pauseFailed": "Orca could not pause the terminals in these projects, so nothing was moved. Paused terminals start again when you open them. Try again.",
+      "terminalsStillOpen": "Nothing was moved, because these terminals are still open in the projects’ folders: {{names}}. Close them, then try again.",
+      "unknownTerminalsNamed": "Nothing was moved, because Orca can’t tell which folder these terminals are in: {{names}}. Close them, then try again.",
+      "unknownTerminals": "Nothing was moved, because Orca can’t tell which folder some open terminals are in. Close any floating, setup and sign-in terminals, then try again.",
+      "outsideTerminalsNamed": "Nothing was moved, because Orca can’t tell which folder these terminals are in: {{names}}. Close them, or restart Orca to close them, then try again.",
+      "outsideTerminals": "Nothing was moved, because Orca can’t tell which folder some open terminals are in. Restart Orca to close them, then try again.",
+      "terminalServiceSilent": "Nothing was moved, because Orca’s terminal service did not answer. Try again in a minute. If this keeps happening, restart Orca.",
+      "newerTerminalService": "Nothing was moved, because terminals from a newer version of Orca are still running. Reopen them from a terminal that says it was opened in a newer version, or update Orca. Then try again.",
+      "newerTerminalServiceChats": "Nothing was moved, because a newer version of Orca is still running terminals and chats. Update Orca, or end those chats, then try again.",
+      "olderTerminalService": "Nothing was moved, because terminals from an older version of Orca are still running. Restart Orca to reconnect to them, then try again.",
+      "unknownTerminalService": "Nothing was moved, because Orca can’t tell whether another version of its terminal service is still running. Try again in a minute. If this keeps happening, restart your computer.",
       "scopeChanged": "A project changed while the move was getting ready, so nothing was moved. Check the projects and try again.",
       "cancelled": "Move cancelled. Nothing was moved.",
       "finishedEarlierMove": "Orca first finished an earlier move into {{distro}}. Reload the window, then start this move again.",
@@ -31576,6 +31613,12 @@
         "continue": "Continue in Slack",
         "ownApproval": "Slack wants {{name}} approved separately.",
         "adding": "Adding {{name}} to Slack…"
+      },
+      "admin": {
+        "ask": "Ask your admin",
+        "asked": "Your Slack admin has been notified.",
+        "check": "Check again",
+        "denied": "Slack didn’t allow this. Only your Slack admin can change that."
       }
     },
     "whoCanAsk": {
@@ -34274,6 +34317,7 @@
       "group": {
         "closed": "Closed",
         "new": "{{count}} new",
+        "showFewer": "Show fewer",
         "showMore": "Show {{count}} more",
         "stale": "Stale",
         "snoozed": "Snoozed"
@@ -34776,7 +34820,7 @@
       },
       "errors": {
         "off": "Discord isn’t available yet.",
-        "notAllowed": "Discord isn’t enabled for this Orca account yet.",
+        "notAllowed": "Discord isn’t available for this account.",
         "capacityReached": "Orca can't be added to more Discord servers right now. Try again later.",
         "notLinked": "Link your Discord account first, then try again.",
         "notInstalled": "Orca isn’t installed in that Discord server.",
