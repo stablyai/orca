@@ -156,10 +156,8 @@ export function useEmulatorPaneSession({
       let requestedTarget: string | undefined
       try {
         const list = devices.length === 0 ? await refreshDevices() : devices
-        if (list.length === 0 && deviceRefreshErrorRef.current) {
-          if (!paired) {
-            throw deviceRefreshErrorRef.current
-          }
+        if (!paired && list.length === 0 && deviceRefreshErrorRef.current) {
+          throw deviceRefreshErrorRef.current
         }
         const runtimeTarget = emulatorRuntimeTarget(worktreeId)
         const supportsPreferences =

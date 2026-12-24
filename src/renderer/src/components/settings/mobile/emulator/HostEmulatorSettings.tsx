@@ -82,7 +82,10 @@ function HostEmulatorSettingsContent({
     }
   }, [id, attempt])
   const settings = id ? remote?.settings : local
-  const updateRemote = (method: string, params: unknown) => {
+  const updateRemote = (
+    method: 'emulator.updateHostPreferences' | 'emulator.setDeviceAudience',
+    params: unknown
+  ) => {
     return enqueue(id, async () => {
       try {
         const saved = await callRuntimeRpc<EmulatorHostPreferences>(target, method, params)
