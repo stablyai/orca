@@ -214,6 +214,15 @@ function watchQuestion(
           }
         })
     }
+    const needsRead = (one: string, ids: readonly (string | undefined)[]): boolean => {
+      const itemKey = readKey(hostKey, one)
+      const cached = reads.get(itemKey)
+      return (
+        (failed.get(itemKey) ?? 0) > (landed.get(itemKey) ?? 0) ||
+        cached === undefined ||
+        (cached !== 'gone' && lacksQuestion(cached, ids))
+      )
+    }
     watch = {
       uids,
       read,
@@ -222,20 +231,16 @@ function watchQuestion(
         appState: AppState,
         eventsFromThisHost,
         // An older page that failed is read again, as a failed read is.
-        listed: () =>
-          [...uids].every(([one, ids]) => {
-            const itemKey = readKey(hostKey, one)
-            if ((failed.get(itemKey) ?? 0) > (landed.get(itemKey) ?? 0)) {
-              return false
-            }
-            const read = reads.get(itemKey)
-            return read !== undefined && (read === 'gone' || !lacksQuestion(read, ids))
-          }),
+        listed: () => [...uids].every(([one, ids]) => !needsRead(one, ids)),
         interest: () => ({ botId, kinds: ['items'] }),
-        refresh: (changed) => {
-          const named = changed?.itemUids?.[botId]
-          for (const one of uids.keys()) {
-            if (!named || named.includes(one)) {
+        refresh: (changed, reason) => {
+          const named = reason === 'unlisted' ? undefined : changed?.itemUids?.[botId]
+          for (const [one, ids] of uids) {
+            const shouldRead =
+              reason === 'unlisted'
+                ? !inFlight.has(one) && needsRead(one, ids)
+                : !named || named.includes(one)
+            if (shouldRead) {
               read(one)
             }
           }
