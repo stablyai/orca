@@ -16,6 +16,7 @@ import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preambl
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../../../../shared/orchestration/workers/worker-auto-close'
 import { stopSingleWorker } from '../../stop/single-worker-stop'
 
 const DEADLINE_MS = 10 * 60_000
@@ -98,7 +99,8 @@ async function followUp(
       creator: { kind: 'system' },
       maxDepth: 3,
       taskId,
-      startOptions: {}
+      startOptions: external ? { terminal: TERMINAL_HANDLE } : {},
+      runtimeEpoch: runtime.getRuntimeId()
     })
     const stage = {
       dispatchId: dispatch.id,
@@ -172,6 +174,7 @@ async function followUp(
     earlierId,
     custody: (id: string) => db.getWorkerTerminalResourceByOwner(id),
     state: () => db.getWorkerDispatch(dispatch.id)?.state,
+    failStart: () => db.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
   }
 }
@@ -332,3 +335,40 @@ it('hands a refused brief over once the draft is cleared, and takes the terminal
   expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
   expect(worker.custody(worker.earlierId)).toBeUndefined()
 })
+
+/** A draft left in a finished worker's terminal before its follow-up could try a hand-over. */
+async function draftedFollowUp() {
+  const worker = await followUp(QUESTION, true, 'omp', undefined, true)
+  const closeTerminal = vi
+    .spyOn(worker.runtime, 'closeTerminal')
+    .mockRejectedValue(new Error('not closed in this test'))
+  await worker.paint(composer('half a thought') + report('idle'))
+  await vi.advanceTimersByTimeAsync(3 * WORKER_AUTO_CLOSE_GRACE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.handOver).not.toHaveBeenCalled()
+  return { ...worker, closeTerminal }
+}
+
+it("never auto-closes a finished worker's terminal while a follow-up waits on it", async () => {
+  const worker = await draftedFollowUp()
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.closeTerminal).not.toHaveBeenCalled()
+})
+
+it.each(['stopped', 'failed'] as const)(
+  'gives the earlier worker a full countdown once the waiting follow-up is %s',
+  async (end) => {
+    const worker = await draftedFollowUp()
+    if (end === 'stopped') {
+      await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)
+    } else {
+      worker.failStart()
+    }
+    expect(worker.state()).toBe(end)
+    await vi.advanceTimersByTimeAsync(WORKER_AUTO_CLOSE_GRACE_MS - 5_000)
+    expect(worker.closeTerminal).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(worker.closeTerminal).toHaveBeenCalled()
+  }
+)

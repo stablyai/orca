@@ -56,6 +56,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
         }
         return
       }
+      getWorkerTerminalAutoReleaseScheduler(this).dispatchChanged(dispatchId)
       this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(this, () => this._orchestrationDb, dispatchId)
       this.botDispatchChanged(dispatchId, change)

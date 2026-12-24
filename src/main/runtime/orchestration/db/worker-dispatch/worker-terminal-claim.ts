@@ -82,11 +82,11 @@ export function claimTerminalForRemoteAttach(
   }
 }
 
-function findWorkerTerminalClaim(
+export function findWorkerTerminalClaim(
   db: OrchestrationDb,
   handle: string,
   runtime: ClaimRuntime,
-  knownPaneKey: string | undefined
+  knownPaneKey?: string
 ): TerminalClaim | undefined {
   const paneKey = knownPaneKey ?? runtime.getTerminalPaneKey(handle) ?? undefined
   const local =

@@ -1,4 +1,6 @@
 import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-runtime'
+import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
+import { findWorkerTerminalClaim } from '../../db/worker-dispatch/worker-terminal-claim'
 import { reconcileRequestedWorkerTerminalReleases } from './worker-terminal-release-reconciliation'
 import { releaseFederatedWorkerAtHomeDeadline } from '../../legacy-remote-home/federated-worker-home-auto-release'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -26,6 +28,8 @@ export function getWorkerTerminalAutoReleaseScheduler(
 export class WorkerTerminalAutoReleaseScheduler {
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDeadlineMs: number | undefined
+  /** Terminals whose countdown waits on a start, by that start's Dispatch. */
+  private readonly awaitedByStart = new Map<string, WorkerTerminalResourceRow>()
 
   constructor(private readonly runtime: WorkerTerminalReleaseRuntime) {}
 
@@ -58,8 +62,10 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const claimed = this.runtime
         .getOrchestrationDb()
-        .claimDueWorkerTerminalAutoReleases(Date.now(), (resource) =>
-          this.runtime.isWorkerAgentInTurn(resource)
+        .claimDueWorkerTerminalAutoReleases(
+          Date.now(),
+          (resource) =>
+            this.runtime.isWorkerAgentInTurn(resource) || this.isAwaitedByStart(resource)
         )
       if (claimed > 0) {
         await reconcileRequestedWorkerTerminalReleases(this.runtime)
@@ -87,6 +93,48 @@ export class WorkerTerminalAutoReleaseScheduler {
     } catch (error) {
       warnAutoReleaseFailure(error)
     }
+  }
+
+  /** A start that ended without taking the terminal leaves its earlier worker a full countdown. */
+  dispatchChanged(dispatchId: string | null): void {
+    if (!dispatchId || !this.awaitedByStart.has(dispatchId)) {
+      return
+    }
+    // The notice comes from inside the write, so read and restart after it.
+    queueMicrotask(() => {
+      try {
+        const db = this.runtime.getExistingOrchestrationDb()
+        const resource = this.awaitedByStart.get(dispatchId)
+        if (!db || !resource?.pane_key || db.getWorkerDispatch(dispatchId)?.state === 'starting') {
+          return
+        }
+        this.awaitedByStart.delete(dispatchId)
+        if (!this.runtime.isWorkerAgentInTurn(resource)) {
+          db.restartWorkerTerminalAutoRelease(resource.pane_key)
+        }
+      } catch (error) {
+        warnAutoReleaseFailure(error)
+      }
+    })
+  }
+
+  /** Whether a start still waits to use this terminal, as behind a draft a close would lose. */
+  private isAwaitedByStart(resource: WorkerTerminalResourceRow): boolean {
+    const { pane_key: paneKey, terminal_handle: recorded } = resource
+    if (!paneKey) {
+      return false
+    }
+    const db = this.runtime.getOrchestrationDb()
+    // An Orca restart remints handles, so the start may name the terminal by its current one.
+    const current = this.runtime.getTerminalHandleForPaneKey(paneKey)
+    for (const handle of new Set([recorded, current ?? recorded])) {
+      const claim = findWorkerTerminalClaim(db, handle, this.runtime, paneKey)
+      if (claim && db.getWorkerDispatch(claim.dispatchId)?.state === 'starting') {
+        this.awaitedByStart.set(claim.dispatchId, resource)
+        return true
+      }
+    }
+    return false
   }
 
   clear(): void {
