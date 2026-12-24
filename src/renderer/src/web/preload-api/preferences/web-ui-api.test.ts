@@ -22,6 +22,7 @@ import { createWebUiApi } from './web-ui-api'
 import { webRuntimeState } from '../../runtime/client/web-runtime-session'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import {
+  normalizeStatusBarUsageWindowOverrides,
   setStatusBarUsageWindowPreference,
   type StatusBarUsageWindowOverrides
 } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
@@ -396,8 +397,31 @@ it('does not let a concurrent flag-only write cancel an in-flight statusBarItems
   expect(olderHost.getHostItems()).not.toContain('ports')
 })
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function pinTestEnvironment(id: string): StoredWebRuntimeEnvironment {
-  return { id, name: id, createdAt: 1, pairingRevision: 1 } as StoredWebRuntimeEnvironment
+  return {
+    id,
+    name: id,
+    createdAt: 1,
+    updatedAt: 1,
+    pairingRevision: 1,
+    lastUsedAt: null,
+    runtimeId: null,
+    preferredEndpointId: 'ep-1',
+    endpoints: [
+      {
+        id: 'ep-1',
+        kind: 'websocket',
+        label: 'local',
+        endpoint: 'ws://127.0.0.1:4000',
+        deviceToken: 'token',
+        publicKeyB64: 'pk'
+      }
+    ]
+  }
 }
 
 function createPinHostRuntime(
@@ -419,17 +443,14 @@ function createPinHostRuntime(
       return { ui: pinMap === undefined ? {} : { statusBarUsageWindowOverrides: { ...pinMap } } }
     }
     if (method === 'ui.set') {
-      const payload = { ...(params as Record<string, unknown>) }
+      const payload = isRecord(params) ? { ...params } : {}
       uiSetPayloads.push({ hostId, payload })
-      const nextPins = payload.statusBarUsageWindowOverrides as
-        | StatusBarUsageWindowOverrides
-        | undefined
-      if (hostId && nextPins !== undefined) {
-        pins[hostId] = { ...nextPins }
+      if (hostId && payload.statusBarUsageWindowOverrides !== undefined) {
+        pins[hostId] = normalizeStatusBarUsageWindowOverrides(payload.statusBarUsageWindowOverrides)
       }
+      const currentPins = hostId ? pins[hostId] : undefined
       return {
-        ui:
-          pins[hostId!] === undefined ? {} : { statusBarUsageWindowOverrides: { ...pins[hostId!] } }
+        ui: currentPins === undefined ? {} : { statusBarUsageWindowOverrides: { ...currentPins } }
       }
     }
     throw new Error(`Unexpected RPC method: ${method}`)

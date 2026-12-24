@@ -65,17 +65,29 @@ export function createWebUiApi(): WebUiApi {
       throw new Error('Explorer root preference is pending host support')
     }
   }
-  let zoomLevel = readLocalWebUIState().uiZoomLevel
-  const persistLocalUpdates = (updates: UIUpdates): void => {
+  const initialUI = readLocalWebUIState()
+  let zoomLevel = initialUI.uiZoomLevel
+  const persistLocalUpdates = (updates: UIUpdates) => {
     const next = mergeWebUIState(readLocalWebUIState(), updates)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
+    return next
   }
   const persistHostState = (hostUI: PairedUiState) =>
-    persistHostWebUIState(hostUI, requireActiveEnvironmentOrNull()?.id, (level) => {
-      zoomLevel = level
-    })
-  const pinWrites = createWebPinWrites({ activeHostKey, persistLocalUpdates, sendHostUiSet })
+    persistHostWebUIState(
+      readLocalWebUIState(),
+      hostUI,
+      requireActiveEnvironmentOrNull()?.id,
+      (level) => {
+        zoomLevel = level
+      }
+    )
+  const pinWrites = createWebPinWrites({
+    activeHostKey,
+    initialOverrides: initialUI.statusBarUsageWindowOverrides,
+    persistLocalUpdates,
+    sendHostUiSet
+  })
   const writeUiUpdates = async (updates: UIUpdates): Promise<void> => {
     persistLocalUpdates(updates)
     // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.

@@ -117,12 +117,12 @@ export function mergeHostWebUIState(
 }
 
 export function persistHostWebUIState(
+  local: PersistedUIState,
   hostUI: PairedUiState,
   environmentId: string | undefined,
   onZoomLevel: (level: number) => void
 ): PersistedUIState {
   const incoming = withClientReadMarkKeys(hostUI, environmentId)
-  const local = readLocalWebUIState()
   const next = {
     ...mergeHostWebUIState(local, incoming),
     osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
