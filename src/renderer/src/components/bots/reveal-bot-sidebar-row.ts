@@ -1,5 +1,7 @@
 import { unfoldBotFolder } from './bot-folder-storage'
 import { useAppStore } from '@/store'
+import { selectFocusedTab } from '@/lib/focused-chat-workers'
+import type { TabContentType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import {
   selectBotsListed,
@@ -176,8 +178,26 @@ export function currentBotPaletteGeneration(): number {
   return paletteSelectionGeneration
 }
 
-/** Focus sits inside the opened tab's own pane (its chat, room or terminal), not just its workspace. */
-function destinationTabHasFocus(tabId: string): boolean {
+/** Tabs that take focus as they open; an editor or browser tab may never, so showing it is enough. */
+const FOCUS_TAKING_TABS: ReadonlySet<TabContentType> = new Set([
+  'agent-session',
+  'room',
+  'terminal'
+])
+
+/** The opened tab is the one in use: it holds focus, or it takes none and is the tab on screen. */
+function destinationTabReady(tabId: string): boolean {
+  if (tabHoldsFocus(tabId)) {
+    return true
+  }
+  const state = useAppStore.getState()
+  const shown =
+    state.activeView === 'terminal' ? selectFocusedTab(state, state.activeWorktreeId) : null
+  return shown?.id === tabId && !FOCUS_TAKING_TABS.has(shown.contentType)
+}
+
+/** Focus sits inside the tab's own pane (its chat, room or terminal), not just its workspace. */
+function tabHoldsFocus(tabId: string): boolean {
   const active = document.activeElement
   if (!(active instanceof Element)) {
     return false
@@ -191,9 +211,9 @@ function destinationTabHasFocus(tabId: string): boolean {
 }
 
 /**
- * Cmd+K's reveal: once the opened tab has committed and holds focus, scrolls to an already-unfolded row,
+ * Cmd+K's reveal: once the opened tab is ready (above), scrolls to an already-unfolded row,
  * never moving focus. Every step re-checks, live: no newer palette opening or selection, still within the
- * deadline, focus still in that tab, and the entry still listed under the current view options.
+ * deadline, that tab still the one in use, and the entry still listed under the current view options.
  */
 export function revealBotSidebarRowAfterOpen({
   sidebarKey,
@@ -219,14 +239,14 @@ export function revealBotSidebarRowAfterOpen({
     if (!live()) {
       return
     }
-    if (!destinationTabHasFocus(destinationTabId)) {
+    if (!destinationTabReady(destinationTabId)) {
       requestAnimationFrame(wait)
       return
     }
     revealBotSidebarRow({
       sidebarKey,
       // Checked right before the unfold and in each deferred frame: nothing changes once any fails.
-      isCurrent: () => live() && destinationTabHasFocus(destinationTabId) && eligible(),
+      isCurrent: () => live() && destinationTabReady(destinationTabId) && eligible(),
       focusName: false
     })
   }
