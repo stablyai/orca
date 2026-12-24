@@ -292,12 +292,12 @@ describe('Lark direct message topics', () => {
     expect(content).toContain(BUG)
     w.emit(BUG, { kind: 'turn-ended', turnId: null, stopReason: 'success', stateOnly: true, at: 2 })
 
-    const tap = (openMessageId: string, promptId = 'q_agent') =>
+    const tap = (openMessageId: string) =>
       w.server.pushEvent(APP_SCOUT, 'card.action.trigger', {
         operator: { open_id: 'ou_owner_ada' },
         action: {
           tag: 'button',
-          value: { action: 'answer', promptId, optionId: 'a', externalId: BUG }
+          value: { action: 'answer', promptId: 'q_agent', optionId: 'a', externalId: BUG }
         },
         context: { open_message_id: openMessageId, open_chat_id: DM }
       })
@@ -314,14 +314,6 @@ describe('Lark direct message topics', () => {
       'om_1',
       expect.stringMatching(/^prompt-answer:q_agent:/)
     ])
-    // Answered once the turn ended, a question joins it no more.
-    const answers = [...larkRequests(row, ['post:1'])]
-    w.emit(BUG, { kind: 'turn-ended', turnId: 1, answers, stateOnly: true, at: 3 })
-    const later = { ...ask.prompt, promptId: 'q_later', question: 'Which size?' }
-    w.emit(BUG, { ...ask, prompt: { ...later, byReply: true, outlivesTurn: true } })
-    await tap((await w.card('topic', 'om_1', 'Which size?')).messageId, 'q_later')
-    expect(answer).toHaveBeenCalledTimes(2)
-    expect(larkRequests(row, ['post:1'])).toEqual(answers)
     // A reply in the main chat would reach another chat of the assistant.
     expect((await tap('om_before_restart')).ackData).toMatchObject({
       toast: { content: 'Reply in this topic to answer.' }

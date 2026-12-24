@@ -10,7 +10,6 @@ import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
-import { takeLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
@@ -274,7 +273,7 @@ export async function deliverLarkTopicTurn(params: {
   let topicTurn = await (routed.isGroup
     ? runSerializedByKey(groupNameWaits, externalId, resolve)
     : resolve())
-  const delivering = deliverLocalMessage(
+  const delivery = await deliverLocalMessage(
     seam,
     host,
     { source: 'lark', externalId },
@@ -288,6 +287,5 @@ export async function deliverLarkTopicTurn(params: {
       return buildInput(topicTurn)
     }
   )
-  takeLarkRequest(externalId, routed.event.messageId, delivering)
-  return { delivery: await delivering, markAccepted: () => topicTurn.markAccepted() }
+  return { delivery, markAccepted: () => topicTurn.markAccepted() }
 }

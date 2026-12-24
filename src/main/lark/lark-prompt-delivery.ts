@@ -19,7 +19,7 @@ import {
 } from './lark-bridge-delivery'
 import { larkMentionText } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
-import { takeLarkRequest } from './lark-own-answers'
+import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -232,8 +232,8 @@ export async function answerLarkPrompt(input: {
   const deliveryId = `prompt-answer:${prompt.promptId}:${randomUUID()}`
   try {
     const actorName = input.resolveActorName?.(prompt.appId, actorOpenId)
-    const answering = seam
-      ? seam.answer(
+    const delivery = seam
+      ? await seam.answer(
           input.host(),
           { source: 'lark', externalId: prompt.externalId },
           prompt.promptId,
@@ -258,15 +258,14 @@ export async function answerLarkPrompt(input: {
           }
         )
       : null
-    if (answering && prompt.answeredByMessage) {
-      takeLarkRequest(prompt.externalId, deliveryId, answering)
-    }
-    const delivery = await answering
     if (delivery?.outcome !== 'accepted') {
       if (delivery?.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
         router.promptCards.drop(prompt, false)
       }
       return false
+    }
+    if (prompt.answeredByMessage) {
+      noteLarkRequest(prompt.externalId, deliveryId)
     }
     void patchResolvedLarkPromptCard(
       input.client,

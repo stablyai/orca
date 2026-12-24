@@ -4,7 +4,6 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
-import { forgetLarkTurns } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import { releaseLarkTurn, type LarkTurnSlot, type LarkTurnUi } from './lark-status-cards'
@@ -58,7 +57,6 @@ export class LarkConversationTurns {
     [...this.runs].some((run) => run.opening && run.externalId === externalId)
 
   clear(appId?: string): void {
-    forgetLarkTurns(appId ? `${appId}:` : '')
     for (const run of this.runs) {
       run.live &&= appId !== undefined && !run.externalId.startsWith(`${appId}:`)
     }

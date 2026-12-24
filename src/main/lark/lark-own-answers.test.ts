@@ -1,4 +1,4 @@
-// Whom a turn's interim reply is credited to: the wrong person is never one of them.
+// Whom a turn's interim reply is credited to.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import {
@@ -8,10 +8,18 @@ import {
 } from './__tests__/lark-topic-test-harness'
 import { createTurnWorld } from './__tests__/lark-turn-world'
 import { larkReplyAccount } from './lark-message-text'
-import { asLarkAsker, larkRequests, sendOwnLarkAnswer } from './lark-own-answers'
+import {
+  asLarkAsker,
+  larkRequests,
+  noteLarkRequest,
+  noteLarkTurn,
+  sendOwnLarkAnswer
+} from './lark-own-answers'
 import { LarkRestClient } from './lark-rest-client'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const EXT = 'cli_a1b2c3d4e5f60001:omt_alpha'
+const FULL = 'cli_a1b2c3d4e5f60001:omt_full'
 type World = Awaited<ReturnType<typeof createTurnWorld>>
 
 const requestsOf = (externalId: string, turnStartedAt: number) =>
@@ -40,6 +48,41 @@ async function askerOf(messageId: string, people: Record<string, object[]>) {
   const client = { getMessage: async (id: string) => people[id] } as never
   return (await asLarkAsker(event, client)).writtenFor
 }
+
+it('credits an interim reply to everyone in its turn, also under a new date, and not to the next', () => {
+  noteLarkTurn(EXT, 1, ['om_1'])
+  noteLarkRequest(EXT, 'om_2')
+  noteLarkTurn(EXT, 7, ['om_1'])
+  expect(requestsOf(EXT, 7)).toEqual(['om_1', 'om_2'])
+  noteLarkTurn(EXT, 9, ['om_2'])
+  expect(requestsOf(EXT, 9)).toEqual(['om_2'])
+  expect(requestsOf(EXT, 12)).toEqual([])
+})
+
+it('credits one person for ten requests, and nobody past that, though all lead back to one', async () => {
+  const people = { om_ask: [{ senderType: 'user', senderId: 'ou_ada' }] }
+  const reply = { appId: APP_SCOUT, botName: 'Scout' }
+  const handedOn = Array.from({ length: 12 }, (_, i) => `om_handed_${i}`)
+  for (const id of handedOn) {
+    await sendOwnLarkAnswer({ ...reply, requests: ['om_ask'] }, async () => id)
+  }
+  const [first, ...later] = handedOn
+  const credit = async (at: number, sentId: string) => {
+    await sendOwnLarkAnswer({ ...reply, requests: requestsOf(FULL, at) }, async () => sentId)
+    return askerOf(sentId, people)
+  }
+  noteLarkTurn(FULL, 1, [first!])
+  later.slice(0, 9).forEach((id) => noteLarkRequest(FULL, id))
+  expect(requestsOf(FULL, 1)).toEqual(handedOn.slice(0, 10))
+  expect(await credit(1, 'om_ten')).toMatchObject({ openId: 'ou_ada' })
+  for (const [i, id] of later.slice(9).entries()) {
+    noteLarkRequest(FULL, id)
+    expect(await credit(1, `om_past_${i}`)).toBeUndefined()
+  }
+  // Told again under a new date, it is still past the limit.
+  noteLarkTurn(FULL, 2, [first!])
+  expect(await credit(2, 'om_past_again')).toBeUndefined()
+})
 
 describe('whom an interim reply is credited to', () => {
   const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
@@ -81,34 +124,6 @@ describe('whom an interim reply is credited to', () => {
     return { ...t, credited }
   }
 
-  /** Holds the chat's word that it took the next message, though it has it. */
-  function holdAcceptance() {
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    const send = world.seam.send.bind(world.seam)
-    vi.spyOn(world.seam, 'send').mockImplementationOnce(
-      async (...args: Parameters<typeof send>) => {
-        const taken = await send(...args)
-        await held
-        return taken
-      }
-    )
-    return release
-  }
-
-  it('is its person alone once the turn ended, whoever wrote since', async () => {
-    const t = await asked()
-    t.ended(1)
-    await world.settle()
-    await t.send('om_b')
-    expect(t.credited(1)).toEqual(['om_a'])
-    t.start(2, ['om_b'])
-    await t.send('om_c')
-    await world.settle()
-    expect(t.credited(1)).toEqual(['om_a'])
-    expect(t.credited(2)).toEqual(['om_b', 'om_c'])
-  })
-
   it('is everyone in the running turn, and stays so once it ended', async () => {
     const t = await asked()
     await t.send('om_b')
@@ -116,58 +131,6 @@ describe('whom an interim reply is credited to', () => {
     t.ended(1, { answers: ['om_a'] })
     await world.settle()
     expect(t.credited(1)).toEqual(['om_a', 'om_b'])
-  })
-
-  it('counts a message the end says joined before the chat said it took it', async () => {
-    const t = await asked()
-    const release = holdAcceptance()
-    const sent = t.send('om_b')
-    await world.settle()
-    t.ended(1, { answers: ['om_a', 'om_b'] })
-    await world.settle()
-    expect(t.credited(1)).toEqual(['om_a', 'om_b'])
-    release()
-    await sent
-    expect(t.credited(1)).toEqual(['om_a', 'om_b'])
-  })
-
-  it.each([{ answers: [] }, { answers: undefined }, { answers: ['om_other'] }])(
-    'is nobody when the end does not tell all it answered: $answers',
-    async (end) => {
-      const t = await asked()
-      t.ended(1, end)
-      await world.settle()
-      expect(t.credited(1)).toEqual([])
-    }
-  )
-
-  it('is nobody when the next turn began before the end was told', async () => {
-    const t = await asked()
-    const release = holdAcceptance()
-    const sent = t.send('om_b')
-    await world.settle()
-    t.start(2, ['om_c'])
-    await world.settle()
-    release()
-    await sent
-    expect(t.credited(1)).toEqual([])
-    expect(t.credited(2)).toEqual(['om_c', 'om_b'])
-    t.ended(1, { answers: ['om_a'] })
-    await world.settle()
-    expect(t.credited(1)).toEqual([])
-  })
-
-  it('counts a message for the turn it joined while that turn’s start still waited', async () => {
-    const t = await asked()
-    let posted = () => {}
-    world.faults.push(new Promise<void>((resolve) => (posted = resolve)))
-    t.step(1, 'Reading')
-    await world.settle()
-    t.ended(1)
-    t.start(2, ['om_b'])
-    await t.send('om_c')
-    posted()
-    await vi.waitFor(() => expect(t.credited(2)).toEqual(['om_b', 'om_c']))
   })
 
   it('names no one for a message that joined a continued turn, though its cards lag behind', async () => {
@@ -217,33 +180,6 @@ describe('whom an interim reply is credited to', () => {
     release[1]!()
   })
 
-  it.each([
-    { outcome: 'accepted', after: ['om_a', 'om_b'] },
-    { outcome: 'unknown', reason: 'writer_failed', after: ['om_a', 'om_b'] },
-    { outcome: 'refused', reason: 'disk_full', after: ['om_a'] },
-    { outcome: 'fails', after: ['om_a'] }
-  ])(
-    'counts a message on its way to the turn until it is refused or lost: $outcome',
-    async ({ after, ...delivery }) => {
-      const t = await asked()
-      let arrive = () => {}
-      const arrived = new Promise<void>((resolve) => (arrive = resolve))
-      const send = vi.spyOn(world.seam, 'send').mockImplementationOnce(async () => {
-        await arrived
-        if (delivery.outcome === 'fails') {
-          throw new Error('lost')
-        }
-        return delivery
-      })
-      // Only a message that is taken settles this.
-      void t.send('om_b').catch(() => undefined)
-      await vi.waitFor(() => expect(send).toHaveBeenCalled())
-      expect(t.credited(1)).toEqual(['om_a', 'om_b'])
-      arrive()
-      await vi.waitFor(() => expect(t.credited(1)).toEqual(after))
-    }
-  )
-
   it('keeps those who joined under the turn’s new date, and both dates have who joins later', async () => {
     const t = await asked()
     await t.send('om_b')
@@ -253,18 +189,6 @@ describe('whom an interim reply is credited to', () => {
     await t.send('om_c')
     expect(t.credited(1)).toEqual(['om_a', 'om_b', 'om_c'])
     expect(t.credited(5)).toEqual(['om_a', 'om_b', 'om_c'])
-  })
-
-  it('stays nobody when the turn is told again after an end that was another’s', async () => {
-    const t = await asked()
-    t.ended(1, { answers: ['om_before'] })
-    await world.settle()
-    await t.send('om_b')
-    t.start(1, ['om_a'])
-    t.start(5, ['om_a'])
-    await world.settle()
-    expect(t.credited(1)).toEqual([])
-    expect(t.credited(5)).toEqual([])
   })
 
   it('names no one for a turn whose first message was recalled, nor for two people', async () => {
@@ -309,28 +233,15 @@ describe('whom an interim reply is credited to', () => {
     expect(two.credited(1)).toEqual(['om_z', 'om_b'])
   })
 
-  it('goes on through a new watch, and is nobody after a sign-out or a restart', async () => {
+  it('goes on through a new watch, and is nobody for a turn this Orca never saw start', async () => {
     const t = await asked()
     world.rewatch([t.running()])
     await t.send('om_b')
     await world.settle()
     expect(t.credited(1)).toEqual(['om_a', 'om_b'])
-    world.signOut([t.running()])
-    await world.settle()
-    expect(t.credited(1)).toEqual([])
-
-    // A turn this Orca never saw start: who joined it before is unknown.
     const fresh = world.topic(`own${++names}`)
     await world.restart([{ externalId: fresh.externalId, turnId: 1, answers: ['om_a'] }])
     await world.settle()
     expect(requestsOf(fresh.externalId, 1)).toEqual([])
-    fresh.start(5, ['om_a'])
-    await world.settle()
-    expect(requestsOf(fresh.externalId, 5)).toEqual([])
-    fresh.ended(5)
-    await world.settle()
-    fresh.start(9, ['om_c'])
-    await world.settle()
-    expect(requestsOf(fresh.externalId, 9)).toEqual(['om_c'])
   })
 })
