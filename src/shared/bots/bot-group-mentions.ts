@@ -51,22 +51,22 @@ const withFileReferences = (unaddressed: RegExp) =>
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
+const LEADING_QUOTE = /^(?:\s*>.*)*\s*/u
 const blank = (span: string) => ' '.repeat(span.length)
 
 /** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
- *  end there. A send trims its text, so the first words are never code. Run it before image markers
- *  go: the spaces they leave are no indent. */
+ *  end there. The first words, also those after a reply's quote, are never code: a send trims its
+ *  text, and the preview sees the draft without the quote. Run it before image markers go: the
+ *  spaces they leave are no indent. */
 export function blankIndentedMentions(text: string): string {
-  const first = text.length - text.trimStart().length
+  const words = text.replace(LEADING_QUOTE, '')
+  const first = text.length - words.length
   let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
   return text.replace(INDENTED_LINE, (line, offset: number) => {
     if (offset <= first) {
       return line
     }
-    if (!inCode) {
-      const sent = text.slice(first)
-      inCode = createMarkdownIndentedCodeCursor(sent, getMarkdownFenceRanges(sent))
-    }
+    inCode ??= createMarkdownIndentedCodeCursor(words, getMarkdownFenceRanges(words))
     return inCode(offset - first) ? line.replaceAll('@', ' ') : line
   })
 }

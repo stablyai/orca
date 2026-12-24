@@ -82,6 +82,17 @@ it('leaves indented code out of a draft and of its trimmed send', () => {
     expect(botGroupDraftAudience(draft, room, bots), draft).toEqual({ ids, addressed: true })
     expect(botGroupPostReach(sent, 1, room, bots).audience, draft).toEqual(ids)
   }
+  // A quoted reply is sent below its quote, which the draft's preview never sees.
+  expect(botGroupDraftAudience('    @Bob look', room, bots)).toEqual({
+    ids: ['bot-bob'],
+    addressed: true
+  })
+  for (const sent of [
+    '> Replying to the earlier message from Alice:\n> hi\n\n    @Bob look',
+    '> Replying to my earlier message:\n> hi\n\nSee:\n\n    @everyone\n\n@Bob check'
+  ]) {
+    expect(botGroupPostReach(sent, 0, room, bots).audience, sent).toEqual(['bot-bob'])
+  }
   // A reply's blanked code leaves spaces that are no indent.
   expect(botGroupReplyMentions('Done.\n\n     @Alice check', group, bots, 'bot-bob')).toEqual([
     { id: 'bot-alice', start: 12 }
