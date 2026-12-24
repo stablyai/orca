@@ -9,12 +9,18 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import type { MobileGroupRoomTarget } from '../../session/native-chat/agent-session/mobile-group-member-room'
 import { openMobileStructuredSession } from '../../session/native-chat/agent-session/open-mobile-structured-session'
 import { botCardChatOpener } from '../../session/native-chat/transcript/bot-cards/mobile-bot-card-chat-open'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
+import { botGroupRouteHref } from '../bot-group-room-host'
 import { botHomeWorktreeId } from '../host-bots-read'
-import { openBotItemFile } from '../items/bot-item-file-open'
+import {
+  openBotItemFile,
+  type BotItemFileOpener,
+  type OpenBotItemFileOptions
+} from '../items/bot-item-file-open'
 import { openBotItemWorker } from '../items/bot-item-worker-open'
 import { itemChatTarget } from '../items/item-chat-target'
 import { MobileBotItemPage } from '../items/MobileBotItemPage'
@@ -63,6 +69,12 @@ export function MobileBotTasksDetailHost({
     connState: target.online ? 'connected' : 'disconnected'
   })
 
+  const openRoom = useCallback(
+    ({ groupId, threadId }: MobileGroupRoomTarget) =>
+      router.push(botGroupRouteHref(target.pairedHostId, groupId, target.executionHost, threadId)),
+    [router, target.pairedHostId, target.executionHost]
+  )
+
   const openChat = useCallback(
     (item: BotItem, chatId?: string) => {
       cancelOpenRef.current?.()
@@ -98,12 +110,13 @@ export function MobileBotTasksDetailHost({
               ? {}
               : { executionHost: target.executionHost })
           }),
+        room: openRoom,
         home: (bot, current) => openBotHome(place, bot, { current })
       })
       cancelOpenRef.current = opener.cancel
       opener.open(target.bot, chatTarget.chatId)
     },
-    [target, openBotHome, openMobileSession]
+    [target, openBotHome, openMobileSession, openRoom]
   )
 
   const openWorker = useCallback(
@@ -132,22 +145,25 @@ export function MobileBotTasksDetailHost({
             ...(executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
           })
         },
+        room: openRoom,
         current: () => live,
         showToast
       })
     },
-    [target, openMobileSession, showToast]
+    [target, openMobileSession, openRoom, showToast]
   )
 
   const openFile = useCallback(
-    (path: string) => {
+    (path: string, options?: OpenBotItemFileOptions) => {
       let live = true
       cancelOpenRef.current?.()
       cancelOpenRef.current = () => {
         live = false
       }
       openBotItemFile({
+        ...options,
         path,
+        shareViewer: target.bot.shareViewer,
         client: target.client,
         hostId: target.pairedHostId,
         executionHost: target.executionHost,
@@ -211,7 +227,7 @@ function TargetDetailInner({
   onBack: () => void
   onOpenChat: (item: BotItem, chatId?: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
-  onOpenFile: (path: string) => void
+  onOpenFile: BotItemFileOpener
   onCommentBoxHeight: (height: number) => void
   onItemMutated: () => void
   onItemMovedAcrossHosts: (createdItem: BotItem, target: MobileBotTarget) => void

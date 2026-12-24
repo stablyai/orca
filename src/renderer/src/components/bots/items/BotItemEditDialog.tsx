@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botErrorMessage } from '../bot-presentation'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { editBotItem } from './bot-item-owner-writes'
 import { rereadBotItemView } from './use-bot-item-view'
 
@@ -30,6 +31,7 @@ export function BotItemEditDialog({
   item: BotItem
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const [title, setTitle] = useState(item.title)
   const [description, setDescription] = useState(item.description ?? '')
   const [doneMeans, setDoneMeans] = useState(item.doneMeans ?? '')
@@ -60,7 +62,7 @@ export function BotItemEditDialog({
 
   const handleSubmit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
-    if (!trimmedTitle || !hasChanges || saving) {
+    if (!trimmedTitle || !hasChanges || saving || offline) {
       return
     }
     setSaving(true)
@@ -82,7 +84,7 @@ export function BotItemEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent busy={saving} className="sm:max-w-[520px]">
         <form onSubmit={(e) => void handleSubmit(e)}>
           <DialogHeader>
             <DialogTitle>{t('botTasks.edit.title', 'Edit task')}</DialogTitle>
@@ -151,7 +153,7 @@ export function BotItemEditDialog({
             >
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" disabled={!trimmedTitle || !hasChanges || saving}>
+            <Button type="submit" disabled={!trimmedTitle || !hasChanges || saving || offline}>
               {saving ? t('common.saving', 'Saving…') : t('common.save', 'Save changes')}
             </Button>
           </DialogFooter>

@@ -170,7 +170,7 @@ export function BotTasksCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[540px]">
+      <DialogContent busy={submitting} className="sm:max-w-[540px]">
         <form onSubmit={(e) => void handleSubmit(e)}>
           <DialogHeader>
             <DialogTitle>{t('botTasks.create.title', 'New bot task')}</DialogTitle>

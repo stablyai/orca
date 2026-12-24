@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../src/shared/bots/bot-items'
+import { ListRow } from '../../components/list/ListRow'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -19,6 +20,7 @@ export function MobileBotItemEditSheet({
   hostName,
   onClose,
   onSaved,
+  onConflict,
   showToast
 }: {
   visible: boolean
@@ -28,6 +30,7 @@ export function MobileBotItemEditSheet({
   hostName: string
   onClose: () => void
   onSaved: () => void
+  onConflict: () => void
   showToast: (message: string) => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -59,6 +62,8 @@ export function MobileBotItemEditSheet({
   }, [visible, item])
 
   const baseline = baseItem ?? item
+  const newerItem =
+    baseline && item?.uid === baseline.uid && item.version !== baseline.version ? item : null
   const trimmedTitle = title.trim()
   const changed =
     baseline !== null &&
@@ -66,7 +71,29 @@ export function MobileBotItemEditSheet({
       description !== (baseline.description ?? '') ||
       doneMeans !== (baseline.doneMeans ?? ''))
   const canSave =
-    !saving && baseline !== null && client !== null && trimmedTitle.length > 0 && changed
+    !saving &&
+    !newerItem &&
+    baseline !== null &&
+    client !== null &&
+    trimmedTitle.length > 0 &&
+    changed
+
+  const reviewLatest = (): void => {
+    if (!newerItem || !baseline || saving) {
+      return
+    }
+    if (trimmedTitle === baseline.title) {
+      setTitle(newerItem.title)
+    }
+    if (description === (baseline.description ?? '')) {
+      setDescription(newerItem.description ?? '')
+    }
+    if (doneMeans === (baseline.doneMeans ?? '')) {
+      setDoneMeans(newerItem.doneMeans ?? '')
+    }
+    setBaseItem(newerItem)
+    setErrorText(null)
+  }
 
   const handleSave = async (): Promise<void> => {
     if (!canSave || !baseline || !client) {
@@ -91,6 +118,9 @@ export function MobileBotItemEditSheet({
       return
     }
     triggerError()
+    if (outcome.kind === 'refused' && outcome.code === 'item_changed') {
+      onConflict()
+    }
     setErrorText(
       outcome.kind === 'refused'
         ? outcome.message
@@ -172,6 +202,17 @@ export function MobileBotItemEditSheet({
               editable={!saving}
             />
           </View>
+          {newerItem ? (
+            <ListRow
+              title={t('bots.items.edit.reviewLatest', 'Review latest version')}
+              subtitle={t(
+                'bots.items.edit.reviewLatestDetail',
+                'Refresh untouched fields and keep your edits.'
+              )}
+              disabled={saving}
+              onPress={reviewLatest}
+            />
+          ) : null}
           {errorText ? (
             <View style={styles.errorBox}>
               <Text style={styles.errorText}>{errorText}</Text>

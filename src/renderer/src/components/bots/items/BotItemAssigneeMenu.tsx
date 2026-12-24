@@ -30,6 +30,7 @@ import { botHostTakes } from '../bot-host-capability'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotHostLabels } from '../use-bot-host-label'
 import { BotItemCrossHostMoveDialog } from './BotItemCrossHostMoveDialog'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { rereadBotItemView } from './use-bot-item-view'
 
 type HostIndex = { byId: Map<string, Bot>; names: Map<string, string> }
@@ -162,11 +163,15 @@ function AssigneeOptions(p: {
 export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: boolean }) {
   const { bot, item, disabled = false } = p
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const [pending, setPending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [moveTarget, setMoveTarget] = useState<{ bot: Bot; hostLabel: string } | null>(null)
   const hostLabels = useBotHostLabels([bot.hostId])
   const sourceHostLabel = hostLabels.get(bot.hostId) ?? t('bots.items.thisComputer', 'This Mac')
+  if (offline && menuOpen) {
+    setMenuOpen(false)
+  }
   const assignee = botItemAssignee(item)
   const label =
     assignee.kind === 'owner'
@@ -178,6 +183,9 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
     isOpenBotItemStatus(item.status) &&
     botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
   const pick = (choice: Choice): void => {
+    if (offline) {
+      return
+    }
     setPending(true)
     void callBotRpc(bot, 'bots.items.owner.reassign', {
       botId: bot.id,
@@ -199,7 +207,7 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
     <AssigneeOptions
       bot={bot}
       assignee={assignee}
-      pending={pending}
+      pending={pending || offline}
       onPick={pick}
       onCrossHostPick={(targetBot, hostLabel) => {
         setMenuOpen(false)
@@ -214,12 +222,15 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
       </dt>
       <dd className="flex h-6 min-w-0 items-center">
         {editable ? (
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu
+            open={!offline && menuOpen}
+            onOpenChange={(next) => setMenuOpen(!offline && next)}
+          >
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="xs"
-                disabled={pending}
+                disabled={pending || offline}
                 aria-label={aria}
                 className="-ml-1.5 max-w-full"
               >

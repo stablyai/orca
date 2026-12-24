@@ -34,7 +34,7 @@ export function MobileHomeNavigation(props: {
     offer: ArtifactOffer
   } | null>(null)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
-  const artifactRequest = useRef(0)
+  const navigationRequest = useRef(0)
   const artifacts = useArtifactHosts(connectedHosts, moreOpen)
   const currentOffer = useRef(artifacts.offer)
   useLayoutEffect(() => {
@@ -78,13 +78,13 @@ export function MobileHomeNavigation(props: {
   )
   useLayoutEffect(
     () => () => {
-      artifactRequest.current++
+      navigationRequest.current++
     },
     [props.focused, props.active, hostIds]
   )
 
   const open = (id: HomeBarItemId | 'settings') => {
-    const request = ++artifactRequest.current
+    const request = ++navigationRequest.current
     if (id === 'settings') {
       router.push('/settings')
     } else if (id === 'tasks') {
@@ -92,7 +92,7 @@ export function MobileHomeNavigation(props: {
     } else if (id === 'artifacts') {
       if (artifactsInBar) {
         void artifacts.refresh().then((offer) => {
-          if (request === artifactRequest.current) {
+          if (request === navigationRequest.current) {
             showArtifacts(offer)
           }
         })
@@ -128,7 +128,7 @@ export function MobileHomeNavigation(props: {
         moreOpen={moreOpen}
         onSelect={open}
         onMore={() => {
-          artifactRequest.current++
+          navigationRequest.current++
           setMoreOpen(true)
         }}
       />
