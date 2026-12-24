@@ -90,7 +90,9 @@ export async function startGroupChat(
       agentCmdOverrides: state.settings?.agentCmdOverrides,
       createFolderWorkspace: async (input) => {
         const result = await state.createFolderWorkspace(input, { runtimeEnvironmentId: null })
-        createdSession.key = result ? folderWorkspaceKey(result.folderWorkspace.id) : null
+        // A setup script found only now must finish before any agent starts, so leave the session to it.
+        createdSession.key =
+          result && !result.setup ? folderWorkspaceKey(result.folderWorkspace.id) : null
         return result
       },
       onOpenChange: () => {}

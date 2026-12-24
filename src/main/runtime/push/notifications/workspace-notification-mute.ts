@@ -7,6 +7,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
+  isDefaultBranchWorkspace,
   isHiddenByWorkspaceKindSwitch,
   type WorkspaceKindSwitches
 } from '../../../../shared/worktree/visibility/workspace-kinds'
@@ -77,10 +78,7 @@ export function isWorkspaceHiddenBySidebarFilters(
   }
   const hideOtherClients = ui.hideWorkspacesFromOtherDevices === true
   const switches: WorkspaceKindSwitches = {
-    // The project tree shows a hidden main checkout's agents as the project's Chats, so they stay audible.
-    hideDefaultBranchWorkspace:
-      ui.hideDefaultBranchWorkspace === true &&
-      !showsProjectChats(deps.store.getSettings(), ui.groupBy),
+    hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace === true,
     hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true
@@ -100,6 +98,7 @@ export function isWorkspaceHiddenBySidebarFilters(
       isWorkspaceOwnedBySomeoneElse(folder, EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT)
     )
   }
+  const projectChats = showsProjectChats(deps.store.getSettings(), ui.groupBy)
   const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
   const isRowHidden = (id: string): boolean => {
     const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
@@ -133,7 +132,15 @@ export function isWorkspaceHiddenBySidebarFilters(
       automationProvenance: meta?.automationProvenance,
       cliProvenance: meta?.cliProvenance
     }
-    return isHiddenByWorkspaceKindSwitch(kind, repo, switches)
+    // The project tree lists a main checkout's agents as the project's Chats on any branch, so they stay audible.
+    const listedAsChats = projectChats && isDefaultBranchWorkspace(kind, repo)
+    return isHiddenByWorkspaceKindSwitch(
+      kind,
+      repo,
+      listedAsChats
+        ? { ...switches, hideDefaultBranchWorkspace: false, hideDetachedHeadWorkspaces: false }
+        : switches
+    )
   }
   const seen = new Set<string>()
   const isShown = (id: string): boolean => {
