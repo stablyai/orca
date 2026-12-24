@@ -187,6 +187,53 @@ it.skipIf(process.platform === 'win32').each([
   }
 )
 
+it.skipIf(process.platform === 'win32')(
+  'does not report live shells as lost when another daemon took over the endpoint',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-live-respawn-'))
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = join(dir, 'daemon.token')
+    const startServer = async (launchNonce: string): Promise<DaemonServer> => {
+      const server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        launchNonce,
+        startedAtMs: Date.now(),
+        spawnSubprocess: () => outputSubprocess([]),
+        hostTerminalLedgerDir: join(dir, 'terminals')
+      })
+      await server.start()
+      cleanups.push(() => server.shutdown())
+      return server
+    }
+    const first = await startServer('first')
+    const adapter = new DaemonPtyAdapter({
+      socketPath,
+      tokenPath,
+      respawn: async () => {
+        rmSync(socketPath)
+        await startServer('second')
+      }
+    })
+    cleanups.push(() => adapter.dispose())
+    const reported: string[] = []
+    adapter.onExit(({ id }) => reported.push(id))
+    adapter.onWriteUnavailable(({ id }) => reported.push(id))
+    await adapter.spawn({ sessionId: 'live', cols: 80, rows: 24 })
+
+    overrideRequests(first, (type, sessionId) =>
+      type === 'createOrAttach' && sessionId === 'fresh'
+        ? Promise.reject(new Error('Daemon no longer owns its endpoint; reconnect'))
+        : undefined
+    )
+    await adapter.spawn({ sessionId: 'fresh', cols: 80, rows: 24 })
+    // A round trip on the new connection, so the replacement inventory check has settled.
+    await adapter.listProcesses()
+    expect(reported).toEqual([])
+  }
+)
+
 it('does not reconnect for an attach whose adapter closed while it waited for a respawn', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-live-respawn-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))

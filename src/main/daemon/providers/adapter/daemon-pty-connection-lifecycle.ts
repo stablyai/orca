@@ -11,6 +11,7 @@ import {
   exactDaemonIncarnationForPidRecord,
   sameEndpointIdentity
 } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import { isDaemonEndpointLostError } from '../../endpoint/identity/daemon-endpoint-errors'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 import type { ExactDaemonIncarnation } from '../../endpoint/identity/daemon-incarnation-evidence-types'
@@ -55,6 +56,13 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
   }
 
   protected abstract notifyActiveSessionsWriteUnavailable(): void
+
+  /** That daemon still runs these shells; re-attaching to its successor would end or duplicate them. */
+  protected closeLostEndpoint(error: unknown): void {
+    if (!this.respawnPromise && isDaemonEndpointLostError(error)) {
+      this.client.disconnect()
+    }
+  }
 
   protected disconnectForRespawn(): void {
     const dropsLiveStreams = this.activeSessionIds.size > 0 && this.client.isConnected()

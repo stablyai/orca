@@ -9,6 +9,11 @@ export function isUnknownRequestTypeError(err: unknown): boolean {
   return err instanceof Error && err.message.includes('Unknown request type')
 }
 
+/** The connected daemon still runs its shells, but its socket name now leads to another daemon. */
+export function isDaemonEndpointLostError(err: unknown): boolean {
+  return err instanceof Error && err.message === DAEMON_ENDPOINT_LOST_MESSAGE
+}
+
 // Require connect errors to exclude missing token files; hello timeouts also permit respawn.
 export function isDaemonGoneError(err: unknown): boolean {
   if (!(err instanceof Error)) {
@@ -27,7 +32,7 @@ export function isDaemonGoneError(err: unknown): boolean {
     msg === 'Not connected' ||
     msg === 'Hello response timed out' ||
     msg === DAEMON_UNAVAILABLE_RECONNECT_MESSAGE ||
-    msg === DAEMON_ENDPOINT_LOST_MESSAGE
+    isDaemonEndpointLostError(err)
   )
 }
 

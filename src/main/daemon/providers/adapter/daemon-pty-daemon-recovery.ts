@@ -72,6 +72,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       if (this.respawnAdoptionClosed || !this.respawnFn || !isDaemonGoneError(err)) {
         throw err
       }
+      this.closeLostEndpoint(err)
       await this.respawnOnce()
       try {
         return await fn()
