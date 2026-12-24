@@ -2,7 +2,8 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   ORDERED_ACCOUNT_PROVIDERS,
-  type OrderedAccountProvider
+  type OrderedAccountProvider,
+  type ProviderAccountOrder
 } from '../agent-accounts/provider-account-order'
 
 export type ProviderAccountTier = { id: string; name: string; reserve: boolean }
@@ -12,6 +13,11 @@ export type AccountTiers = {
 }
 export type ProviderAccountTiers = Partial<Record<OrderedAccountProvider, AccountTiers>>
 export type ReserveAllowed = Partial<Record<OrderedAccountProvider, boolean>>
+export type AccountOrderingSettings = {
+  providerAccountOrder?: ProviderAccountOrder
+  providerAccountTiers?: ProviderAccountTiers
+  reserveAllowed?: ReserveAllowed
+}
 
 export const AccountTierSchema = lazyZodSchema(() =>
   z.strictObject({

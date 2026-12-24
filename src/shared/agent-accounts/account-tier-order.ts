@@ -1,9 +1,5 @@
 import { accountsAfterInOrder } from './next-account-in-order'
-import type {
-  AccountTiers,
-  ProviderAccountTiers,
-  ReserveAllowed
-} from '../settings/provider-account-tiers'
+import type { AccountOrderingSettings, AccountTiers } from '../settings/provider-account-tiers'
 import type { OrderedAccountProvider } from './provider-account-order'
 
 export function accountTierRank(config: AccountTiers, accountId: string): number {
@@ -90,7 +86,7 @@ export function accountSwitchCandidates<T extends { id: string }>(
 
 /** Changes whenever a provider's tiers or reserve switch change, so a skipped switch is retried. */
 export function accountTierStateKey(
-  settings: { providerAccountTiers?: ProviderAccountTiers; reserveAllowed?: ReserveAllowed },
+  settings: AccountOrderingSettings,
   provider: OrderedAccountProvider
 ): string {
   const tiers = settings.providerAccountTiers?.[provider]

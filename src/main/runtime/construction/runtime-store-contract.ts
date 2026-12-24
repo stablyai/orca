@@ -1,5 +1,6 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
+import type { AccountOrderingSettings } from '../../../shared/settings/provider-account-tiers'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
@@ -147,7 +148,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage' | keyof AccountOrderingSettings>> & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -169,11 +170,8 @@ export type RuntimeStore = {
     agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
-    providerAccountOrder?: GlobalSettings['providerAccountOrder']
     automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']
     pausedAccounts?: GlobalSettings['pausedAccounts']
-    providerAccountTiers?: GlobalSettings['providerAccountTiers']
-    reserveAllowed?: GlobalSettings['reserveAllowed']
     automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']

@@ -8,11 +8,7 @@ import {
   mergeAutomaticAccountSwitchHandledCuts
 } from './automatic-switch-walk-cuts'
 export * from './automatic-switch-walk-cuts'
-import {
-  PROVIDER_ACCOUNT_ORDERING_DEFAULTS,
-  PROVIDER_ACCOUNT_ORDERING_SHAPE,
-  ProviderAccountOrderUpdateSchema
-} from './provider-account-order-schema'
+import * as accountOrdering from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import * as promptSuggestionsHost from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
@@ -145,7 +141,7 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
-  ...PROVIDER_ACCOUNT_ORDERING_SHAPE,
+  ...accountOrdering.PROVIDER_ACCOUNT_ORDERING_SHAPE,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
@@ -194,7 +190,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
-  ...PROVIDER_ACCOUNT_ORDERING_DEFAULTS,
+  ...accountOrdering.PROVIDER_ACCOUNT_ORDERING_DEFAULTS,
   automaticAccountSwitching: false,
   pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,
@@ -303,7 +299,9 @@ export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
     z.union([z.boolean(), z.null().transform(() => false)]).optional()
   ),
   experimentalAccountSwitching: lazyZodSchema(() => z.literal(false).optional()),
-  providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional()),
+  providerAccountOrder: lazyZodSchema(() =>
+    accountOrdering.ProviderAccountOrderUpdateSchema.optional()
+  ),
   pausedAccounts: lazyZodSchema(() => PausedAccountsSchema.strict().optional())
 }
 
