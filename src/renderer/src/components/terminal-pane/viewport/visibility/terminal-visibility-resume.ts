@@ -1,4 +1,5 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPaneInternal } from '@/lib/pane-manager/pane-manager-types'
 import type { ScrollState } from '@/lib/pane-manager/terminal-scroll/pane-scroll-snapshot'
 import { resetAndRefreshAllTerminalWebglAtlases } from '@/lib/pane-manager/pane-manager-registry'
 import {
@@ -11,6 +12,7 @@ import {
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import { getActiveDomRenderer } from '@/lib/pane-manager/terminal-rendering/terminal-hidden-dom-renderer'
+import { shouldUseTerminalWebgl } from '@/lib/pane-manager/terminal-rendering/pane-webgl-renderer'
 import {
   isTerminalLinkifierHoverActive,
   resetTerminalLinkifierHoverState
@@ -59,6 +61,20 @@ type RecoverVisibleTerminalWindowWakeArgs = {
   phase: 'immediate' | 'settled'
 }
 
+function needsChatRevealRefresh(pane: ManagedPaneInternal): boolean {
+  // A temporary DOM fallback still needs the settled WebGL reattachment.
+  if (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane)) {
+    return true
+  }
+  const { terminal } = pane
+  const buffer = terminal.buffer.active
+  return (
+    !getActiveDomRenderer(terminal) ||
+    buffer.viewportY !== buffer.baseY ||
+    getTerminalScrollIntentKind(terminal) !== 'followOutput'
+  )
+}
+
 export function resumeTerminalVisibility({
   manager,
   isActive,
@@ -105,14 +121,7 @@ export function resumeTerminalVisibility({
         wasVisible &&
         chatViewChanged &&
         !cellMetricsChanged &&
-        manager.getPanes().every(({ terminal }) => {
-          const buffer = terminal.buffer.active
-          return (
-            getActiveDomRenderer(terminal) !== null &&
-            buffer.viewportY === buffer.baseY &&
-            getTerminalScrollIntentKind(terminal) === 'followOutput'
-          )
-        })
+        !manager.forEachInternalPane(needsChatRevealRefresh)
       ) {
         return
       }
