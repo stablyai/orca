@@ -19,7 +19,11 @@ const TITLE_SCRUB_RE = new RegExp(
 
 // Marks a list number ("1. ", "1) ", "1\u3001"), not a version or file name such as "1.5" or "1.md".
 const LIST_NUMBER_END_SOURCE = String.raw`(?:\.(?![\p{Ll}\p{N}/\\])|[)\u3001])\s*`
-const LEADING_LIST_NUMBER_RE = new RegExp(String.raw`^\s*(\d{1,2})${LIST_NUMBER_END_SOURCE}`, 'u')
+// A bare "1." has no item to name.
+const LEADING_LIST_NUMBER_RE = new RegExp(
+  String.raw`^\s*(\d{1,2})(?=(.).)${LIST_NUMBER_END_SOURCE}`,
+  'su'
+)
 // "1.MD" and "3.X" are a file name and a version, but "1.UI" can open a list.
 const DOTTED_CAPS_SOURCE = String.raw`\.\p{Lu}+(?!\p{L})`
 const LEADING_DOTTED_CAPS_RE = new RegExp(String.raw`^\s*\d{1,2}${DOTTED_CAPS_SOURCE}`, 'u')
@@ -63,7 +67,7 @@ export function firstNumberedItemText(prompt: string): string {
   }
   const item = prompt.slice(marker[0].length)
   // Status previews fold newlines to spaces, so only the next number shows where the item ends.
-  const nextNumber = String.raw`(?:^|\s)0?${Number(marker[1]) + 1}`
+  const nextNumber = String.raw`(?:^|\s)0?${Number(marker[1]) + 1}(?=[${marker[2]}])`
   if (
     LEADING_DOTTED_CAPS_RE.test(prompt) &&
     !new RegExp(`${nextNumber}(?!${DOTTED_CAPS_SOURCE})${LIST_NUMBER_END_SOURCE}`, 'u').test(item)

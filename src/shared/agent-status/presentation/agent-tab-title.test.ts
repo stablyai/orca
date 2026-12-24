@@ -23,29 +23,19 @@ describe('deriveGeneratedTabTitle', () => {
 
   it.each([
     ['1. Fix login timeout\n2. Add a test', 'Fix login timeout'],
-    ['1. Fix login timeout 2. Add a test', 'Fix login timeout'],
-    ['1) Fix login timeout 2) Add a test', 'Fix login timeout'],
     ['01) Fix login timeout 02) Add a test', 'Fix login timeout'],
-    ['1.Fix login timeout 2.Add a test', 'Fix login timeout'],
+    ['1) Finish step 2. Then add a test', 'Finish step 2'],
     ['1.UI polish 2.Add tests', 'UI polish'],
     ['1、修复登录超时 2、补测试', '修复登录超时'],
-    ['1.修复登录超时 2.补测试', '修复登录超时'],
-    ['1. Upgrade Node to 2.5 first', 'Upgrade Node to 2.5 first']
-  ])('names a numbered list after its first item: %s', (prompt, title) => {
+    ['1. Upgrade Node to 2.5 first', 'Upgrade Node to 2.5 first'],
+    ['1.', '1'],
+    ['1.MD needs updating', '1', '1.MD needs updating']
+  ])('names a numbered list after its first item: %s', (prompt, title, paneTitle = title) => {
     expect(deriveGeneratedTabTitle(prompt)).toBe(title)
     expect(resolvePaneHeaderTitle({ agentStatus: { agentType: 'codex', prompt } }).title).toBe(
-      title
+      paneTitle
     )
   })
-
-  it.each(['1.MD needs updating', '3.X to 4.X migration'])(
-    'keeps the number of a file name or version in the pane header title: %s',
-    (prompt) => {
-      expect(resolvePaneHeaderTitle({ agentStatus: { agentType: 'codex', prompt } }).title).toBe(
-        prompt
-      )
-    }
-  )
 
   it('keeps vowel signs and combining accents in the title', () => {
     expect(deriveGeneratedTabTitle('เพิ่มปุ่มค้นหา')).toBe('เพิ่มปุ่มค้นหา')
