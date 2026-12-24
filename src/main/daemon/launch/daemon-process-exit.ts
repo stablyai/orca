@@ -18,9 +18,20 @@ export function probeWorkerPoolForExit(): void {
   })
 }
 
+let handovers = 0
+
+/**
+ * Terminals moving between daemons can still be recorded under this one, and its scope's death watch
+ * stops them when it dies, so it never kills itself then. Returns the release.
+ */
+export function holdSelfKillForHandover(): () => void {
+  handovers += 1
+  return () => void (handovers -= 1)
+}
+
 /** Exits in this tick; a pool that never answered cannot be joined, so the process kills itself. */
 export function exitDaemonProcessNow(code: number): void {
-  if (!poolAnswered) {
+  if (!poolAnswered && handovers === 0) {
     // Registered last, so the log flush and other exit listeners still run.
     process.once('exit', () => process.kill(process.pid, 'SIGKILL'))
   }
@@ -28,7 +39,7 @@ export function exitDaemonProcessNow(code: number): void {
 }
 
 export function exitDaemonProcess(code: number): void {
-  if (poolAnswered) {
+  if (poolAnswered || handovers > 0) {
     exitDaemonProcessNow(code)
     return
   }

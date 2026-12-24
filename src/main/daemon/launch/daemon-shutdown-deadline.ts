@@ -42,7 +42,8 @@ export function createDaemonShutdownDeadline(
     /** A stop that arrived during startup leaves in this tick, before a client can use the new endpoint. */
     exitIfStarted: () => {
       if (started) {
-        exit()
+        // Startup itself needed the worker pool, so it can be joined.
+        process.exit(0)
       }
     },
     finish: () => {
