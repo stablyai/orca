@@ -1,11 +1,9 @@
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentSessionClaimSigner } from '../../agent-session/ownership/agent-session-claim-identity'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import { toAgentSessionOptions } from './agent-session-launch-options'
 import { executionOwnerSupportsAgentSessionOperation } from './agent-session-owner-support'
@@ -19,13 +17,15 @@ import {
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   canonicalizeAgentSessionIdentity,
+  type AgentSessionClaimSigner,
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
   agentLaunchQuotingShell,
-  localAgentHostPlatform
+  localAgentHostPlatform,
+  type AgentLaunchRuntime
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
