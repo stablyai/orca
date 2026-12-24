@@ -2,6 +2,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { selectStoppedWslDistro } from './wsl-host-stopped-status'
+import { openWslHostSetAsideDialog, selectWslHostToSetAside } from './wsl-host-set-aside'
+import {
+  getSetAsideButtonLabel,
+  getSetAsideNeededLabel
+} from '@/components/wsl-host-set-aside/wsl-host-set-aside-copy'
 import { selectWslHostAwaitingUserConnect } from './wsl-host-awaiting-user-connect'
 import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -20,6 +25,21 @@ export function wslHostStartFailedMessage(environmentId: string): string {
     'components.native-chat.hostOutage.startFailed',
     'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
     { distro: useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId }
+  )
+}
+
+function toastFailedStart(environmentId: string, failure: string): void {
+  const distro = selectWslHostToSetAside(useAppStore.getState(), environmentId)
+  toast.error(
+    distro ? getSetAsideNeededLabel(distro) : failure,
+    distro
+      ? {
+          action: {
+            label: getSetAsideButtonLabel(),
+            onClick: () => openWslHostSetAsideDialog({ environmentId, distro })
+          }
+        }
+      : undefined
   )
 }
 
@@ -46,13 +66,16 @@ export function startWslHostAndReloadProjects(
       // Why lazy: terminal creation imports this module, and most never start a host.
       const { connectRuntimeHostAndReloadProjects } =
         await import('@/components/status-bar/host-connections/runtime-environment-explicit-connect')
-      return await connectRuntimeHostAndReloadProjects(environmentId, quiet ? null : failure)
-    } catch {
-      if (!quiet) {
-        toast.error(failure)
+      if (await connectRuntimeHostAndReloadProjects(environmentId, null)) {
+        return true
       }
-      return false
+    } catch {
+      // Told below, like any other failed start.
     }
+    if (!quiet) {
+      toastFailedStart(environmentId, failure)
+    }
+    return false
   })().finally(() => starting.delete(environmentId))
   starting.set(environmentId, start)
   return start

@@ -195,7 +195,28 @@
         "installLockWait_other": "Warte, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Orca in etwa {{count}} Minuten.",
         "installLockWaitGivesUp_one": "Warte, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minute auf zu warten.",
         "installLockWaitGivesUp_other": "Warte, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minuten auf zu warten.",
-        "installLockWaitHolderGone": "Die andere Orca-Installation in dieser Distribution wurde beendet. Orca übernimmt in wenigen Sekunden."
+        "installLockWaitHolderGone": "Die andere Orca-Installation in dieser Distribution wurde beendet. Orca übernimmt in wenigen Sekunden.",
+        "setAsideServerRunning": "In {{distro}} läuft noch ein Orca-Server (Prozess {{pid}}). Schließen Sie Orca überall sonst, wo es mit {{distro}} verbunden ist. Läuft der Server weiter, beenden Sie ihn mit `kill {{pid}}` in {{distro}}. Dadurch werden auch seine offenen Terminals und Agenten beendet. Versuchen Sie es dann erneut.",
+        "setAsidePortHere": "Ein Programm in {{distro}} verwendet Port {{port}}. Schließen Sie es und versuchen Sie es dann erneut.",
+        "setAsidePortOtherDistro": "Ein Programm in einer anderen WSL-Distribution verwendet Port {{port}}. Schließen Sie es und versuchen Sie es dann erneut.",
+        "setAsidePortInUse": "Ein Programm in {{distro}} oder einer anderen WSL-Distribution verwendet Port {{port}}. Schließen Sie es und versuchen Sie es dann erneut.",
+        "setAsideHolderUnproven": "Orca kann nicht bestätigen, dass der letzte Server mit diesen Daten beendet wurde. Schließen Sie Orca überall sonst, wo es mit {{distro}} verbunden ist, und versuchen Sie es dann erneut.",
+        "setAsideOtherDisk": "Die Orca-Daten für {{distro}} liegen auf einem separaten Datenträger, den möglicherweise eine andere Distribution verwendet. Verschieben Sie {{folder}} auf den eigenen Datenträger der Distribution und versuchen Sie es dann erneut.",
+        "setAsideNoNetworkList": "Orca konnte {{distro}} nicht prüfen: Die Netzwerkverbindungen konnten nicht gelesen werden. Es wurde nichts geändert. Versuchen Sie es erneut.",
+        "setAsideNoProcessList": "Orca konnte {{distro}} nicht prüfen: Die laufenden Programme konnten nicht gelesen werden. Es wurde nichts geändert. Versuchen Sie es erneut.",
+        "setAsideContainer": "Orca konnte {{distro}} nicht prüfen: Orca läuft dort auch in einem Container. Es wurde nichts geändert. Versuchen Sie es erneut.",
+        "setAsideUnanswered": "Orca konnte {{distro}} nicht prüfen: Der frühere Server hat keine eindeutige Antwort gegeben. Es wurde nichts geändert. Versuchen Sie es erneut.",
+        "setAsideMoveFailed": "Orca konnte {{distro}} nicht prüfen: Die alten Dateien konnten nicht verschoben werden. Es wurde nichts geändert. Versuchen Sie es erneut.",
+        "setAsideUnfinished": "Orca konnte {{distro}} nicht prüfen: Während der Prüfung hat sich etwas geändert. Es wurde nichts geändert. Versuchen Sie es erneut."
+      },
+      "setAside": {
+        "button": "Alte Serverdateien beiseitelegen…",
+        "accessibleLabel": "Alte Serverdateien in {{distro}} beiseitelegen…",
+        "needed": "Orca kann nicht feststellen, ob ein früherer Server in {{distro}} beendet wurde.",
+        "title": "Alte Serverdateien beiseitelegen?",
+        "description": "Orca kann nicht feststellen, ob ein früherer Server in {{distro}} beendet wurde. Falls ja, legt Orca die übrig gebliebenen Dateien dieses Servers beiseite und stellt die Verbindung her. Es wird nichts gelöscht und nichts Laufendes beendet.",
+        "cancel": "Abbrechen",
+        "action": "Beiseitelegen und verbinden"
       }
     },
     "agentSummary": {

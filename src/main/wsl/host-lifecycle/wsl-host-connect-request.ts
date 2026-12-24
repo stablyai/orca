@@ -18,6 +18,8 @@ export type WslHostConnectRequest = {
    * of a distro the registry shows replaced. Every other connect keeps the pinned check.
    */
   acceptReplacedDistro?: boolean
+  /** The user's own click only: set the last server's leftover files aside once it is proven gone. */
+  setAsideLeftovers?: boolean
 }
 
 /** What a renderer's `wslHosts:connect` asks of the service. */
@@ -26,10 +28,12 @@ export function wslHostConnectOptions(request: {
   pastLiveTerminals?: unknown
   withdrawPendingRemoval?: unknown
   acceptReplacedDistro?: unknown
+  setAsideLeftovers?: unknown
 }): WslHostConnectRequest & { withdrawPendingRemoval: boolean } {
   const pastLive = readOrcadUpdateConsent(request.pastLiveTerminals)
   return {
     ...(request.acceptReplacedDistro === true ? { acceptReplacedDistro: true } : {}),
+    ...(request.setAsideLeftovers === true ? { setAsideLeftovers: true } : {}),
     // The Settings Connect is the user's own: it keeps a host whose Remove didn't finish. A caller
     // passing false gets the "removal pending" refusal instead.
     withdrawPendingRemoval: request.withdrawPendingRemoval !== false,
