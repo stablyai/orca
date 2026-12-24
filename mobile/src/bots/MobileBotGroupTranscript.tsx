@@ -72,13 +72,18 @@ export function MobileBotGroupTranscript({
   })
   const { releaseFollow } = tail
   const { isFollowing } = tail.pageListProps
-  // A discussion opened by hand stopped the follow, so closing it at the end takes it up again.
-  const heldByDiscussion = useRef(false)
-  const leaveTail = useCallback(() => {
-    heldByDiscussion.current ||= isFollowing()
+  // An open discussion holds the follow. Once none is open, a reader back at the end is followed
+  // to it again, if the first one opened had stopped that.
+  const held = useRef({ open: 0, resumes: false })
+  const holdTail = useCallback(() => {
+    held.current.open += 1
+    held.current.resumes ||= isFollowing()
     releaseFollow()
+    return () => {
+      held.current.open -= 1
+    }
   }, [isFollowing, releaseFollow])
-  const reader = useMemo(() => ({ away: !following, leaveTail }), [following, leaveTail])
+  const reader = useMemo(() => ({ away: !following, holdTail }), [following, holdTail])
   const attach = tail.listProps.ref
   // Where the view last was, to place its end again when the room grows without a scroll.
   const view = useRef({ offset: 0, height: 0 })
@@ -148,10 +153,11 @@ export function MobileBotGroupTranscript({
               if (!isFollowing()) {
                 const { offset, height: shown } = view.current
                 const fromEnd = height - offset - shown
-                tail.pageListProps.onEndDistance(fromEnd, heldByDiscussion.current && fromEnd <= 1)
+                const { open, resumes } = held.current
+                tail.pageListProps.onEndDistance(fromEnd, resumes && open === 0 && fromEnd <= 1)
               }
               if (isFollowing()) {
-                heldByDiscussion.current = false
+                held.current.resumes = false
               }
             }}
             onLayout={(event) => {
@@ -164,10 +170,12 @@ export function MobileBotGroupTranscript({
                 height: nativeEvent.layoutMeasurement.height
               }
               if (Platform.OS === 'web') {
-                tail.pageListProps.onEndDistance(
-                  distanceFromTail(nativeEvent),
-                  Date.now() - readerAt.current < READER_SCROLL_MS
-                )
+                const byReader = Date.now() - readerAt.current < READER_SCROLL_MS
+                // A fling runs on after the touch, and only a followed end scrolls the page itself.
+                if (byReader && !isFollowing()) {
+                  noteReader()
+                }
+                tail.pageListProps.onEndDistance(distanceFromTail(nativeEvent), byReader)
               } else {
                 tail.recordScrollMetrics(nativeEvent)
               }

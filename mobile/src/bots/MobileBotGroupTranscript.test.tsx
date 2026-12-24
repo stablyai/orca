@@ -7,12 +7,13 @@ import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { MobileBotGroupReaderContext } from './mobile-bot-group-reader-context'
 
 const scrolledTo = vi.hoisted(() => vi.fn())
+const platform = vi.hoisted(() => ({ OS: 'ios', select: (o: Record<string, unknown>) => o.ios }))
 
 vi.mock('react-native', () => ({
   Text: 'Text',
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
+  Platform: platform,
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 }
 }))
 vi.mock('react-native-gesture-handler', () => ({
@@ -52,6 +53,8 @@ afterEach(() => {
   act(() => renderer?.unmount())
   renderer = null
   scrolledTo.mockReset()
+  platform.OS = 'ios'
+  vi.useRealTimers()
 })
 
 const client: RpcClient = {
@@ -92,8 +95,8 @@ const data: BotGroupTranscript = {
   hasEarlier: false
 }
 
-function openRoom() {
-  let reader = { away: false, leaveTail: () => {} }
+function openRoom(height = 1_000) {
+  let reader = { away: false, holdTail: () => () => {} }
   const Reader = () => {
     reader = useContext(MobileBotGroupReaderContext)
     return null
@@ -116,6 +119,15 @@ function openRoom() {
   })
   const room = {
     reader: () => reader,
+    /** Opens a discussion; what it returns closes it. */
+    open: () => {
+      let close = () => {}
+      act(() => {
+        close = reader.holdTail()
+      })
+      return close
+    },
+    touch: () => act(() => page().onTouchMove()),
     resize: (height: number) => act(() => page().onContentSizeChange(400, height)),
     scroll: (offset: number, height: number) => act(() => page().onScroll(metrics(offset, height))),
     drag: (offset: number, height: number) =>
@@ -131,27 +143,53 @@ function openRoom() {
     }
   }
   act(() => page().onLayout({ nativeEvent: { layout: { height: 600 } } }))
-  room.resize(1_000)
-  room.scroll(400, 1_000)
+  room.resize(height)
+  room.scroll(Math.max(0, height - 600), height)
   return room
 }
 
-it('follows new messages again once a discussion opened at the end is closed there', () => {
+it('follows new messages again once every discussion opened at the end is closed there', () => {
   const room = openRoom()
-  act(() => room.reader().leaveTail())
+  const [closeFirst, closeSecond] = [room.open(), room.open()]
   room.resize(1_300)
   expect(room.reader().away).toBe(true)
+  act(closeFirst)
+  room.resize(1_000)
+  expect(room.reader().away).toBe(true)
+  act(closeSecond)
   room.resize(1_000)
   expect(room.reader().away).toBe(false)
   expect(room.follows()).toBe(true)
 })
 
+it('does not scroll away a discussion opened in a room shorter than the screen', () => {
+  const room = openRoom(300)
+  room.open()
+  room.resize(500)
+  expect(room.follows()).toBe(false)
+})
+
 it('stays where the reader scrolled up to when they open and close a discussion there', () => {
   const room = openRoom()
   room.drag(100, 1_000)
-  act(() => room.reader().leaveTail())
+  const close = room.open()
   room.resize(1_300)
+  act(close)
   room.resize(1_000)
   expect(room.reader().away).toBe(true)
   expect(room.follows()).toBe(false)
+})
+
+it('follows again on the web when a fling reaches the end long after the touch', () => {
+  platform.OS = 'web'
+  vi.useFakeTimers()
+  const room = openRoom()
+  room.touch()
+  room.scroll(100, 1_000)
+  expect(room.reader().away).toBe(true)
+  for (const offset of [200, 300, 400]) {
+    vi.advanceTimersByTime(200)
+    room.scroll(offset, 1_000)
+  }
+  expect(room.reader().away).toBe(false)
 })

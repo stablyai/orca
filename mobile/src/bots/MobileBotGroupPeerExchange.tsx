@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, MessagesSquare } from 'lucide-react-native'
 import type { BotGroupTurn } from '../../../src/shared/bots/bot-group'
@@ -41,8 +41,10 @@ export function MobileBotGroupPeerExchange({
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const renderRow = useContext(MobileBotGroupExchangeRowContext)
-  const { leaveTail } = useContext(MobileBotGroupReaderContext)
+  const { holdTail } = useContext(MobileBotGroupReaderContext)
   const [open, setOpen] = useState(false)
+  // Following the end would scroll the row away as it opens above the answer, or while it is read.
+  useLayoutEffect(() => (open ? holdTail() : undefined), [holdTail, open])
   const label = t('bots.groups.exchangeWith', 'Discussion with {{names}}', {
     names: formatList(t, botGroupExchangeNames(exchange, turn.botId), intlLocale, {
       type: 'conjunction'
@@ -54,13 +56,7 @@ export function MobileBotGroupPeerExchange({
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={label}
-        onPress={() => {
-          // Following the end would scroll the row away as it opens above the answer.
-          if (!open) {
-            leaveTail()
-          }
-          setOpen(!open)
-        }}
+        onPress={() => setOpen(!open)}
         style={({ pressed }) => [styles.header, pressed && pressedStyle]}
       >
         <View style={styles.icon}>
