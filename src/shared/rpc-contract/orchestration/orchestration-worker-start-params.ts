@@ -34,6 +34,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       comment: OptionalString,
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
+      /** `--owned`: the caller created --terminal and lets Orca release or close it like its own. */
+      ownedTerminal: z.literal(true).optional(),
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
@@ -69,6 +71,20 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['spec'],
           message: '--task and --spec are mutually exclusive'
+        })
+      }
+      if (params.ownedTerminal && !params.terminal) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ownedTerminal'],
+          message: '--owned needs --terminal <handle> naming a terminal you created'
+        })
+      }
+      if (params.ownedTerminal && params.on) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ownedTerminal'],
+          message: '--owned is not supported with --on yet'
         })
       }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.

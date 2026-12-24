@@ -270,6 +270,8 @@ export function createWorkerTerminalBinder(args: {
       }
     | undefined
   external: boolean
+  /** The caller created the reused terminal and hands it to Orca (`worker-start --owned`). */
+  claimTerminal?: boolean
   sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
 }): () => void {
@@ -289,7 +291,11 @@ export function createWorkerTerminalBinder(args: {
         worktreeId,
         effects,
         setupState: setup.state,
-        terminalOwnership: args.external ? 'external' : 'created',
+        terminalOwnership: args.external
+          ? args.claimTerminal
+            ? 'claimed'
+            : 'external'
+          : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })
     }

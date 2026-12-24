@@ -48,6 +48,7 @@ describe('parseArgs', () => {
     [['orchestration', 'send', '--subject', 'hi', '--interrupt=yes'], 'interrupt'],
     [['worktree', 'set', '--worktree', 'active', '--unread=x'], 'unread'],
     [['worktree', 'create', '--name', 'x', '--no-parent=true'], 'no-parent'],
+    [['orchestration', 'worker-start', '--terminal', 'term_x', '--owned=false'], 'owned'],
     [['worktree', 'set', '--worktree', 'active', '--no-parent=true'], 'no-parent'],
     [['google', 'disconnect', '--revoke=true'], 'revoke'],
     [['calendar', 'list', '--calendars=true'], 'calendars'],
