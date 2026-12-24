@@ -1,6 +1,5 @@
 import { persistedUIValuesEqual } from '../../../../shared/collections/persisted-ui-equality'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { matchesMembership } from '../../../../shared/project/groups/project-group-membership-overrides'
@@ -23,8 +22,8 @@ import { translate } from '@/i18n/i18n'
 import { notifyProjectMoveFailed } from './project-move-failure-toast'
 
 export function createProjectMove(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: () => AppState,
+  set: AppStoreSet,
+  get: AppStoreGet,
   writeMemberships: ReturnType<typeof createMembershipWriter>
 ): RepoSlice['moveProjectToGroup'] {
   return serializeProjectMoves(async (project, groupId, order, options) => {

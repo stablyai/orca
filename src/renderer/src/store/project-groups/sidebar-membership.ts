@@ -13,17 +13,13 @@ import {
 } from '../../../../shared/project/groups/project-group-membership-overrides'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { AppState } from '../types'
-import type { StateCreator } from 'zustand'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import { isProjectGroupJoinableFromCatalog } from './project-group-owner-routing'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type Edit = (entries: ProjectGroupMembershipOverride[]) => ProjectGroupMembershipOverride[]
 
-export function createMembershipWriter(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: () => AppState
-) {
+export function createMembershipWriter(set: AppStoreSet, get: AppStoreGet) {
   // Read the latest list after the previous save, including when a root reorder edits several rows.
   let pending = Promise.resolve()
   return (edit: Edit) => {
