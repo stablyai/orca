@@ -6,7 +6,7 @@ import { repairTranslatedValue } from './locale-translation-policy.mjs'
 const repairZh = (key, enValue, localeValue) =>
   repairTranslatedValue({ key, enValue, localeValue, locale: 'zh' })
 
-test('zh keeps 代理 for SSH and authentication agents and 智能体 only for AI agents', () => {
+test('zh keeps 代理 for SSH and authentication agents and writes 智能体 only for AI agents', () => {
   assert.equal(
     repairZh(
       'settings.ssh.hint',
@@ -15,6 +15,7 @@ test('zh keeps 代理 for SSH and authentication agents and 智能体 only for A
     ),
     '可选，默认使用 SSH 代理'
   )
+  assert.equal(repairZh('settings.ssh.key', 'SSH key agent', 'SSH 密钥代理'), 'SSH 密钥代理')
   assert.equal(
     repairZh(
       'install.recovery',
@@ -22,11 +23,6 @@ test('zh keeps 代理 for SSH and authentication agents and 智能体 only for A
       '没有可用的身份验证代理响应特权安装请求'
     ),
     '没有可用的身份验证代理响应特权安装请求'
-  )
-  assert.equal(repairZh('threads.finished', 'Agent finished', '代理已完成'), '智能体已完成')
-  assert.equal(
-    repairZh('threads.finishedUnread', 'Agent finished · Unread', '代理已完成 · 未读'),
-    '智能体已完成 · 未读'
   )
   assert.equal(repairZh('ssh.forwarding', 'Agent forwarding', '代理转发'), '代理转发')
   assert.equal(
@@ -37,9 +33,18 @@ test('zh keeps 代理 for SSH and authentication agents and 智能体 only for A
     ),
     '启用代理转发以共享密钥'
   )
-})
+  // A placeholder name is not the word "agent".
+  assert.equal(
+    repairZh('chat.name', '{{targetAgent}} proxy', '{{targetAgent}} 代理'),
+    '{{targetAgent}} 代理'
+  )
 
-test('zh keeps 智能体 for the remote AI agent that "SSH agent" names in SSH-workspace browser routing', () => {
+  assert.equal(repairZh('threads.finished', 'Agent finished', '代理已完成'), '智能体已完成')
+  assert.equal(
+    repairZh('threads.finishedUnread', 'Agent finished · Unread', '代理已完成 · 未读'),
+    '智能体已完成 · 未读'
+  )
+  // "SSH agent" in SSH-workspace browser routing is the remote AI agent; only the key can tell.
   assert.equal(
     repairZh(
       'settings.browser.sshWorkspaceRouting.optionDeviceTooltip',
@@ -74,7 +79,7 @@ test('zh 检测到 repair does not double the 已 the value already carries', ()
   assert.equal(repairZh('hooks.missing', 'No hooks detected', '未检测到钩子'), '未检测到钩子')
 })
 
-test('zh 检测到 repair fires only where 检测到 opens a sentence', () => {
+test('zh 检测到 repair fires only where 检测到 opens a clause', () => {
   assert.equal(
     repairZh(
       'coverage.other',
@@ -116,5 +121,5 @@ test('zh "New" badges and tags keep their label; the 新建 action word stays fo
   ]) {
     assert.equal(repairZh(key, 'New', zh), zh)
   }
-  assert.equal(repairZh('tab.bar.newTerminal', 'New', '新建'), '新建')
+  assert.equal(repairZh('tab.bar.newTerminal', 'New', '新的终端'), '新建')
 })
