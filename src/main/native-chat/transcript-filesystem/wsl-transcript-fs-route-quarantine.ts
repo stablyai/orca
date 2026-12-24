@@ -8,9 +8,6 @@ export const WSL_TRANSCRIPT_FS_ROUTE_QUARANTINE_BASE_MS = 5_000
 // Let infrequent slow wakes restart at base delay rather than inherit yesterday’s strikes.
 export const WSL_TRANSCRIPT_FS_ROUTE_STRIKE_DECAY_MS = 5 * 60_000
 const MAX_BLOCKED_ROUTES = 512
-// A distro that answers every read, but this slowly, would hold a refresh up for as many reads as it has files.
-const SLOW_SCAN_READ_MS = 2_000
-const SLOW_SCAN_TOTAL_MS = 30_000
 
 type RouteQuarantine = { until: number; strikes: number; setAt: number }
 // Use monotonic time so sleep/NTP wall-clock changes cannot distort quarantine.
@@ -20,20 +17,6 @@ function routeIsBlocked(route: string): boolean {
   const blocked = blockedRoutes.get(route)
   // Retain expired strike history for the next backoff.
   return blocked !== undefined && performance.now() < blocked.until
-}
-
-// Time spent on slow scan reads in a row, per lane.
-const slowScanMs = new Map<string, number>()
-
-/** `too-slow` once slow reads in a row add up; one quick answer starts the count again. */
-function noteScanAnswer(laneKey: string, tookMs: number): 'ok' | 'too-slow' {
-  const total = tookMs < SLOW_SCAN_READ_MS ? 0 : (slowScanMs.get(laneKey) ?? 0) + tookMs
-  if (total === 0 || total >= SLOW_SCAN_TOTAL_MS) {
-    slowScanMs.delete(laneKey)
-    return total === 0 ? 'ok' : 'too-slow'
-  }
-  slowScanMs.set(laneKey, total)
-  return 'ok'
 }
 
 /** Cap exponential backoff by deadline; sibling lanes admitted before quarantine report one incident. */
@@ -89,12 +72,10 @@ export function blockStalledLane(task: LaneRef, deadlineMs: number): void {
   )
 }
 
-/** The mount answered `task`; `too-slow` when its scans have been slow for too long in a row. */
-export function noteMountAnswer(task: LaneRef): 'ok' | 'too-slow' {
+/** The mount answered `task`, so it has recovered. */
+export function noteMountAnswer(task: LaneRef): void {
   liftRouteQuarantine(task.route)
-  if (task.priority !== 'scan') {
-    return 'ok'
+  if (task.priority === 'scan') {
+    liftRouteQuarantine(task.laneKey)
   }
-  liftRouteQuarantine(task.laneKey)
-  return noteScanAnswer(task.laneKey, performance.now() - (task.startedAt ?? performance.now()))
 }

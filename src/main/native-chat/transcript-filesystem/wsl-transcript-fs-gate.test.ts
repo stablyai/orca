@@ -127,20 +127,14 @@ it("keeps a chat's reads in a distro whose history scan stalled", async () => {
   expect(await after).toEqual(['ok', 'unavailable'])
 })
 
-it('gives up on a distro that answers every scan slowly, and not on its chats', async () => {
+it('lists every folder of a slow distro, however long they take together', async () => {
   const folders = outcomes(
-    Array.from({ length: 100 }, (_, index) =>
-      read('Slow', `f-${index}`, 'scan', answerAfter(9_000))
+    Array.from({ length: 20 }, (_, index) =>
+      read('Slow', `agent-${index}`, 'scan', answerAfter(2_500))
     )
   )
-  let settled: string[] = []
-  void folders.then((values) => (settled = values))
-  await vi.advanceTimersByTimeAsync(36_100)
-  expect(settled.filter((result) => result === 'ok')).toHaveLength(4)
-  expect(settled.filter((result) => result === 'unavailable')).toHaveLength(96)
-  const chat = outcomes([read('Slow', 'chat', 'exact', answerAfter(9_000))])
-  await vi.advanceTimersByTimeAsync(9_100)
-  expect(await chat).toEqual(['ok'])
+  await vi.advanceTimersByTimeAsync(50_100)
+  expect(await folders).toEqual(Array.from({ length: 20 }, () => 'ok'))
 })
 
 it('gives up a stuck chat read turn after 5 seconds, so other distros are read', async () => {

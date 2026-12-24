@@ -177,9 +177,7 @@ function settleTask<T>(task: ScheduledTask<T>, outcome: { value: T } | { error: 
     (result.error !== task.controller.signal.reason &&
       !(result.error instanceof WslTranscriptFsError))
   ) {
-    if (noteMountAnswer(task) === 'too-slow') {
-      blockStalledTask(task as UnknownScheduledTask)
-    }
+    noteMountAnswer(task)
   }
   task.state = 'settled'
   releaseSlot(task as UnknownScheduledTask)
