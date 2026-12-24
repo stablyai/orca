@@ -9,11 +9,8 @@ import {
 } from '../../shared/agent-launch/catalog/agent-executable-identity'
 import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
 import { cliRuntimePathPairing } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
-import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
+import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import {
   buildAsyncPreflightEnv,
   expandHomeCommand,

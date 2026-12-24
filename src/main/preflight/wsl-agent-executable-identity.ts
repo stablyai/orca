@@ -3,7 +3,7 @@ import type { AgentExecutableIdentityProbe } from '../../shared/agent-launch/cat
 import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
 import { buildPosixFallbackPathPrelude } from '../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
-import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
+import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import { runPreflightScriptInWsl } from './preflight-wsl-command'
 
 const WSL_IDENTITY_PROBE_TIMEOUT_MS = 8_000
