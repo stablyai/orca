@@ -32,6 +32,17 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
 
 export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
 
+function parentsOf(message: BotGroupMessage, posted: ReadonlyMap<string, number>): string[] {
+  if (message.parentOperationIds) {
+    return message.parentOperationIds
+  }
+  // Hand-offs older builds saved name their turn only in the id, and follow just its own reply.
+  const operationId = message.id.startsWith('handoff:')
+    ? message.id.slice(8, message.id.lastIndexOf(':'))
+    : ''
+  return posted.has(operationId) ? [operationId] : []
+}
+
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
@@ -58,45 +69,67 @@ export function botGroupRoomTimeline(
         a.order.reply - b.order.reply ||
         (a.order.tie ?? 0) - (b.order.tie ?? 0)
     )
-  const detached = new Set(placed.map(({ turn }) => turn.operationId))
-  const handoffTo = (message: BotGroupMessage) =>
-    message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
-  // A hand-off follows the posted reply its chain started from, however many members it passed.
-  const chainReply = new Map([...detached].map((operationId) => [operationId, operationId]))
+  const detached = new Map(placed.map(({ turn }, index) => [turn.operationId, index]))
+  const rankOf = (operationId: string) => detached.get(operationId) ?? -1
+  // The posted reply each turn came from, through any turns between. Parents are stored first.
+  const sourceReply = new Map(placed.map(({ turn }) => [turn.operationId, turn.operationId]))
+  const replyBefore = new Map<string, string>()
   for (const message of messages) {
-    const reply = chainReply.get(handoffTo(message))
-    if (reply) {
-      message.turns.forEach(({ operationId }) => chainReply.set(operationId, reply))
+    const reply = parentsOf(message, detached)
+      .flatMap((parent) => sourceReply.get(parent) ?? [])
+      .reduce<string | undefined>(
+        (latest, next) => (latest && rankOf(latest) > rankOf(next) ? latest : next),
+        undefined
+      )
+    if (!reply) {
+      continue
+    }
+    replyBefore.set(message.id, reply)
+    for (const { operationId } of message.turns) {
+      // An answer that ended before the reply that asked stays on its line, which follows that reply.
+      if (rankOf(operationId) < rankOf(reply)) {
+        detached.delete(operationId)
+        sourceReply.set(operationId, reply)
+      }
     }
   }
-  const replyBefore = (message: BotGroupMessage) => chainReply.get(handoffTo(message))
-  const handoffs = groupedBy(ordered, replyBefore)
-  const visible = handoffs.get(undefined) ?? []
+  const followers = groupedBy(ordered, ({ id }) => replyBefore.get(id))
+  const visible = followers.get(undefined) ?? []
   const positions = new Map(visible.map(({ sequence }, index) => [sequence, index]))
-  let position = 0
+  // -1: every line up to the reply's place follows a posted reply itself.
+  let position = -1
   for (const { sequence } of messages) {
-    position = Math.max(position, positions.get(sequence) ?? 0)
+    position = Math.max(position, positions.get(sequence) ?? -1)
     positions.set(sequence, position)
   }
-  const repliesAtPosition = groupedBy(placed, ({ order }) => positions.get(order.after))
-  return visible.flatMap((message, index) => {
+  const repliesAtPosition = groupedBy(
+    placed.filter(({ turn }) => detached.has(turn.operationId)),
+    ({ order }) => positions.get(order.after)
+  )
+  const withoutPostedTurns = (message: BotGroupMessage) => {
     const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
-    const followUps: BotGroupRoomRow[] = (repliesAtPosition.get(index) ?? []).flatMap(
-      ({ order, turn }) => [
-        {
-          id: `reply:${turn.operationId}`,
-          groupId: message.groupId,
-          threadId: message.threadId,
-          sequence: order.after,
-          createdAt: message.createdAt,
-          text: '',
-          author: { kind: 'bot', id: turn.botId, name: turn.botName },
-          turns: [turn],
-          detached: true
-        },
-        ...(handoffs.get(turn.operationId) ?? [])
-      ]
-    )
-    return [turns.length === message.turns.length ? message : { ...message, turns }, ...followUps]
-  })
+    return turns.length === message.turns.length ? message : { ...message, turns }
+  }
+  const repliesAt = (index: number, message: BotGroupMessage) =>
+    (repliesAtPosition.get(index) ?? []).flatMap(({ order, turn }): BotGroupRoomRow[] => [
+      {
+        id: `reply:${turn.operationId}`,
+        groupId: message.groupId,
+        threadId: message.threadId,
+        sequence: order.after,
+        createdAt: message.createdAt,
+        text: '',
+        author: { kind: 'bot', id: turn.botId, name: turn.botName },
+        turns: [turn],
+        detached: true
+      },
+      ...(followers.get(turn.operationId) ?? []).map(withoutPostedTurns)
+    ])
+  return [
+    ...messages.slice(0, 1).flatMap((message) => repliesAt(-1, message)),
+    ...visible.flatMap((message, index) => [
+      withoutPostedTurns(message),
+      ...repliesAt(index, message)
+    ])
+  ]
 }

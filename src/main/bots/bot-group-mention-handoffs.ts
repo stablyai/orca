@@ -110,6 +110,7 @@ export async function handOffGroupMentions(
               text: `${turn.botName} asked ${woken.botName}`,
               createdAt: Date.now(),
               requester: { id: turn.botId, name: turn.botName },
+              parentOperationIds: [turn.operationId],
               mentioned: true,
               turns: [woken]
             },
@@ -128,16 +129,18 @@ export async function handOffGroupMentions(
   }
 }
 
-/** Records that a member's turn sent a peer request to `botId`; a send from no room turn has none. */
+/** Records that a member's turn sent peer request `messageId` to `botId`; a send from no room turn has none. */
 export function noteGroupTurnMailed(
   groups: BotGroupRuntime,
   operationId: string | undefined,
-  botId: string
+  botId: string,
+  messageId: string
 ): void {
   const message = operationId ? groups.store.operationMessage(operationId) : null
-  if (!message) {
+  if (!operationId || !message) {
     return
   }
+  groups.store.bindPeerMail(messageId, operationId)
   groups.store.update({
     ...message,
     turns: message.turns.map((turn) =>

@@ -180,10 +180,9 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  // A reply about the member's own work posts where it ends, not under a request newer posts may follow.
-  const mailFollowUp = roots.every(
-    (root) => root.sourceSessionId === member.sessionId && root.targetSessionId === member.sessionId
-  )
+  // A reply about what the member asked for or started posts where it ends, below newer posts.
+  const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
+  const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
@@ -246,6 +245,7 @@ export function reserveGroupMailTurn(
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
     ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
+    ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
       : {}),

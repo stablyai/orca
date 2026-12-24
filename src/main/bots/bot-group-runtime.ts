@@ -310,8 +310,8 @@ export class BotGroupRuntime {
     reserveGroupMailTurn(this, input)
   captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
-  noteMailed = (operationId: string | undefined, botId: string) =>
-    noteGroupTurnMailed(this, operationId, botId)
+  noteMailed = (operationId: string | undefined, botId: string, messageId: string) =>
+    noteGroupTurnMailed(this, operationId, botId, messageId)
   saveAnswer = (operationId: string, text: string) => saveGroupPeerAnswer(this, operationId, text)
   recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)

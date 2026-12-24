@@ -22,6 +22,8 @@ import {
   replayMutationNudge
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
+import { botRequestRecord } from './bot-request-record'
+import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
@@ -202,6 +204,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       sessionCallerOf(orchestrationCaller)?.sessionId,
       params.body
     )
+    const inGroup = botRequestRecord(db, original.thread_id ?? original.id)?.group !== undefined
+    const bindGroupMail = await prepareGroupMailBinding(
+      runtime,
+      inGroup ? orchestrationCaller : undefined
+    )
     const senderDispatchId = db.getActiveDispatchForIdentity(
       replyFrom,
       runtime.getTerminalPaneKey(replyFrom) ?? undefined
@@ -224,6 +231,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         // Refuses a group room's second answer, before the original is marked read.
         payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
+      bindGroupMail(stored.id)
       db.markAsRead([original.id], { kind: 'reply' })
       return stored
     })

@@ -140,6 +140,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
+    /** The turns that asked for, handed off or started what this line reads: it follows their replies. */
+    parentOperationIds: z.array(z.string()).optional().catch(undefined),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })
