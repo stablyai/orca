@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SecretRequestRegistry } from './secret-request-registry'
 
 const target = { scope: 'project', projectId: 'acme-web', keptIn: 'acme-web' } as const
@@ -84,6 +84,10 @@ describe('SecretRequestRegistry', () => {
   })
 
   it('counts a wrong answer the requester cancelled mid-check toward the limit', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     let answer: (matched: boolean) => void = () => {}
     const registry = new SecretRequestRegistry(async () => '/private/sr-file', {
       matches: () => new Promise<boolean>((resolve) => (answer = resolve)),
@@ -101,7 +105,9 @@ describe('SecretRequestRegistry', () => {
       const { requestId, claim } = ask()
       const checking = registry.respond(requestId, { decision: 'provide', value: 'guess' })
       registry.cancel(requestId, claim)
-      // Reopening while the cancelled comparison runs would admit answers past the limit.
+      // Reopening while the cancelled comparison runs, even after its settled entry is forgotten,
+      // would admit answers past the limit.
+      vi.advanceTimersByTime(2 * 60_000 + 1)
       expect(ask).toThrow('secret_verify_open')
       answer(false)
       await checking

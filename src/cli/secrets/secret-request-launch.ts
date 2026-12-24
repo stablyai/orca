@@ -1,3 +1,4 @@
+import { accessSync, constants as fsConstants, statSync } from 'node:fs'
 import { constants } from 'node:os'
 import { spawnProcess } from '@orca/process-host'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
@@ -13,13 +14,27 @@ export type PreparedLaunch = ReturnType<typeof prepareMcpCommandLaunch>
 /** Resolved before anyone types, so a mistyped command never costs the owner's answer. */
 export function prepareLaunch(name: string, command: string[], cwd: string): PreparedLaunch {
   const [program, ...args] = command
+  const refuse = (why: string): RuntimeClientError =>
+    new RuntimeClientError('invalid_argument', `Couldn't start ${program}: ${why}`)
+  let launch: PreparedLaunch
   try {
-    return prepareMcpCommandLaunch({ command: program, args, env: { [name]: '' } }, cwd)
+    launch = prepareMcpCommandLaunch({ command: program, args, env: { [name]: '' } }, cwd)
   } catch (error) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Couldn't start ${program}: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw refuse(error instanceof Error ? error.message : String(error))
+  }
+  // A path is returned as written, so check it here too: PATH lookups already found a program.
+  if (!isLaunchableFile(launch.program)) {
+    throw refuse('no program there.')
+  }
+  return launch
+}
+
+function isLaunchableFile(path: string): boolean {
+  try {
+    accessSync(path, fsConstants.X_OK)
+    return statSync(path).isFile()
+  } catch {
+    return false
   }
 }
 

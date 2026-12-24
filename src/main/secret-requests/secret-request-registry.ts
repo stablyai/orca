@@ -61,6 +61,8 @@ export class SecretRequestRegistry {
   private readonly entries = new Map<string, Entry>()
   private readonly listeners = new Set<(cards: SecretRequestCard[]) => void>()
   private readonly wrongAnswers = new Map<string, number[]>()
+  // Names with a comparison running, kept apart from entries so a settled entry's expiry can't drop one.
+  private readonly comparing = new Set<string>()
 
   constructor(
     private readonly deliver: SecretRequestDeliver,
@@ -233,11 +235,13 @@ export class SecretRequestRegistry {
     answer: string
   ): Promise<SecretRequestRespondState> {
     entry.answering = true
+    this.comparing.add(entry.card.name)
     let matched: boolean
     try {
       matched = await this.verifyValues.matches(entry.card.name, answer)
     } finally {
       entry.answering = false
+      this.comparing.delete(entry.card.name)
     }
     // Counted even when the request ended meanwhile: cancelling must not reset the wrong-answer limit.
     if (!matched) {
@@ -265,13 +269,14 @@ export class SecretRequestRegistry {
     return (this.wrongAnswers.get(name) ?? []).filter((at) => at > since)
   }
 
-  /** One open verify request per name, and none after too many wrong answers for it. A cancelled
-   *  request still comparing counts as open, so its answer is counted before another is admitted. */
+  /** One open verify request per name, and none after too many wrong answers for it. A comparison
+   *  still running counts as open, so its answer is counted before another is admitted. */
   private admitVerify(name: string): void {
-    const open = [...this.entries.values()].some(
-      (entry) =>
-        (entry.outcome === null || entry.answering) && entry.card.verify && entry.card.name === name
-    )
+    const open =
+      this.comparing.has(name) ||
+      [...this.entries.values()].some(
+        (entry) => entry.outcome === null && entry.card.verify && entry.card.name === name
+      )
     if (open) {
       throw new Error('secret_verify_open')
     }
