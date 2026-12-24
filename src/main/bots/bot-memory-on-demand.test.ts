@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { botMemoryGuide } from './bot-memory-on-demand'
 import { buildBotPreamble } from './bot-preamble'
 import { botTurnHomeUpdate, clearedBotTurnFiles, launchedBotTurnGiven } from './bot-turn-given'
 
@@ -50,4 +51,78 @@ it('keeps fact bodies out of opted-in launches, edits and post-compaction resend
       )
     ).toBe(true)
   }
+})
+
+it('excludes fenced code lines from the MEMORY.md heading index', () => {
+  const fencedComments = Array.from({ length: 12 }, (_, i) => `# comment ${i + 1}`).join('\n')
+  const memory = [
+    '```sh',
+    fencedComments,
+    '```',
+    '~~~md',
+    '## fenced heading',
+    '~~~',
+    '## Real Topic',
+    '- private note'
+  ].join('\n')
+  const guide = botMemoryGuide(memory)
+  expect(guide).toContain('## Real Topic')
+  expect(guide).not.toContain('# comment 1')
+  expect(guide).not.toContain('## fenced heading')
+  expect(guide).not.toContain('private note')
+})
+
+it('preserves memoryOnDemand on same-chat resume even if SOUL.md cannot be read', () => {
+  const soul = 'My bot\n<!-- orca:memory-on-demand -->\n'
+  const memory = '## Travel\n- private destination'
+  const orcaRules = {
+    block: '',
+    name: 'Example',
+    agent: 'codex' as const,
+    delivered: true,
+    recorded: 'rules-key',
+    rebuilt: false
+  }
+  const initial = launchedBotTurnGiven({
+    botId: 'example',
+    folder: '.',
+    files: { soul, memory },
+    delivered: true,
+    memoryRecord: 0,
+    skillProjects: null,
+    prior: undefined,
+    resumed: false,
+    orcaRules
+  })
+  const resumed = launchedBotTurnGiven({
+    botId: 'example',
+    folder: '.',
+    files: { soul: null, memory },
+    delivered: false,
+    memoryRecord: 0,
+    skillProjects: null,
+    prior: initial,
+    resumed: true,
+    orcaRules: { ...orcaRules, delivered: false }
+  })
+  expect(resumed.memoryOnDemand).toBe(true)
+  expect(resumed.memoryText).toBeNull()
+
+  const changed = { soul, memory: '## Trips\n- private hotel' }
+  const notice = botTurnHomeUpdate(resumed, changed, new Map(), 1, true).updates.join('\n')
+  expect(notice).toContain('## Trips')
+  expect(notice).not.toContain('private hotel')
+
+  const fresh = launchedBotTurnGiven({
+    botId: 'example',
+    folder: '.',
+    files: { soul: null, memory },
+    delivered: true,
+    memoryRecord: 0,
+    skillProjects: null,
+    prior: initial,
+    resumed: false,
+    orcaRules
+  })
+  expect(fresh.memoryOnDemand).toBe(false)
 })

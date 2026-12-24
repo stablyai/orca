@@ -17,12 +17,8 @@ import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from './bot-home'
-import {
-  botMemoryGuide,
-  botMemoryOnDemand,
-  readBotHomeFiles,
-  type BotHomeFiles
-} from './bot-preamble'
+import { botMemoryGuide, botMemoryOnDemand } from './bot-memory-on-demand'
+import { readBotHomeFiles, type BotHomeFiles } from './bot-preamble'
 import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
@@ -96,13 +92,14 @@ export function launchedBotTurnGiven(launch: {
   heldKeys?: AgentSessionBotContextKeys
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
-  const memoryOnDemand = botMemoryOnDemand(files.soul)
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
   // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
   const rewound =
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
   const kept = resumed && !rewound ? prior : undefined
+  const memoryOnDemand =
+    !delivered && kept !== undefined ? kept.memoryOnDemand : botMemoryOnDemand(files.soul)
   const resumedKey = <K extends keyof AgentSessionBotContextKeys & keyof BotTurnGiven>(k: K) =>
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
