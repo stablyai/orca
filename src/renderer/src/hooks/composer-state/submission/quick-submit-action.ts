@@ -48,6 +48,7 @@ type QuickSubmitActionInput = Pick<
   | 'setCreating'
   | 'setupDecision'
   | 'showProjectRequiredError'
+  | 'smartSourceSelectionRef'
   | 'sourceIntentBlocksCreate'
   | 'sparseError'
   | 'submitFolderTarget'
@@ -82,6 +83,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     setCreating,
     setupDecision,
     showProjectRequiredError,
+    smartSourceSelectionRef,
     sourceIntentBlocksCreate,
     sparseError,
     submitFolderTarget,
@@ -171,6 +173,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(activeProjectId)
+      const sourceSelection = smartSourceSelectionRef.current
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
@@ -226,6 +229,10 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
                 }
               : {}),
             linkedWorkItem,
+            // Why: the link alone reopens on the default branch, with the PR's existing workspace selected.
+            ...(sourceSelection?.kind === 'github-pr'
+              ? { initialGitHubWorkItem: sourceSelection.item }
+              : {}),
             taskSourceContext,
             telemetrySource
           })
@@ -290,6 +297,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       setCreating,
       setupDecision,
       showProjectRequiredError,
+      smartSourceSelectionRef,
       sourceIntentBlocksCreate,
       sparseError,
       submitFolderTarget,
