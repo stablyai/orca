@@ -95,6 +95,7 @@ export function switchCreationToChat(creationId: string): void {
   const request: WorktreeCreationRequest = {
     ...entry.request,
     agentLaunchRoute: 'structured-native-chat',
+    requestedSurface: undefined,
     canSwitchToChat: false,
     startup: undefined,
     suppressTerminalFocusOnCompletion: false

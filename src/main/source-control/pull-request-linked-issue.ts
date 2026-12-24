@@ -23,10 +23,11 @@ function inferIssueProvider(
   if (provider) {
     return null
   }
-  if (meta.linkedWorkItem?.type === 'issue') {
-    if (meta.linkedWorkItem.provider === 'github' || meta.linkedWorkItem.provider === 'gitlab') {
-      return meta.linkedWorkItem.provider
-    }
+  if (
+    meta.linkedWorkItem?.type === 'issue' &&
+    (meta.linkedWorkItem.provider === 'github' || meta.linkedWorkItem.provider === 'gitlab')
+  ) {
+    return meta.linkedWorkItem.provider
   }
   const hasGitHub = isLinkedIssueNumber(meta.linkedIssue)
   const hasGitLab = isLinkedIssueNumber(meta.linkedGitLabIssue)

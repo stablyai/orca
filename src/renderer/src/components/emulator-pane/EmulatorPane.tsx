@@ -3,12 +3,14 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
+import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useEffect, useMemo } from 'react'
+import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
+import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -29,6 +31,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     loading,
     error,
     selectionRequired,
+    asksForDevice,
     attach,
     markStreamLost,
     shutdown,
@@ -53,6 +56,21 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
+  const streamsFromAndroid = scrcpyDeviceIdFromStreamUrl(previewUrl) !== null
+  const isAndroid =
+    streamsFromAndroid ||
+    devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
+  const platform = isAndroid ? 'android' : 'ios'
+  const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
+  const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
+    worktreeId,
+    deviceId,
+    deviceName: displayName,
+    sendButton,
+    sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
+  })
+  // Physical Android phones have no emulator console to fake the accelerometer with.
+  const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -78,14 +96,23 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        openPickerOnMount={asksForDevice}
+        isActive={isActive}
         onSelectDevice={(udid) => {
           setSelectedUdid(udid)
           void attach(udid)
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
-        onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate()}
+        platform={platform}
+        actions={{
+          busy,
+          onButton: pressButton,
+          onRotate: rotate,
+          onShake: canShake ? shake : undefined,
+          onScreenshot: takeScreenshot,
+          onOpenUrl: openUrl
+        }}
       />
 
       {selectionRequired && (
@@ -125,10 +152,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             loading={loading}
             isLive={isLive}
             visualOrientation={visualOrientation}
+            reportedOrientationRef={reportedOrientationRef}
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
-            onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
+            onStreamLost={streamsFromAndroid ? markStreamLost : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>
