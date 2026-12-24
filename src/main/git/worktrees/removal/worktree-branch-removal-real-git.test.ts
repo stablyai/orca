@@ -329,4 +329,25 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     await git(['symbolic-ref', 'refs/remotes/my/fork/HEAD', 'refs/remotes/my/fork/trunk'], repoPath)
     await assertProtected('trunk')
   })
+
+  it('keeps the default branch when the removed worktree has it checked out', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-default-checkout.git')
+    await git(['checkout', '-q', '-b', 'develop'], repoPath)
+    // An agent landed its work from inside the worktree, so the checkout moved to the default branch.
+    await writeFile(join(worktreePath, 'feature.txt'), 'landed\n')
+    await git(['add', 'feature.txt'], worktreePath)
+    await git(['commit', '-qm', 'landed work'], worktreePath)
+    await git(['checkout', '-q', defaultBranch], worktreePath)
+    await git(['merge', '-q', '--ff-only', 'feature'], worktreePath)
+    await git(['push', '-q', 'origin', defaultBranch], worktreePath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+
+    const result = await removeWorktree(repoPath, worktreePath, false, { deleteBranch: true })
+
+    expect(
+      (await git(['branch', '--list', '--format=%(objectname)', defaultBranch], repoPath)).trim()
+    ).toBe(head)
+    // No preservedBranch: the desktop would offer to force-delete it, or do so on its own.
+    expect(result).toEqual({ branchDeleted: false, branchDeleteOutcome: 'preserved' })
+  })
 })
