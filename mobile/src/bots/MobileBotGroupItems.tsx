@@ -1,3 +1,4 @@
+import { botItemsSummary } from './mobile-bot-sheet-copy'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
@@ -292,16 +293,7 @@ export function MobileBotGroupItems({
     )
   }
 
-  const summary = [
-    needsYouShown > 0
-      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYouShown })
-      : null,
-    working > 0
-      ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })
-      : null
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const summary = botItemsSummary(needsYouShown, working, t)
 
   const main = (
     <View style={styles.root}>

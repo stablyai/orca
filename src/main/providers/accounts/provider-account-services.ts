@@ -1,4 +1,9 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { join } from 'node:path'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { UsageHistoryRecorder } from '../../rate-limits/usage-history/usage-history-recorder'
+import { UsageLastGoodStore } from '../../rate-limits/usage-last-good/usage-last-good-store'
+import { configureExternalUsageProviders } from './external-usage-provider-config'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
@@ -63,6 +68,13 @@ export function createProviderAccountServices(
   const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
+  rateLimits.setUsageHistoryRecorder(
+    new UsageHistoryRecorder(
+      hasAppEnvironment()
+        ? join(getAppEnvironment().getPath('userData'), 'orca-usage-window-history.json')
+        : null
+    )
+  )
   // Read without the being-saved guard: the change event fires once the new method is committed.
   rateLimits.followAntigravityChatBilling(() => {
     const method = AntigravityChatAuthConfigSchema.safeParse(
@@ -156,6 +168,13 @@ export function createProviderAccountServices(
   rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
   rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
+  void rateLimits.setUsageLastGoodStore(
+    new UsageLastGoodStore(
+      hasAppEnvironment()
+        ? join(getAppEnvironment().getPath('userData'), 'orca-usage-last-good.json')
+        : null
+    )
+  )
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
     store.getSettings()
@@ -248,45 +267,7 @@ export function createProviderAccountServices(
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)
   })
-  rateLimits.setOpenCodeGoConfigResolver(
-    () => {
-      const settings = store.getSettings()
-      return {
-        sessionCookie: settings.opencodeSessionCookie,
-        workspaceIdOverride: settings.opencodeWorkspaceId
-      }
-    },
-    async () =>
-      (await import('../../opencode/accounts/opencode-go-api-key-store')).readOpenCodeGoApiKey()
-  )
-  rateLimits.setMiniMaxConfigResolver(async () => {
-    const settings = store.getSettings()
-    const { readMiniMaxApiKey } = await import('../../minimax/minimax-api-key-store')
-    const apiKey = (await readMiniMaxApiKey()) ?? ''
-    const sessionCookie = apiKey
-      ? ''
-      : ((await (await import('../../minimax/minimax-cookie-store')).readMiniMaxSessionCookie()) ??
-        '')
-    return {
-      sessionCookie,
-      groupId: settings.minimaxGroupId,
-      models: settings.minimaxUsageModels,
-      endpoint: settings.minimaxEndpoint,
-      apiKey
-    }
-  })
-  rateLimits.setZcodePlanConfigResolver(async () => {
-    const { readZcodePlanApiKey } = await import('../../zcode/zcode-plan-api-key-store')
-    return {
-      site: store.getSettings().zcodePlanSite ?? 'zai',
-      apiKey: (await readZcodePlanApiKey()) ?? ''
-    }
-  })
-  rateLimits.setDeepSeekConfigResolver(async () => {
-    const { readDeepSeekApiKey } = await import('../../deepseek/deepseek-api-key-store')
-    const resolved = await readDeepSeekApiKey()
-    return { apiKey: resolved.apiKey ?? '', source: resolved.source }
-  })
+  configureExternalUsageProviders(rateLimits, () => store.getSettings())
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)

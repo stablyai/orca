@@ -56,23 +56,25 @@ export type WorkerApprovalPrompt = {
 export function VisibleWorkerApprovals({
   rows,
   shown,
-  scope
+  scope,
+  clientOf
 }: {
   rows: readonly { key: string; ask?: PhoneAsk }[]
   shown: ReadonlySet<string>
   scope: WorkerApprovalScope
+  clientOf?: (ask: PhoneAsk) => RpcClient | null
 }) {
   useLayoutEffect(() => {
-    const coordinators = new Set<string>()
+    const coordinators = new Map<string, RpcClient | null>()
     for (const { key, ask } of rows) {
       const target = ask?.open
-      if (shown.has(key) && target && 'worker' in target && target.worker.dispatchId) {
-        coordinators.add(target.coordinator)
+      if (shown.has(key) && ask && target && 'worker' in target && target.worker.dispatchId) {
+        coordinators.set(target.coordinator, clientOf ? clientOf(ask) : scope.client)
       }
     }
     scope.setVisible(coordinators)
-  }, [scope, rows, shown])
-  useLayoutEffect(() => () => scope.setVisible(new Set()), [scope])
+  }, [scope, rows, shown, clientOf])
+  useLayoutEffect(() => () => scope.setVisible(new Map()), [scope])
   return null
 }
 
@@ -89,9 +91,12 @@ export function HeldWorkerApprovalStreams({
   useLayoutEffect(() => scope.setHeld(held), [scope, held])
   useLayoutEffect(() => () => scope.setHeld([]), [scope])
   const coordinators = useSyncExternalStore(scope.subscribe, scope.getSnapshot, scope.getSnapshot)
-  return coordinators.map((id) => (
-    <CoordinatorApprovalStream key={id} sessionId={id} client={scope.client} disabled={disabled} />
-  ))
+  return coordinators.map(
+    ({ key, id, client }) =>
+      client && (
+        <CoordinatorApprovalStream key={key} sessionId={id} client={client} disabled={disabled} />
+      )
+  )
 }
 
 export function CoordinatorApprovalStream({

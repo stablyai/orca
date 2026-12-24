@@ -237,6 +237,7 @@ export function usePhoneNeedsYouAsks({
   connectors = NO_CONNECTORS,
   pairedAsks = NO_PAIRED_ASKS,
   itemCount,
+  keyPrefix = '',
   others
 }: {
   /** The bot host's client, whose status feed says which chats wait on an approval; null while the
@@ -255,6 +256,7 @@ export function usePhoneNeedsYouAsks({
   pairedAsks?: readonly PairedServerAskCard[]
   /** Needs you items that aren't stale, unfiltered. */
   itemCount: number
+  keyPrefix?: string
   /** Other people's work, which the count leaves out; the list keeps every ask. */
   others?: BotOthersWork
 }): { asks: readonly PhoneAsk[]; count: number } {
@@ -263,7 +265,7 @@ export function usePhoneNeedsYouAsks({
   const all = useMemo(() => {
     const byDispatch = botItemsByDispatch(items ?? [])
     const seen = new Map((workers ?? []).map((row) => [row.key, row]))
-    return phoneNeedsYouAsks(
+    const rows = phoneNeedsYouAsks(
       chats ?? [],
       (dispatchId) => seen.get(`worker:${dispatchId}`) ?? null,
       (dispatchId) => byDispatch.get(dispatchId) ?? null,
@@ -272,7 +274,8 @@ export function usePhoneNeedsYouAsks({
       accessRequests ?? [],
       pairedAsks
     )
-  }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
+    return keyPrefix ? rows.map((ask) => ({ ...ask, key: `${keyPrefix}${ask.key}` })) : rows
+  }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks, keyPrefix])
   // Answered here: gone from the list and its count until the reads move on or a newer approval opens.
   const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
   const scope = useMemo(() => botOthersWorkScope(others), [others])

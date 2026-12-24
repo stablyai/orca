@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { textCollapses } from '../../../../src/shared/list-overflow'
@@ -29,18 +29,51 @@ export function MobileBotItemDescription({
   const { fontScale } = useWindowDimensions()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  const [height, setHeight] = useState(0)
+  const [measured, setMeasured] = useState<{ text: string; height: number } | null>(null)
+  const widthRef = useRef(0)
+  const height = measured?.text === text ? measured.height : 0
   const scale = (fontScale > 0 ? fontScale : 1) * textScale
   const lineHeight =
     scaledMarkdownText(markdownStyles.paragraph, scale)?.lineHeight ??
     markdownStyles.paragraph.lineHeight
   const clampedHeight = DESCRIPTION_LINES * lineHeight
   const clamps = textCollapses(height, clampedHeight, lineHeight)
+  // Ignore clamped measurements: Yoga constrains the child to maxHeight, which would unclamp it in a loop.
+  const setHeight = (nextHeight: number) => {
+    if (!open && clamps) {
+      return
+    }
+    if (!measured || measured.text !== text || Math.abs(measured.height - nextHeight) > 1) {
+      setMeasured({ text, height: nextHeight })
+    }
+  }
   return (
     // The disclosure row's height is the space under the text; without it, the header's own bottom pad.
     <View style={[styles.description, !clamps && styles.settled]}>
       <View style={!open && clamps ? [styles.clamped, { maxHeight: clampedHeight }] : undefined}>
-        <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+        <View
+          onLayout={({
+            nativeEvent: {
+              layout: { width, height }
+            }
+          }) => {
+            const previousWidth = widthRef.current
+            if (width > 0) {
+              widthRef.current = width
+            }
+            if (
+              !open &&
+              clamps &&
+              previousWidth > 0 &&
+              width > 0 &&
+              Math.abs(previousWidth - width) > 1
+            ) {
+              setMeasured(null)
+              return
+            }
+            setHeight(height)
+          }}
+        >
           <MobileNativeChatMarkdown
             content={text}
             rangeSelectable={INLINE_TEXT_SELECTION}
