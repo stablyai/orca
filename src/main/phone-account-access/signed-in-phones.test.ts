@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -76,6 +76,37 @@ it('tells a sign-out that will be lost on quitting from one that is saved', asyn
   rmSync(file)
   mkdirSync(file)
   answer = async () => true
+  expect(await phones.remove(phoneOf('ada'))).toEqual({})
+})
+
+it('keeps a saved sign-out counted as saved when a later write fails', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const file = join(root, 'orca-account-phones.json')
+  answer = async () => {
+    renameSync(file, `${file}.kept`)
+    mkdirSync(file)
+    store.noteTold('emailed', 'rtf_bob')
+    return false
+  }
+  expect(await phones.remove(phoneOf('ada'))).toEqual({ stillSignedIn: true })
+  rmSync(file, { recursive: true })
+  renameSync(`${file}.kept`, file)
+  const next = new AccountPhonesStore(root)
+  await next.load()
+  expect(next.toSignOut('ada')).toEqual(['rtf_ada'])
+})
+
+it('owes nothing for a phone signed out by another ask during the last save', async () => {
+  answer = async () => false
+  const retrySave = store.retrySave.bind(store)
+  let saves = 0
+  vi.spyOn(store, 'retrySave').mockImplementation(async () => {
+    saves += 1
+    if (saves === 2) {
+      await store.signedOut('rtf_ada')
+    }
+    return retrySave()
+  })
   expect(await phones.remove(phoneOf('ada'))).toEqual({})
 })
 

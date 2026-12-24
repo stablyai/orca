@@ -26,8 +26,9 @@ export class AccountPhonesStore {
   private removed: z.infer<typeof Saved>['removed'] = []
   private readonly told: Record<'announced' | 'emailed', string[]> = { announced: [], emailed: [] }
   private loaded: Promise<void> | null = null
-  // Whether the newest write reached the disk.
-  private writes: Promise<boolean> = Promise.resolve(true)
+  private writes: Promise<void> = Promise.resolve()
+  // Removed phones in the file itself; a failed write leaves the last one in place.
+  private removedOnDisk: readonly string[] = []
   private unsaved = false
   // A file that could not be read is read again, and never written over.
   private unreadable = false
@@ -42,6 +43,7 @@ export class AccountPhonesStore {
       .then(
         ({ removed, announced, emailed }) => {
           this.unreadable = false
+          this.removedOnDisk = removed.map(({ sessionId }) => sessionId)
           const again = this.removedSessionIds()
           this.removed.unshift(...removed.filter((phone) => !again.includes(phone.sessionId)))
           this.told.announced.unshift(...announced)
@@ -64,8 +66,8 @@ export class AccountPhonesStore {
     return this.removed.map(({ sessionId }) => sessionId)
   }
 
-  /** Removed at once in memory; resolves to whether that was saved. */
-  remove({ accountId, sessionId }: { accountId: string; sessionId: string }): Promise<boolean> {
+  /** Removed at once in memory; resolves once a save was tried. */
+  remove({ accountId, sessionId }: { accountId: string; sessionId: string }): Promise<void> {
     if (!this.removedSessionIds().includes(sessionId)) {
       this.removed = [...this.removed, { accountId, sessionId, signedOut: false }].slice(-MAX_KEPT)
     }
@@ -96,12 +98,17 @@ export class AccountPhonesStore {
     void this.save()
   }
 
-  /** Writes again what an earlier write could not. False while something is still unsaved. */
-  retrySave(): Promise<boolean> {
+  /** Whether this removal outlives a restart. */
+  isRemovalSaved(sessionId: string): boolean {
+    return this.removedOnDisk.includes(sessionId)
+  }
+
+  /** Writes again what an earlier write could not. */
+  retrySave(): Promise<void> {
     return this.unsaved ? this.save() : this.writes
   }
 
-  private save(): Promise<boolean> {
+  private save(): Promise<void> {
     this.unsaved = true
     this.writes = this.writes
       .then(() => this.load())
@@ -110,17 +117,16 @@ export class AccountPhonesStore {
           throw new Error('the saved phones could not be read')
         }
         this.unsaved = false
+        const written = this.removedSessionIds()
         await writeSecureFileAsync(
           this.path,
           JSON.stringify({ removed: this.removed, ...this.told }),
-          { durable: 'compatible' }
+          { durable: 'compatible', onPublished: () => (this.removedOnDisk = written) }
         )
-        return true
       })
       .catch((error: unknown) => {
         this.unsaved = true
         console.warn('[phone-access] could not save the removed phones', error)
-        return false
       })
     return this.writes
   }

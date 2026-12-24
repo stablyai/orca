@@ -73,10 +73,14 @@ export class SignedInPhones {
     this.deps.endPhones([phone.sessionId])
     await written
     await this.signOutRemoved()
+    await store.retrySave()
     if (!store.toSignOut(phone.accountId).includes(phone.sessionId)) {
       return {}
     }
-    return { stillSignedIn: true, ...((await store.retrySave()) ? {} : { signOutUnsaved: true }) }
+    return {
+      stillSignedIn: true,
+      ...(store.isRemovalSaved(phone.sessionId) ? {} : { signOutUnsaved: true })
+    }
   }
 
   async signOutRemoved(): Promise<void> {
