@@ -18,7 +18,10 @@ export function prepareLaunch(name: string, command: string[], cwd: string): Pre
     new RuntimeClientError('invalid_argument', `Couldn't start ${program}: ${why}`)
   let launch: PreparedLaunch
   try {
-    launch = prepareMcpCommandLaunch({ command: program, args, env: { [name]: '' } }, cwd)
+    // An agent's nested `orca` keeps its session's profile, as `orca mcp connect` does.
+    launch = prepareMcpCommandLaunch({ command: program, args, env: { [name]: '' } }, cwd, {
+      preserveUserDataPath: true
+    })
   } catch (error) {
     throw refuse(error instanceof Error ? error.message : String(error))
   }
@@ -101,10 +104,12 @@ export async function runWithSecret(
     })
     return { closed, finish }
   })
-  // Ctrl+C already reaches the child through the terminal's process group.
+  // Ctrl+C already reaches the child through the terminal's process group; Orca waits for its exit.
+  const onSigint = (): void => {}
   const onSigterm = (): void => {
     child.kill('SIGTERM')
   }
+  process.on('SIGINT', onSigint)
   process.on('SIGTERM', onSigterm)
   try {
     const code = await new Promise<number>((resolve) => {
@@ -124,6 +129,7 @@ export async function runWithSecret(
     drains.forEach(({ finish }) => finish())
     return code
   } finally {
+    process.off('SIGINT', onSigint)
     process.off('SIGTERM', onSigterm)
   }
 }
