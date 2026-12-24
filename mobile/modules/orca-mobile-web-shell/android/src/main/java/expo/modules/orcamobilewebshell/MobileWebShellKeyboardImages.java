@@ -20,6 +20,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -35,8 +38,10 @@ final class MobileWebShellKeyboardImages {
   // Mirrors CLIPBOARD_IMAGE_MAX_SOURCE_BYTES in src/shared/clipboard/clipboard-image.ts.
   private static final int MAX_BYTES = 18 * 1024 * 1024;
   private static final long READ_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
-  // A thread per image, so a provider that never answers holds up only itself.
-  private static final ExecutorService READERS = Executors.newCachedThreadPool();
+  // A thread per image, so a provider that never answers holds up only itself. Capped because such
+  // a read can ignore its cancel and keep its thread, so it counts until the provider returns.
+  private static final ExecutorService READERS =
+      new ThreadPoolExecutor(0, 4, 60, TimeUnit.SECONDS, new SynchronousQueue<>());
   // One thread, so images reach the page in the order the keyboard committed them.
   private static final ExecutorService DELIVERY = Executors.newSingleThreadExecutor();
   private static final AtomicInteger CONNECTIONS = new AtomicInteger();
@@ -85,7 +90,21 @@ final class MobileWebShellKeyboardImages {
       }
     }
     long deadline = System.nanoTime() + READ_TIMEOUT_NANOS;
-    Future<String> script = READERS.submit(() -> pasteScript(view, uri, connection));
+    Future<String> script;
+    try {
+      script =
+          READERS.submit(
+              () -> {
+                String paste = pasteScript(view, uri, connection);
+                // get() returns a finished result however late it asks, so judge lateness here.
+                if (System.nanoTime() - deadline >= 0) throw new TimeoutException("Read too slow");
+                return paste;
+              });
+    } catch (RejectedExecutionException error) {
+      Log.w("OrcaKeyboardImage", "Keyboard image refused: every reader is busy", error);
+      if (granted) content.releasePermission();
+      return false;
+    }
     DELIVERY.execute(
         () -> {
           try {
