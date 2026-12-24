@@ -109,6 +109,9 @@ function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }
 
 type CardSide = 'left' | 'right' | 'top'
 
+// The card's width, its gap from the row and the window's edge.
+const SIDE_ROOM = 256 + 12 + 8
+
 const CHAT_LOOK = ['--chat-font-family', '--chat-font-size', '--chat-ui-font-size'] as const
 
 type CardPlace = { side: CardSide; look: React.CSSProperties }
@@ -124,10 +127,8 @@ function cardPlace(row: HTMLElement): CardPlace {
       return value ? [[name, value]] : []
     })
   )
-  // The card's width, which follows the chat's label size, its gap from the row and the window's edge.
-  const room = (256 * (Number.parseFloat(look['--chat-ui-font-size'] ?? '') || 14)) / 14 + 12 + 8
   return {
-    side: window.innerWidth - right >= room ? 'right' : left >= room ? 'left' : 'top',
+    side: window.innerWidth - right >= SIDE_ROOM ? 'right' : left >= SIDE_ROOM ? 'left' : 'top',
     look
   }
 }
@@ -167,12 +168,13 @@ export function WorkerDockRowHoverCard({
           align={side === 'top' ? 'end' : 'start'}
           sideOffset={side === 'top' ? 4 : 12}
           collisionPadding={8}
-          variant="row-details"
+          variant="chat-row-details"
           // The list closes when the pointer leaves it, so the card is never somewhere to go.
-          className="native-chat-appearance pointer-events-none bg-popover"
-          style={look}
+          className="pointer-events-none"
         >
-          <WorkerDockRowDetailsCard details={details} />
+          <div className="native-chat-appearance text-xs leading-4" style={look}>
+            <WorkerDockRowDetailsCard details={details} />
+          </div>
         </HoverCardContent>
       ) : null}
     </HoverCard>
