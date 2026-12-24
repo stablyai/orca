@@ -208,6 +208,18 @@ describe('JIT terminal daemon switch', () => {
     }
   )
 
+  it('leaves orca serve on its earlier daemon even with the file on disk', async () => {
+    const argv = [...process.argv]
+    process.argv.push('--serve')
+    try {
+      const staged = at100('linux-daemon-v2')
+      const served = await boot({ platform: 'linux', jitDaemon: true, staged })
+      expect(served.daemonRuntime('daemon-entry.js')).toBeNull()
+    } finally {
+      process.argv = argv
+    }
+  })
+
   it('stops after its own failures without stopping the other helpers', async () => {
     const app = await boot({
       platform: 'linux',

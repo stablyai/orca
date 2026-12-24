@@ -5,10 +5,7 @@ import {
   compareAppVersions,
   isValidAppVersion
 } from '../../shared/app-lifecycle/identity/app-version'
-import {
-  DAEMON_JIT_HELPERS,
-  DAEMON_JIT_RUNTIME_NAME
-} from '../../shared/runtime/desktop-bun-aot-runtime'
+import { DAEMON_JIT_RUNTIME_NAME } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import { readProcessCommandLine } from '../daemon/endpoint/identity/daemon-process-inspection'
@@ -21,6 +18,7 @@ import {
 import { resolveBunAotTarget, sanitizeBunAotTelemetryErrorCode } from './bun-aot-runtime-download'
 import { findLiveDaemonPinnedBunAotVersions } from './bun-aot-runtime-prune'
 import {
+  daemonJitHelper,
   daemonJitSelection,
   onStagedBunAotPolicyFetched,
   setInstalledDaemonJitPath
@@ -94,7 +92,7 @@ export function startDaemonJitDelivery(): void {
   const environment = getAppEnvironment()
   const userDataPath = environment.getPath('userData')
   const appVersion = environment.getVersion()
-  const helper = DAEMON_JIT_HELPERS[process.platform]
+  const helper = daemonJitHelper()
   // Only Linux releases publish the file.
   if (process.platform !== 'linux' || !helper || !resolveBunAotTarget()) {
     return
@@ -102,6 +100,7 @@ export function startDaemonJitDelivery(): void {
   const stop = new AbortController()
   const inFlight = new Map<string, Promise<void>>()
   let timer: ReturnType<typeof setTimeout> | null = null
+  let pendingVersion: string | null = null
 
   const install = async (version: string, isWanted: () => boolean): Promise<void> => {
     const installPath = daemonJitInstallPath(userDataPath, version)
@@ -154,6 +153,22 @@ export function startDaemonJitDelivery(): void {
     return next
   }
 
+  /** The offered update's file may not be published yet, so it stays pending until installed. */
+  const installPending = async (): Promise<void> => {
+    const version = pendingVersion
+    const isWanted = (): boolean => pendingVersion === version && daemonJitSelection() !== 'off'
+    if (!version || !isWanted()) {
+      return
+    }
+    await installOnce(version, isWanted)
+    if (
+      pendingVersion === version &&
+      (await isCheckedDaemonJitRuntime(daemonJitInstallPath(userDataPath, version)))
+    ) {
+      pendingVersion = null
+    }
+  }
+
   const reconcile = async (): Promise<void> => {
     const current = normalizeTagToVersion(appVersion)
     const selection = daemonJitSelection()
@@ -183,7 +198,9 @@ export function startDaemonJitDelivery(): void {
     timer = setTimeout(
       () => {
         timer = null
-        void reconcile().catch(() => {})
+        void reconcile()
+          .then(installPending)
+          .catch(() => {})
       },
       QUIET_DELAY_MS + Math.floor(Math.random() * QUIET_JITTER_MS)
     )
@@ -200,10 +217,10 @@ export function startDaemonJitDelivery(): void {
       isValidAppVersion(version) &&
       channel !== null &&
       releaseAssetPolicyChannelForAppVersion(version) === channel &&
-      version !== normalizeTagToVersion(appVersion) &&
-      daemonJitSelection() !== 'off'
+      version !== normalizeTagToVersion(appVersion)
     ) {
-      await installOnce(version, () => daemonJitSelection() !== 'off')
+      pendingVersion = version
+      await installPending()
     }
   }
   environment.onWillQuit(() => {

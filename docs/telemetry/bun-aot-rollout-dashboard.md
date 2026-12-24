@@ -51,7 +51,7 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 - Quitting, idle stops and planned restarts are not `exited`. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
 - `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
 - `daemon_build` says which Bun build a daemon row is about: `jit` is the fast one behind the `*-daemon-v2` switches, `aot` the slow one. Bun rows without it come from apps that only had the slow one. A Node row carries it only when Node took over from that build.
-- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is not downloaded yet). In builds with a `*-daemon-v2` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
+- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v2` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
 
 **Failed starts**
 
@@ -217,10 +217,10 @@ Never turn these two on (CI rejects it): every app that reads them has the slow 
 
 ### Fast terminal daemon on Linux
 
-`linux-daemon-v2` runs the terminal daemon on `orca-daemon-runtime`, a Bun build with its JIT. Without an entry it stays off, even for people who opted in. The other helpers and the provider relay do not use it.
+`linux-daemon-v2` runs the terminal daemon on `orca-daemon-runtime`, a Bun build with its JIT. Without an entry it stays off, even for people who opted in. The other helpers and the provider relay do not use it, and neither does `orca serve`.
 
 - **Only selected installs download it**, about 37 MB (92 MB on disk), 15-60 s after start and again after each policy check until it succeeds. The daemon that is already running stays, so the first one after someone is selected is usually still Node.
-- **The file is added to a release after it is published**, by `publish-daemon-jit-runtime.yml`. Until then selected people report `no_binary` and stay on Node. Run that workflow by hand for a tag if the file is missing.
+- **The file is added to a release after it is published**, by `publish-daemon-jit-runtime.yml`. Until then selected people report `no_binary` and stay on Node. The app tries again after each policy check, also for an update it has been offered. Run that workflow by hand for a tag if the file is missing.
 - **The app tries the file in the background before any terminal uses it.** A file that does not run or is the wrong version is deleted, `download_failed` has `error_code` `self_check_failed`, and that install does not try that version again.
 - **One failed start also turns it off** for that app version on that install. `auto_disabled` then has an `error_code` that starts with `jit_daemon_`. The other helpers are not affected, and their failures do not affect it. A file that passed the check and then hangs delays the first terminal by about 4 s, once per version.
 - **Killing it or opting out** leaves a running daemon alone. The next one is Node, and the file is deleted once no daemon uses it.
