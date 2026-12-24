@@ -184,8 +184,7 @@ function createClaudeAdapter(
     atRestDiscovery: claudeAtRestDiscovery(deps),
     onLifecycleEvent: context.deliverLifecycle,
     logger: deps.logger,
-    onChildWorkEvidence: (sessionId, evidence, producer) =>
-      host()?.publishChildWorkEvidence(sessionId, evidence, producer),
+    onChildWorkEvidence: (...args) => host()?.publishChildWorkEvidence(...args),
     onDispatchSettledLate: followUps.onDispatchSettledLate,
     onUserRenamed: nameChatFromClaudeRename({
       naming: deps.conversationNaming,

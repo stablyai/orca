@@ -66,8 +66,12 @@ export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
   liveWork: readonly (LiveBackgroundWorkSummary | undefined)[],
-  capExpired: boolean
+  capExpired: boolean,
+  closedItsChat = false
 ) {
+  if (!closedItsChat && liveWork.some((work) => work?.interruptedFor?.has(sent.itemId))) {
+    return { outcome: 'failure' as const, message: '', interrupted: true as const }
+  }
   const { items } = journal
   const steered = new Set(
     journal.submissions.flatMap((s) =>
@@ -115,9 +119,14 @@ export function resolveRunBackgroundWork(
   const waitingSince = opened && { epoch: journal.cursor.epoch, sequence: opened.sequence }
   const active =
     chain.some((e) => e.turn.state === 'running') ||
-    liveWork.some((work) => hasBackgroundWorkSince(work, waitingSince))
+    liveWork.some(
+      (work) => hasBackgroundWorkSince(work, waitingSince) || work?.owedTo?.has(sent.itemId)
+    )
   if (active && !capExpired) {
     return { waitingSince }
+  }
+  if (!closedItsChat && liveWork.some((work) => work?.unattributedFor?.has(sent.itemId))) {
+    return { unavailable: 'unattributed' as const }
   }
   const last = chain.at(-1)!
   const lastOutcome =

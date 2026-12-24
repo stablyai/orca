@@ -55,22 +55,26 @@ export class ClaudeToolOriginRegistry {
   }
 
   rememberTurn(opened?: ClaudeCurrentTurn | null): void {
-    if (opened?.originTurnItemId) {
-      const turnItemId = agentJournalItemKey(claudeCurrentTurnIdentity(opened))
-      this.turnOrigins.set(
-        turnItemId,
-        this.turnOrigins.get(opened.originTurnItemId) ?? opened.originTurnItemId
-      )
+    if (!opened) {
+      return
+    }
+    const turnItemId = agentJournalItemKey(claudeCurrentTurnIdentity(opened))
+    if (opened.originTurnItemId) {
+      this.turnOrigins.set(turnItemId, this.rootOf(opened.originTurnItemId))
+    } else {
+      this.turnOrigins.delete(turnItemId)
     }
   }
 
-  resolveOrigin = (taskId: string, toolUseId?: string): string | undefined => {
-    const launch =
-      toolUseId !== undefined && this.topLevel.has(toolUseId)
-        ? this.topLevel.get(toolUseId)
-        : this.savedOrigin?.(taskId, toolUseId)
-    return launch ? (this.turnOrigins.get(launch) ?? launch) : undefined
+  rootOf(turnItemId: string): string {
+    return this.turnOrigins.get(turnItemId) ?? turnItemId
   }
+
+  // A resumed turn can gain or lose its origin before the task's reply arrives.
+  launchOf = (taskId: string, toolUseId?: string): string | undefined =>
+    toolUseId !== undefined && this.topLevel.has(toolUseId)
+      ? this.topLevel.get(toolUseId)
+      : this.savedOrigin?.(taskId, toolUseId)
 
   /** Null means a root-owned or unseen call. */
   childOwnerRef(toolUseId: string): string | null {
