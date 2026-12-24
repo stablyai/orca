@@ -349,8 +349,7 @@ export function MobileNativeChatView({
           {...{ agent, sessionOptions, contextUsage }}
           {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
-          {...offlineQueue.composerLock}
+          {...{ dictationMode, onMicPressIn, onMicPressOut, ...offlineQueue.composerLock }}
           sendDisabled={offlineQueue.unconfirmed || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}

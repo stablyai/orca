@@ -116,15 +116,17 @@ export function useHomeChatConfirmation(scope: {
       }
     })
   )
-  const scopeOf = (tabId: string) => mobileNativeChatScopeKey(hostId, worktreeId, tabId)
+  const scopeOf = (tabId: string) =>
+    hostId ? mobileNativeChatScopeKey(hostId, worktreeId, tabId) : null
   const gatherDraft = useEffectEvent((checked: Target, draftTo: MobileSessionTab) => {
     const tabIds = shown.current?.target === checked ? shown.current.tabIds : []
     const own = readMobileNativeChatDraftInputs(scopeOf(draftTo.id))
     const keepPick =
       tabIds.at(-1) === draftTo.id && Boolean(own.targetSelection || own.targetSelectionTouched)
     for (const from of tabIds) {
-      if (hostId && from !== draftTo.id) {
-        moveDraft(scopeOf(from)!, scopeOf(draftTo.id)!, keepPick)
+      const [source, destination] = [scopeOf(from), scopeOf(draftTo.id)]
+      if (source && destination && from !== draftTo.id) {
+        moveDraft(source, destination, keepPick)
       }
     }
     shown.current = { target: checked, tabIds: withLast(tabIds, draftTo.id) }
