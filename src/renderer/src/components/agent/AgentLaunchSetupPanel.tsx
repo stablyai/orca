@@ -343,7 +343,6 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       ) : null}
                       {[
                         ...modelRows.rows.map(renderModelRow),
-                        ...modelRows.legacyRows.map(renderModelRow),
                         <AgentPickerLegacyModelsToggle
                           key="legacy-toggle"
                           total={modelRows.legacyCount}
@@ -351,7 +350,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                           disabled={disabled}
                           selection="palette"
                           onToggle={toggleLegacy}
-                        />
+                        />,
+                        ...modelRows.legacyRows.map(renderModelRow)
                       ]}
                     </>
                   )}

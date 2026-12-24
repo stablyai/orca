@@ -20,6 +20,7 @@ import type { RepoSlice, RepoUpdate } from './repo-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
+import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }
@@ -158,7 +159,7 @@ export function createRepoUpdateActions(
                   await callRuntimeRpc<{ repo: Repo }>(
                     target,
                     'repo.update',
-                    { repo: projectId, updates: sanitizedUpdates },
+                    { repo: projectId, updates: repoUpdateForRuntimeRpc(sanitizedUpdates) },
                     { timeoutMs: 15_000 }
                   )
                 ).repo

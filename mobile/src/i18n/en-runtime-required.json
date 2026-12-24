@@ -403,6 +403,8 @@
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -529,6 +531,16 @@
     "items": {
       "activity": {
         "startedAfterActor": "started:"
+      },
+      "chat": {
+        "card": {
+          "itemsAdded_one": "{{count}} item added",
+          "itemsAdded_other": "{{count}} items added",
+          "itemsDone_one": "{{count}} item done",
+          "itemsDone_other": "{{count}} items done",
+          "itemsUpdated_one": "{{count}} item updated",
+          "itemsUpdated_other": "{{count}} items updated"
+        }
       },
       "needYouCount_one": "{{count}} item needs you",
       "needYouCount_other": "{{count}} items need you",
@@ -815,6 +827,10 @@
       "settledWebSearch_one": "Searched the web {{count}} time",
       "settledWebSearch_other": "Searched the web {{count}} times"
     },
+    "turnEffects": {
+      "remembered_one": "{{count}} thing remembered",
+      "remembered_other": "{{count}} things remembered"
+    },
     "turnStatus": {
       "seconds_one": "{{count}}s",
       "seconds_other": "{{count}}s"
@@ -853,6 +869,10 @@
       "botRequest": {
         "asked": "Asked",
         "handedTo": "Handed to"
+      },
+      "botRuns": {
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
       },
       "connectorAsker": {
         "earlierMessages_one": "{{count}} earlier message in the thread",
