@@ -32,6 +32,11 @@ export function browserExtensionFailureMessage(
       return t('settings.browser.extensions.failure.alreadyAdded', '{{name}} is already added', {
         name: failure.name
       })
+    case 'install-list-unreadable':
+      return t(
+        'settings.browser.extensions.failure.installListUnreadable',
+        "Couldn't read the extension list. Try again."
+      )
   }
   return result.error
 }
