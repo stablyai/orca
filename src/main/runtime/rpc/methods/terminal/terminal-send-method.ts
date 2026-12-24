@@ -1,4 +1,8 @@
 import {
+  reserveTerminalSendInput,
+  type MobileInputFloorClaimHolder
+} from './terminal-mobile-input-floor'
+import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
@@ -11,14 +15,12 @@ import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
-  commitMobileInputFloorClaim,
   getTerminalSendGuardRefusedReason,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
+  terminalSendAfterWrite,
   resolveMobileFloorClientId,
-  reserveTerminalSendInput,
-  validateMobileQueryReplyClientId,
-  type MobileInputFloorClaimHolder
+  validateMobileQueryReplyClientId
 } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
 import {
@@ -70,15 +72,14 @@ export const TERMINAL_SEND_METHODS = [
       ) => {
         const inputSource = terminalInputSourceForClient(params.client, caller)
         await assertTerminalSendTextsWithinLimit(params)
-        if (params.text) {
-          await assertLegacyAiVaultResumeCommandAllowed(params.text, () =>
-            runtime.ensureStructuredAgentSessionHost()
-          )
-        }
-        if (params.resolvedLaunchDraft?.text) {
-          await assertLegacyAiVaultResumeCommandAllowed(params.resolvedLaunchDraft.text, () =>
-            runtime.ensureStructuredAgentSessionHost()
-          )
+        for (const text of [params.text, params.resolvedLaunchDraft?.text]) {
+          if (text) {
+            await assertLegacyAiVaultResumeCommandAllowed(
+              text,
+              () => runtime.ensureStructuredAgentSessionHost(),
+              () => runtime.resolveTerminalResumeScopeForHandle?.(params.terminal)
+            )
+          }
         }
         const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
         const queryReplyClientId = validateMobileQueryReplyClientId(
@@ -219,6 +220,12 @@ export const TERMINAL_SEND_METHODS = [
           reserveReply
         )
         const answered = observeQuestionAnswerSend(params, runtime)
+        const afterWrite = terminalSendAfterWrite(
+          runtime,
+          params,
+          mobileFloorClientId,
+          mobileFloorClaim
+        )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
@@ -227,6 +234,7 @@ export const TERMINAL_SEND_METHODS = [
                 inputKind: 'driving',
                 inputSource,
                 beforeWrite,
+                ...(afterWrite ? { afterWrite } : {}),
                 observationSignal: signal,
                 ...(orchestrationMutation
                   ? {
@@ -258,9 +266,7 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
-                  ...(params.inputKind !== 'query-reply' && mobileFloorClientId
-                    ? { afterWrite: () => commitMobileInputFloorClaim(mobileFloorClaim) }
-                    : {})
+                  ...(afterWrite ? { afterWrite } : {})
                 }
               )
         } catch (error) {

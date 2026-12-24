@@ -17,6 +17,7 @@ export function HostAgentCliUpdateRow(props: {
   updatedTo: string | undefined
   online: boolean
   onUpdate: () => void
+  copiedCommand: string | undefined
   onCopy: (command: string) => void
   onOpenFailure: () => void
 }) {
@@ -116,6 +117,8 @@ export function HostAgentCliUpdateRow(props: {
   }
   if (manual) {
     const { command } = manual
+    const copied = command === props.copiedCommand
+    const CopyIcon = copied ? Check : Copy
     // People read a command before they run it, so it wraps instead of truncating.
     return (
       <ListRow
@@ -125,10 +128,14 @@ export function HostAgentCliUpdateRow(props: {
         subtitleMono
         subtitleLines={4}
         onPress={() => props.onCopy(command)}
-        accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', { command })}
+        accessibilityLabel={
+          copied
+            ? t('common.copied', 'Copied')
+            : t('host.updates.copyCommand', 'Copy {{command}}', { command })
+        }
         accessory={
           <Pressable hitSlop={8} onPress={() => props.onCopy(command)}>
-            <Copy size={17} color={colors.textSecondary} />
+            <CopyIcon size={17} color={colors.textSecondary} />
           </Pressable>
         }
       />

@@ -38,7 +38,7 @@ import {
 } from './orcad-lock-clone-machine'
 import {
   MAX_ORCAD_LOCK_BYTES,
-  readBoundedLockFile,
+  readLockEntry,
   reclaimAndPublish,
   unlinkQuietly,
   type OrcadLockRecoveryOwner
@@ -182,8 +182,28 @@ export function acquireOrcadInstanceLock(
         : undefined,
       onExclusivityLost: hooks.onExclusivityLost ?? (() => {})
     })
-  if (publish()) {
-    return lockFor()
+  let existingContents: string | null = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (publish()) {
+      return lockFor()
+    }
+    const entry = readLockEntry(lockPath)
+    if (entry.state === 'present') {
+      existingContents = entry.record
+      break
+    }
+    if (entry.state === 'unreadable') {
+      throw new OrcadInstanceLockError(
+        'orcad_instance_lock_unreadable',
+        `The orcad instance lock at ${lockPath} is unreadable or larger than ${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder has exited. Stop orcad and remove the stale lock manually.`
+      )
+    }
+  }
+  if (existingContents === null) {
+    throw new OrcadInstanceLockError(
+      'orcad_instance_lock_held',
+      `The orcad instance lock at ${lockPath} changed hands during acquisition. Retry.`
+    )
   }
 
   const dataRootIsLocal = (): boolean =>
@@ -216,17 +236,6 @@ export function acquireOrcadInstanceLock(
           namespaceEnded(owner, 'recovery-owner'))
       )
     }
-  }
-
-  const existingContents = readBoundedLockFile(lockPath)
-  if (existingContents === null) {
-    // Unreadable records cannot prove their holder exited.
-    throw new OrcadInstanceLockError(
-      'orcad_instance_lock_unreadable',
-      `The orcad instance lock at ${lockPath} is unreadable or larger than ` +
-        `${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder ` +
-        'has exited. Stop orcad and remove the stale lock manually.'
-    )
   }
   const existing = parseOrcadInstanceLockRecord(existingContents)
   if (!existing) {

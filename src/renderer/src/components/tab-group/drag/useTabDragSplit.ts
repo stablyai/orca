@@ -26,7 +26,7 @@ import { useTabDragHoverPreview, type HoveredTabDropTarget } from './tab-drag-ho
 import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
 import { useHeldTabDragEnd } from './use-held-tab-drag-end'
-import { dropTabOutsideWindow } from './tab-window-drop'
+import { useTabWindowDrag } from './use-tab-window-drag'
 import { appStoreActions } from '@/store/actions'
 
 // Allow click jitter because tab activation waits until pointerup.
@@ -77,6 +77,7 @@ export function useTabDragSplit({
   onDragStart: (event: DragStartEvent) => void
   sensors: ReturnType<typeof useSensors>
   setDragRootNode: (node: HTMLDivElement | null) => void
+  setTabPreviewNode: (node: HTMLDivElement | null) => void
 } {
   const dropUnifiedTab = appStoreActions.dropUnifiedTab
   const [activeDrag, setActiveDrag] = useState<TabDragItemData | null>(null)
@@ -88,6 +89,8 @@ export function useTabDragSplit({
     [worktreeId]
   )
   const clearDragStateRef = useRef<() => void>(() => {})
+  const { setTabPreviewNode, isTabOutsideRef, followTab, dropTab, endTabFollow } =
+    useTabWindowDrag()
   const tabInsertion = useHoveredTabInsertion(isTabDragData, getDragPointer)
   const {
     acquireWebviewDragPassthrough,
@@ -121,6 +124,7 @@ export function useTabDragSplit({
     worktreeId,
     preDragActivationSnapshotRef,
     dragGeometryRef,
+    isTabOutsideRef,
     tabInsertion
   })
 
@@ -129,17 +133,19 @@ export function useTabDragSplit({
   // Why memoized: fresh options rebuild every tab's drag listeners and wake every tab through dnd-kit's context.
   const pointerSensorOptions = useMemo<TabDragPointerSensorOptions>(
     () => ({
-      onWindowDrop: dropTabOutsideWindow,
+      onWindowDrop: dropTab,
+      onPointerMove: followTab,
       activationConstraint: { distance: activationDistance },
       ...(holdDragEnd ? { onHoldEnd: holdDragEnd } : {})
     }),
-    [activationDistance, holdDragEnd]
+    [activationDistance, dropTab, followTab, holdDragEnd]
   )
   const pointerSensor = useSensor(TabDragPointerSensor, pointerSensorOptions)
   const sensors = useSensors(pointerSensor)
 
   const clearDragState = useCallback(() => {
     tabDragActiveRef.current = false
+    endTabFollow()
     releaseWebviewDragPassthrough()
     releaseMissedEndFallback()
     setActiveDrag(null)
@@ -149,6 +155,7 @@ export function useTabDragSplit({
     dragGeometryRef.current = null
   }, [
     clearHoveredDropTarget,
+    endTabFollow,
     releaseMissedEndFallback,
     releaseWebviewDragPassthrough,
     tabInsertion
@@ -271,6 +278,7 @@ export function useTabDragSplit({
     onDragOver,
     onDragStart,
     sensors,
-    setDragRootNode
+    setDragRootNode,
+    setTabPreviewNode
   }
 }
