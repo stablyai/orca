@@ -79,6 +79,7 @@
     "check:terminal-parking-ownership-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-terminal-parking-ownership-ratchet.mjs",
     "check:worktree-id-composer-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs",
     "check:bot-card-field-reader-ratchet": "node config/scripts/static-analysis/ratchets/native-chat/check-bot-card-field-reader-ratchet.mjs",
+    "check:asserted-rpc-reply-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-asserted-rpc-reply-ratchet.mjs",
     "check:direct-link-open-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-direct-link-open-ratchet.mjs",
     "check:e2e-typecheck-ratchet": "node config/scripts/typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs",
     "check:runtime-electron-ratchet": "node config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs",
