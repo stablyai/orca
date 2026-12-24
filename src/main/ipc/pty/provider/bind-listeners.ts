@@ -30,14 +30,20 @@ export function bindProviderListeners(session: PtyIpcSession): void {
   // Daemon death invalidates every session; notify background panes too so they can remount (STA-2373).
   setLocalWriteUnavailableUnsub(
     localProvider.onWriteUnavailable?.((payload) => {
-      // Before the window check: a headless host has no window, only remote streams.
-      publishPtyEndpointLoss(payload.id)
-      session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
+      // The endpoint outlives closed input; loss would remount every viewer onto the same dead input.
+      if (!payload.inputClosed) {
+        // Before the window check: a headless host has no window, only remote streams.
+        publishPtyEndpointLoss(payload.id)
+        session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
+      }
       const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
       if (!slot || !windowHearsPty(payload.id)) {
         return
       }
-      slot.webContents.send('pty:writeUnavailable', { id: payload.id })
+      slot.webContents.send('pty:writeUnavailable', {
+        id: payload.id,
+        inputClosed: payload.inputClosed
+      })
     }) ?? null
   )
 

@@ -70,7 +70,8 @@ export function MobileSessionSurface({
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller
   const latestChatTabScope: BotChatTabScope = {
-    homeChatId: routeBot?.bot.chatSessionId,
+    client: controller.client,
+    routeBot,
     sessionTabs: controller.sessionTabs,
     activeSessionTabId: controller.activeSessionTabId,
     switchSessionTab: controller.switchSessionTab,
