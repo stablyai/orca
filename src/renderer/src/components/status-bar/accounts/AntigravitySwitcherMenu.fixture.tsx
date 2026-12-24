@@ -24,8 +24,7 @@ function antigravityLimits(
   geminiPercent: number,
   claudePercent: number,
   account: { id: string | null; email: string | null } | undefined,
-  updatedAgoMs = 5 * 60_000,
-  chatBilledMethod?: 'gemini-api-key' | 'agent-platform'
+  updatedAgoMs = 5 * 60_000
 ): ProviderRateLimits {
   return {
     provider: 'antigravity',
@@ -68,9 +67,22 @@ function antigravityLimits(
     usageMetadata: {
       source: 'cli',
       attemptedSources: ['cli'],
-      ...(chatBilledMethod ? { chatBilledMethod } : {}),
       ...(account ? { account } : {})
     }
+  }
+}
+
+function chatBilledLimits(
+  chatBilledMethod: 'gemini-api-key' | 'agent-platform'
+): ProviderRateLimits {
+  return {
+    provider: 'antigravity',
+    session: null,
+    weekly: null,
+    updatedAt: NOW - 5 * 60_000,
+    error: null,
+    status: 'unavailable',
+    usageMetadata: { chatBilledMethod }
   }
 }
 
@@ -105,13 +117,13 @@ function buildFixture({
   chatBilledMethod?: 'gemini-api-key' | 'agent-platform'
 }) {
   const active = accounts[0]
-  const activeLimits = antigravityLimits(
-    active?.geminiPercent ?? 100,
-    active?.claudePercent ?? 0,
-    active ? { id: active.id, email: active.email } : { id: null, email: 'kelvin@example.com' },
-    5 * 60_000,
-    chatBilledMethod
-  )
+  const activeLimits = chatBilledMethod
+    ? chatBilledLimits(chatBilledMethod)
+    : antigravityLimits(
+        active?.geminiPercent ?? 100,
+        active?.claudePercent ?? 0,
+        active ? { id: active.id, email: active.email } : { id: null, email: 'kelvin@example.com' }
+      )
   const antigravityAccounts: AntigravityAccountUsage[] = accounts.map((account, index) => ({
     accountId: account.id,
     email: account.email,
