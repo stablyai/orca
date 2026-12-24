@@ -169,7 +169,7 @@ async function readActiveClaudeRateLimits(
     ...req,
     ep: 'base',
     pace: options?.paceBeforeDispatch,
-    shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
+    shouldCancelBeforeSend: () => oauthStop.aborted || Boolean(options?.shouldCancelBeforeSend?.()),
     grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
       const value = await fetchClaudeOAuthUsage(tok, s, proxy, h)

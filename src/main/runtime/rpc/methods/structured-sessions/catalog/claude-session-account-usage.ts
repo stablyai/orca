@@ -125,7 +125,8 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       known = null
     }
   }
-  if (settings.claudeOAuthUsageEnabled === false) {
+  // Usage can be turned off while the login above is being read; the fetch below watches from here on.
+  if (settings.claudeOAuthUsageEnabled === false || oauthStop.aborted) {
     return { status: 'ok', account, rateLimits: known ?? claudeOAuthUsageDisabledResult() }
   }
   const limits = await fetchActiveClaudeRateLimits({
@@ -133,8 +134,6 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     includeResetGrants: false,
     explicit: true,
     networkProxySettings: settings,
-    // Usage can be turned off while the login above is being read.
-    shouldSkipBackgroundSend: () => oauthStop.aborted,
     signal
   })
   if (authPreparation.provenance === 'system' || custom) {

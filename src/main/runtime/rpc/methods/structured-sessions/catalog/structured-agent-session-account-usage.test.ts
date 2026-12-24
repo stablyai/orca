@@ -26,7 +26,8 @@ const route = vi.hoisted(() => ({
   email: 'system@example.test',
   inherited: '',
   realFetch: false,
-  whileResolving: () => {}
+  whileResolving: () => {},
+  whileReadingCredentials: () => {}
 }))
 const login = vi.hoisted((): { email: string | null } => ({ email: 'old@example.test' }))
 const vaultStat = vi.hoisted(() =>
@@ -128,11 +129,14 @@ vi.mock(
   '../../../../../rate-limits/providers/claude/claude-oauth-credentials',
   async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    readClaudeOAuthCredentials: async () => ({
-      token: 'tok-session-usage',
-      hasRefreshableCredentials: true,
-      source: 'credentials-file'
-    })
+    readClaudeOAuthCredentials: async () => {
+      route.whileReadingCredentials()
+      return {
+        token: 'tok-session-usage',
+        hasRefreshableCredentials: true,
+        source: 'credentials-file'
+      }
+    }
   })
 )
 vi.mock('../../../../../claude/configuration/claude-managed-settings-file', () => ({
@@ -162,6 +166,7 @@ afterEach(() => {
   route.inherited = ''
   route.realFetch = false
   route.whileResolving = () => {}
+  route.whileReadingCredentials = () => {}
 
   route.system = false
   route.home = '/old'
@@ -375,12 +380,20 @@ it('discards quota when the system login changes during the read', async () => {
   route.change = true
   expect(await read('claude')).toEqual({ status: 'failed' })
 })
-it('never sends the plan lookup of a chat read during which OAuth usage was turned off', async () => {
-  let profileSends = 0
+it.each(['whileResolving', 'whileReadingCredentials'] as const)(
+  'sends no request for a chat read during which OAuth usage was turned off (%s)',
+  async (moment) => {
+    const sends = await sendsAroundStop(moment)
+    expect(sends.stopped).toEqual({ usage: 0, profile: 0 })
+    expect(sends.next).toEqual({ usage: 1, profile: 1 })
+  }
+)
+async function sendsAroundStop(moment: 'whileResolving' | 'whileReadingCredentials') {
+  const sends = { usage: 0, profile: 0 }
   setMainHttpClient({
     fetch: async (url) => {
       const isProfile = url.includes('/api/oauth/profile')
-      profileSends += isProfile ? 1 : 0
+      sends[isProfile ? 'profile' : 'usage'] += 1
       return Response.json(
         isProfile
           ? { organization: { organization_type: 'claude_pro' } }
@@ -392,20 +405,20 @@ it('never sends the plan lookup of a chat read during which OAuth usage was turn
   route.realFetch = true
   route.change = true
   try {
-    route.whileResolving = stopClaudeOAuthUsage
-    expect(await read('claude')).toMatchObject({ rateLimits: { status: 'ok' } })
-    await claudeProfilePlanLookupsForTest()
-    expect(profileSends).toBe(0)
-    route.whileResolving = () => {}
+    route[moment] = stopClaudeOAuthUsage
     await read('claude')
     await claudeProfilePlanLookupsForTest()
-    expect(profileSends).toBe(1)
+    const stopped = { ...sends }
+    route[moment] = () => {}
+    await read('claude')
+    await claudeProfilePlanLookupsForTest()
+    return { stopped, next: { ...sends } }
   } finally {
     setMainHttpClient(null)
     clearClaudeUsageAdmissionForTests()
     clearClaudeProfilePlanCacheForTest()
   }
-})
+}
 it('uses inherited billing flags but ignores inherited folder pins', async () => {
   route.system = true
   route.inherited = '/other'
