@@ -35026,7 +35026,8 @@
         "ask": "Demander à l’administrateur",
         "asked": "Votre administrateur Slack a été prévenu.",
         "check": "Revérifier",
-        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela."
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
+        "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
       }
     },
     "whoCanAsk": {
