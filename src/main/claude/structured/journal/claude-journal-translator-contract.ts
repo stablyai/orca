@@ -9,6 +9,7 @@ import type {
   StructuredAgentSessionSinkAdmission
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeChildToolQueries } from '../../subagents/claude-child-tool-queries'
+import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import type {
   ClaudeContextReportListener,
   ClaudeContextReportTarget
@@ -74,6 +75,7 @@ export type ClaudeJournalTranslator = {
   childTaskParent?: (taskId: string, run?: string) => string | undefined
   childToolOwner?: ClaudeChildToolQueries['childToolOwner']
   childActivity?: ClaudeChildToolQueries['childActivity']
+  taskOrigin?: ClaudeToolOriginRegistry['resolveOrigin']
   retryPendingTaskRows?: () => StructuredAgentSessionSinkAdmission
   retryPendingCancellations?: () => StructuredAgentSessionSinkAdmission
   /** Streamed blocks awaiting final frames; settlement clears them. */

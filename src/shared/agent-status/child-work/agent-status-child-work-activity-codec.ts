@@ -22,7 +22,7 @@ const OPERATION_BASIS_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_OPERAT
 
 export type AgentChildWorkActivityFields = Pick<
   AgentChildWorkInput,
-  'parentChildWorkId' | 'residency' | 'operation' | 'lastMessage'
+  'parentChildWorkId' | 'residency' | 'originTurnItemId' | 'operation' | 'lastMessage'
 >
 
 type AgentChildWorkActivityClock = Pick<
@@ -83,6 +83,7 @@ export function parseAgentChildWorkActivityFields(
     (value.parentChildWorkId !== undefined &&
       !isAgentChildWorkOwner(value.parentChildWorkId, clock.childWorkId)) ||
     (value.residency !== undefined && !isAgentChildWorkResidency(value.residency)) ||
+    (value.originTurnItemId !== undefined && !isBoundedString(value.originTurnItemId)) ||
     (value.lastMessage !== undefined &&
       !isChildWorkText(value.lastMessage, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH))
   ) {
@@ -93,6 +94,9 @@ export function parseAgentChildWorkActivityFields(
       ? { parentChildWorkId: value.parentChildWorkId }
       : {}),
     ...(isAgentChildWorkResidency(value.residency) ? { residency: value.residency } : {}),
+    ...(typeof value.originTurnItemId === 'string'
+      ? { originTurnItemId: value.originTurnItemId }
+      : {}),
     ...(operation ? { operation } : {}),
     ...(typeof value.lastMessage === 'string' ? { lastMessage: value.lastMessage } : {})
   }

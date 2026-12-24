@@ -121,6 +121,7 @@ function liveFields(
     ...(child.totalTokens !== undefined ? { totalTokens: child.totalTokens } : {}),
     ...(owner !== undefined ? { parentChildWorkId: owner } : {}),
     residency: child.residency,
+    ...(child.originTurnItemId !== undefined ? { originTurnItemId: child.originTurnItemId } : {}),
     ...(operation ? { operation } : {}),
     ...(child.lastMessage !== undefined ? { lastMessage: child.lastMessage } : {}),
     observedAt: at,

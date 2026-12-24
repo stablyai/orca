@@ -90,7 +90,7 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | 'waiting-background' | null> {
+): Promise<BotTurnEnd | { waitingTurnItemId: string } | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null
@@ -148,7 +148,7 @@ async function readRunTurn(
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
-      host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false,
+      host.reads?.readBackgroundWork?.(send.sessionId, sent.itemId).blocking ?? false,
       capExpired
     )
   }
@@ -262,16 +262,15 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
-      let waitingBackground = false
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
       }, JOURNAL_WAKE)
-      const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
+      const bgWait = createBackgroundWait(host.reads, send.sessionId, {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
         power: options?.power,
-        onClear: () => !ended && ((changes += 1), waitingBackground && wake()),
+        onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
@@ -320,10 +319,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             waitForBackground,
             bgWait.expired()
           ).catch(() => unavailable('unread'))
-          waitingBackground = end === 'waiting-background'
-          if (end === 'waiting-background') {
-            bgWait.arm()
-          } else if (end && !ended) {
+          const waiting = end !== null && 'waitingTurnItemId' in end
+          bgWait.waitFor(waiting ? end.waitingTurnItemId : undefined)
+          if (end && !waiting && !ended) {
             return end
           }
           while (!ended && seen() === before) {

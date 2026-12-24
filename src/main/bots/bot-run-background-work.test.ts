@@ -24,17 +24,22 @@ import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-decoder'
+import { drainClaudeChildWork } from '../claude/child-work/claude-child-work-evidence'
+import { readJournalDomainClaudeIdentities } from '../native-chat/agent-session-journal/journal-sql-claude-identities'
 import { restateKeptClaudeBackgroundTasks } from '../claude/relay/claude-kept-background-tasks'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 import {
-  deliverBotRunResult,
-  type BotRunDeliveryDependencies,
-  type BotRunResult
-} from './bot-run-results'
+  assistantText,
+  bgToolUse,
+  makeDeliveryDeps,
+  NOW,
+  successResult,
+  taskNotif,
+  taskStarted
+} from './bot-run-background-work.test-fixture'
 
 const CLAUDE_SESSION = 'claude-session-example-1'
-const NOW = 1_750_000_000_000
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -43,50 +48,6 @@ afterEach(() => {
     cleanups.pop()?.()
   }
 })
-
-const assistantText = (uuid: string, text: string) => ({
-  type: 'assistant',
-  uuid,
-  message: { role: 'assistant', content: [{ type: 'text', text }] }
-})
-
-const bgToolUse = (
-  uuid: string,
-  id: string,
-  name: 'Agent' | 'Bash',
-  input: Record<string, unknown>
-) => ({
-  type: 'assistant',
-  uuid,
-  message: { role: 'assistant', content: [{ type: 'tool_use', id, name, input }] }
-})
-
-const taskStarted = (
-  taskId: string,
-  toolUseId: string,
-  taskType: 'local_agent' | 'local_bash'
-) => ({
-  type: 'system',
-  subtype: 'task_started',
-  task_id: taskId,
-  tool_use_id: toolUseId,
-  task_type: taskType,
-  is_backgrounded: true,
-  description: taskId,
-  uuid: `ts-${taskId}`
-})
-
-const taskNotif = (uuid: string, taskId: string, toolUseId: string, summary = 'Done') => ({
-  type: 'system',
-  subtype: 'task_notification',
-  task_id: taskId,
-  tool_use_id: toolUseId,
-  status: 'completed',
-  summary,
-  uuid
-})
-
-const successResult = (uuid: string) => ({ type: 'result', subtype: 'success', uuid, result: '' })
 
 /** Drives real ClaudeChildWorkDecoder + real AgentHookServer + real StatusFeed signal + real SQLite journal + watchBotTurnEnds. */
 function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
@@ -124,7 +85,7 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   }
 
   let clock = NOW
-  const childWork = new ClaudeChildWorkDecoder()
+  let childWork = new ClaudeChildWorkDecoder()
   const server = new AgentHookServer()
   const location = {
     executionHostId: LOCAL_EXECUTION_HOST_ID,
@@ -199,13 +160,19 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
     )
   }
 
-  const translator = createClaudeJournalTranslator({
-    sink: {
-      appendItem: (id, body, opts) => writeItem(id, body, opts),
-      appendTombstone: () => {},
-      publish: () => {}
-    }
-  })
+  const openTranslator = () =>
+    createClaudeJournalTranslator({
+      sink: {
+        appendItem: (id, body, opts) => writeItem(id, body, opts),
+        appendTombstone: () => {},
+        publish: () => {},
+        journalSnapshot: () => ({
+          ...readJournalDomainClaudeIdentities(db, [sessionId, epoch]),
+          threadGoal: { goal: null, row: null }
+        })
+      }
+    })
+  let translator = openTranslator()
 
   cleanups.push(() => {
     translator.dispose()
@@ -220,10 +187,22 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   }
 
   const drainChildWork = (at: number) => {
-    admitEvidence(childWork.drain(at))
+    admitEvidence(
+      drainClaudeChildWork(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain only asks prompts whether a card awaits an answer
+        { childWork, translator, prompts: { awaitsAnswer: () => false } as never },
+        null,
+        at
+      )
+    )
   }
 
-  const admitPrompt = (clientMessageId: string, text: string, providerUuid: string) => {
+  const admitPrompt = (
+    clientMessageId: string,
+    text: string,
+    providerUuid: string,
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' }
+  ) => {
     const body: AgentJournalMessageItem = {
       kind: 'message',
       role: 'user',
@@ -261,6 +240,7 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
             clientMessageId,
             state: 'accepted',
             providerIdentity: { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: providerUuid },
+            ...(answeredInTurn ? { answeredInTurn } : {}),
             fence: 1
           }
         },
@@ -320,7 +300,8 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
     },
     currentWork: async () => null,
     reads: {
-      readBackgroundWork: (id: string) => statusFeed.backgroundWork.read(id),
+      readBackgroundWork: (...args: Parameters<typeof statusFeed.backgroundWork.read>) =>
+        statusFeed.backgroundWork.read(...args),
       subscribeBackgroundWork: (
         fn: Parameters<typeof statusFeed.backgroundWork.subscribe>[0],
         id?: string
@@ -338,7 +319,9 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   return {
     host,
     sessionId,
-    childWork,
+    get childWork() {
+      return childWork
+    },
     statusFeed,
     admitEvidence,
     emitUiBackgroundBatch: () =>
@@ -362,101 +345,36 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
       frame(assistantText(`a-${id}-2`, turn1Text))
       frame(successResult(`r-${id}-1`))
     },
+    launchCommand: (id: string) => {
+      frame(bgToolUse(`a-${id}-1`, `toolu_${id}`, 'Bash', { command: id, run_in_background: true }))
+      frame(taskStarted(`bash_${id}`, `toolu_${id}`, 'local_bash'))
+    },
+    /** Orca restarts while the agent keeps running: only the journal survives. */
+    restartOrca: (openTaskIds: string[]) => {
+      statusFeed.forget(sessionId)
+      translator.dispose()
+      translator = openTranslator()
+      childWork = new ClaudeChildWorkDecoder(translator.taskInvocations)
+      restateKeptClaudeBackgroundTasks(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restateKeptClaudeBackgroundTasks only calls backgroundTasks.restate here
+        { childWork, translator, backgroundTasks: { restate: () => {} } as never },
+        openTaskIds,
+        false
+      )
+      drainChildWork(clock++)
+    },
     setAgentExited: () => {
       childWork.clear()
       drainChildWork(clock++)
     },
     steerIntoTurn: (turnUuid: string, clientMessageId: string, text: string) => {
-      const turnIdentity = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid)
-      const body: AgentJournalMessageItem = {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text }]
-      }
-      const fingerprint = agentSessionSendBodyFingerprint(sessionId, body)
-      runTx(() =>
-        applyJournalDomainSubmission(
-          db,
-          dir,
-          target,
-          {
-            kind: 'submission',
-            input: {
-              clientMessageId,
-              body,
-              payloadFingerprint: fingerprint,
-              fence: 1,
-              origin: 'client',
-              source: { kind: 'user' },
-              handoverRecorded: true
-            }
-          },
-          { identity },
-          clock++
-        )
-      )
-      runTx(() =>
-        applyJournalDomainDispatch(
-          db,
-          target,
-          {
-            kind: 'dispatch',
-            input: {
-              clientMessageId,
-              state: 'accepted',
-              providerIdentity: {
-                provider: 'claude',
-                sessionId: CLAUDE_SESSION,
-                uuid: `u-${clientMessageId}`
-              },
-              answeredInTurn: { turn: turnIdentity, via: 'steer' },
-              fence: 1
-            }
-          },
-          clock++
-        )
-      )
+      admitPrompt(clientMessageId, text, `u-${clientMessageId}`, {
+        turn: claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid),
+        via: 'steer'
+      })
       notifyTurnEnd()
     }
   }
-}
-
-function makeDeliveryDeps() {
-  const posted: string[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every delivery method called for channel posts
-  const deps = {
-    sendToChat: async (_bot: unknown, _home: unknown, text: string) => {
-      posted.push(text)
-    },
-    noteToChat: async () => {},
-    homeOf: () => 'owner',
-    postAsBot: async (_bot: unknown, body: { text: string }) => {
-      posted.push(body.text)
-      return { ok: true as const, value: {} }
-    },
-    cloudSignedOut: () => false,
-    noteToRun: async () => {},
-    replyInThread: async () => ({ ok: true as const, value: {} }),
-    turnForOf: async () => 'owner' as const,
-    notify: () => {}
-  } as unknown as BotRunDeliveryDependencies
-  const deliver = (ended: BotRunResult['ended']) =>
-    deliverBotRunResult(deps, {
-      automation: { id: 'auto-1', name: 'Weekly check', dtstart: NOW },
-      run: { id: 'run-1', trigger: 'scheduled', createdAt: NOW },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only id, name, agent, folderWorkspaceId, and notifications on bot
-      bot: {
-        id: 'bot-1',
-        name: 'Helper',
-        agent: 'claude',
-        folderWorkspaceId: 'folder-1',
-        notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true }
-      } as BotRunResult['bot'],
-      target: { runsIn: 'new', resultsTo: { channel: 'C0EXAMPLE' }, letBotReact: false },
-      sessionId: 'chat-example-1',
-      ended
-    })
-  return { posted, deliver }
 }
 
 describe('automation runs with late Claude background work', () => {
@@ -723,6 +641,79 @@ describe('automation runs with late Claude background work', () => {
     const exited = await startWithSubagent('exit', 'Running diagnostics.')
     exited.h.setAgentExited()
     expect(await exited.ended).toEqual({ outcome: 'success', message: 'Running diagnostics.' })
+  })
+
+  it.each([
+    { name: 'as launched', restart: false },
+    { name: 'after Orca restarts', restart: true }
+  ])('waits only for background work its own turn started, $name', async ({ restart }) => {
+    const h = createRunHarness()
+    h.openUserTurn('person-msg-1', 'Start the long build', 'u-person-1')
+    h.launchCommand('earlier')
+    h.frame(assistantText('a-person-1', 'Build started.'))
+    h.frame(successResult('r-person-1'))
+
+    const plainSend = h.openUserTurn('run-plain-1', 'Daily digest', 'u-run-1')
+    h.frame(assistantText('a-run-1', 'Daily digest: all clear.'))
+    h.frame(successResult('r-run-1'))
+    if (restart) {
+      h.restartOrca(['bash_earlier'])
+    }
+    expect(h.backgroundCount()).toBe(1)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const plain = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
+    expect(await plain.next(plainSend)).toEqual({
+      outcome: 'success',
+      message: 'Daily digest: all clear.'
+    })
+
+    const ownSend = h.openUserTurn('run-own-1', 'Run checks', 'u-run-2')
+    h.launchCommand('own')
+    h.frame(assistantText('a-run-2', 'Checks running.'))
+    h.frame(successResult('r-run-2'))
+    if (restart) {
+      h.restartOrca(['bash_earlier', 'bash_own'])
+    }
+    expect(h.backgroundCount()).toBe(2)
+    let settled = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const own = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true })
+      .next(ownSend)
+      .finally(() => (settled = true))
+    const readsBefore = h.readsCount()
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThan(readsBefore))
+    expect(settled).toBe(false)
+
+    h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own', 'Checks passed'))
+    h.frame(assistantText('a-run-3', 'All checks passed.'))
+    h.frame(successResult('r-run-3'))
+    h.notifyTurnEnd()
+    expect(h.backgroundCount()).toBe(1)
+    expect(await own).toEqual({ outcome: 'success', message: 'All checks passed.' })
+  })
+
+  it('settles when its own work clears without a wake turn while earlier work stays live', async () => {
+    const h = createRunHarness()
+    h.openUserTurn('person-msg-1', 'Start the long workflow', 'u-person-1')
+    h.launchCommand('earlier')
+    h.frame(successResult('r-person-1'))
+    const send = h.openRunPrompt('run-clear-1', 'Run checks', 'u-run-1')
+    h.launchCommand('own')
+    h.frame(assistantText('a-run-1', 'Checks running.'))
+    h.frame(successResult('r-run-1'))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host implements the watch surface over real SQLite journal reads
+    const ended = watchBotTurnEnds(h.host as never, { waitForBackgroundWork: true }).next(send)
+    await vi.waitFor(() => expect(h.readsCount()).toBeGreaterThanOrEqual(1))
+
+    h.admitEvidence([
+      {
+        type: 'removed',
+        observedAt: NOW + 1_000,
+        handle: { idKind: 'task_id', id: 'bash_own', runId: 'toolu_own' }
+      }
+    ])
+    expect(h.backgroundCount()).toBe(1)
+    expect(await ended).toEqual({ outcome: 'success', message: 'Checks running.' })
   })
 
   it('ignores wake turns with a different origin and leaves look-around / memory tidy-up watches unchanged', async () => {

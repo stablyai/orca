@@ -35,6 +35,8 @@ export type AgentChildWorkLiveObservation = {
   lastMessage?: string
   /** Handle id (either alias) of the child that owns this work; absent for the main agent. */
   ownerId?: string
+  /** Journal item id of the root turn whose call started this run, when known. */
+  originTurnItemId?: string
   stoppable: boolean
 }
 

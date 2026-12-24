@@ -7,13 +7,14 @@ import { isLiveChildWork } from './agent-status-child-work-liveness'
 
 export type LiveBackgroundWorkSummary = { count: number; blocking: boolean }
 export type LiveBackgroundWorkListener = (id: string, summary: LiveBackgroundWorkSummary) => void
-export const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = { count: 0, blocking: false }
 
-export function summarizeLiveBackgroundWork(
+type LiveBackgroundWork = { count: number; blockingOrigins: Set<string | undefined> }
+
+function collectLiveBackgroundWork(
   records: readonly AgentChildWorkRecord[] | undefined
-): LiveBackgroundWorkSummary {
+): LiveBackgroundWork {
   let count = 0
-  let blocking = false
+  const blockingOrigins = new Set<string | undefined>()
   for (const r of records ?? []) {
     if (
       r.provider !== 'claude' ||
@@ -26,7 +27,7 @@ export function summarizeLiveBackgroundWork(
       continue
     }
     if (r.kind === 'workflow') {
-      blocking = true
+      blockingOrigins.add(r.originTurnItemId)
       continue
     }
     if (
@@ -36,7 +37,7 @@ export function summarizeLiveBackgroundWork(
     ) {
       continue
     }
-    blocking = true
+    blockingOrigins.add(r.originTurnItemId)
     if (
       r.kind === 'agent' ||
       (!runsOrcaOrchestrationWait(r.operation?.input) && !runsOrcaOrchestrationWait(r.description))
@@ -44,12 +45,25 @@ export function summarizeLiveBackgroundWork(
       count += 1
     }
   }
+  return { count, blockingOrigins }
+}
+
+/** With a turn, only work it started, or whose turn is unknown, is `blocking`. */
+export function summarizeLiveBackgroundWork(
+  records: readonly AgentChildWorkRecord[] | undefined,
+  originTurnItemId?: string
+): LiveBackgroundWorkSummary {
+  const { count, blockingOrigins } = collectLiveBackgroundWork(records)
+  const blocking =
+    originTurnItemId === undefined
+      ? blockingOrigins.size > 0
+      : blockingOrigins.has(originTurnItemId) || blockingOrigins.has(undefined)
   return { count, blocking }
 }
 
-/** Edge-triggered per-chat live background-work signal; wakes listeners only when count or blocking changes. */
+/** Edge-triggered per-chat live background-work signal; wakes listeners only when count or the turns with blocking work change. */
 export class LiveBackgroundWorkSignal {
-  private readonly state = new Map<string, LiveBackgroundWorkSummary>()
+  private readonly state = new Map<string, LiveBackgroundWork>()
   private readonly listeners = new Set<{ id?: string; fn: LiveBackgroundWorkListener }>()
 
   constructor(
@@ -57,8 +71,8 @@ export class LiveBackgroundWorkSignal {
     private readonly onError?: (id: string, error: unknown) => void
   ) {}
 
-  read = (id: string): LiveBackgroundWorkSummary =>
-    summarizeLiveBackgroundWork(this.readRecords(id))
+  read = (id: string, originTurnItemId?: string): LiveBackgroundWorkSummary =>
+    summarizeLiveBackgroundWork(this.readRecords(id), originTurnItemId)
 
   subscribe = (fn: LiveBackgroundWorkListener, id?: string): (() => void) => {
     const entry = { fn, id }
@@ -67,20 +81,26 @@ export class LiveBackgroundWorkSignal {
   }
 
   sync = (id: string): void => {
-    const next = this.read(id)
-    const prev = this.state.get(id) ?? EMPTY_LIVE_BACKGROUND_WORK
-    if (next.count === 0 && !next.blocking) {
+    const next = collectLiveBackgroundWork(this.readRecords(id))
+    const prev = this.state.get(id)
+    if (next.count === 0 && next.blockingOrigins.size === 0) {
       this.state.delete(id)
     } else {
       this.state.set(id, next)
     }
-    if (prev.count === next.count && prev.blocking === next.blocking) {
+    const prevOrigins = prev?.blockingOrigins ?? new Set()
+    if (
+      (prev?.count ?? 0) === next.count &&
+      prevOrigins.size === next.blockingOrigins.size &&
+      [...next.blockingOrigins].every((origin) => prevOrigins.has(origin))
+    ) {
       return
     }
+    const summary = { count: next.count, blocking: next.blockingOrigins.size > 0 }
     for (const { id: target, fn } of Array.from(this.listeners)) {
       if (target === undefined || target === id) {
         try {
-          fn(id, next)
+          fn(id, summary)
         } catch (error) {
           this.onError?.(id, error)
         }

@@ -12,32 +12,42 @@ import {
   structuredAgentSessionTurnFailureLine
 } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import type { LiveBackgroundWorkListener } from '../../shared/agent-status/child-work/agent-background-work'
+import type { LiveBackgroundWorkSignal } from '../../shared/agent-status/child-work/agent-background-work'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { awakeNow } from '../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 
-/** Awake-time wait cap and blocking -> clear subscription for a bot run's background work. */
+/** Awake-time wait cap and blocking -> clear subscription for the background work a bot run started. */
 export function createBackgroundWait(
-  subscribe: ((fn: LiveBackgroundWorkListener, id?: string) => () => void) | undefined,
+  reads:
+    | {
+        readBackgroundWork?: LiveBackgroundWorkSignal['read']
+        subscribeBackgroundWork?: LiveBackgroundWorkSignal['subscribe']
+      }
+    | undefined,
   sessionId: string,
   opts: {
     enabled: boolean
     limitMs: number
     power?: Pick<BackgroundRunPower, 'awakeNow'>
-    onClear: () => void
+    onClear: (waiting: boolean) => void
     onExpire: () => void
   }
 ) {
   let cap: { expired: () => boolean; stop: () => void } | undefined
-  const off =
-    opts.enabled && subscribe
-      ? subscribe((_, { blocking }) => !blocking && opts.onClear(), sessionId)
-      : () => {}
+  let waitingTurnItemId: string | undefined
+  const changed = (): void => {
+    const waiting = waitingTurnItemId !== undefined
+    if (!waiting || !reads?.readBackgroundWork?.(sessionId, waitingTurnItemId).blocking) {
+      opts.onClear(waiting)
+    }
+  }
+  const off = opts.enabled ? reads?.subscribeBackgroundWork?.(changed, sessionId) : undefined
   return {
     expired: () => cap?.expired() ?? false,
-    arm: () => {
-      if (cap) {
+    waitFor: (turnItemId: string | undefined) => {
+      waitingTurnItemId = turnItemId
+      if (cap || turnItemId === undefined) {
         return
       }
       const clock = awakeClock(opts.power ?? { awakeNow })
@@ -45,7 +55,7 @@ export function createBackgroundWait(
       cap = { expired: () => clock.awakeFor() >= opts.limitMs, stop: () => done.resolve() }
       void clock.limit(done.promise, opts.limitMs).then((r) => r === 'timed_out' && opts.onExpire())
     },
-    stop: () => (cap?.stop(), off())
+    stop: () => (cap?.stop(), off?.())
   }
 }
 
@@ -92,7 +102,7 @@ export function resolveRunBackgroundWork(
   }
   const active = chain.some((e) => e.turn.state === 'running') || backgroundBlocking
   if (active && !capExpired) {
-    return 'waiting-background' as const
+    return { waitingTurnItemId: sent.itemId }
   }
   const last = chain.at(-1)!
   const lastOutcome =

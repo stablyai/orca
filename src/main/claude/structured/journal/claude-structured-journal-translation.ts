@@ -260,8 +260,8 @@ export function createClaudeJournalTranslator(
     flush,
     taskInvocations,
     childTaskParent: subagents.parentOf,
-    childToolOwner: childQueries.childToolOwner,
-    childActivity: childQueries.childActivity,
+    ...childQueries,
+    taskOrigin: toolOrigins.resolveOrigin,
     retryPendingTaskRows: () => backgroundTasks.retryPendingWrites(),
     retryPendingCancellations: () => prompts.retryPendingCancellations(),
     get pendingStreamedBlocks() {

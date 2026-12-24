@@ -143,6 +143,20 @@ export function withClaudeChildWorkOwners(
   )
 }
 
+/** Names the turn that started each task the way its wake turn does, so a run holds for both alike. */
+function withClaudeTaskOrigins(
+  evidence: AgentChildWorkEvidence[],
+  originOf: ((taskId: string, toolUseId?: string) => string | undefined) | undefined
+): AgentChildWorkEvidence[] {
+  return evidence.map((edge) => {
+    const originTurnItemId =
+      edge.type === 'live' ? originOf?.(edge.child.handle.id, edge.child.handle.runId) : undefined
+    return edge.type === 'live' && originTurnItemId
+      ? { ...edge, child: { ...edge.child, originTurnItemId } }
+      : edge
+  })
+}
+
 export function claudeSpawnResultModel(
   frame: Record<string, unknown>
 ): { taskId: string; toolUseId: string; model: string } | null {
@@ -243,9 +257,12 @@ export function drainClaudeChildWork(
   }
   // Recheck cards and answer state so waits end when a card closes or its answer starts.
   session.childWork.observeWaiting(claudeWaitingChildIds(session))
-  const drained = withClaudeChildWorkOwners(
-    session.childWork.drain(observedAt),
-    session.translator?.childToolOwner
+  const drained = withClaudeTaskOrigins(
+    withClaudeChildWorkOwners(
+      session.childWork.drain(observedAt),
+      session.translator?.childToolOwner
+    ),
+    session.translator?.taskOrigin
   )
   const operation = message
     ? claudeChildOperation(message, session.translator?.childActivity, observedAt)
