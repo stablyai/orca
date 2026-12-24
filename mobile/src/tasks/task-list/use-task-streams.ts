@@ -88,6 +88,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     fetchGitHubItemsBatch: model.fetchGitHubItemsBatch,
     fetchGitHubItemsPage: model.fetchGitHubItemsPage,
     jiraConnection: model.jiraConnection,
+    linearTeams: model.linearTeams,
     repos: model.repos ?? model.serverRepoList ?? [],
     selectedGitLabTodoRepoId: model.selectedGitLabTodoRepoId,
     selectedLinearTeamIds: model.selectedLinearTeamIds,
@@ -130,16 +131,16 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     invalidateTaskStreams: invalidateCachedStreams,
     patchTaskItems,
     retainStreamEpochRead
-  } = useTaskStreamCacheSync(
+  } = useTaskStreamCacheSync({
     queryClient,
     hostId,
     clientRef,
     inFlight,
-    model.setItems,
+    setItems: model.setItems,
     activeListStateRef,
     activeStreamsRef,
-    refreshCanceledStreams
-  )
+    onCanceledActiveStreams: refreshCanceledStreams
+  })
   const pagination = useTaskStreamPagination(model, {
     getInvalidationEpoch: getStreamInvalidationEpoch,
     hasMoreByStream: held.hasMoreByStream,

@@ -18,13 +18,10 @@ import {
   currentWindowBotClaims,
   currentWindowProjectClaim,
   currentWindowWorkspaceClaims,
-  isSecondarySidebarWindow,
-  type useCurrentWindowProjectClaim
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-
-export type ProjectWindowClaimRef = NonNullable<ReturnType<typeof useCurrentWindowProjectClaim>>
 
 export type ScopedWindowComposerModalData = {
   initialRepoId?: string

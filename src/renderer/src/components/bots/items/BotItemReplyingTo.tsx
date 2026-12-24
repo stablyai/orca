@@ -223,6 +223,15 @@ export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.J
       >
         <X className="size-3" />
       </button>
+      {/* Focus stays in the text, so a screen reader hears the selection only from here. */}
+      <span role="status" aria-live="polite" className="sr-only">
+        {mark.selected
+          ? t(
+              'bots.items.comment.replyingToSelected',
+              '“Replying to” selected. Press Backspace again to hide it.'
+            )
+          : null}
+      </span>
     </div>
   )
 }

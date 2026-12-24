@@ -201,7 +201,7 @@ export function activateLocalPtySession(args: {
         )
     exitCause = cause
     startupIngressByPty.delete(id)
-    // Release the natural-exit ptmx fd now instead of waiting for GC (docs/fix-pty-fd-leak.md).
+    // Release the natural-exit ptmx fd now instead of waiting for GC.
     destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
     ptyReportsChildExitStatus.delete(id)
     const { onExit } = getOptions()

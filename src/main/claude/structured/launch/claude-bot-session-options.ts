@@ -1,5 +1,5 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
-import { claudeLaunchServers } from '../../../bots/bot-tools-claude'
+import { claudeServerConfigs } from '../../../bots/bot-tools-claude'
 import { botToolsOffInstruction } from '../../../bots/bot-launch-tools'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -45,7 +45,7 @@ export async function claudeBotSessionOptions(
       : {}),
     ...(basis.readOnly ? claudeReadOnlyOptions(basis.readOnly) : {}),
     ...(tools.servers.length > 0 && !toolsOff
-      ? { mcpServers: claudeLaunchServers(tools), mcpServersDelivery }
+      ? { mcpServers: await claudeServerConfigs(tools.servers), mcpServersDelivery }
       : {})
   }
 }
