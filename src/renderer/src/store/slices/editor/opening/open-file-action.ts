@@ -158,7 +158,8 @@ export function createOpenFileAction(
           current.activeFileIdByWorktree[workspaceId] === activeFile &&
           current.activeTabTypeByWorktree[workspaceId] === activeType &&
           current.activeGroupIdByWorktree[workspaceId] === group &&
-          current.activeWorktreeId === activeWorktree &&
+          (current.activeWorktreeId === activeWorktree ||
+            current.activeWorktreeId === workspaceId) &&
           current.getActiveTab(workspaceId)?.id === activeTab
         )
       }

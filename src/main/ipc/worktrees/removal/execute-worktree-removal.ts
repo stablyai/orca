@@ -164,7 +164,8 @@ export async function executeWorktreeRemoval(
       args.worktreeId,
       canonicalWorktreePath,
       args.force,
-      removalHostId
+      removalHostId,
+      args.allowUnverifiedPtyStop
     )
     const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
     let removalCompleted = false
@@ -175,12 +176,10 @@ export async function executeWorktreeRemoval(
       })
     try {
       if (!args.requireMissingCheckout) {
-        await verifyStaleRemoval(
-          repo,
-          canonicalWorktreePath,
-          localWorktreeGitOptions,
-          args.force ?? false
-        )
+        await verifyStaleRemoval(repo, canonicalWorktreePath, localWorktreeGitOptions, {
+          force: args.force ?? false,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop
+        })
         await stopSessions()
       }
       removalResult = await removeStaleLocalWorktreeRegistration({
@@ -190,6 +189,7 @@ export async function executeWorktreeRemoval(
         registeredWorktree,
         deleteBranch,
         force: args.force === true,
+        discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
         requireMissingCheckout: args.requireMissingCheckout === true
       })
       if (removalResult.replacementCheckoutAtPath) {
@@ -219,6 +219,7 @@ export async function executeWorktreeRemoval(
     runtime.clearOptimisticReconcileToken(args.worktreeId)
     clearFailedWorktreeRemovalRecord(args.worktreeId)
     await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
       deleteBranch,
       hostId: removalHostId
@@ -286,7 +287,7 @@ export async function executeWorktreeRemoval(
     registeredWorktree.prunable !== true &&
     !(args.force === true && process.platform === 'win32') &&
     !willCheckOrRunArchiveHook &&
-    !(!args.force && Boolean(removedMeta?.taskFolderMembers)) &&
+    !removedMeta?.taskFolderMembers &&
     !args.expectedCheckout
   return removeRegisteredLocalWorktree(
     context,
