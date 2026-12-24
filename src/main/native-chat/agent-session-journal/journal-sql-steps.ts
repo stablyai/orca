@@ -85,6 +85,10 @@ export function runJournalSqlSteps(
       }
       result.value.outcomes.push(outcome)
     } catch (error) {
+      // SQLITE_FULL can roll back the whole transaction; without its savepoint the next line would hide why.
+      if (!db.isTransaction) {
+        throw error
+      }
       db.exec('ROLLBACK TO journal_step; RELEASE journal_step')
       restoreRequestEvents()
       result.value.failure = journalSqlFailure(error)
