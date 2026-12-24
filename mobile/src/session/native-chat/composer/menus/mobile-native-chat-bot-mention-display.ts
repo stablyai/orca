@@ -6,6 +6,7 @@ import {
   botMentionLabel,
   botMentionsAt
 } from '../../../../../../src/shared/bots/bot-mention-context'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   readMobileDictationAnchor,
   type MobileDictationAnchor,
@@ -73,8 +74,8 @@ export function shownOffset(display: BotMentionDisplay, offset: number): number 
 type Selection = { start: number; end: number }
 
 /** The field's side of `value`: what it shows, its caret, and its edits and selection in the
- *  draft's terms. */
-export function useBotMentionField(value: string) {
+ *  draft's terms. `numbersImages`: the draft names its images `[Image #N]`; a room's doesn't. */
+export function useBotMentionField(value: string, numbersImages = true) {
   const display = useMemo(() => botMentionDisplay(value), [value])
   const [cursor, setCursor] = useState(0)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
@@ -106,6 +107,20 @@ export function useBotMentionField(value: string) {
       setPending(null)
     },
     resetCursor: () => setCursor(0),
+    /** `remove`, with the caret kept on its words as the image's `[Image #N]` leaves the draft. */
+    dropImage: (
+      images: readonly { id: string }[],
+      remove: ((id: string) => void) | undefined
+    ): ((id: string) => void) | undefined =>
+      remove &&
+      ((id) => {
+        const from = images.map((image) => image.id)
+        const to = from.filter((kept) => kept !== id)
+        if (numbersImages && queuedEditTextForKeptImages(value, from, to) !== value) {
+          place(queuedEditTextForKeptImages(value.slice(0, cursor), from, to).length)
+        }
+        remove(id)
+      }),
     /** The field's selection as a place in the draft, for dictation. */
     anchor: (event: MobileSelectionEvent): MobileDictationAnchor =>
       draftAnchor(display, value, readMobileDictationAnchor(event, display.text))

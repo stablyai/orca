@@ -150,7 +150,7 @@ export function useMobileNativeChatImageAttachments({
       if (!scopeKey || keptIds.length === imageIds.length) {
         return
       }
-      // Why: the text's [Image #N] references must follow the images that remain.
+      // The text's [Image #N] references follow the images that remain.
       setMobileNativeChatDraftText(scopeKey, (text) =>
         queuedEditTextForKeptImages(text, imageIds, keptIds)
       )

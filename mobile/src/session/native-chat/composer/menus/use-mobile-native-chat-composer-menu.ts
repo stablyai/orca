@@ -81,7 +81,7 @@ export function useMobileNativeChatComposerMenu(input: {
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
     input
-  const field = useBotMentionField(value)
+  const field = useBotMentionField(value, !roomMentions)
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
@@ -325,6 +325,7 @@ export function useMobileNativeChatComposerMenu(input: {
     pendingSelection: field.pendingSelection,
     dictationAnchor: field.anchor,
     placeCaret,
+    dropImage: field.dropImage,
     onSelectionChange: field.onSelectionChange,
     resetCursor: field.resetCursor
   }
