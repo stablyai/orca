@@ -21,6 +21,7 @@ import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/confi
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { AgentHookFailureDetails } from './AgentHookFailureDetails'
 import { CliHooksOnCard } from './CliHooksOnCard'
 
 const NOTICE_TOAST_ID = 'agent-hooks-on'
@@ -59,6 +60,13 @@ function showFailure(failure: AgentHookFailure): void {
     }
   })
   shownFailure = { ...failure, id }
+}
+
+// Sonner measures a toast only when it is shown.
+function remeasureFailure(): void {
+  if (shownFailure) {
+    showFailure(shownFailure)
+  }
 }
 
 function dismissFailure(): void {
@@ -279,6 +287,25 @@ function failureBody(failed: FailedAgentHook[], vars: { agent: string }, t: Tran
   )
 }
 
+const DETAILS_MAX_CHARS = 500
+
+/** One block per agent: its name, then the code unless the detail already carries it, then the detail. */
+function failureDetails(failed: FailedAgentHook[]): string | null {
+  if (!failed.some(({ errorCode, detail }) => errorCode || detail)) {
+    return null
+  }
+  const text = failed
+    .map(({ agent, errorCode, detail }) =>
+      [getAgentLabel(agent), errorCode && detail?.includes(errorCode) ? null : errorCode, detail]
+        .filter(Boolean)
+        .join('\n')
+    )
+    .join('\n\n')
+  return text.length > DETAILS_MAX_CHARS
+    ? `${text.slice(0, DETAILS_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
+    : text
+}
+
 function FailedCard(failure: AgentHookFailure): React.JSX.Element {
   const { failed, enabled } = failure
   const t = useTranslate()
@@ -301,6 +328,7 @@ function FailedCard(failure: AgentHookFailure): React.JSX.Element {
       : t('agentHooks.removeFailedTitle', 'Couldn’t remove CLI hooks for {{agent}}', vars)
   }
   const body = failureBody(failed, vars, t)
+  const details = body ? null : failureDetails(failed)
   return (
     <div data-toast-card className={CARD_CLASS}>
       <div role="alertdialog" aria-label={title}>
@@ -320,6 +348,7 @@ function FailedCard(failure: AgentHookFailure): React.JSX.Element {
         </div>
         {/* pl-6 = icon + gap, so the body starts at the title's edge. */}
         {body ? <p className={`pl-6 ${BODY_CLASS}`}>{body}</p> : null}
+        {details ? <AgentHookFailureDetails text={details} onResize={remeasureFailure} /> : null}
         <div className="mt-3 flex justify-end">
           <Button type="button" size="sm" onClick={() => tryAgain(failure)}>
             {t('agentHooks.tryAgain', 'Try again')}
