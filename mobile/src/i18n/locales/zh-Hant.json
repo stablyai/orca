@@ -394,6 +394,12 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "已更新「{{name}}」",
+      "automationCreated": "已建立「{{name}}」",
+      "title": "變更內容",
+      "remembered_other": "已記住 {{count}} 則資訊"
+    },
     "card": {
       "savedForLater": "已儲存「{{what}}」，供稍後查看",
       "moreOptions": "更多選項",
@@ -403,6 +409,14 @@
       "soulUpdated": "靈魂已更新",
       "bothUpdated": "靈魂與記憶已更新",
       "memoryUpdated": "記憶已更新"
+    },
+    "sessionDivider": {
+      "newAgentSession": "新的 {{agent}} 工作階段",
+      "newSession": "新的代理程式工作階段",
+      "historyNotCarried": "未帶入先前的訊息",
+      "earlierMessages": "先前的訊息",
+      "notCarriedOver": "未帶入",
+      "carriedOver": "已帶入"
     },
     "tidyUp": {
       "tidiedMemory": "已整理記憶",
@@ -590,6 +604,8 @@
       "permissionDenied": "{{agent}} 拒絕了權限。查看詳細資訊。",
       "safetyReviewApproved": "{{agent}} 已核准此操作。查看詳細資訊。",
       "safetyReview": "{{agent}} 回報了安全審查警告。查看詳細資訊。",
+      "configurationWarning": "{{agent}} 設定警告。查看詳細資訊。",
+      "deprecationNotice": "{{agent}} 棄用通知。查看詳細資訊。",
       "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
       "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
       "accountSwitch": "正在使用 {{from}} 完成此回合。你的下一則訊息將使用 {{to}}。",
@@ -962,6 +978,7 @@
       "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）",
+      "waitingForYou": "等待你處理",
       "retryWithAttemptNumber": "{{label}}（#{{attempt}}）"
     },
     "usageLimit": {
@@ -1036,7 +1053,9 @@
         "task": "任務來自",
         "update": "更新來自",
         "message": "訊息來自",
-        "notSentYet": "尚未傳送"
+        "notSentYet": "尚未傳送",
+        "notTakenYet": "尚未接收",
+        "namesAndMore": "{{names}} 及另外 {{count}} 個"
       },
       "kind": {
         "started": "已啟動",
@@ -1184,7 +1203,9 @@
         "pairedComputer": "已配對的電腦",
         "notConnected": "未連線",
         "declined": "已拒絕",
-        "waitingOn": "正在等待 {{computer}} 上的核准"
+        "waitingOn": "正在等待 {{computer}} 上的核准",
+        "couldNotReach": "無法聯絡 {{name}}",
+        "waiting": "等待回覆"
       },
       "offer": {
         "unknownAgent": "此 App 不認得 {{bot}} 執行的代理程式。請點選「編輯」來選擇一個。",
@@ -1377,60 +1398,31 @@
         "askedMany": "已要求匯入 {{count}} 個項目"
       },
       "composio": {
-        "heading": "Composio",
-        "step": "第 {{index}} 步，共 {{total}} 步",
         "setUpTitle": "{{app}} 需要在 Composio 中完成一次性設定",
-        "setUpDeveloperApp": "在 {{app}} 的開發者網站上建立開發者應用程式。Composio 的 {{app}} 頁面中有操作說明。",
         "setUpAuthConfig": "在 Composio 中開啟 Auth Configs，為 {{app}} 新增一個 Auth Config，並貼上你的開發者應用程式的金鑰。",
-        "setUpCheckAgain": "回到這裡，然後選擇「重新檢查」。",
-        "setUpNotYet": "Composio 中還沒有 {{app}} 的 Auth Config。",
         "openAuthConfigs": "開啟 Auth Configs",
         "appGuide": "{{app}} 頁面",
         "checkAgain": "重新檢查",
         "connectTitle": "連線 {{app}}",
         "connecting": "正在等待你在瀏覽器中完成登入",
-        "connectKeyNote": "將開啟 Composio，以輸入你的 {{app}} API 金鑰。該金鑰由 Composio 保管，而非 Orca。",
-        "connectNote": "將在瀏覽器中開啟 Composio 提供的 {{app}} 登入頁面。此登入資訊由 Composio 保管，而非 Orca。",
-        "signInOnComposio": "請在 Composio 頁面上登入 {{app}}。",
         "openAgain": "再次開啟",
-        "cancel": "取消",
         "keyFirst": "請先新增你的 Composio 金鑰。",
-        "connect": "連線 {{app}}",
-        "byHandCopy": "複製 {{bot}} 的位址。",
-        "byHandPaste": "在 Composio 中開啟專案設定，進入 Webhooks，然後貼上該位址。",
         "byHandOpen": "開啟 Composio",
         "byHandDone": "完成",
-        "byHandDoneNote": "隨後 Orca 會啟用 {{trigger}}，並儲存 Composio 的簽名金鑰。",
-        "eventsTitle": "讓 Composio 在 {{trigger}} 觸發時呼叫 {{bot}}",
-        "eventsReplaceNote": "你的 Composio 專案已將事件傳送到另一個位址。完成此設定後，事件將改為傳送到這裡，原位址將不再收到事件。",
-        "eventsOneAddressNote": "Orca 會為你登入的帳戶啟用 {{trigger}}。你的 Composio 專案的事件都會傳送到 Orca 的同一個位址，再分別轉給對應的 bot。",
-        "eventsDone": "✓ 已設定",
-        "eventsChosenByHand": "在 Composio 中手動設定",
         "eventsReplace": "取代並設定",
-        "eventsSetUp": "立即設定",
-        "eventsByHand": "手動設定",
-        "keyAdded": "✓ 已新增金鑰",
-        "declined": "已關閉",
         "keyRejectedTitle": "取代你的 Composio 金鑰",
         "keyTitle": "新增你的 Composio 金鑰",
         "keyRejectedNote": "Composio 不再接受已儲存的金鑰。請在 Composio 的 Settings 中開啟 API Keys，新增一個金鑰。",
         "keyLabel": "Composio API 金鑰",
         "keyPlaceholder": "貼上你的金鑰",
-        "keyPurposeOnHost": "你的 Composio 專案金鑰可讓 {{host}} 上的 bots 使用你在 Composio 中連線的應用程式。金鑰儲存在 {{host}} 上；bots 永遠看不到它。",
-        "keyPurpose": "你的 Composio 專案金鑰讓你的 bots 可以使用你在那裡連線的應用程式。它儲存在你的電腦上，bots 永遠看不到它。",
-        "checking": "檢查中…",
         "replaceKey": "更換金鑰",
         "addKey": "新增金鑰",
         "getKey": "取得金鑰",
-        "dismiss": "關閉",
-        "goneHeading": "需要設定",
-        "ready": "就緒",
         "goneTitle": "{{bot}} 目前無法使用 {{app}}",
         "readyTitle": "{{bot}} 現在可以使用 {{app}} 了",
         "goneDetail": "請在 bot 的「工具」中重新設定。",
         "readyAs": "已以 {{label}} 身分連線。你的應用程式登入資訊由 Composio 保管。",
         "custody": "你的應用程式登入資訊由 Composio 保管。",
-        "browseOnComputer": "在電腦上的 Orca 中，從 bot 的「工具」瀏覽更多應用程式。",
         "browse": "瀏覽更多應用程式"
       },
       "webhookSetup": {
@@ -1447,6 +1439,15 @@
         "sampleNote": "會啟動一次實際執行",
         "send": "傳送",
         "copiedReceipt": "✓ 已複製 URL"
+      },
+      "tool": {
+        "needsSignIn": "{{tool}} 需要登入",
+        "signInAgain": "請重新登入 {{tool}}",
+        "finishInBrowser": "請完成 {{tool}} 登入",
+        "finishing": "正在完成 {{tool}} 登入…",
+        "cantReach": "無法連線至 {{tool}}",
+        "unsupported": "尚不支援 {{tool}}",
+        "updateNeeded": "{{tool}} 需要較新版本的 Orca"
       }
     },
     "eventRow": {
@@ -1497,7 +1498,9 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
-      "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}"
+      "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
+      "title": "整理已關閉",
+      "meta_other": "最近 {{count}} 次整理皆失敗"
     },
     "mcp": {
       "status": {
@@ -1559,7 +1562,9 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
-      "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。"
+      "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
+      "title": "「四處檢視」已關閉",
+      "meta_other": "最近 {{count}} 次檢視皆失敗"
     },
     "sharedHeld": {
       "waiting": "正在等待 {{owner}} 的電腦",
@@ -1705,6 +1710,15 @@
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+    },
+    "botNotice": {
+      "settings": "設定"
+    },
+    "automation": {
+      "waitingUntil": "等待至 {{time}}",
+      "updated": "已更新",
+      "created": "已建立",
+      "ran": "已執行"
     },
     "question": {
       "fromChat": "來自「{{chat}}」",
@@ -7494,7 +7508,8 @@
       "useChatDefaults": "使用聊天預設設定",
       "memoryFiles_one": "{{count}} 個檔案",
       "tidyEveryDayLine": "每天 {{time}} 之後",
-      "tidyEveryWeekLine": "每 7 天 {{time}} 之後"
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之後",
+      "backToChat": "返回對話"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -8147,6 +8162,19 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "由你操作",
+          "byAnotherAgent": "由另一個代理程式操作",
+          "inChat": "在「{{chat}}」中",
+          "newStatus": "新增 · {{status}}",
+          "forOwner": "給 {{name}}",
+          "commented": "已留言 · {{status}}",
+          "linkedTo": "已連結 {{name}} · {{status}}",
+          "linked": "已連結 · {{status}}",
+          "itemsAdded_other": "已新增 {{count}} 個項目",
+          "itemsDone_other": "已完成 {{count}} 個項目",
+          "itemsUpdated_other": "已更新 {{count}} 個項目"
+        },
         "opensInItems": "在「項目」中開啟",
         "marked": "將 {{items}} 標為完成",
         "canceled": "取消了 {{items}}",

@@ -19,7 +19,7 @@ import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-
 import { copyUtf16SuffixToOwnedString } from '../../../../shared/text/owned-utf16-suffix'
 import { createBotHostRead, useBotHostRead, type BotHostReadState } from './use-bot-host-read'
 import { useBotHostReadState } from './use-bot-host-read-state'
-import { useBotChatChanges, type BotChatChanges } from './use-bot-chat-changes'
+import { useBotChatChanges, watchChatTreeRead, type BotChatChanges } from './use-bot-chat-changes'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { withViewerChatTabs } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -61,6 +61,7 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   CHAT_TREE_MIN_READ_GAP_MS,
   KEPT_CHAT_TREES,
   {
+    watchWholeRead: watchChatTreeRead,
     compactForKeep: compactChatTreeForKeep,
     compactKeepLimit: KEPT_COMPACT_CHAT_TREES
   }
