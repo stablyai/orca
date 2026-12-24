@@ -15,19 +15,23 @@ async function readBranchCommits(
   targetOid: string,
   branchOid: string
 ): Promise<Map<string, BranchCommit>> {
-  const { stdout } = await runGit([
-    'log',
-    '--topo-order',
-    `--max-count=${MAX_BRANCH_COMMITS + 1}`,
-    '--no-show-signature',
-    // Replaying clean merges would count edits imported from the target as branch edits.
-    '--diff-merges=remerge',
-    '--format=%x00%H %P',
-    '--name-only',
-    '--no-renames',
-    '--ignore-submodules=none',
-    `${targetOid}..${branchOid}`
-  ])
+  const { stdout } = await runGit(
+    [
+      'log',
+      '--topo-order',
+      `--max-count=${MAX_BRANCH_COMMITS + 1}`,
+      '--no-show-signature',
+      // Replaying clean merges would count edits imported from the target as branch edits.
+      '--diff-merges=remerge',
+      '--format=%x00%H %P',
+      '--name-only',
+      '--no-relative',
+      '--no-renames',
+      '--ignore-submodules=none',
+      `${targetOid}..${branchOid}`
+    ],
+    { discardWrittenObjects: true }
+  )
   const commits = new Map<string, BranchCommit>()
   if (stdout.length > MAX_PROOF_CHARS || stdout.includes('\uFFFD')) {
     return commits
@@ -35,7 +39,7 @@ async function readBranchCommits(
   for (const entry of stdout.split('\0').slice(1)) {
     const [header, ...files] = entry.split(/\r?\n/)
     const [oid, ...parents] = header.trim().split(' ')
-    if (parents.length > 2 || commits.has(oid)) {
+    if (!parents.length || parents.length > 2 || commits.has(oid)) {
       return new Map()
     }
     commits.set(oid, { parents, files: files.filter(Boolean) })
@@ -71,31 +75,48 @@ async function listRepeatEditMerges(
   }
   const runEnds = findRunEnds(commits)
   const changedFiles = new Set<string>()
+  const merged = new Set<string>()
   const repeatEdits: { files: string[]; merges: string[] }[] = []
   for (const [oid, { parents, files }] of [...commits].toReversed()) {
-    const repeated = files.filter((file) => changedFiles.has(file))
+    // A clean merge can carry earlier edits onto a path renamed upstream.
+    if (parents.length > 1 || merged.has(parents[0])) {
+      merged.add(oid)
+    }
+    const repeated = merged.has(oid) ? files : files.filter((file) => changedFiles.has(file))
     if (repeated.length > 0) {
       // Why also the run's end: up to the tip, target work merged later can conflict.
       const ends = new Set([branchOid, runEnds.get(oid) ?? branchOid])
-      const merges = Array.from(ends, (end) => `${parents[0]} -- ${targetOid} ${end}`)
-      repeatEdits.push({ files: repeated, merges })
+      // A manual resolution can undo either parent.
+      for (const parent of parents) {
+        const merges = Array.from(ends, (end) => `${parent} -- ${targetOid} ${end}`)
+        repeatEdits.push({ files: repeated, merges })
+      }
     }
     files.forEach((file) => changedFiles.add(file))
   }
   if (repeatEdits.length === 0) {
     return []
   }
+  // Limit target drift to repeated paths when Git printed them literally and they fit Windows argv.
+  const paths = [...new Set(repeatEdits.flatMap(({ files }) => files))]
+  const scope =
+    paths.length <= 64 &&
+    paths.join('').length <= 4096 &&
+    paths.every((path) => !path.startsWith('"'))
   const { stdout } = await runGit([
     'diff-tree',
     '-r',
     '--name-only',
     '--no-renames',
     '--ignore-submodules=none',
+    '--no-relative',
     targetOid,
-    branchOid
+    branchOid,
+    '--',
+    ...(scope ? paths.map((path) => `:(top,literal)${path}`) : [])
   ])
   if (stdout.length > MAX_PROOF_CHARS || stdout.includes('\uFFFD')) {
-    return null
+    return repeatEdits.map(({ merges }) => merges)
   }
   const differingFiles = new Set(stdout.split(/\r?\n/))
   return repeatEdits
@@ -108,21 +129,26 @@ export async function repeatEditsLanded(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchOid: string,
-  capabilities: GitCapabilityCache
+  capabilities: GitCapabilityCache,
+  mergeCount: number
 ): Promise<boolean> {
+  // --diff-merges=remerge also replays each branch-only merge.
+  const budget = MAX_REPEAT_MERGES - mergeCount
+  if (budget < 0) {
+    return false
+  }
   try {
     const edits = await listRepeatEditMerges(runGit, targetOid, branchOid)
-    if (!edits || edits.length > MAX_REPEAT_MERGES) {
+    if (!edits || edits.length > budget) {
       return false
     }
     if (!edits.length) {
       return true
     }
     // Compare each result with the same clean, unchanged tree, in one Git process.
-    const merges = [...new Set([`${targetOid} -- ${targetOid} ${targetOid}`, ...edits.flat()])]
-    if (merges.length > MAX_REPEAT_MERGES + 1) {
-      return false
-    }
+    const proofs = new Set(edits.flat())
+    const choices = proofs.size <= budget ? proofs : new Set(edits.map(([tip]) => tip))
+    const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...choices]
     const stdout = await capabilities.runWithFallback<string | null>(
       'merge-tree-stdin-base',
       async () =>
@@ -145,7 +171,6 @@ export async function repeatEditsLanded(
     const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
     return edits.every((choices) => choices.some((merge) => printed.get(merge) === results[0]))
   } catch {
-    // Older Git lacks batched merges with explicit bases. Keep the branch unless another proof succeeds.
     return false
   }
 }

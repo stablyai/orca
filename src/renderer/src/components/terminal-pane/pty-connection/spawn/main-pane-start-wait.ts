@@ -167,7 +167,10 @@ export function clearPaneStartFailure(session: ConnectPanePtySession, reason: st
 
 /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
 export function showPaneTerminalEnded(session: ConnectPanePtySession): void {
-  if (!session.disposed) {
+  if (
+    !session.disposed &&
+    useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+  ) {
     session.deps.onPaneProcessDied?.({
       paneId: session.pane.id,
       reason: 'ended',

@@ -258,30 +258,30 @@ export async function branchLandsInTarget(
     branchChanges ?? [],
     capabilities
   )
-  if (tipParents) {
-    const singleCommit = tipParents.length === 1 && mergeBases.includes(tipParents[0])
-    if (singleCommit || (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities))) {
-      return true
-    }
+  if (tipParents?.length === 1 && mergeBases.includes(tipParents[0])) {
+    return true
   }
-  const branchOnlyMerges = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
-  // Why: the commit proof below skips merges, so it may run only when Git says there are none.
-  if (branchOnlyMerges === null) {
+  const mergeCount = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
+  if (mergeCount === null) {
     return false
   }
-  if (branchOnlyMerges > 0) {
-    // A matching net patch can hide an undo. A no-op merge above already tried this proof.
-    return (
-      !tipParents &&
+  // A matching net patch can hide an undo, even when the target merged into the branch.
+  const netMatches =
+    tipParents !== null ||
+    (mergeCount > 0 &&
       (await branchNetPatchMatchesTargetSquashCommit(
         runGit,
         targetOid,
         branchOid,
         mergeBase,
         capabilities
-      )) &&
-      (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities))
-    )
+      )))
+  if (
+    netMatches &&
+    (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities, mergeCount))
+  ) {
+    return true
   }
-  return branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
+  // The commit proof skips merge commits.
+  return mergeCount === 0 && branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
 }
