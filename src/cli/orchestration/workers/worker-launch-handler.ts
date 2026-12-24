@@ -199,7 +199,7 @@ async function readWorkerAccountPin(
   if (ctx.flags.has('on') || ctx.flags.has('terminal') || ctx.flags.has('retry-of')) {
     throw new RuntimeClientError(
       'invalid_argument',
-      '--account cannot combine with --on, --terminal or --retry-of. Set the account on that workspace with orca worktree set --agent <id> --account.'
+      '--account cannot combine with --on, --terminal or --retry-of. Set the account on that workspace with orca worktree set --worktree <selector> --agent <id> --account <account>.'
     )
   }
   return readWorkspaceAccountPinFlag(ctx, getOptionalStringFlag(ctx.flags, 'agent'))
