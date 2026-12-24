@@ -1,3 +1,4 @@
+import { normalizeAgentModelRoutes } from '../../../../shared/agent-launch/model-routes/agent-model-routes'
 // What a paired client reads and may write of this host's settings.
 
 import { isBotsEnabled } from '../../../../shared/bots-switch'
@@ -43,6 +44,7 @@ export type RuntimeClientSettings = Pick<
   | 'agentCmdOverrides'
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'
+  | 'agentModelRoutes'
   | 'agentStatusHooksEnabled'
   | 'claudeSubagentNavigationEnabled'
   | 'terminalCopyTrimsGutter'
@@ -101,21 +103,36 @@ export type RuntimeClientSettings = Pick<
   trackerAccountHost: ExecutionHostId
 } & ReportedHostOwnedSettings
 
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
+export type RuntimeSharingServicePresence = {
+  artifacts(): boolean
+  skills(): boolean
+}
+
 export function projectRuntimeClientSettingsDefaults(
   settings: Parameters<typeof hostNativeChatDefaults>[0] &
     Partial<
       Pick<
         GlobalSettings,
-        'localWindowsRuntimeDefault' | 'botsEnabled' | 'sourceControlAi' | 'commitMessageAi'
+        | 'localWindowsRuntimeDefault'
+        | 'botsEnabled'
+        | 'sourceControlAi'
+        | 'commitMessageAi'
+        | 'agentModelRoutes'
       >
     >,
   isHeadless: boolean
 ): Pick<
   RuntimeClientSettings,
-  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled' | 'chatNaming'
+  | 'nativeChatDefaults'
+  | 'localWindowsRuntimeDefault'
+  | 'botsEnabled'
+  | 'chatNaming'
+  | 'agentModelRoutes'
 > {
   return {
     botsEnabled: isBotsEnabled(settings),
+    agentModelRoutes: normalizeAgentModelRoutes(settings.agentModelRoutes),
     nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
     localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
       settings.localWindowsRuntimeDefault
@@ -214,6 +231,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'disabledTuiAgents'
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'
+  | 'agentModelRouteSources'
   | 'defaultTaskSource'
   | 'defaultTaskViewPreset'
   | 'visibleTaskProviders'

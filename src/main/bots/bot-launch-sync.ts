@@ -11,6 +11,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
+import { backgroundRunSessionIds } from './bot-background-run-history'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
@@ -45,6 +46,10 @@ function excludedNonHomeRoots(
         excluded.add(rootOf(run.chatSessionId))
       }
     }
+  }
+  // Keep historical look sessions excluded even when the agent setup is cleared.
+  for (const id of backgroundRunSessionIds(runtime.lookAround.get(botId))) {
+    excluded.add(rootOf(id))
   }
   const own = new Set(ownIds)
   const recorded = own.size

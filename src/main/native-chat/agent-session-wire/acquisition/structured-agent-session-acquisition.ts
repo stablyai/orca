@@ -1,3 +1,7 @@
+import {
+  recordSessionRouteEndpoint,
+  takeSessionRouteEndpoint
+} from '../../../agent-launch/model-routes/agent-model-route-store'
 import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -110,6 +114,7 @@ export async function acquireOwner(
       ...(input.accountFence ? { accountFence: input.accountFence } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)
+    let routeEndpoint: string | null | undefined
     const acquired: AgentSessionAcquisition & NamedCheck = await input.adapter
       .acquire({
         ...attempt,
@@ -130,7 +135,10 @@ export async function acquireOwner(
         }
       })
       // The launch's front pin served its spawn, or the launch failed: none outlives it.
-      .finally(() => takeProviderRelayFrontPin({ chatKey: record.sessionId, spawnToken }))
+      .finally(() => {
+        takeProviderRelayFrontPin({ chatKey: record.sessionId, spawnToken })
+        routeEndpoint = takeSessionRouteEndpoint(spawnToken)
+      })
     if (record.lease.ownerProcess === null) {
       await input.store.commitProcessIdentity({
         sessionId: record.sessionId,
@@ -206,6 +214,9 @@ export async function acquireOwner(
       launchAccount: acquired.launchAccount,
       now: input.now()
     })
+    if (acquired.launchAccount.kind !== 'kept' && routeEndpoint !== undefined) {
+      recordSessionRouteEndpoint(record.sessionId, routeEndpoint ?? undefined)
+    }
     if (record.lease.claimStatus !== 'live') {
       recordStructuredChatAgentStart(
         {

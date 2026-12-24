@@ -16,6 +16,7 @@ import {
   LOOK_FAILURES_TO_TURN_OFF,
   supersededLimitedLooks
 } from './bot-look-around-failures'
+import { agentModelRouteSettings } from '../agent-launch/model-routes/agent-model-route-store'
 import { BotLookAroundRunner } from './bot-look-around-runner'
 import { watchContinuedLooks } from './bot-look-around-continued'
 import { closeSupersededLooks } from './bot-superseded-look-close'
@@ -88,6 +89,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
         'look-around'
       )
     },
+    modelRouteSettings: agentModelRouteSettings,
     power: systemBackgroundRunPower(),
     now: Date.now
   })

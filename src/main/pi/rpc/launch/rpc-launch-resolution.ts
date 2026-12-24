@@ -225,18 +225,19 @@ export function piRpcLaunchPart(
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
-    const roster = preparePiChatRoster(deps, accountHome.path)
-    const rosterExtension = roster && (await roster)
-    const backgroundWork = await (
-      deps.ensureBackgroundWorkBridge ??
-      (() =>
-        ensurePiBackgroundWorkBridge((error) =>
-          deps.logger?.warn('Pi chat starts without its background-work bridge', {
-            scope: 'pi-background-work',
-            error
-          })
-        ))
-    )()
+    const rosterExtension = await preparePiChatRoster(deps, accountHome.path)
+    const backgroundWork = basis.readOnly
+      ? null
+      : await (
+          deps.ensureBackgroundWorkBridge ??
+          (() =>
+            ensurePiBackgroundWorkBridge((error) =>
+              deps.logger?.warn('Pi chat starts without its background-work bridge', {
+                scope: 'pi-background-work',
+                error
+              })
+            ))
+        )()
     const bgCompaction = await piBackgroundCompactionLaunchFields({
       tools,
       hasBackgroundWork: backgroundWork !== null,

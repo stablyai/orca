@@ -4,11 +4,25 @@ import type { BotFailure } from './bot-failure-copy'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { containsSecretLike } from '../crash-reporting/crash-report-redaction'
-import type { BotAgent } from '../bot-types'
+import type { Bot, BotAgent } from '../bot-types'
+import {
+  agentModelRoute,
+  type AgentModelRouteSettings
+} from '../agent-launch/model-routes/agent-model-routes'
+import { BotAgentSetupSchema, botOnSetup, type BotAgentSetup } from './bot-agent-setup'
 import { startOfLocalDay } from '../automations/scheduling/automation-cron-occurrence'
 
 /** Only these agents have a place where Orca can hold a run to reads. */
-export const LOOK_AROUND_AGENTS = ['claude', 'codex'] as const satisfies readonly BotAgent[]
+export const LOOK_AROUND_AGENTS = [
+  'claude',
+  'codex',
+  'antigravity',
+  'hermes',
+  'pi'
+] as const satisfies readonly BotAgent[]
+
+/** Default reasoning effort for routed local models in Look around so thinking stays bounded. */
+export const LOOK_AROUND_ROUTED_DEFAULT_EFFORT = 'low'
 
 export function lookAroundSupported(agent: string): boolean {
   return LOOK_AROUND_AGENTS.some((entry) => entry === agent)
@@ -40,6 +54,13 @@ export const LOOK_AROUND_EVERY_LABELS: Record<LookAroundEvery, string> = {
 
 export const LOOK_AROUND_FOCUS_MAX_LENGTH = 500
 
+export const LookAroundAgentSetupSchema = lazyZodSchema(() =>
+  BotAgentSetupSchema.refine(
+    (setup) => lookAroundSupported(setup.agent),
+    'Look around needs Claude Code, Codex, Antigravity, Hermes, or Pi.'
+  )
+)
+
 export const BotLookAroundSchema = lazyZodSchema(() =>
   z.object({
     on: z.boolean(),
@@ -49,11 +70,20 @@ export const BotLookAroundSchema = lazyZodSchema(() =>
     /** What to look for, in the owner's words; empty means anything waiting on them. */
     focus: z.string().max(LOOK_AROUND_FOCUS_MAX_LENGTH),
     /** When it was last turned on; a slot before it is never caught up. Absent: on all along. */
-    since: z.number().optional()
+    since: z.number().optional(),
+    agentSetup: LookAroundAgentSetupSchema.optional().catch(undefined)
   })
 )
 
 export type BotLookAround = z.infer<typeof BotLookAroundSchema>
+
+export const BotLookAroundPatchSchema = lazyZodSchema(() =>
+  BotLookAroundSchema.omit({ since: true })
+    .partial()
+    .extend({ agentSetup: LookAroundAgentSetupSchema.nullable().optional() })
+)
+
+export type BotLookAroundPatch = z.infer<typeof BotLookAroundPatchSchema>
 
 export const LOOK_AROUND_DEFAULTS: BotLookAround = {
   on: true,
@@ -67,6 +97,79 @@ export function botLookAround(bot: { lookAround?: BotLookAround }): BotLookAroun
   return bot.lookAround ?? LOOK_AROUND_DEFAULTS
 }
 
+/** The agent a look runs on: Look around's own when set, else the bot's. */
+type LookAroundBot = { agent: string; lookAround?: BotLookAround }
+
+export function lookAroundAgent(bot: LookAroundBot): string {
+  return botLookAround(bot).agentSetup?.agent ?? bot.agent
+}
+
+/** Whether a look can run: its agent, not the bot's, has to be one Orca can hold to reads. */
+export function lookAroundRuns(bot: LookAroundBot): boolean {
+  return lookAroundSupported(lookAroundAgent(bot))
+}
+
+export const LOOK_AROUND_PICK_AGENT =
+  'Look around runs on Claude Code, Codex, Antigravity, Hermes, or Pi. Pick one with --agent claude, codex, antigravity, hermes, or pi.'
+
+export type LookAroundAgentChoice = 'bot' | (typeof LOOK_AROUND_AGENTS)[number]
+
+/** The agents a picker offers; the bot's own only when it can look itself. */
+export function lookAroundAgentChoices(botAgent: string): LookAroundAgentChoice[] {
+  return lookAroundSupported(botAgent) ? ['bot', ...LOOK_AROUND_AGENTS] : [...LOOK_AROUND_AGENTS]
+}
+
+export function lookAroundAgentChoice(bot: {
+  lookAround?: BotLookAround
+}): LookAroundAgentChoice | null {
+  const agent = botLookAround(bot).agentSetup?.agent
+  return agent === undefined ? 'bot' : (LOOK_AROUND_AGENTS.find((entry) => entry === agent) ?? null)
+}
+
+/** The patch a picked agent saves; the same agent keeps its model and effort. */
+export function lookAroundAgentPatch(
+  setting: BotLookAround,
+  choice: LookAroundAgentChoice
+): BotAgentSetup | null {
+  if (choice === 'bot') {
+    return null
+  }
+  return setting.agentSetup?.agent === choice ? setting.agentSetup : { agent: choice }
+}
+
+export function botForLookAround<B extends Pick<Bot, 'agent' | 'launch' | 'lookAround'>>(
+  bot: B,
+  routeSettings?:
+    | (AgentModelRouteSettings & {
+        agentLaunchChoices?: Partial<Record<string, { model?: string }>>
+      })
+    | null
+): B {
+  const setup = botLookAround(bot).agentSetup
+  const effective = setup ? botOnSetup(bot, setup) : bot
+  const model =
+    effective.launch?.model ?? routeSettings?.agentLaunchChoices?.[effective.agent]?.model
+  if (!routeSettings || !model || effective.launch?.options?.effort) {
+    return effective
+  }
+  const route = agentModelRoute(routeSettings, effective.agent, model)
+  if (!route) {
+    return effective
+  }
+  const effort = route.efforts?.length
+    ? route.efforts.includes(LOOK_AROUND_ROUTED_DEFAULT_EFFORT)
+      ? LOOK_AROUND_ROUTED_DEFAULT_EFFORT
+      : route.efforts[0]!
+    : LOOK_AROUND_ROUTED_DEFAULT_EFFORT
+  return {
+    ...effective,
+    launch: {
+      ...effective.launch,
+      options: { ...effective.launch?.options, effort }
+    }
+  }
+}
+
 /** Which day a look was, on the viewer's wall clock, for "Looked yesterday 4:12 PM". */
 export function lookedDay(at: number, now: number): 'today' | 'yesterday' | 'earlier' {
   const day = startOfLocalDay(at)
@@ -74,21 +177,32 @@ export function lookedDay(at: number, now: number): 'today' | 'yesterday' | 'ear
   return day === today ? 'today' : day === startOfLocalDay(today - 1) ? 'yesterday' : 'earlier'
 }
 
-/** Only the fields an edit names change, so two quick edits never undo each other. Turning it on
- *  stamps when, so a slot from before is never caught up. */
+/** Only the fields an edit names change, so two quick edits never undo each other. Starting to run
+ *  (turned on, or given an agent that can look) stamps when, so a slot from before is never
+ *  caught up. */
 export function patchLookAround(
   setting: BotLookAround,
-  patch: Partial<Omit<BotLookAround, 'since'>>,
-  now: number
+  patch: BotLookAroundPatch,
+  now: number,
+  botAgent?: string,
+  nextBotAgent?: string
 ): BotLookAround {
   const on = patch.on ?? setting.on
-  const since = on && !setting.on ? now : setting.since
+  const agentSetup = patch.agentSetup === undefined ? setting.agentSetup : patch.agentSetup
+  const runs = (
+    setup: BotAgentSetup | null | undefined,
+    fallbackAgent: string | undefined
+  ): boolean => fallbackAgent === undefined || lookAroundSupported(setup?.agent ?? fallbackAgent)
+  const ranBefore = setting.on && runs(setting.agentSetup, botAgent)
+  const runsAfter = runs(agentSetup, nextBotAgent ?? botAgent)
+  const since = on && runsAfter && !ranBefore ? now : setting.since
   return {
     on,
     every: patch.every ?? setting.every,
     weekdaysOnly: patch.weekdaysOnly ?? setting.weekdaysOnly,
     focus: patch.focus ?? setting.focus,
-    ...(since !== undefined ? { since } : {})
+    ...(since !== undefined ? { since } : {}),
+    ...(agentSetup ? { agentSetup } : {})
   }
 }
 

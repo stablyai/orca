@@ -1,3 +1,4 @@
+import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
@@ -168,4 +169,15 @@ function configMcpServerNames(override: string): { names: string[]; table: boole
   } catch {
     return { names: [], table: true }
   }
+}
+
+export function withLaunchModel(
+  resolved: CodexStructuredLaunch,
+  options: Readonly<Record<string, string>> | undefined
+): CodexStructuredLaunch {
+  if (options === undefined) {
+    return resolved
+  }
+  const { model: _savedNextModel, ...settings } = resolved
+  return { ...settings, ...(options.model ? { model: options.model } : {}) }
 }

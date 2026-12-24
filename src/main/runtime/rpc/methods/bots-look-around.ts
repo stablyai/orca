@@ -10,11 +10,14 @@ import {
 } from '../../../../shared/rpc-contract/bots-look-around-params'
 import {
   botLookAround,
+  lookAroundAgent,
   lookAroundSupported,
+  LOOK_AROUND_PICK_AGENT,
   LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
 } from '../../../../shared/bots/bot-look-around'
 import type { Bot } from '../../../../shared/bot-types'
+import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import { resolve, suggest } from '../../../bots/bot-look-around-state'
 import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/bot-look-around-seen'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -44,6 +47,14 @@ export function lookAroundChangeText(before: BotLookAround, after: BotLookAround
     return after.on ? 'Look around turned on' : 'Look around turned off'
   }
   const parts: string[] = []
+  if (!sameBotAgentSetup(before.agentSetup, after.agentSetup)) {
+    const setup = after.agentSetup
+    parts.push(
+      setup
+        ? `agent: ${setup.agent}${setup.launch?.model ? ` · ${setup.launch.model}` : ''}${setup.launch?.options?.effort ? ` · effort ${setup.launch.options.effort}` : ''}`
+        : 'uses the bot’s agent and model'
+    )
+  }
   if (before.focus !== after.focus) {
     parts.push(after.focus ? `looks for: ${after.focus}` : 'looks for anything waiting on you')
   }
@@ -71,15 +82,18 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   if (!bot) {
     throw new InvalidArgumentError('Name the bot with --bot, or run this from the bot’s chat.')
   }
-  if (!lookAroundSupported(bot.agent)) {
-    throw new InvalidArgumentError('Look around needs a Claude Code or Codex bot.')
+  const { on, every, weekdaysOnly, focus, agentSetup } = params
+  // Any bot can look around once Look around's own agent is one that can.
+  const nextAgent =
+    agentSetup === undefined ? lookAroundAgent(bot) : (agentSetup?.agent ?? bot.agent)
+  if (!lookAroundSupported(nextAgent)) {
+    throw new InvalidArgumentError(LOOK_AROUND_PICK_AGENT)
   }
-  const { on, every, weekdaysOnly, focus } = params
   // Read as saved, inside the update queue, so an owner's edit in Settings is not undone.
   let before = botLookAround(bot)
   const saved = await runtime.bots.update(bot.id, (current) => {
     before = botLookAround(current)
-    return { lookAround: { on, every, weekdaysOnly, focus } }
+    return { lookAround: { on, every, weekdaysOnly, focus, agentSetup } }
   })
   const change = lookAroundChangeText(before, botLookAround(saved))
   noteInChat(caller, change)
