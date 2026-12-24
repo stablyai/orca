@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import RemoveFolderDialog from '@/components/sidebar/workspace-actions/deletion/RemoveFolderDialog'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -116,5 +118,22 @@ describe('a project a move leaves on this computer', () => {
     await waitFor(() =>
       expect(deleteFolder).toHaveBeenCalledWith({ folderWorkspaceId: 'notes', runHooks: false })
     )
+  })
+
+  it('names the open chats a removed project closes, and what stays off the host', () => {
+    const workspaceId = `app::${repo.path}`
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the dialog counts by.
+    const rows = {
+      worktreesByRepo: { app: [{ id: workspaceId, repoId: 'app', isMainWorktree: true }] },
+      unifiedTabsByWorktree: { [workspaceId]: [{ id: 'chat-1', contentType: 'agent-session' }] }
+    } as unknown as Partial<AppState>
+    useAppStore.setState({
+      ...rows,
+      activeModal: 'confirm-remove-folder',
+      modalData: { repoId: 'app', displayName: 'app', hostId: 'local', alsoOnWslHost: 'Ubuntu' }
+    })
+    render(<RemoveFolderDialog />)
+    expect(screen.getByText('1 open chat in this project will be closed.')).toBeTruthy()
+    expect(screen.getByText(/None of them go to the host/)).toBeTruthy()
   })
 })
