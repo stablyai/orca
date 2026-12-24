@@ -14,6 +14,7 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
 import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
@@ -204,13 +205,6 @@ function isMovableCut(
   )
 }
 
-type FallbackSweepArgs = {
-  candidates: Iterable<string>
-  onSwept?: (id: string) => void
-  noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
-  noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
-}
-
 /** Keeps each chat's fallback attempts for the sweep, which hands it the chats it is about to read. */
 export class UsageLimitProviderFallbackRunner {
   private readonly attempts = new Map<string, UsageLimitFallbackAttempt>()
@@ -227,15 +221,13 @@ export class UsageLimitProviderFallbackRunner {
 
   /** One sweep pass: moves the chats a limit lets go and hands the rest, with the launch budget
    *  the moves spent, to the usual continue. */
-  async pass<T extends FallbackSweepArgs>(
-    args: T
-  ): Promise<T & { budget: UsageLimitLaunchBudget }> {
+  async sweep(args: Omit<Parameters<typeof runUsageLimitContinueSweep>[0], 'budget'>) {
     const budget = { sent: 0 }
     const candidates = await this.remaining(args.candidates, args.onSwept, budget, (id, cut) => {
       args.noteLimitReached?.(id, cut)
       args.noteLimitedCut(id, cut)
     })
-    return { ...args, candidates, budget }
+    return runUsageLimitContinueSweep({ ...args, candidates, budget })
   }
 
   /** The chats the usual continue still decides: those whose limit did not move them. A move
