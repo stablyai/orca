@@ -40,6 +40,7 @@ import {
   type WslMoveDriveFolder
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { differingPaths } from './wsl-move-manifest-difference'
+import { withOneEntryPerOpenFile } from './wsl-move-open-file-entries'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
 import { foldWslMoveWorktreeSpellings } from './wsl-move-worktree-spellings'
 import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
@@ -220,6 +221,11 @@ export function exportWslMoveManifest(
     { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
     rewriter
   )
+  if (payload.dormantState?.workspaceSession) {
+    payload.dormantState.workspaceSession = withOneEntryPerOpenFile(
+      payload.dormantState.workspaceSession
+    )
+  }
   // Sign what the journal and the host read back: the parsed form (the parser keeps only the fields
   // it knows, so a session field it drops would break the digest) of the JSON (an in-memory value
   // with toJSON serializes differently), never the live objects.

@@ -419,6 +419,32 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     return { plan, exported, host: host.workspaceSession }
   }
 
+  async function moveAndSeed() {
+    const { plan, exported } = await move()
+    journalWslMove({
+      userDataPath: testState.dir,
+      plan,
+      manifest: exported.manifest,
+      destinationName: 'Ubuntu'
+    })
+    const [cutover] = listWslMoveCutovers(testState.dir)
+    const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(testState.dir, cutover))
+    let seeded = getDefaultWorkspaceSession()
+    applyWslMoveHostSessionSeed(
+      {
+        getWorkspaceSession: (hostId) =>
+          hostId === 'local' ? store.getWorkspaceSession() : seeded,
+        setWorkspaceSession: (next) => {
+          seeded = next
+        }
+      },
+      cutover,
+      scope,
+      new Set()
+    )
+    return { cutover, scope, seeded }
+  }
+
   it('gives the host every tab once, in the layout the user saw', async () => {
     const { host } = await move()
     const ids = Object.entries(host.tabsByWorktree).map(([id, rows]) => [
@@ -450,28 +476,7 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
 
   it("shows the host the unsaved edits and focus of either, and undo keeps this computer's", async () => {
     const before = structuredClone(store.getWorkspaceSession())
-    const { plan, exported } = await move()
-    journalWslMove({
-      userDataPath: testState.dir,
-      plan,
-      manifest: exported.manifest,
-      destinationName: 'Ubuntu'
-    })
-    const [cutover] = listWslMoveCutovers(testState.dir)
-    const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(testState.dir, cutover))
-    let seeded = getDefaultWorkspaceSession()
-    applyWslMoveHostSessionSeed(
-      {
-        getWorkspaceSession: (hostId) =>
-          hostId === 'local' ? store.getWorkspaceSession() : seeded,
-        setWorkspaceSession: (next) => {
-          seeded = next
-        }
-      },
-      cutover,
-      scope,
-      new Set()
-    )
+    const { cutover, scope, seeded } = await moveAndSeed()
     expect(
       seeded.openFilesByWorktree?.[ON_HOST].map((row) => [row.filePath, row.dirtyDraftContent])
     ).toEqual([
@@ -497,6 +502,25 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     removeCommittedWslMoveCutover(testState.dir, cutover.migrationId)
     expect(store.getWorkspaceSession()).toEqual(before)
     expect((await move()).host.tabsByWorktree[ON_HOST]).toHaveLength(4)
+  })
+
+  it('opens a file saved under both slashes once, and keeps the edit it cannot show here', async () => {
+    const twice = (draft: string, separator: string) => ({
+      ...file(HERE, 'a.ts', draft),
+      filePath: `C:${separator}trees${separator}App-wt${separator}a.ts`
+    })
+    const files = [twice('older edit', '/'), twice('edit on screen', '\\')]
+    store.setWorkspaceSession({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [HERE]: [terminal(HERE, 'left')] },
+      openFilesByWorktree: { [HERE]: files },
+      activeFileIdByWorktree: { [HERE]: files[1].filePath }
+    })
+    const { seeded } = await moveAndSeed()
+    expect(
+      seeded.openFilesByWorktree?.[ON_HOST].map((row) => [row.filePath, row.dirtyDraftContent])
+    ).toEqual([['/mnt/c/trees/App-wt/a.ts', 'edit on screen']])
+    expect(store.getWorkspaceSession().openFilesByWorktree?.[HERE]).toEqual(files)
   })
 })
 

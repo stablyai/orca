@@ -6,7 +6,11 @@
  * anything the user since changed on the host stays as it is.
  */
 import type { ClosedTerminalTabTombstone } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
 import { isWslMoveWorktreeAt } from '../manifest-scope/wsl-move-unmoved-workspaces'
@@ -21,7 +25,10 @@ type ViewStateScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'path
 
 type LocalViewState = Pick<
   WorkspaceSessionState,
-  'openFilesByWorktree' | 'markdownFrontmatterVisible' | 'closedTerminalTabTombstonesByTabId'
+  | 'openFilesByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'markdownFrontmatterVisible'
+  | 'closedTerminalTabTombstonesByTabId'
 >
 
 /** `seed` with this desktop's view state of `seededWorkspaceIds` laid over it; null if unchanged. */
@@ -70,7 +77,11 @@ function withDrafts(
     if (!hostKey) {
       continue
     }
-    for (const file of files) {
+    // One file open under two paths has one entry there: the edit on screen wins, the other stays here.
+    const activeId = local.activeFileIdByWorktree?.[owner]
+    const isActive = (file: PersistedOpenFile): number =>
+      Number(!!activeId && editorTabShowsFile(activeId, file, owner))
+    for (const file of [...files].sort((a, b) => isActive(b) - isActive(a))) {
       if (file.dirtyDraftContent === undefined || isHostBoundOpenFile(file)) {
         continue
       }
