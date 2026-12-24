@@ -169,8 +169,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalD
         }),
       armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
         this.armDeliveryRecheck(ptyId, reserved),
-      armDeliveryRecheckOnText: (ptyId: string, reserved?: Reserved) =>
-        this.armDeliveryRecheckOnText(ptyId, reserved),
+      armDeliveryRecheckOnQuietText: (ptyId: string, settled: boolean, reserved?: Reserved) =>
+        this.armDeliveryRecheckOnQuietText(ptyId, settled, reserved),
       discoveryRetries: this.statuslessDiscoveryRetries,
       dismissals: this.antigravityMailDismissals
     }

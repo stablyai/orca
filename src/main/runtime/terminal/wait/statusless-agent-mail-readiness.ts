@@ -130,9 +130,10 @@ export type StatuslessMailAdmissionDeps = QuietComposerDeps & {
   isAgentSettledForDelivery: (ptyId: string) => boolean
   markLiveIdleWithoutDelivering: (ptyId: string, title: string) => void
   armDeliveryRecheck: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => void
-  /** Arms it only once the pane prints text. */
-  armDeliveryRecheckOnText: (
+  /** Offers it once, when the pane's text next goes quiet; `screenSettled` when it already is. */
+  armDeliveryRecheckOnQuietText: (
     ptyId: string,
+    screenSettled: boolean,
     reservedByMailbox?: DeferredReservedTypesByMailbox
   ) => void
   discoveryRetries: StatuslessAgentDiscoveryRetries
@@ -250,18 +251,19 @@ export function prepareUnverifiedStatuslessMail(
   if (isScreenIdleRefused(pty)) {
     return
   }
-  // Read first: a screen that settles between the two reads must be polled again.
+  // Read first: a screen that settles between the two reads must be read again.
+  const readsScreenIdle = isScreenIdleAgent(agent)
   const screenSettled =
-    isScreenIdleAgent(agent) && isCommandCodeScreenSettled(pty, deps.tuiIdleEvidenceSource)
+    readsScreenIdle && isCommandCodeScreenSettled(pty, deps.tuiIdleEvidenceSource)
   const composerReady = hasQuietStatuslessComposer(pty, deps)
   if (composerReady && deps.isAgentSettledForDelivery(ptyId)) {
     // With no live status, the agent's own ready paint must also authorize the notice's Enter.
     deps.markLiveIdleWithoutDelivering(ptyId, pty.lastOscTitle ?? '')
-    pty.screenIdleAgent = isScreenIdleAgent(agent) ? agent : null
-  } else if (screenSettled && !composerReady) {
-    deps.armDeliveryRecheckOnText(ptyId, options.reservedByMailbox)
+    pty.screenIdleAgent = readsScreenIdle ? agent : null
+  } else if (readsScreenIdle && !composerReady) {
+    deps.armDeliveryRecheckOnQuietText(ptyId, screenSettled, options.reservedByMailbox)
   } else {
-    // None of them reports its draft or dialog clearing, so poll the held pane until it reads ready.
+    // Neither agy nor Codex reports its draft or dialog clearing, so poll the held pane until it reads ready.
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)
   }
 }

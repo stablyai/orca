@@ -36,26 +36,50 @@ export abstract class RuntimeTerminalDeliveryRecheck extends OrcaRuntimeWithBind
     this.deliveryTextWatchesByPtyId.delete(ptyId)
   }
 
-  /** For a screen only new text can ready: a repeated title rechecks nothing. */
-  protected armDeliveryRecheckOnText(ptyId: string, reserved?: Reserved): void {
-    const merged = mergeDeferredReservedTypesByMailbox(
-      this.deliveryRecheckReservedByPtyId.get(ptyId),
-      reserved
+  /** For a pane only its own printing can ready. Each new text puts the one check off, so a turn's
+   *  spinner runs none, and a settled screen waits for text without a timer. */
+  protected armDeliveryRecheckOnQuietText(
+    ptyId: string,
+    screenSettled: boolean,
+    reserved?: Reserved
+  ): void {
+    this.deliveryRecheckReservedByPtyId.set(
+      ptyId,
+      mergeDeferredReservedTypesByMailbox(this.deliveryRecheckReservedByPtyId.get(ptyId), reserved)
     )
-    this.deliveryRecheckReservedByPtyId.set(ptyId, merged)
     if (this.deliveryTextWatchesByPtyId.has(ptyId)) {
       return
     }
-    const textAt = this.ptysById.get(ptyId)?.lastTextOutputAt
-    const unsubscribe = this.subscribeToTerminalData(ptyId, () => {
-      if (this.ptysById.get(ptyId)?.lastTextOutputAt !== textAt) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const checkAfter = (delayMs: number): void => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
         const deferredReserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
         this.stopDeliveryTextWatch(ptyId)
         this.deliveryRecheckReservedByPtyId.delete(ptyId)
-        this.armDeliveryRecheck(ptyId, deferredReserved)
+        this.deliverPendingMessagesForPty(ptyId, deferredReserved)
+      }, delayMs)
+      timer.unref?.()
+    }
+    let textAt = this.ptysById.get(ptyId)?.lastTextOutputAt
+    const unsubscribe = this.subscribeToTerminalData(ptyId, () => {
+      const latestTextAt = this.ptysById.get(ptyId)?.lastTextOutputAt
+      // A repeated title counts only while the screen was unreadable: it may read now.
+      if (latestTextAt !== textAt || (!screenSettled && !timer)) {
+        textAt = latestTextAt
+        checkAfter(TUI_IDLE_QUIESCENCE_MS + 50)
       }
     })
-    this.deliveryTextWatchesByPtyId.set(ptyId, unsubscribe)
+    this.deliveryTextWatchesByPtyId.set(ptyId, () => {
+      clearTimeout(timer)
+      unsubscribe()
+    })
+    // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
+    this.requestReattachedRepaint(ptyId)
+    const quietAt = (textAt ?? this.readOutputClockAt(ptyId) ?? 0) + TUI_IDLE_QUIESCENCE_MS
+    if (quietAt > Date.now()) {
+      checkAfter(quietAt - Date.now() + 50)
+    }
   }
 
   protected override armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
