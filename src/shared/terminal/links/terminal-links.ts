@@ -220,7 +220,7 @@ function detectLocalPathLinks(
     grownWordEndIndex = grown.wordEndIndex
     for (const spacedRange of grown.ranges) {
       const spacedLink = toParsedTerminalFileLink(spacedRange)
-      if (spacedLink) {
+      if (spacedLink && !terminalFileLinkRangesOverlap(spacedRange, remote)) {
         spacedPaths.push(spacedLink)
       }
     }

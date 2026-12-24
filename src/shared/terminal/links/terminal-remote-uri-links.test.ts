@@ -19,6 +19,12 @@ it.each([
     'echo "run \\"foo\\" && scp deploy@host:\'/etc/hosts\' src/a.ts" > /tmp/out.log && echo "done"',
     ['src/a.ts', '/tmp/out.log']
   ],
+  ['echo \\"; scp "deploy@host:my report.pdf" ./local.ts', ['./local.ts']],
+  ["echo \\'; scp 'deploy@host:my report.pdf' ./local.ts", ['./local.ts']],
+  ['echo https://example.com/\\"; scp "deploy@host:my report.pdf" ./local.ts', ['./local.ts']],
+  ['sh -c "scp \\"deploy@host:my dir/it\'s.txt\\" ./local.ts"', ['./local.ts']],
+  ['sh -c \'scp ./local.ts deploy@host:"/tmp/report.pdf"#\'', ['./local.ts']],
+  ['sh -c "scp ./local.ts deploy@host:\'/tmp/report.pdf\'#"', ['./local.ts']],
   ['git+ssh://git@github.com:22/stablyai/orca.git', []],
   ['https://user:pass@example.com/org/repo', []],
   ['psql:/home/u/scripts/setup.sql:12: ERROR', ['/home/u/scripts/setup.sql']],
@@ -51,6 +57,9 @@ it('does not guess quoted remote targets as local spaced paths', () => {
     []
   )
   expect(extractTerminalFileLinkReadings('scp deploy@host:"my dir/report.pdf" .').guesses).toEqual(
+    []
+  )
+  expect(extractTerminalFileLinkReadings('scp /tmp/a deploy@host:"my dir/b.pdf"').guesses).toEqual(
     []
   )
 })

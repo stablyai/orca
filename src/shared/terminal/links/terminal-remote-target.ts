@@ -4,13 +4,16 @@ const TARGET_ESCAPE = String.raw`(?:\\["'\\]|\\(?![\\"']))`
 const HOST = String.raw`@(?!(?:workspace|file|link|portal|patch):)(?:\[[^\s[\]]+\]|[\p{L}\p{N}][\p{L}\p{N}._-]+):(?!\d+:|\s)`
 // Why: `user@host:~/proj$ ` and `user@host:~/proj (main)$ ` are prompts whose folder is on the terminal's own host.
 const SHELL_PROMPT_END = String.raw`(?:(?<=[$#%])|(?: \([^()]*\))?(?: ?[$%❯➜]|[#>]))(?!\S)`
-const URL_TOKEN = String.raw`:\/\/[^\s"'\x60<>()[\]{}|]*`
+const URL_TOKEN = String.raw`:\/\/(?:[^\s"'\x60<>()[\]{}|\\]|\\(?![\\"'])|\\\\)*`
+const ESCAPED_QUOTE = String.raw`\\["'\\]`
 const DOUBLE_QUOTED_BODY = String.raw`(?:\\[^\r\n]|[^"\\\r\n])*`
+const ESCAPED_DOUBLE_QUOTED_BODY = String.raw`(?:\\[^"\r\n]|[^"\\\r\n])*`
 const SINGLE_QUOTED_TARGET = String.raw`'[^\s"'\x60/\\@]+${HOST}[^'\r\n]*'`
 const DOUBLE_QUOTED_TARGET = String.raw`"[^\s"'\x60/\\@]+${HOST}${DOUBLE_QUOTED_BODY}"`
+const ESCAPED_DOUBLE_QUOTED_TARGET = String.raw`\\"[^\s"'\x60/\\@]+${HOST}${ESCAPED_DOUBLE_QUOTED_BODY}\\"`
 // Why: scan multi-word quoted strings separately so a closing quote cannot open an inline quote on a remote target inside it.
 const SINGLE_QUOTED_SPAN = String.raw`(?<![\p{L}\p{N}_])'(?<sqInner>[^'\r\n]*)'`
-const DOUBLE_QUOTED_SPAN = String.raw`"(?<dqInner>${DOUBLE_QUOTED_BODY})(?:"|\\?(?=[\r\n]|$))`
+const DOUBLE_QUOTED_SPAN = String.raw`"(?<dqInner>${DOUBLE_QUOTED_BODY})(?<dqClose>"|\\?(?=[\r\n]|$))`
 
 // Why: a rooted folder at the line start is a prompt whatever follows it (`user@host:~/proj main $`, or a two-line prompt); a time, symbol or `(venv)` may come first, also glued to a `[` (`┌─[user@host:~/proj]`).
 const LINE_START_PROMPT_REGEX = new RegExp(
@@ -21,7 +24,7 @@ const LINE_START_PROMPT_REGEX = new RegExp(
 function createRemoteTargetRegex(allowDoubleQuote: boolean): RegExp {
   const quotedTarget = allowDoubleQuote
     ? `(?:${DOUBLE_QUOTED_TARGET}|${SINGLE_QUOTED_TARGET})`
-    : SINGLE_QUOTED_TARGET
+    : `(?:${ESCAPED_DOUBLE_QUOTED_TARGET}|${SINGLE_QUOTED_TARGET})`
   const quotedSpan = allowDoubleQuote
     ? `(?:${DOUBLE_QUOTED_SPAN}|${SINGLE_QUOTED_SPAN})`
     : SINGLE_QUOTED_SPAN
@@ -30,7 +33,10 @@ function createRemoteTargetRegex(allowDoubleQuote: boolean): RegExp {
     : String.raw`'[^'\r\n]*'`
   // Why: like scp, a slash before the colon means a local path; inline quoted segments (`user@host:"/tmp/a"`) stay part of the remote target.
   const unquotedTarget = String.raw`(?<=(?:^|[\s"'\x60()[\]{}<>|,;])[^\s"'\x60()[\]{}<>|,;/\\@]+)${HOST}(?:${TARGET_CHAR}|${TARGET_ESCAPE}|${inlineQuote})*(?:${SHELL_PROMPT_END}(?<shellPrompt>)|)`
-  return new RegExp(`${URL_TOKEN}|${quotedTarget}|${quotedSpan}|${unquotedTarget}`, 'gu')
+  return new RegExp(
+    `${URL_TOKEN}|${quotedTarget}|${ESCAPED_QUOTE}|${quotedSpan}|${unquotedTarget}`,
+    'gu'
+  )
 }
 
 const REMOTE_TARGET_REGEX = createRemoteTargetRegex(true)
@@ -48,8 +54,11 @@ function collectRemoteTargetRanges(
     const start = offset + (match.index ?? 0)
     if (match.groups?.dqInner !== undefined) {
       if (match.groups.dqInner.includes('@')) {
+        // Why: keep a non-whitespace boundary for a closed quote so trailing `#`/`$` does not match `SHELL_PROMPT_END`.
+        const inner =
+          match.groups.dqClose === '"' ? `${match.groups.dqInner}|` : match.groups.dqInner
         collectRemoteTargetRanges(
-          match.groups.dqInner,
+          inner,
           start + 1,
           promptPrefixEnd,
           ranges,
@@ -60,7 +69,13 @@ function collectRemoteTargetRanges(
     }
     if (match.groups?.sqInner !== undefined) {
       if (match.groups.sqInner.includes('@')) {
-        collectRemoteTargetRanges(match.groups.sqInner, start + 1, promptPrefixEnd, ranges, regex)
+        collectRemoteTargetRanges(
+          `${match.groups.sqInner}|`,
+          start + 1,
+          promptPrefixEnd,
+          ranges,
+          regex
+        )
       }
       continue
     }
