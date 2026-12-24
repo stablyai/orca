@@ -57,3 +57,19 @@ it('accepts a short custom ID only when no exact native ID shadows it', async ()
     fact: { kind: 'modelUnavailable' }
   })
 })
+
+it('matches a requested short ID to a unique custom model without accepting a different model', async () => {
+  const custom = 'custom-local:sample'
+  for (const reported of ['sample', custom]) {
+    const { ready, options } = open('sample', reported, [custom])
+    await ready
+    expect(options.appliedInput.get('model')).toBe('sample')
+    expect(options.currentModel()).toBe(custom)
+  }
+  await expect(open('sample', custom, ['sample', custom]).ready).rejects.toMatchObject({
+    fact: { kind: 'modelUnavailable' }
+  })
+  await expect(open('sample', 'other', [custom, 'other']).ready).rejects.toMatchObject({
+    fact: { kind: 'modelUnavailable' }
+  })
+})

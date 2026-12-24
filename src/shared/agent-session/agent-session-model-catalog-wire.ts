@@ -24,8 +24,8 @@ export type AgentSessionModelCatalogResult = {
 } & (
   | { origin: 'unknown' }
   | {
-      /** What produced the listing; any age is served, `fetchedAt` carries it. */
-      origin: 'live-session' | 'probe'
+      /** Compatibility rows come from a CLI version check and carry no provider confirmation. */
+      origin: 'live-session' | 'probe' | 'compatibility'
       models: AgentSessionModelOption[]
       fastModeSupport?: AgentSessionFastModeSupport
       fetchedAt: number

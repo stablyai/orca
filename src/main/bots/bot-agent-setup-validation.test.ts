@@ -220,6 +220,20 @@ describe('bot-agent-setup-validation', () => {
   })
 
   it('only accepts CodeBuddy aliases offered by the host and never guesses them from a failed read', async () => {
+    const legacy = makeHarness({
+      bot: botOf('codebuddy'),
+      catalogs: {
+        codebuddy: { origin: 'compatibility', fetchedAt: 1, models: codeBuddyLegacyModels() }
+      }
+    })
+    const options = { effort: 'high' }
+    await legacy.fail({ setupEdit: { model: 'primary-model', ...options } }, /Cannot verify/)
+    await legacy.fail(
+      { launch: { model: 'primary-model', options } },
+      /Cannot verify/,
+      DESKTOP_RPC_CALLER
+    )
+    await legacy.ok({ setupEdit: options }, { launch: { options } })
     const cb = makeHarness({
       bot: botOf('codebuddy'),
       catalogs: { codebuddy: liveCatalog(codeBuddyLegacyModels()) }
@@ -378,3 +392,22 @@ describe('bot-agent-setup-validation', () => {
     }
   })
 })
+
+it.each([undefined, 'existing'])(
+  'checks effort without a listing while preserving CodeBuddy model %s',
+  async (model) => {
+    const bot = botOf('codebuddy', model ? { model } : undefined)
+    const cb = makeHarness({
+      bot,
+      settings: { agentLaunchChoices: { codebuddy: { model: 'retired' } } }
+    })
+    const launch = { ...bot.launch, options: { effort: 'high' } }
+    await cb.ok({ setupEdit: { effort: 'high' } }, { launch })
+    await cb.ok({ launch }, { launch }, DESKTOP_RPC_CALLER)
+    await cb.fail({ setupEdit: { effort: 'bogus' } }, /Supported values/)
+    await cb.fail({ setupEdit: { model: 'new', effort: 'high' } }, /could not load/i)
+    await cb.fail({ launch: { ...launch, model: 'new' } }, /could not load/i, DESKTOP_RPC_CALLER)
+    const prepared = await cb.prepare({ setupEdit: { effort: 'high' } })
+    expect(() => prepared.resolve({ ...bot, launch: { model: 'other' } })).toThrow()
+  }
+)

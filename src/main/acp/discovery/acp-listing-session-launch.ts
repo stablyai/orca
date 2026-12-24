@@ -4,7 +4,10 @@ import { acpRunFolder } from '../launch/acp-private-temp'
 import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
-import { runAgentModelCatalogListing } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import {
+  AgentModelCatalogProbeError,
+  runAgentModelCatalogListing
+} from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 
 export async function acpListingFolder(
   listing: AcpSessionModelDiscovery,
@@ -36,14 +39,22 @@ export async function acpListingSessionLaunch(input: {
   const { spec, listing, launch, prefixArgs, storage, signal } = input
   const { ephemeralSession } = listing
   const base = { ...launch, cwd: listing.startsInChatFolder ? input.sessionCwd : launch.cwd }
+  signal?.throwIfAborted()
   const model =
     input.model ??
     (await ephemeralSession?.configuredModel?.(launch.env ?? {}, (args) =>
       (input.runListing ?? runAgentModelCatalogListing)(
         { ...base, args: [...prefixArgs, ...args] },
         { site: `${spec.agent}-listing-config`, signal }
-      )
+      ).catch((error: unknown) => {
+        // A failed default lookup leaves selection to the listing session itself.
+        if (!(error instanceof AgentModelCatalogProbeError) || error.reason === 'stopped') {
+          throw error
+        }
+        return ''
+      })
     ))
+  signal?.throwIfAborted()
   const args = spec.args({ fullAccess: false, pluginDirs: [], model })
   const listed =
     storage && listing.argsInSessionFolder

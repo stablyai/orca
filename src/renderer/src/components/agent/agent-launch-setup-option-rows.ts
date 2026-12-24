@@ -214,6 +214,7 @@ export function agentLaunchSetupCatalogState(
     hasModels || Boolean(currentModel && !models.some((model) => model.id === currentModel))
   const catalogPending = !hasUsableModels && entry.catalogRead === 'pending'
   const settled = !hasUsableModels && !catalogPending
+  const label = { agent: entry.label }
   const unsupported =
     settled &&
     (entry.catalogRead === 'unsupported' ||
@@ -222,44 +223,42 @@ export function agentLaunchSetupCatalogState(
     !settled || unsupported
       ? null
       : entry.catalogRead === 'failed'
-        ? t('agentPicker.catalogLoadFailed', 'Could not load {{agent}} models.', {
-            agent: entry.label
-          })
+        ? t('agentPicker.catalogLoadFailed', 'Could not load {{agent}} models.', label)
         : entry.catalog.unavailable?.reason === 'notSignedIn'
-          ? t('agentPicker.catalogSignInToLoad', 'Sign in to {{agent}} to load its models.', {
-              agent: entry.label
-            })
+          ? t('agentPicker.catalogSignInToLoad', 'Sign in to {{agent}} to load its models.', label)
           : entry.catalog.unavailable?.reason === 'cliMissing'
             ? t(
                 'agentPicker.catalogInstallToLoad',
                 'Install {{agent}} on this host to load its models.',
-                { agent: entry.label }
+                label
               )
             : entry.catalog.unavailable ||
                 ((entry.catalog.origin === 'unknown' || entry.catalog.listingInProgress) &&
                   !hasModels)
-              ? t('agentPicker.catalogNotLoaded', '{{agent}} models have not loaded.', {
-                  agent: entry.label
-                })
+              ? t('agentPicker.catalogNotLoaded', '{{agent}} models have not loaded.', label)
               : null
   const commandRefused =
     surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'
   const catalogMessage = catalogPending
     ? t('agentPicker.catalogLoading', 'Loading models…')
     : commandRefused
-      ? sayAgentSessionFailureTranslated('agentCommandNotRunnable', { agent: entry.label })
-      : unsupported
+      ? sayAgentSessionFailureTranslated('agentCommandNotRunnable', label)
+      : settled && entry.catalog.origin === 'compatibility'
         ? t(
-            'agentPicker.catalogUnsupportedLaunch',
-            '{{agent}} models are unavailable on this host. Your current choices still apply.',
-            { agent: entry.label }
+            'agentPicker.catalogUpdateCli',
+            'Update the {{agent}} CLI to verify available models.',
+            label
           )
-        : (missing ??
-          (settled && !hasModels
-            ? t('agentPicker.catalogEmpty', '{{agent}} has no available models.', {
-                agent: entry.label
-              })
-            : null))
+        : unsupported
+          ? t(
+              'agentPicker.catalogUnsupportedLaunch',
+              '{{agent}} models are unavailable on this host. Your current choices still apply.',
+              label
+            )
+          : (missing ??
+            (settled && !hasModels
+              ? t('agentPicker.catalogEmpty', '{{agent}} has no available models.', label)
+              : null))
   // Retry reads the models again in place; an empty or unsupported answer would just repeat.
   const catalogRetryable = missing !== null && !commandRefused
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }

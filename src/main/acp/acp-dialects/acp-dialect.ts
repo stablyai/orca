@@ -411,10 +411,7 @@ export type AcpDialect = AcpDialectBase & {
   chatModelSplitsVariant?: true
   /** Resolves a CLI model id or name the chat server does not list to a listed model plus its
    *  effort, thinking and Fast; null if none. */
-  unlistedChatModel?(
-    value: string,
-    listed: readonly { id: string; label: string }[]
-  ): AcpListedChatModel | null
+  unlistedChatModel?(value: string, listed: readonly AcpListedModel[]): AcpListedChatModel | null
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */

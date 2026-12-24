@@ -84,7 +84,11 @@ export async function completeAcpHandshakeLink(
   const backend = spec.conversationBackend
   const kept = Boolean(connection.kept)
   if (started.kind === 'new' && launch.launchModel) {
-    if (spec.launchesWithModel === 'verify' && !options.runningModelId(launch.launchModel)) {
+    // Resolve both sides against the same menu, retaining the original selector for later turns.
+    const requested =
+      spec.dialect.reportedModelId?.(launch.launchModel, () => options.read().models) ??
+      launch.launchModel
+    if (spec.launchesWithModel === 'verify' && !options.runningModelId(requested)) {
       throw new AgentSessionStartFailure(
         new Error(`${spec.agent} did not confirm the selected model`),
         'never',

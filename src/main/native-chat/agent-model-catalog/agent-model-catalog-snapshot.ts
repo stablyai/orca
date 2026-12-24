@@ -231,16 +231,24 @@ export function projectAgentModelCatalogSnapshot(
     heldUnavailable && !(params.records?.live && heldUnavailable.reason === 'notSignedIn')
       ? heldUnavailable
       : undefined
+  const listingInProgress =
+    !params.savedOnly &&
+    !params.verifiedOnly &&
+    (deps.store.isListing(bound.fingerprint) ||
+      (resolving && bound.projecting !== undefined) ||
+      (resolving &&
+        (deps.store.probeDue(bound.fingerprint) ||
+          // The picked model's menu is listed by the refresh this read just asked for.
+          deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
   // Version-only choices expire with this exact CLI probe and must never replace a live listing.
   if (
     !result &&
     failure?.legacyModels &&
     !params.savedOnly &&
-    !resolving &&
-    !deps.store.isListing(bound.fingerprint) &&
+    !listingInProgress &&
     deps.store.hasActiveFailure(bound.fingerprint)
   ) {
-    return { origin: 'probe', models: failure.legacyModels, fetchedAt: failure.failedAt }
+    return { origin: 'compatibility', models: failure.legacyModels, fetchedAt: failure.failedAt }
   }
   return {
     ...(result ?? { origin: 'unknown' }),
@@ -255,16 +263,7 @@ export function projectAgentModelCatalogSnapshot(
       bound.exact)
       ? { modelsDifferByWorkspace: true as const }
       : {}),
-    ...(!params.savedOnly &&
-    !params.verifiedOnly &&
-    (deps.store.isListing(bound.fingerprint) ||
-      (resolving && bound.projecting !== undefined) ||
-      (resolving &&
-        (deps.store.probeDue(bound.fingerprint) ||
-          // The picked model's menu is listed by the refresh this read just asked for.
-          deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
-      ? { listingInProgress: true as const }
-      : {}),
+    ...(listingInProgress ? { listingInProgress: true as const } : {}),
     ...(unavailable ? { unavailable } : {})
   }
 }
