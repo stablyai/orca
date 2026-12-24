@@ -145,7 +145,7 @@ export function LarkConnectedStep(
         )}
       />
       <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
-      <LarkErrorAlert error={p.error} service={p.service} manual />
+      <LarkErrorAlert error={p.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
         <Button variant="outline" onClick={() => openAppHttpLink(larkOpenAppUrl(p.region))}>
           {t('bots.lark.setup.openService', 'Open in {{service}}', { service: p.service })}
@@ -252,7 +252,7 @@ export function LarkManualFinishStep(
           </p>
         </li>
       </ol>
-      <LarkErrorAlert error={p.step.error} service={p.service} manual />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
         <Button variant="outline" onClick={() => openAppHttpLink(consoleUrl)}>
           {t('bots.lark.manualFinish.openConsole', 'Open {{service}} Console', {

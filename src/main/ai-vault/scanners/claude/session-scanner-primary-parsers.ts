@@ -1,7 +1,3 @@
-import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../../transcripts/remote-session-content-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   consumeStreamingSessionLines,
@@ -294,22 +290,6 @@ export async function parseClaudeSessionFile(
     read: (lines) =>
       parseClaudeSessionLines(file, lines, platform, signal ? { signal } : undefined, messages)
   })
-}
-
-export async function parseClaudeSessionContent(
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  const effectiveSignal = signal ?? options.signal
-  return parseClaudeSessionLines(
-    file,
-    remoteSessionContentLines(content, effectiveSignal),
-    platform,
-    effectiveSignal ? { ...options, signal: effectiveSignal } : options
-  )
 }
 
 async function parseClaudeSessionLines(

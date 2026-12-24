@@ -10,7 +10,7 @@ import type { NativeChatComposerInput } from '../../../src/renderer/src/componen
 import { CompactAgentRow } from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
 import { VaultSessionRow } from '@/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow'
 import AiVaultSessionDropLayer from '@/components/tab-group/drag/AiVaultSessionDropLayer'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { AgentRowAwareMenuContent } from '@/components/sidebar/workspace-actions/context-menu/AgentRowMenuItems'
 import {

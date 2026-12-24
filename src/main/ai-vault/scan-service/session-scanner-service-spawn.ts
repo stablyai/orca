@@ -171,14 +171,18 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
   idleTimeoutMs = timeoutMs
 }
 
-const scannerOptions: AiVaultServiceClientOptions = {
+const scannerProcess = {
   processFactory: spawnAiVaultServiceProcess,
+  onStderr: (text: string) => console.error('[ai-vault-service]', text.trimEnd())
+}
+
+const scannerOptions: AiVaultServiceClientOptions = {
+  ...scannerProcess,
   resolveSessionSearchRoots: localSessionSearchScanRoots,
   init: () => ({
     sessionParseCache: getSessionParseCachePersistenceOptions(),
     sessionSearch: sessionSearchServiceInit()
-  }),
-  onStderr: (text) => console.error('[ai-vault-service]', text.trimEnd())
+  })
 }
 
 function getSharedClient(): AiVaultScannerServiceClient {
@@ -241,8 +245,7 @@ export function readConversationTranscriptInService(
 ): Promise<Omit<ConversationReferencePage, 'reference'>> {
   // Retiring a slow reference reader must never interrupt scans or flush an old parse cache.
   referenceClient ??= new AiVaultScannerServiceClient({
-    processFactory: spawnAiVaultServiceProcess,
-    onStderr: scannerOptions.onStderr,
+    ...scannerProcess,
     init: () => ({ sessionParseCache: null, sessionSearch: null }),
     idleTimeoutMs
   })
