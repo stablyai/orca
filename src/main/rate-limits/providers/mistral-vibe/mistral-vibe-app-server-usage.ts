@@ -1,200 +1,203 @@
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { createIncrementalNdjsonFramer } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import {
+  resolveExecutableCommandAsync,
+  withCliRuntimeOnPathAsync
+} from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import {
   resolveHiddenProbeCwdAsync,
   withHiddenProbeCwdRecovery
 } from '../../../lib/hidden-probe-cwd'
-import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import {
-  resolveCliCommandAsync,
-  withCliRuntimeOnPathAsync
-} from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+  spawnProcessOnWorkerThread,
+  type WorkerThreadChildProcess
+} from '../../../worker-thread-child-process/worker-thread-child-process'
 
-// shortcut: Vibe's app-server protocol is versioned but undocumented for third parties; re-check on protocolVersion bumps.
+// Vibe reports 1 since 3.2.2 and nothing before; the protocol is undocumented, so re-check on a bump.
 const PROTOCOL_VERSION = 1
 const TIMEOUT_MS = 20_000
-const MAX_BUFFERED_CHARS = 1024 * 1024
-const METHOD_NOT_FOUND = -32601
-const INVALID_PARAMS = -32602
+// A read is about 3 KB.
+const MAX_OUTPUT_BYTES = 1024 * 1024
+// Longer than Vibe's own 20 s limit on a token refresh.
+const STOP_GRACE_MS = 25_000
+
+const VIBE_PROBE_ENV = {
+  ...BACKGROUND_PROBE_NO_INSTALL_ENV,
+  // An organization's managed config can still add MCP servers, which a session starts.
+  VIBE_ENABLE_MCP: 'false',
+  VIBE_ENABLE_CONNECTORS: 'false',
+  // Not the matching flag: Vibe before 3.2.4 exits on it.
+  VIBE_DISABLE_EXTERNAL_MONITORING: '1'
+} as const
 
 export type MistralVibeAppServerRead =
   | { status: 'ok'; account: unknown }
-  /** Vibe is missing or too old to answer `account/read`. */
+  /** Vibe is missing or too old to report its protocol version. */
   | { status: 'unsupported' }
+  /** Vibe found no sign-in it could read, e.g. after a denied Keychain dialog. */
+  | { status: 'signed-out' }
+  /** Vibe had not read its sign-in at the deadline, e.g. behind an open Keychain dialog. */
+  | { status: 'sign-in-stalled' }
   | { status: 'failed' }
 
-class RpcError extends Error {
-  constructor(readonly code: number | string) {
-    super(`vibe-app-server error ${code}`)
+class VibeRpcError extends Error {
+  constructor(readonly code: unknown) {
+    super('vibe-app-server refused a request')
   }
 }
 
-/** Read Vibe's account through its own app server, which holds the macOS Keychain grant for its sign-in. */
-export async function readMistralVibeAccountViaAppServer(options: {
-  vibeHome: string
+/** Read Vibe's account through its own app server, which reads and refreshes its Keychain sign-in. */
+export async function readMistralVibeAccountViaAppServer(
   signal?: AbortSignal
-}): Promise<MistralVibeAppServerRead> {
-  // One deadline from discovery to the last reply, so a slow PATH lookup can't double the wait.
-  const startedAt = Date.now()
-  const deadline = abortSignalWithTimeout(options.signal, TIMEOUT_MS)
+): Promise<MistralVibeAppServerRead> {
+  // One deadline from discovery to the last reply; the lookups can't cancel a stalled filesystem call.
+  const deadline = abortSignalWithTimeout(signal, TIMEOUT_MS)
   try {
-    // The lookups can't cancel a stalled filesystem call, so stop waiting for them at the deadline.
-    const command = await waitForPromiseWithSignal(
-      resolveCliCommandAsync('vibe-app-server', { signal: deadline }),
+    const program = await waitForPromiseWithSignal(
+      resolveExecutableCommandAsync('vibe-app-server', { signal: deadline }),
       deadline
     )
-    if (deadline.aborted) {
-      return { status: 'failed' }
+    if (!program) {
+      return { status: 'unsupported' }
     }
-    const [cwd, runtimeEnv] = await Promise.all([
-      waitForPromiseWithSignal(resolveHiddenProbeCwdAsync(), deadline),
-      waitForPromiseWithSignal(
-        withCliRuntimeOnPathAsync(command, process.env, { signal: deadline }),
-        deadline
-      )
-    ])
-    if (deadline.aborted) {
-      return { status: 'failed' }
-    }
+    const [cwd, env] = await waitForPromiseWithSignal(
+      Promise.all([
+        resolveHiddenProbeCwdAsync(),
+        withCliRuntimeOnPathAsync(program, process.env, { signal: deadline })
+      ]),
+      deadline
+    )
     return await withHiddenProbeCwdRecovery(
       cwd,
-      (probeCwd) =>
-        exchangeWithAppServer({
-          command,
-          cwd: probeCwd,
-          env: { ...runtimeEnv, ...BACKGROUND_PROBE_NO_INSTALL_ENV, VIBE_HOME: options.vibeHome },
-          deadline,
-          expiresAt: startedAt + TIMEOUT_MS
-        }),
+      (probeCwd = cwd) => readAccountOnce({ program, cwd: probeCwd, env, deadline, signal }),
       { signal: deadline }
     )
   } catch (error) {
-    return {
-      status: error instanceof RpcError && error.code === 'ENOENT' ? 'unsupported' : 'failed'
-    }
+    const signedOut = error instanceof VibeRpcError && error.code === 'unauthorized'
+    return { status: signedOut ? 'signed-out' : 'failed' }
   }
 }
 
-/** One spawn and account read; throws only a spawn ENOENT, which may mean a vanished cwd. */
-async function exchangeWithAppServer(args: {
-  command: string
-  cwd: string | undefined
+async function readAccountOnce(args: {
+  program: string
+  cwd: string
   env: NodeJS.ProcessEnv
   deadline: AbortSignal
-  expiresAt: number
+  signal?: AbortSignal
 }): Promise<MistralVibeAppServerRead> {
   const { deadline } = args
+  deadline.throwIfAborted()
+  // The sign-in is in the Keychain, so a home of Orca's own keeps polls off the user's config, MCP
+  // servers, hooks, caches and session store.
+  const vibeHome = join(args.cwd, 'mistral-vibe-home')
   const child = spawnProcessOnWorkerThread({
-    program: args.command,
-    args: ['--disable-external-monitoring'],
+    program: args.program,
+    args: [],
     cwd: args.cwd,
-    env: args.env
+    env: { ...args.env, ...VIBE_PROBE_ENV, VIBE_HOME: vibeHome }
   })
-  const pending = new Map<
-    number,
-    { resolve: (value: unknown) => void; reject: (e: Error) => void }
-  >()
-  let nextId = 0
-  let buffered = ''
-  const failAll = (error: Error): void => {
-    for (const waiter of pending.values()) {
-      waiter.reject(error)
-    }
-    pending.clear()
-  }
-  child.stdout.on('data', (chunk: Buffer | string) => {
-    buffered += chunk.toString()
-    if (buffered.length > MAX_BUFFERED_CHARS) {
-      buffered = ''
-      failAll(new RpcError('output-limit'))
-      return
-    }
-    let newline = buffered.indexOf('\n')
-    while (newline !== -1) {
-      const line = buffered.slice(0, newline).trim()
-      buffered = buffered.slice(newline + 1)
-      newline = buffered.indexOf('\n')
-      let message: unknown
-      try {
-        message = line ? JSON.parse(line) : null
-      } catch {
-        continue
+  const stopped = Promise.withResolvers<never>()
+  // The request in flight reports the stop; without one there is nothing to tell.
+  stopped.promise.catch(() => {})
+  const replies = new Map<number, (reply: Record<string, unknown>) => void>()
+  const decoder = new StringDecoder('utf8')
+  const framer = createIncrementalNdjsonFramer(
+    (record) => {
+      // Vibe's own requests also carry an id; nothing here answers them.
+      if (isPlainRecord(record) && typeof record.id === 'number' && !('method' in record)) {
+        replies.get(record.id)?.(record)
       }
-      // Notifications and server-to-client requests carry no pending id; nothing here answers them.
-      if (!isPlainRecord(message) || typeof message.id !== 'number' || 'method' in message) {
-        continue
-      }
-      const waiter = pending.get(message.id)
-      pending.delete(message.id)
-      if (isPlainRecord(message.error)) {
-        const code = message.error.code
-        waiter?.reject(
-          new RpcError(typeof code === 'number' || typeof code === 'string' ? code : 'error')
-        )
-      } else {
-        waiter?.resolve(message.result)
-      }
-    }
-  })
-  child.stderr.on('data', () => {})
-  child.on('error', (error: Error & { code?: string }) =>
-    failAll(new RpcError(error.code === 'ENOENT' ? 'ENOENT' : 'spawn'))
+    },
+    () => {}
   )
-  child.on('close', () => failAll(new RpcError('closed')))
+  let outputBytes = 0
+  child.stdout.on('data', (chunk: Buffer) => {
+    outputBytes += chunk.byteLength
+    if (outputBytes > MAX_OUTPUT_BYTES) {
+      stopped.reject(new Error('vibe-app-server sent too much output'))
+    } else {
+      framer.feed(decoder.write(chunk))
+    }
+  })
+  child.discardOutput('stderr')
+  child.on('error', (error: Error) => stopped.reject(error))
+  child.on('close', () => stopped.reject(new Error('vibe-app-server exited')))
+  const onDeadline = (): void => stopped.reject(new Error('vibe-app-server read stopped'))
+  deadline.addEventListener('abort', onDeadline, { once: true })
   const send = (message: Record<string, unknown>): void => {
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
   }
-  const call = (method: string, params: Record<string, unknown>): Promise<unknown> =>
-    new Promise((resolve, reject) => {
-      if (deadline.aborted) {
-        reject(new RpcError('aborted'))
-        return
-      }
-      const id = ++nextId
-      pending.set(id, { resolve, reject })
-      send({ id, method, params })
-    })
-  // A ref'd timer keeps the process alive for the reply; AbortSignal.timeout alone does not.
-  const timer = setTimeout(
-    () => failAll(new RpcError('timeout')),
-    Math.max(0, args.expiresAt - Date.now())
-  )
-  const onAbort = (): void => failAll(new RpcError('aborted'))
-  deadline.addEventListener('abort', onAbort, { once: true })
+  let nextId = 0
+  let sessionOpened = false
+  const request = async (method: string, params: Record<string, unknown>): Promise<unknown> => {
+    const id = ++nextId
+    const reply = new Promise<Record<string, unknown>>((resolve) => replies.set(id, resolve))
+    send({ id, method, params })
+    const { error, result } = await Promise.race([reply, stopped.promise])
+    if (error) {
+      throw new VibeRpcError(isPlainRecord(error) ? error.code : undefined)
+    }
+    return result
+  }
   try {
-    const init = await call('initialize', {
+    const init = await request('initialize', {
       clientInfo: { name: 'orca', version: '1.0.0', entrypoint: 'programmatic' }
     })
-    if (!isPlainRecord(init) || init.protocolVersion !== PROTOCOL_VERSION) {
-      return { status: 'unsupported' }
+    const protocolVersion = isPlainRecord(init) ? init.protocolVersion : undefined
+    if (protocolVersion !== PROTOCOL_VERSION) {
+      return { status: protocolVersion === undefined ? 'unsupported' : 'failed' }
     }
     send({ method: 'initialized', params: {} })
-    // Ephemeral: no model turn, never saved or listed, no new-session telemetry.
-    const started = await call('session/start', { kind: 'ephemeral' })
+    // `account/read` needs a session. An ephemeral one runs no model turn or hooks and is never listed.
+    const started = await request('session/start', { kind: 'ephemeral' })
+    sessionOpened = true
     const session =
       isPlainRecord(started) && isPlainRecord(started.state) ? started.state.session : null
-    const sessionId = isPlainRecord(session) ? session.id : null
-    if (typeof sessionId !== 'string') {
+    if (!isPlainRecord(session) || typeof session.id !== 'string') {
       return { status: 'failed' }
     }
-    const read = await call('account/read', { sessionId })
-    await call('session/stop', { sessionId }).catch(() => undefined)
-    return isPlainRecord(read) ? { status: 'ok', account: read.account } : { status: 'failed' }
-  } catch (error) {
-    const code = error instanceof RpcError ? error.code : null
-    if (code === 'ENOENT') {
-      throw error
+    const readAccount = async (): Promise<unknown> => {
+      const read = await request('account/read', { sessionId: session.id })
+      return isPlainRecord(read) ? read.account : null
     }
-    return code === METHOD_NOT_FOUND || code === INVALID_PARAMS
-      ? { status: 'unsupported' }
-      : { status: 'failed' }
+    let account = await readAccount()
+    if (isPlainRecord(account) && account.status === 'ready' && account.budget == null) {
+      // Vibe waits 2 s for billing and reports a slow reply like a plan without a budget, so ask again.
+      account = await readAccount()
+    }
+    return { status: 'ok', account }
+  } catch (error) {
+    // Vibe reads the Keychain before it answers `session/start`.
+    if (!sessionOpened && deadline.aborted && !args.signal?.aborted) {
+      return { status: 'sign-in-stalled' }
+    }
+    throw error
   } finally {
-    clearTimeout(timer)
-    deadline.removeEventListener('abort', onAbort)
-    failAll(new RpcError('closed'))
-    void terminateCodexProbeChild(child)
+    deadline.removeEventListener('abort', onDeadline)
+    child.discardOutput()
+    void stopVibe(child)
+      // Vibe leaves a folder here for each session it opened.
+      .then(() => rm(join(vibeHome, 'logs/session/plugins/data'), { recursive: true, force: true }))
+      .catch(() => {})
   }
+}
+
+/** Closes stdin and waits first: SIGTERM drops a token refresh in progress, which signs the user out of Vibe. */
+async function stopVibe(child: WorkerThreadChildProcess): Promise<void> {
+  if (!child.closed) {
+    const exited = Promise.withResolvers<void>()
+    child.once('close', () => exited.resolve())
+    child.stdin.end()
+    const timer = setTimeout(exited.resolve, STOP_GRACE_MS)
+    await exited.promise
+    clearTimeout(timer)
+  }
+  await terminateCodexProbeChild(child)
 }

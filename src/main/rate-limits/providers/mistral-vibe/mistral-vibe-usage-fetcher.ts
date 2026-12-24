@@ -10,12 +10,9 @@ import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isDefaultMacOSKeychainLocked } from '../../../antigravity/macos-default-keychain-lock'
 import { readMistralVibeAccountViaAppServer } from './mistral-vibe-app-server-usage'
-import {
-  getMistralVibeHome,
-  readMistralVibeCredential,
-  type MistralVibeCredential
-} from './mistral-vibe-credentials'
+import { readMistralVibeCredential, type MistralVibeCredential } from './mistral-vibe-credentials'
 
 // Vibe's footer gauge reads this public billing endpoint (vibe/app_server/_billing.py).
 const BUDGET_URL = 'https://api.mistral.ai/v1/billing/budget'
@@ -24,8 +21,6 @@ const MONTHLY_WINDOW_MINUTES = 43_200
 // Vibe treats an ID token as stale 30s before expiry; it refreshes, Orca only reads.
 const ID_TOKEN_SKEW_SECONDS = 30
 const RUN_VIBE = 'Mistral Vibe session expired — run vibe, then retry usage.'
-const MACOS_OIDC_UNREADABLE =
-  'Signed in to Mistral Vibe with a browser login, which Orca cannot read on macOS without a Keychain prompt. Update Vibe, set MISTRAL_API_KEY, or sign in to Vibe with an API key.'
 
 function result(
   status: ProviderRateLimits['status'],
@@ -86,7 +81,7 @@ function monthlyBudget(usage: number, resetAt: unknown): ProviderRateLimits {
   return { ...result('ok', null, { source: 'web' }), monthly }
 }
 
-/** Map vibe-app-server's `account/read` view (camelCase `AccountView` from Vibe's app server). */
+/** Map the `AccountView` that vibe-app-server's `account/read` returns. */
 export function mapMistralVibeAccountView(account: unknown): ProviderRateLimits {
   if (!isPlainRecord(account) || typeof account.status !== 'string') {
     return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
@@ -104,12 +99,7 @@ export function mapMistralVibeAccountView(account: unknown): ProviderRateLimits 
   }
   const budget = account.budget
   if (budget == null) {
-    // Pay-as-you-go API plans have no allowance; otherwise null is a billing read that missed Vibe's grace.
-    return isPlainRecord(account.plan) && account.plan.kind === 'api'
-      ? result('unavailable', 'No Mistral Vibe budget on this account')
-      : result('error', 'Mistral Vibe did not report its budget; retrying', {
-          failureKind: 'server'
-        })
+    return result('unavailable', 'No Mistral Vibe budget on this account')
   }
   if (
     !isPlainRecord(budget) ||
@@ -135,6 +125,55 @@ function provenance(credential: MistralVibeCredential): string {
 
 function isIdTokenFresh(expiresAt: number | null): boolean {
   return expiresAt === null || expiresAt - Date.now() / 1000 > ID_TOKEN_SKEW_SECONDS
+}
+
+// A Keychain dialog the user ignored or denied would come back on every poll.
+let heldRead: { itemAttributes: string; reading: ProviderRateLimits } | null = null
+
+/** macOS browser sign-in: Vibe reads its own Keychain item, which may ask for access or to unlock it. */
+async function readBudgetViaVibe(
+  itemAttributes: string,
+  options?: { signal?: AbortSignal; force?: boolean }
+): Promise<ProviderRateLimits> {
+  if (heldRead?.itemAttributes === itemAttributes && !options?.force) {
+    return { ...heldRead.reading, updatedAt: Date.now() }
+  }
+  if (await isDefaultMacOSKeychainLocked()) {
+    return result(
+      'error',
+      'Mistral Vibe usage is not available while the macOS Keychain is locked. Unlock it, then refresh usage.',
+      { failureKind: 'keychain-unavailable' }
+    )
+  }
+  const read = await readMistralVibeAccountViaAppServer(options?.signal)
+  heldRead = null
+  switch (read.status) {
+    case 'ok':
+      return mapMistralVibeAccountView(read.account)
+    case 'unsupported':
+      return result(
+        'error',
+        'Mistral Vibe usage needs Vibe 3.2.2 or newer. Update Vibe, then refresh usage.',
+        { failureKind: 'cli-unavailable' }
+      )
+    case 'failed':
+      return result('error', 'Mistral Vibe usage request failed', {
+        failureKind: 'cli-unavailable'
+      })
+    case 'signed-out':
+    case 'sign-in-stalled': {
+      const reading =
+        read.status === 'signed-out'
+          ? result('error', RUN_VIBE, { failureKind: 'delegated-refresh-required' })
+          : result(
+              'error',
+              'Vibe is still waiting for the macOS Keychain. Allow access if macOS asks, then refresh usage.',
+              { failureKind: 'keychain-unavailable' }
+            )
+      heldRead = { itemAttributes, reading }
+      return reading
+    }
+  }
 }
 
 /** Read the Vibe Code monthly budget with the credential the Vibe CLI uses.
@@ -167,28 +206,9 @@ export async function fetchMistralVibeRateLimits(options?: {
     ...extra
   })
   if (credential.kind === 'oidc-unreadable') {
-    // Vibe's own app server holds the Keychain grant for its browser sign-in, so it reads the account without a prompt.
-    const viaVibe = await readMistralVibeAccountViaAppServer({
-      vibeHome: getMistralVibeHome(),
-      signal: options?.signal
-    })
-    if (viaVibe.status === 'unsupported') {
-      return result(
-        'error',
-        MACOS_OIDC_UNREADABLE,
-        metadata({ failureKind: 'keychain-unavailable' })
-      )
-    }
-    if (viaVibe.status === 'failed') {
-      return result(
-        'error',
-        'Mistral Vibe usage request failed',
-        metadata({ failureKind: 'cli-unavailable' })
-      )
-    }
-    const mapped = mapMistralVibeAccountView(viaVibe.account)
-    // Why: the same marker as this branch's failures, so a transient failure never reads as an account switch.
-    return { ...mapped, usageMetadata: { ...mapped.usageMetadata, ...metadata() } }
+    const viaVibe = await readBudgetViaVibe(credential.itemAttributes, options)
+    // Every outcome here carries one marker, so a failed read never looks like an account switch.
+    return { ...viaVibe, usageMetadata: { ...viaVibe.usageMetadata, ...metadata() } }
   }
   if (
     credential.kind === 'oidc-without-tenant' ||

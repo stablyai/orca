@@ -1,9 +1,8 @@
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import { readMacOSKeychain, readMistralVibeKeyring } from './mistral-vibe-keyring'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
@@ -29,8 +28,8 @@ export type MistralVibeCredential =
   | { kind: 'oidc'; session: MistralVibeOidcSession }
   /** Signed in with OIDC but Vibe has not yet stored the workspace the token acts in. */
   | { kind: 'oidc-without-tenant' }
-  /** macOS: the OIDC item exists, but its ACL trusts only Vibe's Python, so reading it would prompt. */
-  | { kind: 'oidc-unreadable' }
+  /** macOS: the OIDC item exists, but reading one saved before Vibe 3.2.1 would prompt. */
+  | { kind: 'oidc-unreadable'; itemAttributes: string }
 
 export type MistralVibeCredentialRead =
   | { status: 'missing' }
@@ -54,12 +53,7 @@ let keyringProbeGeneration = 0
 
 export function getMistralVibeHome(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.VIBE_HOME?.trim()
-  if (!override) {
-    return join(homedir(), '.vibe')
-  }
-  // Why: Vibe expands `~` and relative homes itself, but its app server starts in another cwd.
-  const expanded = expandLeadingHomePath(override, homedir())
-  return isAbsolute(expanded) ? expanded : resolve(expanded)
+  return override ? override : join(homedir(), '.vibe')
 }
 
 export function parseMistralApiKeyFromDotenv(raw: string): string | null {
@@ -157,7 +151,7 @@ async function readKeyringCredential(signal?: AbortSignal): Promise<KeyringCrede
       }
     }
   }
-  // macOS: the item's ACL trusts only Vibe's Python, so reading it would prompt on every poll.
+  // macOS: an item saved before Vibe 3.2.1 trusts only Vibe's Python, so reading it would prompt on every poll.
   if (process.platform === 'darwin') {
     const lookup = await readMacOSKeychain(OIDC_SERVICE, OIDC_ENTRY, true, signal)
     if (lookup.status === 'aborted') {
@@ -167,7 +161,10 @@ async function readKeyringCredential(signal?: AbortSignal): Promise<KeyringCrede
       kind: 'settled',
       result:
         lookup.status === 'found'
-          ? { status: 'ok', credential: { kind: 'oidc-unreadable' } }
+          ? {
+              status: 'ok',
+              credential: { kind: 'oidc-unreadable', itemAttributes: lookup.value }
+            }
           : { status: 'missing' }
     }
   }
