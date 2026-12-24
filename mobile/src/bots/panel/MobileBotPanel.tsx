@@ -2,18 +2,15 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
   type BotItemFilter
 } from '../../../../src/shared/bots/bot-item-groups'
 import { usePhonePanelNeedsYouAsks } from '../items/phone-needs-you-asks'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { OptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
@@ -21,7 +18,6 @@ import { MobileFileExplorerPanel } from '../../files/explorer/MobileFileExplorer
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
-  type BotPanelOpen,
   isDirectBotPanelOpen,
   useBotItemsPageLanding,
   useBotPanelPager
@@ -29,21 +25,17 @@ import {
 import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { MobileGroupRoomTarget } from '../../session/native-chat/agent-session/mobile-group-member-room'
 import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from '../settings/MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
 import { SheetPageScroll } from '../../components/nav-bar/sheet-page-scroll'
 import { MobileBotUpNext } from '../automations/MobileBotUpNext'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
-import type { BotChatTreeActions } from '../chat-tree/MobileBotChatTree'
 import { useBotAccessRequests } from '../access/use-bot-access-requests'
 import { useBotUpNext } from '../automations/use-bot-up-next'
-import type { RouteBot } from './use-route-bot'
 import { usePhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
 import { useBotItemsSeenAtOpen } from '../items/use-bot-items-seen-at-open'
-import type { BotItemFileOpener, BotPanelOpenFile } from '../items/bot-item-file-open'
+import type { BotItemFileOpener } from '../items/bot-item-file-open'
 import { MobileBotItemPage } from '../items/MobileBotItemPage'
 import { MobileBotItemSheets, type BotItemSheet } from '../items/MobileBotItemSheets'
 import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
@@ -52,50 +44,15 @@ import { MobileBotPanelHeader, type PanelTab } from './MobileBotPanelHeader'
 import { useBotItemMoves } from '../items/use-bot-item-moves'
 import { usePhoneBotItems } from '../items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from '../items/use-phone-bot-item-walk'
-import { openBotItemWorker } from '../items/bot-item-worker-open'
+import { useMobileBotPanelWorkerOpen } from '../use-mobile-bot-panel-worker-open'
+import type { MobileBotPanelProps } from '../mobile-bot-panel-props'
 import { useBotAccessDecisionPage } from '../access/MobileBotAccessDecision'
 import { useBotPanelAutomations } from '../automations/use-bot-panel-automations'
 import { useMobileBotChatDelete } from '../chat-tree/MobileBotChatDelete'
 
 export type { BotPanelOpen } from '../items/use-bot-items-page-landing'
 
-export function MobileBotPanel(props: {
-  /** What the page opens on. */
-  open: BotPanelOpen
-  /** Back, or closing the docked column. */
-  onClose: () => void
-  /** In the session's side column on a wide screen, under the session's own bar. */
-  docked: boolean
-  /** In front; covered by a page pushed over it, it reads nothing. */
-  shown: boolean
-  routeBot: RouteBot
-  client: RpcClient | null
-  /** The host answers: off, writes wait and say so. */
-  online: boolean
-  /** The computer the bot runs on, for "Studio Mac is offline." */
-  hostName: string
-  hostId: string
-  executionHost?: ExecutionHostId
-  worktreeId: string
-  /** The phone's key for the bot's host (`hostBotsKey`). */
-  hostKey: string
-  /** The Needs you count the bot list carries, until the panel reads the items. */
-  listNeedsYou: number
-  onNewAutomation: (() => void) | null
-  /** Drafts a message in the bot's chat (Edit in chat); the panel closes first. */
-  onAskInChat: ((draft: string) => void) | null
-  /** Opens an automation's runs on the Automations page. */
-  onViewRuns: ((automationId: string) => void) | null
-  onStartSuggestion: ((ask: string) => void) | null
-  treeActions: BotChatTreeActions
-  /** Opens the room a group member's chat is answered in, over the page. */
-  onOpenRoom: (room: MobileGroupRoomTarget) => void
-  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
-  onOpenItemChat: (item: BotItem, chatId?: string) => void
-  /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
-  onOpenFile: BotPanelOpenFile
-  home: Parameters<typeof MobileBotSettingsTab>[0]['home']
-}) {
+export function MobileBotPanel(props: MobileBotPanelProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
@@ -126,9 +83,12 @@ export function MobileBotPanel(props: {
   const shownRef = useRef(props.shown)
   // What is in front (the page, and the item a walk shows on it), so a file lookup lands only where it was tapped.
   const frontRef = useRef('')
-  useEffect(() => {
+  useLayoutEffect(() => {
     shownRef.current = props.shown
-  })
+    return () => {
+      shownRef.current = false
+    }
+  }, [props.shown])
   useEffect(() => {
     scrollDivider.reset()
   }, [tab, scrollDivider])
@@ -206,18 +166,7 @@ export function MobileBotPanel(props: {
     return ok
   }
 
-  const openWorker = (worker: BotChatTreeWorker) =>
-    openBotItemWorker(worker, {
-      client: props.client,
-      loaded:
-        tree.kind === 'tree'
-          ? tree.chats.flatMap((chat) => [...chat.running, ...chat.finished])
-          : [],
-      open: props.treeActions.openWorker,
-      room: props.onOpenRoom,
-      current: () => shownRef.current,
-      showToast
-    })
+  const openWorker = useMobileBotPanelWorkerOpen(props, tree, () => shownRef.current, showToast)
 
   const switchTab = (next: PanelTab) => {
     setSelected(new Set())

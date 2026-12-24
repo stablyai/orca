@@ -147,6 +147,15 @@ export function useShowBotItemsPage(key: string | null, shown: boolean) {
   }, [key, shown])
 }
 
+/** Captures a `current()` guard for async work started from a bot page so dismissing it cancels navigation. */
+export function createBotItemsPageGuard(
+  openPageKey: string,
+  isAlive: () => boolean
+): () => boolean {
+  const wasInFront = inFront.has(openPageKey)
+  return () => isAlive() && (!wasInFront || inFront.has(openPageKey))
+}
+
 /** The session's side: whether its pushed Items page is the screen in front. */
 export function useBotItemsPageInFront(key: string | null): boolean {
   const subscribe = useCallback(
