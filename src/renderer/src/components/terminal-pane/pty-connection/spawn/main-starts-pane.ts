@@ -85,6 +85,10 @@ export function mainRunsPaneStart(paneKey: string): boolean {
   return owner === 'asking' || owner === 'main'
 }
 
+export type MainStartsPane = {
+  mainPaneStartOnReveal?: (() => void) | null
+}
+
 /** A hidden pane's start through main waits for its first view, as a hidden agent resume does (#29459). */
 export function startMainPaneOnFirstView(session: ConnectPanePtySession, start: () => void): void {
   session.mainPaneStartOnReveal = () => {

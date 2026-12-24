@@ -65,7 +65,7 @@ export function getTaskFolderStatus(
       ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<MultiRepoWorkspaceStatusSnapshot>(
     route.target,
     'git.taskFolderStatus',
     {
@@ -93,7 +93,7 @@ export function commitTaskFolderMember(
   if (route.target.kind === 'local') {
     return window.api.projects.commitCompanionMember({ worktreeId: route.worktreeId, ...args })
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }>(
     route.target,
     'git.taskFolderCommitMember',
     { worktree: toRuntimeWorktreeSelector(route.worktreeId), ...args },
@@ -123,7 +123,7 @@ export function pushTaskFolderMember(
     })
   }
   const needsOptions = options.pushTarget || options.forceWithLease || options.setUpstream
-  return callRuntimeRpc(
+  return callRuntimeRpc<{ branch: string; remote: string; compareUrl: string | null }>(
     route.target,
     needsOptions ? 'git.taskFolderPushReviewedMember' : 'git.taskFolderPushMember',
     {
@@ -144,7 +144,7 @@ export function getTaskFolderMemberDiff(
   if (route.target.kind === 'local') {
     return window.api.projects.getCompanionFileDiff({ worktreeId: route.worktreeId, ...args })
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<{ diff: string }>(
     route.target,
     'git.taskFolderMemberDiff',
     { worktree: toRuntimeWorktreeSelector(route.worktreeId), ...args },
