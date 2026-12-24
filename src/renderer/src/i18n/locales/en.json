@@ -2125,6 +2125,7 @@
       },
       "settingsFile": {
         "edit": "Edit file",
+        "footer": "Portable preferences are saved in <path />.",
         "unreadable": "Orca can’t read this file, so your last settings stay in use.",
         "unwritable": "Orca can’t save to this file.",
         "pending": "Changes you make here are kept on this computer.",
@@ -23767,7 +23768,7 @@
         "permissionAgentSettingsUsedHint": "Uses your {{agent}} permission settings.",
         "permissionAgentSettingsUnnamedHint": "Uses your {{agent}} permission settings. Orca can't show this mode.",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
-        "permissionFullAccessDescription": "Never asks before edits or commands",
+        "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
         "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "pasteFailed": "Paste failed.",
@@ -27635,11 +27636,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} is not authenticated. Next step: run {{command}} in this environment.",
       "authRequiredVariable": "{{providerName}} is not authenticated. Next step: set {{variable}} in this environment.",
-      "authRequiredGitea": "Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations (or ORCA_GITEA_API_BASE_URL) in this environment.",
+      "authRequiredGitea": "Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile) and restart Orca. In Settings > Integrations, enter only your Gitea server URL (or set ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Bitbucket is not authenticated. Next step: connect Bitbucket in Settings > Integrations, or set ORCA_BITBUCKET_* in this environment.",
       "signInHintCommand": "Run {{command}} in this environment",
       "signInHintVariable": "Set {{variable}} in this environment",
-      "signInHintGitea": "Set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations",
+      "signInHintGitea": "Set ORCA_GITEA_TOKEN in this environment and your Gitea server URL in Settings > Integrations",
       "signInHintBitbucket": "Connect Bitbucket in Settings > Integrations",
       "dirty": "commit or discard local changes before creating a {{reviewLabel}}.",
       "detachedHead": "switch to a branch before creating a {{reviewLabel}}.",
@@ -29015,7 +29016,13 @@
       "taskBatchDescription": "Removes these workspaces from Orca and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.",
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
-      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
+      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again.",
+      "deletesChats_one": "Chats are permanently deleted too, because {{settings}} is on in Settings.",
+      "deletesChats_other": "Chats are permanently deleted too, because {{settings}} are on in Settings.",
+      "deletesChats": "Chats are permanently deleted too, because {{settings}} are on in Settings.",
+      "deletesSomeChats_one": "Chats in some of these workspaces are permanently deleted too, because {{settings}} is on in Settings.",
+      "deletesSomeChats_other": "Chats in some of these workspaces are permanently deleted too, because {{settings}} are on in Settings.",
+      "deletesSomeChats": "Chats in some of these workspaces are permanently deleted too, because {{settings}} are on in Settings."
     }
   },
   "projectBoard": {
@@ -29121,6 +29128,9 @@
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "Could not search {{value0}}."
+    },
     "branchChoice": {
       "title": "Branch for this worktree",
       "existing": "Existing branch",
@@ -30774,6 +30784,7 @@
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again."
     },
     "extraAgentArgs": {
@@ -35786,7 +35797,6 @@
     "showInstructions": "Show instructions",
     "updateAllCount_one": "Update all ({{count}})",
     "updateAllCount_other": "Update all ({{count}})",
-    "updateFailedFallback": "Update failed.",
     "machinesCount": "{{count}} machines",
     "retryFailedCount": "Retry failed ({{count}})",
     "updateAllCount": "Update all ({{count}})",
