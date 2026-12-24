@@ -204,7 +204,8 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       const agentMayRun =
         abandoned.disposition === 'abandoned' ||
         (abandoned.disposition === 'already_abandoned' &&
-          db.getWorkerTerminalResourceByOwner(params.dispatch) !== undefined)
+          worker.agent_terminal_handle !== null &&
+          db.getLatestDispatchForTerminal(worker.agent_terminal_handle)?.id === params.dispatch)
       return {
         dispatchId: params.dispatch,
         state: worker.state,
