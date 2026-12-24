@@ -1437,6 +1437,7 @@
         "goneDetail": "Botun Araçlar bölümünden yeniden kurun.",
         "readyAs": "{{label}} olarak bağlısınız. Uygulamalarınızın oturum bilgilerini Composio saklar.",
         "custody": "Uygulamalarınızın oturum bilgilerini Composio saklar.",
+        "browseOnComputer": "Daha fazla uygulama görmek için bilgisayarınızda Orca’yı açıp botun Araçlar bölümüne gidin.",
         "browse": "Daha fazla uygulamaya göz at"
       },
       "webhookSetup": {
@@ -8661,7 +8662,8 @@
           "itemsDone_other": "{{count}} öğe tamamlandı",
           "itemsDone_one": "{{count}} öğe tamamlandı",
           "itemsUpdated_other": "{{count}} öğe güncellendi",
-          "itemsUpdated_one": "{{count}} öğe güncellendi"
+          "itemsUpdated_one": "{{count}} öğe güncellendi",
+          "fromChat": "“{{chat}}” sohbetinden"
         },
         "opensInItems": "Öğeler bölümünde açılır",
         "marked": "Tamamlandı olarak işaretledi: {{items}}",

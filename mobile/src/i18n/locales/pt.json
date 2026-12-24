@@ -598,7 +598,7 @@
     },
     "notice": {
       "configurationWarning": "{{agent}}: aviso de configuração. Ver detalhes.",
-      "deprecationNotice": "{{agent}}: aviso de descontinuação. Ver detalhes.",
+      "deprecationNotice": "{{agent}}: aviso de obsolescência. Ver detalhes.",
       "compaction": "Contexto compactado",
       "contextCleared": "Contexto limpo",
       "plan": "Plano",
@@ -1418,6 +1418,7 @@
         "goneDetail": "Configure novamente nas Ferramentas do bot.",
         "readyAs": "Como {{label}}. Seus logins nos apps ficam com o Composio.",
         "custody": "Seus logins nos apps ficam com o Composio.",
+        "browseOnComputer": "Veja mais apps nas Ferramentas do bot no Orca do seu computador.",
         "browse": "Ver mais apps"
       },
       "webhookSetup": {
@@ -8236,7 +8237,8 @@
           "itemsDone_many": "{{count}} itens concluídos",
           "itemsUpdated_one": "{{count}} item atualizado",
           "itemsUpdated_other": "{{count}} itens atualizados",
-          "itemsUpdated_many": "{{count}} itens atualizados"
+          "itemsUpdated_many": "{{count}} itens atualizados",
+          "fromChat": "Do chat “{{chat}}”"
         },
         "opensInItems": "Abre em Itens",
         "marked": "Marcou {{items}} como Concluído",

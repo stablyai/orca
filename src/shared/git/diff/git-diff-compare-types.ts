@@ -13,6 +13,8 @@ export type GitBranchChangeEntry = {
 
 export type GitBranchCompareSummary = {
   baseRef: string
+  /** Qualified ref the host measured; older hosts omit it. */
+  resolvedBaseRef?: string
   baseOid: string | null
   compareRef: string
   headOid: string | null

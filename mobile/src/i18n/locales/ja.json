@@ -1370,6 +1370,7 @@
         "goneDetail": "ボットのツールからもう一度設定してください。",
         "readyAs": "{{label}} として接続しました。アプリのサインイン情報は Composio が保管しています。",
         "custody": "アプリのサインイン情報は Composio が保管しています。",
+        "browseOnComputer": "その他のアプリは、コンピュータの Orca でボットのツールから探してください。",
         "browse": "その他のアプリを見る"
       },
       "webhookSetup": {
@@ -8031,7 +8032,8 @@
           "linked": "リンク済み · {{status}}",
           "itemsAdded_other": "アイテムを {{count}} 件追加",
           "itemsDone_other": "アイテムを {{count}} 件完了",
-          "itemsUpdated_other": "アイテムを {{count}} 件更新"
+          "itemsUpdated_other": "アイテムを {{count}} 件更新",
+          "fromChat": "「{{chat}}」から"
         },
         "opensInItems": "「アイテム」で開きます",
         "marked": "{{items}} を完了にしました",

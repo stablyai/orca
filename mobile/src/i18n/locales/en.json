@@ -5160,6 +5160,7 @@
         "goneDetail": "Set it up again from the bot’s Tools.",
         "readyAs": "As {{label}}. Your app sign-ins are held by Composio.",
         "custody": "Your app sign-ins are held by Composio.",
+        "browseOnComputer": "Browse more apps from the bot’s Tools in Orca on your computer.",
         "browse": "Browse more apps",
         "setUpFirst": "Set up {{app}} in Composio",
         "notSetUpYet": "Not set up yet",
@@ -7817,7 +7818,8 @@
           "stateWith": "{{state}} · {{context}}",
           "commented": "Commented · {{status}}",
           "linkedTo": "Linked {{name}} · {{status}}",
-          "linked": "Linked · {{status}}"
+          "linked": "Linked · {{status}}",
+          "fromChat": "From {{chat}}"
         }
       },
       "status": {

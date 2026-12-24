@@ -1383,6 +1383,7 @@
         "goneDetail": "Reconfigurez-la depuis les Outils du bot.",
         "readyAs": "En tant que {{label}}. Vos connexions aux apps sont conservées par Composio.",
         "custody": "Vos connexions aux apps sont conservées par Composio.",
+        "browseOnComputer": "Parcourez d’autres apps depuis les Outils du bot dans Orca sur votre ordinateur.",
         "browse": "Parcourir d’autres apps"
       },
       "webhookSetup": {
@@ -8235,7 +8236,8 @@
           "itemsDone_many": "{{count}} éléments terminés",
           "itemsUpdated_one": "{{count}} élément mis à jour",
           "itemsUpdated_other": "{{count}} éléments mis à jour",
-          "itemsUpdated_many": "{{count}} éléments mis à jour"
+          "itemsUpdated_many": "{{count}} éléments mis à jour",
+          "fromChat": "Du chat « {{chat}} »"
         },
         "opensInItems": "S’ouvre dans Éléments",
         "marked": "A appliqué le statut « Terminé » à {{items}}",

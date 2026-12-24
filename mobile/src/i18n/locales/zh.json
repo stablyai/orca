@@ -1428,6 +1428,7 @@
         "goneDetail": "请在 bot 的“工具”中重新设置",
         "readyAs": "已以 {{label}} 身份连接。你的应用登录信息由 Composio 保管",
         "custody": "你的应用登录信息由 Composio 保管",
+        "browseOnComputer": "在电脑上的 Orca 中，从 bot 的“工具”浏览更多应用",
         "browse": "浏览更多应用"
       },
       "webhookSetup": {
@@ -8024,7 +8025,8 @@
           "linked": "已关联 · {{status}}",
           "itemsAdded_other": "已添加 {{count}} 个事项",
           "itemsDone_other": "已完成 {{count}} 个事项",
-          "itemsUpdated_other": "已更新 {{count}} 个事项"
+          "itemsUpdated_other": "已更新 {{count}} 个事项",
+          "fromChat": "来自“{{chat}}”"
         },
         "opensInItems": "在“事项”中打开",
         "marked": "将 {{items}} 标记为已完成",
