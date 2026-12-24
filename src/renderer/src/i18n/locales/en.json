@@ -31198,6 +31198,16 @@
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}"
     },
+    "boot": {
+      "androidGpu": "Android graphics",
+      "androidGpuDescription": "Renderer for Android virtual devices Orca starts. AVD setting always follows each device’s own graphics mode. Automatic does too, except on macOS, where it uses the host GPU for devices whose mode is automatic or not set.",
+      "gpuAuto": "Automatic",
+      "gpuHost": "Host GPU",
+      "gpuAvd": "AVD setting",
+      "androidGpuSearch": "Choose whether Android virtual devices render on the host GPU.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
+    },
     "control": {
       "updateServer": "Update Orca on {{host}} to use this.",
       "updateOrca": "Restart Orca to use this."
