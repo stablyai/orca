@@ -2323,6 +2323,10 @@
         "link": "連結專案",
         "search": "搜尋專案",
         "noMatch": "沒有符合搜尋的專案。",
+        "noProjects": "此 bot 的主機上還沒有專案。",
+        "loadingProjects": "正在載入專案…",
+        "projectsFailed": "無法載入此主機的專案。",
+        "otherHost": "位於另一台主機。{{bot}} 只能載入自己主機上專案的技能。",
         "title": "技能",
         "listedTitle": "{{agent}} 無法直接載入這些技能。",
         "listedBody": "{{bot}} 會在其指令中獲得這些技能的清單，並在合適時讀取對應的技能。它們不會出現在其 / 選單中。",
@@ -2853,6 +2857,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "編輯檔案",
+        "unreadable": "Orca 無法讀取此檔案，因此會繼續使用先前的設定。",
+        "unwritable": "Orca 無法將變更儲存到此檔案。",
+        "pending": "你在這裡所做的變更會儲存在這台電腦上。",
+        "invalid": "下列設定的值無效，因此未套用：{{keys}}",
+        "ignored": "無法透過此檔案指定下列設定：{{keys}}",
+        "openFailed": "無法開啟 settings.json",
+        "title": "設定檔案",
+        "description": "此檔案包含你的偏好設定。你可以同步這個檔案，也可以把它和其他隱藏設定檔（dotfiles）放在一起。檔案中不包含帳戶、資料夾或命令。",
+        "repeated": "第 {{line}} 行重複列出了 {{key}}。",
+        "mistake": "請檢查第 {{line}} 行附近的 JSON。"
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -2886,6 +2903,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "隱藏設定檔",
+          "sync": "同步",
+          "backup": "備份",
           "claude": "Claude",
           "auto_save": "自動儲存",
           "source": "來源",
@@ -3455,6 +3475,19 @@
           "bots": "機器人",
           "items": "項目"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "保持終端機的區域網路存取",
+        "description": "防止 Orca 更新或當機後，這部 Mac 上的終端機無法存取區域網路。",
+        "copy": "關閉此設定時，Orca 更新或終端機服務當機後，這部 Mac 上的終端機可能無法存取區域網路（「No route to host」）。開啟或關閉後，需要重新啟動終端機服務才會生效。重新啟動會結束執行中的工作階段；僅結束 Orca 並不夠。",
+        "restartBanner": "重新啟動終端機服務以套用變更。這會結束執行中的工作階段。",
+        "restart": "重新啟動終端機",
+        "kw": {
+          "localNetwork": "區域網路",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "終端機"
+        }
       }
     },
     "recoverServer": {
@@ -3778,7 +3811,9 @@
             "gitStatusUnavailable": "Orca 無法檢查此工作區的 git 狀態。再試一次，或從其特定於主機的側邊欄或專案清單中將其刪除。",
             "gitStatusUnavailableOlderPeer": "Orca 無法判斷此次 Git 狀態檢查失敗所對應的主機。請更新已連線且版本較舊的對等端，或從對應主機的側邊欄或專案清單中刪除此工作區。",
             "forceNeedsApproval": "在強制刪除該工作區之前，請檢查並確認該工作區。",
-            "agentStartedSinceConfirmation": "此工作區有代理程式正在執行。請再次嘗試刪除工作區，以確認是否停止代理程式。"
+            "agentStartedSinceConfirmation": "此工作區有代理程式正在執行。請再次嘗試刪除工作區，以確認是否停止代理程式。",
+            "hostCollisionUpdateNamedServer": "此工作區存在於多台主機的相同路徑上。請更新 {{server}} 上的 Orca，才能安全移除此工作區。",
+            "hostCollisionUpdateServer": "此工作區存在於多台主機的相同路徑上。請更新已配對伺服器上的 Orca，才能安全移除此工作區。"
           }
         },
         "worktrees": {
@@ -8058,7 +8093,7 @@
             "resetsIn": "{{duration}}後重設"
           },
           "UsageDisplayToggle": {
-            "showRemaining": "顯示剩餘用量",
+            "showRemaining": "顯示剩餘額度",
             "showUsed": "顯示已用用量"
           },
           "prepaidBalance": {
@@ -10575,7 +10610,9 @@
           "a122332371": "wrk_…（留空自動查詢）",
           "dbdb0b0bd8": "工作區 ID 覆寫",
           "d70a5287a4": "自動查詢失敗時，可選擇覆寫工作區 ID。",
+          "d5267cce63": "）。只有舊的 auth Cookie 並不足夠。OpenCode Go 透過網頁進行身分驗證，並在 Windows 和 WSL 終端機之間共用驗證資訊。",
           "62ab430f94": "從瀏覽器的開發人員工具 → 網路 → 任一 opencode.ai 請求貼上完整的 Cookie 標頭，包括 __Host-console_session（例如",
+          "37b4b4a3f7": "__Host-console_session=…",
           "67e3c33670": "OpenCode Go 工作階段 Cookie",
           "0335bd31d5": "貼上完整的 opencode.ai Cookie 標頭，包括 __Host-console_session，以進行速率限制擷取。",
           "ea631977b5": "設定 OpenCode Go 供應商設定。",
@@ -17208,6 +17245,10 @@
             "a1f2c8d901": "檢視"
           },
           "SourceControl": {
+            "memberPushSkipped": "已在本機提交。另一項操作正在進行中，請在操作完成後推送。",
+            "memberReviewChanged": "存放庫已變更。請重新整理並檢查變更後再試一次。",
+            "incompleteTaskIndex": "原始碼控制無法顯示所有變更。請縮小變更範圍並重新整理，再進行提交。",
+            "createPrIntentReviewStaged": "請檢查已暫存的變更，然後再按一次「建立 PR」。",
             "1406954883": "清除所有備註...",
             "conflictsSection": "衝突",
             "cc05b2d088": "在檔案總管中開啟",
@@ -23461,6 +23502,8 @@
         "permissionDenied": "{{agent}} 拒絕了權限。查看詳細資訊。",
         "safetyReviewApproved": "{{agent}} 已核准此操作。查看詳細資訊。",
         "safetyReview": "{{agent}} 回報了安全審查警告。查看詳細資訊。",
+        "configurationWarning": "{{agent}} 設定警告。查看詳細資訊。",
+        "deprecationNotice": "{{agent}} 棄用通知。查看詳細資訊。",
         "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
         "autoReviewNoReason": "未提供原因。",
         "autoReviewApprove": "核准一次",
@@ -25230,9 +25273,9 @@
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
-        "keyAndSecret": "金鑰與簽署密鑰",
+        "keyAndSecret": "金鑰與簽名金鑰",
         "copiedReceipt": "✓ 已複製 URL",
-        "signingSecret": "簽署密鑰",
+        "signingSecret": "簽名金鑰",
         "addSecret": "新增…",
         "noSecret": "無",
         "sampleCall": "範例呼叫",
@@ -25857,7 +25900,7 @@
       "meta": "{{session}} · 原始工作階段保持不變",
       "modeLatestStatus": "最新狀態（建議）",
       "modeFullTranscript": "完整記錄",
-      "modeFullCost": "速度較慢，且會使用較多的方案額度或 API 點數。",
+      "modeFullCost": "速度較慢，且會使用較多的方案額度或 API 額度。",
       "startSessionSentence": "開始工作階段"
     },
     "status": {
@@ -25970,7 +26013,7 @@
         "inlineVisualsToggleLabel": "切換內嵌視覺化",
         "followUpBehaviorShortcutCopy": "將訊息與圖片保留至回合結束。{{shortcut}} 可反轉單則訊息的行為。輸入框為空時，會立即傳送第一則佇列中的訊息。",
         "sendShortcutTitle": "傳送訊息的快速鍵",
-        "sendShortcutCopy": "選擇 {{shortcut}} 後，按 Enter 換行。",
+        "sendShortcutCopy": "選擇 {{shortcut}} 或 {{shiftShortcut}} 後，按 Enter 換行。",
         "sendShortcutSearchNewLine": "換行",
         "sendShortcutSearchShortcut": "鍵盤快速鍵",
         "followUpBehaviorCopy": "將訊息與圖片保留至回合結束。Cmd/Ctrl+Enter 可反轉單則訊息的行為。輸入框為空時，會立即傳送第一則佇列中的訊息。",
@@ -26019,6 +26062,13 @@
         "turnDiffsSearchEdits": "編輯",
         "promptSuggestionsTitle": "建議的提示詞",
         "promptSuggestionsCopy": "按 Tab 接受。每個建議都算一次額外的 Claude 或 Codex 請求。",
+        "promptSuggestionsFallbackTitle": "為其他代理程式建議下一個提示詞",
+        "promptSuggestionsFallbackCopy": "向已啟用的代理程式傳送額外的快速請求，為 Antigravity、OpenCode、Grok 和其他 ACP 聊天預測下一個提示詞。",
+        "promptSuggestionsFallbackRemoteCopy": "在 {{host}} 上為 Antigravity、OpenCode、Grok 和其他 ACP 聊天預測下一個提示詞。必須在 {{host}} 上開啟「建議的提示詞」。",
+        "promptSuggestionsPredictorTitle": "產生建議的代理程式",
+        "promptSuggestionsPredictorCopy": "選擇一個已啟用的代理程式，在可用時透過額外請求產生建議。Claude 和 Codex 聊天一律使用各自的原生建議。",
+        "promptSuggestionsPredictorAuto": "自動（選擇可用的最快代理程式）",
+        "promptSuggestionsPredictorDisabled": "{{agent}}（已停用）",
         "promptSuggestionsSearchNext": "下一個提示詞",
         "promptSuggestionsSearchGhost": "幽靈文字",
         "usageLimitContinueForcedBySwitching": "開啟「自動切換帳戶」時一律啟用。",
@@ -27663,6 +27713,8 @@
       "savedBranchRecipeGlobal": "已將分支名稱動作範本儲存為全域預設值。"
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "請設定上游分支或明確選擇推送目標，然後重新整理並檢查遠端分支。",
+      "forcePushDestinationChanged": "推送目標已變更。請重新整理並檢查遠端分支。",
       "trackingIncomplete": "推送成功。再次推送前，請檢查這個分支的上游設定。",
       "submodule": {
         "namedRemoteChanged": "子模組「{{name}}」有遠端變更。請在子模組內拉取後再試一次。",
@@ -28682,6 +28734,7 @@
   "fileSearch": {
     "failed": "搜尋失敗。再試一次。",
     "filters": {
+      "textOnlyNote": "篩選條件和比對選項只適用於「文字」結果，不適用於「檔案」結果。",
       "toggle": "顯示或隱藏搜尋詳細設定",
       "active": "已啟用 {{count}} 個",
       "includeSummary": "包含：{{patterns}}",
@@ -34549,7 +34602,7 @@
       "errors": {
         "capacityReached": "目前無法將 Orca 新增到更多 Discord 伺服器。請稍後再試一次。",
         "off": "Discord 目前尚無法使用。",
-        "notAllowed": "此 Orca 帳戶尚未開放使用 Discord。",
+        "notAllowed": "此帳戶無法使用 Discord。",
         "notLinked": "請先連結你的 Discord 帳戶，再試一次。",
         "notInstalled": "該 Discord 伺服器尚未安裝 Orca。",
         "notConnected": "該 Discord 伺服器已中斷連線。",
@@ -35778,7 +35831,8 @@
           "workspaceMissing": "工作區已不存在",
           "forceNeedsApproval": "強制刪除前需要確認",
           "hostOwnerUnclear": "無法確認所屬主機",
-          "removalFailed": "移除失敗"
+          "removalFailed": "移除失敗",
+          "pairedServerUpdateRequired": "已配對的伺服器需要更新"
         }
       }
     },

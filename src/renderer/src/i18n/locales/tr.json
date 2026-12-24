@@ -2175,6 +2175,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Dosyayı düzenle",
+        "unreadable": "Orca bu dosyayı okuyamadığı için önceki ayarlarınızı kullanmaya devam ediyor.",
+        "unwritable": "Orca değişiklikleri bu dosyaya kaydedemiyor.",
+        "pending": "Burada yaptığınız değişiklikler bu bilgisayarda saklanır.",
+        "invalid": "Değerleri geçersiz olduğu için uygulanmayan ayarlar: {{keys}}",
+        "ignored": "Bu dosyadan belirlenemeyen ayarlar: {{keys}}",
+        "openFailed": "settings.json açılamadı",
+        "title": "Ayarlar dosyası",
+        "description": "Tercihlerinizi içeren dosyayı eşitleyebilir veya gizli yapılandırma dosyalarınızla (dotfiles) birlikte saklayabilirsiniz. Dosya hesapları, klasörleri ve komutları içermez.",
+        "repeated": "{{key}} anahtarı {{line}} numaralı satırda tekrar belirtilmiş.",
+        "mistake": "{{line}} numaralı satırın çevresindeki JSON kodunu kontrol edin."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "Windsurf",
@@ -2185,6 +2198,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "gizli yapılandırma dosyaları",
+          "sync": "eşitleme",
+          "backup": "yedekleme",
           "source": "kaynak",
           "root": "kök",
           "custom": "özel",
@@ -3438,6 +3454,19 @@
           "cards": "kartlar",
           "bots": "botlar",
           "items": "öğeler"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Terminallerde yerel ağ erişimini koru",
+        "description": "Orca güncellemesi veya çökmesi sonrasında bu Mac’teki terminallerin yerel ağ erişimini kaybetmesini önler.",
+        "copy": "Bu ayar kapalıyken Orca güncellendiğinde veya terminal hizmeti çöktüğünde bu Mac’teki terminaller yerel ağınıza erişimi kaybedebilir (“No route to host”). Açma veya kapatma, terminal hizmetini yeniden başlattığınızda geçerli olur. Bu işlem çalışan oturumları sonlandırır; Orca’dan çıkmak yeterli değildir.",
+        "restartBanner": "Değişikliği uygulamak için terminal hizmetini yeniden başlatın. Bu işlem çalışan oturumları sonlandırır.",
+        "restart": "Terminalleri yeniden başlat",
+        "kw": {
+          "localNetwork": "yerel ağ",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
         }
       }
     },
@@ -17179,6 +17208,10 @@
             "a1f2c8d901": "Görüntüle"
           },
           "SourceControl": {
+            "memberPushSkipped": "Yerel commit oluşturuldu. Başka bir işlem sürüyor. İşlem bitince push yapın.",
+            "memberReviewChanged": "Repo değişti. Yeniden denemeden önce görünümü yenileyip değişiklikleri gözden geçirin.",
+            "incompleteTaskIndex": "Kaynak Kontrolü tüm değişiklikleri gösteremiyor. Commit yapmadan önce değişikliklerin kapsamını daraltıp görünümü yenileyin.",
+            "createPrIntentReviewStaged": "Stage edilen değişiklikleri gözden geçirin, ardından “PR Oluştur” seçeneğini yeniden deneyin.",
             "1406954883": "Tüm notları temizle...",
             "conflictsSection": "Conflict'ler",
             "cc05b2d088": "Dosya Gezgini'nde Aç",
@@ -25920,7 +25953,7 @@
         "inlineVisualsToggleLabel": "Yanıtlardaki görselleri aç/kapat",
         "followUpBehaviorShortcutCopy": "Mesajları ve görselleri tur bitene kadar bekletin. {{shortcut}}, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",
         "sendShortcutTitle": "Mesaj gönderme tuşu",
-        "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} seçeneğini belirleyin.",
+        "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} veya {{shiftShortcut}} seçeneğini belirleyin.",
         "sendShortcutSearchNewLine": "yeni satır",
         "sendShortcutSearchShortcut": "klavye kısayolu",
         "followUpBehaviorCopy": "Mesajları ve görselleri tur bitene kadar bekletin. Cmd/Ctrl+Enter, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",
@@ -25948,6 +25981,13 @@
         "turnDiffsSearchEdits": "düzenlemeler",
         "promptSuggestionsTitle": "Önerilen istemler",
         "promptSuggestionsCopy": "Kabul etmek için Tab'a basın. Her öneri ek bir Claude veya Codex isteği sayılır.",
+        "promptSuggestionsFallbackTitle": "Diğer ajanlar için sonraki istemi öner",
+        "promptSuggestionsFallbackCopy": "Etkin bir ajana hızlı bir ek istek göndererek Antigravity, OpenCode, Grok ve diğer ACP sohbetlerinde sonraki istemi tahmin edin.",
+        "promptSuggestionsFallbackRemoteCopy": "Antigravity, OpenCode, Grok ve diğer ACP sohbetlerinde sonraki istemi {{host}} üzerinde tahmin edin. {{host}} üzerinde “Önerilen istemler” açık olmalıdır.",
+        "promptSuggestionsPredictorTitle": "Öneri oluşturan ajan",
+        "promptSuggestionsPredictorCopy": "Etkin ajanlardan hangisinin kullanılabilir olduğunda ek bir istekle öneri oluşturacağını seçin. Claude ve Codex sohbetleri her zaman kendi önerilerini kullanır.",
+        "promptSuggestionsPredictorAuto": "Otomatik (kullanılabilir en hızlı ajan)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (devre dışı)",
         "promptSuggestionsSearchNext": "sonraki istem",
         "promptSuggestionsSearchGhost": "hayalet metin",
         "linkPreviewsToggleLabel": "Bağlantı önizlemelerini aç veya kapat",
@@ -27611,6 +27651,8 @@
       "savedBranchRecipeGlobal": "Branch adı tarifi genel varsayılan olarak kaydedildi."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Bir upstream branch belirleyin veya push hedefini açıkça seçin. Ardından görünümü yenileyip remote branch'i inceleyin.",
+      "forcePushDestinationChanged": "Push hedefi değişti. Görünümü yenileyip remote branch'i inceleyin.",
       "trackingIncomplete": "Gönderme başarılı. Tekrar göndermeden önce bu dalın uzak dal izleme ayarlarını kontrol edin.",
       "submodule": {
         "namedRemoteChanged": "Alt modül '{{name}}' için remote'da değişiklikler var. Alt modülün içinde pull yapın, ardından tekrar deneyin.",
@@ -28625,6 +28667,7 @@
   "fileSearch": {
     "failed": "Arama başarısız oldu. Tekrar deneyin.",
     "filters": {
+      "textOnlyNote": "Filtreler ve eşleştirme seçenekleri yalnızca “Metin” sonuçları için geçerlidir. “Dosyalar” sonuçlarını etkilemez.",
       "toggle": "Arama ayrıntılarını aç/kapat",
       "active": "{{count}} etkin",
       "includeSummary": "Dahil et: {{patterns}}",
@@ -34385,7 +34428,7 @@
       "errors": {
         "capacityReached": "Orca şu anda daha fazla Discord sunucusuna eklenemiyor. Daha sonra yeniden deneyin.",
         "off": "Discord henüz kullanılamıyor.",
-        "notAllowed": "Bu Orca hesabı için Discord henüz etkin değil.",
+        "notAllowed": "Discord bu hesap için kullanılamıyor.",
         "notLinked": "Önce Discord hesabınızı bağlayın, ardından yeniden deneyin.",
         "notInstalled": "Orca bu Discord sunucusunda yüklü değil.",
         "notConnected": "Bu Discord sunucusunun bağlantısı zaten kesilmiş.",

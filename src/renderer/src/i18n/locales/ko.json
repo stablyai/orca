@@ -1522,6 +1522,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "파일 편집",
+        "unreadable": "Orca가 이 파일을 읽을 수 없어 기존 설정을 계속 사용합니다.",
+        "unwritable": "Orca가 이 파일에 변경 사항을 저장할 수 없습니다.",
+        "pending": "여기서 변경한 내용은 이 컴퓨터에 저장됩니다.",
+        "invalid": "값이 올바르지 않아 적용되지 않은 설정: {{keys}}",
+        "ignored": "이 파일에서 지정할 수 없는 설정: {{keys}}",
+        "openFailed": "settings.json을 열 수 없습니다.",
+        "title": "설정 파일",
+        "description": "환경설정이 담긴 파일을 동기화하거나 숨김 설정 파일(dotfiles)과 함께 보관할 수 있습니다. 계정, 폴더, 명령은 포함되지 않습니다.",
+        "repeated": "{{line}}번째 줄에 {{key}} 키가 다시 나옵니다.",
+        "mistake": "{{line}}번째 줄 근처의 JSON을 확인하세요."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1555,6 +1568,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "숨김 설정 파일",
+          "sync": "동기화",
+          "backup": "백업",
           "claude": "Claude",
           "auto_save": "자동 저장",
           "source": "소스",
@@ -2348,6 +2364,19 @@
           "cards": "카드",
           "bots": "봇",
           "items": "항목"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "터미널의 로컬 네트워크 접근 유지",
+        "description": "Orca 업데이트나 비정상 종료 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못하는 문제를 막습니다.",
+        "copy": "이 설정을 끄면 Orca가 업데이트되거나 터미널 서비스가 비정상 종료된 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못할 수 있습니다(“No route to host”). 켜거나 끈 설정은 터미널 서비스를 다시 시작해야 적용됩니다. 다시 시작하면 실행 중인 세션이 종료되며, Orca를 종료하는 것만으로는 적용되지 않습니다.",
+        "restartBanner": "변경 사항을 적용하려면 터미널 서비스를 다시 시작하세요. 실행 중인 세션이 종료됩니다.",
+        "restart": "터미널 다시 시작",
+        "kw": {
+          "localNetwork": "로컬 네트워크",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "터미널"
         }
       }
     },
@@ -16072,6 +16101,10 @@
             "a1f2c8d901": "보기"
           },
           "SourceControl": {
+            "memberPushSkipped": "로컬에 커밋했습니다. 다른 작업이 진행 중입니다. 작업이 끝나면 푸시하세요.",
+            "memberReviewChanged": "저장소가 변경되었습니다. 새로고침하고 변경 사항을 검토한 후 다시 시도하세요.",
+            "incompleteTaskIndex": "소스 제어에서 모든 변경 사항을 표시할 수 없습니다. 변경 범위를 줄이고 새로고침한 후 커밋하세요.",
+            "createPrIntentReviewStaged": "스테이징된 변경 사항을 검토한 후 PR 만들기를 다시 시도하세요.",
             "1406954883": "모든 메모 지우기...",
             "conflictsSection": "충돌",
             "cc05b2d088": "파일 탐색기에서 열기",
@@ -24818,7 +24851,7 @@
         "markNewMessagesSearchUnread": "읽지 않음",
         "followUpBehaviorShortcutCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. {{shortcut}}은(는) 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
         "sendShortcutTitle": "메시지 전송 키",
-        "sendShortcutCopy": "{{shortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
+        "sendShortcutCopy": "{{shortcut}} 또는 {{shiftShortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
         "sendShortcutSearchNewLine": "줄바꿈",
         "sendShortcutSearchShortcut": "키보드 단축키",
         "followUpBehaviorCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. Cmd/Ctrl+Enter는 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
@@ -24870,6 +24903,13 @@
         "turnDiffsSearchEdits": "편집",
         "promptSuggestionsTitle": "추천 프롬프트",
         "promptSuggestionsCopy": "Tab 키로 수락하세요. 제안마다 Claude 또는 Codex 요청이 추가로 발생합니다.",
+        "promptSuggestionsFallbackTitle": "다른 에이전트에 다음 프롬프트 제안",
+        "promptSuggestionsFallbackCopy": "활성화된 에이전트에 빠른 추가 요청을 보내 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다.",
+        "promptSuggestionsFallbackRemoteCopy": "{{host}}에서 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다. {{host}}에서 ‘추천 프롬프트’를 켜야 합니다.",
+        "promptSuggestionsPredictorTitle": "제안 생성 에이전트",
+        "promptSuggestionsPredictorCopy": "활성화된 에이전트 중 사용 가능할 때 추가 요청으로 제안을 생성할 에이전트를 선택합니다. Claude와 Codex 채팅에서는 항상 자체 제안을 사용합니다.",
+        "promptSuggestionsPredictorAuto": "자동(사용 가능한 가장 빠른 에이전트)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (비활성화됨)",
         "promptSuggestionsSearchNext": "다음 프롬프트",
         "promptSuggestionsSearchGhost": "고스트 텍스트",
         "usageLimitContinueForcedBySwitching": "계정 자동 전환이 켜져 있는 동안 항상 켜집니다.",
@@ -27580,6 +27620,8 @@
       "savedBranchRecipeGlobal": "브랜치 이름 레시피를 전역 기본값으로 저장했습니다."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "업스트림 브랜치를 설정하거나 푸시 대상을 직접 선택하세요. 그런 다음 새로고침하고 원격 브랜치를 검토하세요.",
+      "forcePushDestinationChanged": "푸시 대상이 변경되었습니다. 새로고침하고 원격 브랜치를 검토하세요.",
       "trackingIncomplete": "푸시했습니다. 다시 푸시하기 전에 이 브랜치의 업스트림 설정을 확인하세요.",
       "submodule": {
         "namedRemoteChanged": "'{{name}}' 하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
@@ -28552,6 +28594,7 @@
   "fileSearch": {
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
     "filters": {
+      "textOnlyNote": "필터와 일치 옵션은 ‘텍스트’ 결과에만 적용되며 ‘파일’ 결과에는 적용되지 않습니다.",
       "toggle": "검색 세부 정보 전환",
       "active": "{{count}}개 활성",
       "includeSummary": "포함: {{patterns}}",
@@ -34605,7 +34648,7 @@
       "errors": {
         "capacityReached": "지금은 더 이상 Discord 서버에 Orca를 추가할 수 없습니다. 나중에 다시 시도하세요.",
         "off": "아직 Discord를 사용할 수 없습니다.",
-        "notAllowed": "이 Orca 계정에서는 아직 Discord를 사용할 수 없습니다.",
+        "notAllowed": "이 계정에서는 Discord를 사용할 수 없습니다.",
         "notLinked": "먼저 Discord 계정을 연결한 후 다시 시도하세요.",
         "notInstalled": "해당 Discord 서버에 Orca가 설치되어 있지 않습니다.",
         "notConnected": "해당 Discord 서버는 이미 연결이 해제되었습니다.",

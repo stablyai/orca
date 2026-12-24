@@ -1834,6 +1834,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Datei bearbeiten",
+        "unreadable": "Orca kann diese Datei nicht lesen. Die bisherigen Einstellungen bleiben aktiv.",
+        "unwritable": "Orca kann nicht in diese Datei schreiben.",
+        "pending": "Hier vorgenommene Änderungen bleiben auf diesem Computer gespeichert.",
+        "invalid": "Wegen ungültiger Werte nicht übernommen: {{keys}}",
+        "ignored": "Über diese Datei nicht einstellbar: {{keys}}",
+        "openFailed": "settings.json konnte nicht geöffnet werden",
+        "title": "Einstellungsdatei",
+        "description": "Du kannst die Datei mit deinen Einstellungen synchronisieren oder bei deinen Dotfiles ablegen. Konten, Ordner und Befehle sind nicht enthalten.",
+        "repeated": "{{key}} ist in Zeile {{line}} erneut aufgeführt.",
+        "mistake": "Prüfe den JSON-Code im Bereich von Zeile {{line}}."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1871,6 +1884,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "versteckte Konfigurationsdateien",
+          "sync": "synchronisieren",
+          "backup": "Sicherung",
           "claude": "Claude",
           "auto_save": "automatisch speichern",
           "source": "Quelle",
@@ -3438,6 +3454,19 @@
           "cards": "Karten",
           "bots": "bots",
           "items": "Einträge"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Lokalen Netzwerkzugriff in Terminals behalten",
+        "description": "Verhindert, dass Terminals auf diesem Mac nach einem Orca-Update oder Absturz den Zugriff auf dein lokales Netzwerk verlieren.",
+        "copy": "Ohne diese Option können Terminals auf diesem Mac den Zugriff auf dein lokales Netzwerk verlieren („No route to host“), nachdem Orca aktualisiert wurde oder der Terminaldienst abgestürzt ist. Das Ein- oder Ausschalten wird erst nach einem Neustart des Terminaldienstes wirksam. Dabei enden laufende Sitzungen; Orca zu beenden reicht nicht aus.",
+        "restartBanner": "Starte den Terminaldienst neu, um die Änderung anzuwenden. Laufende Sitzungen werden dabei beendet.",
+        "restart": "Terminals neu starten",
+        "kw": {
+          "localNetwork": "lokales netzwerk",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
         }
       }
     },
@@ -17176,6 +17205,10 @@
             "a1f2c8d901": "Anzeigen"
           },
           "SourceControl": {
+            "memberPushSkipped": "Lokaler Commit erstellt. Ein anderer Vorgang läuft noch. Danach pushen.",
+            "memberReviewChanged": "Das Repository hat sich geändert. Vor dem nächsten Versuch die Ansicht aktualisieren und die Änderungen prüfen.",
+            "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
+            "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
             "1406954883": "Alle Notizen löschen…",
             "conflictsSection": "Konflikte",
             "cc05b2d088": "In File Explorer öffnen",
@@ -25917,7 +25950,7 @@
         "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
         "followUpBehaviorShortcutCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. {{shortcut}} kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "sendShortcutTitle": "Nachrichten senden mit",
-        "sendShortcutCopy": "Wähle {{shortcut}}, um mit Enter neue Zeilen einzufügen.",
+        "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
@@ -25945,6 +25978,13 @@
         "turnDiffsSearchEdits": "Änderungen",
         "promptSuggestionsTitle": "Vorgeschlagene Prompts",
         "promptSuggestionsCopy": "Zum Übernehmen Tab drücken. Jeder Vorschlag zählt als zusätzliche Claude- oder Codex-Anfrage.",
+        "promptSuggestionsFallbackTitle": "Nächsten Prompt für andere Agenten vorschlagen",
+        "promptSuggestionsFallbackCopy": "Für Antigravity, OpenCode, Grok und andere ACP-Chats wird der nächste Prompt über eine schnelle zusätzliche Anfrage an einen aktivierten Agenten vorhergesagt.",
+        "promptSuggestionsFallbackRemoteCopy": "Nächste Prompts für Antigravity, OpenCode, Grok und andere ACP-Chats auf {{host}} vorhersagen. Dafür muss „Vorgeschlagene Prompts“ auf {{host}} aktiviert sein.",
+        "promptSuggestionsPredictorTitle": "Agent für Vorschläge",
+        "promptSuggestionsPredictorCopy": "Welcher aktivierte Agent bei Verfügbarkeit über eine zusätzliche Anfrage Vorschläge erstellt. Claude- und Codex-Chats verwenden immer ihre eigenen Vorschläge.",
+        "promptSuggestionsPredictorAuto": "Automatisch (schnellster verfügbarer Agent)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (deaktiviert)",
         "promptSuggestionsSearchNext": "nächster Prompt",
         "promptSuggestionsSearchGhost": "Geistertext",
         "linkPreviewsToggleLabel": "Linkvorschauen ein-/ausschalten",
@@ -27608,6 +27648,8 @@
       "savedBranchRecipeGlobal": "Rezept für Branch-Namen als globalen Standard gespeichert."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Einen Upstream-Branch festlegen oder ein Push-Ziel ausdrücklich auswählen. Dann die Ansicht aktualisieren und den Remote-Branch prüfen.",
+      "forcePushDestinationChanged": "Das Push-Ziel hat sich geändert. Die Ansicht aktualisieren und den Remote-Branch prüfen.",
       "trackingIncomplete": "Push erfolgreich. Prüfe vor dem nächsten Push die Upstream-Einstellungen dieses Branches.",
       "submodule": {
         "namedRemoteChanged": "Submodul „{{name}}“ hat Änderungen im Remote. Im Submodul pullen und erneut versuchen.",
@@ -28622,6 +28664,7 @@
   "fileSearch": {
     "failed": "Suche fehlgeschlagen. Erneut versuchen.",
     "filters": {
+      "textOnlyNote": "Filter und Suchoptionen gelten nur für „Text“, nicht für „Dateien“.",
       "toggle": "Suchdetails ein-/ausblenden",
       "active": "{{count}} aktiv",
       "includeSummary": "Einschließen: {{patterns}}",
@@ -34477,7 +34520,7 @@
       "errors": {
         "capacityReached": "Orca kann derzeit keinen weiteren Discord-Servern hinzugefügt werden. Versuche es später erneut.",
         "off": "Discord ist noch nicht verfügbar.",
-        "notAllowed": "Discord ist für dieses Orca-Konto noch nicht aktiviert.",
+        "notAllowed": "Discord ist für dieses Konto nicht verfügbar.",
         "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",
         "notInstalled": "Orca ist auf diesem Discord-Server nicht installiert.",
         "notConnected": "Dieser Discord-Server ist bereits getrennt.",
