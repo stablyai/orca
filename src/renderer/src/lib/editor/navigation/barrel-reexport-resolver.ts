@@ -1,4 +1,5 @@
 import { isRelativeSpecifier, toModuleStartTarget } from './import-candidate-paths'
+import { findLocalSymbolImport } from './import-path-resolver'
 import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
 import { readModuleExports } from './navigation-worker-client'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
@@ -58,6 +59,19 @@ export async function resolveThroughBarrelReexports(
       return exportedSites.map((site) => ({ ...currentTarget, ...site }))
     }
     const explicitLinks = links.filter((link) => !link.isWildcard)
+    // `import { Order } from './impl'; export { Order }` re-exports the imported binding locally.
+    if (explicitLinks.length === 0 && localExport && sites.length === 0) {
+      const localImport = findLocalSymbolImport(currentContent, localExport, 'ecmascript', {
+        allowNonRelative: true
+      })
+      if (localImport) {
+        explicitLinks.push({
+          specifier: localImport.specifier,
+          exportedName: localImport.isDefault ? 'default' : localImport.importedName,
+          ...(localImport.isNamespace ? { isNamespace: true } : {})
+        })
+      }
+    }
     let fallback: SymbolDefinitionSite[] = []
     if (explicitLinks.length === 0) {
       if (localExport || (!requireExport && links.length === 0)) {

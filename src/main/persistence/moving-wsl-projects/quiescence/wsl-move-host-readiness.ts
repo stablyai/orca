@@ -18,8 +18,10 @@ export type WslMoveHostReadinessDeps = {
   /** E11: a Remove that could not prove the server stopped; such a host is never touched. */
   removalPending: (distro: string) => boolean | Promise<boolean>
   hasHost: (distro: string) => boolean | Promise<boolean>
+  /** The user keeps this host disconnected: an automatic step leaves it so. */
+  keptDisconnected: (distro: string) => boolean | Promise<boolean>
   /** Connects an added host; called only for a confirmed-running distro, and never to boot it. */
-  connect: (distro: string, request: { noBoot: true }) => Promise<void>
+  connect: (distro: string, request: { noBoot: true; background: true }) => Promise<void>
   /** Adds a host without starting a stopped distro. */
   add: (distro: string) => Promise<WslHostAddResult>
 }
@@ -53,11 +55,12 @@ export async function prepareWslMoveHost(
   }
   try {
     if (await deps.hasHost(distro)) {
-      if (!stillWanted()) {
+      if ((await deps.keptDisconnected(distro)) || !stillWanted()) {
         return 'failed'
       }
       // The list may have gone stale since: a stopped distro must fail the step, not boot.
-      await deps.connect(distro, { noBoot: true })
+      // An automatic step, not the user's: it respects a held lasting launch refusal.
+      await deps.connect(distro, { noBoot: true, background: true })
     } else if (!stillWanted() || !(await deps.add(distro)).ok) {
       return 'failed'
     }

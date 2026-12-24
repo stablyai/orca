@@ -23,7 +23,10 @@ export function parseMessageTypes(rawTypes: string | undefined): MessageType[] |
     .filter(Boolean) as MessageType[] | undefined
   const invalidTypes = types?.filter((type) => !MESSAGE_TYPES.includes(type))
   if (invalidTypes && invalidTypes.length > 0) {
-    throw new OrchestrationError('invalid_argument', `Invalid --types: ${invalidTypes.join(',')}`)
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Invalid --types: ${invalidTypes.join(',')}. Valid types: ${MESSAGE_TYPES.join(', ')}`
+    )
   }
   return types && types.length > 0 ? types : undefined
 }
@@ -76,7 +79,17 @@ export function resolveMessageRun(
       `Dispatch ${dispatchId ?? ''} was not found.`
     )
   }
-  const targetRunId = params.to?.startsWith('run:') ? params.to.slice('run:'.length) : undefined
+  // Why: `run:` / blank ids are truthy as addresses but falsy as ids, so they skipped run_not_found
+  // and stored undeliverable unread mail under the sender's Run (#71488).
+  const to = params.to
+  const namedRunMailbox = to?.startsWith('run:') === true
+  const targetRunId = namedRunMailbox && to !== undefined ? to.slice('run:'.length) : undefined
+  if (namedRunMailbox && !(targetRunId ?? '').trim()) {
+    throw new OrchestrationError(
+      'run_not_found',
+      'Run address run: needs a Run ID. Nothing was sent.'
+    )
+  }
   for (const namedRunId of new Set([params.runId, targetRunId])) {
     if (namedRunId) {
       rejectRemotelyHomedRun(db, namedRunId)
@@ -85,7 +98,8 @@ export function resolveMessageRun(
   const resolvedRunId = params.runId ?? targetRunId ?? dispatch?.run_id
   let run = resolvedRunId ? db.getRun(resolvedRunId) : undefined
 
-  if (!run) {
+  // Why: an explicit --run that does not exist must fail, not reroute into the sender's own Run.
+  if (!run && !params.runId) {
     run = db.getCurrentRunForCoordinator(params.sender)
   }
   if (resolvedRunId && (!run || run.legacy === 1)) {

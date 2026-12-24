@@ -20,7 +20,7 @@ export function sessionScreenTabMountAdapters(
       const useCreate = modules.load<typeof UseMobileSessionContentCreateActionsModule>(
         'mobile/src/session/use-mobile-session-content-create-actions.ts'
       ).useMobileSessionContentCreateActions
-      let creatingBrowser = false
+      let creatingBrowser: { pageId: string; isLink: boolean } | null = null
       let creatingMarkdown = false
       let createError = ''
       let screencastSupported = true
@@ -32,7 +32,7 @@ export function sessionScreenTabMountAdapters(
           mountFixture<Parameters<typeof useCreate>[0]>({
             worktreeId: WORKSPACE,
             client,
-            creatingBrowser,
+            tabSwitchSeqRef: { current: 0 },
             setCreatingBrowser: (value) => {
               creatingBrowser = typeof value === 'function' ? value(creatingBrowser) : value
             },
@@ -76,7 +76,7 @@ export function sessionScreenTabMountAdapters(
           )
         },
         state: () => ({
-          creatingBrowser,
+          creatingBrowser: creatingBrowser !== null,
           creatingMarkdown,
           createError,
           pendingBrowserFocusPageId: pendingBrowserFocusPageIdRef.current
