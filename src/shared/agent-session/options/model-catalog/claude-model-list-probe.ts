@@ -88,10 +88,19 @@ export function claudeListingRows<
   T extends { id: string; label: string; resolvedModel?: string | null }
 >(entries: readonly T[]): ClaudeListingRow<T>[] {
   const choices = entries.filter((entry) => entry.id !== 'default')
+  // A CLI-named row already represents the base model an alias resolves to, so skip its id-derived duplicate.
+  const customNamedModels = choices.filter(
+    (entry) =>
+      claudeListedRowId(entry.id, entry.resolvedModel) === entry.id &&
+      entry.label !== unlistedModelLabel('claude', withoutWindowSuffix(entry.id))
+  )
   const rows: ClaudeListingRow<T>[] = []
   for (const entry of choices) {
     const id = claudeListedRowId(entry.id, entry.resolvedModel)
-    if (id !== 'default' && !rows.some((row) => row.id === id)) {
+    const covered =
+      id !== entry.id &&
+      customNamedModels.some((model) => baseModelId(model.id) === baseModelId(id))
+    if (id !== 'default' && !covered && !rows.some((row) => row.id === id)) {
       const label = id === entry.id ? entry.label : claudeListedModelLabel(id)
       rows.push({ entry, id, label, isDefault: false })
     }

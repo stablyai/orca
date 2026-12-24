@@ -78,5 +78,64 @@ export const CLAUDE_WINDOW_SUFFIX_LISTINGS: {
       ['claude-opus-5-5', 'Opus 5.5', true],
       ['claude-sonnet-5[1m]', 'Sonnet 5 (1M context)', false]
     ]
+  },
+  {
+    models: [
+      {
+        value: 'default',
+        displayName: 'Default (recommended)',
+        resolvedModel: 'custom-provider/claude-opus-5-6'
+      },
+      {
+        value: 'custom-provider/claude-opus-5-6[1m]',
+        displayName: 'Claude Opus 5.6 · Custom',
+        resolvedModel: 'custom-provider/claude-opus-5-6'
+      },
+      {
+        value: 'custom-provider/claude-sonnet-5-6[1m]',
+        displayName: 'Claude Sonnet 5.6 · Custom',
+        resolvedModel: 'custom-provider/claude-sonnet-5-6'
+      },
+      {
+        value: 'custom-provider/claude-fable-5-2[1m]',
+        displayName: 'Claude Fable 5.2 · Custom',
+        resolvedModel: 'custom-provider/claude-fable-5-2'
+      },
+      {
+        value: 'custom-provider/claude-haiku-5-5[1m]',
+        displayName: 'Claude Haiku 5.5 · Custom',
+        resolvedModel: 'custom-provider/claude-haiku-5-5'
+      },
+      {
+        value: 'opus',
+        displayName: 'Claude Opus 5.6 · Custom (Opus)',
+        resolvedModel: 'custom-provider/claude-opus-5-6'
+      },
+      {
+        value: 'sonnet',
+        displayName: 'Claude Sonnet 5.6 · Custom (Sonnet)',
+        resolvedModel: 'custom-provider/claude-sonnet-5-6'
+      },
+      {
+        value: 'haiku',
+        displayName: 'Claude Haiku 5.5 · Custom (Haiku)',
+        resolvedModel: 'custom-provider/claude-haiku-5-5'
+      },
+      {
+        value: 'fable',
+        displayName: 'Claude Fable 5.2 · Custom (Fable)',
+        resolvedModel: 'custom-provider/claude-fable-5-2'
+      }
+    ],
+    rows: [
+      ['custom-provider/claude-opus-5-6[1m]', 'Opus 5.6 · Custom', true],
+      ['custom-provider/claude-sonnet-5-6[1m]', 'Sonnet 5.6 · Custom', false],
+      ['custom-provider/claude-fable-5-2[1m]', 'Fable 5.2 · Custom', false],
+      ['custom-provider/claude-haiku-5-5[1m]', 'Haiku 5.5 · Custom', false],
+      ['opus', 'Opus 5.6 · Custom (Opus)', false],
+      ['sonnet', 'Sonnet 5.6 · Custom (Sonnet)', false],
+      ['haiku', 'Haiku 5.5 · Custom (Haiku)', false],
+      ['fable', 'Fable 5.2 · Custom (Fable)', false]
+    ]
   }
 ]
