@@ -34,6 +34,7 @@ export function useComposerExternalSync(target: ComposerTargetState): ComposerEx
     linkPopoverOpen: target.asyncComposerState.linkPopoverOpen,
     linkQuery: target.asyncComposerState.linkQuery,
     normalizedLinkQuery: target.derivedComposerState.normalizedLinkQuery,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
     prefetchWorkItems: target.composerTargetStore.prefetchWorkItems,
     prefetchWorktreeCreateBase: target.composerTargetStore.prefetchWorktreeCreateBase,
     repoId: target.initialTargetState.repoId,

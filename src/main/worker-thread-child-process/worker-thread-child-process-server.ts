@@ -7,11 +7,13 @@ import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-
 import { assertTreeRootUnchanged } from './worker-thread-tree-root-identity'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
-  WorkerThreadChildErrorPayload,
   WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
-import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
+import {
+  spawnWorkerThreadProviderOwner,
+  toErrorPayload
+} from './worker-thread-provider-owner-server'
 import { discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -20,20 +22,6 @@ const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
   postMessage(event: WorkerThreadServerEvent, transferList?: ArrayBuffer[]): void
-}
-
-function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
-  if (!(error instanceof Error)) {
-    return { message: String(error) }
-  }
-  const { code, errno, syscall, path }: NodeJS.ErrnoException = error
-  return {
-    message: error.message,
-    ...(typeof code === 'string' ? { code } : {}),
-    ...(typeof errno === 'number' ? { errno } : {}),
-    ...(typeof syscall === 'string' ? { syscall } : {}),
-    ...(typeof path === 'string' ? { path } : {})
-  }
 }
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
