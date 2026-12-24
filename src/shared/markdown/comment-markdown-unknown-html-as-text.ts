@@ -47,8 +47,19 @@ function tagRendersAsText(
   )
 }
 
-export function escapeHtmlText(value: string): string {
+function escapeHtmlText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** The HTML with each tag outside `allowedTagNames` replaced; comments and allowed tags stay. */
+export function replaceUnknownTags(
+  html: string,
+  allowedTagNames: ReadonlySet<string>,
+  replacement: (tag: string, offset: number) => string
+): string {
+  return html.replace(HTML_TAG_NAME_PATTERN, (match, name: string | undefined, offset: number) =>
+    isUnknownTag(name, allowedTagNames) ? replacement(match, offset) : match
+  )
 }
 
 function classifyHtml(
@@ -90,9 +101,7 @@ function replaceUnknownHtml(parent: MarkdownNode, allowedTagNames: ReadonlySet<s
       children[index] = isPhrasingParent ? text : { type: 'paragraph', children: [text] }
     } else if (kind === 'mixed') {
       // Escape unknown tags only so allowed HTML/comments in mixed blocks retain their rendering.
-      child.value = child.value.replace(HTML_TAG_NAME_PATTERN, (match, name?: string) =>
-        isUnknownTag(name, allowedTagNames) ? escapeHtmlText(match) : match
-      )
+      child.value = replaceUnknownTags(child.value, allowedTagNames, escapeHtmlText)
     }
   }
 }

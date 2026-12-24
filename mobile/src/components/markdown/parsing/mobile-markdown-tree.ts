@@ -23,8 +23,8 @@ import {
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
+import { mobileMarkdownUnknownTags, showTypedTags } from './mobile-markdown-unknown-tags'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
-import { escapeUnknownTags } from './mobile-markdown-unknown-tags'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
 const markdown = new MarkdownIt({ html: true, linkify: true })
@@ -32,6 +32,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .disable('footnote_inline')
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
+  .use(mobileMarkdownUnknownTags)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
@@ -161,7 +162,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
     stack.at(-1)!.children.push(node)
     stack.push(node)
   }
-  for (const token of env.chatMath ? escapeUnknownTags(tokens) : tokens) {
+  for (const token of tokens) {
     const parent = stack.at(-1)!
     switch (token.type) {
       case 'paragraph_open':
@@ -285,7 +286,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
         return [{ type: 'text', value: text }]
       }
       if (nested) {
-        return [{ type: 'paragraph', children: [{ type: 'text', value: text }] }]
+        return [{ type: 'paragraph', children: [{ type: 'text', value: showTypedTags(text) }] }]
       }
       const blocks = toTree(markdown.parse(text, env), text, env)
       withoutHtml(blocks, true, env, images)
@@ -304,7 +305,7 @@ function hasBlockTableAt(source: string, line: number): boolean {
 }
 
 /** `growing`: the text is still arriving, so markup its end leaves open is closed first, instead
- *  of flashing raw markers and half-written links. `chatMath`: chat's `\(` math and unknown tags too.
+ *  of flashing raw markers and half-written links. `chatMath`: chat's `\(` and `\[` math too.
  *  `parsed`: the source's tokens and their env, when the caller has read them already.
  *  `documentImages`: a file's own HTML images, of any source and inside links and headings, stay images. */
 export function parseMobileMarkdownTree(
@@ -329,5 +330,3 @@ export function parseMobileMarkdownTree(
 
 /** markdown-it's tokens for the text, as every parse here reads them. */
 export const markdownTokens = (source: string, env: MathEnv): Token[] => markdown.parse(source, env)
-
-export { mobileMarkdownCodeLines } from './mobile-markdown-code-lines'

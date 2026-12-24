@@ -1,12 +1,9 @@
 import { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize'
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../github/markdown/github-callouts'
-import { commentMarkdownAllowedTagNames } from './comment-markdown-allowed-tag-names'
-
-export { commentMarkdownAllowedTagNames }
 
 export const commentMarkdownSanitizeSchema: SanitizeSchema = {
   ...defaultSchema,
-  tagNames: [...commentMarkdownAllowedTagNames],
+  tagNames: [...(defaultSchema.tagNames ?? []), 'details', 'summary', 'sub', 'sup', 'ins', 'kbd'],
   attributes: {
     ...defaultSchema.attributes,
     a: [...(defaultSchema.attributes?.a ?? []), 'href', 'title'],
@@ -39,3 +36,7 @@ export const commentMarkdownSanitizeSchema: SanitizeSchema = {
     src: [...(defaultSchema.protocols?.src ?? []), 'data', 'blob', 'orca-jira-image']
   }
 }
+
+export const commentMarkdownAllowedTagNames: ReadonlySet<string> = new Set(
+  (commentMarkdownSanitizeSchema.tagNames ?? []).map((name) => name.toLowerCase())
+)

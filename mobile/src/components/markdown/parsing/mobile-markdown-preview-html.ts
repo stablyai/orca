@@ -259,7 +259,7 @@ function codePlaceholderPrefix(content: string): string {
   return CODE_PLACEHOLDER_PREFIX_BASE + '_'.repeat(suffixLength)
 }
 
-export function protectMarkdownCode(content: string): {
+function protectMarkdownCode(content: string): {
   protectedText: string
   codeSpans: string[]
   placeholderPrefix: string
@@ -297,7 +297,7 @@ export function protectMarkdownCode(content: string): {
   return { protectedText: protectedLines.join('\n'), codeSpans, placeholderPrefix }
 }
 
-export function restoreMarkdownCode(
+function restoreMarkdownCode(
   value: string,
   codeSpans: string[],
   placeholderPrefix: string

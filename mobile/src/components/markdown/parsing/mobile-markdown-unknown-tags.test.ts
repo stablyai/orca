@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import type { Nodes } from 'mdast'
+import { commentMarkdownAllowedTagNames } from '../../../../../src/shared/markdown/comment-markdown-sanitize-schema'
+import { mobileMarkdownAllowedTagNames } from './mobile-markdown-allowed-tag-names'
+import { plainText } from './mobile-markdown-plain-text'
+import { parseMobileMarkdownTree } from './mobile-markdown-tree'
+
+const blocks = (source: string, chat = true): string[] =>
+  parseMobileMarkdownTree(source, false, chat).children.map(plainText)
+
+function types(node: Nodes): string[] {
+  return [node.type, ...('children' in node ? node.children.flatMap(types) : [])]
+}
+
+describe('tags chat does not draw', () => {
+  it('shows component and tag names as typed in chat, while a README still drops its tags', () => {
+    expect({
+      plan: blocks('1. Replace <Modal /> with a <dialog>'),
+      ownMessage: blocks('why does <Header /> render twice inside <Layout>?'),
+      attribute: blocks('Wrap it in <Suspense fallback={null}>…</Suspense><!-- why -->'),
+      block: blocks('Then:\n\n<AppProviders>\n  <Router />\n</AppProviders>\n\nRestart.'),
+      selfClosed: blocks('<section /> is empty'),
+      code: blocks('<div>Use `<Card />` in <Row /></div>\n\n<code><Card /></code>'),
+      fence: blocks('<p>```jsx\n<Modal />\n```</p>'),
+      generics: blocks('Map<string, Foo> and Array<object>'),
+      readme: blocks('<p align="center">\n  <my-logo /><strong>Orca</strong> runs\n</p>', false)
+    }).toEqual({
+      plan: ['Replace <Modal /> with a <dialog>'],
+      ownMessage: ['why does <Header /> render twice inside <Layout>?'],
+      attribute: ['Wrap it in <Suspense fallback={null}>…</Suspense>'],
+      block: ['Then:', '<AppProviders>\n<Router />\n</AppProviders>', 'Restart.'],
+      selfClosed: ['<section /> is empty'],
+      code: ['Use <Card /> in <Row />', '<Card />'],
+      fence: ['<Modal />'],
+      generics: ['Map<string, Foo> and Array<object>'],
+      readme: ['Orca runs']
+    })
+  })
+
+  it('never reads Markdown or HTML inside a tag it shows', () => {
+    // An image node would make the phone read that path on the host.
+    const source =
+      '<div><x:y a="![pic](/etc/secret.png) [l](https://evil.test) <b>">hi</x:y>\n<b>bold</b></div>'
+    const root = parseMobileMarkdownTree(source, false, true)
+    expect(plainText(root)).toBe(
+      '<x:y a="![pic](/etc/secret.png) [l](https://evil.test) <b>">hi</x:y>\nbold'
+    )
+    expect(types(root)).toEqual(['root', 'paragraph', 'text', 'strong', 'text'])
+    expect(types(parseMobileMarkdownTree('<script>alert(1)</script>', false, true))).toEqual([
+      'root',
+      'paragraph',
+      'text'
+    ])
+  })
+
+  it('draws exactly the tags desktop allows', () => {
+    expect([...mobileMarkdownAllowedTagNames].sort()).toEqual(
+      [...commentMarkdownAllowedTagNames].sort()
+    )
+  })
+})
