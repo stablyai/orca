@@ -37,7 +37,8 @@ export function shouldYieldTerminalShortcutToTarget(
     isTerminalSurfaceAction &&
     (e.key === 'Home' || e.key === 'End') &&
     e.target instanceof Element &&
-    e.target.closest(INTERACTIVE_NON_TERMINAL_CONTROL_SELECTOR) !== null
+    (e.target.closest(INTERACTIVE_NON_TERMINAL_CONTROL_SELECTOR) !== null ||
+      (e.target.closest('[role="dialog"]') !== null && e.target.closest('.xterm') === null))
   )
 }
 

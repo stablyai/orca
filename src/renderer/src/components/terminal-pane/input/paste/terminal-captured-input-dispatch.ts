@@ -47,14 +47,14 @@ export function sendCapturedTerminalInput({
 
 /** Honor scrollOnUserInput when shortcut-resolved input bypasses xterm's own input path. */
 export function scrollTerminalToBottomOnShortcutInput(terminal: Terminal): void {
-  if (
-    terminal.options.scrollOnUserInput !== false &&
-    terminal.buffer.active.baseY !== terminal.buffer.active.viewportY
-  ) {
+  if (terminal.options.scrollOnUserInput === false) {
+    return
+  }
+  if (terminal.buffer.active.baseY !== terminal.buffer.active.viewportY) {
     markTerminalFollowOutput(terminal)
     terminal.scrollToBottom()
-    syncTerminalScrollIntentFromViewport(terminal)
   }
+  syncTerminalScrollIntentFromViewport(terminal, { allowBufferShrink: true })
 }
 
 /** currentBinding arrives as the pane's raw xterm binding; only its identity is read. */

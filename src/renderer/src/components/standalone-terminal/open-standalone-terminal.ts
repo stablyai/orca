@@ -35,6 +35,7 @@ export type StandaloneTerminalArgs = {
   getSettings: () => GlobalSettings | null
   getMacOptionAsAlt: () => MacOptionAsAlt
   getTerminalInput: () => DashboardCardTerminalInput | null
+  getKnownHostPlatform?: () => NodeJS.Platform | null
   linkHandlers?: PreviewTerminalLinkHandlers
   requestClose?: () => void
 }
@@ -116,6 +117,7 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
       macOptionAsAlt: args.getMacOptionAsAlt(),
       keybindings: useAppStore.getState().keybindings,
       terminalInput: args.getTerminalInput(),
+      ...(args.getKnownHostPlatform ? { knownHostPlatform: args.getKnownHostPlatform() } : {}),
       getKittyKeyboardFlags: () => kittyKeyboardModes.flags,
       isAlternateScreen: () => terminal.buffer.active.type === 'alternate',
       terminalShortcutPolicy: args.getSettings()?.terminalShortcutPolicy

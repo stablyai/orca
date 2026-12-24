@@ -36,7 +36,10 @@ import { resolveKittyCmdArrowEncodingForPane } from './terminal-command-arrow'
 import { resolveCtrlDeleteEncodingForPane } from './terminal-ctrl-delete'
 import { titleHasExplicitAgentIdentity } from '../../titles/title-agent-identity'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
+import {
+  resolveKnownTerminalInputHostPlatform,
+  resolveTerminalInputHostPlatform
+} from '../terminal-input-host-platform'
 import {
   isTerminalPaneLocalWindowsConpty,
   isTerminalPaneWindowsCmdPrompt
@@ -149,14 +152,17 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     fallbackCwd,
     transport: paneTransportsRef.current.get(pane.id) ?? null
   })
+  const getActivePaneHostPlatformArgs = () => ({
+    clientPlatform: shortcutPlatform,
+    state: useAppStore.getState(),
+    statuses: readRuntimeStatuses(),
+    worktreeId,
+    transport: paneTransportsRef.current.get(getActivePane()?.id ?? -1) ?? null
+  })
   const getActivePaneHostPlatform = (): NodeJS.Platform =>
-    resolveTerminalInputHostPlatform({
-      clientPlatform: shortcutPlatform,
-      state: useAppStore.getState(),
-      statuses: readRuntimeStatuses(),
-      worktreeId,
-      transport: paneTransportsRef.current.get(getActivePane()?.id ?? -1) ?? null
-    })
+    resolveTerminalInputHostPlatform(getActivePaneHostPlatformArgs())
+  const getKnownActivePaneHostPlatform = (): NodeJS.Platform | null =>
+    resolveKnownTerminalInputHostPlatform(getActivePaneHostPlatformArgs())
   const isLocalWindowsConptyPane = (): boolean => {
     const pane = getActivePane()
     return pane ? isTerminalPaneLocalWindowsConpty(getConptyArgs(pane)) : false
@@ -234,7 +240,7 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       isWindowsCmdPromptPane,
       () => resolveCtrlDeleteEncodingForPane(useAppStore.getState(), tabId, getActivePane()),
       () => resolveKittyCmdArrowEncodingForPane(useAppStore.getState(), tabId, getActivePane()),
-      () => getActivePaneHostPlatform() === 'darwin',
+      () => getKnownActivePaneHostPlatform() === 'darwin',
       () => getActivePane()?.terminal.buffer.active.type === 'alternate'
     )
   const createCapturedInputSender = (

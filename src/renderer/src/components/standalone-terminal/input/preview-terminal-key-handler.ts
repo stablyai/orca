@@ -163,6 +163,9 @@ export function installPreviewTerminalKeyHandler(args: {
       optionKeyLocations: optionKeyLocations.get()
     })
     if (!action) {
+      if (event.repeat && nativeOnlyShortcutTracker.isKeyArmed(event)) {
+        return consumeEvent(event)
+      }
       // After the resolver: it is this surface's only shortcut layer, so user bindings win.
       if (isNativeMenuChord(event)) {
         nativeOnlyShortcutTracker.armKeyDown(event)

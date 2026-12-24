@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { StableCellFitAddon } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { sshTargetRemotePlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import {
@@ -175,7 +177,8 @@ export function PlainSshTerminalView({
       answersQueries: true,
       getSettings: () => settingsRef.current,
       getMacOptionAsAlt: () => macOptionAsAltRef.current,
-      getTerminalInput: () => null
+      getTerminalInput: () => null,
+      getKnownHostPlatform: () => sshTargetRemotePlatform(useAppStore.getState(), targetId, null)
     })
     if (!standalone) {
       onPhaseRef.current({

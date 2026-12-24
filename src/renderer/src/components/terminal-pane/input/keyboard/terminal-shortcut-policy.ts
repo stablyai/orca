@@ -84,7 +84,7 @@ const REPEATABLE_TERMINAL_ACTIONS: readonly (readonly [
   ['terminal.copySessionId', { type: 'copySessionId' }]
 ]
 
-const NON_REPEAT_TERMINAL_ACTIONS: readonly (readonly [
+const PRE_CLOSE_TERMINAL_ACTIONS: readonly (readonly [
   KeybindingActionId,
   TerminalShortcutAction
 ])[] = [
@@ -95,7 +95,13 @@ const NON_REPEAT_TERMINAL_ACTIONS: readonly (readonly [
   ['terminal.equalizePaneSizes', { type: 'equalizePaneSizes' }],
   ['terminal.expandPane', { type: 'toggleExpandActivePane' }],
   ['terminal.setTitle', { type: 'setTitle' }],
-  ['terminal.clearPaneTitle', { type: 'clearPaneTitle' }],
+  ['terminal.clearPaneTitle', { type: 'clearPaneTitle' }]
+]
+
+const POST_CLOSE_TERMINAL_ACTIONS: readonly (readonly [
+  KeybindingActionId,
+  TerminalShortcutAction
+])[] = [
   ['terminal.splitRight', { type: 'splitActivePane', direction: 'vertical' }],
   ['terminal.splitDown', { type: 'splitActivePane', direction: 'horizontal' }]
 ]
@@ -148,11 +154,16 @@ export function resolveTerminalShortcutAction(
   }
 
   if (!event.repeat) {
+    for (const [actionId, shortcutAction] of PRE_CLOSE_TERMINAL_ACTIONS) {
+      if (matches(actionId)) {
+        return shortcutAction
+      }
+    }
     // Treat remapped terminal-scope tab.close as pane close; floating L2 defers so splits never close the whole tab.
     if (isTerminalPaneCloseChord(event, platform, keybindings, matchOptions, matchOptions)) {
       return { type: 'closeActivePane' }
     }
-    for (const [actionId, shortcutAction] of NON_REPEAT_TERMINAL_ACTIONS) {
+    for (const [actionId, shortcutAction] of POST_CLOSE_TERMINAL_ACTIONS) {
       if (matches(actionId)) {
         return shortcutAction
       }

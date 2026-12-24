@@ -13,7 +13,10 @@ import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-o
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { shouldDisableKittyKeyboardForTerminal } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { isLocalNativeWindowsConpty } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
-import { resolveTerminalInputHostPlatform } from '@/components/terminal-pane/input/terminal-input-host-platform'
+import {
+  resolveKnownTerminalInputHostPlatform,
+  resolveTerminalInputHostPlatform
+} from '@/components/terminal-pane/input/terminal-input-host-platform'
 import { resolveWindowsShiftEnterEncodingForPane } from '@/components/terminal-pane/input/keyboard/terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-enter'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
@@ -101,7 +104,7 @@ export function resolveDashboardCardTerminalInput(
     shellOverride: args.shellOverride,
     executionHostId
   }
-  const hostPlatform = resolveTerminalInputHostPlatform({
+  const hostPlatformArgs = {
     clientPlatform: args.clientPlatform,
     state,
     statuses: state.runtimeStatusByEnvironmentId,
@@ -119,7 +122,9 @@ export function resolveDashboardCardTerminalInput(
               ...(args.shellOverride ? { shellOverride: args.shellOverride } : {})
             }
     }
-  })
+  }
+  const hostPlatform = resolveTerminalInputHostPlatform(hostPlatformArgs)
+  const knownHostPlatform = resolveKnownTerminalInputHostPlatform(hostPlatformArgs)
   const protectedPaste = resolveProtectedMultilinePasteOptionsForAgentEvidence({
     isWindowsClient: args.clientPlatform === 'win32',
     hostPlatform,
@@ -128,6 +133,7 @@ export function resolveDashboardCardTerminalInput(
   })
   return {
     hostPlatform,
+    knownHostPlatform,
     localWindowsConpty: isLocalNativeWindowsConpty(windowsPtyContext),
     ...(args.osRelease === undefined ? {} : { osRelease: args.osRelease }),
     windowsShiftEnterEncoding: resolveWindowsShiftEnterEncodingForPane(state, args.paneKey),

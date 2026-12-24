@@ -17,6 +17,7 @@ type TerminalNativeOnlyShortcutBeforeInputEvent = {
 export type TerminalNativeOnlyShortcutTracker = {
   prepareKeyDown: (event: TerminalNativeOnlyShortcutKeyEvent) => void
   armKeyDown: (event: TerminalNativeOnlyShortcutKeyEvent) => void
+  isKeyArmed: (event: TerminalNativeOnlyShortcutKeyEvent) => boolean
   consumeCompanion: (event: TerminalNativeOnlyShortcutCompanionEvent) => boolean
   shouldSuppressBeforeInput: (event: TerminalNativeOnlyShortcutBeforeInputEvent) => boolean
   clear: () => void
@@ -107,6 +108,7 @@ export function createTerminalNativeOnlyShortcutTracker(): TerminalNativeOnlySho
     armKeyDown: (event) => {
       pendingKeys.set(getTerminalShortcutKeyIdentity(event), event.key)
     },
+    isKeyArmed: (event) => pendingKeys.has(getTerminalShortcutKeyIdentity(event)),
     consumeCompanion: (event) => consumeCompanion(event, pendingKeys),
     shouldSuppressBeforeInput,
     clear: () => pendingKeys.clear()

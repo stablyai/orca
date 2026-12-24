@@ -219,6 +219,11 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     }
     const action = resolveShortcutEvent(shortcutEvent)
     if (!action) {
+      // Keep an already-claimed native shortcut out of xterm if buffer/selection changes mid-hold.
+      if (e.repeat && nativeOnlyShortcutTracker.isKeyArmed(e)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
       return
     }
     // Covering chat owns find, selection, scroll and input; focused pane controls keep Home/End navigation.

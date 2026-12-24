@@ -191,9 +191,6 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
     if (
       event.type === 'keydown' &&
       event.shiftKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      !event.metaKey &&
       pane.terminal.buffer.active.type !== 'alternate' &&
       getKittyKeyboardFlags() === 0
     ) {

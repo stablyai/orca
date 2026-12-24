@@ -21,7 +21,13 @@ export function resolveTerminalHomeEndAction(
   if (context.isMac && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
     return { type: 'scrollViewport', position: isHome ? 'top' : 'bottom' }
   }
-  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) {
+  if (
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.isComposing ||
+    event.keyCode === 229
+  ) {
     return null
   }
   if (event.shiftKey) {

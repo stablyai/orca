@@ -3,6 +3,8 @@ import {
   resolveTerminalShortcutAction,
   type TerminalShortcutEvent
 } from './terminal-shortcut-policy'
+import { resolvePreviewShortcutAction } from '@/components/standalone-terminal/input/preview-terminal-shortcuts'
+import { resolveKnownTerminalInputHostPlatform } from '../terminal-input-host-platform'
 
 function keyEvent(
   key: 'Home' | 'End',
@@ -94,8 +96,92 @@ describe('resolveTerminalShortcutAction Home/End codec', () => {
       )
     ).toBeNull()
 
-    // Active IME composition keeps ownership of Home/End navigation inside preedit.
+    // Active IME composition or IME Process keyCode 229 keeps ownership of Home/End navigation.
     expect(resolveTerminalShortcutAction(keyEvent('Home', { isComposing: true }), true)).toBeNull()
+    expect(resolveTerminalShortcutAction(keyEvent('Home', { keyCode: 229 }), true)).toBeNull()
+  })
+
+  it('preserves terminal.search precedence over the tab.close alias', () => {
+    expect(
+      resolveTerminalShortcutAction(
+        {
+          key: 'w',
+          code: 'KeyW',
+          metaKey: true,
+          ctrlKey: false,
+          altKey: false,
+          shiftKey: false
+        },
+        true,
+        'false',
+        0,
+        false,
+        { 'terminal.closePane': [], 'terminal.search': ['Mod+W'] }
+      )
+    ).toEqual({ type: 'toggleSearch' })
+  })
+
+  it('requires positive darwin target-host evidence for standalone preview and remote runtime SS3 Home/End', () => {
+    const basePreviewContext = {
+      clientPlatform: 'darwin' as const,
+      macOptionAsAlt: 'false' as const,
+      optionKeyLocations: 0 as const,
+      keybindings: undefined,
+      getKittyKeyboardFlags: () => 0,
+      isAlternateScreen: () => false,
+      terminalShortcutPolicy: 'orca-first' as const
+    }
+    const home = keyEvent('Home')
+
+    // Plain SSH supplies terminalInput: null; never infer darwin SS3 from the macOS client.
+    expect(
+      resolvePreviewShortcutAction(home, { ...basePreviewContext, terminalInput: null })
+    ).toBeNull()
+    // Unverified remote runtime carries knownHostPlatform: null even when hostPlatform fell back to darwin.
+    expect(
+      resolvePreviewShortcutAction(home, {
+        ...basePreviewContext,
+        terminalInput: {
+          hostPlatform: 'darwin',
+          knownHostPlatform: null,
+          localWindowsConpty: false,
+          windowsShiftEnterEncoding: 'alt-enter',
+          ctrlEnterCsiU: false,
+          kittyKeyboardAdvertised: true
+        }
+      })
+    ).toBeNull()
+    expect(
+      resolvePreviewShortcutAction(home, {
+        ...basePreviewContext,
+        terminalInput: null,
+        knownHostPlatform: 'darwin'
+      })
+    ).toEqual({ type: 'sendInput', data: '\x1bOH' })
+
+    // Remote runtime without a verified hostPlatform returns null instead of falling back to clientPlatform.
+    expect(
+      resolveKnownTerminalInputHostPlatform({
+        clientPlatform: 'darwin',
+        state: {
+          repos: [],
+          worktreesByRepo: {},
+          detectedWorktreesByRepo: {},
+          folderWorkspaces: [],
+          projectGroups: [],
+          settings: null,
+          sshConnectionStates: new Map(),
+          sshStateByEnvironment: new Map(),
+          restoredRuntimeHostIdByWorkspaceSessionKey: {}
+        },
+        statuses: new Map(),
+        worktreeId: 'wt-1',
+        transport: {
+          getConnectionId: () => null,
+          getRuntimeEnvironmentId: () => 'env-unverified'
+        }
+      })
+    ).toBeNull()
   })
 
   it('maps Cmd+Home/End on macOS and Shift+Home/End in normal non-ConPTY buffers to viewport scrolling', () => {
