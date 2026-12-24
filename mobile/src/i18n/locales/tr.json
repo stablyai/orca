@@ -5175,7 +5175,16 @@
       "runsOn": "{{name}} üzerinde çalışır",
       "dictationOffFooter": "Sohbetlerde ve terminallerde yazmak yerine konuşun.",
       "swipeToDelete": "İndirilen modeli silmek için sola kaydırın.",
-      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir."
+      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir.",
+      "deepgramSmartFormat": "Akıllı biçimlendirme",
+      "deepgramSmartFormatDescription": "Sayıları ve tarihleri rakamla yazar.",
+      "deepgramProfanityFilter": "Küfürleri filtrele",
+      "deepgramProfanityFilterDescription": "Küfürleri yıldız işaretiyle değiştirir.",
+      "language": "Dil",
+      "languageAuto": "Otomatik algıla",
+      "removeFillerWords": "Dolgu sözcüklerini kaldır",
+      "removeFillerWordsDescription": "Kapalıyken İngilizce dilinde “um” ve “uh” korunur.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Yazıya dökme yeri",

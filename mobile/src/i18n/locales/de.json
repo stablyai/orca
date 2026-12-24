@@ -5194,7 +5194,16 @@
       "hostUpdateFeature": "Die Einstellungen für die Spracheingabe erfordern eine neuere Version.",
       "title": "Spracheingabe",
       "toggleMode": "Umschalten",
-      "updateFailed": "Aktualisierung fehlgeschlagen"
+      "updateFailed": "Aktualisierung fehlgeschlagen",
+      "deepgramSmartFormat": "Intelligente Formatierung",
+      "deepgramSmartFormatDescription": "Schreibt Zahlen und Daten als Ziffern.",
+      "deepgramProfanityFilter": "Schimpfwörter filtern",
+      "deepgramProfanityFilterDescription": "Ersetzt Schimpfwörter durch Sternchen.",
+      "language": "Sprache",
+      "languageAuto": "Automatisch erkennen",
+      "removeFillerWords": "Füllwörter entfernen",
+      "removeFillerWordsDescription": "Deaktiviert bleiben „um“ und „uh“ bei englischer Sprache erhalten.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Transkribieren auf",

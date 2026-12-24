@@ -25154,7 +25154,11 @@
           "saveFailed": "无法保存 Deepgram API 密钥",
           "cleared": "Deepgram API 密钥已清除",
           "clearFailed": "无法清除 Deepgram API 密钥",
-          "keyName": "您的 Deepgram 转写密钥"
+          "keyName": "您的 Deepgram 转写密钥",
+          "smartFormat": "智能格式化",
+          "smartFormatDescription": "将数字和日期写成阿拉伯数字。",
+          "profanityFilter": "过滤脏话",
+          "profanityFilterDescription": "用星号替换脏话。"
         },
         "search": {
           "deepgram": "deepgram"

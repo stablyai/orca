@@ -25114,7 +25114,11 @@
           "saveFailed": "Deepgram API キーを保存できませんでした",
           "cleared": "Deepgram API キーを削除しました",
           "clearFailed": "Deepgram API キーを削除できませんでした",
-          "keyName": "Deepgram 文字起こしキー"
+          "keyName": "Deepgram 文字起こしキー",
+          "smartFormat": "スマートフォーマット",
+          "smartFormatDescription": "数字と日付を算用数字で書き出します。",
+          "profanityFilter": "不適切な言葉を伏せる",
+          "profanityFilterDescription": "不適切な言葉をアスタリスクに置き換えます。"
         },
         "search": {
           "deepgram": "deepgram"

@@ -27323,7 +27323,11 @@
           "saveFailed": "Не удалось сохранить API-ключ Deepgram",
           "cleared": "API-ключ Deepgram удалён",
           "clearFailed": "Не удалось удалить API-ключ Deepgram",
-          "keyName": "Ваш ключ транскрибации Deepgram"
+          "keyName": "Ваш ключ транскрибации Deepgram",
+          "smartFormat": "Умное форматирование",
+          "smartFormatDescription": "Записывает числа и даты цифрами.",
+          "profanityFilter": "Фильтр нецензурной лексики",
+          "profanityFilterDescription": "Заменяет ругательства звёздочками."
         },
         "search": {
           "deepgram": "deepgram"

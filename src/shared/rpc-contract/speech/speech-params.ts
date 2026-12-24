@@ -95,6 +95,14 @@ export const DictationSetup = lazyZodSchema(() =>
     modelId: OptionalString,
     dictationMode: z.enum(['toggle', 'hold']).optional(),
     dictationHoldToRecord: z.boolean().optional(),
+    // 'auto' or a language tag such as 'es' or 'es-419'.
+    dictationLanguage: z
+      .string()
+      .regex(/^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,4})?)$/)
+      .optional(),
+    removeFillerWords: z.boolean().optional(),
+    deepgramSmartFormat: z.boolean().optional(),
+    deepgramProfanityFilter: z.boolean().optional(),
     locale: OptionalString,
     namesDeepgramKey: z.boolean().optional()
   })

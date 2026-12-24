@@ -25114,7 +25114,11 @@
           "saveFailed": "Deepgram API 키를 저장하지 못했습니다",
           "cleared": "Deepgram API 키를 삭제했습니다",
           "clearFailed": "Deepgram API 키를 삭제하지 못했습니다",
-          "keyName": "Deepgram 받아쓰기 키"
+          "keyName": "Deepgram 받아쓰기 키",
+          "smartFormat": "스마트 서식",
+          "smartFormatDescription": "숫자와 날짜를 숫자로 표기합니다.",
+          "profanityFilter": "비속어 필터",
+          "profanityFilterDescription": "비속어를 별표로 바꿉니다."
         },
         "search": {
           "deepgram": "deepgram"

@@ -202,6 +202,12 @@ export type RuntimeSpeechSetupState = {
   stopAfterSilenceSeconds?: number | null
   /** ...and spell these terms, repo terms first; absent from older hosts. */
   dictationTerms?: DictationTerm[]
+  /** The computer's dictation language, 'auto' or a code; absent from older hosts. */
+  dictationLanguage?: string
+  /** What the selected model lets you pick, named in each language; absent when it takes none. */
+  dictationLanguages?: { code: string; name: string }[]
+  /** Deepgram's options, only while a Deepgram model is selected. */
+  deepgram?: { smartFormat: boolean; profanityFilter: boolean }
   models: RuntimeSpeechModelSummary[]
 }
 

@@ -26212,7 +26212,11 @@
           "saveFailed": "Impossible d’enregistrer la clé API Deepgram",
           "cleared": "Clé API Deepgram supprimée",
           "clearFailed": "Impossible de supprimer la clé API Deepgram",
-          "keyName": "Votre clé de transcription Deepgram"
+          "keyName": "Votre clé de transcription Deepgram",
+          "smartFormat": "Mise en forme intelligente",
+          "smartFormatDescription": "Écrit les nombres et les dates en chiffres.",
+          "profanityFilter": "Filtrer les grossièretés",
+          "profanityFilterDescription": "Remplace les grossièretés par des astérisques."
         },
         "search": {
           "deepgram": "deepgram"

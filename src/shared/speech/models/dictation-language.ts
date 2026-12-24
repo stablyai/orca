@@ -27,9 +27,9 @@ export const PARAKEET_V3_LANGUAGES: readonly string[] =
 export const NEMOTRON_DICTATION_LANGUAGES: readonly string[] =
   'ar bg cs da de en es et fi fr hi hr hu it ja ko nl pl pt ro ru sk sv tr uk vi zh'.split(' ')
 
-/** The language a setting means is spoken: Traditional Chinese is spoken as 'zh'. */
+/** The language a setting means is spoken, without region or script: 'es-419' is 'es', 'zh-Hant' is 'zh'. */
 export function spokenDictationLanguage(setting: string | undefined): string | undefined {
-  return setting === DICTATION_LANGUAGE_TRADITIONAL_CHINESE ? 'zh' : setting
+  return setting?.split('-')[0]
 }
 
 /** The code to send the engine, or undefined to let it detect the language itself. */
@@ -37,6 +37,10 @@ export function engineDictationLanguage(
   model: Pick<SpeechModelManifest, 'dictationLanguages'>,
   setting: string | undefined
 ): string | undefined {
+  // A model that lists the regional variant gets it; any other gets the language.
+  if (setting && model.dictationLanguages?.includes(setting)) {
+    return setting
+  }
   const spoken = spokenDictationLanguage(setting)
   return spoken && model.dictationLanguages?.includes(spoken) ? spoken : undefined
 }

@@ -26215,7 +26215,11 @@
           "saveFailed": "Deepgram API anahtarı kaydedilemedi",
           "cleared": "Deepgram API anahtarı temizlendi",
           "clearFailed": "Deepgram API anahtarı temizlenemedi",
-          "keyName": "Deepgram transkripsiyon anahtarınız"
+          "keyName": "Deepgram transkripsiyon anahtarınız",
+          "smartFormat": "Akıllı biçimlendirme",
+          "smartFormatDescription": "Sayıları ve tarihleri rakamla yazar.",
+          "profanityFilter": "Küfürleri filtrele",
+          "profanityFilterDescription": "Küfürleri yıldız işaretiyle değiştirir."
         },
         "search": {
           "deepgram": "deepgram"

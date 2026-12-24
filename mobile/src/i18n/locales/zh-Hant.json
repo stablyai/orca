@@ -5272,7 +5272,16 @@
       "hostUpdateFeature": "語音設定需要較新的版本。",
       "title": "語音",
       "toggleMode": "切換",
-      "updateFailed": "無法更新"
+      "updateFailed": "無法更新",
+      "deepgramSmartFormat": "智慧格式化",
+      "deepgramSmartFormatDescription": "將數字和日期寫成阿拉伯數字。",
+      "deepgramProfanityFilter": "過濾髒話",
+      "deepgramProfanityFilterDescription": "以星號取代髒話。",
+      "language": "語言",
+      "languageAuto": "自動偵測",
+      "removeFillerWords": "移除贅詞",
+      "removeFillerWordsDescription": "關閉後，使用英語時保留「um」和「uh」。",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "轉寫位置",

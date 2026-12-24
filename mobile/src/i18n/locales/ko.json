@@ -5194,7 +5194,16 @@
       "hostUpdateFeature": "음성 설정을 사용하려면 더 최신 버전이 필요합니다.",
       "title": "음성",
       "toggleMode": "토글",
-      "updateFailed": "업데이트하지 못했습니다."
+      "updateFailed": "업데이트하지 못했습니다.",
+      "deepgramSmartFormat": "스마트 서식",
+      "deepgramSmartFormatDescription": "숫자와 날짜를 숫자로 표기합니다.",
+      "deepgramProfanityFilter": "비속어 필터",
+      "deepgramProfanityFilterDescription": "비속어를 별표로 바꿉니다.",
+      "language": "언어",
+      "languageAuto": "자동 감지",
+      "removeFillerWords": "군말 제거",
+      "removeFillerWordsDescription": "끄면 영어 언어에서 “um”, “uh”를 남깁니다.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "받아쓰기 위치",

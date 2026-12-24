@@ -250,14 +250,20 @@ export async function deleteDictationModel(
   )
 }
 
+export type DictationConfigChange = {
+  enabled?: boolean
+  modelId?: string
+  dictationMode?: 'toggle' | 'hold'
+  dictationHoldToRecord?: boolean
+  dictationLanguage?: string
+  removeFillerWords?: boolean
+  deepgramSmartFormat?: boolean
+  deepgramProfanityFilter?: boolean
+}
+
 export async function setDictationConfig(
   client: UnvalidatedRpcRequestPort,
-  params: {
-    enabled?: boolean
-    modelId?: string
-    dictationMode?: 'toggle' | 'hold'
-    dictationHoldToRecord?: boolean
-  }
+  params: DictationConfigChange
 ): Promise<MobileSpeechSetup> {
   const reply = await dictationConfigWrite.request(client, {
     ...params,

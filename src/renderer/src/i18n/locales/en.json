@@ -26365,7 +26365,11 @@
           "saveFailed": "Failed to save Deepgram API key",
           "cleared": "Deepgram API key cleared",
           "clearFailed": "Failed to clear Deepgram API key",
-          "keyName": "Your Deepgram transcription key"
+          "keyName": "Your Deepgram transcription key",
+          "smartFormat": "Smart formatting",
+          "smartFormatDescription": "Writes numbers and dates as digits.",
+          "profanityFilter": "Filter profanity",
+          "profanityFilterDescription": "Replaces swear words with asterisks."
         },
         "search": {
           "deepgram": "deepgram"

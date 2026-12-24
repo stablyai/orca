@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
+import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
@@ -10,6 +12,8 @@ import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow
 type DeepgramKeyStatus = { configured: boolean; protection: SecretAtRestProtection | null }
 
 type DeepgramTranscriptionKeySettingsProps = {
+  voiceSettings: VoiceSettings
+  onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   /** Non-null while the key dialog is open; `modelId` is the model to select once a key is saved. */
   setup: { modelId: string | null } | null
   onSetupChange: (setup: { modelId: string | null } | null) => void
@@ -18,6 +22,8 @@ type DeepgramTranscriptionKeySettingsProps = {
 }
 
 export function DeepgramTranscriptionKeySettings({
+  voiceSettings,
+  onUpdateVoiceSettings,
   setup,
   onSetupChange,
   onSaved,
@@ -106,6 +112,32 @@ export function DeepgramTranscriptionKeySettings({
             disabled={pending}
             onConfigure={() => onSetupChange({ modelId: null })}
             onClear={clear}
+          />
+          <SettingsSwitchRow
+            label={t('components.settings.voice.deepgram.smartFormat', 'Smart formatting')}
+            description={t(
+              'components.settings.voice.deepgram.smartFormatDescription',
+              'Writes numbers and dates as digits.'
+            )}
+            checked={voiceSettings.deepgramSmartFormat !== false}
+            onChange={() =>
+              onUpdateVoiceSettings({
+                deepgramSmartFormat: voiceSettings.deepgramSmartFormat === false
+              })
+            }
+          />
+          <SettingsSwitchRow
+            label={t('components.settings.voice.deepgram.profanityFilter', 'Filter profanity')}
+            description={t(
+              'components.settings.voice.deepgram.profanityFilterDescription',
+              'Replaces swear words with asterisks.'
+            )}
+            checked={voiceSettings.deepgramProfanityFilter === true}
+            onChange={() =>
+              onUpdateVoiceSettings({
+                deepgramProfanityFilter: voiceSettings.deepgramProfanityFilter !== true
+              })
+            }
           />
         </>
       ) : null}

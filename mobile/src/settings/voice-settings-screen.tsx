@@ -7,7 +7,6 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'
@@ -16,7 +15,6 @@ import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller
 import {
   DictationHostUpdateError,
   dictationModelLabel,
-  dictationSetupErrorMessage,
   isModelInFlight,
   modelPolling,
   type MobileSpeechModel,
@@ -29,40 +27,18 @@ import {
 } from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
+import { voiceSettingsErrorMessage, type VoiceSettingsError } from './voice-settings-error'
+import { withDictationChange } from './voice-dictation-change'
+import {
+  VoiceDeepgramSection,
+  VoiceLanguagePicker,
+  VoiceLanguageRow
+} from './voice-dictation-options'
 import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
 
 const POLL_INTERVAL_MS = 1500
 
 type ModelBusyAction = { modelId: string; type: 'download' | 'select' | 'delete' }
-type VoiceSettingsError =
-  | { message: string }
-  | 'loadFailed'
-  | 'updateFailed'
-  | 'selectModelFailed'
-  | 'downloadFailed'
-  | 'deleteFailed'
-
-function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | null): string | null {
-  if (error === null) {
-    return null
-  }
-  if (typeof error === 'object') {
-    return dictationSetupErrorMessage(error.message, t)
-  }
-  switch (error) {
-    case 'loadFailed':
-      return t('settings.voiceSettingsScreen.loadFailed', 'Failed to load voice settings')
-    case 'updateFailed':
-      return t('settings.voiceSettingsScreen.updateFailed', 'Could not update')
-    case 'selectModelFailed':
-      return t('settings.voiceSettingsScreen.selectModelFailed', 'Could not select model')
-    case 'downloadFailed':
-      return t('settings.voiceSettingsScreen.downloadFailed', 'Download failed')
-    case 'deleteFailed':
-      return t('settings.voiceSettingsScreen.deleteFailed', 'Delete failed')
-  }
-}
-
 export default function VoiceSettingsScreen({
   operations,
   hostId,
@@ -96,6 +72,7 @@ export default function VoiceSettingsScreen({
   const rereadWhenSettled = useRef(false)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
   const refresh = useCallback(async () => {
     if (!operations) {
       return false
@@ -169,19 +146,7 @@ export default function VoiceSettingsScreen({
         return
       }
       setError(null)
-      const { enabled, dictationMode, dictationHoldToRecord } = params
-      setSetup((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...(enabled === undefined ? {} : { enabled }),
-              ...(dictationMode === undefined ? {} : { dictationMode }),
-              ...(dictationHoldToRecord === undefined || prev.dictationHoldToRecord === undefined
-                ? {}
-                : { dictationHoldToRecord })
-            }
-          : prev
-      )
+      setSetup((prev) => (prev ? withDictationChange(prev, params) : prev))
       const result = await sendChange(() => operations.configure(params))
       if (!result.latest) {
         return
@@ -296,6 +261,13 @@ export default function VoiceSettingsScreen({
             }}
             onClose={() => setModePickerOpen(false)}
           />
+          <VoiceLanguagePicker
+            visible={languagePickerOpen}
+            setup={setup}
+            hostName={hostName}
+            onSelect={(dictationLanguage) => void configure({ dictationLanguage })}
+            onClose={() => setLanguagePickerOpen(false)}
+          />
           <BottomDrawer visible={modelDrawerOpen} onClose={() => setModelDrawerOpen(false)}>
             <SheetHeader
               title={t('settings.voiceSettingsScreen.model', 'Model')}
@@ -407,12 +379,16 @@ export default function VoiceSettingsScreen({
                 testID="voice-model-picker"
                 onPress={() => setModelDrawerOpen(true)}
               />
+              <VoiceLanguageRow setup={setup} onPress={() => setLanguagePickerOpen(true)} />
             </SettingsSection>
           ) : footerError ? (
             <SettingsNote error>{footerError}</SettingsNote>
           ) : null}
         </>
       )}
+      {enabled && setup ? (
+        <VoiceDeepgramSection setup={setup} onChange={(change) => void configure(change)} />
+      ) : null}
       <VoiceTranscribeOnSection />
     </SettingsScreen>
   )

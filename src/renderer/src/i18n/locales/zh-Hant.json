@@ -26279,7 +26279,11 @@
           "saveFailed": "無法儲存 Deepgram API 金鑰",
           "cleared": "已清除 Deepgram API 金鑰",
           "clearFailed": "無法清除 Deepgram API 金鑰",
-          "keyName": "您的 Deepgram 轉錄金鑰"
+          "keyName": "您的 Deepgram 轉錄金鑰",
+          "smartFormat": "智慧格式化",
+          "smartFormatDescription": "將數字和日期寫成阿拉伯數字。",
+          "profanityFilter": "過濾髒話",
+          "profanityFilterDescription": "以星號取代髒話。"
         },
         "search": {
           "deepgram": "deepgram"

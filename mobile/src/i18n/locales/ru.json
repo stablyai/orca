@@ -5576,7 +5576,16 @@
       "runsOn": "Работает на {{name}}",
       "dictationOffFooter": "Говорите вместо ввода текста в чатах и терминалах.",
       "swipeToDelete": "Смахните скачанную модель влево, чтобы удалить её.",
-      "hostUpdateFeature": "Для настроек голоса нужна более новая версия."
+      "hostUpdateFeature": "Для настроек голоса нужна более новая версия.",
+      "deepgramSmartFormat": "Умное форматирование",
+      "deepgramSmartFormatDescription": "Записывает числа и даты цифрами.",
+      "deepgramProfanityFilter": "Фильтр нецензурной лексики",
+      "deepgramProfanityFilterDescription": "Заменяет ругательства звёздочками.",
+      "language": "Язык",
+      "languageAuto": "Определять автоматически",
+      "removeFillerWords": "Убирать слова-паразиты",
+      "removeFillerWordsDescription": "Если выключено, «um» и «uh» сохраняются при английском языке.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Где распознавать",

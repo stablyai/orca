@@ -2,6 +2,7 @@ import { getMainHttpClient } from '../network/http-client'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import { saveDeepgramSpeechApiKey } from './deepgram-api-key-store'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
+import type { DictationTextSettings } from '../../shared/speech/dictation/dictation-text-pipeline'
 
 export const DEEPGRAM_TRANSCRIPTION_URL = 'https://api.deepgram.com/v1/listen'
 const KEY_CHECK_TIMEOUT_MS = 10_000
@@ -47,15 +48,21 @@ export async function uploadToDeepgram(
   wav: Blob,
   language: string | undefined,
   vocabulary: readonly string[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  settings: Partial<DictationTextSettings> = {}
 ): Promise<string> {
   // Without a language Deepgram assumes English. 'multi' detects it, including switches mid-sentence,
   // but not az, cy, hy, is, kk, ne, sw or ur: those need the language picked.
-  const params = new URLSearchParams({
-    model: target.model,
-    language: language ?? 'multi',
-    smart_format: 'true'
-  })
+  const params = new URLSearchParams({ model: target.model, language: language ?? 'multi' })
+  // Smart formatting includes punctuation; without it, ask for punctuation alone.
+  params.set(settings.deepgramSmartFormat === false ? 'punctuate' : 'smart_format', 'true')
+  // Deepgram drops "um" and "uh" unless asked, and only keeps them for an English language.
+  if (settings.removeFillerWords === false) {
+    params.set('filler_words', 'true')
+  }
+  if (settings.deepgramProfanityFilter === true) {
+    params.set('profanity_filter', 'true')
+  }
   const plainUrl = `${target.url}?${params}`
   let keytermCount = 0
   let keytermBytes = 0

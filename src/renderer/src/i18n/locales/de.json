@@ -26212,7 +26212,11 @@
           "saveFailed": "Deepgram-API-Schlüssel konnte nicht gespeichert werden",
           "cleared": "Deepgram-API-Schlüssel gelöscht",
           "clearFailed": "Deepgram-API-Schlüssel konnte nicht gelöscht werden",
-          "keyName": "Dein Deepgram-Transkriptionsschlüssel"
+          "keyName": "Dein Deepgram-Transkriptionsschlüssel",
+          "smartFormat": "Intelligente Formatierung",
+          "smartFormatDescription": "Schreibt Zahlen und Daten als Ziffern.",
+          "profanityFilter": "Schimpfwörter filtern",
+          "profanityFilterDescription": "Ersetzt Schimpfwörter durch Sternchen."
         },
         "search": {
           "deepgram": "deepgram"

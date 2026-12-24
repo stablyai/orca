@@ -193,7 +193,16 @@
       "runsOn": "Runs on {{name}}",
       "dictationOffFooter": "Talk instead of typing in chats and terminals.",
       "swipeToDelete": "Swipe a downloaded model left to delete it.",
-      "hostUpdateFeature": "Voice settings need a newer version."
+      "hostUpdateFeature": "Voice settings need a newer version.",
+      "deepgramSmartFormat": "Smart formatting",
+      "deepgramSmartFormatDescription": "Writes numbers and dates as digits.",
+      "deepgramProfanityFilter": "Filter profanity",
+      "deepgramProfanityFilterDescription": "Replaces swear words with asterisks.",
+      "language": "Language",
+      "languageAuto": "Auto-detect",
+      "removeFillerWords": "Remove filler words",
+      "removeFillerWordsDescription": "Off keeps “um” and “uh” with an English language.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Transcribe on",

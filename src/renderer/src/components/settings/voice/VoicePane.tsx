@@ -339,6 +339,8 @@ export function VoicePane({
                 </>
               ) : null}
               <DeepgramTranscriptionKeySettings
+                voiceSettings={voiceSettings}
+                onUpdateVoiceSettings={updateVoiceSettings}
                 setup={deepgramSetup}
                 onSetupChange={setDeepgramSetup}
                 onSaved={(modelId) => {

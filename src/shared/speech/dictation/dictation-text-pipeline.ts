@@ -1,13 +1,13 @@
 import type { UiLanguage } from '../../i18n/ui-language'
 import type { DictationTerm } from './dictation-dictionary'
 import { createDictationDictionary } from './dictation-term-spelling'
-import { engineDictationLanguage } from '../models/dictation-language'
+import { engineDictationLanguage, spokenDictationLanguage } from '../models/dictation-language'
 import { removeFillerWords } from './dictation-filler-words'
 import type { SpeechModelManifest, VoiceSettings } from '../speech-types'
 
 export type DictationTextSettings = Pick<
   VoiceSettings,
-  'dictationLanguage' | 'removeFillerWords'
+  'dictationLanguage' | 'removeFillerWords' | 'deepgramSmartFormat' | 'deepgramProfanityFilter'
 > & {
   /** AI cleanup's correction cue, which filler removal leaves for cleanup to act on. */
   correctionWord?: string
@@ -29,7 +29,7 @@ function dictatedTextLanguages(
     return model.language.split('-')
   }
   // The Voice pane disables a setting the model ignores, so a stale one says nothing about what was spoken.
-  const language = engineDictationLanguage(model, setting)
+  const language = spokenDictationLanguage(engineDictationLanguage(model, setting))
   return language ? [language] : undefined
 }
 

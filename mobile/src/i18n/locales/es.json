@@ -5332,7 +5332,16 @@
       "hostUpdateFeature": "Los ajustes de voz requieren una versión más reciente.",
       "title": "Voz",
       "toggleMode": "Alternar",
-      "updateFailed": "No se pudo actualizar"
+      "updateFailed": "No se pudo actualizar",
+      "deepgramSmartFormat": "Formato inteligente",
+      "deepgramSmartFormatDescription": "Escribe los números y las fechas con cifras.",
+      "deepgramProfanityFilter": "Filtrar palabrotas",
+      "deepgramProfanityFilterDescription": "Sustituye las palabrotas por asteriscos.",
+      "language": "Idioma",
+      "languageAuto": "Detección automática",
+      "removeFillerWords": "Quitar muletillas",
+      "removeFillerWordsDescription": "Desactivado, conserva “um” y “uh” con un idioma inglés.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Transcribir en",

@@ -5,6 +5,10 @@ import type {
   RuntimeSpeechSetupState
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+import {
+  DICTATION_LANGUAGE_AUTO,
+  DICTATION_LANGUAGE_TRADITIONAL_CHINESE
+} from '../../../shared/speech/models/dictation-language'
 import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   getCatalogModel,
@@ -63,6 +67,31 @@ function recommendedSpeechModelId(
   })?.id
 }
 
+// Each language is named in itself, so the list reads the same whatever language the phone shows.
+function languageName(code: string): string {
+  const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
+  return name.charAt(0).toLocaleUpperCase(code) + name.slice(1)
+}
+
+function languageChoices(
+  voice: VoiceSettings
+): Pick<RuntimeSpeechSetupState, 'dictationLanguage' | 'dictationLanguages'> {
+  const codes = getCatalogModel(voice.sttModel)?.dictationLanguages
+  return {
+    dictationLanguage: voice.dictationLanguage || DICTATION_LANGUAGE_AUTO,
+    ...(codes
+      ? {
+          dictationLanguages: [
+            ...codes,
+            ...(codes.includes('zh') ? [DICTATION_LANGUAGE_TRADITIONAL_CHINESE] : [])
+          ]
+            .map((code) => ({ code, name: languageName(code) }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        }
+      : {})
+  }
+}
+
 export class RuntimeMobileSpeechCatalog {
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
@@ -119,6 +148,15 @@ export class RuntimeMobileSpeechCatalog {
       // The phone has no Whisper prompt to bias, and its text pass would only join the name; keeping the
       // hint out also spares a phone page from before hints, which would treat the name as a full term.
       dictationTerms: hostDictationTerms(store, worktreeId).filter((entry) => !entry.hint),
+      ...languageChoices(voice),
+      ...(getCatalogModel(voice.sttModel)?.provider === 'deepgram'
+        ? {
+            deepgram: {
+              smartFormat: voice.deepgramSmartFormat !== false,
+              profanityFilter: voice.deepgramProfanityFilter === true
+            }
+          }
+        : {}),
       models
     }
   }
@@ -168,6 +206,10 @@ export class RuntimeMobileSpeechCatalog {
     modelId?: string
     dictationMode?: 'toggle' | 'hold'
     dictationHoldToRecord?: boolean
+    dictationLanguage?: string
+    removeFillerWords?: boolean
+    deepgramSmartFormat?: boolean
+    deepgramProfanityFilter?: boolean
     locale?: string
     namesDeepgramKey?: boolean
   }): Promise<RuntimeSpeechSetupState> {
@@ -186,6 +228,18 @@ export class RuntimeMobileSpeechCatalog {
       ...current,
       ...(params.enabled !== undefined ? { enabled: params.enabled } : {}),
       ...(params.modelId !== undefined ? { sttModel: params.modelId } : {}),
+      ...(params.dictationLanguage !== undefined
+        ? { dictationLanguage: params.dictationLanguage }
+        : {}),
+      ...(params.removeFillerWords !== undefined
+        ? { removeFillerWords: params.removeFillerWords }
+        : {}),
+      ...(params.deepgramSmartFormat !== undefined
+        ? { deepgramSmartFormat: params.deepgramSmartFormat }
+        : {}),
+      ...(params.deepgramProfanityFilter !== undefined
+        ? { deepgramProfanityFilter: params.deepgramProfanityFilter }
+        : {}),
       ...(params.dictationMode !== undefined ? { dictationMode: params.dictationMode } : {}),
       ...(params.dictationHoldToRecord !== undefined
         ? { dictationHoldToRecord: params.dictationHoldToRecord }

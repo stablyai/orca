@@ -25422,7 +25422,11 @@
           "saveFailed": "No se pudo guardar la clave API de Deepgram",
           "cleared": "Clave API de Deepgram eliminada",
           "clearFailed": "No se pudo eliminar la clave API de Deepgram",
-          "keyName": "Tu clave de transcripción de Deepgram"
+          "keyName": "Tu clave de transcripción de Deepgram",
+          "smartFormat": "Formato inteligente",
+          "smartFormatDescription": "Escribe los números y las fechas con cifras.",
+          "profanityFilter": "Filtrar palabrotas",
+          "profanityFilterDescription": "Sustituye las palabrotas por asteriscos."
         },
         "search": {
           "deepgram": "deepgram"

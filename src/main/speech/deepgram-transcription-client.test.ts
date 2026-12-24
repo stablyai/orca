@@ -28,6 +28,23 @@ describe('uploadToDeepgram', () => {
     ])
   })
 
+  it('turns the dictation settings into query options', async () => {
+    let query = ''
+    vi.stubGlobal('fetch', async (url: string) => {
+      query = new URL(url).search
+      return new Response('{"results":{"channels":[{"alternatives":[{"transcript":"ok"}]}]}}')
+    })
+    const signal = new AbortController().signal
+    await uploadToDeepgram(target, new Blob(['wav']), 'es-419', [], signal, {
+      removeFillerWords: false,
+      deepgramSmartFormat: false,
+      deepgramProfanityFilter: true
+    })
+    expect(query).toBe(
+      '?model=nova-3&language=es-419&punctuate=true&filler_words=true&profanity_filter=true'
+    )
+  })
+
   it('sends only the dictionary terms that fit', async () => {
     const sent: string[][] = []
     vi.stubGlobal('fetch', async (url: string) => {

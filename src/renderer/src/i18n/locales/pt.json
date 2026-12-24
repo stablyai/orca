@@ -27539,7 +27539,11 @@
           "saveFailed": "Falha ao salvar a chave de API da Deepgram",
           "cleared": "Chave de API da Deepgram removida",
           "clearFailed": "Falha ao remover a chave de API da Deepgram",
-          "keyName": "Sua chave de transcrição da Deepgram"
+          "keyName": "Sua chave de transcrição da Deepgram",
+          "smartFormat": "Formatação inteligente",
+          "smartFormatDescription": "Escreve números e datas em algarismos.",
+          "profanityFilter": "Filtrar palavrões",
+          "profanityFilterDescription": "Substitui palavrões por asteriscos."
         },
         "search": {
           "deepgram": "deepgram"

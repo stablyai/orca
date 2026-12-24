@@ -10,6 +10,11 @@ import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 import { getGgufSpeechModelDownload } from './speech-model-gguf-downloads'
 import { getSpeechModelErrorRates } from './speech-model-error-rates'
 
+// Nova-3 has no Maori; an unlisted setting leaves the language to the model.
+const DEEPGRAM_LANGUAGES = DICTATION_LANGUAGES.filter((code) => code !== 'mi')
+const DEEPGRAM_REGIONAL_VARIANTS =
+  'de-CH en-AU en-GB en-IN en-NZ en-US es-419 fr-CA nl-BE pt-BR pt-PT'.split(' ')
+
 const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
   legacyDownloadFiles: getSpeechModelDownloadMetadata(id).downloadFiles
 })
@@ -224,9 +229,8 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     type: 'deepgram',
     provider: 'deepgram',
     language: 'multilingual',
-    // Nova-3 has no Maori; an unlisted setting leaves the language to the model.
-    dictationLanguages: DICTATION_LANGUAGES.filter((code) => code !== 'mi'),
-    languages: DICTATION_LANGUAGES.filter((code) => code !== 'mi'),
+    dictationLanguages: [...DEEPGRAM_LANGUAGES, ...DEEPGRAM_REGIONAL_VARIANTS],
+    languages: DEEPGRAM_LANGUAGES,
     sampleRate: 16000,
     streaming: false
   },

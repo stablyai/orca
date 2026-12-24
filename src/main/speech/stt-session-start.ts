@@ -6,6 +6,7 @@ import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { SttEventSink } from './stt-service'
+import type { DictationTextSettings } from '../../shared/speech/dictation/dictation-text-pipeline'
 import {
   MAX_STT_SESSIONS,
   sameSttRecognizerConfig,
@@ -38,7 +39,8 @@ export async function startSttDictation(
   vocabulary: string[] = [],
   owner = 'desktop',
   language?: string,
-  prepareSink?: () => Promise<SttEventSink>
+  prepareSink?: () => Promise<SttEventSink>,
+  settings?: Partial<DictationTextSettings>
 ): Promise<void> {
   const existing = state.sessions.get(owner)
   if (existing?.phase === 'starting') {
@@ -54,7 +56,16 @@ export async function startSttDictation(
   }
   if (existing?.phase === 'stopping') {
     await existing.stopPromise
-    return startSttDictation(state, modelId, sink, vocabulary, owner, language, prepareSink)
+    return startSttDictation(
+      state,
+      modelId,
+      sink,
+      vocabulary,
+      owner,
+      language,
+      prepareSink,
+      settings
+    )
   }
 
   const manifest = getCatalogModel(modelId)
@@ -106,7 +117,8 @@ export async function startSttDictation(
       session.cloud = new OpenAiTranscriptionSession(
         () => resolveCloudTranscriptionTarget(modelId),
         engineDictationLanguage(manifest, language),
-        vocabulary
+        vocabulary,
+        settings
       )
     }
     throwIfCanceled(state, session)

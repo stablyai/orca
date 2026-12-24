@@ -38,17 +38,8 @@ export const SPEECH_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: DictationSetup,
-    handler: async (params, { runtime }) =>
-      runtime.configureMobileDictation({
-        ...(params.enabled !== undefined ? { enabled: params.enabled } : {}),
-        ...(params.modelId !== undefined ? { modelId: params.modelId } : {}),
-        ...(params.dictationMode !== undefined ? { dictationMode: params.dictationMode } : {}),
-        ...(params.dictationHoldToRecord !== undefined
-          ? { dictationHoldToRecord: params.dictationHoldToRecord }
-          : {}),
-        locale: params.locale,
-        namesDeepgramKey: params.namesDeepgramKey
-      })
+    // Zod leaves absent fields out, so only what the phone sent is written.
+    handler: async (params, { runtime }) => runtime.configureMobileDictation(params)
   }),
   defineMethod({
     name: 'speech.dictation.start',

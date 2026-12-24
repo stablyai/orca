@@ -5329,7 +5329,16 @@
       "hostUpdateFeature": "Les paramètres vocaux nécessitent une version plus récente.",
       "title": "Voix",
       "toggleMode": "Bascule",
-      "updateFailed": "Impossible de mettre à jour"
+      "updateFailed": "Impossible de mettre à jour",
+      "deepgramSmartFormat": "Mise en forme intelligente",
+      "deepgramSmartFormatDescription": "Écrit les nombres et les dates en chiffres.",
+      "deepgramProfanityFilter": "Filtrer les grossièretés",
+      "deepgramProfanityFilterDescription": "Remplace les grossièretés par des astérisques.",
+      "language": "Langue",
+      "languageAuto": "Détection automatique",
+      "removeFillerWords": "Supprimer les mots de remplissage",
+      "removeFillerWordsDescription": "Désactivé, conserve « um » et « uh » avec une langue anglaise.",
+      "deepgramSection": "Deepgram"
     },
     "voiceTranscribeOn": {
       "heading": "Transcrire sur",
