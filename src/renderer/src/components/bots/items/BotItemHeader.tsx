@@ -77,7 +77,7 @@ export function BotItemHeader({
             </span>{' '}
             {item.title}
           </h2>
-          <div className="mt-1 flex min-w-0 items-center gap-2">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
             <StatusMenu
               item={item}
               waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
