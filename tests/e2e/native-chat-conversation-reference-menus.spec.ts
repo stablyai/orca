@@ -82,6 +82,7 @@ test('references a closed conversation in a new empty chat without resuming it',
   orcaPage,
   electronApp
 }) => {
+  // A cold terminal, a full history scan and the first reader process can exceed two minutes on Windows.
   test.setTimeout(180_000)
   await orcaPage.emulateMedia({ reducedMotion: 'reduce' })
   await waitForSessionReady(orcaPage)
