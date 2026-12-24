@@ -101,16 +101,7 @@ export default function MobileSessionScreen() {
           : { [param]: '' }
       )
     },
-    [
-      botItem,
-      expectedBotRuntimeId,
-      homeChat,
-      homeDraft,
-      openIntent,
-      paneIntent,
-      paneKey,
-      router
-    ]
+    [botItem, expectedBotRuntimeId, homeChat, homeDraft, openIntent, paneIntent, paneKey, router]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.

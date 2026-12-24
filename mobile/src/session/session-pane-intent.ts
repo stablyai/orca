@@ -34,8 +34,7 @@ export function sessionScreenIdentity(
 /** Same-screen taps merge params. A new target must never inherit a refused bot request or its pane. */
 export function replaceBotRequest(previous: unknown, params: Readonly<Record<string, string>>) {
   // A pane or link request ends an earlier Home Chat check, unless it names its own.
-  const next =
-    params.paneKey || params.expectedBotRuntimeId ? { homeChat: '', ...params } : params
+  const next = params.paneKey || params.expectedBotRuntimeId ? { homeChat: '', ...params } : params
   if (!previous && !params.expectedBotRuntimeId) {
     return next
   }

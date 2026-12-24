@@ -1,5 +1,4 @@
-import type { HomeChatWriteCheck } from './bridge-host-verdict-hold'
-import type { DesktopBound } from './bridge-host-verdict-hold'
+import type { DesktopBound, HomeChatWriteCheck } from './bridge-host-verdict-hold'
 import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
 import type {
   ConnectorLinkDeepLink,
