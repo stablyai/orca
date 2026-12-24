@@ -3332,6 +3332,7 @@
     },
     "nativeChatAttachActions": {
       "photos": "Photos",
+      "camera": "Camera",
       "files": "Files",
       "workspaceFile": "Workspace file",
       "skills": "Skills",

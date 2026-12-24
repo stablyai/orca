@@ -132,6 +132,7 @@ export function useSharedAgentChat(args: {
     conversationCommands: controller.nativeChatSessionOptions?.controller.conversationCommands,
     compactInstructions: controller.nativeChatSessionOptions?.controller.compactInstructions,
     files,
+    attachImage: controller.nativeChatAcceptsImages ? images.attachImage : undefined,
     threadGoal: controller.nativeChatThreadGoal,
     mcpPanel: controller.nativeChatMcpPanel,
     accountUsage: controller.nativeChatAccountUsage,

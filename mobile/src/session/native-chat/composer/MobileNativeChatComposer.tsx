@@ -361,8 +361,7 @@ export function MobileNativeChatComposer({
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
-                  onAttachFiles={structured?.onAttachFiles}
-                  structured={structured !== null}
+                  structured={structured}
                   isAttaching={isAttaching}
                   disabled={disabled || offline}
                   menu={menu}

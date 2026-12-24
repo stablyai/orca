@@ -9,9 +9,10 @@ import {
 } from '../../../../src/shared/clipboard/clipboard-image'
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
 import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-file-name'
-import type {
-  MobileImageSource,
-  PickedMobileImage
+import {
+  ImageLibraryPermissionError,
+  type MobileImageSource,
+  type PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
 
 const MOBILE_IMAGE_READ_CHUNK_BYTES = 256 * 1024
@@ -175,7 +176,33 @@ async function* pickFromFiles(
   }
 }
 
+async function* pickFromCamera(
+  launch: typeof ImagePicker.launchCameraAsync = ImagePicker.launchCameraAsync,
+  requestPermission: typeof ImagePicker.requestCameraPermissionsAsync = ImagePicker.requestCameraPermissionsAsync,
+  createFile: MobileImageFileFactory = defaultMobileImageFileFactory
+): AsyncGenerator<PickedMobileImage> {
+  const permission = await requestPermission()
+  if (!permission.granted) {
+    throw new ImageLibraryPermissionError()
+  }
+  // Camera captures are always JPEG at quality < 1, so agents and the WebView can read them.
+  const result = await launch({ mediaTypes: ['images'], base64: false, quality: 0.9 })
+  if (result.canceled) {
+    return
+  }
+  const asset = result.assets.find((candidate) => Boolean(candidate.uri))
+  if (!asset) {
+    return
+  }
+  const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
+  if (base64) {
+    yield { base64, uri: asset.uri }
+  }
+}
+
 type MobileImagePickerDeps = {
+  readonly launchCamera?: typeof ImagePicker.launchCameraAsync
+  readonly requestCameraPermission?: typeof ImagePicker.requestCameraPermissionsAsync
   readonly launchLibrary?: typeof ImagePicker.launchImageLibraryAsync
   readonly launchFiles?: typeof DocumentPicker.getDocumentAsync
   readonly createFile?: MobileImageFileFactory
@@ -186,6 +213,9 @@ function pickMobileImagesWithMode(
   multiple: boolean,
   deps?: MobileImagePickerDeps
 ): AsyncIterable<PickedMobileImage> {
+  if (source === 'camera') {
+    return pickFromCamera(deps?.launchCamera, deps?.requestCameraPermission, deps?.createFile)
+  }
   if (source === 'library') {
     return pickFromLibrary(multiple, deps?.launchLibrary, deps?.createFile)
   }

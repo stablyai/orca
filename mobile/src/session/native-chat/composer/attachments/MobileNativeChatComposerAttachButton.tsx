@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
 import {
   AtSign,
+  Camera,
   Goal,
   Image,
   Package,
@@ -17,6 +18,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import type { MobileNativeChatStructuredComposer } from '../commands/mobile-native-chat-structured-composer'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
@@ -39,7 +41,6 @@ type AddSheet = {
 /** The composer's + button: the add-to-message sheet in a structured chat, else the photo library. */
 export function MobileNativeChatComposerAttachButton({
   onAttachImage,
-  onAttachFiles,
   structured,
   isAttaching,
   disabled,
@@ -48,8 +49,8 @@ export function MobileNativeChatComposerAttachButton({
   onGoal
 }: {
   onAttachImage: (() => void) | undefined
-  onAttachFiles: (() => void) | undefined
-  structured: boolean
+  /** A structured chat's composer actions; null in a terminal-backed chat. */
+  structured: Pick<MobileNativeChatStructuredComposer, 'onAttachFiles' | 'onTakePhoto'> | null
   isAttaching: boolean
   disabled: boolean
   /** A structured chat's add-to-message sheet; without it the button opens the photo library. */
@@ -97,7 +98,8 @@ export function MobileNativeChatComposerAttachButton({
           onClose={() => setAttachOpen(false)}
           sheet={sheet}
           onPhotos={onAttachImage}
-          onFiles={onAttachFiles}
+          onCamera={structured?.onTakePhoto}
+          onFiles={structured?.onAttachFiles}
           plan={plan}
           onGoal={onGoal}
         />
@@ -111,6 +113,7 @@ function AddToMessageSheet({
   onClose,
   sheet,
   onPhotos,
+  onCamera,
   onFiles,
   plan,
   onGoal
@@ -119,6 +122,7 @@ function AddToMessageSheet({
   onClose: () => void
   sheet: AddSheet
   onPhotos: (() => void) | undefined
+  onCamera: (() => void) | undefined
   onFiles: (() => void) | undefined
   plan: MobileNativeChatPlanSwitch | undefined
   onGoal: (() => void) | undefined
@@ -155,7 +159,7 @@ function AddToMessageSheet({
       dragContentToDismiss
     >
       <SheetHeader title={t('chat.composer.addToMessage', 'Add to message')} />
-      {onPhotos || onFiles ? (
+      {onPhotos || onCamera || onFiles ? (
         <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
           {onPhotos ? (
             <ListRow
@@ -163,6 +167,14 @@ function AddToMessageSheet({
               title={t('session.nativeChatAttachActions.photos', 'Photos')}
               leading={icon(Image)}
               onPress={closeThen(onPhotos)}
+            />
+          ) : null}
+          {onCamera ? (
+            <ListRow
+              key="camera"
+              title={t('session.nativeChatAttachActions.camera', 'Camera')}
+              leading={icon(Camera)}
+              onPress={closeThen(onCamera)}
             />
           ) : null}
           {onFiles ? (

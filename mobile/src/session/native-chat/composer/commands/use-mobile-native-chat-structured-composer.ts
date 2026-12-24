@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { Platform } from 'react-native'
+import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
 import type { MobileNativeChatFileAttachments } from '../attachments/use-mobile-native-chat-file-attachments'
@@ -15,6 +17,8 @@ export function useMobileNativeChatStructuredComposer(args: {
   conversationCommands: readonly AgentSessionConversationCommand[] | undefined
   compactInstructions?: boolean | undefined
   files: MobileNativeChatFileAttachments
+  /** Set when the chat takes images; the composer offers the camera through it. */
+  attachImage?: ((source: MobileImageSource) => Promise<void>) | undefined
   threadGoal: MobileStructuredThreadGoal | null
   mcpPanel: MobileStructuredMcpPanel | null
   accountUsage: MobileStructuredAccountUsage | null
@@ -22,6 +26,7 @@ export function useMobileNativeChatStructuredComposer(args: {
 }): MobileNativeChatStructuredComposer | null {
   const { structured, acceptsFiles, compactInstructions, files, threadGoal, mcpPanel } = args
   const { accountUsage, conversationCommands, onCommandNotice } = args
+  const attachImage = Platform.OS === 'web' ? undefined : args.attachImage
   const { commands, onMenuOpen, setMenuOpen } = args.sessionCommands
   const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
   // Memoize commands separately so attachment changes cannot rebuild the menu catalog.
@@ -43,6 +48,7 @@ export function useMobileNativeChatStructuredComposer(args: {
             onSlashMenuOpen: onMenuOpen,
             onSlashMenuDemand: setMenuOpen,
             onAttachFiles: acceptsFiles ? () => void attachFiles() : undefined,
+            onTakePhoto: attachImage ? () => void attachImage('camera') : undefined,
             onAttachPastedText:
               acceptsFiles && attachPastedText
                 ? (text: string) => void attachPastedText(text)
@@ -62,6 +68,7 @@ export function useMobileNativeChatStructuredComposer(args: {
       onCommandNotice,
       acceptsFiles,
       attachFiles,
+      attachImage,
       attachPastedText,
       catalog,
       pendingFiles,

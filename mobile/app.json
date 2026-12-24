@@ -133,7 +133,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Orca to use the camera for QR code scanning.",
+          "cameraPermission": "Allow Orca to use the camera to scan pairing QR codes and take photos to attach to chats on your paired desktop.",
           "microphonePermission": "Allow Orca to use your microphone for voice dictation sent to your paired desktop for transcription.",
           "recordAudioAndroid": false
         }
@@ -141,7 +141,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Orca to attach photos from your library to a terminal session on your paired desktop."
+          "photosPermission": "Allow Orca to attach photos from your library to a terminal session on your paired desktop.",
+          "cameraPermission": "Allow Orca to use the camera to scan pairing QR codes and take photos to attach to chats on your paired desktop."
         }
       ],
       [
