@@ -5,6 +5,7 @@ export const INTROSPECTION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent-context'],
     summary: 'Print the machine-readable command schema for agents',
+    rootHelp: { section: 'Agent Discovery' },
     usage: 'orca agent-context [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [

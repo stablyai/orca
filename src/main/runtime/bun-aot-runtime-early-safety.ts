@@ -5,6 +5,7 @@ import {
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
+  getInstalledBunAotRuntimePath,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -13,6 +14,7 @@ import {
   releaseAssetPolicyChannelForAppVersion,
   type ReleaseAssetPolicyChannel
 } from '../remote-policies/release-asset-policy-live-update'
+import { holdBunAotHelpersForFirstRunScan } from './bun-aot-first-run-scan'
 import {
   initializeInstalledBunAotRuntime,
   writeBunAotDisabledAfterFailureMarker,
@@ -37,6 +39,7 @@ import {
   prepareStagedBunAotHelpers,
   startStagedBunAotHelperPolicyLiveUpdates
 } from './bun-aot-staged-rollout'
+import { startDaemonJitDelivery } from './daemon-jit-delivery'
 
 export function evaluateStoreBunAotRollout(
   store: Store,
@@ -143,6 +146,7 @@ export function scheduleBunAotPolicyLiveUpdates(options: {
       .then(({ startBunAotPolicyLiveUpdates }) => startBunAotPolicyLiveUpdates())
       .catch(() => {})
     startStagedBunAotHelperPolicyLiveUpdates()
+    startDaemonJitDelivery()
   }
   if (shouldReadBunAotAtBoot(options)) {
     start()
@@ -209,6 +213,10 @@ export async function runBunAotBootPreparation(options: {
   if (policy?.killSwitch === true) {
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
     void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
+  }
+  const binaryPath = getInstalledBunAotRuntimePath()
+  if (binaryPath) {
+    await holdBunAotHelpersForFirstRunScan(userDataPath, binaryPath)
   }
   if (boot.active) {
     installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)

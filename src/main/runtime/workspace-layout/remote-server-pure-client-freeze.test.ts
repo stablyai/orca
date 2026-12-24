@@ -1,4 +1,4 @@
-// PR 4 tests: display-only offline last-seen store, upgrade/downgrade freeze lifecycle,
+// Display-only offline last-seen store, upgrade/downgrade freeze lifecycle,
 // main session:set/patch/patch-entries fence, recordRemoteLayoutFrame skip, and
 // WorkspaceLayoutProjection + TerminalSurfaceIndex exclusion with full-recompute oracle.
 
@@ -220,7 +220,7 @@ function makeSessionWithTerminal(
   }
 }
 
-describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only last-seen store', () => {
+describe('pure-client runtime:* freeze, cache exclusion, and display-only last-seen store', () => {
   const tempDirs: string[] = []
   const makeTempDir = (): string => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-pr4-last-seen-'))
