@@ -3553,6 +3553,16 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "remoteHosts": {
+      "hiddenToast": "{{name}} is hidden. Re-enable it anytime in Settings.",
+      "shownToast": "{{name}} is visible again.",
+      "showHost": "Show host",
+      "hideHost": "Hide host",
+      "hiddenChip": "Hidden",
+      "toggleFailed": "Failed to update host visibility",
+      "hiddenRelayedTitle": "Hidden WSL hosts on paired servers",
+      "hiddenWithParent": "Show {{parent}} first to restore this host."
     }
   },
   "menu": {

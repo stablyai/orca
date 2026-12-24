@@ -5,22 +5,24 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots, readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import { isLiveAccessRequest, nextAccessRequestExpiry } from './activity-inbox'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 // setTimeout fires at once past this; a farther expiry re-checks then and waits again.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
 export function useLiveAccessRequests(): readonly HostAccessRequest[] {
   const all = useAccessRequests()
+  const hiddenHostIds = useHiddenExecutionHostIds()
   // Whether a request is live reads its host's state and the bot list, so re-check when either changes.
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   const liveHosts = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds)
   const [expiryTick, setExpiryTick] = useState(0)
   const live = useMemo(
     () =>
-      recomputeOn([allBots, liveHosts, expiryTick], () =>
-        all.filter((request) => isLiveAccessRequest(request))
+      recomputeOn([allBots, liveHosts, expiryTick, hiddenHostIds], () =>
+        all.filter((request) => isLiveAccessRequest(request, Date.now(), hiddenHostIds))
       ),
-    [all, allBots, liveHosts, expiryTick]
+    [all, allBots, liveHosts, expiryTick, hiddenHostIds]
   )
   useEffect(() => {
     const now = Date.now()

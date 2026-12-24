@@ -4,7 +4,53 @@ import type {
   AutomationHostCatalogEntry
 } from './automation-host-catalog-types'
 import { automationAuthorityCatalogKey } from './automation-host-catalog-types'
+import type { StableAutomationCatalogRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
 import type { Translate } from '@/i18n/use-translate'
+
+export function isAutomationCatalogRefHidden(
+  ref: StableAutomationCatalogRef,
+  hiddenHostIds: ReadonlySet<ExecutionHostId>
+): boolean {
+  if (hiddenHostIds.size === 0) {
+    return false
+  }
+  if (
+    ref.authority.kind === 'runtime' &&
+    isExecutionHostHidden(toRuntimeExecutionHostId(ref.authority.environmentId), hiddenHostIds)
+  ) {
+    return true
+  }
+  return (
+    ref.authority.kind === 'desktop' &&
+    ref.selector.kind === 'ssh' &&
+    isExecutionHostHidden(toSshExecutionHostId(ref.selector.targetId), hiddenHostIds)
+  )
+}
+
+export function filterAutomationHostCatalogForHiddenHosts(
+  catalog: AutomationHostCatalog,
+  hiddenHostIds: ReadonlySet<ExecutionHostId>
+): AutomationHostCatalog {
+  if (hiddenHostIds.size === 0) {
+    return catalog
+  }
+  const entries = catalog.entries.filter(
+    (entry) => !isAutomationCatalogRefHidden(entry.stableRef, hiddenHostIds)
+  )
+  return entries.length === catalog.entries.length
+    ? catalog
+    : {
+        ...catalog,
+        entries,
+        byStableKey: new Map(entries.map((entry) => [entry.stableKey, entry]))
+      }
+}
 
 /** Covers every cached host, not just those in view: a legacy scope limits rows, not the menu. */
 export function automationHostKeysWithRows(

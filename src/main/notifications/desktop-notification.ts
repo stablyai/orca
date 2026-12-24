@@ -68,9 +68,13 @@ function checkLinuxNotificationService(): Promise<boolean> {
 /** Whether the notification was submitted to the system; Linux answers after its service check. */
 export function showDesktopNotification(
   notification: Notification,
-  beforeShow?: () => void
+  beforeShow?: () => void,
+  shouldShow?: () => boolean
 ): boolean | Promise<boolean> {
   if (process.platform !== 'linux') {
+    if (shouldShow && !shouldShow()) {
+      return false
+    }
     beforeShow?.()
     notification.show()
     return true
@@ -80,6 +84,9 @@ export function showDesktopNotification(
   pendingShows.add(notification)
   return checkLinuxNotificationService().then((ready) => {
     if (!pendingShows.delete(notification)) {
+      return false
+    }
+    if (shouldShow && !shouldShow()) {
       return false
     }
     if (!ready) {

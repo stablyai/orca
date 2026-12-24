@@ -14,6 +14,8 @@ import {
 } from './thread-record'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 type Store = ActivityThreadSnapshot['storeData']
 const stableSet = (keys: Set<string>) => keys
@@ -50,6 +52,7 @@ export function useClosedThreads(
   isBot: (worktree: Worktree) => boolean,
   now: number
 ) {
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
   const { agentStatusByPaneKey, runtimeAgentOrchestrationByPaneKey, repos, getKnownWorktreeById } =
@@ -100,14 +103,26 @@ export function useClosedThreads(
         worktree.isArchived ||
         worktree.botOwner ||
         worktree.orchestrationProvenance ||
-        isBot(worktree)
+        isBot(worktree) ||
+        (hiddenHostIds &&
+          hiddenHostIds.size > 0 &&
+          isExecutionHostHidden(row.host ?? worktree.hostId, hiddenHostIds))
       ) {
         continue
       }
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
     return { candidates, removed }
-  }, [rows, visible, excluded, runtimeAgentOrchestrationByPaneKey, hidden, catalog, isBot])
+  }, [
+    rows,
+    visible,
+    excluded,
+    runtimeAgentOrchestrationByPaneKey,
+    hidden,
+    catalog,
+    isBot,
+    hiddenHostIds
+  ])
   // The last deadline passed, so a tick that settles nothing recomputes nothing.
   const due = eligible.candidates.reduce(
     (last, { deadline }) => (deadline <= now ? Math.max(last, deadline) : last),

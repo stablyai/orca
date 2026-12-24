@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Check, Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
+import { Check, Eye, EyeOff, Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
 import type {
   SshConnectionState,
   SshConnectionStatus,
@@ -81,12 +81,14 @@ type SshTargetCardProps = {
   testing: boolean
   busyAction?: SshTargetBusyAction
   selected?: boolean
+  isHidden?: boolean
   onSelectClick?: (targetId: string, shiftKey: boolean) => void
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
   onTest: (targetId: string) => Promise<boolean>
   onEdit: (target: SshTarget) => void
   onRemove: (targetId: string) => void
+  onToggleHidden?: (target: SshTarget, hidden: boolean) => void
   onServerChanged?: () => void
 }
 
@@ -96,12 +98,14 @@ export function SshTargetCard({
   testing,
   busyAction,
   selected = false,
+  isHidden = false,
   onSelectClick,
   onConnect,
   onDisconnect,
   onTest,
   onEdit,
   onRemove,
+  onToggleHidden,
   onServerChanged
 }: SshTargetCardProps): React.JSX.Element {
   const t = useTranslate()
@@ -170,6 +174,18 @@ export function SshTargetCard({
   }
 
   const renderPrimaryAction = (): React.JSX.Element => {
+    if (isHidden && onToggleHidden) {
+      return (
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => onToggleHidden(target, false)}
+          disabled={hasActionInFlight}
+        >
+          {t('settings.remoteHosts.showHost', 'Show host')}
+        </Button>
+      )
+    }
     if (status === 'connected') {
       return (
         <Button variant="ghost" size="xs" onClick={handleDisconnect} disabled={hasActionInFlight}>
@@ -229,6 +245,11 @@ export function SshTargetCard({
           <span className="min-w-0 max-w-full text-sm font-medium">
             <TruncatedSidebarLabel text={target.label} tooltipSide="top" tooltipSideOffset={4} />
           </span>
+          {isHidden ? (
+            <Badge variant="hostContext" className="self-center">
+              {t('settings.remoteHosts.hiddenChip', 'Hidden')}
+            </Badge>
+          ) : null}
           {servedByOrcaServer ? (
             <Badge variant="hostContext" className="self-center">
               {t('auto.components.settings.SshTargetCard.orcaServer', 'Orca server')}
@@ -305,6 +326,17 @@ export function SshTargetCard({
               <Pencil />
               {t('auto.components.settings.SshTargetCard.edit', 'Edit…')}
             </DropdownMenuItem>
+            {onToggleHidden ? (
+              <DropdownMenuItem
+                disabled={hasActionInFlight}
+                onSelect={() => onToggleHidden(target, !isHidden)}
+              >
+                {isHidden ? <Eye /> : <EyeOff />}
+                {isHidden
+                  ? t('settings.remoteHosts.showHost', 'Show host')
+                  : t('settings.remoteHosts.hideHost', 'Hide host')}
+              </DropdownMenuItem>
+            ) : null}
             <SshTargetServerMenuItems
               target={target}
               state={state}

@@ -3491,6 +3491,16 @@
     "openIn": {
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
+    },
+    "remoteHosts": {
+      "hiddenChip": "Gizli",
+      "hideHost": "Ana bilgisayarı gizle",
+      "showHost": "Ana bilgisayarı göster",
+      "hiddenToast": "{{name}} gizlendi. İstediğiniz zaman Ayarlar’dan yeniden etkinleştirebilirsiniz.",
+      "shownToast": "{{name}} yeniden görünür oldu.",
+      "toggleFailed": "Ana bilgisayar görünürlüğü güncellenemedi",
+      "hiddenRelayedTitle": "Eşleştirilmiş sunuculardaki gizli WSL ana bilgisayarları",
+      "hiddenWithParent": "Bu ana bilgisayarı geri yüklemek için önce {{parent}} ana bilgisayarını gösterin."
     }
   },
   "menu": {
@@ -17175,11 +17185,11 @@
             "a1f2c8d901": "Görüntüle"
           },
           "SourceControl": {
+            "1406954883": "Tüm notları temizle...",
             "memberPushSkipped": "Yerel commit oluşturuldu. Başka bir işlem sürüyor. İşlem bitince push yapın.",
             "memberReviewChanged": "Repo değişti. Yeniden denemeden önce görünümü yenileyip değişiklikleri gözden geçirin.",
             "incompleteTaskIndex": "Kaynak Kontrolü tüm değişiklikleri gösteremiyor. Commit yapmadan önce değişikliklerin kapsamını daraltıp görünümü yenileyin.",
             "createPrIntentReviewStaged": "Stage edilen değişiklikleri gözden geçirin, ardından “PR Oluştur” seçeneğini yeniden deneyin.",
-            "1406954883": "Tüm notları temizle...",
             "conflictsSection": "Conflict'ler",
             "cc05b2d088": "Dosya Gezgini'nde Aç",
             "03194cfff4": "Burada açtığınız bir conflict'ten türetilen yerel oturum durumu.",

@@ -1,4 +1,4 @@
-import { FolderInput, TerminalSquare, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, FolderInput, TerminalSquare, Trash2 } from 'lucide-react'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
@@ -98,6 +98,8 @@ export type WslHostRowProps = {
   ) => Promise<void>
   onRestart: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
+  isHidden?: boolean
+  onToggleHidden?: (environment: PublicKnownRuntimeEnvironment, hidden: boolean) => void
   connectOnLaunch: boolean
   /** Null while the switch can't be saved (an older main). */
   onConnectOnLaunchChange: ((enabled: boolean) => void) | null
@@ -115,6 +117,8 @@ export function WslHostRow({
   connect,
   onRestart,
   onRemove,
+  isHidden = false,
+  onToggleHidden,
   connectOnLaunch,
   onConnectOnLaunchChange
 }: WslHostRowProps): React.JSX.Element {
@@ -188,7 +192,14 @@ export function WslHostRow({
       sectionId={environment.id}
       name={environment.name}
       icon={<TerminalSquare className="size-4" />}
-      chips={<ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>}
+      chips={
+        <>
+          {isHidden ? (
+            <ServerRowChip>{t('settings.remoteHosts.hiddenChip', 'Hidden')}</ServerRowChip>
+          ) : null}
+          <ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>
+        </>
+      }
       meta={
         <span
           className={
@@ -230,7 +241,16 @@ export function WslHostRow({
       }
       stackPrimaryActionOnNarrow={notWslHost}
       primaryAction={
-        notWslHost ? (
+        isHidden && onToggleHidden ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => onToggleHidden(environment, false)}
+          >
+            {t('settings.remoteHosts.showHost', 'Show host')}
+          </Button>
+        ) : notWslHost ? (
           <Button
             type="button"
             size="xs"
@@ -296,6 +316,14 @@ export function WslHostRow({
               {t('wslMove.entry.hostRow', 'Move projects from this distro…')}
             </DropdownMenuItem>
           )}
+          {onToggleHidden ? (
+            <DropdownMenuItem onSelect={() => onToggleHidden(environment, !isHidden)}>
+              {isHidden ? <Eye /> : <EyeOff />}
+              {isHidden
+                ? t('settings.remoteHosts.showHost', 'Show host')
+                : t('settings.remoteHosts.hideHost', 'Hide host')}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             variant="destructive"
             disabled={connectingId !== null}

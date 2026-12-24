@@ -47,6 +47,8 @@ import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtim
 import { RuntimeRepairDialog } from '../../runtime-access/RuntimeRepairDialog'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { appStoreActions } from '@/store/actions'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
@@ -73,9 +75,15 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
     [repos]
   )
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const userManagedEnvironments = useMemo(
-    () => runtimeEnvironments.filter(isListedRemoteServer),
-    [runtimeEnvironments]
+    () =>
+      runtimeEnvironments.filter(
+        (environment) =>
+          isListedRemoteServer(environment) &&
+          !isExecutionHostHidden(toRuntimeExecutionHostId(environment.id), hiddenHostIds)
+      ),
+    [runtimeEnvironments, hiddenHostIds]
   )
   // Why the registry: a managed server and its SSH host are one machine, shown on its active route.
   const visibleHosts = useMemo(
@@ -92,9 +100,12 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
             runtimeStatusByEnvironmentId,
             hostLabelOverrides
           })
-        ).map((host) => [host.id, host])
+        )
+          .filter((host) => !isExecutionHostHidden(host.id, hiddenHostIds))
+          .map((host) => [host.id, host])
       ),
     [
+      hiddenHostIds,
       hostLabelOverrides,
       runtimeStatusByEnvironmentId,
       settings,

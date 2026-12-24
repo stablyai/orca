@@ -179,6 +179,8 @@ export function dispatchTerminalNotification(
   const turnState = completionTurnState(event, agentStatus)
   const readOrchestration = () =>
     event.paneKey === undefined ? undefined : canonicalOrchestrationForRow(state, event.paneKey)
+  const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
+  const ownerHostId = executionHostIdForNotificationOwner(owner)
   const botNews =
     event.source === 'agent-task-complete'
       ? { agentState: turnState, toolName: agentStatus?.toolName }
@@ -199,17 +201,15 @@ export function dispatchTerminalNotification(
           () =>
             readBotWorkspacePlace(state, worktreeId, {
               statuses: readRuntimeStatuses(),
-              executionHostId: executionHostIdForNotificationOwner(
-                resolveTerminalNotificationOwner(state, worktreeId, event)
-              )
+              executionHostId: ownerHostId
             }),
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(
-      state,
-      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
-    )
+    createTerminalAttentionSurface(state, {
+      ...(event.ownerWindowClosed === true ? { ownerWindowClosed: true } : {}),
+      ...(ownerHostId ? { explicitHostId: ownerHostId } : {})
+    })
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {

@@ -35,6 +35,10 @@ import type {
   ThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from './activity-thread-types'
+import {
+  filterThreadsForHiddenHosts,
+  useHiddenExecutionHostIds
+} from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
 const EMPTY_THREADS: AgentPaneThread[] = []
@@ -61,9 +65,18 @@ export function useAllAgentPaneThreads({
   const inputs = useSyncExternalStore(subscribe, getInputs)
   const readsOverflow = inbox && mode === 'all'
   useEffect(() => (readsOverflow ? holdInboxOverflowThreads() : undefined), [readsOverflow])
-  return readsOverflow
+  const snapshot = readsOverflow
     ? readActivityInboxThreadSnapshot(inputs)
     : readActivityThreadSnapshot(mode, inputs)
+  const hiddenHostIds = useHiddenExecutionHostIds()
+  const allThreads = useMemo(
+    () => filterThreadsForHiddenHosts(snapshot.allThreads, hiddenHostIds),
+    [snapshot.allThreads, hiddenHostIds]
+  )
+  return useMemo(
+    () => (allThreads === snapshot.allThreads ? snapshot : { ...snapshot, allThreads }),
+    [snapshot, allThreads]
+  )
 }
 
 /** Shared Activity/sidebar pipeline: store data to events, threads, filters and groups. */
@@ -115,6 +128,7 @@ export function useAgentPaneThreads(args: {
   )
   const { storeData: unscopedStoreData, allThreads } = useAllAgentPaneThreads({ badgeOnly })
   const defaultHostId = useAgentPaneThreadsDefaultHostId()
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const storeData = useMemo(
     () => ({ ...unscopedStoreData, defaultHostId }),
     [unscopedStoreData, defaultHostId]
@@ -132,6 +146,7 @@ export function useAgentPaneThreads(args: {
         threads: allThreads,
         scope: {
           visibleHostIds: agentsVisibleHostIds,
+          hiddenHostIds,
           filterRepoIds: resolveActivityScopeRepoIds(agentsFilterRepoIds, storeData.repoMap),
           defaultHostId: storeData.defaultHostId,
           hideWorkspacesFromOtherDevices,
@@ -144,6 +159,7 @@ export function useAgentPaneThreads(args: {
     [
       allThreads,
       agentsVisibleHostIds,
+      hiddenHostIds,
       agentsFilterRepoIds,
       storeData.repoMap,
       storeData.defaultHostId,

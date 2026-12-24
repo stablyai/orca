@@ -14,6 +14,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
 import {
   findNotificationTargetWindow,
+  isNotificationOnHiddenRemoteHost,
   scopeNotificationRequestToOwner
 } from './notification-owner-routing'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
@@ -181,106 +182,105 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
 
   let deliveryServicePromise: Promise<ReturnType<typeof createNotificationDeliveryService>> | null =
     null
-  const getDeliveryService = (): Promise<ReturnType<typeof createNotificationDeliveryService>> => {
-    if (!deliveryServicePromise) {
-      deliveryServicePromise = Promise.all([
-        import('../../notifications/notification-delivery-service'),
-        import('./notification-authorization-status'),
-        import('./notification-permission-probe'),
-        import('./native-notification-delivery'),
-        import('../../external-conversations/external-conversation-links'),
-        import('../../../shared/bots/bot-lookup-index'),
-        import('../../../shared/bots/bot-group'),
-        import('../../../shared/agent-session/view/chat-pane-address'),
-        import('../../../shared/workspace/identity/person-workspace-key')
-      ]).then(
-        ([
-          { createNotificationDeliveryService: createService },
-          { readNotificationAuthorizationStatus },
-          { recordNotificationDeliveryOutcome },
-          { deliverNativeNotification },
-          { sessionRepliesInSlack },
-          { createBotLookupIndex },
-          { isBotGroupMemberSession },
-          { chatPaneKeySessionId },
-          { physicalWorkspaceOf }
-        ]) => {
-          const botLookup = createBotLookupIndex(() => store.getBots())
-          return createService({
-            readNotificationSettings: () => store.getSettings().notifications,
-            findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
-            isWindowVisible: isMainWindowVisible,
-            isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
-            setTrayAttention,
-            isNotificationSupported: () => Notification.isSupported(),
-            dispatchMobileNotification: runtime
-              ? (payload) => runtime.dispatchMobileNotification(payload)
-              : null,
-            readAuthorizationStatus: readNotificationAuthorizationStatus,
-            recordDeliveryOutcome: recordNotificationDeliveryOutcome,
-            deliverNative: (args, notificationOptions, settings) =>
-              deliverNativeNotification(args, notificationOptions, settings, runtime),
-            platform: process.platform,
-            now: () => Date.now(),
-            wasRead: announced.wasRead,
-            promptWasSettled: announced.promptWasSettled,
-            repliesInSlack: (sessionId) => sessionRepliesInSlack(store, sessionId),
-            isBotSession: (request) => {
-              if (request.surface !== 'agent-session') {
-                return false
-              }
-              const sessionId =
-                request.structuredOrigin?.sessionId ??
-                (request.paneKey ? chatPaneKeySessionId(request.paneKey) : null)
-              return (
-                isBotGroupMemberSession(sessionId) ||
-                (!request.executionHost &&
-                  [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
-                    (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
-                  ))
-              )
-            },
-            reserveNative: (request) => {
-              if (!request.notificationId || (!request.paneKey && !request.worktreeId)) {
-                return undefined
-              }
-              const reservation = announced.reserveNative(
-                request.paneKey ?? `worktree:${request.worktreeId}`,
-                request.notificationId,
-                request.structuredOrigin,
-                request
-              )
-              discardEvictedAnnouncements(reservation.evicted)
-              return reservation
-            },
-            recordAnnounced: (request) => {
-              if (request.notificationId && (request.paneKey || request.worktreeId)) {
-                if (!request.viewedPrompt && announced.wasRead(request)) {
-                  retireAnnouncements([
-                    {
-                      id: request.notificationId,
-                      origin: request.structuredOrigin,
-                      paneKey: request.paneKey
-                    }
-                  ])
-                  return
-                }
-                discardEvictedAnnouncements(
-                  announced.record(
-                    request.paneKey ?? `worktree:${request.worktreeId}`,
-                    request.notificationId,
-                    request.structuredOrigin,
-                    request
-                  )
-                )
-              }
+  const getDeliveryService = (): Promise<ReturnType<typeof createNotificationDeliveryService>> =>
+    (deliveryServicePromise ??= Promise.all([
+      import('../../notifications/notification-delivery-service'),
+      import('./notification-authorization-status'),
+      import('./notification-permission-probe'),
+      import('./native-notification-delivery'),
+      import('../../external-conversations/external-conversation-links'),
+      import('../../../shared/bots/bot-lookup-index'),
+      import('../../../shared/bots/bot-group'),
+      import('../../../shared/agent-session/view/chat-pane-address'),
+      import('../../../shared/workspace/identity/person-workspace-key')
+    ]).then(
+      ([
+        { createNotificationDeliveryService: createService },
+        { readNotificationAuthorizationStatus },
+        { recordNotificationDeliveryOutcome },
+        { deliverNativeNotification },
+        { sessionRepliesInSlack },
+        { createBotLookupIndex },
+        { isBotGroupMemberSession },
+        { chatPaneKeySessionId },
+        { physicalWorkspaceOf }
+      ]) => {
+        const botLookup = createBotLookupIndex(() => store.getBots())
+        const isHostHidden = (request: NotificationDispatchRequest): boolean =>
+          isNotificationOnHiddenRemoteHost(() => store.getSettings(), request)
+        return createService({
+          readNotificationSettings: () => store.getSettings().notifications,
+          isHostHidden,
+          findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
+          isWindowVisible: isMainWindowVisible,
+          isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
+          setTrayAttention,
+          isNotificationSupported: () => Notification.isSupported(),
+          dispatchMobileNotification: runtime
+            ? (payload) => runtime.dispatchMobileNotification(payload)
+            : null,
+          readAuthorizationStatus: readNotificationAuthorizationStatus,
+          recordDeliveryOutcome: recordNotificationDeliveryOutcome,
+          deliverNative: (args, opts, settings) =>
+            deliverNativeNotification(args, opts, settings, runtime, () => !isHostHidden(args)),
+          platform: process.platform,
+          now: () => Date.now(),
+          wasRead: announced.wasRead,
+          promptWasSettled: announced.promptWasSettled,
+          repliesInSlack: (sessionId) => sessionRepliesInSlack(store, sessionId),
+          isBotSession: (request) => {
+            if (request.surface !== 'agent-session') {
+              return false
             }
-          })
-        }
-      )
-    }
-    return deliveryServicePromise
-  }
+            const sessionId =
+              request.structuredOrigin?.sessionId ??
+              (request.paneKey ? chatPaneKeySessionId(request.paneKey) : null)
+            return (
+              isBotGroupMemberSession(sessionId) ||
+              (!request.executionHost &&
+                [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
+                  (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+                ))
+            )
+          },
+          reserveNative: (request) => {
+            if (!request.notificationId || (!request.paneKey && !request.worktreeId)) {
+              return undefined
+            }
+            const reservation = announced.reserveNative(
+              request.paneKey ?? `worktree:${request.worktreeId}`,
+              request.notificationId,
+              request.structuredOrigin,
+              request
+            )
+            discardEvictedAnnouncements(reservation.evicted)
+            return reservation
+          },
+          recordAnnounced: (request) => {
+            if (request.notificationId && (request.paneKey || request.worktreeId)) {
+              if (!request.viewedPrompt && announced.wasRead(request)) {
+                retireAnnouncements([
+                  {
+                    id: request.notificationId,
+                    origin: request.structuredOrigin,
+                    paneKey: request.paneKey
+                  }
+                ])
+                return
+              }
+              discardEvictedAnnouncements(
+                announced.record(
+                  request.paneKey ?? `worktree:${request.worktreeId}`,
+                  request.notificationId,
+                  request.structuredOrigin,
+                  request
+                )
+              )
+            }
+          }
+        })
+      }
+    ))
 
   registerStructuredPromptSettleHandlers(runtime, (paneKey) =>
     retireAnnouncements(announced.takeViewedPrompts(paneKey))

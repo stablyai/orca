@@ -17,6 +17,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
 
 /** Isolate store reads so sidebar, palette and keyboard shortcuts can share the pure visibility filter. */
 export function buildVisibleWorktreeOptionsFromState(
@@ -58,6 +59,7 @@ export function buildVisibleWorktreeOptionsFromState(
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     repoMap,
     hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
+    hiddenHostIds: readHiddenExecutionHostIdSet(state),
     workspaceHostScope: state.workspaceHostScope,
     visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
     defaultHostId,

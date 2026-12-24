@@ -133,8 +133,8 @@ export default function ActivityInbox({
     [bots, lineage, folders, worktreeRows, detectedRows]
   )
   const { entries: agentEntries, hiddenUnread } = useMemo(
-    () => agentEntriesOf(allThreads, bots, agentEntryCache),
-    [allThreads, bots, agentEntryCache]
+    () => agentEntriesOf(allThreads, bots, agentEntryCache, sources.hiddenHostIds),
+    [allThreads, bots, agentEntryCache, sources.hiddenHostIds]
   )
   // Item rows only for bots the dot counts (live, unpaused, with items needing you).
   const countedBotsByKey = useMemo(
@@ -161,7 +161,7 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
+        return withOpenedEntry(all, opened, allThreads, botOfThread, sources.hiddenHostIds)
       }),
     [
       agentEntries,
@@ -170,6 +170,7 @@ export default function ActivityInbox({
       itemMarks,
       seenVersion,
       sources.requests,
+      sources.hiddenHostIds,
       bots,
       opened,
       openedKey,

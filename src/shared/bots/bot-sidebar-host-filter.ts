@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import { isExecutionHostHidden } from '../execution-host/hidden-remote-hosts'
 
 export type HostedEntry =
   | { kind: 'bot'; bot: { hostId: ExecutionHostId } }
@@ -16,8 +17,12 @@ const NONE_SHARED: SharedHostCheck = () => false
 export function botSidebarHostShown(
   hostId: ExecutionHostId,
   visibleHostIds: readonly ExecutionHostId[] | null,
-  isShared: SharedHostCheck = NONE_SHARED
+  isShared: SharedHostCheck = NONE_SHARED,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
 ): boolean {
+  if (hiddenHostIds && hiddenHostIds.size > 0 && isExecutionHostHidden(hostId, hiddenHostIds)) {
+    return false
+  }
   return visibleHostIds === null || visibleHostIds.includes(hostId) || isShared(hostId)
 }
 
@@ -25,10 +30,14 @@ export function botSidebarHostShown(
 export function filterBotSidebarEntriesByHost<E extends HostedEntry>(
   entries: readonly E[],
   visibleHostIds: readonly ExecutionHostId[] | null,
-  isShared: SharedHostCheck = NONE_SHARED
+  isShared: SharedHostCheck = NONE_SHARED,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
 ): readonly E[] {
-  return visibleHostIds
-    ? entries.filter((entry) => botSidebarHostShown(entryHostId(entry), visibleHostIds, isShared))
+  const hasHidden = hiddenHostIds !== undefined && hiddenHostIds.size > 0
+  return visibleHostIds || hasHidden
+    ? entries.filter((entry) =>
+        botSidebarHostShown(entryHostId(entry), visibleHostIds, isShared, hiddenHostIds)
+      )
     : entries
 }
 

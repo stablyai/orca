@@ -46,6 +46,7 @@ import {
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
 import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 import {
   isSharedBotHost,
   useSharedBotHosts
@@ -157,6 +158,7 @@ export function useBotSidebarArrangement(
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
   const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const canHide = !ignoreFilters && canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
@@ -202,7 +204,8 @@ export function useBotSidebarArrangement(
         filterBotSidebarEntriesByHost(
           entries.map((entry, index) => ({ ...entry, index })),
           effectiveVisibleHostIds,
-          isShared
+          isShared,
+          hiddenHostIds
         ),
         effectiveView,
         (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)

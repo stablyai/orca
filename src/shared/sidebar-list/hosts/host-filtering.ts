@@ -9,6 +9,7 @@ import {
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
+import { isExecutionHostHidden } from '../../execution-host/hidden-remote-hosts'
 import type { HostSectionOption } from './host-section-rows'
 
 /** null means "no host filter" — every host is visible. */
@@ -47,47 +48,64 @@ export function mayDrawHostSections(args: {
 export function filterProjectGroupsForVisibleHosts(
   projectGroups: readonly ProjectGroup[],
   visibleHostIdSet: ReadonlySet<ExecutionHostId> | null,
-  defaultHostId: ExecutionHostId
+  defaultHostId: ExecutionHostId,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
 ): readonly ProjectGroup[] {
-  if (!visibleHostIdSet) {
+  const hasHidden = hiddenHostIds !== undefined && hiddenHostIds.size > 0
+  if (!visibleHostIdSet && !hasHidden) {
     return projectGroups
   }
-  return projectGroups.filter((group) =>
-    visibleHostIdSet.has(getProjectGroupExecutionHostIdForRows(group, defaultHostId))
-  )
+  return projectGroups.filter((group) => {
+    const hostId = getProjectGroupExecutionHostIdForRows(group, defaultHostId)
+    if (hasHidden && isExecutionHostHidden(hostId, hiddenHostIds)) {
+      return false
+    }
+    return !visibleHostIdSet || visibleHostIdSet.has(hostId)
+  })
 }
 
 export function filterReposForVisibleHosts(
   repos: readonly Repo[],
   visibleHostIdSet: ReadonlySet<ExecutionHostId> | null,
-  defaultHostId: ExecutionHostId
+  defaultHostId: ExecutionHostId,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
 ): readonly Repo[] {
-  return visibleHostIdSet
-    ? repos.filter((repo) =>
-        visibleHostIdSet.has(getWorktreeExecutionHostId({}, repo, defaultHostId))
-      )
-    : repos
+  const hasHidden = hiddenHostIds !== undefined && hiddenHostIds.size > 0
+  if (!visibleHostIdSet && !hasHidden) {
+    return repos
+  }
+  return repos.filter((repo) => {
+    const hostId = getWorktreeExecutionHostId({}, repo, defaultHostId)
+    if (hasHidden && isExecutionHostHidden(hostId, hiddenHostIds)) {
+      return false
+    }
+    return !visibleHostIdSet || visibleHostIdSet.has(hostId)
+  })
 }
 
 export function filterFolderWorkspacesForVisibleHosts(
   folderWorkspaces: readonly FolderWorkspace[],
   projectGroups: readonly ProjectGroup[],
   visibleHostIdSet: ReadonlySet<ExecutionHostId> | null,
-  defaultHostId: ExecutionHostId
+  defaultHostId: ExecutionHostId,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
 ): readonly FolderWorkspace[] {
-  if (!visibleHostIdSet) {
+  const hasHidden = hiddenHostIds !== undefined && hiddenHostIds.size > 0
+  if (!visibleHostIdSet && !hasHidden) {
     return folderWorkspaces
   }
   const projectGroupById = new Map(projectGroups.map((group) => [group.id, group]))
-  return folderWorkspaces.filter((folderWorkspace) =>
-    visibleHostIdSet.has(
-      getFolderWorkspaceExecutionHostIdForRows({
-        folderWorkspace,
-        projectGroup: projectGroupById.get(folderWorkspace.projectGroupId),
-        defaultHostId
-      })
-    )
-  )
+  return folderWorkspaces.filter((folderWorkspace) => {
+    const hostId = getFolderWorkspaceExecutionHostIdForRows({
+      folderWorkspace,
+      projectGroup: projectGroupById.get(folderWorkspace.projectGroupId),
+      defaultHostId
+    })
+    if (hasHidden && isExecutionHostHidden(hostId, hiddenHostIds)) {
+      return false
+    }
+    return !visibleHostIdSet || visibleHostIdSet.has(hostId)
+  })
 }
 
 export function getProjectGroupExecutionHostIdForRows(

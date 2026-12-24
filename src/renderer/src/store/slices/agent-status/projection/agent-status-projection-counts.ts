@@ -11,6 +11,7 @@ import {
 import type { AppState } from '../../../types'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { readRecordChanges } from '../../../record-transitions/keyed-record-change-reads'
+import { relayedWslHostsSnapshot } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
 import {
   type DashboardCounts,
@@ -55,11 +56,19 @@ export function stageProjectionCounts(
       }
     }
   }
+  const relayedHosts =
+    (state.settings?.hiddenExecutionHostIds?.length ?? 0) > 0
+      ? relayedWslHostsSnapshot()
+      : undefined
   const ownersUnchanged =
     previous !== null &&
     previous.repos === state.repos &&
     selectWorktreesByRepo(previous) === selectWorktreesByRepo(state) &&
-    selectFolderWorkspaces(previous) === selectFolderWorkspaces(state)
+    selectFolderWorkspaces(previous) === selectFolderWorkspaces(state) &&
+    previous.projectGroups === state.projectGroups &&
+    previous.settings === state.settings &&
+    previous.runtimeEnvironments === state.runtimeEnvironments &&
+    data.relayedWslHosts === relayedHosts
   const countUpdates = new Map<string, CountedRow | undefined>()
   const ownerCounts = new Map<string, Record<DashboardBucket, number>>()
   const adjust = (row: CountedRow, delta: number) => {
@@ -99,6 +108,7 @@ export function stageProjectionCounts(
   }
   if (data.countsByWorktree.size === 0 && ownerCounts.size === 0) {
     return () => {
+      data.relayedWslHosts = relayedHosts
       if (!ownersUnchanged) {
         data.activeDashboardOwners = null
       }
@@ -148,6 +158,7 @@ export function stageProjectionCounts(
     }
   }
   return () => {
+    data.relayedWslHosts = relayedHosts
     data.activeDashboardOwners = nextActiveOwners
     for (const [key, row] of countUpdates) {
       if (row) {

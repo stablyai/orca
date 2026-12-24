@@ -43,6 +43,12 @@ import {
   readHiddenVmCheckouts,
   subscribeHiddenVmCheckouts
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
+import { getHiddenExecutionHostIdSet } from '../../../../../../shared/execution-host/hidden-remote-hosts'
+import {
+  readRelayedWslHosts,
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
 const EMPTY_WORKTREE_IDS: readonly string[] = []
@@ -180,6 +186,27 @@ export function useVisibleSidebarWorktrees(args: {
     () => (ignoreHiddenProjects ? NO_HIDDEN_PROJECTS : indexHiddenProjects(repos, defaultHostId)),
     [ignoreHiddenProjects, repos, defaultHostId]
   )
+  const hiddenExecutionHostIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hiddenExecutionHostIds
+  )
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const relayedWslSnapshot = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
+  const hiddenHostIds = useMemo(
+    () =>
+      getHiddenExecutionHostIdSet(
+        { hiddenExecutionHostIds },
+        {
+          runtimeEnvironments,
+          relayedWslHosts: relayedWslSnapshot.size > 0 ? readRelayedWslHosts() : undefined
+        }
+      ),
+    [hiddenExecutionHostIds, runtimeEnvironments, relayedWslSnapshot]
+  )
   const preserveLineageParentOrder = sortBy === 'manual'
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   const [visibleTracker] = useState(createIncrementalVisibleWorktreesTracker)
@@ -211,6 +238,7 @@ export function useVisibleSidebarWorktrees(args: {
           alwaysShowDefaultBranchWorkspace,
           repoMap,
           hiddenProjects,
+          hiddenHostIds,
           workspaceHostScope,
           visibleWorkspaceHostIds,
           defaultHostId,
@@ -250,6 +278,7 @@ export function useVisibleSidebarWorktrees(args: {
       defaultHostId,
       repoMap,
       hiddenProjects,
+      hiddenHostIds,
       tabsByWorktree,
       worktreeIdsWithLivePty,
       browserTabsByWorktree,

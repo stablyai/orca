@@ -20,6 +20,7 @@ import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-wi
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
+import { reconcileActiveWorkspaceForHiddenHosts } from '@/runtime/hosts/hidden/hidden-remote-hosts'
 
 export function openSettingsFromShortcut(): void {
   useAppStore.getState().openSettingsPage()
@@ -206,6 +207,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       }
       if ('worktreeVisibilityDefaults' in updates) {
         void store.fetchAllWorktrees({ visibilityOwnerHostId: 'local' })
+      }
+      if ('hiddenExecutionHostIds' in updates) {
+        reconcileActiveWorkspaceForHiddenHosts()
       }
     })
   )

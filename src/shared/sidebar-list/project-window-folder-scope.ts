@@ -86,6 +86,7 @@ export function resolveFeedFolderScope(args: {
   readonly scopedRepos: readonly Repo[]
   readonly botListedWorktreeIdentities: ReadonlySet<string> | undefined
   readonly visibleHostIdSet: ReadonlySet<ExecutionHostId> | null
+  readonly hiddenHostIds?: ReadonlySet<ExecutionHostId>
   readonly defaultHostId: ExecutionHostId
   readonly hideWorkspacesFromOtherDevices: boolean
   readonly pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
@@ -107,26 +108,24 @@ export function resolveFeedFolderScope(args: {
         scoped.scopedFolderWorkspaces,
         args.botListedWorktreeIdentities
       )
-  const hostVisible = args.projectWindowScope
-    ? filteredFolders
-    : filterFolderWorkspacesForVisibleHosts(
-        filteredFolders,
-        args.projectGroups,
-        args.visibleHostIdSet,
-        args.defaultHostId
-      )
+  const hostVisible = filterFolderWorkspacesForVisibleHosts(
+    filteredFolders,
+    args.projectGroups,
+    args.projectWindowScope ? null : args.visibleHostIdSet,
+    args.defaultHostId,
+    args.hiddenHostIds
+  )
   return {
     visibleFolderWorkspaces:
       !isTabScope && args.hideWorkspacesFromOtherDevices
         ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
         : hostVisible,
-    visibleProjectGroups: args.projectWindowScope
-      ? scoped.scopedProjectGroups
-      : filterProjectGroupsForVisibleHosts(
-          args.projectGroups,
-          args.visibleHostIdSet,
-          args.defaultHostId
-        )
+    visibleProjectGroups: filterProjectGroupsForVisibleHosts(
+      args.projectWindowScope ? scoped.scopedProjectGroups : args.projectGroups,
+      args.projectWindowScope ? null : args.visibleHostIdSet,
+      args.defaultHostId,
+      args.hiddenHostIds
+    )
   }
 }
 

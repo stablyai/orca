@@ -36,7 +36,8 @@ export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
   settings: NotificationSettings,
-  runtime?: NotificationWorkspaceRuntime
+  runtime?: NotificationWorkspaceRuntime,
+  shouldShow?: () => boolean
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -114,9 +115,59 @@ export function deliverNativeNotification(
     notification.on('click', clickHandler)
   }
 
-  const submitted = showDesktopNotification(notification, displayConfirmation?.start)
+  let suppressedByGate = false
+  const submitted = showDesktopNotification(
+    notification,
+    displayConfirmation?.start,
+    shouldShow
+      ? () => {
+          const allowed = shouldShow()
+          if (!allowed) {
+            suppressedByGate = true
+          }
+          return allowed
+        }
+      : undefined
+  )
 
   if (displayConfirmation) {
+    if (submitted === false && suppressedByGate) {
+      release()
+      return { delivered: false, reason: 'host-muted' }
+    }
+    if (submitted instanceof Promise) {
+      return Promise.race([
+        submitted.then((shown) => {
+          if (!shown) {
+            release()
+            return {
+              delivered: false,
+              reason: suppressedByGate ? 'host-muted' : 'not-displayed'
+            } as const
+          }
+          return null
+        }),
+        displayConfirmation.result.then((displayed) => {
+          if (!displayed) {
+            release()
+            return { delivered: false, reason: 'not-displayed' } as const
+          }
+          recordNotificationDeliveryOutcome('delivered')
+          return { delivered: true } as const
+        })
+      ]).then((first) =>
+        first !== null
+          ? first
+          : displayConfirmation.result.then((displayed) => {
+              if (!displayed) {
+                release()
+                return { delivered: false, reason: 'not-displayed' }
+              }
+              recordNotificationDeliveryOutcome('delivered')
+              return { delivered: true }
+            })
+      )
+    }
     return displayConfirmation.result.then((displayed) => {
       if (!displayed) {
         release()
@@ -129,9 +180,20 @@ export function deliverNativeNotification(
 
   if (submitted instanceof Promise) {
     // Why: a stalled Linux service never receives the banner, so it is not announced.
-    return submitted.then((shown) =>
-      shown ? { delivered: true } : { delivered: false, reason: 'not-displayed' }
-    )
+    return submitted.then((shown) => {
+      if (shown) {
+        return { delivered: true }
+      }
+      if (suppressedByGate) {
+        release()
+        return { delivered: false, reason: 'host-muted' }
+      }
+      return { delivered: false, reason: 'not-displayed' }
+    })
+  }
+  if (!submitted && suppressedByGate) {
+    release()
+    return { delivered: false, reason: 'host-muted' }
   }
   return { delivered: true }
 }

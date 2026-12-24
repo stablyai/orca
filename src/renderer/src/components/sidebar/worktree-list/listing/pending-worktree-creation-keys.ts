@@ -1,4 +1,10 @@
 import type { AppState } from '@/store/types'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../../shared/execution-host/hidden-remote-hosts'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { PendingCreationRef } from '../../../../../../shared/sidebar-list/row-types'
 import { pendingWorktreeCreationIsVisible } from '@/lib/workspace/creation/pending-worktree-creation'
 
@@ -48,4 +54,22 @@ export function toPendingCreationRefs(keys: readonly string[]): PendingCreationR
         const separator = key.indexOf(' ')
         return { creationId: key.slice(0, separator), repoId: key.slice(separator + 1) }
       })
+}
+
+export function filterPendingCreationRefsForHiddenHosts(
+  refs: readonly PendingCreationRef[],
+  repoMap: ReadonlyMap<string, Repo>,
+  defaultHostId: ExecutionHostId,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
+): PendingCreationRef[] {
+  if (!hiddenHostIds || hiddenHostIds.size === 0 || refs.length === 0) {
+    return [...refs]
+  }
+  return refs.filter((ref) => {
+    const repo = repoMap.get(ref.repoId)
+    return (
+      !repo ||
+      !isExecutionHostHidden(getWorktreeExecutionHostId({}, repo, defaultHostId), hiddenHostIds)
+    )
+  })
 }

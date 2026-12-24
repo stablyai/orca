@@ -24,6 +24,8 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
 
 export type ActiveDashboardWorkspace = {
   projectId: string
@@ -73,6 +75,12 @@ function remoteHostKind(
 
 export function collectActiveDashboardOwnerIds(state: DashboardWorkspaceState): Set<string> {
   const ownerIds = new Set<string>()
+  const hiddenHostIds = state.settings
+    ? readHiddenExecutionHostIdSet({
+        settings: state.settings,
+        runtimeEnvironments: state.runtimeEnvironments
+      })
+    : null
   const worktreesByRepo = selectWorktreesByRepo(state)
   if (worktreesByRepo) {
     for (const repo of state.repos ?? []) {
@@ -81,16 +89,38 @@ export function collectActiveDashboardOwnerIds(state: DashboardWorkspaceState): 
         continue
       }
       for (const worktree of worktrees) {
-        if (!worktree.isArchived) {
+        if (
+          !worktree.isArchived &&
+          (!hiddenHostIds ||
+            !isExecutionHostHidden(getWorktreeExecutionHostId(worktree, repo), hiddenHostIds))
+        ) {
           ownerIds.add(worktree.id)
         }
       }
     }
   }
+  const projectGroupsById = hiddenHostIds?.size
+    ? new Map((state.projectGroups ?? []).map((group) => [group.id, group]))
+    : null
   for (const folderWorkspace of selectFolderWorkspaces(state) ?? []) {
-    if (!folderWorkspace.isArchived) {
-      ownerIds.add(folderWorkspaceKey(folderWorkspace.id))
+    if (folderWorkspace.isArchived) {
+      continue
     }
+    if (hiddenHostIds?.size) {
+      const group = projectGroupsById?.get(folderWorkspace.projectGroupId)
+      const folderHostId =
+        folderWorkspace.executionHostId ??
+        group?.executionHostId ??
+        (folderWorkspace.connectionId
+          ? toSshExecutionHostId(folderWorkspace.connectionId)
+          : group?.connectionId
+            ? toSshExecutionHostId(group.connectionId)
+            : null)
+      if (isExecutionHostHidden(folderHostId, hiddenHostIds)) {
+        continue
+      }
+    }
+    ownerIds.add(folderWorkspaceKey(folderWorkspace.id))
   }
   return ownerIds
 }
@@ -101,6 +131,12 @@ export function collectActiveDashboardWorkspaces(
 ): ActiveDashboardWorkspace[] {
   const workspaces: ActiveDashboardWorkspace[] = []
   const seenWorkspaceIds = new Set<string>()
+  const hiddenHostIds = state.settings
+    ? readHiddenExecutionHostIdSet({
+        settings: state.settings,
+        runtimeEnvironments: state.runtimeEnvironments
+      })
+    : null
   let hostLabels: ReadonlyMap<ExecutionHostId, string> | null = null
   const resolveHostLabel = (executionHostId: ExecutionHostId): string | undefined => {
     const parsed = includeMapMetadata ? parseExecutionHostId(executionHostId) : null
@@ -119,10 +155,12 @@ export function collectActiveDashboardWorkspaces(
       if (worktree.isArchived) {
         continue
       }
+      const worktreeHostId = getWorktreeExecutionHostId(worktree, repo)
+      if (hiddenHostIds && isExecutionHostHidden(worktreeHostId, hiddenHostIds)) {
+        continue
+      }
       seenWorkspaceIds.add(worktree.id)
-      const workspaceHostLabel = includeMapMetadata
-        ? resolveHostLabel(getWorktreeExecutionHostId(worktree, repo))
-        : undefined
+      const workspaceHostLabel = includeMapMetadata ? resolveHostLabel(worktreeHostId) : undefined
       workspaces.push({
         projectId: repo.id,
         projectName: repo.displayName,
@@ -147,6 +185,15 @@ export function collectActiveDashboardWorkspaces(
       continue
     }
     const projectGroup = projectGroupsById.get(folderWorkspace.projectGroupId)
+    const folderHostId =
+      folderWorkspace.executionHostId ??
+      (folderWorkspace.connectionId ? toSshExecutionHostId(folderWorkspace.connectionId) : null) ??
+      projectGroup?.executionHostId ??
+      (projectGroup?.connectionId ? toSshExecutionHostId(projectGroup.connectionId) : null) ??
+      worktree.hostId
+    if (hiddenHostIds && isExecutionHostHidden(folderHostId, hiddenHostIds)) {
+      continue
+    }
     const workspaceHostLabel = includeMapMetadata
       ? resolveHostLabel(getWorktreeExecutionHostId(worktree, undefined))
       : undefined

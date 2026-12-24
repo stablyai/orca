@@ -8,28 +8,45 @@ import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
 /** `null`: a thread that is not listed, or a bot's own finished turn (`hidden`). */
 type CachedAgentEntry = { entry: AgentEntry | null; hidden: boolean }
-/** Rebuilt whenever bots or workspace lineage change, since those decide a row's bot. */
+/** Rebuilt whenever bots, hidden hosts, or workspace lineage change, since those decide a row's bot. */
 export type AgentEntryCache = WeakMap<AgentPaneThread, CachedAgentEntry>
 
-function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgentEntry {
+const cacheHiddenHostsKey = new WeakMap<AgentEntryCache, string>()
+
+function hiddenHostsCacheKey(hiddenHostIds: ReadonlySet<ExecutionHostId>): string {
+  return hiddenHostIds.size === 0 ? '' : [...hiddenHostIds].sort().join('\0')
+}
+
+function agentEntryOf(
+  thread: AgentPaneThread,
+  bots: readonly Bot[],
+  hiddenHostIds: ReadonlySet<ExecutionHostId>
+): CachedAgentEntry {
   const kind = activityInboxKind(thread)
   if (kind === null) {
     return { entry: null, hidden: false }
   }
   const state = useAppStore.getState()
-  const bot = botOfWorkspace(state, bots, thread.worktree)
+  const visibleBots =
+    hiddenHostIds.size > 0
+      ? bots.filter((candidate) => !isExecutionHostHidden(candidate.hostId, hiddenHostIds))
+      : bots
+  const bot = botOfWorkspace(state, visibleBots, thread.worktree)
   // A bot's finished turns are its own work, not news to you; what it needs from you, and a failure only you
   // can fix, are. Matches the rail dot's id-based fallback when the workspace is unknown to the store.
   if (
     kind === 'outcome' &&
     activityThreadStatusId(thread) !== 'failed' &&
     (bot !== null ||
-      (bots.length > 0 &&
-        findBotByWorkspace(bots, thread.worktree.id) !== null &&
+      (visibleBots.length > 0 &&
+        findBotByWorkspace(visibleBots, thread.worktree.id) !== null &&
         state.getKnownWorktreeById(thread.worktree.id) === undefined))
   ) {
     return { entry: null, hidden: true }
@@ -54,15 +71,21 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
 export function agentEntriesOf(
   threads: readonly AgentPaneThread[],
   bots: readonly Bot[],
-  cache: AgentEntryCache
+  cache: AgentEntryCache,
+  hiddenHostIds: ReadonlySet<ExecutionHostId> = readHiddenExecutionHostIdSet(useAppStore.getState())
 ): { entries: AgentEntry[]; hiddenUnread: AgentPaneThread[] } {
+  const key = hiddenHostsCacheKey(hiddenHostIds)
+  const cacheInvalidated = cacheHiddenHostsKey.get(cache) !== key
+  if (cacheInvalidated) {
+    cacheHiddenHostsKey.set(cache, key)
+  }
   const entries: AgentEntry[] = []
   // A bot's unread finished turns: not listed, but Mark all read still reads them, as it did when they were.
   const hiddenUnread: AgentPaneThread[] = []
   for (const thread of threads) {
-    let cached = cache.get(thread)
+    let cached = cacheInvalidated ? undefined : cache.get(thread)
     if (!cached) {
-      cached = agentEntryOf(thread, bots)
+      cached = agentEntryOf(thread, bots, hiddenHostIds)
       cache.set(thread, cached)
     }
     if (cached.entry) {

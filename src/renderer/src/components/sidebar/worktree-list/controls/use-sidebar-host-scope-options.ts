@@ -13,6 +13,8 @@ import {
   type SidebarHostOption,
   type SidebarHostScopeOption
 } from './sidebar-host-options'
+import { isExecutionHostHidden } from '../../../../../../shared/execution-host/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 /** Share live host derivation between the scope strip and workspace options. */
 export function useSidebarHostScopeOptions(): {
@@ -34,6 +36,7 @@ export function useSidebarHostScopeOptions(): {
   )
   const ephemeralVmHosts = useAppStore(selectEphemeralVmHostLifecycles)
 
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
   const hostOptions = useMemo(() => {
     readUiLanguageMemoInput(language)
@@ -49,7 +52,7 @@ export function useSidebarHostScopeOptions(): {
       wslHostsEnabled: selectWslHostsServing({ settings, runtimeEnvironments }),
       wslHostServerFilesMissing,
       ephemeralVmHosts
-    })
+    }).filter((host) => !isExecutionHostHidden(host.id, hiddenHostIds))
   }, [
     repos,
     sshTargetLabels,
@@ -61,6 +64,7 @@ export function useSidebarHostScopeOptions(): {
     wslHostStatuses,
     wslHostServerFilesMissing,
     ephemeralVmHosts,
+    hiddenHostIds,
     language
   ])
   const hostScopeOptions = useMemo(() => buildSidebarHostScopeOptions(hostOptions), [hostOptions])

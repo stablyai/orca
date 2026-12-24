@@ -29,6 +29,10 @@ import {
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
+import {
+  filterReposForHiddenHosts,
+  useHiddenExecutionHostIds
+} from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   const {
     settings,
@@ -41,7 +45,11 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     preflightStatusCurrent,
     linearConnected
   } = model
-  const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
+  const hiddenHostIds = useHiddenExecutionHostIds()
+  const eligibleRepos = useMemo(
+    () => filterReposForHiddenHosts(getTaskEligibleRepos(repos), hiddenHostIds),
+    [repos, hiddenHostIds]
+  )
 
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
     () =>

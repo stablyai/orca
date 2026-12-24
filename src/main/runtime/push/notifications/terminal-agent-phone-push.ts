@@ -61,6 +61,8 @@ export type TerminalAgentPhonePushDeps = {
   /** In-memory only, as the window's: the alert must not wait on a lookup. */
   readWorkspaceLabels: (worktreeId: string, paneKey: string) => TerminalAgentWorkspaceLabels
   isWorkspaceMuted: (worktreeId: string) => boolean
+  /** Skips pushes and bells for hidden remote execution hosts on this client. */
+  isHostHidden?: (executionHostId: ExecutionHostId | null) => boolean
   /** Skips pushes and bells for panes outside the owner's host lists (e.g. teammate work). */
   isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
   readBotWorkspacePlace?: (
@@ -211,6 +213,7 @@ export class TerminalAgentPhonePush {
     // Recheck window ownership at delivery to avoid duplicating a newly opened window's push.
     if (
       this.deps.hasWindow() ||
+      this.deps.isHostHidden?.(workspaceExecutionHostId) === true ||
       this.deps.isWorkspaceMuted(worktreeId) ||
       this.isHostListPane?.(paneKey, worktreeId) === false ||
       isCoordinatorOnlyNews(turnState, readOrchestration) ||

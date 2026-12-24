@@ -8,6 +8,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
 import {
@@ -74,6 +75,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     useShallow((s) => creationKeys(s, 'hidden'))
   )
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const { setWorkspaceHostOrder } = appStoreActions
   const domains = useMemo(
     () =>
@@ -118,7 +120,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       defaultHostId,
       hostLabelOverrides: getHostDisplayLabelOverrides(settings),
       localHostLabel: getLocalExecutionHostLabel(),
-      workspaceHostOrder
+      workspaceHostOrder,
+      hiddenHostIds
     }),
     [
       groupBy,
@@ -129,7 +132,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       args.pinnedDisplayPolicy,
       defaultHostId,
       settings,
-      workspaceHostOrder
+      workspaceHostOrder,
+      hiddenHostIds
     ]
   )
   const liveIndex = useWindowSidebarFeedIndex(domains, repos)
@@ -148,6 +152,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     repos,
     filterState,
     defaultHostId,
+    hiddenHostIds,
     index,
     domains,
     botListedWorktreeIdentities,
@@ -260,17 +265,13 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
-  const { orderedHostOptions } = planned
+  const { allHostOptionIds } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
       setWorkspaceHostOrder(
-        mergeDraggedHostSectionOrder(
-          orderedVisibleHostIds,
-          workspaceHostOrder,
-          orderedHostOptions.map((host) => host.id)
-        )
+        mergeDraggedHostSectionOrder(orderedVisibleHostIds, workspaceHostOrder, allHostOptionIds)
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [allHostOptionIds, setWorkspaceHostOrder, workspaceHostOrder]
   )
 
   return {

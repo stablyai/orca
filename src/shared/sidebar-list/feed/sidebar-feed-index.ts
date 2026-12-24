@@ -7,6 +7,7 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
+import { isExecutionHostHidden } from '../../execution-host/hidden-remote-hosts'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../repository/repo-types'
 import {
@@ -84,14 +85,15 @@ export function feedPairedDeviceIdsByEnvironment(
 export function buildFeedHostOptions(
   domains: SidebarFeedDomains,
   repos: readonly Repo[],
-  view: SidebarFeedView
+  view: SidebarFeedView,
+  includeHiddenHosts = false
 ): HostSectionOption[] {
   const servers = [...domains.pairedServerHosts].flatMap(([hostId, { host }]) => {
     const parsed = parseExecutionHostId(hostId)
     return parsed?.kind === 'runtime' && host ? [{ parsed, host }] : []
   })
   const focused = parseExecutionHostId(view.defaultHostId)
-  return buildExecutionHostRegistry({
+  const hosts = buildExecutionHostRegistry({
     repos,
     settings: {
       activeRuntimeEnvironmentId: focused?.kind === 'runtime' ? focused.environmentId : null
@@ -110,6 +112,21 @@ export function buildFeedHostOptions(
     localHostLabel: view.localHostLabel,
     localHostLabelIsDefault: true
   })
+  return includeHiddenHosts || !view.hiddenHostIds?.size
+    ? hosts
+    : hosts.filter((host) => !isExecutionHostHidden(host.id, view.hiddenHostIds))
+}
+
+export function buildFeedHostOptionSets(
+  domains: SidebarFeedDomains,
+  repos: readonly Repo[],
+  view: SidebarFeedView
+): { visible: HostSectionOption[]; allIds: ExecutionHostId[] } {
+  const all = buildFeedHostOptions(domains, repos, view, true)
+  const visible = view.hiddenHostIds?.size
+    ? all.filter((host) => !isExecutionHostHidden(host.id, view.hiddenHostIds))
+    : all
+  return { visible, allIds: all.map((host) => host.id) }
 }
 
 /** The feed's workspaces indexed the way the builder reads them; one read serves order and plan. */

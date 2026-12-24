@@ -1,3 +1,4 @@
+import { relayedWslHostsSnapshot } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { remoteRowContextsFor } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import {
   movedAgentSenderChannels,
@@ -58,6 +59,10 @@ export function isAgentStatusProjectionNoop(
   ) {
     return false
   }
+  const relayedHosts =
+    (state.settings?.hiddenExecutionHostIds?.length ?? 0) > 0
+      ? relayedWslHostsSnapshot()
+      : undefined
   if (
     state.tabsByWorktree !== previous.tabsByWorktree ||
     hasUnifiedAgentSessionTabChange(previous.unifiedTabsByWorktree, state.unifiedTabsByWorktree) ||
@@ -72,7 +77,10 @@ export function isAgentStatusProjectionNoop(
     state.repos !== previous.repos ||
     selectWorktreesByRepo(state) !== selectWorktreesByRepo(previous) ||
     selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
-    state.projectGroups !== previous.projectGroups
+    state.projectGroups !== previous.projectGroups ||
+    state.settings !== previous.settings ||
+    state.runtimeEnvironments !== previous.runtimeEnvironments ||
+    data.relayedWslHosts !== relayedHosts
   ) {
     return false
   }

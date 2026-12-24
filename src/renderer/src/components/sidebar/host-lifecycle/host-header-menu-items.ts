@@ -8,6 +8,7 @@ export type HostHeaderMenuAction =
   | 'runtime-repair'
   | 'wsl-start'
   | 'rename'
+  | 'hide'
   | 'manage'
   | 'ssh-reconnect'
   | 'ssh-disconnect'
@@ -68,6 +69,7 @@ export function buildHostHeaderMenuModel(input: HostHeaderMenuInput): HostHeader
   actions.push('manage')
 
   if (input.kind === 'ssh' || input.kind === 'runtime') {
+    actions.push('hide')
     actions.push('remove')
   }
 

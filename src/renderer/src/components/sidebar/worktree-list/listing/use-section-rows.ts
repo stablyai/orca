@@ -14,6 +14,7 @@ import {
   getLocalExecutionHostLabel,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import {
@@ -45,6 +46,7 @@ import {
   createSidebarHostLabelsSelector
 } from '../controls/sidebar-host-options'
 import {
+  filterPendingCreationRefsForHiddenHosts,
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
@@ -62,26 +64,7 @@ function createSidebarHostOptionsSelector() {
     settings: AppState['settings'],
     hostLabelOverrides: Parameters<typeof buildSidebarHostOptions>[0]['hostLabelOverrides']
   ): SidebarHostOption[] => {
-    const wslHostsEnabled = selectWslHostsServing(state)
-    const wslHostServerFilesMissing = state.wslHostServerFiles === 'missing'
-    const ephemeralVmHosts = selectEphemeralVmHostLifecycles(state)
-    if (
-      prev &&
-      prev.repos === repos &&
-      prev.sshTargetLabels === state.sshTargetLabels &&
-      prev.sshConnectionStates === state.sshConnectionStates &&
-      prev.settings === settings &&
-      prev.runtimeStatusByEnvironmentId === statuses &&
-      prev.runtimeEnvironments === state.runtimeEnvironments &&
-      prev.hostLabelOverrides === hostLabelOverrides &&
-      prev.wslHostStatuses === state.wslHostStatuses &&
-      prev.wslHostsEnabled === wslHostsEnabled &&
-      prev.wslHostServerFilesMissing === wslHostServerFilesMissing &&
-      prev.ephemeralVmHosts === ephemeralVmHosts
-    ) {
-      return result
-    }
-    prev = {
+    const nextInput: Parameters<typeof buildSidebarHostOptions>[0] = {
       repos,
       sshTargetLabels: state.sshTargetLabels,
       sshConnectionStates: state.sshConnectionStates,
@@ -90,11 +73,19 @@ function createSidebarHostOptionsSelector() {
       runtimeStatusByEnvironmentId: statuses,
       hostLabelOverrides,
       wslHostStatuses: state.wslHostStatuses,
-      wslHostsEnabled,
-      wslHostServerFilesMissing,
-      ephemeralVmHosts
+      wslHostsEnabled: selectWslHostsServing(state),
+      wslHostServerFilesMissing: state.wslHostServerFiles === 'missing',
+      ephemeralVmHosts: selectEphemeralVmHostLifecycles(state)
     }
-    const next = buildSidebarHostOptions(prev)
+    const previous = prev
+    if (
+      previous &&
+      Object.entries(nextInput).every(([key, value]) => Reflect.get(previous, key) === value)
+    ) {
+      return result
+    }
+    prev = nextInput
+    const next = buildSidebarHostOptions(nextInput)
     if (!persistedUIValuesEqual(result.map(sidebarHostSemantics), next.map(sidebarHostSemantics))) {
       result = next
     }
@@ -120,14 +111,21 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     defaultHostId
   })
 
+  const hiddenHostIds = useHiddenExecutionHostIds()
   // Why: subscribe on a flat key array (useShallow) so progress ticks don't rebuild the whole row model.
   const pendingCreationKeys = useAppStoreFields(
     ['pendingWorktreeCreations'],
     useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
   )
   const pendingCreations = useMemo(
-    () => toPendingCreationRefs(pendingCreationKeys),
-    [pendingCreationKeys]
+    () =>
+      filterPendingCreationRefsForHiddenHosts(
+        toPendingCreationRefs(pendingCreationKeys),
+        repoMap,
+        defaultHostId,
+        hiddenHostIds
+      ),
+    [pendingCreationKeys, hiddenHostIds, repoMap, defaultHostId]
   )
   const hostLabelOverrides = useMemo(
     () => getHostDisplayLabelOverrides(args.settings),
@@ -254,13 +252,12 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
       setWorkspaceHostOrder(
-        mergeDraggedHostSectionOrder(
-          orderedVisibleHostIds,
-          workspaceHostOrder,
-          orderedHostOptions.map((host) => host.id)
-        )
+        mergeDraggedHostSectionOrder(orderedVisibleHostIds, workspaceHostOrder, [
+          ...orderedHostOptions.map((host) => host.id),
+          ...hiddenHostIds
+        ])
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [orderedHostOptions, hiddenHostIds, setWorkspaceHostOrder, workspaceHostOrder]
   )
   const sectionRows = useMemo(() => {
     const sectioned = addHostSectionRows({

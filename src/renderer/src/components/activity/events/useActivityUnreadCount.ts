@@ -9,6 +9,11 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import { freshActivityLiveAgentState, isHistoricalActivityState } from './activity-event-state'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
+import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 
 type ActivityUnreadCountSource = Pick<
   AppState,
@@ -18,6 +23,8 @@ type ActivityUnreadCountSource = Pick<
   activityClearedAtByPaneKey?: Record<string, number>
   /** Shared-agent panes belonging to other people, excluded from the viewer's unread badge. */
   othersPaneKeys?: ReadonlySet<string>
+  /** Panes owned by hidden remote hosts, excluded from the unread badge. */
+  isPaneOnHiddenHost?: (paneKey: string, worktreeId: string) => boolean
 }
 
 /** Counts unread historical activity and fresh current turns. */
@@ -54,7 +61,8 @@ export function countActivityUnread(source: ActivityUnreadCountSource, now = Dat
       continue
     }
     // Panes with no workspace row have no Activity row to clear.
-    if (!projection.rowWorktree(paneKey)) {
+    const worktreeId = projection.rowWorktree(paneKey)
+    if (!worktreeId || source.isPaneOnHiddenHost?.(paneKey, worktreeId)) {
       continue
     }
     countEntry(entry, source.acknowledgedAgentsByPaneKey[paneKey] ?? 0, true)
@@ -62,6 +70,10 @@ export function countActivityUnread(source: ActivityUnreadCountSource, now = Dat
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     const entry = migrationUnsupportedToAgentStatusEntry(unsupported)
     if (entry && !seenPaneKeys.has(entry.paneKey)) {
+      const worktreeId = projection.rowWorktree(entry.paneKey)
+      if (worktreeId && source.isPaneOnHiddenHost?.(entry.paneKey, worktreeId)) {
+        continue
+      }
       seenPaneKeys.add(entry.paneKey)
       countEntry(entry, source.acknowledgedAgentsByPaneKey[entry.paneKey] ?? 0)
     }
@@ -80,20 +92,41 @@ const createActivityUnreadCountSelector = () =>
       activityClearedAtByPaneKey: AppState['activityClearedAtByPaneKey'],
       // Closing a tab can drop a pane's row without a status write.
       _rowOwnersRevision: number,
-      othersPaneKeys: ReadonlySet<string>
+      othersPaneKeys: ReadonlySet<string>,
+      hiddenHostIds: ReadonlySet<ExecutionHostId>
     ) =>
       countActivityUnread({
         agentStatusByPaneKey: state.agentStatusByPaneKey,
         migrationUnsupportedByPtyId,
         acknowledgedAgentsByPaneKey,
         activityClearedAtByPaneKey,
-        othersPaneKeys
+        othersPaneKeys,
+        ...(hiddenHostIds.size > 0
+          ? {
+              isPaneOnHiddenHost: (paneKey: string, worktreeId: string) => {
+                const entry = state.agentStatusByPaneKey.get(paneKey)
+                const paneHost = getAgentPaneExecutionHost(state, paneKey, entry)
+                if (
+                  paneHost &&
+                  paneHost !== 'foreign' &&
+                  isExecutionHostHidden(paneHost, hiddenHostIds)
+                ) {
+                  return true
+                }
+                return isExecutionHostHidden(
+                  getResolvedExecutionHostIdForWorktree(state, worktreeId),
+                  hiddenHostIds
+                )
+              }
+            }
+          : {})
       })
   )
 
 export function useActivityUnreadCount(): number {
   const [selectActivityUnreadCount] = useState(createActivityUnreadCountSelector)
   const othersPaneKeys = useAllBotOthersWorkPaneKeys()
+  const hiddenHostIds = useHiddenExecutionHostIds()
   return useAppStore((state) =>
     selectActivityUnreadCount(
       state,
@@ -101,7 +134,8 @@ export function useActivityUnreadCount(): number {
       state.acknowledgedAgentsByPaneKey,
       state.activityClearedAtByPaneKey,
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
-      othersPaneKeys
+      othersPaneKeys,
+      hiddenHostIds
     )
   )
 }

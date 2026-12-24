@@ -27,6 +27,7 @@ import { normalizeSourceControlGroupOrder } from '../../../shared/source-control
 import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
 import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
 import { normalizeWorktreeVisibilityDefaults } from '../../../shared/worktree/visibility/external-worktree-visibility'
+import { normalizeHiddenExecutionHostIds } from '../../../shared/execution-host/hidden-remote-hosts'
 import { normalizePRBotAuthorOverrides } from '../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import { mergeWorkspaceCleanupRulesInput } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -237,6 +238,11 @@ export function updateSettings(
   }
   if ('uiLanguage' in updates) {
     sanitizedUpdates.uiLanguage = normalizeUiLanguage(updates.uiLanguage)
+  }
+  if ('hiddenExecutionHostIds' in updates) {
+    sanitizedUpdates.hiddenExecutionHostIds = normalizeHiddenExecutionHostIds(
+      updates.hiddenExecutionHostIds
+    )
   }
   if ('prBotAuthorOverrides' in updates) {
     sanitizedUpdates.prBotAuthorOverrides = normalizePRBotAuthorOverrides(

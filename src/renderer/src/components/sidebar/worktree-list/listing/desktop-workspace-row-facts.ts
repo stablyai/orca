@@ -1,6 +1,7 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 import {
   getWorktreeExecutionHostId,
+  normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -32,6 +33,7 @@ export type DesktopWorkspaceRowFactInputs = {
   repoMap: ReadonlyMap<string, Repo>
   /** indexHiddenProjects over every repo row; repoMap keeps one row per id. */
   hiddenProjects: HiddenProjects
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   defaultHostId: ExecutionHostId
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
@@ -52,7 +54,10 @@ export function buildDesktopWorkspaceRowFactReader(
 ): WorkspaceRowFactReader<Worktree> {
   const hostId = (worktree: Worktree): ExecutionHostId | null => {
     const repo = inputs.repoMap.get(worktree.repoId)
-    return repo ? getWorktreeExecutionHostId(worktree, repo, inputs.defaultHostId) : null
+    if (repo) {
+      return getWorktreeExecutionHostId(worktree, repo, inputs.defaultHostId)
+    }
+    return normalizeExecutionHostId(worktree.hostId)
   }
   const ownership = inputs.windowOwnership
   const thisWindowKey = inputs.thisWindowKey ?? MAIN_WINDOW_KEY
@@ -64,6 +69,7 @@ export function buildDesktopWorkspaceRowFactReader(
   return {
     isArchived: (worktree) => worktree.isArchived || isWorktreeRetiredByRemoval(worktree),
     ...hiddenProjectRowFacts(inputs.hiddenProjects),
+    hiddenHostIds: inputs.hiddenHostIds,
     isFolderWorkspace: (worktree) => worktree.id.length > 7 && worktree.id.startsWith('folder:'),
     repoId: (worktree) => worktree.repoId,
     hostId,

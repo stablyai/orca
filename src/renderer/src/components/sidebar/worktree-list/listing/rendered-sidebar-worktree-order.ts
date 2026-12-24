@@ -9,6 +9,7 @@ import {
 } from './imported-worktrees-card-candidates'
 import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
 import {
+  filterPendingCreationRefsForHiddenHosts,
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
@@ -70,6 +71,8 @@ import {
   type RelayedWslCopies
 } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+import { isExecutionHostHidden } from '../../../../../../shared/execution-host/hidden-remote-hosts'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
 
 export function computeRenderedSidebarRows(
   state: AppState,
@@ -124,13 +127,18 @@ export function computeRenderedSidebarRows(
   const effectiveCollapsedGroups = projectWindowScope
     ? filterCollapsedGroupsForProjectWindow(collapsedGroups, projectWindowScope)
     : collapsedGroups
+  const hiddenHostIds = readHiddenExecutionHostIdSet(state)
   const hostVisibleRepos = filterReposForVisibleHosts(
     effectiveRepos,
     visibleHostIdSet,
-    defaultHostId
+    defaultHostId,
+    hiddenHostIds
   )
-  const pendingCreations = toPendingCreationRefs(
-    selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
+  const pendingCreations = filterPendingCreationRefsForHiddenHosts(
+    toPendingCreationRefs(selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)),
+    repoMap,
+    defaultHostId,
+    hiddenHostIds
   )
   const visibleRepos =
     !projectWindowScope && visibility
@@ -175,7 +183,10 @@ export function computeRenderedSidebarRows(
     visibleHostIdSet,
     defaultHostId,
     visibility?.botListedWorktreeIdentities,
-    visibility?.hideWorkspacesFromOtherDevices ? visibility.pairedDeviceIdsByEnvironment : undefined
+    visibility?.hideWorkspacesFromOtherDevices
+      ? visibility.pairedDeviceIdsByEnvironment
+      : undefined,
+    hiddenHostIds
   )
   const foldersHere = withoutPoppedOutFolderWorkspaces(
     hostFolders,
@@ -215,9 +226,14 @@ export function computeRenderedSidebarRows(
     worktreeMap: getIndexedWorktreeMap(worktreesByRepo),
     nestLineage: true,
     projectGroups: projectWindowScope
-      ? scopedProjectGroups
+      ? filterProjectGroupsForVisibleHosts(scopedProjectGroups, null, defaultHostId, hiddenHostIds)
       : withoutPoppedOutProjectGroups(
-          filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+          filterProjectGroupsForVisibleHosts(
+            projectGroups,
+            visibleHostIdSet,
+            defaultHostId,
+            hiddenHostIds
+          ),
           { repos: hostVisibleRepos, folderWorkspaces: hostFolders },
           { repos: visibleRepos, folderWorkspaces: foldersHere }
         ),
@@ -255,7 +271,7 @@ export function computeRenderedSidebarRows(
               runtimeEnvironments: state.runtimeEnvironments,
               runtimeStatusByEnvironmentId: statuses,
               hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-            }),
+            }).filter((host) => !hiddenHostIds || !isExecutionHostHidden(host.id, hiddenHostIds)),
             state.workspaceHostOrder
           )
         },

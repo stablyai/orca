@@ -21,6 +21,13 @@ import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/us
 import { usePaletteSearchEvaluationContext } from '@/lib/workspace/search/palette/use-palette-search-evaluation-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { useMemo } from 'react'
+import {
+  filterProjectGroupsForHiddenHosts,
+  filterReposForHiddenHosts,
+  filterWorktreesForHiddenHosts,
+  useHiddenExecutionHostIds
+} from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 
 export function useWorktreeJumpPaletteController({
   visible,
@@ -38,13 +45,29 @@ export function useWorktreeJumpPaletteController({
   const localState = useWorktreeJumpPaletteLocalState({ createLookupGuard })
   // Showing only bots, every other section keeps the inputs it had, so none of its work reruns.
   const scoped = localState.scope === 'bots'
-  const storeState = useWorktreeJumpPaletteStoreState({
+  const rawStoreState = useWorktreeJumpPaletteStoreState({
     visible,
     lingering,
     paintReady,
     settingsState: localState.settingsState,
     includesSettings: localState.includesSettings
   })
+  const hiddenHostIds = useHiddenExecutionHostIds()
+  const storeState = useMemo(() => {
+    if (hiddenHostIds.size === 0) {
+      return rawStoreState
+    }
+    return {
+      ...rawStoreState,
+      repos: filterReposForHiddenHosts(rawStoreState.repos, hiddenHostIds),
+      projectGroups: filterProjectGroupsForHiddenHosts(rawStoreState.projectGroups, hiddenHostIds),
+      workspaces: filterWorktreesForHiddenHosts(
+        rawStoreState.workspaces,
+        (repoId) => getIndexedReposById(rawStoreState.repos, repoId),
+        hiddenHostIds
+      )
+    }
+  }, [rawStoreState, hiddenHostIds])
   const othersLocal = scoped
     ? {
         ...localState,

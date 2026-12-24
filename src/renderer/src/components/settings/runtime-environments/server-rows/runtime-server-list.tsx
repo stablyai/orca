@@ -21,6 +21,11 @@ import { ServerListRow } from '../../host-rows/ServerListRow'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import type { ManagedServerCatalog } from '../managed-servers/use-managed-server-catalog'
 import { useManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../../shared/execution-host/hidden-remote-hosts'
 
 type RowProps = ComponentProps<typeof RuntimeServerRow>
 
@@ -40,6 +45,7 @@ type RuntimeServerListProps = {
   environments: PublicKnownRuntimeEnvironment[]
   detailsByEnvironmentId: Record<string, RuntimeHostDetails>
   activeRuntimeEnvironmentId: string | null | undefined
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   remoteServerUpdates: Map<string, RemoteServerUpdateEntry>
   remoteServerUpdatesRunning: boolean
   connectingId: string | null
@@ -51,6 +57,7 @@ type RuntimeServerListProps = {
   onConnect: (environment: PublicKnownRuntimeEnvironment) => void
   onDisconnect: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
+  onToggleHidden?: (environment: PublicKnownRuntimeEnvironment, hidden: boolean) => void
   onMakeDefault: (
     environment: PublicKnownRuntimeEnvironment,
     trigger: HTMLButtonElement | null
@@ -66,6 +73,7 @@ export function RuntimeServerList({
   environments,
   detailsByEnvironmentId,
   activeRuntimeEnvironmentId,
+  hiddenHostIds,
   remoteServerUpdates,
   remoteServerUpdatesRunning,
   connectingId,
@@ -77,6 +85,7 @@ export function RuntimeServerList({
   onConnect,
   onDisconnect,
   onRemove,
+  onToggleHidden,
   onMakeDefault,
   onMakeLocalDefault,
   onCheckForUpdates,
@@ -114,6 +123,9 @@ export function RuntimeServerList({
           hasManagedSshTwin: hasManagedSshTwin(environments, environment.id),
           details: detailsByEnvironmentId[environment.id],
           isActive: activeRuntimeEnvironmentId === environment.id,
+          isHidden:
+            hiddenHostIds !== undefined &&
+            isExecutionHostHidden(toRuntimeExecutionHostId(environment.id), hiddenHostIds),
           remoteUpdate: remoteServerUpdates.get(environment.id),
           remoteServerUpdatesRunning,
           connecting: connectingId === environment.id,
@@ -126,6 +138,7 @@ export function RuntimeServerList({
           onConnect,
           onDisconnect,
           onRemove,
+          onToggleHidden,
           onMakeDefault,
           onMakeLocalDefault,
           onCheckForUpdates,

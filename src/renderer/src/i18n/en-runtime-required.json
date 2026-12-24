@@ -3961,6 +3961,16 @@
         "problems_one": "1 item needs you before you delete the app.",
         "problems_other": "{{count}} items need you before you delete the app."
       }
+    },
+    "remoteHosts": {
+      "hiddenToast": "{{name}} is hidden. Re-enable it anytime in Settings.",
+      "shownToast": "{{name}} is visible again.",
+      "showHost": "Show host",
+      "hideHost": "Hide host",
+      "hiddenChip": "Hidden",
+      "toggleFailed": "Failed to update host visibility",
+      "hiddenRelayedTitle": "Hidden WSL hosts on paired servers",
+      "hiddenWithParent": "Show {{parent}} first to restore this host."
     }
   },
   "sidebar": {
