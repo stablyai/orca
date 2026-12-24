@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, join, win32 } from 'node:path'
+import { delimiter, dirname, join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { REAL_CODEX_CMD } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
 
@@ -101,16 +101,20 @@ describe('the npm command shown for a Windows shim', () => {
 })
 
 describe('a release whose engines.node excludes the Node that runs the CLI', () => {
+  let installedFile: string
   const offered = async (engines: unknown) => {
     invalidateAgentCliReleaseCache()
     fetchMock.mockImplementation(
       async () => new Response(JSON.stringify({ version: '0.3.0-rc.4', engines }))
     )
-    return latestReleaseFor('dsh', await findDsh(), '0.2.2-rc.5')
+    return latestReleaseFor('dsh', { ...(await findDsh()), realPath: installedFile }, '0.2.2-rc.5')
   }
   const range = { node: '^24.22.3 || >=26.13.1' }
 
   beforeEach(async () => {
+    installedFile = join(prefix, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+    await mkdir(dirname(installedFile), { recursive: true })
+    await writeFile(installedFile, '#!/usr/bin/env node\n')
     await writeFile(join(prefix, 'node'), '')
     await writeFile(join(otherNpm, 'node'), '')
   })
@@ -133,6 +137,15 @@ describe('a release whose engines.node excludes the Node that runs the CLI', () 
     await rm(join(prefix, 'node'))
     expect(await offered(range)).toBeNull()
   })
+
+  it.each(['#!/usr/bin/env bun\n', '\x7fELF /node '])(
+    'is offered when the installed file starts with %j',
+    async (contents) => {
+      nodeVersion.mockReturnValue('22.17.1')
+      await writeFile(installedFile, contents)
+      expect(await offered(range)).toBe('0.3.0-rc.4')
+    }
+  )
 
   it.each([[undefined], [['node >= 99']], [{ node: 'not a range' }]])(
     'is offered when engines is %j',

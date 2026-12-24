@@ -1,5 +1,6 @@
 // Whether the Node an npm-installed CLI runs on can run a release npm would install over it.
 
+import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute } from 'node:path'
 import { satisfies, validRange } from 'semver'
@@ -39,9 +40,28 @@ async function nodeVersionFor({ program, env }: OwnAgentCli): Promise<string | n
   return lookup({ onDemandTtlMs: NODE_VERSION_TTL_MS })
 }
 
+const SHEBANG_BYTES = 256
+const NODE_SHEBANG = /^#!.*[/\s]node(?:\s|$)/
+
+/** npm also installs native binaries and Bun scripts, which `engines.node` says nothing about. */
+async function runsOnNode(installedFile: string): Promise<boolean> {
+  const file = await open(installedFile, 'r').catch(() => null)
+  if (!file) {
+    return false
+  }
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(SHEBANG_BYTES), 0, SHEBANG_BYTES, 0)
+    return NODE_SHEBANG.test(buffer.toString('latin1', 0, bytesRead))
+  } catch {
+    return false
+  } finally {
+    await file.close()
+  }
+}
+
 /** False only when the CLI's Node is known to be outside `range`: npm warns about that and installs anyway. */
 export async function cliNodeSatisfies(cli: OwnAgentCli, range: string): Promise<boolean> {
-  if (!validRange(range)) {
+  if (!validRange(range) || !(await runsOnNode(cli.realPath))) {
     return true
   }
   const version = await nodeVersionFor(cli)
