@@ -6,24 +6,16 @@ import { createMediaRangeResponse } from './media-range-response'
 /** Main-only control RPC method serving backend-owned `orca-media://` grants by range. */
 export const BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD = 'runtime-ipc.mediaPreview'
 
-export const BackendRuntimeMediaPreviewParamsSchema = lazyZodSchema(() => {
-  const id = z.string().min(1).max(256)
-  const off = z.number().int().nonnegative()
-  const len = off.max(MAX_FILE_RANGE_READ_BYTES)
-  return z.discriminatedUnion('action', [
-    z
-      .object({
-        action: z.literal('open'),
-        token: id,
-        offset: off,
-        length: len,
-        singleShot: z.boolean().optional()
-      })
-      .strip(),
-    z.object({ action: z.literal('read'), responseId: id, offset: off, length: len }).strip(),
-    z.object({ action: z.literal('close'), responseId: id }).strip()
-  ])
-})
+export const BackendRuntimeMediaPreviewParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      token: z.string().min(1).max(256),
+      offset: z.number().int().nonnegative(),
+      length: z.number().int().nonnegative().max(MAX_FILE_RANGE_READ_BYTES),
+      expectedVersion: z.string().min(1).max(256).optional()
+    })
+    .strip()
+)
 export type BackendRuntimeMediaPreviewParams = z.infer<
   typeof BackendRuntimeMediaPreviewParamsSchema
 >
@@ -35,13 +27,13 @@ export const BackendRuntimeMediaPreviewResultSchema = lazyZodSchema(() =>
         status: z.literal('ok'),
         mimeType: z.string().min(1).max(128),
         size: z.number().int().nonnegative(),
-        responseId: z.string().min(1).max(256).optional(),
-        bytes: z.custom<Uint8Array>((v): v is Uint8Array => v instanceof Uint8Array)
+        version: z.string().min(1).max(256),
+        bytes: z.custom<Uint8Array>((value): value is Uint8Array => value instanceof Uint8Array)
       })
       .strip(),
     z
       .object({
-        status: z.enum(['closed', 'not-found', 'changed', 'pairing-changed', 'upstream-error'])
+        status: z.enum(['not-found', 'changed', 'pairing-changed', 'upstream-error'])
       })
       .strip()
   ])
@@ -56,34 +48,34 @@ export type BackendMediaPreviewControlCall = (
   signal?: AbortSignal
 ) => Promise<unknown>
 
-function initialReadPlan(request: Request) {
+function initialReadPlan(request: Request): { offset: number; length: number } {
   if (request.method === 'HEAD') {
-    return { offset: 0, length: 0, singleShot: true }
+    return { offset: 0, length: 0 }
   }
   const range = request.headers.get('range')
-  if (!range || /^bytes=-\d+$/.test(range)) {
-    return { offset: 0, length: range ? 0 : MAX_FILE_RANGE_READ_BYTES, singleShot: false }
+  if (!range) {
+    return { offset: 0, length: MAX_FILE_RANGE_READ_BYTES }
   }
   const match = /^bytes=(\d+)-(\d*)$/.exec(range)
-  const start = match ? Number(match[1]) : -1
-  const end = match?.[2] ? Number(match[2]) : undefined
+  if (!match) {
+    return { offset: 0, length: 0 }
+  }
+  const start = Number(match[1])
+  const end = match[2] ? Number(match[2]) : undefined
   if (
-    !match ||
     !Number.isSafeInteger(start) ||
     (end !== undefined && (!Number.isSafeInteger(end) || end < start))
   ) {
-    return { offset: 0, length: 0, singleShot: true }
+    return { offset: 0, length: 0 }
   }
-  const span = end === undefined ? undefined : end - start + 1
-  return {
-    offset: start,
-    length:
-      span === undefined ? MAX_FILE_RANGE_READ_BYTES : Math.min(MAX_FILE_RANGE_READ_BYTES, span),
-    singleShot: span !== undefined && span <= MAX_FILE_RANGE_READ_BYTES
-  }
+  const length =
+    end === undefined
+      ? MAX_FILE_RANGE_READ_BYTES
+      : Math.min(MAX_FILE_RANGE_READ_BYTES, end - start + 1)
+  return { offset: start, length }
 }
 
-/** Serves an `orca-media://` request on Electron main by pulling ranges from the backend. */
+/** Serves an `orca-media://` request on Electron main by pulling version-checked ranges from the backend. */
 export async function handleBackendMediaPreviewRequest(
   request: Request,
   callRuntimeControl: BackendMediaPreviewControlCall
@@ -97,44 +89,46 @@ export async function handleBackendMediaPreviewRequest(
     return new Response(null, { status: 405 })
   }
   const controller = new AbortController()
-  const onAbort = (): void => controller.abort()
+  const forwardAbort = (): void => controller.abort()
   if (request.signal.aborted) {
-    onAbort()
+    forwardAbort()
   } else {
-    request.signal.addEventListener('abort', onAbort, { once: true })
+    request.signal.addEventListener('abort', forwardAbort, { once: true })
   }
   const cleanup = (): void => {
-    request.signal.removeEventListener('abort', onAbort)
+    request.signal.removeEventListener('abort', forwardAbort)
     controller.abort()
   }
 
   const plan = initialReadPlan(request)
   let first: BackendRuntimeMediaPreviewResult
   try {
-    first = BackendRuntimeMediaPreviewResultSchema.parse(
-      await callRuntimeControl(
-        BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD,
-        { action: 'open', token, ...plan },
-        controller.signal
-      )
+    const raw = await callRuntimeControl(
+      BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD,
+      { token, offset: plan.offset, length: plan.length },
+      controller.signal
     )
+    first = BackendRuntimeMediaPreviewResultSchema.parse(raw)
   } catch {
     cleanup()
     return new Response(null, { status: 502 })
   }
   if (first.status !== 'ok') {
     cleanup()
-    return new Response(null, {
-      status:
-        first.status === 'pairing-changed' ? 410 : first.status === 'upstream-error' ? 502 : 404
-    })
+    if (first.status === 'pairing-changed') {
+      return new Response(null, { status: 410 })
+    }
+    if (first.status === 'upstream-error') {
+      return new Response(null, { status: 502 })
+    }
+    return new Response(null, { status: 404 })
   }
 
-  let responseId = first.responseId
-  let prefetched =
+  let prefetched: { offset: number; length: number; bytes: Uint8Array } | null =
     plan.length > 0 && first.bytes.byteLength > 0
       ? { offset: plan.offset, length: plan.length, bytes: first.bytes }
       : null
+  const { version } = first
 
   return createMediaRangeResponse(request, first.mimeType, {
     size: first.size,
@@ -145,40 +139,21 @@ export async function handleBackendMediaPreviewRequest(
         return chunk
       }
       prefetched = null
-      if (!responseId) {
-        throw new Error('Media preview is no longer available')
-      }
-      const reply = BackendRuntimeMediaPreviewResultSchema.parse(
-        await callRuntimeControl(
-          BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD,
-          { action: 'read', responseId, offset, length },
-          controller.signal
-        )
+      const raw = await callRuntimeControl(
+        BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD,
+        { token, offset, length, expectedVersion: version },
+        controller.signal
       )
+      const reply = BackendRuntimeMediaPreviewResultSchema.parse(raw)
       if (reply.status !== 'ok') {
-        responseId = undefined
         throw new Error(
           reply.status === 'changed'
             ? 'Media file changed during playback'
             : 'Media preview is no longer available'
         )
       }
-      if (offset + reply.bytes.byteLength >= first.size) {
-        responseId = undefined
-      }
       return reply.bytes
     },
-    close: async () => {
-      cleanup()
-      const id = responseId
-      responseId = undefined
-      if (id) {
-        await callRuntimeControl(
-          BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD,
-          { action: 'close', responseId: id },
-          new AbortController().signal
-        ).catch(() => {})
-      }
-    }
+    close: async () => cleanup()
   })
 }

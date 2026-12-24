@@ -218,7 +218,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       if (method === BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD) {
         const { readBackendMediaPreviewRange } =
           await import('../media/backend-media-preview-server')
-        return readBackendMediaPreviewRange(params, signal, abortSignal)
+        return readBackendMediaPreviewRange(params, signal)
       }
       if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
         const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)
