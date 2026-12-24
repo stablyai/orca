@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseNativeChatSideChatDraft } from '../commands/native-chat-side-chat-command'
 import {
   copyNativeChatSelection,
+  insertNativeChatQuote,
   isSelectionChangeFromCopyClamp,
   nativeChatSelectionText,
   readNativeChatQuotableSelection
@@ -608,5 +610,56 @@ describe('readNativeChatQuotableSelection', () => {
 
     const nestedFirst = '<ul><li><ul><li id="a">X</li></ul><p id="b">Tail</p></li></ul>'
     expect(quote(nestedFirst, '#a', '#b')).toBe('- - X\n  Tail')
+  })
+})
+
+describe('insertNativeChatQuote', () => {
+  const quote = '> part two\n\n'
+
+  it('puts the quote on its own lines at the caret, with the caret right after it', () => {
+    const draft = 'answer one\n\nanswer two'
+    const caret = 'answer one\n\n'.length
+    const next = insertNativeChatQuote(draft, quote, caret)
+    expect(next.text).toBe('answer one\n\n> part two\n\nanswer two')
+    expect(next.text.slice(next.caret)).toBe('answer two')
+  })
+
+  it('does not stack blank lines around the quote', () => {
+    const next = insertNativeChatQuote('one  \n\n\n  two', quote, 'one  \n'.length)
+    expect(next.text).toBe('one\n\n> part two\n\n  two')
+  })
+
+  it('puts the quote below a quoted line instead of splitting it', () => {
+    const next = insertNativeChatQuote('> alpha beta\n\n/btw why?', quote, '> alpha'.length)
+    expect(next.text).toBe('> alpha beta\n\n> part two\n\n/btw why?')
+  })
+
+  it('keeps the indentation left of the caret on the text after the quote', () => {
+    const next = insertNativeChatQuote('Intro\n    code', quote, 'Intro\n    '.length)
+    expect(next.text).toBe('Intro\n\n> part two\n\n    code')
+    expect(insertNativeChatQuote('one two', quote, 'one '.length).text).toBe(
+      'one\n\n> part two\n\ntwo'
+    )
+  })
+
+  it.each([
+    '/btw why?',
+    '\n    /side why?',
+    '> alpha\n>\n  > beta\n\n  /btw why?\n\n> gamma',
+    '> alpha\r\n\r\n/side why?',
+    '> alpha\u2028\u2028/btw'
+  ])('keeps the side chat and the typed text at every caret of %j', (draft) => {
+    const typed = (text: string) => text.replace(quote.trim(), '').replace(/\s/g, '')
+    expect(parseNativeChatSideChatDraft(draft)).not.toBeNull()
+    for (let caret = 0; caret <= draft.length; caret++) {
+      const { text } = insertNativeChatQuote(draft, quote, caret)
+      expect(parseNativeChatSideChatDraft(text), `caret ${caret}`).not.toBeNull()
+      expect(typed(text), `caret ${caret}`).toBe(typed(draft))
+    }
+  })
+
+  it('appends after the draft when the caret is at its end', () => {
+    expect(insertNativeChatQuote('one\n', quote, 4).text).toBe('one\n\n> part two\n\n')
+    expect(insertNativeChatQuote('', quote, 0)).toEqual({ text: quote, caret: quote.length })
   })
 })

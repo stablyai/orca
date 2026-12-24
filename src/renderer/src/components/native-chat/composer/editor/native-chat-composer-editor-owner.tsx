@@ -16,6 +16,7 @@ import {
   buildDelegatedComposerEditorProps,
   syncComposerEditorPropsInLayout
 } from './native-chat-composer-editor-props'
+import { EditorSelection } from './native-chat-composer-editor-selection'
 import { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
@@ -38,23 +39,6 @@ type OwnedEditor = {
   appliedEditorProps: EditorOptions['editorProps'] | undefined
   swapping: boolean
   release: () => void
-}
-
-class EditorSelection {
-  private userOwned = false
-  private appliedPosition: unknown
-  claim(): void {
-    this.userOwned = true
-  }
-  isUserOwned(): boolean {
-    return this.userOwned
-  }
-  hasApplied(position: unknown): boolean {
-    return this.appliedPosition === position
-  }
-  markApplied(position: unknown): void {
-    this.appliedPosition = position
-  }
 }
 
 // Tiptap reports an unmounted editor as destroyed too; only these may never mount a view again.
