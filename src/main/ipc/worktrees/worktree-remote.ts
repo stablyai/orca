@@ -207,6 +207,7 @@ import {
 import {
   getBranchNameOverrideCandidate,
   getGeneratedWorktreeCreateCandidate,
+  getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../workspaces/creation/worktree-create-candidates'
@@ -1429,14 +1430,22 @@ async function performLocalWorktreeCreate(
       const isRetiredName = retiredNameRegistry
         ? createRetiredNameLookup(retiredNameRegistry)
         : null
+      const maxAttempts =
+        shouldRetireGeneratedName || selectedReuseBranchName || args.branchNameOverride
+          ? WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+          : WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS * 2
       // Existing review branches need matching branch/path suffixes rather than blocking creation.
-      for (
-        let suffix = 1, attempts = 0;
-        attempts < WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS;
-        suffix += 1
-      ) {
+      for (let suffix = 1, attempts = 0; attempts < maxAttempts; suffix += 1) {
         if (exactName && suffix > 1) {
           throw exactNameTakenError(requestedName)
+        }
+        if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
+          suffix = await getSuffixAfterHighestTakenBranch(
+            repo.path,
+            branchName,
+            suffix - 1,
+            localWorktreeGitOptions
+          )
         }
         effectiveSanitizedName = shouldRetireGeneratedName
           ? getGeneratedWorktreeCreateCandidate(
