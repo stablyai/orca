@@ -8,6 +8,7 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatPlacementExplanation } from '../../../shared/orchestration/hosts/host-placement-explain'
 import { parseSizeMib } from '../../../shared/orchestration/hosts/host-resources-contract'
 import type { SpreadAssignment } from '../../../shared/orchestration/hosts/spread-planner'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type Params = Record<string, unknown>
 type Plan = { on: string; sweptAt: string; assignments: SpreadAssignment[]; notes: string[] }
@@ -182,7 +183,7 @@ export async function runWorkerSpread(
           ...(result.placement?.note ? { note: result.placement.note } : {})
         }
       } catch (error) {
-        return { index: a.index, error: error instanceof Error ? error.message : String(error) }
+        return { index: a.index, error: errorMessage(error) }
       }
     })
   )

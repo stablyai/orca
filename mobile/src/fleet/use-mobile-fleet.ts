@@ -7,6 +7,7 @@ import {
 import { parseFleetSnapshot } from '../../../src/shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { fleetRefresh, fleetSnapshotRead } from './fleet-operations'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 /** The coordinator's owner turned the Fleet page off. */
 export const FLEET_FEATURE_OFF = FLEET_FEATURE_OFF_CODE
@@ -28,7 +29,7 @@ function messageOf(error: unknown): string {
   if (error instanceof RpcRefusedError && error.code === FLEET_FEATURE_OFF) {
     return FLEET_FEATURE_OFF
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 /** The Fleet screen's data from the paired coordinator: one snapshot, re-read when its stream moves. */

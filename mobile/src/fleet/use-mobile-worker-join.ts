@@ -31,6 +31,7 @@ import {
   readInstallCommand,
   readWorkerImageStatus
 } from './worker-join-readers'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 const ON_DEMAND_REFRESH_MS = 10_000
 
@@ -132,7 +133,7 @@ export function useMobileWorkerJoin(
         return { value: await call(client) }
       } catch (error) {
         const code = error instanceof RpcRefusedError ? error.code : null
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessage(error)
         showToast(workerJoinFailureText(t, code, message))
         return null
       } finally {

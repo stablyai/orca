@@ -6,6 +6,7 @@ import { useNow } from '../hooks/use-now'
 import type { WorktreeMemory } from '../../../src/shared/diagnostics/process-stats-types'
 import { parseMemorySnapshotWorktrees } from '../../../src/shared/diagnostics/memory-snapshot-worktrees-parse'
 import { fleetHostMemoryRead, hostOwnMemoryRead } from './fleet-operations'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 // Light: a person is looking; useNow stops it while the app or the screen is hidden.
 const HOST_MEMORY_REFRESH_MS = 30_000
@@ -46,7 +47,7 @@ async function readHostMemory(
     return failure instanceof RpcRefusedError &&
       isMobileMethodUnavailableError(failure.code, failure.message)
       ? { kind: 'old' }
-      : { kind: 'error', message: failure instanceof Error ? failure.message : String(failure) }
+      : { kind: 'error', message: errorMessage(failure) }
   }
 }
 

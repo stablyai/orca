@@ -3,7 +3,8 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import type { Socket } from 'node:net'
 import type { WebSocketServer, WebSocket } from 'ws'
 import type { RpcTransport } from '../../transport'
-import { transportHttpHandler } from './probe-endpoints'
+import { createStaticWebClientHandler } from './static-web-client-handler'
+import { withProbeEndpoints } from './probe-endpoints'
 import {
   attachNodeWebSocketLifecycle,
   clearNodeWebSocketPreAuthTimer,
@@ -228,9 +229,8 @@ export class WebSocketTransport implements RpcTransport {
   private async tryListen(port: number): Promise<void> {
     await assertPortNotShadowingListener(this.host, port)
     // Without an HTTP request listener, plain HTTP hangs instead of receiving 404 (#30100).
-    const httpServer = createHttpServer(
-      transportHttpHandler(this.staticRoot, () => this.messageHandler !== null)
-    )
+    const web = createStaticWebClientHandler(this.staticRoot)
+    const httpServer = createHttpServer(withProbeEndpoints(web, () => this.messageHandler !== null))
 
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject)

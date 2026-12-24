@@ -30,6 +30,7 @@ import {
   hostBotCopyRevive,
   readHostBotCopies
 } from './host-bot-copy-operations'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
@@ -80,7 +81,7 @@ function useHostBotCopies(client: RpcClient | null, environmentId: string | null
       })
       .catch((failure: unknown) => {
         if (live) {
-          setError(failure instanceof Error ? failure.message : String(failure))
+          setError(errorMessage(failure))
         }
       })
     return () => {
@@ -213,7 +214,7 @@ export function MobileHostBotHistorySheet(props: {
   const settle = (failure: unknown) => {
     setBusy(false)
     if (failure) {
-      setActionError(failure instanceof Error ? failure.message : String(failure))
+      setActionError(errorMessage(failure))
       return
     }
     setOpenBotId(null)

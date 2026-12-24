@@ -7,6 +7,7 @@ import {
   type FleetHostResourceHistory
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import { fleetHostResourceHistoryRead } from './fleet-operations'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 const num = z.number().nullable()
 const Shape = z
@@ -67,7 +68,7 @@ export function useMobileFleetHostResourceHistory(
         if (live) {
           setState({
             kind: 'error',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
         }
       })

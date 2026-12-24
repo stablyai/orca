@@ -12,6 +12,7 @@ import type {
   SpaceReclaimScanResult
 } from '../../../src/shared/workspace-disk-space/space-reclaim-types'
 import { fleetHostReclaimApply, fleetHostReclaimScan } from './fleet-operations'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 // The host sizes every idle checkout on a first scan; the coordinator waits up to 10 minutes for it.
 const SCAN_TIMEOUT_MS = 11 * 60_000
@@ -30,7 +31,7 @@ export type FleetReclaimState =
 const LOADING: FleetReclaimState = { kind: 'loading' }
 
 function messageOf(failure: unknown): string {
-  return failure instanceof Error ? failure.message : String(failure)
+  return errorMessage(failure)
 }
 
 /** One host's reclaim list, scanned when opened and on pull; removals drop their row. */

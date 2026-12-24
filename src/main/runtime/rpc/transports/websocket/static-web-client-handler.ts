@@ -27,7 +27,11 @@ export const answerWithoutWebClient: RequestListener = (_request, response) => {
   writeHttpStatus(response, 404)
 }
 
-export function createStaticWebClientHandler(staticRoot: string): RequestListener {
+/** Without a static root, the plain 404 answer. */
+export function createStaticWebClientHandler(staticRoot: string | undefined): RequestListener {
+  if (!staticRoot) {
+    return answerWithoutWebClient
+  }
   const resolvedRoot = resolve(staticRoot)
   let files: ReadonlySet<string> | undefined
   try {

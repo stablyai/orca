@@ -15,6 +15,7 @@ import {
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-removal'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import { hostRemove } from './fleet-operations'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 /** The host sheet's "Remove host…", for a host that is not live. */
 export function removeHostActions(
@@ -110,7 +111,7 @@ export function MobileRemoveHostSheet({
       setState((s) => ({
         ...s,
         pending: false,
-        refusal: error instanceof Error ? error.message : String(error)
+        refusal: errorMessage(error)
       }))
     }
   }

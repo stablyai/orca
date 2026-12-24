@@ -7,6 +7,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 type MoveTarget = { id: string; name: string | null }
 
@@ -151,7 +152,7 @@ export function useMobileChatMove(args: {
       const warnings = workspaceMoveWarnings(reply.result)
       showToast(warnings.length > 0 ? `${moved}. ${warnings.join(' ')}` : moved)
     } catch (error) {
-      showToast(failed(error instanceof Error ? error.message : String(error)))
+      showToast(failed(errorMessage(error)))
     }
   }
   const actions: ActionSheetAction[] =

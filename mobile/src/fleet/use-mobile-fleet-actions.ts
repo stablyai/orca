@@ -27,6 +27,7 @@ import {
   queuedMoveAnswer,
   queuedMoveToast
 } from '../../../src/shared/orchestration/fleet-dashboard/fleet-queued-move'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 export type DrainPlan = {
   plan: { dispatchId: string; title: string | null; to: string | null; why: string | null }[]
@@ -84,7 +85,7 @@ export function useMobileFleetActions(
         await call(client)
         return true
       } catch (error) {
-        showToast(error instanceof Error ? error.message : String(error))
+        showToast(errorMessage(error))
         return false
       } finally {
         setBusy(false)
