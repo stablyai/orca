@@ -81,6 +81,8 @@ function mountPendingQuestion(loaded = false, superseded = false) {
     superseded ? Promise.resolve('superseded') : page.promise
   )
   const releaseHistory = vi.fn()
+  const finishQuestion = vi.fn()
+  const beginQuestionRetention = () => finishQuestion
   const view = renderHook(
     ({ visible }: { visible: boolean }) => {
       const scrollRef = useRef<HTMLDivElement>(null)
@@ -104,6 +106,7 @@ function mountPendingQuestion(loaded = false, superseded = false) {
         loadEarlier,
         holdHistory: noop,
         releaseHistory,
+        beginQuestionRetention,
         scrollRef,
         scrollMessageToTop: noop,
         readerLeavesEnd: noop,
@@ -114,7 +117,7 @@ function mountPendingQuestion(loaded = false, superseded = false) {
     },
     { initialProps: { visible: true } }
   )
-  return { ...view, loadEarlier, releaseHistory, page }
+  return { ...view, loadEarlier, releaseHistory, finishQuestion, page }
 }
 
 it('releases and reports the current question when two host reads are superseded', async () => {
@@ -123,7 +126,8 @@ it('releases and reports the current question when two host reads are superseded
   const chat = mountPendingQuestion(false, true)
   await waitFor(() => expect(chat.loadEarlier).toHaveBeenCalledTimes(2))
   await waitFor(() => expect(useBotItemQuestionChatTarget.getState().target).toBeNull())
-  expect(chat.releaseHistory).toHaveBeenCalledOnce()
+  expect(chat.releaseHistory).not.toHaveBeenCalled()
+  expect(chat.finishQuestion).toHaveBeenCalledExactlyOnceWith(false)
   expect(notice).toHaveBeenCalledOnce()
   chat.unmount()
   notice.mockRestore()

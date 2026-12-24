@@ -30,6 +30,29 @@ let latestRequest = 0
 let stopOwnershipWatch: (() => void) | undefined
 let targetTimeout: ReturnType<typeof setTimeout> | undefined
 let ownershipLoss: { target: BotItemQuestionChatTarget; release: () => void } | undefined
+let questionHistory:
+  | { target: BotItemQuestionChatTarget; finish: (landed: boolean) => void }
+  | undefined
+
+export function beginQuestionHistory(
+  target: BotItemQuestionChatTarget,
+  begin: () => (landed: boolean) => void
+): void {
+  if (questionHistory?.target === target) {
+    return
+  }
+  questionHistory?.finish(false)
+  questionHistory = { target, finish: begin() }
+}
+
+export function finishQuestionHistory(target: BotItemQuestionChatTarget, landed: boolean): void {
+  if (questionHistory?.target !== target) {
+    return
+  }
+  const current = questionHistory
+  questionHistory = undefined
+  current.finish(landed)
+}
 
 export function onQuestionOwnershipLoss(
   target: BotItemQuestionChatTarget,

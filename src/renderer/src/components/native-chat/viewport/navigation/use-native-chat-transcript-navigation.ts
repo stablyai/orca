@@ -55,6 +55,7 @@ export function useNativeChatNavigation({
   offerManualPaging,
   holdHistory,
   releaseHistory,
+  beginQuestionRetention,
   scrollRef,
   scrollMessageToTop,
   readerLeavesEnd,
@@ -83,6 +84,7 @@ export function useNativeChatNavigation({
   /** Keeps paged history loaded while the reader stays at the end. */
   holdHistory: () => void
   releaseHistory: () => void
+  beginQuestionRetention?: () => (landed: boolean) => void
   scrollRef: React.RefObject<HTMLDivElement | null>
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   readerLeavesEnd: () => void
@@ -97,11 +99,10 @@ export function useNativeChatNavigation({
     },
     [issue, nextRequestId]
   )
-  const questionHistory = { hold: holdHistory, release: releaseHistory }
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'bot-question') {
-        return botQuestionJumpStep(target, conversation, slots, request, questionHistory)
+        return botQuestionJumpStep(target, conversation, slots, request)
       }
       if (target.kind === 'item') {
         const pending = journalItems?.find((item) => item.itemId === target.id)?.body
@@ -260,7 +261,7 @@ export function useNativeChatNavigation({
     startHistoryJump,
     beginNavigation: abortNavigation,
     readerLeavesEnd,
-    releaseHistory,
+    beginQuestionRetention,
     returnToLive,
     conversation
   })

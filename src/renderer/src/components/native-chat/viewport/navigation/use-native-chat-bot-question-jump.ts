@@ -4,6 +4,8 @@ import { translate } from '@/i18n/i18n'
 import {
   useBotItemQuestionChatTarget,
   cancelBotItemQuestionOpen,
+  beginQuestionHistory,
+  finishQuestionHistory,
   onQuestionOwnershipLoss,
   claimBotItemQuestion,
   consumeBotItemQuestion
@@ -21,8 +23,7 @@ export function botQuestionJumpStep(
   target: Extract<NativeChatHistoryJumpTarget, { kind: 'bot-question' }>,
   conversation: readonly NativeChatMessage[],
   slots: readonly NativeChatTranscriptSlot[],
-  request: NativeChatNavigationRequest,
-  history: { hold: () => void; release: () => void }
+  request: NativeChatNavigationRequest
 ): 'page' | 'stop' | 'landed' {
   const active = useBotItemQuestionChatTarget.getState().target
   if (active?.requestId !== target.requestId) {
@@ -30,7 +31,6 @@ export function botQuestionJumpStep(
   }
   const message = botQuestionMessage(conversation, target.itemUid, target.questionId)
   if (!message) {
-    history.hold()
     return 'page'
   }
   const slot = slots[nativeChatSlotIndexOf(slots, message.id)]
@@ -50,21 +50,23 @@ export function botQuestionJumpStep(
     fromLink: true,
     highlight: true,
     botQuestion: { itemUid: target.itemUid, questionId: target.questionId },
-    onLanded: () => consumeBotItemQuestion(active),
-    onFailed: () => failQuestion(active, history.release)
+    onLanded: () => {
+      finishQuestionHistory(active, true)
+      consumeBotItemQuestion(active)
+    },
+    onFailed: () => failQuestion(active)
   })
   return 'landed'
 }
 
 function failQuestion(
-  target: NonNullable<ReturnType<typeof useBotItemQuestionChatTarget.getState>['target']>,
-  releaseHistory: () => void
+  target: NonNullable<ReturnType<typeof useBotItemQuestionChatTarget.getState>['target']>
 ): void {
   if (useBotItemQuestionChatTarget.getState().target !== target) {
     return
   }
+  finishQuestionHistory(target, false)
   cancelBotItemQuestionOpen()
-  releaseHistory()
   toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
 }
 
@@ -77,7 +79,7 @@ export function useNativeChatBotQuestionJump({
   startHistoryJump,
   beginNavigation,
   readerLeavesEnd,
-  releaseHistory,
+  beginQuestionRetention,
   returnToLive,
   conversation
 }: {
@@ -92,7 +94,7 @@ export function useNativeChatBotQuestionJump({
   ) => void
   beginNavigation: () => void
   readerLeavesEnd: () => void
-  releaseHistory: () => void
+  beginQuestionRetention?: () => (landed: boolean) => void
   returnToLive?: () => void
   conversation: readonly NativeChatMessage[]
 }): void {
@@ -119,23 +121,30 @@ export function useNativeChatBotQuestionJump({
     if (!target) {
       return
     }
-    const stopOwnership = onQuestionOwnershipLoss(target, releaseHistory)
+    const stopOwnership = onQuestionOwnershipLoss(target, () =>
+      finishQuestionHistory(target, false)
+    )
     const unsubscribe = useBotItemQuestionChatTarget.subscribe((state, previous) => {
       if (previous.target === target && state.target !== target) {
+        finishQuestionHistory(target, false)
         beginNavigation()
       }
     })
     return () => {
       stopOwnership()
       unsubscribe()
+      finishQuestionHistory(target, false)
     }
-  }, [beginNavigation, releaseHistory, target])
+  }, [beginNavigation, target])
   useEffect(() => {
     if (!target || started.current === target) {
       return
     }
     claimBotItemQuestion(target)
     beginNavigation()
+    if (beginQuestionRetention) {
+      beginQuestionHistory(target, beginQuestionRetention)
+    }
     readerLeavesEnd()
     if (returnToLive && !botQuestionMessage(conversation, target.itemUid, target.questionId)) {
       returnToLive()
@@ -159,7 +168,7 @@ export function useNativeChatBotQuestionJump({
           result === 'failed' ||
           result === 'budget-exhausted'
         ) {
-          failQuestion(target, releaseHistory)
+          failQuestion(target)
         }
       }
     )
@@ -168,7 +177,7 @@ export function useNativeChatBotQuestionJump({
     beginNavigation,
     readerLeavesEnd,
     startHistoryJump,
-    releaseHistory,
+    beginQuestionRetention,
     returnToLive,
     conversation
   ])
