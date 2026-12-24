@@ -230,6 +230,7 @@ export function AgentTerminalPreview({
           getSettings: () => settingsRef.current,
           getMacOptionAsAlt: () => macOptionAsAltRef.current,
           getTerminalInput: () => terminalInputRef.current,
+          getKnownHostPlatform: () => terminalInputRef.current?.knownHostPlatform ?? null,
           requestClose: () => onRequestCloseRef.current?.()
         })
         if (!standalone) {

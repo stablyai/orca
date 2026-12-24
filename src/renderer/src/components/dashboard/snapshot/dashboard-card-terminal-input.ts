@@ -6,7 +6,8 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
-  toSshExecutionHostId
+  toSshExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import '@/lib/workspace/ownership/connection-context'
@@ -17,10 +18,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { shouldDisableKittyKeyboardForTerminal } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { isLocalNativeWindowsConpty } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
-import {
-  resolveKnownTerminalInputHostPlatform,
-  resolveTerminalInputHostPlatform
-} from '@/components/terminal-pane/input/terminal-input-host-platform'
+import { resolveTerminalInputHostPlatformEvidence } from '@/components/terminal-pane/input/terminal-input-host-platform'
 import { resolveWindowsShiftEnterEncodingForPane } from '@/components/terminal-pane/input/keyboard/terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-enter'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
@@ -73,6 +71,19 @@ function withHydratedSlices(
   }
 }
 
+/** A paired server's pty can be relayed from its SSH target, whose OS is not the server's. */
+function runtimePtyExecutionHostId(
+  state: DashboardCardTerminalInputState,
+  worktreeId: string,
+  runtimeEnvironmentId: string
+): ExecutionHostId {
+  const worktreeHostId = getExecutionHostIdForWorktree(state, worktreeId)
+  return parseExecutionHostId(worktreeHostId)?.kind === 'ssh' &&
+    runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId) === runtimeEnvironmentId
+    ? worktreeHostId
+    : toRuntimeExecutionHostId(runtimeEnvironmentId)
+}
+
 /** Resolve host input facts through pane helpers’ pre-transport fallback; the board has no live PtyTransport. */
 export function resolveDashboardCardTerminalInput(
   partialState: Partial<DashboardCardTerminalInputState>,
@@ -95,19 +106,11 @@ export function resolveDashboardCardTerminalInput(
   const connectionId =
     sshPty?.connectionId ??
     (runtimeEnvironmentId ? null : getConnectionIdFromState(state, args.worktreeId))
-  const worktreeExecutionHostId = getExecutionHostIdForWorktree(state, args.worktreeId)
-  // Preserve SSH target identity when a paired server relays an SSH workspace; its OS can differ from the relay's.
-  const isMirroredRuntimeSsh =
-    runtimeEnvironmentId !== null &&
-    parseExecutionHostId(worktreeExecutionHostId)?.kind === 'ssh' &&
-    runtimeEnvironmentIdOrLocalUnlessTwin(state, args.worktreeId) === runtimeEnvironmentId
   const executionHostId = sshPty
     ? toSshExecutionHostId(sshPty.connectionId)
-    : isMirroredRuntimeSsh
-      ? worktreeExecutionHostId
-      : runtimeEnvironmentId
-        ? toRuntimeExecutionHostId(runtimeEnvironmentId)
-        : worktreeExecutionHostId
+    : runtimeEnvironmentId
+      ? runtimePtyExecutionHostId(state, args.worktreeId, runtimeEnvironmentId)
+      : getExecutionHostIdForWorktree(state, args.worktreeId)
   const windowsPtyContext = {
     userAgent: args.userAgent,
     osRelease: args.osRelease,
@@ -116,7 +119,7 @@ export function resolveDashboardCardTerminalInput(
     shellOverride: args.shellOverride,
     executionHostId
   }
-  const hostPlatformArgs = {
+  const platformEvidence = resolveTerminalInputHostPlatformEvidence({
     clientPlatform: args.clientPlatform,
     state,
     statuses: state.runtimeStatusByEnvironmentId,
@@ -134,18 +137,16 @@ export function resolveDashboardCardTerminalInput(
               ...(args.shellOverride ? { shellOverride: args.shellOverride } : {})
             }
     }
-  }
-  const hostPlatform = resolveTerminalInputHostPlatform(hostPlatformArgs)
-  const knownHostPlatform = resolveKnownTerminalInputHostPlatform(hostPlatformArgs)
+  })
   const protectedPaste = resolveProtectedMultilinePasteOptionsForAgentEvidence({
     isWindowsClient: args.clientPlatform === 'win32',
-    hostPlatform,
+    hostPlatform: platformEvidence.effective,
     foregroundAgent: state.paneForegroundAgentByPaneKey[args.paneKey]?.agent,
     entry: state.agentStatusByPaneKey.get(args.paneKey)
   })
   return {
-    hostPlatform,
-    knownHostPlatform,
+    hostPlatform: platformEvidence.effective,
+    knownHostPlatform: platformEvidence.known,
     localWindowsConpty: isLocalNativeWindowsConpty(windowsPtyContext),
     ...(args.osRelease === undefined ? {} : { osRelease: args.osRelease }),
     windowsShiftEnterEncoding: resolveWindowsShiftEnterEncodingForPane(state, args.paneKey),

@@ -26,6 +26,7 @@ export async function openKittyPane(
     managerRef: { current: null },
     paneKittyKeyboardModesRef: { current: new Map([[1, kittyModes]]) },
     settingsRef: { current: null },
+    getKnownHostPlatform: () => null,
     imeCompositionDisposablesRef: { current: new Map() },
     imeNativeTextForwarderDisposablesRef: { current: new Map() }
   })

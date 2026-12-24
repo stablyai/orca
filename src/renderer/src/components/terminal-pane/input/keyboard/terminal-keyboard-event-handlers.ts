@@ -1,3 +1,4 @@
+import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import type { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
@@ -15,8 +16,7 @@ import {
   isEditableTarget,
   matchFileSearchShortcut,
   matchSearchNavigate,
-  runTerminalSearchNavigation,
-  shouldYieldTerminalShortcutToTarget
+  runTerminalSearchNavigation
 } from './terminal-keyboard-shortcut-matching'
 import { dispatchTerminalShortcutAction } from './terminal-keyboard-action-dispatch'
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
@@ -49,12 +49,28 @@ type EventContext = KeyboardHandlersDeps & {
 
 export function createTerminalKeyboardEventHandlers(context: EventContext) {
   const {
+    tabId,
+    worktreeId,
     isWindows,
     shortcutPlatform,
     keyboardScopeRef,
     managerRef,
+    paneTransportsRef,
+    paneCwdRef,
+    fallbackCwd,
+    expandedPaneIdRef,
+    setExpandedPane,
+    restoreExpandedLayout,
+    refreshPaneSizes,
+    persistLayoutSnapshot,
+    toggleExpandPane,
+    setSearchOpen,
     focusSearchInput,
     onSearchSelectedText,
+    onRequestClosePane,
+    onClearPaneScrollback,
+    onSetTitle,
+    onClearPaneTitle,
     searchOpenRef,
     searchStateRef,
     paneKittyKeyboardModesRef,
@@ -70,7 +86,8 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     deferredNewlineSender,
     deferredChordSender,
     modifiedEnterChordOwner,
-    observedEnterKeydownTimeStamps
+    observedEnterKeydownTimeStamps,
+    getKeyboardSplitTelemetrySource
   } = context
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -201,23 +218,17 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       getModifierState: (key: string) => e.getModifierState(key)
     }
     const action = resolveShortcutEvent(shortcutEvent)
-    // Keep an already-claimed native shortcut out of xterm/PTY across mid-hold modifier, buffer, or selection changes.
-    if (
-      e.repeat &&
-      nativeOnlyShortcutTracker.isKeyArmed(e) &&
-      action?.type !== 'switchInputSource' &&
-      (!action ||
-        !shouldYieldTerminalShortcutToTarget(e, action.type, shortcutPlatform, keybindings))
-    ) {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      return
-    }
     if (!action) {
       return
     }
-    // Covering chat owns find, selection, scroll and input; focused pane controls keep Home/End navigation.
-    if (shouldYieldTerminalShortcutToTarget(e, action.type, shortcutPlatform, keybindings)) {
+    // Covering chat owns find and selection; the hidden terminal buffer is not the visible surface.
+    if (
+      isInsideNativeChatCover(e.target) &&
+      (action.type === 'toggleSearch' ||
+        action.type === 'selectAll' ||
+        action.type === 'copySelection' ||
+        keybindingMatchesAction('chat.find', e, shortcutPlatform, keybindings))
+    ) {
       return
     }
 
@@ -282,13 +293,38 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     }
 
     dispatchTerminalShortcutAction(action, e, manager, {
-      ...context,
+      tabId,
+      worktreeId,
+      fallbackCwd,
+      expandedPaneIdRef,
+      setExpandedPane,
+      restoreExpandedLayout,
+      refreshPaneSizes,
+      persistLayoutSnapshot,
+      toggleExpandPane,
+      setSearchOpen,
+      focusSearchInput,
+      searchOpenRef,
+      onRequestClosePane,
+      onClearPaneScrollback,
+      onSetTitle,
+      onClearPaneTitle,
+      paneTransportsRef,
+      paneCwdRef,
+      managerRef,
+      getKeyboardSplitTelemetrySource,
       armNativeOnlyShortcut: (event) => nativeOnlyShortcutTracker.armKeyDown(event)
     })
   }
 
+  const { onKeyUp, onNativeOnlyShortcutCompanion, onNativeOnlyBeforeInput, onNativeOnlyBlur } =
+    createTerminalKeyboardReleaseHandlers(context)
+
   return {
     onKeyDown,
-    ...createTerminalKeyboardReleaseHandlers(context)
+    onKeyUp,
+    onNativeOnlyShortcutCompanion,
+    onNativeOnlyBeforeInput,
+    onNativeOnlyBlur
   }
 }

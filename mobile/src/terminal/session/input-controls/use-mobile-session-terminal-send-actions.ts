@@ -22,6 +22,7 @@ import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismiss
 import type { MobileSessionTerminalWebviewModel } from '../use-mobile-session-terminal-webview'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
+import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { classifyPredictiveInput } from '../../../../../src/shared/terminal/predictive-echo/policy'
 
 export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminalWebviewModel) {
@@ -51,9 +52,11 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     canSend,
     scheduleDelayedAction,
     showToast,
-    terminalScrollOnUserInput
+    terminalScrollOnUserInput,
+    worktreeHostId
   } = scope
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
+  const isSshWorkspace = parseExecutionHostId(worktreeHostId)?.kind === 'ssh'
   const predictiveSeqRef = useRef(0)
   const TERMINAL_KEYBOARD_DISMISS_ACTION_SHEET_FALLBACK_MS = 450
 
@@ -117,7 +120,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       bytes: encodeTerminalKeyForModes(
         input.bytes,
         ptyModesRef.current.get(targetHandle),
-        hostPlatform
+        hostPlatform,
+        isSshWorkspace
       )
     }
     const accessoryCommit = await handleLiveInputAccessoryBytes(encoded)
@@ -169,7 +173,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       const text = encodeTerminalKeyForModes(
         normalizeTerminalTextInput(bytes),
         ptyModesRef.current.get(handle),
-        hostPlatform
+        hostPlatform,
+        isSshWorkspace
       )
       if (text.length === 0) {
         return false
@@ -241,7 +246,14 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
         }
       )
     },
-    [hostPlatform, sendTerminalOrderedInput, showToast, terminalRefs, terminalScrollOnUserInput]
+    [
+      hostPlatform,
+      isSshWorkspace,
+      sendTerminalOrderedInput,
+      showToast,
+      terminalRefs,
+      terminalScrollOnUserInput
+    ]
   )
   sendLiveTerminalInputRef.current = sendLiveTerminalInput
 

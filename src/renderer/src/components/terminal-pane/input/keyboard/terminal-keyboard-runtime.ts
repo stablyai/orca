@@ -22,7 +22,6 @@ import { createTerminalImeDeferredChordSender } from '../ime/terminal-ime-deferr
 import {
   sendCapturedTerminalInput,
   requestCapturedTerminalReconfirmation,
-  scrollTerminalToBottomOnShortcutInput,
   type TerminalCapturedInputBinding
 } from '../paste/terminal-captured-input-dispatch'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
@@ -36,17 +35,13 @@ import { resolveKittyCmdArrowEncodingForPane } from './terminal-command-arrow'
 import { resolveCtrlDeleteEncodingForPane } from './terminal-ctrl-delete'
 import { titleHasExplicitAgentIdentity } from '../../titles/title-agent-identity'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  resolveKnownTerminalInputHostPlatform,
-  resolveTerminalInputHostPlatform
-} from '../terminal-input-host-platform'
+import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import {
   isTerminalPaneLocalWindowsConpty,
   isTerminalPaneWindowsCmdPrompt
 } from '../../host-state/terminal-pane-local-windows-conpty'
 import { keyboardEventBelongsToScope } from './terminal-keyboard-scope'
 import { isEditableTarget } from './terminal-keyboard-shortcut-matching'
-import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { resolveTerminalShortcutAction as resolveTerminalKeyboardShortcutAction } from './terminal-shortcut-policy'
 import { createTerminalNativeOnlyShortcutTracker } from './terminal-native-only-shortcut'
 
@@ -152,20 +147,21 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     fallbackCwd,
     transport: paneTransportsRef.current.get(pane.id) ?? null
   })
-  const getActivePaneHostPlatformArgs = () => ({
-    clientPlatform: shortcutPlatform,
-    state: useAppStore.getState(),
-    statuses: readRuntimeStatuses(),
-    worktreeId,
-    transport: paneTransportsRef.current.get(getActivePane()?.id ?? -1) ?? null
-  })
-  const getActivePaneHostPlatform = (): NodeJS.Platform =>
-    resolveTerminalInputHostPlatform(getActivePaneHostPlatformArgs())
-  const getKnownActivePaneHostPlatform = (): NodeJS.Platform | null =>
-    resolveKnownTerminalInputHostPlatform(getActivePaneHostPlatformArgs())
   const isLocalWindowsConptyPane = (): boolean => {
     const pane = getActivePane()
     return pane ? isTerminalPaneLocalWindowsConpty(getConptyArgs(pane)) : false
+  }
+  const isActivePaneWindowsTerminalHost = (): boolean => {
+    const pane = getActivePane()
+    return (
+      resolveTerminalInputHostPlatform({
+        clientPlatform: shortcutPlatform,
+        state: useAppStore.getState(),
+        statuses: readRuntimeStatuses(),
+        worktreeId,
+        transport: pane ? (paneTransportsRef.current.get(pane.id) ?? null) : null
+      }) === 'win32'
+    )
   }
   const isWindowsCmdPromptPane = (): boolean => {
     const pane = getActivePane()
@@ -174,28 +170,38 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
           ...getConptyArgs(pane),
           paneKey: makePaneKey(tabId, pane.leafId),
           isAlternateBuffer: pane.terminal.buffer.active.type === 'alternate',
-          isWindowsTerminalHost: getActivePaneHostPlatform() === 'win32'
+          isWindowsTerminalHost: isActivePaneWindowsTerminalHost()
         })
       : false
   }
-  const withPaneConptyContext = <T>(
-    fallback: T,
-    resolve: (state: ReturnType<typeof useAppStore.getState>, paneKey: string, title?: string) => T
-  ): T => {
+  const getPaneConptyContext = () => {
     const pane = getActivePane()
     if (!pane) {
-      return fallback
+      return null
     }
     const state = useAppStore.getState()
-    const title = isLocalWindowsConptyPane()
-      ? readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tabId, pane.id)
-      : undefined
-    return resolve(state, makePaneKey(tabId, pane.leafId), title)
+    return {
+      state,
+      paneKey: makePaneKey(tabId, pane.leafId),
+      title: isLocalWindowsConptyPane()
+        ? readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tabId, pane.id)
+        : undefined
+    }
+  }
+  const getActivePaneWindowsShiftEnterEncoding = () => {
+    const ctx = getPaneConptyContext()
+    return ctx
+      ? resolveWindowsShiftEnterEncodingForPane(ctx.state, ctx.paneKey, ctx.title)
+      : ('alt-enter' as const)
   }
   const getKittyKeyboardFlagsActivePane = (): number =>
     paneKittyKeyboardModesRef?.current.get(getActivePane()?.id ?? -1)?.flags ?? 0
   const getModifyOtherKeysActivePane = (): number =>
     paneKittyKeyboardModesRef?.current.get(getActivePane()?.id ?? -1)?.modifyOtherKeys ?? 0
+  const hasActivePaneCtrlEnterCsiUAuthority = (): boolean => {
+    const ctx = getPaneConptyContext()
+    return ctx ? hasCtrlEnterCsiUAuthorityForPane(ctx.state, ctx.paneKey, ctx.title) : false
+  }
   const isActivePaneNonAgentFullScreen = (): boolean => {
     const pane = getActivePane()
     if (pane?.terminal.buffer.active.type !== 'alternate') {
@@ -231,22 +237,17 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       isLocalWindowsConptyPane,
       getKittyKeyboardFlagsActivePane,
       getLayoutCharacterForCode,
-      () => withPaneConptyContext('alt-enter' as const, resolveWindowsShiftEnterEncodingForPane),
-      () => getActivePaneHostPlatform() === 'win32',
+      getActivePaneWindowsShiftEnterEncoding,
+      isActivePaneWindowsTerminalHost,
       terminalShortcutPolicy,
-      () => withPaneConptyContext(false, hasCtrlEnterCsiUAuthorityForPane),
+      hasActivePaneCtrlEnterCsiUAuthority,
       getModifyOtherKeysActivePane,
       isActivePaneNonAgentFullScreen,
       isWindowsCmdPromptPane,
       () => resolveCtrlDeleteEncodingForPane(useAppStore.getState(), tabId, getActivePane()),
-      () => resolveKittyCmdArrowEncodingForPane(useAppStore.getState(), tabId, getActivePane()),
-      () => getKnownActivePaneHostPlatform() === 'darwin',
-      () => getActivePane()?.terminal.buffer.active.type === 'alternate'
+      () => resolveKittyCmdArrowEncodingForPane(useAppStore.getState(), tabId, getActivePane())
     )
-  const createCapturedInputSender = (
-    pane: Pick<ManagedPane, 'id' | 'leafId' | 'terminal'>,
-    data: string
-  ) => {
+  const createCapturedInputSender = (pane: { id: number; leafId: string }, data: string) => {
     const capturedTransport = paneTransportsRef.current.get(pane.id)
     const capturedPtyId = capturedTransport?.getPtyId() ?? null
     const capturedBinding = panePtyBindingsRef.current.get(pane.id) as
@@ -272,7 +273,6 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       })
       if (sent) {
         recordTerminalUserInputForLeaf(tabId, pane.leafId)
-        scrollTerminalToBottomOnShortcutInput(pane.terminal)
         if (overrideData === TERMINAL_KITTY_SHIFT_ENTER_INPUT) {
           requestCapturedTerminalReconfirmation(
             panePtyBindingsRef.current.get(pane.id),

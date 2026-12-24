@@ -6,6 +6,7 @@ import { installTerminalImeNativeTextForwarder } from '@/components/terminal-pan
 export type PreviewImeBridge = {
   /** True when the forwarder owns this keydown, so xterm must not encode it. */
   claimKeyEvent: (event: KeyboardEvent) => boolean
+  isCompositionPending: () => boolean
   dispose: () => void
 }
 
@@ -33,6 +34,7 @@ export function installPreviewImeBridge(
   })
   return {
     claimKeyEvent: (event) => forwarder?.claimKeyEvent(event) ?? false,
+    isCompositionPending: () => forwarder?.isCompositionPending() ?? false,
     dispose: () => {
       forwarder?.dispose()
       compositionTracker?.dispose()

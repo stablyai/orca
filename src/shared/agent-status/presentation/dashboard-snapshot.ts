@@ -145,7 +145,7 @@ export type DashboardCard = {
 export type DashboardCardTerminalInput = {
   /** Platform executing the pty; picks the host-side byte encodings. */
   hostPlatform: NodeJS.Platform
-  /** Positively known PTY host OS, or null when a remote/SSH host platform is unverified; optional for older snapshots. */
+  /** OS the pty is proven to run on; null while a remote host has not reported it. */
   knownHostPlatform?: NodeJS.Platform | null
   /** Local native Windows ConPTY, where PSReadLine binds Ctrl+←/→ itself. */
   localWindowsConpty: boolean

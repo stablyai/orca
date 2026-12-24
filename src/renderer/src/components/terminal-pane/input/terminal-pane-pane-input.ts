@@ -8,6 +8,7 @@ import {
   createTerminalImePendingCandidateKeyReleases,
   shouldApplyTerminalImePendingCandidateKeyRelease
 } from './ime/terminal-ime-candidate-key-release-guard'
+import { hasPendingTerminalImeComposition } from './ime/terminal-ime-composition-route'
 import { installTerminalImeCompositionTracker } from './ime/terminal-ime-composition-tracker'
 import { installTerminalImeComposerPlaceholderMask } from './ime/terminal-ime-composer-placeholder-mask'
 import { createTerminalKittyOrphanKeyupGuard } from './keyboard/terminal-kitty-orphan-keyup-guard'
@@ -15,6 +16,7 @@ import {
   encodeKittyUnidentifiedSpaceRelease,
   resolveKittyUnidentifiedSpacePress
 } from './keyboard/terminal-kitty-unidentified-space'
+import { resolveMacHostHomeEndInput } from './keyboard/terminal-home-end'
 import { installTerminalImeNativeTextForwarder } from './ime/terminal-ime-native-text-forwarder'
 import { installTerminalIosHangulPreedit } from './ime/terminal-ios-hangul-preedit'
 import { createTerminalIosHangulPreeditRenderer } from './ime/terminal-ios-hangul-preedit-overlay'
@@ -46,6 +48,7 @@ type PaneInputContext = {
   managerRef: React.RefObject<PaneManager | null>
   paneKittyKeyboardModesRef: UseTerminalPaneLifecycleDeps['paneKittyKeyboardModesRef']
   settingsRef: React.RefObject<Record<string, unknown> | null | undefined>
+  getKnownHostPlatform: () => NodeJS.Platform | null
   imeCompositionDisposablesRef: React.RefObject<Map<number, IDisposable>>
   imeNativeTextForwarderDisposablesRef: React.RefObject<Map<number, IDisposable>>
 }
@@ -56,6 +59,7 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
     managerRef,
     paneKittyKeyboardModesRef,
     settingsRef,
+    getKnownHostPlatform,
     imeCompositionDisposablesRef,
     imeNativeTextForwarderDisposablesRef
   } = context
@@ -101,7 +105,7 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
           sendInput: (data) => pane.terminal.input(data),
           getKittyKeyboardFlags
         })
-      : { claimKeyEvent: () => false, dispose: () => undefined }
+      : { claimKeyEvent: () => false, isCompositionPending: () => false, dispose: () => undefined }
   imeNativeTextForwarderDisposablesRef.current.set(pane.id, imeNativeTextForwarder)
 
   const kittyOrphanKeyupGuard = createTerminalKittyOrphanKeyupGuard()
@@ -186,6 +190,17 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       if (jisYenInput.type === 'input') {
         pane.terminal.input(jisYenInput.data)
       }
+      return false
+    }
+    const homeEndInput = resolveMacHostHomeEndInput(event, {
+      kittyKeyboardFlags: getKittyKeyboardFlags(),
+      compositionPending: hasPendingTerminalImeComposition(pane.terminal.element),
+      getKnownHostPlatform
+    })
+    if (homeEndInput) {
+      event.preventDefault()
+      event.stopPropagation()
+      pane.terminal.input(homeEndInput)
       return false
     }
     if (

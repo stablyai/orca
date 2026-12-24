@@ -106,27 +106,6 @@ export function dispatchTerminalShortcutAction(
     }
     return
   }
-  if (action.type === 'scrollViewport') {
-    // Consume repeats and arm keyup suppression so scroll chords never leak bytes into Kitty or the shell.
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    if (!event.repeat) {
-      armNativeOnlyShortcut(event)
-      const pane = manager.getActivePane() ?? manager.getPanes()[0]
-      if (!pane) {
-        return
-      }
-      if (action.position === 'top') {
-        markTerminalPinnedViewport(pane.terminal)
-        pane.terminal.scrollToLine(0)
-      } else {
-        markTerminalFollowOutput(pane.terminal)
-        pane.terminal.scrollToBottom()
-      }
-      syncTerminalScrollIntentFromViewport(pane.terminal)
-    }
-    return
-  }
   if (event.repeat) {
     return
   }
@@ -147,6 +126,23 @@ export function dispatchTerminalShortcutAction(
     if (pane) {
       onClearPaneScrollback(pane)
     }
+    return
+  }
+  if (action.type === 'scrollViewport') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const pane = manager.getActivePane() ?? manager.getPanes()[0]
+    if (!pane) {
+      return
+    }
+    if (action.position === 'top') {
+      markTerminalPinnedViewport(pane.terminal)
+      pane.terminal.scrollToLine(0)
+    } else {
+      markTerminalFollowOutput(pane.terminal)
+      pane.terminal.scrollToBottom()
+    }
+    syncTerminalScrollIntentFromViewport(pane.terminal)
     return
   }
   if (action.type === 'focusPane') {

@@ -49,13 +49,32 @@ type TerminalInputHostPlatformArgs = {
     | null
 }
 
-/** Resolve the PTY host platform only when positively known; returns null for unverified SSH or remote runtimes. */
-export function resolveKnownTerminalInputHostPlatform(
+type TerminalInputHostPlatformEvidence = {
+  /** Null until the SSH target or paired server reports its OS. */
+  known: NodeJS.Platform | null
+  /** `known`, or the platform assumed while it is unreported. */
+  effective: NodeJS.Platform
+}
+
+function platformEvidence(
+  known: NodeJS.Platform | null,
+  assumed: NodeJS.Platform
+): TerminalInputHostPlatformEvidence {
+  return { known, effective: known ?? assumed }
+}
+
+export function resolveTerminalInputHostPlatform(
   args: TerminalInputHostPlatformArgs
-): NodeJS.Platform | null {
+): NodeJS.Platform {
+  return resolveTerminalInputHostPlatformEvidence(args).effective
+}
+
+export function resolveTerminalInputHostPlatformEvidence(
+  args: TerminalInputHostPlatformArgs
+): TerminalInputHostPlatformEvidence {
   const authoritativePlatform = args.transport?.getRemotePlatform?.()
   if (authoritativePlatform) {
-    return authoritativePlatform
+    return platformEvidence(authoritativePlatform, authoritativePlatform)
   }
   const transportConnectionId = args.transport?.getConnectionId?.()
   const connectionId =
@@ -63,7 +82,8 @@ export function resolveKnownTerminalInputHostPlatform(
       ? getConnectionIdFromState(args.state, args.worktreeId)
       : transportConnectionId
   if (connectionId) {
-    return sshTargetRemotePlatform(args.state, connectionId, null)
+    // Why: only an SSH-owner report may enable Windows-specific input encoding; client OS is unrelated.
+    return platformEvidence(sshTargetRemotePlatform(args.state, connectionId, null), 'linux')
   }
 
   // The live binding retains its spawn-time runtime even if workspace host selection changes.
@@ -73,64 +93,40 @@ export function resolveKnownTerminalInputHostPlatform(
     (ptyId ? getRemoteRuntimePtyEnvironmentId(ptyId) : null)
   const transportExecutionHost = parseExecutionHostId(args.transport?.getExecutionHostId?.())
   if (runtimeEnvironmentId && transportExecutionHost?.kind === 'ssh') {
-    return sshTargetRemotePlatform(
-      args.state,
-      transportExecutionHost.targetId,
-      runtimeEnvironmentId
+    return platformEvidence(
+      sshTargetRemotePlatform(args.state, transportExecutionHost.targetId, runtimeEnvironmentId),
+      'linux'
     )
   }
   if (runtimeEnvironmentId) {
-    return runtimeHostPlatform(args.statuses, runtimeEnvironmentId)
+    return platformEvidence(
+      runtimeHostPlatform(args.statuses, runtimeEnvironmentId),
+      args.clientPlatform
+    )
   }
   const localSessionMetadata = args.transport?.getLocalSessionMetadata?.()
   if (ptyId !== null && localSessionMetadata != null) {
     const isWslSession =
       isWslUncPath(localSessionMetadata.cwd ?? '') ||
       isWslShellOverride(localSessionMetadata.shellOverride)
-    return args.clientPlatform === 'win32' && isWslSession ? 'linux' : args.clientPlatform
+    const localPlatform =
+      args.clientPlatform === 'win32' && isWslSession ? 'linux' : args.clientPlatform
+    return platformEvidence(localPlatform, localPlatform)
   }
 
   const host = parseExecutionHostId(getExecutionHostIdForWorktree(args.state, args.worktreeId))
   if (host?.kind === 'ssh') {
     const ownerEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(args.state, args.worktreeId)
-    return sshTargetRemotePlatform(args.state, host.targetId, ownerEnvironmentId)
+    return platformEvidence(
+      sshTargetRemotePlatform(args.state, host.targetId, ownerEnvironmentId),
+      'linux'
+    )
   }
   if (host?.kind === 'runtime') {
-    return runtimeHostPlatform(args.statuses, host.environmentId)
+    return platformEvidence(
+      runtimeHostPlatform(args.statuses, host.environmentId),
+      args.clientPlatform
+    )
   }
-  return args.clientPlatform
-}
-
-export function resolveTerminalInputHostPlatform(
-  args: TerminalInputHostPlatformArgs
-): NodeJS.Platform {
-  const known = resolveKnownTerminalInputHostPlatform(args)
-  if (known) {
-    return known
-  }
-  // Why: only an SSH-owner report may enable Windows-specific input encoding; client OS is unrelated.
-  const transportConnectionId = args.transport?.getConnectionId?.()
-  const connectionId =
-    transportConnectionId === undefined
-      ? getConnectionIdFromState(args.state, args.worktreeId)
-      : transportConnectionId
-  if (connectionId) {
-    return 'linux'
-  }
-  const ptyId = args.transport?.getPtyId?.() ?? null
-  const runtimeEnvironmentId =
-    args.transport?.getRuntimeEnvironmentId?.() ??
-    (ptyId ? getRemoteRuntimePtyEnvironmentId(ptyId) : null)
-  const transportExecutionHost = parseExecutionHostId(args.transport?.getExecutionHostId?.())
-  if (runtimeEnvironmentId && transportExecutionHost?.kind === 'ssh') {
-    return 'linux'
-  }
-  if (runtimeEnvironmentId) {
-    return args.clientPlatform
-  }
-  const host = parseExecutionHostId(getExecutionHostIdForWorktree(args.state, args.worktreeId))
-  if (host?.kind === 'ssh') {
-    return 'linux'
-  }
-  return args.clientPlatform
+  return platformEvidence(args.clientPlatform, args.clientPlatform)
 }
