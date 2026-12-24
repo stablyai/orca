@@ -16,11 +16,7 @@ import {
 } from './runtime-agent-terminal-startup'
 import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
 import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
-import {
-  firstSizeFor,
-  type FirstSize,
-  type FirstSizePane
-} from '../../../ipc/pty/delivery/pty-first-size'
+import { firstSizeFor, type FirstSize, type FirstSizePane } from '../../../pty/pane/pty-first-size'
 import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
