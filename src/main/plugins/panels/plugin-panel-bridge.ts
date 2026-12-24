@@ -34,13 +34,11 @@ import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-p
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
-import {
-  pluginFrameEventPayload,
-  pluginFrameWorkspaceContext
-} from '../workers/host-api/plugin-workspace-projection'
+import { pluginFrameEventPayload } from '../workers/host-api/plugin-workspace-projection'
 
 type PushChannel = {
   pluginKey: string
+  windowKey: string | null
   deliver: (push: PluginPanelPush) => void
 }
 
@@ -78,14 +76,29 @@ export class PluginPanelBridge {
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
   private readonly replays = new Map<string, Set<PluginEventName>>()
+  private workspaceReplayHandler: ((windowKey: string | null, panelId: string) => void) | null =
+    null
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
+  setWorkspaceReplayHandler(
+    handler: ((windowKey: string | null, panelId: string) => void) | null
+  ): void {
+    this.workspaceReplayHandler = handler
+  }
+
   /** A renderer listens to one open panel; the returned function stops it. */
-  open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
-    const channel: PushChannel = { pluginKey, deliver }
+  open(
+    caller: PluginPanelCaller,
+    pluginKey: string,
+    deliver: PushChannel['deliver'],
+    options?: { webContentsId?: number }
+  ): () => void {
+    const windowKey =
+      this.deps.runtimeDelegate?.()?.windowKeyForWebContents?.(options?.webContentsId) ?? null
+    const channel: PushChannel = { pluginKey, windowKey, deliver }
     this.channels.set(caller.id, channel)
-    void this.replay(caller.id)
+    this.triggerReplay(caller.id)
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
@@ -119,35 +132,55 @@ export class PluginPanelBridge {
       const owed = this.replays.get(panelId) ?? new Set<PluginEventName>()
       owed.add(event)
       this.replays.set(panelId, owed)
-      void this.replay(panelId)
+      this.triggerReplay(panelId)
     }
   }
 
-  /** Delivers the current state for each subscription still owed it, once the channel is open. */
-  private async replay(panelId: string): Promise<void> {
+  /** Hands owed initial replays to the serialized watcher, or reads directly when standalone. */
+  private triggerReplay(panelId: string): void {
     const channel = this.channels.get(panelId)
     const owed = this.replays.get(panelId)
-    const delegate = this.deps.runtimeDelegate?.()
-    if (!channel || !owed || !delegate) {
+    if (!channel || !owed) {
       return
     }
     this.replays.delete(panelId)
-    for (const event of owed) {
-      const { context } = (await readPluginWorkspaceChange(delegate)).change
-      const payload = { context: pluginFrameWorkspaceContext(context) }
-      if (
-        this.channels.get(panelId) === channel &&
-        this.subscriptions.get(panelId)?.has(event) &&
-        pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
-      ) {
-        channel.deliver({ kind: 'event', event, payload })
-      }
+    if (!owed.has('workspace.changed')) {
+      return
+    }
+    if (this.workspaceReplayHandler) {
+      this.workspaceReplayHandler(channel.windowKey, panelId)
+      return
+    }
+    void this.fallbackWorkspaceReplay(panelId, channel)
+  }
+
+  private async fallbackWorkspaceReplay(panelId: string, channel: PushChannel): Promise<void> {
+    const delegate = this.deps.runtimeDelegate?.()
+    if (!delegate) {
+      return
+    }
+    const { change } = await readPluginWorkspaceChange(delegate, channel.windowKey ?? undefined)
+    if (this.channels.get(panelId) === channel) {
+      this.publishEvent('workspace.changed', change, { panelId })
     }
   }
 
   /** Whether an open panel subscribed to `event`. */
   hasSubscribers(event: PluginEventName): boolean {
     return [...this.channels.keys()].some((panelId) => this.subscriptions.get(panelId)?.has(event))
+  }
+
+  /** Open subscribed panel ids grouped by hosting window (`null` = main window). */
+  subscribedPanelsByWindow(event: PluginEventName): Map<string | null, Set<string>> {
+    const byWindow = new Map<string | null, Set<string>>()
+    for (const [panelId, channel] of this.channels) {
+      if (this.subscriptions.get(panelId)?.has(event)) {
+        const ids = byWindow.get(channel.windowKey) ?? new Set<string>()
+        ids.add(panelId)
+        byWindow.set(channel.windowKey, ids)
+      }
+    }
+    return byWindow
   }
 
   async request(request: PluginPanelRequest): Promise<PluginJsonValue> {
@@ -219,9 +252,12 @@ export class PluginPanelBridge {
   }
 
   /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
-  /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
-  publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
-    // Why: payloads are bounded projections, so a malformed one never reaches a panel.
+  /** Returns how many open panels heard it; `only` limits by plugin, window, and/or panel. */
+  publishEvent(
+    event: PluginEventName,
+    raw: unknown,
+    only?: { pluginKey?: string; windowKey?: string | null; panelId?: string }
+  ): number {
     const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
     if (!projected.success) {
       return 0
@@ -230,7 +266,9 @@ export class PluginPanelBridge {
     let delivered = 0
     for (const [panelId, channel] of this.channels) {
       if (
-        (!only || channel.pluginKey === only.pluginKey) &&
+        (only?.panelId === undefined || panelId === only.panelId) &&
+        (only?.pluginKey === undefined || channel.pluginKey === only.pluginKey) &&
+        (only?.windowKey === undefined || channel.windowKey === only.windowKey) &&
         this.subscriptions.get(panelId)?.has(event) === true &&
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))

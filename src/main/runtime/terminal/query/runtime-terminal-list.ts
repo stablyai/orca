@@ -5,7 +5,10 @@ import type {
   RuntimeTerminalListResult,
   RuntimeTerminalSummary
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { PtyControllerInventory } from '../lifecycle/runtime-pty-controller-contract'
 import type { ResolvedWorktreeSnapshot } from '../../workspaces/catalog/runtime-resolved-worktree-cache'
 import type {
@@ -77,6 +80,8 @@ export class RuntimeTerminalList {
        *  teammate's own in their agent's Home, for them. */
       takes?: (filedIn: string) => boolean
       alternateScreenGridPreviews?: boolean
+      /** Restricts returned rows to one execution host before applying `limit`. */
+      executionHostId?: string
     }
   ): Promise<RuntimeTerminalListResult> {
     const takes = opts.takes ?? ((filedIn: string) => windowOwns(filedIn))
@@ -179,9 +184,15 @@ export class RuntimeTerminalList {
       terminals.push(this.deps.buildPtySummary(pty, worktreesById))
     }
     const requestedHandles = opts.handles ? new Set(opts.handles) : null
-    const matching = requestedHandles
-      ? terminals.filter((terminal) => requestedHandles.has(terminal.handle))
-      : terminals
+    const requiredHostId = opts.executionHostId
+    const matching = terminals.filter(
+      (terminal) =>
+        (!requestedHandles || requestedHandles.has(terminal.handle)) &&
+        (!requiredHostId ||
+          (terminal.executionHostId !== undefined
+            ? terminal.executionHostId === requiredHostId
+            : requiredHostId === LOCAL_EXECUTION_HOST_ID))
+    )
     // Grid reads cost per pane, so only the returned rows of a preview-wanting list pay them.
     const returned = matching.slice(0, limit)
     const listed = opts.alternateScreenGridPreviews

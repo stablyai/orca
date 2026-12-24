@@ -20,19 +20,42 @@ import {
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
+export type PluginHostListedTerminal = PluginListedTerminal & { executionHostId?: string }
+
+/** Filters listed terminals by execution host so twin raw IDs never cross hosts. */
+export function terminalMatchesHost(
+  row: { executionHostId?: string },
+  hostId: string | undefined
+): boolean {
+  if (!hostId) {
+    return true
+  }
+  if (row.executionHostId !== undefined) {
+    return row.executionHostId === hostId
+  }
+  // Fail closed for remote workspaces; allow unattributed rows only on local.
+  return hostId === 'local'
+}
+
 export type PluginRuntimeDelegate = {
-  resolveActiveWorktreeContext(): Promise<{
+  resolveActiveWorktreeContext(windowKey?: string): Promise<{
     worktreeId: string
     identityKey?: string
+    hostId?: string
+    terminalsUnavailable?: boolean
     path: string
     branch: string
     displayName: string
   } | null>
+  /** Desktop main only: maps a calling frame's WebContents to its non-main full window key. */
+  windowKeyForWebContents?(webContentsId: number | undefined): string | null
+  /** Desktop main only: stable target key for a secondary window's active workspace (`null` when empty). */
+  windowTargetKey?(windowKey: string): string | null
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
-    opts?: { includeVisualLayouts?: boolean }
-  ): Promise<{ terminals: PluginListedTerminal[] }>
+    opts?: { includeVisualLayouts?: boolean; executionHostId?: string }
+  ): Promise<{ terminals: PluginHostListedTerminal[] }>
   sendTerminal(
     handle: string,
     action: { text?: string; enter?: boolean },
@@ -79,8 +102,9 @@ export function bindPluginHostServices(input: {
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
-    resolveActiveWorktreeContext: async () => {
-      const context = await delegate.resolveActiveWorktreeContext()
+    resolveActiveWorktreeContext: async (callerWebContentsId) => {
+      const windowKey = delegate.windowKeyForWebContents?.(callerWebContentsId) ?? undefined
+      const context = await delegate.resolveActiveWorktreeContext(windowKey)
       if (!context) {
         return null
       }
@@ -89,17 +113,22 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        ...(context.hostId ? { hostId: context.hostId } : {}),
+        ...(context.terminalsUnavailable ? { terminalsUnavailable: true } : {}),
         branch: context.branch,
         displayName: context.displayName
       }
     },
-    listWorktreeTerminals: async (worktreeId) => {
+    listWorktreeTerminals: async (worktreeId, hostId) => {
       const result = await delegate.listTerminals(
         `id:${worktreeId}`,
         PLUGIN_WORKSPACE_TERMINAL_LIMIT,
-        { includeVisualLayouts: false }
+        { includeVisualLayouts: false, ...(hostId ? { executionHostId: hostId } : {}) }
       )
-      return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
+      return result.terminals
+        .filter((row) => terminalMatchesHost(row, hostId))
+        .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+        .map(pluginWorkspaceTerminal)
     },
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {

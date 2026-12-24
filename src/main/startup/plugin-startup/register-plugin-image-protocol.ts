@@ -16,9 +16,11 @@ import {
   createPluginAgentStatusForwarder,
   watchPluginWorkspaceContext
 } from '../../plugins/runtime/plugin-runtime-binding'
+import { pluginServiceWorkspaceChangeEvents } from '../../plugins/runtime/plugin-workspace-context-watcher'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
-import { mainWindow } from '../../window/app-window-registry'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { mainWindow, windowOfSender } from '../../window/app-window-registry'
 import { mainProcessState as state } from '../main-process-state'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { bindDesktopPluginNotices } from './desktop-plugin-notices'
@@ -66,6 +68,16 @@ export function registerPluginImageProtocol(
   }
 }
 
+function secondaryPluginWindowKey(webContentsId: number | undefined): string | null {
+  if (webContentsId === undefined) {
+    return null
+  }
+  const entry = windowOfSender({ id: webContentsId, isDestroyed: () => false })
+  return entry && entry.trust === 'full' && entry.windowKey !== MAIN_WINDOW_KEY
+    ? entry.windowKey
+    : null
+}
+
 export function bindMainProcessPluginRuntimeAndEvents(input: {
   pluginService: PluginService
   runtime: OrcaRuntimeService
@@ -85,7 +97,8 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     agentHookServer,
     undefined,
     undefined,
-    registerRollback
+    registerRollback,
+    secondaryPluginWindowKey
   )
   registerRollback(() => {
     setPluginServiceForRpc(null)
@@ -111,9 +124,10 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
   registerRollback(
     watchPluginWorkspaceContext({
       delegate: pluginDelegate,
-      events: pluginService,
+      events: pluginServiceWorkspaceChangeEvents(pluginService),
       onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-      onStateWritten: (listener) => store.onStateWritten(listener)
+      onStateWritten: (listener) => store.onStateWritten(listener),
+      onWindowOwnershipChanged: (listener) => runtime.windowOwnership.onStateChanged(listener)
     })
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
