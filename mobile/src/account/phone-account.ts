@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import { cleanCloudServiceOrigin } from '../../../src/shared/network/cloud-service-url'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
 } from '../../../src/shared/orca-profiles/account-deletion'
-import { standInPhoneAccount } from './stand-in-phone-account'
+import { noAccountDeletion } from './phone-account-deletion'
+import type { PhoneSession } from './phone-account-store'
+import { createServicePhoneAccount } from './service-phone-account'
 
 export type SignInMethod = 'apple' | 'google' | 'github' | 'email' | 'company'
 
@@ -37,6 +40,14 @@ export type PhoneAccountOn = {
  */
 export type PhoneAccountState = 'unknown' | 'off' | PhoneAccountOn
 
+/**
+ * What a request to Orca Cloud needs. `unavailable` says nothing about being signed in: no connection,
+ * the phone's storage can't be read, or sign-in is off. Never log one.
+ */
+export type PhoneToken =
+  | ({ status: 'ok' } & Pick<PhoneSession, 'userId' | 'accessToken' | 'phoneKey' | 'phonePass'>)
+  | { status: 'signed-out' | 'unavailable' }
+
 /** All the screens know of the account; how a method's page opens and returns stays behind `signIn`. */
 export type PhoneAccount = {
   /** The same object until something changes. */
@@ -48,9 +59,32 @@ export type PhoneAccount = {
   previewDeletion: () => Promise<AccountDeletionPreviewResult>
   /** Signs this phone out once deletion has started. */
   startDeletion: (email: string) => Promise<AccountDeletionStartResult>
+  /** The one way to a token. Pass the token that was just refused to get a newer one. */
+  freshToken: (refusedToken?: string) => Promise<PhoneToken>
+  /** Finishes a sign-in whose page came back through a link; null for any other link, which it ignores. */
+  takeReturn: (url: string) => Promise<SignInResult | null>
+  /** Runs while the app does; returns its stop. */
+  start: () => () => void
 }
 
-export const phoneAccount: PhoneAccount = standInPhoneAccount
+const OFF: PhoneAccount = {
+  getState: () => 'off',
+  subscribe: () => () => {},
+  signIn: async () => 'failed',
+  signOut: async () => {},
+  ...noAccountDeletion,
+  freshToken: async () => ({ status: 'unavailable' }),
+  takeReturn: async () => null,
+  start: () => () => {}
+}
+
+// The app's own switch. Null is off, where nothing is asked, read or stored. Only a development build can
+// turn it on; opening it for everyone means naming the production service here.
+const serviceUrl =
+  typeof __DEV__ !== 'undefined' && __DEV__
+    ? cleanCloudServiceOrigin(process.env.EXPO_PUBLIC_ORCA_ACCOUNT_SERVICE, true)
+    : null
+export const phoneAccount = serviceUrl ? createServicePhoneAccount(serviceUrl) : OFF
 
 export function usePhoneAccountState(): PhoneAccountState {
   return useSyncExternalStore(phoneAccount.subscribe, phoneAccount.getState)
