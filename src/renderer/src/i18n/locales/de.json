@@ -2357,6 +2357,7 @@
       },
       "dockUnreadBadge": {
         "label": "Zähler für Ungelesenes auf dem Dock-Symbol",
+        "taskbarLabel": "Zähler für Ungelesenes auf dem Taskleistensymbol",
         "description": "Arbeitsbereiche mit ungelesenen Aktivitäten zählen. Standardmäßig deaktiviert.",
         "search": {
           "dock": "Dock",
@@ -15097,7 +15098,7 @@
           "description": "Weblinks in Orca öffnen. Anmeldeseiten und {{shortcut}} verwenden deinen Systembrowser.",
           "descriptionBase": "Weblinks in Orca öffnen. Anmeldeseiten verwenden weiterhin deinen Systembrowser.",
           "shortcutMac": "⇧⌘-Klick",
-          "shortcutOther": "Shift+Ctrl+Klick"
+          "shortcutOther": "⇧+Ctrl+Klick"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift gedrückt halten, um im Webbrowser zu öffnen",
@@ -26257,6 +26258,7 @@
         "orcaYamlApprovalDescription": "Genehmige gemeinsam genutzte Repository-Skripte, damit sie ohne Rückfrage ausgeführt werden können.",
         "orcaYamlApprovalTitle": "Skripte aus orca.yaml",
         "orcaYamlApproved": "Genehmigt",
+        "orcaYamlApprovalUnavailable": "Servergenehmigung nicht abrufbar",
         "orcaYamlNeedsApproval": "Genehmigung erforderlich",
         "revokeOrcaYamlApproval": "Widerrufen",
         "revokeOrcaYamlApprovalAria": "Genehmigung für Skripte aus orca.yaml widerrufen",
@@ -28840,6 +28842,13 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Durch Repository-Filter ausgeblendet: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "{{count}} Element ist ausgeblendet, weil sein Repository nicht zu Orca hinzugefügt wurde oder keinem GitHub-Remote zugeordnet werden konnte.",
+      "unmatchedRepos_other": "{{count}} Elemente sind ausgeblendet, weil ihre Repositorys nicht zu Orca hinzugefügt wurden oder keinem GitHub-Remote zugeordnet werden konnten.",
+      "unselectedRepos_one": "{{count}} Element ist ausgeblendet, weil sein Repository in Orca nicht ausgewählt ist.",
+      "unselectedRepos_other": "{{count}} Elemente sind ausgeblendet, weil ihre Repositorys in Orca nicht ausgewählt sind."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
@@ -29466,6 +29475,12 @@
       "exportIncompletePreview": "Einige gespeicherte Zustandsdaten dieser Projekte können noch nicht übertragen werden:",
       "tooLarge": "Diese Projekte haben zu viele gespeicherte Zustandsdaten für einen einzelnen Verschiebevorgang. Weniger Projekte auf einmal verschieben.",
       "pauseFailed": "Orca konnte die Terminals in diesen Projekten nicht pausieren, daher wurde nichts verschoben. Pausierte Terminals starten beim Öffnen wieder. Erneut versuchen.",
+      "terminalsStillOpen": "Es wurde nichts verschoben, weil diese Terminals noch in den Ordnern der Projekte geöffnet sind: {{names}}. Schließen Sie sie und versuchen Sie es erneut.",
+      "unknownTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließen Sie sie und versuchen Sie es erneut.",
+      "unknownTerminals": "Es wurde nichts verschoben, weil Orca bei einigen geöffneten Terminals nicht feststellen kann, in welchem Ordner sie sich befinden. Schließen Sie alle schwebenden Terminals sowie Einrichtungs- und Anmeldeterminals und versuchen Sie es erneut.",
+      "outsideTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließen Sie sie oder starten Sie Orca neu, um sie zu schließen, und versuchen Sie es erneut.",
+      "outsideTerminals": "Es wurde nichts verschoben, weil Orca bei einigen geöffneten Terminals nicht feststellen kann, in welchem Ordner sie sich befinden. Starten Sie Orca neu, um sie zu schließen, und versuchen Sie es erneut.",
+      "terminalServiceSilent": "Es wurde nichts verschoben, weil der Terminaldienst von Orca nicht geantwortet hat. Versuchen Sie es in einer Minute erneut. Wenn das weiterhin passiert, starten Sie Orca neu.",
       "scopeChanged": "Ein Projekt wurde während der Vorbereitung des Verschiebevorgangs geändert, daher wurde nichts verschoben. Die Projekte prüfen und erneut versuchen.",
       "cancelled": "Verschieben abgebrochen. Es wurde nichts verschoben.",
       "finishedEarlierMove": "Orca hat zunächst einen früheren Verschiebevorgang nach {{distro}} abgeschlossen. Das Fenster neu laden und dann diesen Verschiebevorgang erneut starten.",

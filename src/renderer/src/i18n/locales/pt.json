@@ -3411,6 +3411,7 @@
       },
       "dockUnreadBadge": {
         "label": "Contagem de não lidos no ícone do Dock",
+        "taskbarLabel": "Contagem de não lidos no ícone da barra de tarefas",
         "description": "Conte espaços de trabalho com atividade não lida. Desativado por padrão.",
         "search": {
           "dock": "dock",
@@ -12056,7 +12057,7 @@
           "description": "Abra links da web no Orca. Páginas de login e {{shortcut}} usam seu navegador do sistema.",
           "descriptionBase": "Abra links da web no Orca. Páginas de login ainda usam seu navegador do sistema.",
           "shortcutMac": "⇧⌘+clique",
-          "shortcutOther": "Shift+Ctrl+clique"
+          "shortcutOther": "⇧+Ctrl+clique"
         },
         "TerminalRenderingSection": {
           "fffab5890b": "Exiba gráficos SIXEL, iTerm2 (IIP) e Kitty nos terminais.",
@@ -27583,6 +27584,7 @@
         "orcaYamlApprovalDescription": "Aprove os scripts compartilhados do repositório para que possam ser executados sem pedir confirmação.",
         "orcaYamlApprovalTitle": "Scripts do orca.yaml",
         "orcaYamlApproved": "Aprovado",
+        "orcaYamlApprovalUnavailable": "Status de aprovação indisponível",
         "orcaYamlNeedsApproval": "Requer aprovação",
         "revokeOrcaYamlApproval": "Revogar",
         "revokeOrcaYamlApprovalAria": "Revogar a aprovação dos scripts do orca.yaml",
@@ -29405,6 +29407,15 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Ocultos pelo escopo dos repositórios: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "{{count}} item está oculto porque o repositório não foi adicionado ao Orca ou não foi possível associá-lo a um remoto do GitHub.",
+      "unmatchedRepos_many": "{{count}} itens estão ocultos porque os repositórios não foram adicionados ao Orca ou não foi possível associá-los a um remoto do GitHub.",
+      "unmatchedRepos_other": "{{count}} itens estão ocultos porque os repositórios não foram adicionados ao Orca ou não foi possível associá-los a um remoto do GitHub.",
+      "unselectedRepos_one": "{{count}} item está oculto porque o repositório não está selecionado no Orca.",
+      "unselectedRepos_many": "{{count}} itens estão ocultos porque os repositórios não estão selecionados no Orca.",
+      "unselectedRepos_other": "{{count}} itens estão ocultos porque os repositórios não estão selecionados no Orca."
+    },
     "layout": {
       "board": "Quadro",
       "roadmap": "Roteiro",
@@ -30811,6 +30822,12 @@
       "exportIncompletePreview": "Parte do estado salvo destes projetos ainda não pode ser movida:",
       "tooLarge": "Estes projetos têm estado salvo demais para mover de uma vez. Mova menos projetos por vez.",
       "pauseFailed": "O Orca não conseguiu pausar os terminais destes projetos, então nada foi movido. Os terminais pausados reiniciam quando você os abre. Tente novamente.",
+      "terminalsStillOpen": "Nada foi movido porque estes terminais ainda estão abertos nas pastas dos projetos: {{names}}. Feche-os e tente novamente.",
+      "unknownTerminalsNamed": "Nada foi movido porque o Orca não consegue determinar em que pasta estão estes terminais: {{names}}. Feche-os e tente novamente.",
+      "unknownTerminals": "Nada foi movido porque o Orca não consegue determinar em que pasta estão alguns terminais abertos. Feche os terminais flutuantes, de configuração e de login e tente novamente.",
+      "outsideTerminalsNamed": "Nada foi movido porque o Orca não consegue determinar em que pasta estão estes terminais: {{names}}. Feche-os, ou reinicie o Orca para fechá-los, e tente novamente.",
+      "outsideTerminals": "Nada foi movido porque o Orca não consegue determinar em que pasta estão alguns terminais abertos. Reinicie o Orca para fechá-los e tente novamente.",
+      "terminalServiceSilent": "Nada foi movido porque o serviço de terminais do Orca não respondeu. Tente novamente em um minuto. Se isso continuar acontecendo, reinicie o Orca.",
       "scopeChanged": "Um projeto mudou enquanto a movimentação era preparada, então nada foi movido. Confira os projetos e tente novamente.",
       "cancelled": "Movimentação cancelada. Nada foi movido.",
       "finishedEarlierMove": "O Orca concluiu primeiro uma movimentação anterior para {{distro}}. Recarregue a janela e inicie esta movimentação novamente.",
