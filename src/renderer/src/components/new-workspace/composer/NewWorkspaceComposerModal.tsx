@@ -217,8 +217,9 @@ function QuickTabBody({
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const preferNew = Boolean(modalData.initialGitHubWorkItem || modalData.recovery)
-  const existingPr = useComposerExistingPr(cardProps, onClose, preferNew)
+  const createFrom =
+    modalData.initialGitHubWorkItem || modalData.recovery ? modalData.linkedWorkItem : null
+  const existingPr = useComposerExistingPr(cardProps, onClose, createFrom)
   const createDisabled = existingPr.opening
     ? !existingPr.selected
     : formDisabled || !launchSelection.ready

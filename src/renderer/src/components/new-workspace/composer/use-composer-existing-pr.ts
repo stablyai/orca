@@ -17,12 +17,12 @@ import { useTranslate } from '@/i18n/use-translate'
 export function useComposerExistingPr(
   props: ComposerCardProps,
   onOpened: () => void,
-  preferNew: boolean
+  /** The item this composer opened to create from. */
+  createFrom: ComposerCardProps['linkedWorkItem'] | undefined
 ) {
   const t = useTranslate()
   const { repoId, selectedRepoExecutionHostId: hostId, linkedWorkItem: item } = props
   const enabled =
-    !preferNew &&
     props.selectedRepoIsGit &&
     props.projectOptions.find((project) => project.id === props.selectedProjectId)?.kind !==
       'project-group' &&
@@ -37,13 +37,18 @@ export function useComposerExistingPr(
     [enabled, item]
   )
   const identity = reference ? getProvenWorkspaceReferenceIdentity(reference) : undefined
-  const context = identity ? JSON.stringify([repoId, hostId, identity]) : ''
+  const createIdentity = createFrom
+    ? getProvenWorkspaceReferenceIdentity({ ...createFrom, provider: 'github', type: 'pr' })
+    : undefined
+  // The choice to create is about the PR this opened with, not one picked afterwards.
+  const context =
+    identity && identity !== createIdentity ? JSON.stringify([repoId, hostId, identity]) : ''
   const candidates = useMemo(
     () =>
-      hostId && reference
+      context && hostId && reference
         ? findComposerPrWorkspaces(worktrees ?? [], repoId, hostId, reference)
         : [],
-    [worktrees, repoId, hostId, reference]
+    [context, worktrees, repoId, hostId, reference]
   )
   const [choice, setChoice] = useState({
     context: '',
