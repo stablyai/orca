@@ -37,14 +37,8 @@ const CLEANUP_REASONS = [
 export type BotWorkspaceCleanupFailureReason = (typeof CLEANUP_REASONS)[number]
 const KEEP_REASONS = [
   ...(['bot_storage_unverified', 'bot_work_active', 'bot_workspace_shared'] as const),
-  ...([
-    'git_unknown',
-    'git_dirty',
-    'git_unpushed',
-    'active_session',
-    'too_recent',
-    'other'
-  ] as const)
+  ...(['git_unknown', 'git_dirty', 'git_unpushed', 'active_session'] as const),
+  ...(['too_recent', 'other'] as const)
 ] as const
 export type BotWorkspaceCleanupKeepReason = (typeof KEEP_REASONS)[number]
 type Sparse<R extends string> = Record<`${R}_count`, z.ZodOptional<z.ZodNumber>>
@@ -97,15 +91,12 @@ export const slackQuestionCardSchema = lazyZodSchema(() =>
       .refine((v) => (v.result === 'answered') === (v.reason === undefined))
   ])
 )
-export const botWorkspaceCleanupRunSchema = lazyZodSchema(() =>
-  obj({
+export const botWorkspaceCleanupRunSchema = lazyZodSchema(() => {
+  const counts = { candidates: n(), removed: n(), archived: n(), kept: n(), failed: n() }
+  return obj({
     trigger: en(['startup', 'hourly']),
     result: en(['success', 'held', 'partial', 'failed']),
-    candidates: n(),
-    removed: n(),
-    archived: n(),
-    kept: n(),
-    failed: n(),
+    ...counts,
     reason: en([...CLEANUP_REASONS, 'multiple']).optional(),
     keep_reason: en([...KEEP_REASONS, 'multiple']).optional(),
     ...sparse(CLEANUP_REASONS)
@@ -124,7 +115,7 @@ export const botWorkspaceCleanupRunSchema = lazyZodSchema(() =>
           (v.result === 'failed' && fOk))
       )
     })
-)
+})
 export const botOutcomeEventSchemas = {
   bot_agent_switch: botAgentSwitchSchema,
   slack_question_card: slackQuestionCardSchema,

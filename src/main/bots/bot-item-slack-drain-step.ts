@@ -38,8 +38,6 @@ const retire = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTermina
   c.rt.requestRerun(),
   false
 )
-const passActive = (c: DrainPassCtx) =>
-  !c.rt.stale(c.epoch, c.signal) && c.rt.deps.accountId() === c.accountId
 
 async function sendAndSettle(
   ctx: DrainPassCtx,
@@ -47,9 +45,9 @@ async function sendAndSettle(
   req: ask.ConnectorItemAskSyncRequest,
   num?: number
 ) {
-  const { rt, store, epoch, signal } = ctx
+  const { rt, store, accountId, epoch, signal } = ctx
   const [cKey, rKey] = [cycleKey(i.itemUid, i.cycle), revKey(i.itemUid, i.cycle, i.revision)]
-  if (!passActive(ctx)) {
+  if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
     return false
   }
   const res = await rt.deps.sync(req, signal)
@@ -100,12 +98,9 @@ async function sendAndSettle(
     setBounded(rt.receipts, cKey, receiptId)
   }
   if (status === 'queued') {
-    scheduleConfirm(ctx, i, num!, req, 0)
-  } else {
-    cancelConfirm(rt, cKey)
-    ctx.postPass?.notePosted(rKey)
+    return (scheduleConfirm({ rt, accountId, epoch }, i, num!, req, 0), true)
   }
-  return true
+  return (cancelConfirm(rt, cKey), ctx.postPass?.notePosted(rKey), true)
 }
 
 /** Sends terminal retirement using original cycle and bound externalId, with redacted title/number when available. */
@@ -225,12 +220,19 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
 }
 
 /** Paginates dirty intents for one host/account and executes them with bounded item concurrency. */
-export async function drainDirtyPages(
-  ctx: DrainPassCtx,
-  hostId: string,
-  active: Set<string>
-): Promise<{ seen: Set<string>; openExternalIds: Set<string> }> {
-  ctx = { ...ctx, postPass: bo.createSlackQuestionCardPostPass(() => passActive(ctx)) }
+export const drainDirtyPages = (ctx: DrainPassCtx, hostId: string, active: Set<string>) => {
+  const { rt, accountId, epoch, signal } = ctx
+  let acctOk = true
+  const ok = () =>
+    acctOk &&
+    !rt.stale(epoch, signal) &&
+    (!rt.deps.knownAccountId || rt.deps.knownAccountId() === accountId)
+  return bo.runSlackQuestionCardPostPass(ok, (postPass) =>
+    drainLoop({ ...ctx, postPass }, hostId, active, () => (acctOk = false))
+  )
+}
+
+async function drainLoop(ctx: DrainPassCtx, hostId: string, active: Set<string>, off: () => void) {
   const { rt, store, accountId, epoch, signal } = ctx
   const seen = new Set<string>()
   const openExternalIds = new Set<string>()
@@ -262,7 +264,7 @@ export async function drainDirtyPages(
           active.add(uid)
           try {
             for (const i of intents) {
-              if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
+              if (rt.stale(epoch, signal) || (rt.deps.accountId() !== accountId && (off(), 1))) {
                 break
               }
               const rKey = revKey(i.itemUid, i.cycle, i.revision)
@@ -302,6 +304,5 @@ export async function drainDirtyPages(
     }
     ;({ itemUid: afterUid, cycle: afterCycle } = page.at(-1)!)
   }
-  ctx.postPass?.flush()
   return { seen, openExternalIds }
 }

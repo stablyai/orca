@@ -115,13 +115,14 @@ export const cancelConfirm = (rt: DrainRuntime, cKey: string): void => {
 }
 
 export function scheduleConfirm(
-  ctx: DrainPassCtx,
+  ctx: Pick<DrainPassCtx, 'rt' | 'accountId' | 'epoch'>,
   i: BotItemSlackIntentRecord,
   num: number,
   req: ConnectorItemAskSyncRequest,
   attempt: number
 ): void {
   const { rt, accountId, epoch } = ctx
+  const pass = { rt, accountId, epoch }
   const delays = rt.deps.confirmDelaysMs ?? CONFIRM_MS
   const cKey = cycleKey(i.itemUid, i.cycle)
   const rKey = revKey(i.itemUid, i.cycle, i.revision)
@@ -131,6 +132,10 @@ export function scheduleConfirm(
   if (attempt >= delays.length || rt.stale(epoch, rt.signal())) {
     return
   }
+  const telStale = (sig: AbortSignal) =>
+    rt.stale(epoch, sig) ||
+    rt.confirmGen.get(cKey) !== gen ||
+    (rt.deps.knownAccountId ? rt.deps.knownAccountId() !== accountId : false)
   const obsolete = (sig: AbortSignal) =>
     rt.stale(epoch, sig) || rt.confirmGen.get(cKey) !== gen || rt.deps.accountId() !== accountId
   const run = async () => {
@@ -152,7 +157,7 @@ export function scheduleConfirm(
     }
     if (!res.ok) {
       if (res.status !== 401 && attempt + 1 < delays.length) {
-        return scheduleConfirm(ctx, i, num, req, attempt + 1)
+        return scheduleConfirm(pass, i, num, req, attempt + 1)
       }
       const r = res.status === 401 ? 'confirmation_unauthorized' : 'confirmation_timeout'
       return void bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', r)
@@ -169,13 +174,13 @@ export function scheduleConfirm(
       if (status === 'failed') {
         await noteOnce(rt, i, num, error ?? 'Slack delivery failed')
       }
-      if (!obsolete(sig)) {
+      if (!telStale(sig)) {
         const r = status === 'failed' ? 'delivery_failed' : 'active_cycle_conflict'
         bo.reportSlackQuestionCardConfirm(rKey, 'failed', r)
       }
     } else if (status === 'queued') {
       if (attempt + 1 < delays.length) {
-        return scheduleConfirm(ctx, i, num, req, attempt + 1)
+        return scheduleConfirm(pass, i, num, req, attempt + 1)
       }
       bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', 'confirmation_timeout')
     }

@@ -25,7 +25,7 @@ const [seenPosts, seenRefusals] = [new Set<string>(), new Set<string>()]
 const committedSw = new WeakSet<object>()
 es.registerEventSamplingSessionReset(() => (seenPosts.clear(), seenRefusals.clear()))
 export const clamp = (n: number) => (Number.isFinite(n) && n > 0 ? Math.min(65_535, n | 0) : 0)
-const safe = (fn: () => boolean) => {
+export const safe = (fn: () => boolean) => {
   try {
     return fn()
   } catch {
@@ -68,9 +68,8 @@ export function createBotUpdateSwitchTracker(sf: 'settings' | 'bot_set', ag: boo
     'unattributed'
   let [req, rsn]: [boolean, SwF | undefined] = [false, undefined]
   return {
-    onStage: (s: BotAgentSwitchStageEvent) => {
-      ;[req, rsn] = [true, s.kind === 'failed' ? (rsn ?? s.reason) : rsn]
-    },
+    onStage: (s: BotAgentSwitchStageEvent) =>
+      void ([req, rsn] = [true, s.kind === 'failed' ? (rsn ?? s.reason) : rsn]),
     onFail: (e: unknown): never => {
       if (req) {
         const inv = e instanceof Error && e.name === 'InvalidArgumentError'
@@ -78,18 +77,17 @@ export function createBotUpdateSwitchTracker(sf: 'settings' | 'bot_set', ag: boo
       }
       throw e
     },
-    onSynced: (st: 'synced' | 'host_unavailable' | 'superseded' | 'failed') => {
-      if (st !== 'superseded') {
-        emitSw(sf, o, st === 'synced' ? undefined : SYNC_F[st])
-      }
-    }
+    onSynced: (st: 'synced' | 'host_unavailable' | 'superseded' | 'failed') =>
+      void (st !== 'superseded' && emitSw(sf, o, st === 'synced' ? undefined : SYNC_F[st]))
   }
 }
 export const composerBotSwitchOrigin = (t?: TBy, c?: CBy): S.BotAgentSwitchOrigin =>
-  ((t?.by === 'host' || (!t && c?.via === 'composer')) && 'desktop') ||
-  ((t?.by === 'agent' || (!t && c?.via === 'cli')) && 'cli') ||
+  (t?.by === 'host' && 'desktop') ||
+  (t?.by === 'agent' && 'cli') ||
   (t?.by === 'device' && (t.phone?.trim() ? 'mobile' : 'paired')) ||
   (c?.by?.kind === 'device' && 'paired') ||
+  (c?.via === 'composer' && 'desktop') ||
+  (c?.via === 'cli' && 'cli') ||
   'unattributed'
 const isOwner = <R>(h: Hook<R>, r: R, t: string, tb?: TBy) =>
   Boolean(h?.isOwnerHomeSwitch && safe(() => h.isOwnerHomeSwitch!(r, t, tb)))
@@ -111,56 +109,41 @@ export const reportBotComposerSwitchCommit = <R extends SwRec>(
 export const onBotComposerSwitchError =
   <R extends SwRec>(d: { onProviderSwitched?: Hook<R> }, r: R, t: SwTgt) =>
   (e: unknown): never => {
-    if (!committedSw.has(r)) {
+    if (!committedSw.has(r) && (t.typedBy || t.changedBy?.via === 'composer')) {
       reportBotComposerSwitchCommit(d.onProviderSwitched, r, t, { fail: 'provider_commit_failed' })
     }
     throw e
   }
 const Q_MAP: Record<string, SwF> = { unavailable: 'agent_unavailable', noAccount: 'no_account' }
 type RRec = { stagedTargetSelection?: StTgt }
-type RBody = () => Promise<{ kind: string; origin?: string; typedBy?: TBy } | null | undefined>
-type ROpts = { exp?: string | StTgt | null; cb?: CBy; cause?: string; tb?: TBy; read?: RBody }
-export const reportBotComposerSwitchRefusal = async <R extends RRec>(
+type ROpts = { origin?: string; exp?: string | StTgt | null; cb?: CBy; cause?: string; tb?: TBy }
+export const reportBotComposerSwitchRefusal = <R extends RRec>(
   h: Hook<R>,
   r: R,
   t: string,
   o: ROpts
 ) => {
   const meta = o.exp && typeof o.exp === 'object' ? o.exp : undefined
-  const skip = 'exp' in o && (!o.exp || isExt(meta))
+  const skip = o.origin !== 'client' || ('exp' in o && (!o.exp || isExt(meta)))
   if (skip || !canEmit('bot_agent_switch') || !isOwner(h, r, t, o.tb)) {
-    return false
-  }
-  const sub = o.read ? await o.read().catch(() => undefined) : undefined
-  if (sub?.kind === 'message' && sub.origin === 'connector') {
     return false
   }
   const st = r.stagedTargetSelection
   const cb =
     o.cb ?? meta?.changedBy ?? (st && !isExt(st) && st.agent === t ? st.changedBy : undefined)
-  const eff = o.tb ?? (sub?.kind === 'message' ? sub.typedBy : undefined)
   const rsn =
     o.cause === 'approvals' ? 'approvals' : (Q_MAP[o.cause ?? ''] ?? 'target_lookup_failed')
-  const ok = eff === o.tb || isOwner(h, r, t, eff)
-  return ok && emitSw('composer', composerBotSwitchOrigin(eff, cb), rsn)
+  return emitSw('composer', composerBotSwitchOrigin(o.tb, cb), rsn)
 }
-const HTTP_1: Record<number, PostF> = { 400: 'invalid_request', 403: 'forbidden' }
-const HTTP_2: Record<number, PostF> = { 401: 'unauthorized', 404: 'endpoint_missing' }
-const HTTP_3: Record<number, PostF> = {
-  413: 'too_large',
-  422: 'invalid_request',
-  429: 'rate_limited'
-}
-export const slackPostFailureReasonForHttpStatus = (s: number | null): PostF => {
-  const m = s === null ? 'network' : (HTTP_1[s] ?? HTTP_2[s] ?? HTTP_3[s])
-  return m ?? (s! >= 500 ? 'service_error' : 'request_rejected')
-}
+const HTTP: Record<number, PostF> = Object.assign<Record<number, PostF>, Record<number, PostF>>(
+  { 400: 'invalid_request', 401: 'unauthorized', 403: 'forbidden', 404: 'endpoint_missing' },
+  { 413: 'too_large', 422: 'invalid_request', 429: 'rate_limited' }
+)
+export const slackPostFailureReasonForHttpStatus = (s: number | null): PostF =>
+  s === null ? 'network' : (HTTP[s] ?? (s >= 500 ? 'service_error' : 'request_rejected'))
 const emitSlack = (s: Set<string>, k: string, p: EventProps<'slack_question_card'>) => {
   const ok = canEmit('slack_question_card') && !s.has(k) && emit('slack_question_card', p)
-  if (ok) {
-    remember(s, k)
-  }
-  return ok
+  return (ok && remember(s, k), ok)
 }
 export function createSlackQuestionCardPostPass(isActive: () => boolean = () => true) {
   const on = canEmit('slack_question_card')
@@ -169,31 +152,40 @@ export function createSlackQuestionCardPostPass(isActive: () => boolean = () => 
   const take = (k: string) => {
     const ok =
       on && safe(isTelemetryEnabled) && safe(isActive) && !seenPosts.has(k) && !staged.has(k)
-    if (ok) {
-      staged.add(k)
-    }
-    return ok
+    return (ok && remember(staged, k), ok)
   }
   return {
     notePosted: (k: string) => (posted += +take(k)),
-    failIf: (ok: boolean, k: string, r: PostF) => {
-      if (ok && take(k)) {
-        failed += 1
-        reasons.set(r, (reasons.get(r) ?? 0) + 1)
-      }
-    },
+    failIf: (ok: boolean, k: string, r: PostF) =>
+      void (ok && take(k) && ((failed += 1), reasons.set(r, (reasons.get(r) ?? 0) + 1))),
     flush: (active = true) => {
       const [pc, fc] = [clamp(posted), clamp(failed)]
       const res: 'posted' | 'failed' | 'partial' = !fc ? 'posted' : !pc ? 'failed' : 'partial'
       const ex = fc > 0 ? sumReasons(reasons, 'drain_failed') : {}
       const b = { operation: 'post' as const, result: res, posted_count: pc, failed_count: fc }
-      const go = on && active && safe(isActive) && (pc > 0 || fc > 0)
+      const go = on && active && (pc > 0 || fc > 0) && safe(isActive)
       const q = go && emit('slack_question_card', { ...b, ...ex })
-      if (q) {
-        staged.forEach((k) => remember(seenPosts, k))
-      }
-      return (([posted, failed] = [0, 0]), reasons.clear(), staged.clear(), q)
+      return (
+        q && staged.forEach((k) => remember(seenPosts, k)),
+        ([posted, failed] = [0, 0]),
+        reasons.clear(),
+        staged.clear(),
+        q
+      )
     }
+  }
+}
+export async function runSlackQuestionCardPostPass<T>(
+  isActive: () => boolean,
+  run: (p: SlackQuestionCardPostPass) => Promise<T>
+): Promise<T> {
+  const postPass = createSlackQuestionCardPostPass(isActive)
+  let done = false
+  try {
+    const res = await run(postPass)
+    return ((done = true), res)
+  } finally {
+    postPass.flush(done)
   }
 }
 type CRes = 'posted' | 'failed' | 'queued_unconfirmed'

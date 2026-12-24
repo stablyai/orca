@@ -251,10 +251,8 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     let [trRem, trKept]: [{ reason: string }[], bo.BotCleanupKeptRow[]] = [[], []]
     let trRes: bo.BotCleanupResultRow[] = []
-    const passAutomationIndex = botAuto.createPassBotAutomationIndex(
-      this.deps.store,
-      this.deps.runtime
-    )
+    const { store, runtime } = this.deps
+    const passAutomationIndex = botAuto.createPassBotAutomationIndex(store, runtime)
     try {
       const pass = only ? undefined : await this.progress.beginPass(trigger, startedAt)
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
@@ -298,7 +296,8 @@ export class WorkspaceCleanupRunner {
       passAutomationIndex.dispose()
     }
     const stopped = this.abort.signal.aborted
-    this.trackBotCleanup(trigger, only, trRem, trRes, !!error, stopped, trKept)
+    const scope = () => bo.hasBotCleanupScope(store, () => listEnabledWorkspaceCleanupRules(store))
+    this.trackBotCleanup(trigger, only, trRem, trRes, !!error, stopped, trKept, scope)
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
     const sweep = stopped || only ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({

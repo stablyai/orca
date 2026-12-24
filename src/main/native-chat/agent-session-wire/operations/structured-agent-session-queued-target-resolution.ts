@@ -99,10 +99,9 @@ export async function failSwitch(
   )
   const reportRefusal = () =>
     reportBotComposerSwitchRefusal(ctx.deps.onProviderSwitched, record, toAgent, {
+      origin: submission.origin,
       exp: submission.targetSelection,
-      cause,
-      read: () =>
-        session.journal.reads.itemBody(agentJournalSubmissionKey(submission.clientMessageId))
+      cause
     })
   if (submission.queuedMessageId !== undefined) {
     await session.journal.resolveDispatch({
@@ -111,7 +110,7 @@ export async function failSwitch(
       state: 'rejected',
       ...words
     })
-    await reportRefusal()
+    reportRefusal()
     return 'continue'
   }
   const select = { only: { clientMessageId: submission.clientMessageId, fence: submission.fence } }
@@ -125,7 +124,7 @@ export async function failSwitch(
   if ('failure' in result) {
     throw restoreJournalSqlFailure(result.failure)
   }
-  await reportRefusal()
+  reportRefusal()
   return 'continue'
 }
 
