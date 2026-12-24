@@ -42,7 +42,51 @@ export function claudeEditPatch(
     return null
   }
   const filePath = extractString(result?.filePath)
-  return capEditPatch({ ...(filePath ? { filePath } : {}), hunks }, maxBytes)
+  const patch = capEditPatch({ ...(filePath ? { filePath } : {}), hunks }, maxBytes)
+  return { ...patch, hunks: withFileTabs(patch.hunks, result) }
+}
+
+/** Claude writes a patch's leading tabs as two spaces each; the file's own rows get them back. */
+function withFileTabs(
+  hunks: NativeChatEditPatchHunk[],
+  result: Record<string, unknown> | null
+): NativeChatEditPatchHunk[] {
+  const before = typeof result?.originalFile === 'string' ? result.originalFile : ''
+  const after = editedFile(before, result)
+  if (!before.includes('\t') && !after.includes('\t')) {
+    return hunks
+  }
+  const oldFile = before.split(/\r?\n/)
+  const newFile = after.split(/\r?\n/)
+  return hunks.map((hunk) => {
+    let oldNo = hunk.oldStart
+    let newNo = hunk.newStart
+    const lines = hunk.lines.map((line) => {
+      const sign = line[0]
+      if (sign === '\\') {
+        return line
+      }
+      const row = sign === '-' ? oldFile[oldNo - 1] : newFile[newNo - 1]
+      oldNo += Number(sign !== '+')
+      newNo += Number(sign !== '-')
+      const spaced = row?.replace(/^\t+/, (tabs) => '  '.repeat(tabs.length))
+      return row !== undefined && line === `${sign}${spaced}` ? `${sign}${row}` : line
+    })
+    return { ...hunk, lines }
+  })
+}
+
+function editedFile(before: string, result: Record<string, unknown> | null): string {
+  if (typeof result?.content === 'string') {
+    return result.content
+  }
+  const { oldString, newString, replaceAll } = result ?? {}
+  if (typeof oldString !== 'string' || typeof newString !== 'string' || !oldString) {
+    return before
+  }
+  return replaceAll === true
+    ? before.replaceAll(oldString, () => newString)
+    : before.replace(oldString, () => newString)
 }
 
 /** The patch a saved call carries, small enough to reach every client whole. A replayed transcript
@@ -83,7 +127,7 @@ export function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): Nat
   for (const hunk of patch.hunks) {
     const lines: string[] = []
     // The card draws a gap row between hunks.
-    rowsLeft -= 1
+    rowsLeft -= Number(hunks.length > 0)
     bytesLeft -= jsonBytes({ ...hunk, lines }) + 1
     for (const line of hunk.lines) {
       added += Number(line.startsWith('+'))

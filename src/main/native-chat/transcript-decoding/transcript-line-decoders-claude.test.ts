@@ -79,6 +79,49 @@ it('counts every changed row of a large edit, and marks a card it cuts', () => {
   })
 })
 
+// Recorded from Claude Code 2.1.355, which writes a patch's leading tabs as spaces.
+it("shows an edit with the file's own tabs", () => {
+  const line = JSON.stringify({
+    type: 'user',
+    uuid: 'u1',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] },
+    toolUseResult: {
+      filePath: '/repo/main.go',
+      oldString: '\tif true {\n\t\tprintln("b")\n\t}',
+      newString: '\tprintln("b")',
+      originalFile: 'func main() {\n  // two spaces\n\tif true {\n\t\tprintln("b")\n\t}\n}\n',
+      replaceAll: false,
+      structuredPatch: [
+        {
+          oldStart: 1,
+          oldLines: 6,
+          newStart: 1,
+          newLines: 4,
+          lines: [
+            ' func main() {',
+            '   // two spaces',
+            '-  if true {',
+            '-    println("b")',
+            '-  }',
+            '+  println("b")',
+            ' }'
+          ]
+        }
+      ]
+    }
+  })
+  const result = decodeClaudeTranscriptLine(line, 'fallback')?.blocks.find(isToolResultBlock)
+  expect(result?.editPatch?.hunks[0]?.lines).toEqual([
+    ' func main() {',
+    '   // two spaces',
+    '-\tif true {',
+    '-\t\tprintln("b")',
+    '-\t}',
+    '+\tprintln("b")',
+    ' }'
+  ])
+})
+
 describe('decodeClaudeTranscriptLine leading system reminders', () => {
   const reminder = '<system-reminder>\nLinked sessions now\n</system-reminder>\n\n'
   const decodedText = (content: unknown) =>
