@@ -29,70 +29,97 @@ export const PRIVATE_FILES = [
 ]
 export const SETTINGS_FILES = ['settings.json', 'settings.local.json']
 
-async function fileIdentity(path: string): Promise<string | undefined> {
+type FileIdentity = { id: string; hardlinked: boolean }
+
+async function fileIdentity(path: string): Promise<FileIdentity | undefined> {
   const entry = await stat(path, { bigint: true })
   if (!entry.isFile()) {
     return undefined
   }
-  return entry.ino === 0n ? realpath(path) : `${entry.dev}:${entry.ino}`
+  const id = entry.ino === 0n ? await realpath(path) : `${entry.dev}:${entry.ino}`
+  return { id, hardlinked: entry.nlink !== 1n }
 }
 
-async function fileIdentities(paths: string[]): Promise<Set<string>> {
+async function fileIdentities(
+  paths: string[],
+  onError?: (error: unknown) => void
+): Promise<Set<string>> {
   const ids = new Set<string>()
   for (const path of new Set(paths)) {
     try {
-      const id = await fileIdentity(path)
-      if (id) {
-        ids.add(id)
+      const file = await fileIdentity(path)
+      if (file) {
+        ids.add(file.id)
       }
     } catch (error) {
-      const loop =
-        typeof error === 'object' && error !== null && 'code' in error && error.code === 'ELOOP'
-      if (!isDefinitiveAbsence(error) && !loop) {
+      const code = errnoCodeOrUnknown(error)
+      if (isDefinitiveAbsence(error) || code === 'ELOOP') {
+        continue
+      }
+      if (!onError || (code !== 'EACCES' && code !== 'EPERM')) {
         throw error
       }
+      onError(error)
     }
   }
   return ids
 }
 
+export type ProfileFilePaths = {
+  privatePaths: string[]
+  /** Backups and runtime files; one Orca may not open must not stop every other file. */
+  unsharedPaths: string[]
+  settingsPaths: string[]
+}
+
 // Linked settings and credentials can themselves point at ordinary-looking filenames.
 export function privateProfileFiles(
   home: string,
-  extraPaths: string[] = [],
-  settingsPaths: string[] = []
+  paths: ProfileFilePaths = { privatePaths: [], unsharedPaths: [], settingsPaths: [] }
 ) {
   let privateIds: Set<string> | undefined
+  let unsharedIds: Set<string> | undefined
   let settingsIds: Set<string> | undefined
+  let unidentified: { error: unknown } | undefined
   return async (source: string, kind: 'settings' | 'shared'): Promise<boolean> => {
-    let id: string | undefined
+    let file: FileIdentity | undefined
     try {
-      id = await fileIdentity(source)
+      file = await fileIdentity(source)
     } catch (error) {
       if (isDefinitiveAbsence(error)) {
         return false
       }
       throw error
     }
-    if (!id) {
+    if (!file) {
       return false
     }
+    const { id, hardlinked } = file
     const name = basename(await realpath(source)).toLowerCase()
     privateIds ??= await fileIdentities([
-      ...PRIVATE_FILES.map((file) => join(home, file)),
-      ...extraPaths
+      ...PRIVATE_FILES.map((entry) => join(home, entry)),
+      ...paths.privatePaths
     ])
-    if (PRIVATE_FILES.includes(name) || privateIds.has(id)) {
+    unsharedIds ??= await fileIdentities(paths.unsharedPaths, (error) => {
+      unidentified ??= { error }
+    })
+    if (PRIVATE_FILES.includes(name) || privateIds.has(id) || unsharedIds.has(id)) {
       return true
     }
-    if (kind === 'settings') {
-      return false
+    if (kind === 'shared') {
+      settingsIds ??= await fileIdentities([
+        ...SETTINGS_FILES.map((entry) => join(home, entry)),
+        ...paths.settingsPaths
+      ])
+      if (SETTINGS_FILES.includes(name) || settingsIds.has(id)) {
+        return true
+      }
     }
-    settingsIds ??= await fileIdentities([
-      ...SETTINGS_FILES.map((file) => join(home, file)),
-      ...settingsPaths
-    ])
-    return SETTINGS_FILES.includes(name) || settingsIds.has(id)
+    // Only a hardlink can be another name for a file Orca could not identify.
+    if (unidentified && hardlinked) {
+      throw unidentified.error
+    }
+    return false
   }
 }
 

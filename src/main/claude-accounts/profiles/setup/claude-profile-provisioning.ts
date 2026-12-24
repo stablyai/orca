@@ -38,7 +38,8 @@ import {
   linkClaudeProfileSkills,
   privateProfileFiles,
   PRIVATE_FILES,
-  SETTINGS_FILES
+  SETTINGS_FILES,
+  type ProfileFilePaths
 } from './claude-profile-sharing'
 
 const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
@@ -235,17 +236,20 @@ export async function provisionClaudeProfile(args: {
       warnClaudeProfile(report, 'profile', error)
     }
   }
-  const privatePaths = [join(args.userHome, '.claude.json')]
-  const settingsPaths: string[] = []
+  const paths: ProfileFilePaths = { privatePaths: [], unsharedPaths: [], settingsPaths: [] }
+  paths.privatePaths.push(join(args.userHome, '.claude.json'))
   for (const name of names) {
     const lower = name.toLowerCase()
+    const path = join(defaultHome, name)
     if (SETTINGS_FILES.includes(lower)) {
-      settingsPaths.push(join(defaultHome, name))
+      paths.settingsPaths.push(path)
+    } else if (PRIVATE_FILES.includes(lower)) {
+      paths.privatePaths.push(path)
     } else if (!(args.skipManagedHooks && lower === 'keybindings.json') && isUnsharedFile(lower)) {
-      privatePaths.push(join(defaultHome, name))
+      paths.unsharedPaths.push(path)
     }
   }
-  const isPrivateFile = privateProfileFiles(defaultHome, privatePaths, settingsPaths)
+  const isPrivateFile = privateProfileFiles(defaultHome, paths)
   // Always visit skills: links in the account folder can outlive the personal folder.
   for (const name of new Set([...names.filter(isSharedEntry), 'skills'])) {
     const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined

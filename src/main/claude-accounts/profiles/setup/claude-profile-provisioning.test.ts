@@ -513,6 +513,30 @@ it('blocks a settings hardlink when the settings identity lookup fails with EIO'
   )
 })
 
+it('skips an inaccessible backup but still blocks hardlinks that could expose it', async () => {
+  const fixture = profileFixture()
+  const backup = join(fixture.defaultHome, 'settings.json.bak')
+  writeFileSync(backup, '{"env":{"ANTHROPIC_API_KEY":"private"}}')
+  linkSync(backup, join(fixture.defaultHome, 'alias.json'))
+  writeFileSync(join(fixture.defaultHome, 'keybindings.json'), '{"bindings":[]}')
+  writeFileSync(join(fixture.defaultHome, 'settings.json'), '{"theme":"dark"}')
+
+  await vi.mocked(stat).withImplementation(
+    (path, options) => {
+      if (path === backup) {
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      }
+      return fs.promises.stat(path, options)
+    },
+    async () => {
+      const report = await provisionClaudeProfile(fixture)
+      expect(report.surfaces['alias.json']).toBe('failed')
+      expect(readdirSync(fixture.profileHome).sort()).toEqual(['keybindings.json', 'settings.json'])
+      expect(readFileSync(join(fixture.profileHome, 'settings.json'), 'utf8')).toContain('dark')
+    }
+  )
+})
+
 it.skipIf(process.platform === 'win32')(
   'keeps legacy account state out of linked settings',
   async () => {
