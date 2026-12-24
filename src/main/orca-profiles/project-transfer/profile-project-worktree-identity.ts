@@ -7,7 +7,6 @@ import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
-import '../../../shared/worktree/id'
 import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   getWorktreeIdFromHostIdentity,

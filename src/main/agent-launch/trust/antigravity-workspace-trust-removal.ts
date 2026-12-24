@@ -30,25 +30,46 @@ export function removeOrcaCreatedAntigravityTrust(
   if (entry === null) {
     return
   }
-  let content: string
-  try {
-    content = readFileSync(settingsPath, 'utf-8')
-  } catch (error) {
-    if (!isDefinitiveAbsence(error) || !isAbsentTrustPath(settingsPath)) {
-      throw error
+  for (let attempt = 1; ; attempt++) {
+    if (stillRemoved && !stillRemoved()) {
+      return
     }
-    ownership.forget(settingsPath, workspacePath)
-    return
-  }
-  const updated = removeEntry(entry, content)
-  if (updated !== undefined) {
-    writeFileAtomically(settingsPath, updated, {
-      beforeRename: () => {
-        if (stillRemoved && (!stillRemoved() || readFileSync(settingsPath, 'utf-8') !== content)) {
+    let content: string
+    try {
+      content = readFileSync(settingsPath, 'utf-8')
+    } catch (error) {
+      if (!isDefinitiveAbsence(error) || !isAbsentTrustPath(settingsPath)) {
+        throw error
+      }
+      break
+    }
+    const updated = removeEntry(entry, content)
+    if (updated === undefined) {
+      break
+    }
+    try {
+      writeFileAtomically(settingsPath, updated, {
+        beforeRename: () => {
+          try {
+            if (
+              (!stillRemoved || stillRemoved()) &&
+              readFileSync(settingsPath, 'utf-8') === content
+            ) {
+              return
+            }
+          } catch (cause) {
+            // A checkout probe failure must not trigger Windows ACL repair on the settings directory.
+            throw new Error(`Cannot verify removal before updating ${settingsPath}`, { cause })
+          }
           throw new ConcurrentFileEditError(settingsPath)
         }
+      })
+      break
+    } catch (error) {
+      if (!(error instanceof ConcurrentFileEditError) || attempt >= 3) {
+        throw error
       }
-    })
+    }
   }
   ownership.forget(settingsPath, workspacePath)
 }

@@ -1,3 +1,9 @@
+import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
+import {
+  blockedWslDistroForPath,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   splitWorktreeId
@@ -35,4 +41,28 @@ export function dropOrcaCreatedAgentTrustForRemovedWorktree(
       console.warn('[codex-config] Failed to drop an Orca-created project trust entry:', error)
     })
   ]).then(() => undefined)
+}
+
+export function clearTrustIfPrimaryCheckoutGone(
+  worktreeId: string,
+  checkoutPath: string,
+  sameOwner: () => boolean
+): Promise<void> {
+  return outsideWslUserAct(async () => {
+    const startedAt = performance.now()
+    const check = wslStopTripwireForPath(checkoutPath)
+    if (!sameOwner() || (await blockedWslDistroForPath(checkoutPath, null, { leaseMs: 0 }))) {
+      return
+    }
+    check()
+    if (!sameOwner() || (await readCheckoutRootState(checkoutPath)).kind !== 'absent') {
+      return
+    }
+    await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId, {
+      checkoutPath,
+      startedAt,
+      check,
+      sameOwner
+    })
+  }).catch((cause) => console.warn('[worktree] Failed to clear removed checkout trust:', cause))
 }

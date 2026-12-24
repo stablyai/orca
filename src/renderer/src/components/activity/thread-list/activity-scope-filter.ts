@@ -86,10 +86,11 @@ export function threadMatchesActivityScope(
     }
   }
   // Why: repo-less terminal buckets have no project, so a project scope hides them.
-  if (scope.filterRepoIds.length > 0) {
-    if (!thread.repo || !scope.filterRepoIds.includes(thread.repo.id)) {
-      return false
-    }
+  if (
+    scope.filterRepoIds.length > 0 &&
+    (!thread.repo || !scope.filterRepoIds.includes(thread.repo.id))
+  ) {
+    return false
   }
   // Synthetic floating/standalone worktrees carry no provenance, so these never hide them.
   if (scope.hideAutomationGeneratedWorkspaces && isAutomationGeneratedWorkspace(thread.worktree)) {

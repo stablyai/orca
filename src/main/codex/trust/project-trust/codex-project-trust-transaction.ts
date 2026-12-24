@@ -185,6 +185,9 @@ export function removeOrcaCreatedProjectTrust(
 ): void {
   const ledger = openLedger(ledgerPath)
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
+    if (attempt > 0 && stillRemoved && !stillRemoved()) {
+      return
+    }
     const raw = readRawConfig(configPath)
     if (raw === null) {
       if (isAbsentTrustPath(configPath)) {
