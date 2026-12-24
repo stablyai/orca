@@ -285,8 +285,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     readScreen?: () => readonly string[] | null
   ): boolean
 
-  protected deliveryRecheckTimersByPtyId = new Map<string, ReturnType<typeof setTimeout>>()
-
   // Sequence authoritative graph statements to distinguish absent surfaces from unpublished ones.
   protected abstract readonly graphSequence: number
 

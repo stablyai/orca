@@ -54,12 +54,12 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   ): boolean | 'stopping' {
     const refusal = this.deliveryRefusal(ptyId, deliveryTakesOver)
     if (refusal === null) {
-      this.clearDeliveryRecheck(ptyId)
+      this.deliveryRecheck.clear(ptyId)
       return true
     }
     // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
     if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
-      this.armDeliveryRecheck(ptyId, reserved)
+      this.deliveryRecheck.arm(ptyId, reserved)
       return false
     }
     return 'stopping'
@@ -203,7 +203,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
 
   /** The PTY reads the mailbox the mail was stored in (a nested Run's, when routing moved it there). */
   private ownsTurnStopMailbox(target: TerminalTurnStopTarget): boolean {
-    const terminal = this.getOrchestrationMailboxTerminal(target.ptyId)
+    const terminal = this.mailboxTerminals.forPty(target.ptyId)
     const owner = this.orchestrationMailboxOwner
     return (
       !!terminal &&

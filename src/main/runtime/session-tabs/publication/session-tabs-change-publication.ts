@@ -4,7 +4,7 @@ import {
   type SessionTabsFrameCacheInputs
 } from './session-tabs-inventory-frame-coalescer'
 import { createMobileSessionTabsDelivery } from './mobile-session-tabs-delivery'
-import { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab } from '../restoration/mobile-session-publication-preservation'
+import { RuntimeMobileSessionTabNotifications } from './mobile-session-tab-notifications'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeMobileSessionMarkdownTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
@@ -20,7 +20,7 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import { toWireTabList, toWireWorkspaceId, windowOwns } from '../person/person-workspace-target'
 
-export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
+export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends RuntimeMobileSessionTabNotifications {
   private readonly sessionTabsFrameCoalescer = new SessionTabsInventoryFrameCoalescer()
 
   protected abstract readSessionTabsFrameCacheInputs(): SessionTabsFrameCacheInputs

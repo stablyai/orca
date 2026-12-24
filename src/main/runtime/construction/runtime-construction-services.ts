@@ -37,7 +37,7 @@ import type { RuntimeWorktreeScanResult } from '../workspaces/catalog/repo-workt
 import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status/transport/agent-status-osc'
 import type { RuntimeTerminalAgentPresenceOptions } from '../terminal/query/runtime-terminal-agent-presence'
 import type { OrchestrationCliTarget } from '../orchestration/workers/launch/orchestration-cli-command'
-import type { OrchestrationMailboxTerminal } from '../orchestration/mailbox/routing/mailbox-owner'
+import type { OrchestrationMailboxTerminals } from '../orchestration/mailbox/routing/mailbox-terminal-identity'
 import type { OrchestrationMailboxPointerSubmitTarget } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-submit'
 import type { OrchestrationPointerPty } from '../orchestration/mailbox/terminal-pointer/mailbox-pointer-delivery-contract'
 import type { StructuredPointerTarget } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
@@ -143,16 +143,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract getTerminalPtyIdForHandle(handle: string): string | null
   protected abstract getExitWaitPtyForHandle(handle: string): { pty: RuntimePtyWorktreeRecord }
   protected abstract getRetainedHandlePty(handle: string): RuntimePtyWorktreeRecord | undefined
-  protected abstract getOrchestrationMailboxTerminal(
-    ptyId: string
-  ): OrchestrationMailboxTerminal | null
-  protected abstract getOrchestrationMailboxTerminalForHandle(
-    handle: string
-  ): OrchestrationMailboxTerminal | null
+  protected abstract readonly mailboxTerminals: OrchestrationMailboxTerminals
   protected abstract hasMailboxTerminalHandle(handle: string): boolean
-  protected abstract getMailboxTerminalForPaneKey(
-    paneKey: string
-  ): OrchestrationMailboxTerminal | null
   protected abstract startTuiIdleVisibleReadProbe(
     waiter: TerminalWaiter,
     waiterTimeoutMs: number,

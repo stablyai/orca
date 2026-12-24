@@ -653,7 +653,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         pointer_enter_pending: 0
       })
       expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(false)
     } finally {
       db.close()
     }
