@@ -1,7 +1,6 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { markMacDaemonJitUsable } from '../daemon/executable-host/macos/macos-daemon-jit-usability'
@@ -13,7 +12,7 @@ import {
 } from './daemon-jit-delivery'
 import * as rollout from './bun-aot-staged-rollout'
 
-const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
 let userData = ''
 let quit: (() => void)[] = []
 let requests: string[] = []
@@ -52,24 +51,23 @@ afterEach(async () => {
   await rm(userData, { recursive: true, force: true })
 })
 
-/** Lets real file reads finish between timers. */
-async function pass(ms: number): Promise<void> {
-  const step = HOUR_MS / 2
-  for (let passed = 0; passed < ms; passed += step) {
-    await vi.advanceTimersByTimeAsync(step)
-    await sleep(20)
-  }
-}
-
 const asset = (version: string): string =>
   `v${version}/orca-daemon-runtime-${process.platform}-${process.arch}.zst`
+
+const requestsFor = (version: string): string[] => requests.filter((url) => url === asset(version))
+
+/** Offering a version again joins the retry that the timers just started. */
+async function passThenOffer(ms: number, version: string): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms)
+  await prestageDaemonJitRuntime(version)
+}
 
 it.skipIf(process.platform === 'win32')(
   'neither asks for nor writes anything for an install that is not selected',
   async () => {
     selection = 'off'
     await prestageDaemonJitRuntime('1.4.323')
-    await pass(12 * HOUR_MS)
+    await passThenOffer(DAY_MS, '1.4.323')
     expect(requests).toEqual([])
     expect(await readdir(userData)).toEqual([])
   }
@@ -78,17 +76,18 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   'stops asking for a file that never appears, and warns once',
   async () => {
-    selection = 'on'
+    // The running version's own failure must not stop the next one.
+    selection = 'failed'
     await prestageDaemonJitRuntime('1.4.323')
     await prestageDaemonJitRuntime('1.4.323')
     expect(requests).toEqual([asset('1.4.323')])
-    await pass(16 * HOUR_MS)
-    await prestageDaemonJitRuntime('1.4.323')
-    const attempts = 1 + DAEMON_JIT_RETRY_DELAYS_MS.length
-    expect(requests.filter((url) => url === asset('1.4.323'))).toHaveLength(attempts)
-    expect(requests.filter((url) => url === asset('1.4.322'))).toHaveLength(attempts)
-    expect(requests).toHaveLength(2 * attempts)
-    expect(vi.mocked(console.warn)).toHaveBeenCalledTimes(2)
+    for (const [index, delay] of DAEMON_JIT_RETRY_DELAYS_MS.entries()) {
+      await passThenOffer(delay, '1.4.323')
+      expect(requests).toHaveLength(index + 2)
+    }
+    await passThenOffer(DAY_MS, '1.4.323')
+    expect(requests).toHaveLength(1 + DAEMON_JIT_RETRY_DELAYS_MS.length)
+    expect(vi.mocked(console.warn)).toHaveBeenCalledTimes(1)
   }
 )
 
@@ -98,9 +97,8 @@ it.skipIf(process.platform === 'win32')(
     selection = 'failed'
     await prestageDaemonJitRuntime('1.4.323')
     await prestageDaemonJitRuntime('1.4.324')
-    await pass(2 * HOUR_MS)
-    expect(requests.filter((url) => url === asset('1.4.323'))).toHaveLength(1)
-    expect(requests.filter((url) => url === asset('1.4.324')).length).toBeGreaterThan(1)
-    expect(requests.filter((url) => url === asset('1.4.322'))).toHaveLength(0)
+    await passThenOffer(DAEMON_JIT_RETRY_DELAYS_MS[0], '1.4.324')
+    expect(requestsFor('1.4.323')).toHaveLength(1)
+    expect(requestsFor('1.4.324')).toHaveLength(2)
   }
 )

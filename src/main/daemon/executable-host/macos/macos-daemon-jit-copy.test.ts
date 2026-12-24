@@ -43,7 +43,7 @@ it('keeps this version and only the newest offered one, until that goes unused',
   await addCopy('skipped', '1.4.323')
   const next = await addCopy('next', '1.4.324')
   expect(await macDaemonJitCopiesToKeep(root, '1.4.322')).toEqual(new Set([current, next]))
-  const longAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000)
+  const longAgo = new Date('2020-01-01T00:00:00Z')
   for (const directory of [next, join(root, 'terminal-host-skipped'), current]) {
     await utimes(join(directory, 'ready-for'), longAgo, longAgo)
   }
