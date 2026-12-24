@@ -56,12 +56,10 @@ import {
 import { readSavedBrowserPageAnnotations } from '../../browser/tabs/browser-tab-annotations'
 import type { ServeBrowserPageState } from '../../browser/headless/serve-browser-tab-layout'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { EmulatorBridge } from '../../../emulator/emulator-bridge'
 import type { EmulatorTabsHost } from '../../emulator/emulator-tabs'
 import { createRuntimeEmulatorCommandHost } from '../../emulator/runtime-emulator-command-host'
 
 export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitOverrideListeners {
-  abstract ensureEmulatorBridge(): Promise<EmulatorBridge | null>
   abstract currentLocalStructuredSessionPresentation(
     ...args: Parameters<ChatPresentation['currentLocalStructuredSessionPresentation']>
   ): ReturnType<ChatPresentation['currentLocalStructuredSessionPresentation']>
@@ -176,11 +174,14 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   })
 
   readonly serveBrowserTabs = new ServeBrowserTabs({
-    backend: () => (this.hasAuthoritativeWindow() ? null : this.offscreenBrowserBackend),
+    backend: () =>
+      this.hasAuthoritativeWindow() ? null : this.browserHostBindings.offscreenBackend,
     windowless: () => !this.hasAuthoritativeWindow(),
     livePageIds: (worktreeId) =>
       new Set(
-        (this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []).map((tab) => tab.browserPageId)
+        (this.browserHostBindings.agentBridge?.tabList?.(worktreeId).tabs ?? []).map(
+          (tab) => tab.browserPageId
+        )
       ),
     savedWorktreeIds: () =>
       (this.store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) =>
@@ -202,8 +203,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     this.serveBrowserTabs.navigated(page)
   }
 
-  abstract ensureAgentBrowserBridge(): Promise<typeof this.agentBrowserBridge>
-
   protected readonly edgeCommands = new RuntimeEdgeCommandController({
     jiraHost: {
       getSettings: () => this.requireStore().getSettings(),
@@ -211,8 +210,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     },
     browserHost: {
       getRuntimeId: () => this.getRuntimeId(),
-      getAgentBrowserBridge: () => this.agentBrowserBridge,
-      ensureAgentBrowserBridge: () => this.ensureAgentBrowserBridge(),
+      getAgentBrowserBridge: () => this.browserHostBindings.agentBridge,
+      ensureAgentBrowserBridge: () => this.browserHostBindings.ensureAgentBridge(),
       resolveWorkspaceSelector: (selector) =>
         resolveBrowserHostWorkspaceSelector(
           selector,
@@ -234,7 +233,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
       getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
       ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
-      getOffscreenBrowserBackend: () => this.offscreenBrowserBackend,
+      getOffscreenBrowserBackend: () => this.browserHostBindings.offscreenBackend,
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
       notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
         this.notifyMobileSessionTabsChanged(worktreeId),
@@ -260,8 +259,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     },
     getBrowserCommands: () => this.browserCommands,
     emulatorHost: createRuntimeEmulatorCommandHost({
-      getEmulatorBridge: () => this.emulatorBridge,
-      ensureEmulatorBridge: () => this.ensureEmulatorBridge(),
+      getEmulatorBridge: () => this.emulatorBinding.get(),
+      ensureEmulatorBridge: () => this.emulatorBinding.ensure(),
       resolveEmulatorWorkspaceId: (selector) => this.resolveEmulatorWorkspaceId(selector),
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
