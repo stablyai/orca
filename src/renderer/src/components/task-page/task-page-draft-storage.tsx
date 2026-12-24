@@ -45,7 +45,11 @@ export function writeNewLinearIssueDraft(
   if (expected && state.newLinearIssueDraft !== expected) {
     return
   }
-  if (draft && isTaskCreationDraftContentful(draft)) {
+  // Why: an erased body is explicit intent even with no title/body text; completion clears via null.
+  if (
+    draft &&
+    (draft.bodyTouched || isTaskCreationDraftContentful({ title: draft.title, body: draft.body }))
+  ) {
     state.setNewLinearIssueDraft(draft)
   } else {
     state.clearNewLinearIssueDraft()

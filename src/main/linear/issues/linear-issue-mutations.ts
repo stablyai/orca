@@ -17,6 +17,26 @@ import {
   type LinearIssueWriteRecord
 } from './linear-issue-write-support'
 
+export type LinearIssueTemplateOptions = {
+  useDefaultTemplate?: boolean
+  templateId?: string
+}
+
+// Linear treats useDefaultTemplate and templateId as mutually exclusive; manual fields still override template defaults.
+function linearIssueTemplateFields(options?: LinearIssueTemplateOptions): Record<string, unknown> {
+  const templateId = options?.templateId?.trim()
+  if (options?.templateId !== undefined && !templateId) {
+    throw new LinearWriteFailure('failed', 'Invalid template ID')
+  }
+  if (templateId && options?.useDefaultTemplate === true) {
+    throw new LinearWriteFailure('failed', 'Use either templateId or useDefaultTemplate, not both')
+  }
+  if (templateId) {
+    return { templateId }
+  }
+  return options?.useDefaultTemplate === false ? {} : { useDefaultTemplate: true }
+}
+
 export async function createIssue(
   teamId: string,
   title: string,
@@ -32,7 +52,7 @@ export async function createIssue(
     dueDate?: string | null
     assigneeId?: string | null
     labelIds?: string[]
-  }
+  } & LinearIssueTemplateOptions
 ): Promise<
   | { ok: true; id: string; identifier: string; title: string; url: string }
   | { ok: false; error: string }
@@ -48,15 +68,16 @@ export async function createIssue(
       ...(options?.id ? { id: options.id } : {}),
       teamId,
       title,
-      ...(description ? { description } : {}),
+      ...(description !== undefined ? { description } : {}),
       ...(options?.parentId ? { parentId: options.parentId } : {}),
-      ...(options?.projectId ? { projectId: options.projectId } : {}),
+      ...(options?.projectId !== undefined ? { projectId: options.projectId } : {}),
       ...(options?.stateId ? { stateId: options.stateId } : {}),
       ...(options?.priority !== undefined ? { priority: options.priority } : {}),
       ...(options?.estimate !== undefined ? { estimate: options.estimate } : {}),
       ...(options?.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
-      ...(options?.assigneeId ? { assigneeId: options.assigneeId } : {}),
-      ...(options?.labelIds ? { labelIds: options.labelIds } : {})
+      ...(options?.assigneeId !== undefined ? { assigneeId: options.assigneeId } : {}),
+      ...(options?.labelIds ? { labelIds: options.labelIds } : {}),
+      ...linearIssueTemplateFields(options)
     })
     if (!result.success) {
       return taskProviderFailure('linear.createFailed', 'Linear create failed')
@@ -104,13 +125,14 @@ export async function createIssueForAgent(
     labelIds?: string[]
     signal?: AbortSignal
     beforeInvoke?: () => void
-  }
+  } & LinearIssueTemplateOptions
 ): Promise<LinearIssueWriteRecord> {
   const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
 
+  const templateFields = linearIssueTemplateFields(options)
   return runLinearWrite(
     entry,
     options.signal,
@@ -119,15 +141,16 @@ export async function createIssueForAgent(
         id: options.id,
         teamId,
         title,
-        ...(description ? { description } : {}),
+        ...(description !== undefined ? { description } : {}),
         ...(options.parentId ? { parentId: options.parentId } : {}),
-        ...(options.projectId ? { projectId: options.projectId } : {}),
+        ...(options.projectId !== undefined ? { projectId: options.projectId } : {}),
         ...(options.stateId ? { stateId: options.stateId } : {}),
         ...(options.assigneeId !== undefined ? { assigneeId: options.assigneeId } : {}),
         ...(options.priority !== undefined ? { priority: options.priority } : {}),
         ...(options.estimate !== undefined ? { estimate: options.estimate } : {}),
         ...(options.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
-        ...(options.labelIds !== undefined ? { labelIds: options.labelIds } : {})
+        ...(options.labelIds !== undefined ? { labelIds: options.labelIds } : {}),
+        ...templateFields
       })
       if (!result.success) {
         throw new LinearWriteFailure('failed', 'Linear create failed')

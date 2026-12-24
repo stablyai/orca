@@ -225,8 +225,13 @@ export function linearCreatedIssueMatchesIntent(
     return false
   }
   const issueLabelIds = issue.labelIds ?? issue.labels?.map((label) => label.id) ?? []
-  if (intent.labelIds !== undefined && !sameStringSet(issueLabelIds, intent.labelIds)) {
-    return false
+  if (intent.labelIds !== undefined) {
+    if (!intent.templateApplied) {
+      return sameStringSet(issueLabelIds, intent.labelIds)
+    }
+    // Why: Linear merges template labels with manually supplied labels on create.
+    const issueLabelSet = new Set(issueLabelIds)
+    return intent.labelIds.every((id) => issueLabelSet.has(id))
   }
   return true
 }

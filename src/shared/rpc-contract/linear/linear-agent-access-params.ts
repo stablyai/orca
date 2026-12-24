@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import { OptionalLinearTemplateId } from './linear-params'
 
 export const LINEAR_DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -75,6 +76,14 @@ export const LinearCurrentContext = lazyZodSchema(() =>
       remote: z.boolean().optional()
     })
     .optional()
+)
+
+const OptionalLinearProjectSelector = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid project selector').nullable().optional()
+)
+
+const OptionalLinearAssigneeSelector = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid assignee selector').nullable().optional()
 )
 
 export const LinearWriteTarget = lazyZodSchema(() =>
@@ -163,27 +172,49 @@ export const LinearIssueAttachLink = lazyZodSchema(() =>
   })
 )
 
+// '' is an explicit clear; whitespace-only stays omitted so templates can apply.
+const OptionalLinearCreateBody = lazyZodSchema(() =>
+  z
+    .unknown()
+    .transform((value) =>
+      typeof value === 'string' && (value === '' || value.trim() !== '') ? value : undefined
+    )
+    .pipe(z.union([z.string(), z.undefined()]))
+    .optional()
+)
+
 export const LinearIssueCreate = lazyZodSchema(() =>
-  z.object({
-    title: requiredString('Missing issue title'),
-    body: OptionalString,
-    teamInput: OptionalString,
-    teamKey: OptionalString,
-    state: OptionalString,
-    assignee: OptionalString,
-    priority: z.number().int().min(0).max(4).optional(),
-    estimate: z.number().int().min(0).optional(),
-    dueDate: OptionalLinearDueDate,
-    labels: z.array(z.string()).optional(),
-    projectInput: OptionalString,
-    parentInput: OptionalString,
-    parentCurrent: z.boolean().optional(),
-    workspaceId: OptionalString.refine((value) => value !== 'all', {
-      message: '--workspace all is not valid for Linear writes'
-    }),
-    writeId: OptionalString,
-    context: LinearCurrentContext
-  })
+  z
+    .object({
+      title: requiredString('Missing issue title'),
+      body: OptionalLinearCreateBody,
+      teamInput: OptionalString,
+      teamKey: OptionalString,
+      state: OptionalString,
+      assignee: OptionalLinearAssigneeSelector,
+      priority: z.number().int().min(0).max(4).optional(),
+      estimate: z.number().int().min(0).nullable().optional(),
+      dueDate: OptionalLinearDueDateOrClear,
+      labels: z.array(z.string()).optional(),
+      projectInput: OptionalLinearProjectSelector,
+      parentInput: OptionalString,
+      parentCurrent: z.boolean().optional(),
+      templateId: OptionalLinearTemplateId,
+      useDefaultTemplate: z.boolean().optional(),
+      workspaceId: OptionalString.refine((value) => value !== 'all', {
+        message: '--workspace all is not valid for Linear writes'
+      }),
+      writeId: OptionalString,
+      context: LinearCurrentContext
+    })
+    .superRefine((value, ctx) => {
+      if (value.templateId && value.useDefaultTemplate === true) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Use either --template or the default template, not both'
+        })
+      }
+    })
 )
 
 export const LinearSaveIssue = lazyZodSchema(() =>

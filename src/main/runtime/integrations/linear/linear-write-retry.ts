@@ -17,7 +17,10 @@ export function linearCreateStyleUnconfirmed(
     title?: string
     url?: string
     bodyRequired?: boolean
+    bodyEmpty?: boolean
     createFields?: LinearCreateFieldIntent
+    templateId?: string
+    useDefaultTemplate?: boolean
     cause?: string
   } = {}
 ): LinearAgentAccessError {
@@ -30,13 +33,18 @@ export function linearCreateStyleUnconfirmed(
           `--workspace=${commandToken(workspaceId, 'WORKSPACE_ID')}`,
           `--write-id=${commandToken(writeId, 'WRITE_ID')}`,
           '--title TITLE_HERE',
-          ...(extra.bodyRequired ? ['--body-file -'] : []),
+          // `--body=` replays an explicit empty body; blank stdin is refused by the CLI.
+          ...(extra.bodyEmpty ? ['--body='] : extra.bodyRequired ? ['--body-file -'] : []),
           ...(extra.parent
             ? [`--parent=${commandToken(extra.parent.issue.identifier, 'PARENT_ISSUE')}`]
             : []),
-          ...(extra.team ? [`--team=${commandToken(extra.team.key, 'TEAM_KEY')}`] : []).concat(
-            linearCreateFieldRetryTokens(extra.createFields)
-          )
+          ...(extra.team ? [`--team=${commandToken(extra.team.key, 'TEAM_KEY')}`] : []),
+          ...(extra.templateId !== undefined
+            ? [`--template=${commandToken(extra.templateId, 'TEMPLATE_ID')}`]
+            : extra.useDefaultTemplate === false
+              ? ['--no-default-template']
+              : []),
+          ...linearCreateFieldRetryTokens(extra.createFields)
         ].join(' ')
       : [
           `orca linear ${verb === 'attach' ? 'attach' : 'comment add'}`,
@@ -49,7 +57,7 @@ export function linearCreateStyleUnconfirmed(
             : []),
           ...(verb === 'attach' ? ['--url URL_HERE', '--title TITLE_HERE'] : [])
         ].join(' ')
-  const carriesBody = extra.bodyRequired || verb === 'comment'
+  const carriesBody = (extra.bodyRequired && !extra.bodyEmpty) || verb === 'comment'
   const retryPrefix = carriesBody ? 'Pipe the same body and r' : 'R'
   const bodyNote = carriesBody
     ? ' If the body is in a UTF-8 file, pass its path instead of `-`.'
@@ -71,6 +79,8 @@ export function linearCreateStyleUnconfirmed(
       team: extra.team ? { id: extra.team.id, key: extra.team.key } : undefined,
       parentIdentifier: extra.parent?.issue.identifier,
       createFields: extra.createFields,
+      templateId: extra.templateId,
+      useDefaultTemplate: extra.useDefaultTemplate,
       nextSteps: [
         `${retryPrefix}etry once with the pinned command: \`${pinned}\`.${payloadNote}${bodyNote}`
       ],
@@ -89,16 +99,31 @@ function linearCreateFieldRetryTokens(fields: LinearCreateFieldIntent | undefine
   }
   return [
     ...(fields.stateId ? [`--state=${commandToken(fields.stateId, 'STATE_ID')}`] : []),
-    ...(fields.assigneeId ? [`--assignee=${commandToken(fields.assigneeId, 'ASSIGNEE_ID')}`] : []),
+    ...(fields.assigneeId === null
+      ? ['--assignee=null']
+      : fields.assigneeId
+        ? [`--assignee=${commandToken(fields.assigneeId, 'ASSIGNEE_ID')}`]
+        : []),
     ...(fields.priority !== undefined
       ? [`--priority=${linearPriorityRetryToken(fields.priority)}`]
       : []),
-    ...(fields.estimate !== undefined && fields.estimate !== null
-      ? [`--estimate=${fields.estimate}`]
-      : []),
-    ...(fields.dueDate ? [`--due-date=${fields.dueDate}`] : []),
-    ...(fields.projectId ? [`--project=${commandToken(fields.projectId, 'PROJECT_ID')}`] : []),
-    ...(fields.labelIds ?? []).map((labelId) => `--label=${commandToken(labelId, 'LABEL_ID')}`)
+    ...(fields.estimate !== undefined ? [`--estimate=${fields.estimate ?? 'null'}`] : []),
+    ...(fields.dueDate === null
+      ? ['--due-date=null']
+      : fields.dueDate
+        ? [`--due-date=${fields.dueDate}`]
+        : []),
+    ...(fields.projectId === null
+      ? ['--project=null']
+      : fields.projectId
+        ? [`--project=${commandToken(fields.projectId, 'PROJECT_ID')}`]
+        : []),
+    // `--no-labels` replays an explicitly empty set; with a template it would conflict, and omitted labels merge the same template labels.
+    ...(fields.labelIds === undefined || (fields.labelIds.length === 0 && fields.templateApplied)
+      ? []
+      : fields.labelIds.length === 0
+        ? ['--no-labels']
+        : fields.labelIds.map((labelId) => `--label=${commandToken(labelId, 'LABEL_ID')}`))
   ]
 }
 

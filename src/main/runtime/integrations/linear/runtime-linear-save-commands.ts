@@ -15,6 +15,7 @@ import type {
   LinearCreateResult,
   LinearSaveIssueResult
 } from '../../../../shared/linear/agent-result-types'
+import { linearCreateTemplateApplied } from './linear-create-field-intent'
 import { linearCreateStyleUnconfirmed } from './linear-write-retry'
 import { linearCreateResult } from './linear-write-results'
 import {
@@ -36,21 +37,28 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommandBase {
       teamInput?: string
       teamKey?: string
       state?: string
-      assignee?: string
+      assignee?: string | null
       priority?: number
-      estimate?: number
-      dueDate?: string
+      estimate?: number | null
+      dueDate?: string | null
       labels?: string[]
-      projectInput?: string
+      projectInput?: string | null
       parentInput?: string
       parentCurrent?: boolean
+      templateId?: string
+      useDefaultTemplate?: boolean
       workspaceId?: string
       writeId?: string
       context?: LinearCurrentIssueContextHints
     },
     cancellation?: AbortSignal
   ): Promise<LinearCreateResult> {
-    if ((params.body?.length ?? 0) > LINEAR_WRITE_BODY_CAP) {
+    // Whitespace-only is omitted (as on desktop); '' alone is an explicit clear. Covers save-issue, which bypasses the create schema.
+    const body =
+      params.body !== undefined && params.body !== '' && params.body.trim() === ''
+        ? undefined
+        : params.body
+    if ((body?.length ?? 0) > LINEAR_WRITE_BODY_CAP) {
       throw linearError('linear_body_too_large', 'Linear issue body is too large.')
     }
     const writeId = params.writeId ?? randomUUID()
@@ -83,7 +91,10 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommandBase {
           parent,
           signal
         )
-        const createFields = await resolveLinearCreateFields(params, team, signal)
+        const createFields = {
+          ...(await resolveLinearCreateFields(params, team, signal)),
+          templateApplied: linearCreateTemplateApplied(params)
+        }
         const parentId = parent?.issue.id ?? null
         const existing =
           params.writeId !== undefined
@@ -108,11 +119,13 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommandBase {
           const issue = await createLinearIssueForAgent(
             team.id,
             params.title,
-            params.body,
+            body,
             team.workspaceId,
             {
               id: writeId,
               parentId,
+              templateId: params.templateId,
+              useDefaultTemplate: params.useDefaultTemplate,
               ...createFields,
               ...options
             }
@@ -137,8 +150,11 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommandBase {
                   team,
                   parent,
                   title: params.title,
-                  bodyRequired: params.body !== undefined,
-                  createFields
+                  bodyRequired: body !== undefined,
+                  bodyEmpty: body === '',
+                  createFields,
+                  templateId: params.templateId,
+                  useDefaultTemplate: params.useDefaultTemplate
                 }),
               options.signal
             )
@@ -152,8 +168,11 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommandBase {
           team,
           parent,
           title: params.title,
-          bodyRequired: params.body !== undefined,
+          bodyRequired: body !== undefined,
+          bodyEmpty: body === '',
           createFields,
+          templateId: params.templateId,
+          useDefaultTemplate: params.useDefaultTemplate,
           cause
         }),
       cancellation
@@ -184,12 +203,14 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommandBase {
           body: params.description,
           teamInput: params.team,
           state: params.state,
-          assignee: params.assignee ?? undefined,
+          assignee: params.assignee,
           priority: params.priority,
-          estimate: params.estimate ?? undefined,
-          dueDate: params.dueDate ?? undefined,
+          estimate: params.estimate,
+          dueDate: params.dueDate,
           labels: params.labels,
-          projectInput: params.project ?? undefined,
+          // Supplied labels replace the complete set; a default template would merge extra labels.
+          useDefaultTemplate: params.labels !== undefined ? false : undefined,
+          projectInput: params.project,
           parentInput: params.parentId ?? undefined,
           workspaceId: params.workspaceId,
           writeId: params.writeId,

@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 
 /** Session-only text drafts for Linear/Jira creation dialogs; picker selections stay fresh. */
-export type NewLinearIssueDraft = { title: string; body: string }
+export type NewLinearIssueDraft = { title: string; body: string; bodyTouched: boolean }
 export type NewLinearProjectDraft = { name: string; description: string; content: string }
 export type NewJiraIssueDraft = { title: string; body: string }
 

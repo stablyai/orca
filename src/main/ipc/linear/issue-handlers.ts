@@ -67,6 +67,8 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
         priority?: number
         assigneeId?: string | null
         labelIds?: string[]
+        templateId?: string
+        useDefaultTemplate?: boolean
       }
     ) => {
       if (typeof args?.teamId !== 'string' || !args.teamId.trim()) {
@@ -88,18 +90,63 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
       ) {
         return { ok: false, error: 'Invalid label IDs' }
       }
+      if (
+        args.templateId !== undefined &&
+        (typeof args.templateId !== 'string' || !args.templateId.trim())
+      ) {
+        return { ok: false, error: 'Invalid template ID' }
+      }
+      if (args.useDefaultTemplate !== undefined && typeof args.useDefaultTemplate !== 'boolean') {
+        return { ok: false, error: 'Invalid default template flag' }
+      }
+      if (args.templateId?.trim() && args.useDefaultTemplate === true) {
+        return { ok: false, error: 'Use either a template ID or the default template, not both' }
+      }
+      if (
+        args.projectId !== undefined &&
+        args.projectId !== null &&
+        (typeof args.projectId !== 'string' || !args.projectId.trim())
+      ) {
+        return { ok: false, error: 'Invalid project ID' }
+      }
+      if (
+        args.assigneeId !== undefined &&
+        args.assigneeId !== null &&
+        (typeof args.assigneeId !== 'string' || !args.assigneeId.trim())
+      ) {
+        return { ok: false, error: 'Invalid assignee ID' }
+      }
+      const projectId =
+        args.projectId === undefined
+          ? undefined
+          : args.projectId === null
+            ? null
+            : args.projectId.trim()
+      const assigneeId =
+        args.assigneeId === undefined
+          ? undefined
+          : args.assigneeId === null
+            ? null
+            : args.assigneeId.trim()
       return createIssue(
         args.teamId.trim(),
         args.title.trim(),
-        args.description?.trim() || undefined,
+        typeof args.description === 'string'
+          ? args.description === ''
+            ? ''
+            : args.description.trim() || undefined
+          : undefined,
         normalizeWorkspaceId(args.workspaceId),
         {
           parentId: typeof args.parentIssueId === 'string' ? args.parentIssueId.trim() : undefined,
-          projectId: typeof args.projectId === 'string' ? args.projectId.trim() : null,
+          ...(projectId !== undefined ? { projectId } : {}),
           stateId: typeof args.stateId === 'string' ? args.stateId.trim() : undefined,
           priority: typeof args.priority === 'number' ? args.priority : undefined,
-          assigneeId: typeof args.assigneeId === 'string' ? args.assigneeId.trim() : null,
-          labelIds: Array.isArray(args.labelIds) ? args.labelIds.map((id) => id.trim()) : undefined
+          ...(assigneeId !== undefined ? { assigneeId } : {}),
+          labelIds: Array.isArray(args.labelIds) ? args.labelIds.map((id) => id.trim()) : undefined,
+          templateId: typeof args.templateId === 'string' ? args.templateId.trim() : undefined,
+          useDefaultTemplate:
+            typeof args.useDefaultTemplate === 'boolean' ? args.useDefaultTemplate : undefined
         }
       )
     }

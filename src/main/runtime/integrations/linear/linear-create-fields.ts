@@ -1,5 +1,8 @@
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
-import type { LinearCreateFieldIntent } from './linear-create-field-intent'
+import {
+  linearCreateTemplateApplied,
+  type LinearCreateFieldIntent
+} from './linear-create-field-intent'
 import { resolveLinearCreateProject } from './linear-project-resolution'
 import { resolveLinearLabelsForTeam } from './linear-label-resolution'
 import { getLinearTeamStatesForWrite, resolveLinearAgentState } from './linear-state-resolution'
@@ -8,18 +11,22 @@ import { resolveLinearAssignee } from './linear-assignee-resolution'
 export async function resolveLinearCreateFields(
   params: {
     state?: string
-    assignee?: string
+    assignee?: string | null
     priority?: number
-    estimate?: number
-    dueDate?: string
+    estimate?: number | null
+    dueDate?: string | null
     labels?: string[]
-    projectInput?: string
+    projectInput?: string | null
+    templateId?: string
+    useDefaultTemplate?: boolean
   },
   team: { id: string; workspaceId: string },
   signal?: AbortSignal
 ): Promise<LinearCreateFieldIntent> {
   signal?.throwIfAborted()
-  const fields: LinearCreateFieldIntent = {}
+  const fields: LinearCreateFieldIntent = {
+    templateApplied: linearCreateTemplateApplied(params)
+  }
   if (params.state) {
     const states = await getLinearTeamStatesForWrite(team.id, team.workspaceId, signal)
     const state = resolveLinearAgentState(params.state, states)
@@ -32,7 +39,9 @@ export async function resolveLinearCreateFields(
     }
     fields.stateId = state.id
   }
-  if (params.assignee) {
+  if (params.assignee === null) {
+    fields.assigneeId = null
+  } else if (params.assignee) {
     fields.assigneeId = await resolveLinearAssignee(
       params.assignee,
       team.id,
@@ -49,16 +58,17 @@ export async function resolveLinearCreateFields(
   if (params.dueDate !== undefined) {
     fields.dueDate = params.dueDate
   }
-  if (params.labels && params.labels.length > 0) {
-    const labels = await resolveLinearLabelsForTeam(
-      team.id,
-      params.labels,
-      team.workspaceId,
-      signal
-    )
-    fields.labelIds = labels.map((label) => label.id)
+  if (params.labels !== undefined) {
+    fields.labelIds =
+      params.labels.length > 0
+        ? (await resolveLinearLabelsForTeam(team.id, params.labels, team.workspaceId, signal)).map(
+            (label) => label.id
+          )
+        : []
   }
-  if (params.projectInput) {
+  if (params.projectInput === null) {
+    fields.projectId = null
+  } else if (params.projectInput) {
     const project = await resolveLinearCreateProject(params.projectInput, team, signal)
     fields.projectId = project.id
   }

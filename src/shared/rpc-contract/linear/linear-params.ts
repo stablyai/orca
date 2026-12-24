@@ -10,6 +10,29 @@ export const LinearLabelIds = lazyZodSchema(() =>
   z.array(requiredString('Invalid label ID')).optional()
 )
 
+export const OptionalLinearTemplateId = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid template ID').optional()
+)
+
+// '' is an explicit clear; whitespace-only stays omitted so templates can apply.
+const OptionalLinearCreateDescription = lazyZodSchema(() =>
+  z
+    .unknown()
+    .transform((value) =>
+      typeof value === 'string' && (value === '' || value.trim() !== '') ? value : undefined
+    )
+    .pipe(z.union([z.string(), z.undefined()]))
+    .optional()
+)
+
+const OptionalLinearProjectId = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid project ID').nullable().optional()
+)
+
+const OptionalLinearAssigneeId = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid assignee ID').nullable().optional()
+)
+
 export const Connect = lazyZodSchema(() =>
   z.object({
     apiKey: requiredString('Invalid API key')
@@ -43,18 +66,30 @@ export const SearchIssues = lazyZodSchema(() =>
 )
 
 export const CreateIssue = lazyZodSchema(() =>
-  z.object({
-    teamId: requiredString('Team ID is required'),
-    title: requiredString('Title is required'),
-    description: OptionalString,
-    workspaceId: OptionalString,
-    parentIssueId: OptionalString,
-    projectId: z.union([z.string(), z.null()]).optional(),
-    stateId: OptionalString,
-    priority: LinearPriority,
-    assigneeId: z.union([z.string(), z.null()]).optional(),
-    labelIds: LinearLabelIds
-  })
+  z
+    .object({
+      teamId: requiredString('Team ID is required'),
+      title: requiredString('Title is required'),
+      // Plain so an explicit '' overrides the template description; omitted stays omitted.
+      description: OptionalLinearCreateDescription,
+      workspaceId: OptionalString,
+      parentIssueId: OptionalString,
+      projectId: OptionalLinearProjectId,
+      stateId: OptionalString,
+      priority: LinearPriority,
+      assigneeId: OptionalLinearAssigneeId,
+      labelIds: LinearLabelIds,
+      templateId: OptionalLinearTemplateId,
+      useDefaultTemplate: z.boolean().optional()
+    })
+    .superRefine((value, ctx) => {
+      if (value.templateId && value.useDefaultTemplate === true) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Use either templateId or useDefaultTemplate, not both'
+        })
+      }
+    })
 )
 
 export const IssueId = lazyZodSchema(() =>

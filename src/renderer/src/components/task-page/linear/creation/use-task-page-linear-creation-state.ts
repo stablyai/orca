@@ -11,8 +11,10 @@ import {
   linearIssueFormPickerDefaults as pickerDefaults,
   sameLinearIssueFormSignature as sameSignature,
   linearIssueFormSignature as signatureOf,
-  completeLinearIssueForm,
-  handoffLinearIssueForm as handoff
+  completeLinearIssueForm as completeForm,
+  handoffLinearIssueForm as handoff,
+  newLinearIssueFormContributors,
+  linearIssueFormDraftSnapshot as draftOf
 } from '@/components/task-page/creation/use-task-creation-draft-retention'
 import { useNewLinearIssueProjects } from './use-new-linear-issue-projects'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
@@ -30,9 +32,7 @@ export function useLinearIssueCreationForm(
       ...pickerDefaults,
       runtime,
       attempt: null,
-      occurrence: {},
-      titleContributor: {},
-      bodyContributor: {},
+      ...newLinearIssueFormContributors(),
       retirement: null
     }
   )
@@ -40,10 +40,7 @@ export function useLinearIssueCreationForm(
     open: form.open,
     signature: form.open ? form : (form.retirement ?? form),
     sameSignature,
-    draft: {
-      title: (form.open ? form : (form.retirement ?? form)).title,
-      body: (form.open ? form : (form.retirement ?? form)).body
-    },
+    draft: draftOf(form.open ? form : (form.retirement ?? form)),
     writeDraft: writeNewLinearIssueDraft
   })
   const commands = useMemo(() => {
@@ -54,7 +51,8 @@ export function useLinearIssueCreationForm(
           'open' | 'title' | 'body' | keyof typeof pickerDefaults
         >
       >(
-        key: K
+        key: K,
+        extra?: Partial<LinearIssueForm>
       ) =>
       (value: SetStateAction<LinearIssueForm[K]>) => {
         const contribution = {}
@@ -64,16 +62,17 @@ export function useLinearIssueCreationForm(
           }
           const previous = current.runtime === runtime ? current : handoff(current, runtime)
           const next = typeof value === 'function' ? value(previous[key]) : value
-          if (Object.is(next, previous[key])) {
+          if (Object.is(next, previous[key]) && !extra) {
             return previous
           }
           return {
             ...previous,
             runtime,
             [key]: next,
+            ...extra,
             occurrence: key === 'open' && next ? contribution : previous.occurrence,
             titleContributor: key === 'title' ? contribution : previous.titleContributor,
-            bodyContributor: key === 'body' ? contribution : previous.bodyContributor,
+            ...(key === 'body' ? { bodyContributor: contribution, bodyTouched: true } : {}),
             retirement: key === 'open' ? (next ? null : signatureOf(previous)) : previous.retirement
           }
         })
@@ -82,21 +81,19 @@ export function useLinearIssueCreationForm(
       setNewLinearIssueOpen: field('open'),
       setNewLinearIssueTitle: field('title'),
       setNewLinearIssueBody: field('body'),
-      setNewLinearIssueStateId: field('stateId'),
+      syncNewLinearIssueBodyTouched: field('bodyTouched'),
+      setNewLinearIssueStateId: field('stateId', { stateIdTouched: true }),
+      syncNewLinearIssueStateId: field('stateId', { stateIdTouched: false }),
       setNewLinearIssueAssigneeId: field('assigneeId'),
       setNewLinearIssuePriority: field('priority'),
       setNewLinearIssueProjectId: field('projectId'),
       setNewLinearIssueLabelIds: field('labelIds'),
       completeNewLinearIssueDraft(submitted: ReturnType<typeof retention.capture>) {
         retention.complete(submitted)
-        update((previous, target) =>
-          completeLinearIssueForm(previous, runtime, target, submitted.signature)
-        )
+        update((previous, target) => completeForm(previous, runtime, target, submitted.signature))
       },
       beginNewLinearIssue: (attempt: NonNullable<LinearIssueForm['attempt']>) =>
-        update((previous, target) =>
-          target === runtime ? { ...handoff(previous, runtime), attempt } : previous
-        ),
+        update((p, t) => (t === runtime ? { ...handoff(p, runtime), attempt } : p)),
       settleNewLinearIssue: (attempt: NonNullable<LinearIssueForm['attempt']>) =>
         update((previous, target) =>
           target === runtime && previous.runtime === runtime && previous.attempt === attempt
@@ -112,8 +109,10 @@ export function useLinearIssueCreationForm(
     newLinearIssueOpen: form.open,
     newLinearIssueTitle: form.title,
     newLinearIssueBody: form.body,
+    newLinearIssueBodyTouched: form.bodyTouched,
     newLinearIssueSubmitting: form.attempt !== null,
     newLinearIssueStateId: form.stateId,
+    newLinearIssueStateTouched: form.stateIdTouched,
     newLinearIssueAssigneeId: form.assigneeId,
     newLinearIssuePriority: form.priority,
     newLinearIssueProjectId: form.projectId,
@@ -178,7 +177,7 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
   })
 
   const issueForm = useLinearIssueCreationForm(model.providerRuntimeContextKey)
-  const { newLinearIssueOpen, newLinearIssueStateId, setNewLinearIssueStateId } = issueForm
+  const { newLinearIssueOpen, newLinearIssueStateId, syncNewLinearIssueStateId } = issueForm
   const [newLinearIssueTeamId, setNewLinearIssueTeamIdState] = useState<string | null>(null)
   const newLinearIssueTargetTeam = useMemo(
     () => availableTeams.find((t) => t.id === newLinearIssueTeamId) ?? availableTeams[0] ?? null,
@@ -199,14 +198,14 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
   const setNewLinearIssueTeamId = (value: SetStateAction<string | null>): void => {
     const id = typeof value === 'function' ? value(newLinearIssueTeamId) : value
     setNewLinearIssueTeamIdState(id)
-    setNewLinearIssueStateId(null)
-    issueForm.setNewLinearIssueAssigneeId(null)
-    issueForm.setNewLinearIssuePriority(0)
+    syncNewLinearIssueStateId(null)
+    issueForm.setNewLinearIssueAssigneeId(undefined)
+    issueForm.setNewLinearIssuePriority(null)
     const targetTeam = availableTeams.find((team) => team.id === id) ?? availableTeams[0]
     issueForm.setNewLinearIssueProjectId(
       selectedLinearProject?.workspaceId === targetTeam?.workspaceId
-        ? (selectedLinearProject?.id ?? null)
-        : null
+        ? selectedLinearProject?.id
+        : undefined
     )
     issueForm.setNewLinearIssueLabelIds([])
   }
@@ -232,9 +231,9 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
     if (!newLinearStates.data.some((s) => s.id === newLinearIssueStateId)) {
       const defaultState =
         newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]
-      setNewLinearIssueStateId(defaultState?.id ?? null)
+      syncNewLinearIssueStateId(defaultState?.id ?? null)
     }
-  }, [newLinearStates.data, newLinearIssueStateId, setNewLinearIssueStateId])
+  }, [newLinearStates.data, newLinearIssueStateId, syncNewLinearIssueStateId])
   const [linearConnectOpen, setLinearConnectOpen] = useState(false)
   const [jiraConnectOpen, setJiraConnectOpen] = useState(false)
   useContextualTour(

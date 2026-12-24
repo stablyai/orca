@@ -46,6 +46,8 @@ export class RuntimeLinearIssueCommands {
       dueDate?: string | null
       assigneeId?: string | null
       labelIds?: string[]
+      templateId?: string
+      useDefaultTemplate?: boolean
     }
   ): ReturnType<typeof createLinearIssue> {
     return createLinearIssue(teamId, title, description, workspaceId, {

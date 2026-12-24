@@ -44,6 +44,8 @@ export const linearApi = {
     priority?: number
     assigneeId?: string | null
     labelIds?: string[]
+    templateId?: string
+    useDefaultTemplate?: boolean
   }): Promise<
     | { ok: true; id: string; identifier: string; title: string; url: string }
     | { ok: false; error: string }

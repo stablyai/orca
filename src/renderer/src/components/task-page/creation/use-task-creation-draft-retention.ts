@@ -82,6 +82,7 @@ export type LinearIssueFormSignature = {
   bodyContributor: object
   title: string
   body: string
+  bodyTouched: boolean
 }
 export const sameLinearIssueFormSignature = (
   a: LinearIssueFormSignature,
@@ -91,19 +92,39 @@ export const sameLinearIssueFormSignature = (
   a.titleContributor === b.titleContributor &&
   a.bodyContributor === b.bodyContributor &&
   a.title === b.title &&
-  a.body === b.body
+  a.body === b.body &&
+  a.bodyTouched === b.bodyTouched
 export const linearIssueFormPickerDefaults: Pick<
   LinearIssueForm,
-  'stateId' | 'assigneeId' | 'priority' | 'projectId' | 'labelIds'
-> = { stateId: null, assigneeId: null, priority: 0, projectId: null, labelIds: [] }
+  | 'stateId'
+  | 'stateIdTouched'
+  | 'assigneeId'
+  | 'priority'
+  | 'projectId'
+  | 'labelIds'
+  | 'bodyTouched'
+> = {
+  stateId: null,
+  stateIdTouched: false,
+  assigneeId: undefined,
+  priority: null,
+  projectId: undefined,
+  labelIds: [],
+  bodyTouched: false
+}
+export const newLinearIssueFormContributors = (): Pick<
+  LinearIssueFormSignature,
+  'occurrence' | 'titleContributor' | 'bodyContributor'
+> => ({ occurrence: {}, titleContributor: {}, bodyContributor: {} })
 export type LinearIssueForm = LinearIssueFormSignature & {
   open: boolean
   runtime: string
   attempt: object | null
   stateId: string | null
-  assigneeId: string | null
-  priority: number
-  projectId: string | null
+  stateIdTouched: boolean
+  assigneeId: string | null | undefined
+  priority: number | null
+  projectId: string | null | undefined
   labelIds: string[]
   retirement: LinearIssueFormSignature | null
 }
@@ -112,7 +133,13 @@ export const linearIssueFormSignature = (value: LinearIssueForm): LinearIssueFor
   titleContributor: value.titleContributor,
   bodyContributor: value.bodyContributor,
   title: value.title,
-  body: value.body
+  body: value.body,
+  bodyTouched: value.bodyTouched
+})
+export const linearIssueFormDraftSnapshot = (value: LinearIssueFormSignature) => ({
+  title: value.title,
+  body: value.body,
+  bodyTouched: value.bodyTouched
 })
 export function handoffLinearIssueForm(
   previous: LinearIssueForm,

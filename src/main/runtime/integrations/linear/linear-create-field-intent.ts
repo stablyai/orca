@@ -5,5 +5,13 @@ export type LinearCreateFieldIntent = {
   estimate?: number | null
   dueDate?: string | null
   labelIds?: string[]
-  projectId?: string
+  projectId?: string | null
+  templateApplied?: boolean
+}
+
+export function linearCreateTemplateApplied(params: {
+  templateId?: string
+  useDefaultTemplate?: boolean
+}): boolean {
+  return params.templateId !== undefined || params.useDefaultTemplate !== false
 }

@@ -21,8 +21,10 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     selectedLinearProject,
     newLinearIssueTitle,
     newLinearIssueBody,
+    newLinearIssueBodyTouched,
     newLinearIssueSubmitting,
     newLinearIssueStateId,
+    newLinearIssueStateTouched,
     newLinearIssueAssigneeId,
     newLinearIssuePriority,
     newLinearIssueProjectId,
@@ -93,17 +95,24 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     const initialSelection = origin.selection
     publication.current?.release()
     publication.current = null
+    // Why: '' after typing opts out of the template; untouched and whitespace-only bodies omit so it applies.
+    const description =
+      newLinearIssueBody.trim() !== '' || (newLinearIssueBody === '' && newLinearIssueBodyTouched)
+        ? newLinearIssueBody
+        : undefined
     try {
       const result = await linearCreateIssue(origin.source, {
         teamId: newLinearIssueTargetTeam.id,
         title,
-        description: newLinearIssueBody || undefined,
+        ...(description !== undefined ? { description } : {}),
         workspaceId: newLinearIssueTargetTeam.workspaceId,
-        stateId: newLinearIssueStateId || undefined,
-        priority: newLinearIssuePriority,
-        assigneeId: newLinearIssueAssigneeId || undefined,
-        projectId: newLinearIssueProjectId || null,
-        labelIds: newLinearIssueLabelIds.length > 0 ? newLinearIssueLabelIds : undefined
+        ...(newLinearIssueStateTouched && newLinearIssueStateId
+          ? { stateId: newLinearIssueStateId }
+          : {}),
+        ...(newLinearIssuePriority !== null ? { priority: newLinearIssuePriority } : {}),
+        ...(newLinearIssueAssigneeId !== undefined ? { assigneeId: newLinearIssueAssigneeId } : {}),
+        ...(newLinearIssueProjectId !== undefined ? { projectId: newLinearIssueProjectId } : {}),
+        ...(newLinearIssueLabelIds.length > 0 ? { labelIds: newLinearIssueLabelIds } : {})
       }).catch((error: unknown) => ({
         ok: false as const,
         error: extractIpcErrorMessage(error, '')
@@ -168,10 +177,12 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     }
   }, [
     newLinearIssueBody,
+    newLinearIssueBodyTouched,
     newLinearIssueSubmitting,
     newLinearIssueTargetTeam,
     newLinearIssueTitle,
     newLinearIssueStateId,
+    newLinearIssueStateTouched,
     newLinearIssuePriority,
     newLinearIssueAssigneeId,
     newLinearIssueProjectId,
