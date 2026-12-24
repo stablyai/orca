@@ -42,10 +42,8 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { ExtractedOrcadRelease } from './orcad-release-archive'
-import {
-  gcStandaloneOrcadSlots,
-  stageAndPreflightOrcadRelease
-} from './orcad-remote-updater-staging'
+import { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { untilAborted } from './orcad-terminal-restart-safety'
 
 const host = getRemoteHostPlatform('linux-x64')

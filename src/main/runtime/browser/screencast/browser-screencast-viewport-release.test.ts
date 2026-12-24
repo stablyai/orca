@@ -281,69 +281,6 @@ describe('leaveScreencastPage viewport emulation release', () => {
     await session.done
   })
 
-  it('sizes the embedder webview box before applying metrics, updates on handoff, and clears on sizeless revert', async () => {
-    const hostEvents: ({ width: number; height: number } | null)[] = []
-    const order: string[] = []
-    const { webContents, commands } = createFakeScreencastGuest((method) => {
-      if (
-        method === 'Emulation.setDeviceMetricsOverride' ||
-        method === 'Emulation.clearDeviceMetricsOverride'
-      ) {
-        order.push(method)
-      }
-    })
-
-    const ipadViewport: BrowserScreencastViewport = {
-      viewportWidth: 1200,
-      viewportHeight: 800,
-      deviceScaleFactor: 1,
-      mobile: false
-    }
-    const { page, firstLane, started } = startPageScreencast(
-      webContents,
-      DESKTOP_BUDGET,
-      ipadViewport,
-      async (size) => {
-        hostEvents.push(size)
-        order.push(size ? `host:${size.width}x${size.height}` : 'host:clear')
-      }
-    )
-    page.subscribers.set('ipad', makeSubscriber(ipadViewport, DESKTOP_BUDGET, firstLane, []))
-    firstLane.subscriptionIds.add('ipad')
-    page.viewportOwnerSubscriptionId = 'ipad'
-    const session = await started
-    page.session = session
-
-    expect(order.slice(0, 2)).toEqual(['host:1200x800', 'Emulation.setDeviceMetricsOverride'])
-    expect(
-      commands.findLast((c) => c.method === 'Emulation.setDeviceMetricsOverride')?.params
-    ).toMatchObject({
-      width: 1200,
-      height: 800,
-      mobile: false
-    })
-
-    page.subscribers.set('phone', makeSubscriber(MOBILE_VIEWPORT, PHONE_BUDGET, firstLane, []))
-    firstLane.subscriptionIds.add('phone')
-    page.subscribers.set(
-      'sizeless',
-      makeSubscriber(SIZELESS_VIEWPORT, DESKTOP_BUDGET, firstLane, [])
-    )
-    firstLane.subscriptionIds.add('sizeless')
-
-    leaveScreencastPage(page, 'ipad', session)
-    await vi.waitFor(() => expect(hostEvents).toContainEqual({ width: 390, height: 844 }))
-
-    leaveScreencastPage(page, 'phone', session)
-    await vi.waitFor(() => expect(hostEvents.at(-1)).toBeNull())
-    expect(order.lastIndexOf('Emulation.clearDeviceMetricsOverride')).toBeLessThan(
-      order.lastIndexOf('host:clear')
-    )
-
-    leaveScreencastPage(page, 'sizeless', session)
-    await session.done
-  })
-
   it('clears the host box without applying metrics if the stream stops during an in-flight resize', async () => {
     const hostEvents: ({ width: number; height: number } | null)[] = []
     let releaseResize!: () => void

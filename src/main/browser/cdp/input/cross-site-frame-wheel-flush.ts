@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { BrowserError } from '../../browser-error'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { hasActiveScreencastDebuggerLease } from '../debugger/electron-debugger-lease'
 import type { FrameMapping, Point } from './cross-site-frame-geometry'
@@ -17,6 +18,8 @@ export type PointerRoute = {
   frameIds: readonly string[]
   sessions: readonly string[]
   frames: readonly FrameMapping[]
+  /** The page's own scale: a pinch zoom, or a page without a mobile viewport shrunk to fit a phone. */
+  pageScale: number
 }
 
 type CachedWheelRoute = {
@@ -30,14 +33,38 @@ type CachedWheelRoute = {
 
 const wheelRouteByGuest = new WeakMap<WebContents, CachedWheelRoute>()
 const wheelRouteGenByGuest = new WeakMap<WebContents, number>()
+const wheelViewportGenByGuest = new WeakMap<WebContents, number>()
+
+function readWheelViewportGeneration(webContents: WebContents): number {
+  return wheelViewportGenByGuest.get(webContents) ?? 0
+}
+
+export function guardWheelViewport(
+  webContents: WebContents,
+  send: GuestSessionCdpSender,
+  wheel: boolean
+): GuestSessionCdpSender {
+  if (!wheel) {
+    return send
+  }
+  const generation = readWheelViewportGeneration(webContents)
+  return async (method, params, sessionId) => {
+    if (params.type === 'mouseWheel' && generation !== readWheelViewportGeneration(webContents)) {
+      throw new BrowserError(
+        'browser_cdp_error',
+        'The browser viewport is changing; retry the wheel input.'
+      )
+    }
+    return send(method, params, sessionId)
+  }
+}
 
 function bumpWheelRouteGen(webContents: WebContents): void {
   wheelRouteGenByGuest.set(webContents, (wheelRouteGenByGuest.get(webContents) ?? 0) + 1)
 }
 
 onForgetGuestFrameSessions((webContents) => {
-  wheelRouteByGuest.delete(webContents)
-  bumpWheelRouteGen(webContents)
+  invalidateWheelRouteCache(webContents, true)
 })
 
 function readGuestUrl(webContents: WebContents): string {
@@ -48,9 +75,12 @@ function readGuestUrl(webContents: WebContents): string {
   }
 }
 
-export function invalidateWheelRouteCache(webContents: WebContents): void {
+export function invalidateWheelRouteCache(webContents: WebContents, viewportChanged = false): void {
   wheelRouteByGuest.delete(webContents)
   bumpWheelRouteGen(webContents)
+  if (viewportChanged) {
+    wheelViewportGenByGuest.set(webContents, readWheelViewportGeneration(webContents) + 1)
+  }
 }
 
 export async function resolveCachedWheelRoute(

@@ -1,3 +1,5 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
+
 /** `orca plugin open` / `shot`: main asks this window to show a plugin view and answers it. */
 export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
   const plugins = window.api?.plugins
@@ -15,7 +17,7 @@ export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
             requestId: request.requestId,
             ok: false,
             code: 'renderer_error',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
         )
     })

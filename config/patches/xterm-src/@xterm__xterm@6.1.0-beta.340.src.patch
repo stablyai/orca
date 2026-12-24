@@ -2176,6 +2176,20 @@ index df3628e10ed43f77a8e7725191140f7412bb3f3b..710c7f1fa9ad7dcac5db15aa92f74473
      }
    }
  }
+diff --git a/src/browser/services/MouseService.ts b/src/browser/services/MouseService.ts
+index 58a26ff24d79150dfd8ac3ee0acc8eeb4c21bd79..161e19841998cbab0a3c2abb55fa9bf5cdf1cc14 100644
+--- a/src/browser/services/MouseService.ts
++++ b/src/browser/services/MouseService.ts
+@@ -241,6 +241,9 @@ export class MouseService implements IMouseService {
+     // Use the element's current document in case it moved to another window after open.
+     const { element, document: targetDocument } = ctx.target;
+     const listenerDocument = element.ownerDocument ?? targetDocument;
++    // Why: on a repeated mousedown, re-adding the same callback is a no-op and the setter then removes it.
++    ctx.mouseupListener.clear();
++    ctx.mousedragListener.clear();
+     if (ctx.requestedEvents.mouseup) {
+       ctx.mouseupListener.value = addDisposableListener(listenerDocument, 'mouseup', ctx.requestedEvents.mouseup);
+     }
 diff --git a/src/browser/services/SelectionService.ts b/src/browser/services/SelectionService.ts
 index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf054b06c08d 100644
 --- a/src/browser/services/SelectionService.ts
@@ -2508,7 +2522,7 @@ index b37c1550887d467d8af0c46da96defa296ede197..9569755e6d6b112c4403f424b5d2f394
    }
  }
 diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
-index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185da52568a 100644
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..7408fb14535922a5aa373d77825ed715af656075 100644
 --- a/src/common/buffer/Buffer.ts
 +++ b/src/common/buffer/Buffer.ts
 @@ -170,9 +170,9 @@ export class Buffer extends Disposable implements IBuffer {
@@ -2536,6 +2550,24 @@ index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185
      }
  
      this._cols = newCols;
+@@ -465,14 +471,9 @@ export class Buffer extends Disposable implements IBuffer {
+       // Adjust viewport as needed
+       let viewportAdjustments = linesToAdd - trimmedLines;
+       while (viewportAdjustments-- > 0) {
+-        if (this.ybase === 0) {
+-          if (this.y < newRows - 1) {
+-            this.y++;
+-            this.lines.pop();
+-          } else {
+-            this.ybase++;
+-            this.ydisp++;
+-          }
++        if (this.ybase === 0 && this.y < newRows - 1) {
++          this.y++;
++          this.lines.pop();
+         } else {
+           // Ensure ybase does not exceed its maximum value
+           if (this.ybase < Math.min(this.lines.maxLength, this.lines.length + countToInsert) - newRows) {
 diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
 index d21032f31175f9f6d738b5724e4365e85a2e2a54..49cae3c03b80c4579c5a170453de8c857639ae8f 100644
 --- a/src/common/buffer/BufferLine.ts

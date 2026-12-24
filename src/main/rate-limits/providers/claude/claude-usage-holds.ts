@@ -13,11 +13,21 @@ import { isSameClaudeUsageReset } from './claude-usage-window'
 
 type Ep = 'base' | 'grant' | 'reset-post'
 type Held = 'cached-429-hold' | 'cached-auth-or-400-hold'
-type Live = 'network-dispatched' | 'cache-hit' | 'coalesced' | 'fresh-http-denial'
+type Live =
+  | 'network-dispatched'
+  | 'cache-hit'
+  | 'coalesced'
+  | 'fresh-http-denial'
+  | 'pre-dispatch-error'
 export type ClaudeUsageAdmissionOutcome = Live | Held
 type HIn = { configDir?: string | null; runtime?: 'host' | 'wsl'; wslDistro?: string | null }
 export type ClaudeHomeIn = HIn
 type Hold = { outcome: Held; error: OAuthUsageError; retryAtMs?: number }
+export class ClaudeDispatchCancelledError extends Error {
+  constructor() {
+    super('Claude usage dispatch cancelled before send')
+  }
+}
 export class ClaudeAdmissionHeldError extends OAuthUsageError {
   readonly admissionOutcome: Held
   readonly retryAtMs?: number
@@ -43,9 +53,33 @@ type Rate = { at: number; n: number; seq: number } | null
 type B4 = { b400?: Map<string, number>; c400?: Set<string> }
 type Home = B4 & { rate: Rate; blk: Map<string, Blk>; res: number; resBlk: number }
 const byHome = new Map<string, Home>()
-let [nextRateExp, rand] = [Infinity, Math.random]
+let [nextRateExp, rand, hostDenialSeq] = [Infinity, Math.random, 0]
 export const hashClaudeUsageToken = (t: string) => createHash('sha256').update(t).digest('hex')
 export const getClaudeRateLimitSeq = (k: string) => byHome.get(k)?.rate?.seq ?? 0
+export const getClaudeUsageHostDenialSeq = () => hostDenialSeq
+export const clearClaudeUsageHomeHolds = (k: string) => {
+  const h = byHome.get(k)
+  if (h) {
+    void ((h.rate = null), h.blk.clear(), syncHome(k, h))
+  }
+}
+export function clearUnsharedClaudeHomeHolds<T>(
+  removed: T,
+  others: readonly T[],
+  toHome: (item: T) => ClaudeHomeIn,
+  systemDirs: readonly (string | undefined)[] = []
+): void {
+  const h = toHome(removed)
+  const k = h.configDir ? resolveClaudeUsageHomeKey(h) : null
+  const hit = (x: ClaudeHomeIn) => Boolean(x.configDir && resolveClaudeUsageHomeKey(x) === k)
+  if (
+    k &&
+    !systemDirs.some((d) => Boolean(d && hit({ configDir: d }))) &&
+    !others.some((o) => hit(toHome(o)))
+  ) {
+    clearClaudeUsageHomeHolds(k)
+  }
+}
 export const setClaudeUsageAdmissionRandomForTests = (fn: (() => number) | null) =>
   void (rand = fn ?? Math.random)
 const normP = (p: string) => path.posix.normalize(p).replace(/\/+$/, '') || '/'
@@ -71,8 +105,6 @@ const cls = (s: number, m?: string): R => {
 }
 const mkE = (s: number, r: R, at?: number, t = Date.now()) =>
   new OAuthUsageError(CLAUDE_USAGE_MSG[r], s, s !== 400, at ? Math.max(1, at - t) : null)
-export const sanitizeClaudeOAuthError = (e: OAuthUsageError) =>
-  mkE(e.status, cls(e.status, e.message))
 const capHold = () => ({ outcome: 'cached-auth-or-400-hold' as const, error: mkE(400, 'u') })
 export const claudeCapacityHold = capHold
 const syncHome = (k: string, h: Home, t = Date.now()) => {
@@ -115,10 +147,20 @@ const pickBk = (b: Map<string, Blk>, ep: Ep, d: string) => {
   return b.has(k1) ? k1 : ep === 'reset-post' && b.has(`grant\0${d}`) ? `grant\0${d}` : null
 }
 const mkHome = (): Home => ({ rate: null, blk: new Map(), res: 0, resBlk: 0 })
+/** Rejected tokens never expire here, so without this a long-lived host locks out every later login. */
+const evictOldestBlk = (h: Home) => {
+  let oldest: [string, Blk] | null = null
+  for (const entry of h.blk) {
+    oldest = !oldest || entry[1].at < oldest[1].at ? entry : oldest
+  }
+  void (oldest && h.blk.delete(oldest[0]))
+}
 export function reserveClaudeHoldCapacity(k: string, d: string, ep: Ep, ex: boolean, now?: number) {
   const [t, hold] = [now ?? Date.now(), checkClaudeEndpointHold(k, d, ep, ex, now)]
   const h = hold ? undefined : byHome.get(k)
   const k4 = h ? pickBk(h.blk, ep, d) : null
+  // In-flight reads may own a block, so only an idle home gives one up.
+  void (h && !k4 && !h.res && h.blk.size >= MAX_BLK && evictOldestBlk(h))
   const full = !h ? (prune(t), byHome.size >= MAX_HOMES) : !k4 && h.blk.size + h.resBlk >= MAX_BLK
   if (hold || full) {
     return { ok: false as const, hold: hold ?? capHold() }
@@ -145,6 +187,7 @@ export function recordClaudeHttpDenialSync(k: string, d: string, ep: Ep, st: num
   if (![429, 401, 403].includes(st) && !(st === 400 && ep !== 'reset-post')) {
     return null
   }
+  hostDenialSeq += 1
   const [t, ra] = [o?.t ?? Date.now(), o?.ra]
   let h = byHome.get(k)
   if (!h && (prune(t), byHome.size < MAX_HOMES)) {
@@ -173,7 +216,7 @@ export const recordClaudeResponseDenial = (k: string, d: string, ep: Ep, res: Re
   return h ? createOAuthUsageError(res).then(onE, () => {}) : Promise.resolve()
 }
 export const resetClaudeUsageHolds = () =>
-  void (byHome.clear(), (nextRateExp = Infinity), (rand = Math.random))
+  void (byHome.clear(), (nextRateExp = Infinity), (rand = Math.random), (hostDenialSeq = 0))
 export const clearClaudeBadRequestHold = (k: string, ep: 'base' | 'grant', d: string) => {
   const [h, bk] = [byHome.get(k), `${ep}\0${d}`]
   if (h?.blk.delete(bk)) {

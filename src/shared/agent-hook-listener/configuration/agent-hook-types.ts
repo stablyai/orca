@@ -1,3 +1,4 @@
+import type { AgentHookWriteTarget } from './agent-hook-consent'
 // Shared renderer IPC/install contract; keep one protocol version for server and per-agent services.
 
 export const AGENT_HOOK_TARGETS = [
@@ -33,7 +34,7 @@ export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
 
 export type AgentHookInstallState = 'installed' | 'not_installed' | 'partial' | 'error' | 'skipped'
 
-export type AgentHookInstallFailureKind = 'parse' | 'write' | 'race'
+export type AgentHookInstallFailureKind = 'parse' | 'read' | 'write' | 'race' | 'version'
 
 export type AgentHookInstallSkipReason =
   | 'agent_disabled'
@@ -43,14 +44,17 @@ export type AgentHookInstallSkipReason =
   | 'not_consented'
 
 export type AgentHookInstallStatus = {
-  agent: AgentHookTarget
+  agent: AgentHookWriteTarget
   state: AgentHookInstallState
   configPath: string
   /** Other files carrying this agent's managed hooks; configPath is the one state and detail describe. */
   additionalConfigPaths?: string[]
   managedHooksPresent: boolean
+  /** Overrides artifact presence when the provider also counts support files. */
+  hasManagedEntries?: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+  errorCode?: string
   failureKind?: AgentHookInstallFailureKind
 }
 

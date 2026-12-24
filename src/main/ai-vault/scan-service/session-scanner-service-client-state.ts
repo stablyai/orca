@@ -1,3 +1,4 @@
+import { unwatchBunAotHelperMemory } from '../../runtime/bun-aot-helper-session-health'
 import { recordRelayedSpan } from '../../observability/tracer'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ChildProcess } from 'node:child_process'
@@ -100,17 +101,8 @@ export class AiVaultServiceInvalidations {
   }
 }
 
-export function createAiVaultServiceReadyWaiter(
-  timeoutMs: number,
-  onTimeout: () => void
-): AiVaultServiceReadyWaiter {
-  const { promise, resolve, reject } = Promise.withResolvers<ChildProcess>()
-  const timer = setTimeout(onTimeout, timeoutMs)
-  timer.unref?.()
-  return { promise, resolve, reject, timer }
-}
-
 export function retireAiVaultServiceChild(child: ChildProcess): void {
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners('message')
   child.removeAllListeners('disconnect')
   child.removeAllListeners('error')
@@ -128,6 +120,7 @@ export function stopAiVaultServiceChild(child: ChildProcess, retire: boolean): v
     retireAiVaultServiceChild(child)
     return
   }
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners()
   child.kill()
 }
@@ -256,10 +249,6 @@ export function requeueOrRejectAiVaultServiceStart(
   queue.unshift(call)
 }
 
-export function aiVaultServiceErrorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function clearAiVaultServiceCall(call: AiVaultServicePendingCall): void {
   if (call.timer) {
     clearTimeout(call.timer)
@@ -290,13 +279,6 @@ export type AiVaultServicePendingCall = {
   sent: boolean
   startRetried: boolean
   scanListener?: AiVaultServiceScanListener
-}
-
-export type AiVaultServiceReadyWaiter = {
-  promise: Promise<ChildProcess>
-  resolve: (child: ChildProcess) => void
-  reject: (error: Error) => void
-  timer: NodeJS.Timeout
 }
 
 export class AiVaultServiceIdleRetirement {

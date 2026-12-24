@@ -136,4 +136,62 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
     await runtime.settledPaneForAttach({ worktreeId: WORKTREE_ID, tabId: TAB, leafId: LEAF })
     expect(fixture.session().terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId?.[LEAF]).toBe('pty-woken')
   })
+
+  it('restores the saved session when the terminal exited before its sleep was recorded', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const { runtime } = fixture
+    const ptyId = `${WORKTREE_ID}@@aaaaaaaa`
+    const spawnedSessionIds: (string | undefined)[] = []
+    runtime.setPtyController({
+      spawn: async ({ sessionId }) => {
+        spawnedSessionIds.push(sessionId)
+        const id = sessionId ?? 'pty-fresh'
+        fixture.bindPane(TAB, LEAF, id)
+        return { id }
+      },
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null
+    })
+    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: WORKTREE_ID,
+      path: REPO.path,
+      connectionId: null,
+      repo: null,
+      folderWorkspace: null
+    })
+    const pane = { workspace: WORKTREE_ID, tabId: TAB }
+    await runtime.applyLayoutCommand({ type: 'createTerminalTab', ...pane, leafId: LEAF })
+    fixture.bindPane(TAB, LEAF, ptyId)
+    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
+
+    const settleStop = runtime.intentionalPtyStops.mark(ptyId, 'reversible', null)
+    runtime.markPtyStopRequested(ptyId)
+    await runtime.onPtyExit(ptyId, 0)
+    settleStop(true)
+    await runtime.applyLayoutCommand({
+      type: 'sleep',
+      ...pane,
+      paneKeys: [PANE],
+      records: [
+        {
+          paneKey: PANE,
+          tabId: TAB,
+          worktreeId: WORKTREE_ID,
+          agent: 'codex',
+          providerSession: { key: 'session_id', id: 's' },
+          prompt: 'p',
+          state: 'done',
+          origin: 'worktree-sleep',
+          capturedAt: 1,
+          updatedAt: 1
+        }
+      ]
+    })
+    await runtime.applyLayoutCommand({ type: 'startPane', ...pane, paneKey: PANE })
+    await runtime.settledPaneForAttach({ worktreeId: WORKTREE_ID, tabId: TAB, leafId: LEAF })
+
+    expect(spawnedSessionIds).toEqual([ptyId])
+    expect(fixture.session().terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId?.[LEAF]).toBe(ptyId)
+  })
 })
