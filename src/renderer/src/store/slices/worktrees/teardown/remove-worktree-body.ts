@@ -40,8 +40,8 @@ import { completePreservedBranchCleanup } from './complete-preserved-branch-clea
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** Removal state removeWorktree settles synchronously (delete mark, route, generation guard) before this runs. */
 export type AdmittedWorktreeRemoval = Pick<
@@ -66,8 +66,8 @@ export type CompleteWorktreeRemoval = (
 ) => ReturnType<WorktreeSlice['removeWorktree']>
 
 export function createCompleteWorktreeRemoval(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): CompleteWorktreeRemoval {
   return async ({
     worktreeId,

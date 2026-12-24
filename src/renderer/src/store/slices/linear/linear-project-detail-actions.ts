@@ -1,10 +1,5 @@
 import type { LinearProjectDetail } from '../../../../../shared/linear/project-types'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearGetProject } from '@/runtime/linear/runtime-linear-project-client'
 import {
@@ -24,11 +19,12 @@ import {
   getLinearReadScope,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearProjectDetailActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'fetchLinearProject'> {
   return {
     fetchLinearProject: async (id, workspaceId, options?: LinearFetchOptions) => {
