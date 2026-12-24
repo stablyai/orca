@@ -62,5 +62,5 @@ it('settles as soon as Escape cancels the remaining approvals, which sends no ho
   await hook('PostToolUse', tool('touch a.txt'))
   osc('working')
   osc('idle')
-  expect(row().state).toBe('done')
+  expect(row()).toMatchObject({ state: 'done', prompt: 'make two files' })
 })

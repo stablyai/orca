@@ -163,13 +163,12 @@ export function programStatusRowPayload(
   // Copilot's reports name no prompt or tool, so a row they take over mid-turn keeps the hooks'.
   if (
     payload.agentType === 'copilot' &&
-    payload.sessionBoundary !== true &&
     previous?.payload.agentType === 'copilot' &&
     previous.payload.state !== 'done'
   ) {
     const { prompt, toolName, toolInput } = previous.payload
-    // The tool on the row may be the one just approved, not the one now waiting.
-    return payload.state === 'waiting'
+    // A waiting row's tool may be the one just approved; Escape's idle report ends the turn's tool.
+    return payload.state === 'waiting' || payload.sessionBoundary === true
       ? { ...payload, prompt }
       : { ...payload, prompt, toolName, toolInput }
   }
