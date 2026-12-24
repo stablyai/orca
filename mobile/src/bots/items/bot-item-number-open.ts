@@ -2,7 +2,7 @@ import { botItemPanel } from '../../../../src/shared/bots/bot-item-number-panel'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botItemLinkMissingLine, botLinkUnreachableLine } from '../bot-link-copy'
+import { botItemLinkMissingLine, botLinkUnreachableLine } from '../links/bot-link-copy'
 import { readBotItem } from './bot-item-operations'
 
 /** Where an item link opens: the item's uid on the panel botItemPanel picks (`opensFirst`: another
