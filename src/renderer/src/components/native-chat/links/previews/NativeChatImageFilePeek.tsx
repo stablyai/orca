@@ -12,7 +12,8 @@ import { formatFileSize } from '../../../../../../shared/text/format-bytes'
 import { resolveNativeChatFileLink } from '../actions/native-chat-file-link'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext
+  nativeChatImageFileLinkContext,
+  nativeChatWorkspaceFilesContext
 } from '../../media/images/native-chat-markdown-image-owner'
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
 
@@ -29,7 +30,7 @@ export function useNativeChatImageLinkFile(
 ): NativeChatImageLinkFile | null {
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
   return useMemo(() => {
-    const runtimeContext = owner?.runtimeContext
+    const runtimeContext = nativeChatWorkspaceFilesContext(owner)
     const path = resolveNativeChatFileLink(
       href,
       nativeChatImageFileLinkContext(owner)

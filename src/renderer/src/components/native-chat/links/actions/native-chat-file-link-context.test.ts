@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   resolveNativeChatFileLinkContextForOwner,
@@ -111,5 +113,42 @@ describe('resolveNativeChatFileLinkContextForOwner', () => {
       worktreePath: '/tasks/improve-mobile-chat-ui/orca'
     })
     expect(context?.pathBase).toBeUndefined()
+  })
+
+  it('opens the files a moved chat names in its folder on the WSL host', () => {
+    const oldId = 'repo-1::Q:\\dev\\repo-1'
+    const environment: PublicKnownRuntimeEnvironment = {
+      ...runtimeEnvironment('wsl-ubuntu', 'rt-1', 1),
+      orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 2 }
+    }
+    const context = resolveNativeChatFileLinkContextForOwner(
+      {
+        ...makeState(),
+        worktreesByRepo: {},
+        runtimeEnvironments: [environment],
+        wslMovedProjects: [
+          {
+            kind: 'repo',
+            id: 'repo-1',
+            displayName: 'repo-1',
+            path: 'Q:\\dev\\repo-1',
+            distro: 'Ubuntu',
+            mappedDrives: [{ letter: 'Q', share: '\\\\wsl.localhost\\Ubuntu\\home' }]
+          }
+        ]
+      },
+      TAB_ID,
+      oldId
+    )
+    expect(context).toMatchObject({
+      worktreeId: 'repo-1::/home/dev/repo-1',
+      worktreePath: '/home/dev/repo-1',
+      runtimeEnvironmentId: 'wsl-ubuntu'
+    })
+    const pathOf = (href: string) => resolveNativeChatFileLink(href, context)?.absolutePath
+    expect(pathOf('src/a.ts:3')).toBe('/home/dev/repo-1/src/a.ts')
+    expect(pathOf('Q:\\dev\\repo-1\\src\\a.ts')).toBe('/home/dev/repo-1/src/a.ts')
+    expect(pathOf('\\\\wsl.localhost\\Ubuntu\\tmp\\a.log')).toBe('/tmp/a.log')
+    expect(pathOf('C:\\Users\\dev\\a.log')).toBe('/mnt/c/Users/dev/a.log')
   })
 })

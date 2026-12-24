@@ -2,6 +2,12 @@ import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/file
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '../../../../store/types'
+import {
+  wslMovedChatHostWorkspace,
+  wslMovedPathOnHost,
+  wslMovedProjectOfChatWorkspace
+} from '../../../../store/repos/wsl-moved-chat-host-workspace'
+import type { WslMovedProject } from '../../../../../../shared/wsl-move/wsl-moved-project'
 import type { NativeChatWebLinkSourceResolver } from './use-native-chat-link-actions'
 import {
   workspaceOwnerKeys,
@@ -27,6 +33,10 @@ export type NativeChatFileLinkContext = {
   /** Where relative paths resolve when not worktreePath: a group member's own folder, a
    *  multi-repo Task Folder root, or the sub-folder an adopted chat runs in. Opens stay in worktreeId. */
   pathBase?: string
+  /** The chat's project moved to a WSL host, which reads its old Windows paths by their Linux ones. */
+  movedProject?: WslMovedProject
+  /** The files are in another workspace than the chat, so only file links use this context. */
+  filesOnly?: true
   /** An item view's bot: opens in the window that shows the bot's workspace when another does. */
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
   openWebInOwnerWindow?: (url: string) => boolean
@@ -44,6 +54,8 @@ export type NativeChatFileLinkState = Pick<
   | 'tabsByWorktree'
   | 'worktreesByRepo'
 > & {
+  wslMovedProjects?: AppState['wslMovedProjects']
+  runtimeEnvironments?: AppState['runtimeEnvironments']
   unifiedTabsByWorktree?: AppState['unifiedTabsByWorktree']
   structuredSessionLaunchDirectoryByTabId?: AppState['structuredSessionLaunchDirectoryByTabId']
 }
@@ -110,8 +122,9 @@ export function resolveNativeChatFileLinkContextForOwner(
     return null
   }
   const directory = resolveNativeChatTabDirectoryResolution(state, terminalTabId, worktreeId)
+  const movedProject = wslMovedProjectOfChatWorkspace(state, worktreeId)
   if (directory.status !== 'resolved') {
-    return null
+    return movedProject && movedFileLinkContext(state, terminalTabId, worktreeId, movedProject)
   }
   const worktreePath = directory.directory
 
@@ -125,6 +138,34 @@ export function resolveNativeChatFileLinkContextForOwner(
     worktreePath,
     runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
     sourceTabId: terminalTabId,
-    ...(pathBase ? { pathBase } : {})
+    ...(pathBase ? { pathBase } : {}),
+    ...(movedProject ? { movedProject } : {})
+  }
+}
+
+/** The chat's tab is in no workspace of the host, so it names no source tab to open beside. */
+function movedFileLinkContext(
+  state: Omit<NativeChatFileLinkState, 'tabsByWorktree'>,
+  tabId: string,
+  oldWorktreeId: string,
+  movedProject: WslMovedProject
+): NativeChatFileLinkContext | null {
+  const onHost = wslMovedChatHostWorkspace(state, oldWorktreeId)
+  if (!onHost) {
+    return null
+  }
+  const { environment, worktreeId, worktreePath } = onHost
+  const folder = resolveNativeChatSessionFolder(state, tabId, oldWorktreeId)
+  const pathBase = nativeChatPathBase(
+    worktreePath,
+    folder && wslMovedPathOnHost(movedProject, folder)
+  )
+  return {
+    worktreeId,
+    worktreePath,
+    runtimeEnvironmentId: environment.id,
+    ...(pathBase ? { pathBase } : {}),
+    movedProject,
+    filesOnly: true
   }
 }

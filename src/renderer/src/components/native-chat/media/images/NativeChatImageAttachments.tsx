@@ -30,6 +30,11 @@ import {
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { useNativeChatImagePreviews } from './native-chat-image-original'
 import { NativeChatImageTile } from './NativeChatImageTile'
+import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
+import { nativeChatMovedImage, nativeChatMovedImageContext } from './native-chat-moved-image'
+import { runtimeTargetEnvironmentId } from '../../../../runtime/rpc/targets/runtime-client-target'
+import { useWslHostHold } from '../../../../runtime/hosts/wsl/use-wsl-host-hold'
+import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
 import {
   ImageLabelChip,
   isStagedTranscriptImage,
@@ -281,8 +286,28 @@ export function NativeChatImageAttachments({
       mounted.current = false
     }
   }, [])
-  const images = blocks.filter((block) => block.type === 'image-ref')
-  const contextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
+  const owner = useContext(NativeChatMarkdownImageOwnerContext)
+  const movedFiles = enablePreview && runtimeContext === null ? owner?.movedFiles : undefined
+  const hold = useWslHostHold(
+    movedFiles ? runtimeTargetEnvironmentId(movedFiles.runtimeContext.target) : null
+  )
+  const images = blocks.flatMap((block) =>
+    block.type === 'image-ref' ? [nativeChatMovedImage(block, movedFiles)] : []
+  )
+  const storedContextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
+  const onHeldHost = (block: ImageRef): boolean =>
+    hold !== null &&
+    movedFiles !== undefined &&
+    nativeChatMovedImageContext(block, movedFiles) === movedFiles.runtimeContext &&
+    !renderableImageSource(block.url?.trim() || block.path)
+  const contextOf = (block: ImageRef | undefined): RuntimeFileOperationArgs | null | undefined => {
+    const stored = storedContextOf(block)
+    return !block || !movedFiles || stored
+      ? stored
+      : onHeldHost(block)
+        ? null
+        : nativeChatMovedImageContext(block, movedFiles)
+  }
   const tiles = transcriptImageTiles(images, contextOf, loadedRemoteUrls)
   const { candidates, previews, register, selected, setViewing, viewer } =
     useNativeChatImagePreviews(enablePreview ? tiles : [])
@@ -376,6 +401,7 @@ export function NativeChatImageAttachments({
           }}
         />
       ))}
+      {hold && images.some(onHeldHost) ? <NativeChatStartHostToLoad hold={hold} /> : null}
       <NativeChatImageViewer
         {...viewer}
         runtimeContext={contextOf(selected?.block)}

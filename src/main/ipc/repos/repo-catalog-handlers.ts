@@ -27,6 +27,7 @@ import {
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
+import { withWslMovedMappedDrives } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { withLocalWslMovedChatIds } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-local-chat-ids'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -68,9 +69,10 @@ export function registerRepoCatalogHandlers(
       return moved
     }
     const { withoutRemovedWslMovedProjects } = await import('../wsl/wsl-move-new-host-wiring')
-    return withLocalWslMovedChatIds(await withoutRemovedWslMovedProjects(moved, userDataPath), () =>
-      runtime.listSavedStructuredSessions()
+    const listed = withWslMovedMappedDrives(
+      await withoutRemovedWslMovedProjects(moved, userDataPath)
     )
+    return withLocalWslMovedChatIds(listed, () => runtime.listSavedStructuredSessions())
   })
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.

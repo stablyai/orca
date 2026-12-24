@@ -22,7 +22,8 @@ import {
 } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext
+  nativeChatImageFileLinkContext,
+  nativeChatWorkspaceFilesContext
 } from './native-chat-markdown-image-owner'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { useNativeChatImageOriginal } from './native-chat-image-original'
@@ -75,13 +76,9 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
     return <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
   }
   const remote = classifyRemoteChatImageUrl(src)
-  const identity = owner?.runtimeContext
-    ? getLocalImageCacheKey(
-        props.src,
-        owner.runtimeContext.connectionId,
-        owner.runtimeContext,
-        IMAGE_ACCESS
-      )
+  const filesContext = nativeChatWorkspaceFilesContext(owner)
+  const identity = filesContext
+    ? getLocalImageCacheKey(props.src, filesContext.connectionId, filesContext, IMAGE_ACCESS)
     : 'unresolved'
   const previewKey = [owner?.sessionId, identity, src]
   if (props.reservation) {
@@ -130,7 +127,7 @@ function NativeChatMarkdownImagePreview({
   const [menuOpen, setMenuOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState<string>()
   const handingOff = useRef(false)
-  const runtimeContext = owner?.runtimeContext ?? null
+  const runtimeContext = nativeChatWorkspaceFilesContext(owner)
   const fileLinkContext = nativeChatImageFileLinkContext(owner)
   const route = routeNativeChatHref(src)
   const originalImageHref =
@@ -235,7 +232,9 @@ function NativeChatMarkdownImagePreview({
     setOpen(false)
     setMenuOpen(false)
   }
-  const canOfferActions = Boolean(fileLinkContext && (target || /^https?:/i.test(src ?? '')))
+  const canOfferActions = Boolean(
+    fileLinkContext && (target || (!fileLinkContext.filesOnly && /^https?:/i.test(src ?? '')))
+  )
   const galleryMessageId = useContext(NativeChatGalleryMessageContext)
   const gallerySource: NativeChatGalleryImageSource | null =
     (external || attachment) && src

@@ -153,6 +153,14 @@ export function rowlessWslMovedProjectForWorkspace(
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }
 
+/** `moved` with the drive letters each move was journaled with, which this computer's paths may use. */
+export function withWslMovedMappedDrives(moved: readonly WslMovedProject[]): WslMovedProject[] {
+  return moved.map((project) => {
+    const mappedDrives = readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
+    return mappedDrives.length > 0 ? { ...project, mappedDrives } : project
+  })
+}
+
 /** A moved chat's old folder (or `folder`, its pinned one) as opened, and on the share its letter named then. */
 export function wslMovedChatSource(
   workspaceId: string,

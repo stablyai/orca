@@ -194,7 +194,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),
       launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
       hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
+      // A moved project's chat has no row, or one whose drive letter was reused.
       resolveWorkspacePath: async (id) =>
+        wslMovedChatFolder(this.store, id) ??
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
       requireStore: () => this.requireStore(),
       onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change),

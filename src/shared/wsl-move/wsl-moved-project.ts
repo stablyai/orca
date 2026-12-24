@@ -1,6 +1,7 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../worktree/id'
+import type { WslMappedDrive } from './wsl-mapped-drive-share-path'
 
 /**
  * A local project the WSL host now owns. Its existing chats stay on this computer, so the desktop
@@ -16,6 +17,8 @@ export type WslMovedProject = {
   /** The local (UNC) path the project ran at before the move. */
   path: string
   distro: string
+  /** Drive letters that led into its distro at the move; listed, never recorded. */
+  mappedDrives?: readonly WslMappedDrive[]
   /** Ids of its native chats kept here, whether or not a tab shows them; listed, never recorded. */
   localChatIds?: readonly string[]
 }

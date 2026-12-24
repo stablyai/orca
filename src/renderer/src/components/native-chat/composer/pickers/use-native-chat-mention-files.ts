@@ -1,6 +1,9 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { wslMovedChatHostWorkspace } from '@/store/repos/wsl-moved-chat-host-workspace'
+import { useWslHostHold, type WslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -17,6 +20,8 @@ export type NativeChatMentionFiles = {
   files: readonly string[]
   loading: boolean
   failed: boolean
+  /** The files are on a WSL host that must start first. */
+  hostHold?: WslHostHold | null
 }
 
 /** `query` is null while no `@` token is open. */
@@ -28,15 +33,25 @@ export function useNativeChatMentionFiles(args: {
   const { query, terminalTabId, structuredWorktreeId } = args
   const enabled = query !== null
   // Closed is the common state, so the tab scan only runs while a token is open.
-  const worktreeId = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+  const chatWorktreeId = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
     enabled
       ? (structuredWorktreeId ?? findTerminalTabWorktreeId(tabsByWorktree, terminalTabId))
       : null
   )
+  // A moved project's old workspace lists nothing; its files are the WSL host's.
+  const [movedWorktreeId, movedEnvironmentId] = useAppStoreFields(
+    ['wslMovedProjects', 'runtimeEnvironments'],
+    useShallow((state) => {
+      const onHost = chatWorktreeId ? wslMovedChatHostWorkspace(state, chatWorktreeId) : null
+      return [onHost?.worktreeId ?? null, onHost?.environment.id ?? null]
+    })
+  )
+  const worktreeId = movedWorktreeId ?? chatWorktreeId
+  const hostHold = useWslHostHold(movedEnvironmentId)
   const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({
-    enabled,
+    enabled: enabled && hostHold === null,
     worktreeId,
     query: query ?? '',
     recentPaths: history
@@ -54,8 +69,9 @@ export function useNativeChatMentionFiles(args: {
               .slice(0, MENTION_FILE_LIMIT)
               .map((item) => item.path),
       loading: list.loading,
-      failed
+      failed,
+      hostHold
     }),
-    [failed, history, list.files, list.loading, query, worktreeId, worktreePath]
+    [failed, history, hostHold, list.files, list.loading, query, worktreeId, worktreePath]
   )
 }

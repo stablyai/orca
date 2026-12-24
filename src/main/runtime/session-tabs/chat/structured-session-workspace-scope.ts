@@ -90,11 +90,17 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  /** Every chat record this computer keeps, closed chats included; none before the first chat. */
-  async listSavedStructuredSessions(): Promise<AgentSessionRecord[]> {
-    return this.hasPersistedStructuredAgentSessionStore()
-      ? (await this.openAgentSessionRecordStore()).listRecords()
-      : []
+  /** Every chat record this computer keeps, closed chats included, and the ids of the chats
+   *  deleted from it; none before the first chat. */
+  async listSavedStructuredSessions(): Promise<{
+    saved: AgentSessionRecord[]
+    deletedIds: readonly string[]
+  }> {
+    if (!this.hasPersistedStructuredAgentSessionStore()) {
+      return { saved: [], deletedIds: [] }
+    }
+    const store = await this.openAgentSessionRecordStore()
+    return { saved: store.listRecords(), deletedIds: store.deletedChats.sessionIds() }
   }
 
   assertAgentSessionStoreWritable(): Promise<void> {

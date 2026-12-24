@@ -15,11 +15,11 @@ const chat = (sessionId: string, executionHostId: 'local' | 'runtime:wsl-ubuntu'
   location: { executionHostId, workspaceId: `repo-1::${PATH}` }
 })
 
-it("lists the chats kept here, not the host's", async () => {
-  const chats = [chat('kept', 'local'), chat('on-host', 'runtime:wsl-ubuntu')]
-  await expect(withLocalWslMovedChatIds([MOVED], async () => chats)).resolves.toEqual([
-    { ...MOVED, localChatIds: ['kept'] }
-  ])
+it("lists the chats kept here and those deleted here, not the host's", async () => {
+  const saved = [chat('kept', 'local'), chat('on-host', 'runtime:wsl-ubuntu')]
+  await expect(
+    withLocalWslMovedChatIds([MOVED], async () => ({ saved, deletedIds: ['deleted'] }))
+  ).resolves.toEqual([{ ...MOVED, localChatIds: ['kept', 'deleted'] }])
 })
 
 it('still lists the project when the saved chats cannot be read', async () => {

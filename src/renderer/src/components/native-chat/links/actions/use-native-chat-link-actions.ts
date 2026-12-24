@@ -101,6 +101,9 @@ export function useNativeChatLinkClick(
         openFileLink?.(event, href)
         return
       }
+      if (context.filesOnly) {
+        return
+      }
       if (route.kind === 'web' && /^mailto:/i.test(route.url)) {
         const openMailto = window.api.shell.openMailto
         if (!openMailto || isWebClientLocation()) {

@@ -8,6 +8,7 @@ import {
   resolveExplicitFileLinkTargetPath
 } from '../../../../../../shared/file-links/explicit-file-link-target'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
+import { wslMovedPathOnHost } from '../../../../store/repos/wsl-moved-chat-host-workspace'
 
 export type NativeChatResolvedFileLink = {
   absolutePath: string
@@ -71,16 +72,22 @@ export function resolveNativeChatFileLink(
   if (route.kind !== 'file') {
     return null
   }
+  const pathText = context.movedProject
+    ? wslMovedPathOnHost(context.movedProject, route.pathText)
+    : route.pathText
+  if (pathText === null) {
+    return null
+  }
   if (route.pathKind === 'literal') {
-    const absolutePath = resolveExplicitFileLinkTargetPath(route.pathText, base)
+    const absolutePath = resolveExplicitFileLinkTargetPath(pathText, base)
     return absolutePath
       ? {
           absolutePath,
           line: null,
           column: null,
-          ...(hasDirectorySeparator(route.pathText) ? { isDirectoryHint: true as const } : {})
+          ...(hasDirectorySeparator(pathText) ? { isDirectoryHint: true as const } : {})
         }
       : null
   }
-  return resolvePathText(route.pathText, route.line, route.column, base)
+  return resolvePathText(pathText, route.line, route.column, base)
 }

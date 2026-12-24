@@ -73,12 +73,20 @@ export function wslMovedProjectOnHost(
   return environment && isWslHostOfDistro(environment, project.distro) ? project : null
 }
 
+/** The registered WSL host of the distro the project moved to, listing the project or not. */
+export function wslMovedProjectHost(
+  environments: readonly PublicKnownRuntimeEnvironment[],
+  project: WslMovedProject
+): PublicKnownRuntimeEnvironment | null {
+  return environments.find((environment) => isWslHostOfDistro(environment, project.distro)) ?? null
+}
+
 /** Whether a WSL host of the project's distro is still registered, listing the project or not. */
 export function wslMovedProjectHostRegistered(
   environments: readonly PublicKnownRuntimeEnvironment[],
   project: WslMovedProject
 ): boolean {
-  return environments.some((environment) => isWslHostOfDistro(environment, project.distro))
+  return wslMovedProjectHost(environments, project) !== null
 }
 
 function isWslHostOfDistro(environment: PublicKnownRuntimeEnvironment, distro: string): boolean {

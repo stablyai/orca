@@ -33,6 +33,7 @@ import {
   NativeChatMarkdownImageLinkContext,
   NativeChatMarkdownImage
 } from '../media/images/NativeChatMarkdownImage'
+import { NativeChatMovedImageGate } from '../media/images/NativeChatMovedImageGate'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import {
   CommentMarkdownCarouselImageContext,
@@ -99,7 +100,9 @@ type NativeChatMarkdownProps = Omit<
 const NO_NAMES: readonly string[] = []
 
 const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
-  <NativeChatMarkdownImage src={image.src} alt={image.alt} />
+  <NativeChatMovedImageGate src={image.src} alt={image.alt}>
+    <NativeChatMarkdownImage src={image.src} alt={image.alt} />
+  </NativeChatMovedImageGate>
 )
 
 /** Every chat surface rewrites `file:` destinations before sanitize can drop them. */

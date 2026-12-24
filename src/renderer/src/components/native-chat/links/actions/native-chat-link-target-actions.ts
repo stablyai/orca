@@ -83,7 +83,7 @@ export function nativeChatLinkActions(
     const target = resolveNativeChatFileLink(href, context)
     return target ? nativeChatFileLinkActions(target, context, t) : null
   }
-  if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
+  if (context.filesOnly || route.kind !== 'web' || !/^https?:/i.test(route.url)) {
     return null
   }
   const state = useAppStore.getState()

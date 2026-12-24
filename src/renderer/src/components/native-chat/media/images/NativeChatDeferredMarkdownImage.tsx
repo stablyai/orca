@@ -1,11 +1,13 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { basename } from '@/lib/path'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { NativeChatMovedImageGate } from './NativeChatMovedImageGate'
 import { NativeChatMarkdownImage } from './NativeChatMarkdownImage'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext
+  nativeChatImageFileLinkContext,
+  nativeChatWorkspaceFilesContext
 } from './native-chat-markdown-image-owner'
 import {
   imageReservationStyle,
@@ -14,20 +16,27 @@ import {
   readImageReservation
 } from './native-chat-image-reservation'
 
+type DeferredImageProps = { src?: string; alt?: string }
+
+export function NativeChatDeferredMarkdownImage(props: DeferredImageProps): React.JSX.Element {
+  return (
+    <NativeChatMovedImageGate src={props.src} alt={props.alt}>
+      <DeferredImage {...props} />
+    </NativeChatMovedImageGate>
+  )
+}
+
 /**
  * A reply can name hundreds of images. Each preview is a full component (lightbox, actions, lease),
  * so mounting them all at once stalls the row; mount each one the first time it nears the viewport.
  * It then stays mounted, so an open preview never loses its trigger while the transcript moves.
  */
-export function NativeChatDeferredMarkdownImage(props: {
-  src?: string
-  alt?: string
-}): React.JSX.Element {
+function DeferredImage(props: DeferredImageProps): React.JSX.Element {
   const placeholderRef = useRef<HTMLSpanElement>(null)
   const [near, setNear] = useState(false)
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
   const sessionId = owner?.sessionId ?? null
-  const runtimeContext = owner?.runtimeContext ?? null
+  const runtimeContext = nativeChatWorkspaceFilesContext(owner)
   const pathBase = nativeChatImageFileLinkContext(owner)?.pathBase ?? ''
   const key = useMemo(
     () => nativeChatImageReservationKey({ rawSrc: props.src, sessionId, runtimeContext, pathBase }),

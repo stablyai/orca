@@ -25,6 +25,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { wslMovedChatHostWorkspace } from '@/store/repos/wsl-moved-chat-host-workspace'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The transcript must not read until ownership and its path are both known. */
@@ -119,8 +120,11 @@ function resolveNativeChatImageRouteContext(
   tabId: string,
   owner: string | null
 ): NativeChatImageRuntimeContext {
-  if (!owner || !resolveNativeChatTabDirectory(state, tabId, owner)) {
+  if (!owner) {
     return null
+  }
+  if (!resolveNativeChatTabDirectory(state, tabId, owner)) {
+    return movedImageRouteContext(state, owner)
   }
   const routeResolution = isFloatingWorkspaceId(owner)
     ? FLOATING_WORKSPACE_ROUTE
@@ -170,6 +174,24 @@ function resolveNativeChatImageRouteContext(
       environment?.pairingRevision ?? environment?.createdAt
   }
   return context
+}
+
+/** A moved project's old workspace has no row; its files are the WSL host's. */
+function movedImageRouteContext(
+  state: Pick<RouteState, 'wslMovedProjects' | 'runtimeEnvironments'>,
+  owner: string
+): NativeChatImageRuntimeContext {
+  const onHost = wslMovedChatHostWorkspace(state, owner)
+  return (
+    onHost && {
+      target: stableTargetForRoute(onHost.environment.id),
+      worktreeId: onHost.worktreeId,
+      worktreePath: onHost.worktreePath,
+      expectedExecutionHostId: 'local',
+      expectedEnvironmentPairingRevision:
+        onHost.environment.pairingRevision ?? onHost.environment.createdAt
+    }
+  )
 }
 
 function withSshExpectation(
