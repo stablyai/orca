@@ -24,7 +24,8 @@ import {
 } from './remote-server-update-stages'
 import {
   getRemoteServerNewerThanClientVersion,
-  isRemoteServerOlderThanClientVersion
+  isRemoteServerOlderThanClientVersion,
+  restingRemoteServerVersion
 } from './remote-server-version-skew'
 import {
   pollRemoteServerUpdater,
@@ -89,8 +90,7 @@ export async function inspectRemoteServerUpdate(
     const unmanaged: RemoteServerUpdateEntry = {
       ...base,
       ...statusFields,
-      phase: versionComparable && !outdated ? 'current' : 'manual',
-      targetVersion: versionComparable ? comparedTarget : null
+      ...restingRemoteServerVersion({ currentVersion, clientVersion })
     }
     // Release-feed options don't apply: the SSH path always deploys this desktop's bundled build.
     const managed = managedOverSshTransport(base, transport)

@@ -35681,7 +35681,6 @@
     "updateAllCount": "全部更新 ({{count}})",
     "updateAllCount_one": "全部更新 ({{count}})",
     "updateAllCount_other": "全部更新 ({{count}})",
-    "updateFailedFallback": "更新失敗。",
     "updateAvailable": "有可用更新"
   },
   "backgroundWorkerPaused": {
