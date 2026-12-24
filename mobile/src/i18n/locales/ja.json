@@ -982,6 +982,14 @@
       "providerAccounts": "{{agent}} アカウント",
       "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
       "accountOutUntil": "上限に到達 · {{time}} に再開可能",
+      "continuesAt": "{{time}} に再開予定",
+      "continueAt": "{{time}} に再開",
+      "continueOnReset": "リセット後に再開",
+      "sessionReached": "セッションの上限に達しました",
+      "weeklyReached": "週間の上限に達しました",
+      "weeklyModelReached": "モデル別の週間上限に達しました",
+      "creditsReached": "追加使用量の上限に達しました",
+      "limitReached": "使用量の上限に達しました",
       "accountPercentUsed": "{{value}}% 使用済み"
     },
     "useImageUpload": {
