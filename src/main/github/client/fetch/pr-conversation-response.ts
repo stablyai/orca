@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
 import { mapGraphQLReactionGroups } from '../../comments/comment-reactions'
+import { hiddenCommentFields } from '../../comments/hidden-comment-fields'
 import {
   tailDiffHunk,
   tailOriginalDiffHunk
@@ -24,6 +25,7 @@ const commentSchema = lazyZodSchema(() =>
     url: z.string(),
     viewerDidAuthor: z.boolean().nullish().catch(undefined),
     isMinimized: z.boolean().nullish().catch(undefined),
+    minimizedReason: z.string().nullish().catch(undefined),
     reactionGroups: z
       .array(
         z.object({
@@ -114,8 +116,7 @@ async function mapGraphQLComment(
     url: comment.url,
     isBot: comment.author?.__typename === 'Bot',
     ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
-    // GitHub collapses a hidden comment, such as a bot review replaced by a newer one.
-    ...(comment.isMinimized === true ? { isResolved: true } : {}),
+    ...hiddenCommentFields(comment),
     reactionSubjectId: comment.id,
     reactions: mapGraphQLReactionGroups(comment.reactionGroups)
   }
