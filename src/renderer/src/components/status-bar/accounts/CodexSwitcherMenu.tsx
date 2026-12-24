@@ -300,12 +300,6 @@ function CodexSwitcherForOwner({
           live.target ? null : (
             <UnlistedAccountUsage
               limits={live.limits}
-              label={
-                rosterKnown && !activeTarget
-                  ? t('auto.components.status.bar.StatusBar.c676918adc', 'System default')
-                  : undefined
-              }
-              active
               footer={resetCredits}
               usageSignInHint={usageSignInHint}
             />

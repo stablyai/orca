@@ -19,9 +19,9 @@ import {
 import { getOwnerAccountRows } from './owner-account-rows'
 import { getCodexAccountSyncKey, getCodexSwitcherSettings } from './provider-account-sync-key'
 import {
-  findLiveUsage,
   getCodexStatusRuntimeKey,
   getStatusBarPreferredWslDistro,
+  isOfferOfSlot,
   shouldIncludeSettingsWslRuntime,
   toCodexStatusRuntimeTarget,
   type CodexStatusRuntimeTarget,
@@ -240,7 +240,7 @@ export function useCodexSwitcherController(
   const isHostResetEligible =
     wslHostDistro === null &&
     codexTarget.runtime !== 'wsl' &&
-    findLiveUsage(selectedGroup?.targets, codex).target?.active === true
+    isOfferOfSlot(codex, getCodexStatusActiveId(accountState, requestedTarget))
   const mayOfferRowReset =
     checkHostSupport &&
     canOfferReset(codex, {

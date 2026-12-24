@@ -36,6 +36,8 @@ export type CodexStatusSwitchGroup = {
 }
 
 export type ClaudeStatusSwitchTarget = {
+  /** Every saved record of this login; the row stands for all of them. */
+  identityIds?: string[]
   usageAccountId?: string
   usableAccountId?: string | null
   runsOnSystemDefault?: boolean
@@ -76,11 +78,17 @@ export function findLiveUsage<T extends CodexStatusSwitchTarget | ClaudeStatusSw
   const matches = targets.filter((target) =>
     slot
       ? names(target, target.id) ||
-        ('usageAccountId' in target && names(target, target.usageAccountId)) ||
+        ('identityIds' in target && target.identityIds?.some((id) => names(target, id))) ||
         ('runsOnSystemDefault' in target && names(target, null))
       : target.active
   )
   return { limits, target: matches.find((target) => target.active) ?? matches[0] }
+}
+
+/** A reset is spent on the host's selected slot, so an offer that names another slot is not its own. */
+export function isOfferOfSlot(live: ProviderRateLimits, accountId: string | null): boolean {
+  const offered = readingSlot(live)?.account
+  return !offered || isSameUsageSlot(offered, { accountId, runtime: 'host', wslDistro: null })
 }
 
 export type ClaudeStatusSwitchGroup = {

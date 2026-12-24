@@ -179,11 +179,18 @@ const OTHER_ACCOUNT: ProviderRateLimits = {
 }
 
 // Why a component: the heading must re-render when a fixture switches the UI language.
-function FixtureAccountList({ children }: { children: React.ReactNode }): React.JSX.Element {
+function FixtureAccountList({
+  children,
+  display
+}: {
+  children: React.ReactNode
+  display: UsagePercentageDisplay
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <AccountSwitchList
       heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+      display={display}
     >
       {children}
     </AccountSwitchList>
@@ -214,7 +221,7 @@ function cardFixture(preset: Preset, display: UsagePercentageDisplay) {
             <div className="p-2">
               <LiveIdentityCard p={claude} accountLabel="alpha@example.com" />
             </div>
-            <FixtureAccountList>
+            <FixtureAccountList display={display}>
               {accounts.map((account) => (
                 <AccountSwitchRowItem
                   key={account.label}

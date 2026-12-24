@@ -64,7 +64,7 @@ export function UsageRow({
       </div>
       <div
         className={cn(
-          'col-span-2 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[minmax(0,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:mr-auto',
+          'col-span-2 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[minmax(0,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:mr-auto max-[480px]:**:data-usage-label:text-left',
           pulseClass
         )}
       >

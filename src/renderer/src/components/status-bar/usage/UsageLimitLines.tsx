@@ -68,6 +68,8 @@ export function UsageLimitLines({
     return window === limits.weekly ? week : formatCursorUsageBucketLabel(label, t)
   }
 
+  const labels = shown.map(shortLabel)
+
   return (
     <div
       data-usage-limits
@@ -77,7 +79,7 @@ export function UsageLimitLines({
         className
       )}
     >
-      {shown.map((section) => {
+      {shown.map((section, index) => {
         const { usedPercent } = section.window
         const blocker = blocked.get(section.window)
         const reason = formatBlockedUsageReason(limits, blocker, now, t, poolLabels)
@@ -87,7 +89,8 @@ export function UsageLimitLines({
         return (
           <UsageLimitLine
             key={section.label}
-            label={shortLabel(section)}
+            label={labels[index]}
+            siblingLabels={labels.join('\n')}
             reading={formatUsageReading(limits, section, display, t, reason)}
             caption={caption}
             resetsIn={
@@ -108,6 +111,7 @@ export function UsageLimitLines({
 // Why memo with text props: a clock tick redraws only the lines that now read differently.
 const UsageLimitLine = React.memo(function UsageLimitLine({
   label,
+  siblingLabels,
   reading,
   caption,
   resetsIn,
@@ -117,6 +121,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   plain
 }: {
   label: string
+  siblingLabels: string
   reading: string
   caption: string | null
   resetsIn: string | null
@@ -132,13 +137,17 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
         role="img"
         aria-label={[reading, caption].filter(Boolean).join(', ')}
         className={cn(
-          'col-span-full grid min-h-5 grid-cols-subgrid items-center @max-[240px]:py-0.5',
+          'col-span-full grid min-h-5 grid-cols-subgrid items-center py-0.5',
           dimmed && 'opacity-50'
         )}
       >
-        {/* Wraps the bar below a label that does not fit beside it; its fixed width lines bars up. */}
+        {/* Every label is as wide as the account's widest, so its bars wrap below their labels together. */}
         <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 @max-[240px]:contents">
-          <span data-usage-label className="min-w-0 wrap-anywhere">
+          <span
+            data-usage-label
+            data-siblings={siblingLabels}
+            className="min-w-0 text-right wrap-anywhere after:invisible after:block after:h-0 after:overflow-hidden after:whitespace-pre after:content-[attr(data-siblings)] @max-[240px]:text-left"
+          >
             {label}
           </span>
           {Number.isFinite(usedPercent) ? (
