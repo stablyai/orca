@@ -118,7 +118,8 @@ function UsageRowStatus({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="col-span-full flex w-0 min-w-full items-center gap-2 text-muted-foreground">
+    // Why 160px: about what a limit takes, so a list with only text keeps the column and long text wraps.
+    <div className="col-span-full flex w-[160px] min-w-full items-center gap-2 text-muted-foreground">
       {state.statusLabel ? <span className="min-w-0 break-words">{state.statusLabel}</span> : null}
       {state.note ? (
         <>

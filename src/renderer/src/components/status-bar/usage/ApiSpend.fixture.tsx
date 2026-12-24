@@ -110,34 +110,43 @@ const ROSTER: ProviderRateLimits[] = [
   apiKey('opencode-go', { costUsd: 2.75, tokens: 840_000 })
 ]
 
-export const roster = defineFixture({
-  width: 480,
-  store: { usagePercentageDisplay: 'used' },
-  render: () => (
-    <div className="flex h-[360px] flex-col bg-background p-3">
-      <DropdownMenu defaultOpen modal={false}>
-        <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          variant="picker"
-          className="w-max min-w-[368px] max-w-[520px]"
-        >
-          <UsageRosterPanel
-            providers={ROSTER}
-            display="used"
-            isRefreshing={false}
-            onRefresh={noop}
-            onOpenProvider={noop}
-            onSignIn={noop}
-            canSignIn={() => false}
-            onManageAccounts={noop}
-            onUsageDetails={noop}
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  )
-})
+const rosterFixture = (providers: ProviderRateLimits[]) =>
+  defineFixture({
+    width: 480,
+    store: { usagePercentageDisplay: 'used' },
+    render: () => (
+      <div className="flex h-[360px] flex-col bg-background p-3">
+        <DropdownMenu defaultOpen modal={false}>
+          <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            variant="picker"
+            className="w-max min-w-[368px] max-w-[520px]"
+          >
+            <UsageRosterPanel
+              providers={providers}
+              display="used"
+              isRefreshing={false}
+              onRefresh={noop}
+              onOpenProvider={noop}
+              onSignIn={noop}
+              canSignIn={() => true}
+              onManageAccounts={noop}
+              onUsageDetails={noop}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    )
+  })
+
+export const roster = rosterFixture(ROSTER)
+// No bar gives the text its column here.
+export const rosterTextOnly = rosterFixture([
+  apiKey('muse', { tokens: 2_600_000, pricesKnown: false }),
+  { ...CLAUDE_SUBSCRIPTION, session: null, weekly: null, status: 'error', error: 'Not signed in' },
+  { ...CLAUDE_SUBSCRIPTION, provider: 'codex', session: null, weekly: null, status: 'fetching' }
+])
 
 export const chipsDetailed = chipsFixture('verbose')
 export const chipsCompact = chipsFixture('compact')
