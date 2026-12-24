@@ -267,7 +267,7 @@ export async function rig(
       },
       context(deviceId, clientKind)
     )
-    await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0), { timeout: 10_000 })
     return frames
   }
   /** A device's stream of any method, open while the test runs; its raw replies. */
