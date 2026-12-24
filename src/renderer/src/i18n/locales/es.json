@@ -31514,6 +31514,9 @@
       "missingOnServer": "El dispositivo guardado ya no está en {{host}}. Elige otro dispositivo.",
       "firstUseOnServer": "Elige tu primer dispositivo. Orca recordará las selecciones correctas en {{host}}."
     },
+    "menu": {
+      "chooseDevice": "Elegir dispositivo del emulador…"
+    },
     "picker": {
       "choose": "Elegir emulador",
       "search": "Buscar dispositivos…",
