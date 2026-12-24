@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
 import type { ClaudeCliFlagSupport } from './claude-cli-flag-support'
 import {
   claudeProbeEnvAsync,
@@ -31,7 +32,7 @@ export async function prewarmClaudeCliFlags(
         record.location.wslDistro === null &&
         record.launchDirectory
       ) {
-        folders.add(record.launchDirectory)
+        folders.add(agentSessionPinnedLaunchDirectory(record) ?? record.launchDirectory)
       }
     }
     const env = await claudeProbeEnvAsync(sources)

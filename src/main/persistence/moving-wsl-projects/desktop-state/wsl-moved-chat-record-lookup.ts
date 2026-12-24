@@ -1,11 +1,12 @@
 // Synchronous reads of the moved-chat record for runtime paths that once found a moved project by its retained row.
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   toWslDistroUncPath,
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { wslMappedDriveLastKnownShare } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   isLocalWslMoveRow,
@@ -44,7 +45,7 @@ export function canProveRepoIdsNotWslMoved(): boolean {
 }
 
 type HostedRow = { id: string; connectionId?: string | null; executionHostId?: string | null }
-type RowStore = {
+export type WslMovedChatRowStore = {
   getRepos: () => readonly HostedRow[]
   getFolderWorkspaces?: () => readonly HostedRow[]
 }
@@ -114,7 +115,7 @@ export function addRecordedWslMovedRepoIds(ids: Set<string>): void {
  * exists, so every reader keeps resolving through the row exactly as before.
  */
 export function rowlessWslMovedProject(
-  store: RowStore | null | undefined,
+  store: WslMovedChatRowStore | null | undefined,
   ref: WslMoveProjectRef | null
 ): WslMovedProject | null {
   const project = ref ? recordedWslMovedProject(ref) : null
@@ -133,7 +134,7 @@ export function rowlessWslMovedProject(
  * the host's own workspaces share the repo id but carry its Linux paths.
  */
 export function rowlessWslMovedProjectForWorkspace(
-  store: RowStore | null | undefined,
+  store: WslMovedChatRowStore | null | undefined,
   workspaceId: string
 ): WslMovedProject | null {
   const project = rowlessWslMovedProject(store, wslMoveProjectRefForWorkspace(workspaceId))
@@ -152,9 +153,10 @@ export function rowlessWslMovedProjectForWorkspace(
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }
 
-/** A moved chat's old folder as it was opened, and on the share a drive letter in it named then. */
+/** A moved chat's old folder (or `folder`, its pinned one) as opened, and on the share its letter named then. */
 export function wslMovedChatSource(
-  workspaceId: string
+  workspaceId: string,
+  folder?: string
 ): { path: string | null; sharePath: string | null; drives: readonly WslMappedDrive[] } | null {
   const ref = wslMoveProjectRefForWorkspace(workspaceId)
   const project = ref ? recordedWslMovedProject(ref) : null
@@ -163,32 +165,29 @@ export function wslMovedChatSource(
   }
   const id = 'repoId' in ref ? ref.repoId : ref.folderWorkspaceId
   const path =
-    'repoId' in ref
+    folder ??
+    ('repoId' in ref
       ? (splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? null)
-      : (project?.path ?? null)
+      : (project?.path ?? null))
   const drives = readableWslMoveFence()?.hostMappedDrives.get(id) ?? []
   return { path, sharePath: path && toWslDistroUncPath(path, drives), drives }
 }
 
 /**
- * The folder a moved project's chat continues in, where its row can't say: the row is gone, or the
- * drive letter it names leads elsewhere now, or nobody knows where. Null for any other workspace.
+ * Where file checkpoints of a chat running in `folder` are taken and restored. A moved chat's use
+ * the share its drive letter named at the move, which no remap can redirect; null when unknown.
  */
-export function wslMovedChatFolder(
-  store: RowStore | null | undefined,
-  workspaceId: string
+export function wslMovedChatCheckpointFolder(
+  { executionHostId, workspaceId }: { executionHostId: string; workspaceId: string },
+  folder: string
 ): string | null {
-  const rowless = rowlessWslMovedProjectForWorkspace(store, workspaceId)
-  const source = wslMovedChatSource(workspaceId)
-  if (!source?.path || !source.sharePath) {
-    return rowless?.kind === 'folder' ? rowless.path : null
+  const source =
+    executionHostId === LOCAL_EXECUTION_HOST_ID ? wslMovedChatSource(workspaceId, folder) : null
+  if (!source?.sharePath) {
+    return folder
   }
-  const { path, sharePath } = source
-  if (path === sharePath) {
-    return rowless ? path : null
-  }
-  const now = wslMappedDriveLastKnownShare(path[0])?.share ?? null
-  return driveStillLeadsTo(path, sharePath, now) ? rowless && path : sharePath
+  const unknowable = !isWslMoveFenceReadable() && wslMappedDriveLetterForCheck(folder) !== null
+  return unknowable ? null : source.sharePath
 }
 
 /** Whether `path`'s drive letter, now mapped to `share`, still names the folder at `sharePath`. */
@@ -210,7 +209,7 @@ export function driveStillLeadsTo(path: string, sharePath: string, share: string
  * one. Null (keep every repo) when there is no store or the record can't prove which repos moved.
  */
 export function liveRepoIdsWithRowlessWslMoved(
-  store: RowStore | null | undefined
+  store: WslMovedChatRowStore | null | undefined
 ): Set<string> | null {
   const repos = store?.getRepos?.()
   if (!repos || !canProveRepoIdsNotWslMoved()) {

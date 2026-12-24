@@ -5,7 +5,6 @@ import {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { isChatFolder } from '../records/agent-session-passive-read-folder'
-import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
@@ -36,21 +35,23 @@ export async function resolveAgentSessionLaunchDirectory(
   deps: AgentSessionLaunchDirectoryDeps,
   record: AgentSessionRecord
 ): Promise<string> {
-  const pinned = agentSessionPinnedLaunchDirectory(record)
-  if (pinned !== undefined) {
-    if (!(await isChatFolder(pinned))) {
-      throw agentSessionLaunchFolderMissing(pinned)
-    }
-    return pinned
-  }
+  const pinned = record.launchDirectory
   const { workspaceId, executionHostId } = record.location
-  if (executionHostId === LOCAL_EXECUTION_HOST_ID) {
-    const movedFolder = await wslMovedChatLaunchFolder(workspaceId).catch((error) => {
-      throw launchPreparationFailure(error)
-    })
-    if (movedFolder !== null) {
-      return movedFolder
+  const movedFolder =
+    executionHostId === LOCAL_EXECUTION_HOST_ID
+      ? await wslMovedChatLaunchFolder(workspaceId, pinned).catch((error) => {
+          throw launchPreparationFailure(error)
+        })
+      : null
+  if (pinned !== undefined) {
+    const folder = movedFolder ?? pinned
+    if (!(await isChatFolder(folder))) {
+      throw agentSessionLaunchFolderMissing(folder)
     }
+    return folder
+  }
+  if (movedFolder !== null) {
+    return movedFolder
   }
   const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
     // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.

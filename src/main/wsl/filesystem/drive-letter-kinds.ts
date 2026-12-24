@@ -156,6 +156,11 @@ export function driveLetterClassifiedAt(letter: string): number | undefined {
   return answers.get(letter.toUpperCase())?.at
 }
 
+/** The share this session's last lookup named for `letter`; null for none, or once a lookup failed. */
+export function driveLetterShareThisSession(letter: string): string | null {
+  return failure ? null : (answers.get(letter.toUpperCase())?.kind?.share ?? null)
+}
+
 /** This session's classified letters; a letter the classifier couldn't name is left out. */
 export function settledDriveLetterKinds(): DriveLetterKind[] {
   return [...answers.values()].flatMap(({ kind }) => (kind ? [kind] : []))

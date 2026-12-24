@@ -80,6 +80,8 @@ function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>
     workerActivities: async () => null,
     promptsAudience: () => true,
     turnOpener: () => (opened ? message(fields) : null),
+    asyncQuestionOpener: () => null,
+    openAsyncQuestionId: () => null,
     replyFill: () => async () => ({ covered: new Set([`${source}:topic`]), paused: true }),
     setTimer: () => ({ cancel: () => {} }),
     now: () => 2_000

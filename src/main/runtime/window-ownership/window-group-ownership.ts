@@ -63,7 +63,7 @@ export function ownerOfTab(
   ws: WorkspaceIdentity,
   tabId: string | undefined
 ): string {
-  const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  const owner = ownerWindowOf(state.applied, ws)
   if (tabId === undefined || !state.appliedGroups.has(ws)) {
     return owner
   }
@@ -250,11 +250,13 @@ export function splitByWorkspaceOf(
         }
       }
     }
+    const mayHaveRoom = !layout || layout.tabs.some((tab) => tab.kind === 'room')
     split[ws] = [...byWindow].map(([windowKey, { tabIds, agentSessionIds, browserPageIds }]) => ({
       windowKey,
       tabIds,
       ...(agentSessionIds.length > 0 ? { agentSessionIds } : {}),
-      ...(browserPageIds.length > 0 ? { browserPageIds } : {})
+      ...(browserPageIds.length > 0 ? { browserPageIds } : {}),
+      ...(mayHaveRoom ? { mayHaveRoom } : {})
     }))
   }
   return split

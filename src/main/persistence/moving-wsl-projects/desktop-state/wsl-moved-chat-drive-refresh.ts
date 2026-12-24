@@ -1,18 +1,27 @@
 import {
   classifyDriveLetters,
-  driveLetterClassifiedAt
+  driveLetterShareThisSession
 } from '../../../wsl/filesystem/drive-letter-kinds'
 import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { isWslMoveFenceReadable } from '../quiescence/wsl-move-scope-guard'
-import { driveStillLeadsTo, wslMovedChatSource } from './wsl-moved-chat-record-lookup'
+import {
+  driveStillLeadsTo,
+  rowlessWslMovedProjectForWorkspace,
+  wslMovedChatSource,
+  type WslMovedChatRowStore
+} from './wsl-moved-chat-record-lookup'
 
 /**
- * The folder a moved chat opened through a drive letter resumes in; null for any other chat. The
- * letter stands only while Windows, asked now, still names the share it was then. Never opens the
- * drive, which could boot whichever distro it leads to. Throws when that share isn't known.
+ * The folder (the `pinned` one, if any) a moved chat opened through a drive letter resumes in; null
+ * for any other chat. The letter stands only while Windows, asked now, still names the share it was
+ * then. Never opens the drive, which could boot whichever distro it leads to. Throws when that
+ * share isn't known.
  */
-export async function wslMovedChatLaunchFolder(workspaceId: string): Promise<string | null> {
-  const source = wslMovedChatSource(workspaceId)
+export async function wslMovedChatLaunchFolder(
+  workspaceId: string,
+  pinned?: string
+): Promise<string | null> {
+  const source = wslMovedChatSource(workspaceId, pinned)
   if (!source) {
     return null
   }
@@ -27,10 +36,39 @@ export async function wslMovedChatLaunchFolder(workspaceId: string): Promise<str
     return null
   }
   const letter = path[0].toUpperCase()
-  const askedAt = Date.now()
-  const kinds = await classifyDriveLetters([letter], undefined, 0)
-  // A failed run repeats its old answer.
-  const answered = (driveLetterClassifiedAt(letter) ?? 0) >= askedAt
-  const share = answered ? (kinds.find((kind) => kind.letter === letter)?.share ?? null) : null
-  return driveStillLeadsTo(path, sharePath, share) ? path : sharePath
+  await classifyDriveLetters([letter], undefined, 0)
+  return driveStillLeadsTo(path, sharePath, driveLetterShareThisSession(letter)) ? path : sharePath
+}
+
+/** `folder`, pinned by a chat of this workspace, or its place on the recorded share by the same rule. */
+export function wslMovedChatPinnedFolder(workspaceId: string, folder: string): string {
+  const sharePath = wslMovedChatSource(workspaceId, folder)?.sharePath
+  if (!sharePath || sharePath === folder) {
+    return folder
+  }
+  return driveStillLeadsTo(folder, sharePath, driveLetterShareThisSession(folder[0]))
+    ? folder
+    : sharePath
+}
+
+/**
+ * The folder a moved project's chat continues in, where its row can't say: the row is gone, or the
+ * drive letter it names leads elsewhere, or this session has no answer for it (a saved one is no
+ * proof). Null for any other workspace.
+ */
+export function wslMovedChatFolder(
+  store: WslMovedChatRowStore | null | undefined,
+  workspaceId: string
+): string | null {
+  const rowless = rowlessWslMovedProjectForWorkspace(store, workspaceId)
+  const source = wslMovedChatSource(workspaceId)
+  if (!source?.path || !source.sharePath) {
+    return rowless?.kind === 'folder' ? rowless.path : null
+  }
+  const { path, sharePath } = source
+  if (path === sharePath) {
+    return rowless ? path : null
+  }
+  const now = driveLetterShareThisSession(path[0])
+  return driveStillLeadsTo(path, sharePath, now) ? rowless && path : sharePath
 }

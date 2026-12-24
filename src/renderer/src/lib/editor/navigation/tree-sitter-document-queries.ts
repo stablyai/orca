@@ -9,6 +9,7 @@ import {
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
+  isCppLocalDeclarator,
   resolveDeclarationNode
 } from './tree-sitter-document-symbol-kinds'
 
@@ -65,26 +66,33 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Class fields and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      // Class fields, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
       const secondary: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
         const declNode = resolveDeclarationNode(capture.node)
+        if (isCppLocalDeclarator(capture.node, declNode)) {
+          continue
+        }
         // Ruby `attr_accessor :name` captures a `:name` symbol; list the attribute without the colon.
         const isRubySymbol = capture.node.type === 'simple_symbol'
-        const name =
-          declNode.type === 'destructor_declaration'
-            ? `~${capture.node.text}`
-            : isRubySymbol
-              ? capture.node.text.slice(1)
-              : capture.node.text
+        let name = isRubySymbol ? capture.node.text.slice(1) : capture.node.text
+        if (declNode.type === 'destructor_declaration') {
+          name = `~${name}`
+        } else if (
+          declNode.type === 'operator_declaration' ||
+          declNode.type === 'conversion_operator_declaration'
+        ) {
+          name = formatCSharpOperatorName(declNode, name)
+        }
         if (!name) {
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
-        const isSecondary = isField || declNode.type === 'variable_assignment'
+        const isSecondary =
+          isField || declNode.type === 'variable_assignment' || declNode.type === 'declaration'
         if (
           isSecondary
             ? secondary.length >= MAX_DOCUMENT_SYMBOLS
@@ -126,6 +134,17 @@ export async function findAllDefinitionsInText(
     },
     []
   )
+}
+
+/** C# operator captures are the bare operator token (`+`) or a conversion's target type; spell the keyword so the outline matches the declaration. */
+function formatCSharpOperatorName(declNode: Node, rawName: string): string {
+  if (declNode.type === 'operator_declaration') {
+    return `operator ${rawName}`
+  }
+  const keyword = declNode.children.find(
+    (child) => child?.text === 'implicit' || child?.text === 'explicit'
+  )?.text
+  return keyword ? `${keyword} operator ${rawName}` : `operator ${rawName}`
 }
 
 /** True when the token at 1-based `(lineNumber, column)` is a real code identifier (not a keyword, comment, string, or literal). */
