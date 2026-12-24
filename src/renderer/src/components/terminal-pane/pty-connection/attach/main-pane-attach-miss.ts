@@ -12,6 +12,7 @@ import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifec
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
+import { takeRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -51,11 +52,7 @@ export function onPaneAttachMiss(
       break
     case 'exited':
       // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
-      if (
-        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-      ) {
-        showPaneTerminalEnded(session)
-      }
+      showPaneTerminalEnded(session)
       break
     case 'unstarted':
     case 'unknown': {
@@ -92,6 +89,7 @@ export function onPaneAttachMiss(
 }
 
 function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): void {
+  let requested = takeRequestedPaneWake(session)
   // A paired server's twin no window start asked about: main started nothing, so the window does.
   const today =
     paneStartOwner(session.cacheKey) === undefined
@@ -100,14 +98,28 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
             return
           }
           settlePaneStartOwner(session.cacheKey, 'window')
-          void session.startFreshSpawn()
+          if (requested) {
+            requested.resume()
+          } else {
+            void session.startFreshSpawn()
+          }
         }
       : undefined
   // A tab this window created in a workspace it was not showing starts when its pane mounts, as before.
   const createdHere = takePaneStartAtFirstConnect(session.cacheKey)
   const start = (): void => {
     session.mainPaneStartOnReveal = null
+    requested ??= takeRequestedPaneWake(session)
     const sent = startPaneThroughMain(session, {
+      requested,
+      restoring: !createdHere,
+      refused: () => {
+        if (!requested) {
+          return
+        }
+        requested = undefined
+        session.mainPaneStartOnReveal = start
+      },
       attach: () => {
         attachMissStartPaneSettled.add(session)
         if (createdHere) {
@@ -118,11 +130,7 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
       },
       exited: () => {
         attachMissStartPaneSettled.add(session)
-        if (
-          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-        ) {
-          showPaneTerminalEnded(session)
-        }
+        showPaneTerminalEnded(session)
       },
       ...(today ? { today } : {})
     })
@@ -135,7 +143,7 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
       }
     }
   }
-  if (createdHere || session.deps.isVisibleRef.current) {
+  if (requested || createdHere || session.deps.isVisibleRef.current) {
     start()
   } else {
     session.mainPaneStartOnReveal = start
