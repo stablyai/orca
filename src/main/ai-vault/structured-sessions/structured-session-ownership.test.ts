@@ -53,6 +53,37 @@ it('reads a line of any length: refuses an owned resume at its end, allows long 
   await assertLegacyAiVaultResumeCommandAllowed(`codex "${prose}"`, ensure)
 })
 
+it('allows a resume quoted in prose but refuses one in a subshell', async () => {
+  const scope = { wslDistro: null }
+  const ensure = async () => undefined
+  installOwnership({ provider: 'claude' })
+  for (const prose of [
+    'Pick up the earlier work (claude --continue) and finish the tests',
+    'Document the short form (claude -c).',
+    'Explain what $(claude --continue) prints',
+    `The old session is there (claude --resume ${PROVIDER_SESSION}) if needed`,
+    'Run it there (cd /repo && claude --continue) first',
+    '(Reminder) claude --continue restores the chat'
+  ]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(prose, ensure, scope),
+      prose
+    ).resolves.toBeUndefined()
+  }
+  for (const command of ['(claude --continue)', `echo $(claude --resume ${PROVIDER_SESSION})`]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).rejects.toThrow('agent_session_conflict')
+  }
+  installOwnership()
+  await assertLegacyAiVaultResumeCommandAllowed(
+    'Say how to reopen it (codex resume) in the README',
+    ensure,
+    scope
+  )
+})
+
 it('blocks an Agent Teams lead from writing a chat-owned Claude session but allows a fork', async () => {
   installOwnership({ provider: 'claude' })
   const command = `env FOO=1 orca-ide claude-teams --resume ${PROVIDER_SESSION}`

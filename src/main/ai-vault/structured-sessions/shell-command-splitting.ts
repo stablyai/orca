@@ -11,19 +11,20 @@ const LINE_BREAKS = new Set(['\r\n', '\r', '\n'])
 const CONTINUATION_MARKS = new Set(['\\', '`', '^'])
 const COMMAND_PREFIXES = new Set(['{', '}', '!'])
 
-/** `index` counts the commands of a line in the order their first words appear. */
-export type ShellCommand = { words: string[]; index: number }
+/** `index` counts the commands of a line in the order their first words appear. `nesting` marks an inner
+ *  command whose words are plain text to sh and cmd, or whose output is only substituted. */
+export type ShellCommand = {
+  words: string[]
+  index: number
+  nesting?: 'text' | 'substitution'
+}
 type ShellToken =
   | { word: string; continuesLine: boolean; joined: boolean; quoted: boolean }
   | { separator: string; joined: boolean }
 
-/** Bash and zsh read `{` and `!` as syntax only where a command, or one timed by `time`, starts. */
-function isCommandPrefix(words: readonly string[], word: string): boolean {
-  return (
-    COMMAND_PREFIXES.has(word) &&
-    words.length <= 2 &&
-    words.every((earlier) => /^(?:time|-p)$/.test(earlier))
-  )
+/** Bash and zsh read `(`, `{` and `!` as syntax only where a command, or one timed by `time`, starts. */
+function startsCommand(words: readonly string[]): boolean {
+  return words.length <= 2 && words.every((earlier) => /^(?:time|-p)$/.test(earlier))
 }
 
 /** Split commands into unquoted words, each as it ends; a nested command leaves `()` in its outer command.
@@ -31,7 +32,8 @@ function isCommandPrefix(words: readonly string[], word: string): boolean {
 export function* shellCommands(text: string): Generator<ShellCommand | null> {
   let command: ShellCommand = { words: [], index: -1 }
   let started = 0
-  const enclosing: ShellCommand[] = []
+  let group: ShellCommand['nesting']
+  const enclosing: { outer: ShellCommand; outerGroup: ShellCommand['nesting'] }[] = []
   let continuesLine = false
   const pushWord = (word: string, joined: boolean): void => {
     const { words } = command
@@ -50,7 +52,8 @@ export function* shellCommands(text: string): Generator<ShellCommand | null> {
       continue
     }
     if ('word' in token) {
-      if (token.quoted || token.joined || !isCommandPrefix(command.words, token.word)) {
+      const isPrefix = COMMAND_PREFIXES.has(token.word) && startsCommand(command.words)
+      if (token.quoted || token.joined || !isPrefix) {
         pushWord(token.word, token.joined)
       }
       continuesLine = token.continuesLine
@@ -64,28 +67,44 @@ export function* shellCommands(text: string): Generator<ShellCommand | null> {
         command.words.push(continued)
       }
     } else if (separator === ')') {
-      const outer = enclosing.pop()
-      if (outer) {
-        ended = command
-        command = outer
-      } else {
+      const closed = enclosing.pop()
+      // In plain text the `)` belongs to the word: `see (cd /r && claude -c)` has no `-c`.
+      if (!closed || (group === 'text' && !command.nesting)) {
         pushWord(separator, joined)
+      }
+      if (closed) {
+        if (group === 'substitution' && joined) {
+          command.nesting = group
+        }
+        ended = command
+        command = closed.outer
+        group = closed.outerGroup
+        if (command.words.length === 0) {
+          pushWord('()', false)
+        }
       }
     } else {
       if (GROUP_OPEN.has(separator)) {
+        const opensCommand = startsCommand(command.words)
         if (separator !== '(' || command.words.length > 0) {
           pushWord(`${separator})`, joined)
         }
-        enclosing.push(command)
+        enclosing.push({ outer: command, outerGroup: group })
+        if (separator !== '(') {
+          group = 'substitution'
+        } else if (!opensCommand) {
+          group = 'text'
+        }
+        command = { words: [], index: -1, nesting: group }
       } else {
         ended = command
+        command = { words: [], index: -1 }
       }
-      command = { words: [], index: -1 }
     }
     continuesLine = false
     yield ended?.words.length ? ended : null
   }
-  for (const unclosed of [...enclosing, command]) {
+  for (const unclosed of [...enclosing.map(({ outer }) => outer), command]) {
     yield unclosed.words.length > 0 ? unclosed : null
   }
 }

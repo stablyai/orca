@@ -73,7 +73,9 @@ function* resumeInvocationSteps(
   command: string | readonly string[]
 ): Generator<void, ResumeInvocation[]> {
   const commands =
-    typeof command === 'string' ? shellCommands(command) : [{ words: command, index: 0 }]
+    typeof command === 'string'
+      ? shellCommands(command)
+      : [{ words: command, index: 0, nesting: undefined }]
   // One binary can run the chats of several agents; a resume of it is checked against each.
   const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
   for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
@@ -85,10 +87,10 @@ function* resumeInvocationSteps(
   const invocations: ResumeInvocation[] = []
   for (const parsed of commands) {
     yield
-    if (!parsed) {
+    if (!parsed || parsed.nesting === 'text') {
       continue
     }
-    const { words, index: commandIndex } = parsed
+    const { words, index: commandIndex, nesting } = parsed
     const program = commandProgramIndex(words, process.platform === 'win32')
     if (program < 0) {
       continue
@@ -103,7 +105,8 @@ function* resumeInvocationSteps(
         ? args
         : args.slice(0, agentArgTerminatorIndex(registration.definition.agent, args))
       const invocation = history.parseResumeArgs(resumeArgs)
-      if (invocation) {
+      // Prose quotes a bare `$(claude --continue)`; matching every chat of the agent would refuse it.
+      if (invocation && (nesting !== 'substitution' || invocation.target !== null)) {
         invocations.push({
           ...invocation,
           provider: registration.definition.agent,
