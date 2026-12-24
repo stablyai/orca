@@ -6,6 +6,7 @@ import {
   type SidebarFeedReaderRead,
   type SidebarFeedTransport
 } from '../../../../../shared/sidebar-feed-client/sidebar-feed-reader'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export type DesktopSidebarFeed = {
   domains: SidebarFeedDomains
@@ -26,7 +27,7 @@ const readFromMain: SidebarFeedTransport = async (params) => {
 
 let feed: DesktopSidebarFeed | null = null
 let reader: SidebarFeedReader | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const installListeners = new Set<(installed: DesktopSidebarFeed) => void>()
 
 // Draws only a settled install: one with nothing more to read is current as of its read.
@@ -37,7 +38,7 @@ function installed({ snapshot, settledBy }: SidebarFeedReaderRead): void {
   const next = { domains: snapshot.domains, readId: settledBy }
   feed = next
   installListeners.forEach((listener) => listener(next))
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 export function onDesktopSidebarFeedInstalled(
@@ -63,13 +64,8 @@ function start(): void {
   started.refresh()
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 /** Null until main's first install lands. Only an ORCA_SIDEBAR_INPUTS=main window reads this. */
 export function useDesktopSidebarFeed(): DesktopSidebarFeed | null {
   useEffect(start, [])
-  return useSyncExternalStore(subscribe, () => feed)
+  return useSyncExternalStore(listeners.subscribe, () => feed)
 }
