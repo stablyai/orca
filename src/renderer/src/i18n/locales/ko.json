@@ -33171,7 +33171,8 @@
         "ask": "관리자에게 요청",
         "asked": "Slack 관리자에게 알렸습니다.",
         "check": "다시 확인",
-        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
+        "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
       }
     },
     "whoCanAsk": {

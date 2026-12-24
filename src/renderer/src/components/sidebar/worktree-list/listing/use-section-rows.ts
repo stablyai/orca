@@ -16,10 +16,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
-import {
-  indexHiddenProjects,
-  NO_HIDDEN_PROJECTS
-} from '../../../../../../shared/project/catalog/hidden-projects'
+import { indexHiddenProjects, NO_HIDDEN_PROJECTS } from '#shared/project/catalog/hidden-projects'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
@@ -180,7 +177,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         filterRepoIds: args.filterRepoIds,
         hiddenProjects: args.ignoreHiddenProjects
           ? NO_HIDDEN_PROJECTS
-          : indexHiddenProjects(repos, defaultHostId)
+          : indexHiddenProjects(repos, defaultHostId),
+        hostScoped: hostScopedGroups
       }),
     [
       args.groupBy,
@@ -208,7 +206,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.pinnedDisplayPolicy,
       args.filterRepoIds,
       args.ignoreHiddenProjects,
-      args.nestAcrossProjects
+      args.nestAcrossProjects,
+      hostScopedGroups
     ]
   )
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({

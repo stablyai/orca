@@ -56,7 +56,6 @@
 1 src/renderer/src/components/bots/bot-background-sessions.ts:wildcard
 1 src/renderer/src/components/bots/bot-home-tab-placement.ts:wildcard
 1 src/renderer/src/components/bots/bot-sign-in-where.ts:wildcard
-1 src/renderer/src/components/bots/bot-workspace.ts:wildcard
 1 src/renderer/src/components/bots/bots-sidebar-reveal.ts:wildcard
 1 src/renderer/src/components/bots/connectors/connector-setup-mount.ts:wildcard
 1 src/renderer/src/components/bots/google/use-google-host-label.ts:wildcard
@@ -370,7 +369,6 @@
 1 src/renderer/src/components/status-bar/composition/StatusBarAccountControls.tsx:wildcard
 1 src/renderer/src/components/status-bar/composition/use-status-bar-controller.ts:wildcard
 2 src/renderer/src/components/status-bar/plugins/PluginStatusBarItems.tsx:wildcard
-13 src/renderer/src/components/status-bar/resources/use-resource-usage-status-controller.ts:wildcard
 2 src/renderer/src/components/status-bar/usage/UsageMachine.fixture.tsx:wildcard
 1 src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.ts:wildcard
 4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
@@ -386,7 +384,6 @@
 1 src/renderer/src/components/tab-bar/create-entry/TabBarCreateEntry.tsx:wildcard
 1 src/renderer/src/components/tab-bar/create-entry/use-open-tab-search.ts:wildcard
 1 src/renderer/src/components/tab-bar/editor-tabs/EditorFileTabContextMenu.tsx:wildcard
-1 src/renderer/src/components/tab-bar/model/TabBarItemRow.tsx:wildcard
 7 src/renderer/src/components/tab-bar/model/use-tab-bar-runtime-model.ts:wildcard
 1 src/renderer/src/components/tab-bar/quick-commands/TabBarQuickCommandsButton.tsx:wildcard
 1 src/renderer/src/components/tab-bar/session-actions/cli-chat-resume-run.ts:wildcard
@@ -553,7 +550,6 @@
 3 src/renderer/src/runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync.ts:wildcard
 1 src/renderer/src/runtime/native-chat/model-catalogs/model-menu-invalidation.ts:wildcard
 1 src/renderer/src/runtime/native-chat/naming/legacy-chat-rename-migration.ts:wildcard
-3 src/renderer/src/runtime/native-chat/naming/structured-conversation-name.ts:wildcard
 1 src/renderer/src/runtime/provider-accounts/ownership/use-active-account-owner.ts:wildcard
 2 src/renderer/src/runtime/rpc/targets/use-worktree-runtime-target.ts:wildcard
 3 src/renderer/src/runtime/sync-runtime-graph/use-runtime-graph-sync.ts:wildcard

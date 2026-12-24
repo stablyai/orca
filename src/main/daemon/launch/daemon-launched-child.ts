@@ -12,13 +12,14 @@ import {
 } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  daemonBunAotRole,
   resolveAotDaemonExecutablePath,
-  resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
-  usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
+import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
 import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
+import { isJitDaemonStartupTimeout, resolveDaemonStartupTimeoutMs } from './daemon-startup-timeout'
 import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
@@ -26,7 +27,6 @@ import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-recor
 
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
 import { errorMessage } from '../../../shared/errors/error-message'
-export { terminateLaunchedDaemonChild }
 
 const STARTUP_STDERR_MAX_BYTES = 8192
 
@@ -68,20 +68,14 @@ export async function launchDaemonChild(
   // Probe once: the systemd-run check need not repeat for AppImage fallbacks.
   const scopeSupported = await isDurableDaemonScopeSupported({ signal })
   signal?.throwIfAborted()
-  const appImageRungs = [
-    ...(options.extractedGeneration
-      ? [{ from: 'the extracted AppImage copy', options: { ...options, appImage: undefined } }]
-      : []),
-    ...(options.appImage
-      ? [{ from: 'the AppImage', options: { ...options, extractedGeneration: undefined } }]
-      : [])
-  ]
+  const appImageRungs = appImageLaunchRungs(options)
   const isTerminal = (e: unknown): boolean =>
     e instanceof DaemonEndpointUnavailableError ||
     e instanceof DaemonStartupCleanupError ||
     e instanceof DaemonEndpointOwnershipError
   for (const rung of appImageRungs) {
     signal?.throwIfAborted()
+    const attemptStartedAt = performance.now()
     try {
       // A fresh scope nonce avoids colliding with a failed attempt's lingering FUSE server.
       return await launchDaemonChildAttempt(
@@ -92,6 +86,14 @@ export async function launchDaemonChild(
     } catch (error) {
       if (signal?.aborted || isTerminal(error)) {
         throw error
+      }
+      if (rung.options.extractedGeneration?.jitRuntimePath) {
+        recordClassifiedDaemonBunAotFallback(
+          error,
+          attemptStartedAt,
+          options.forkEntryPath,
+          'jit_daemon'
+        )
       }
       // Try the next launch source; the current mount remains available while this window lives.
       console.warn(
@@ -108,24 +110,21 @@ export async function launchDaemonChild(
   }
   for (;;) {
     signal?.throwIfAborted()
-    const attemptedBunAot = usesBunAotForDaemonChild(directOptions)
+    const bunRole = daemonBunAotRole(directOptions)
+    // A download or policy change must not move this attempt to Bun after its fallback was ruled out.
+    directOptions.disableDesktopBunAot ||= bunRole === null
     const attemptStartedAt = performance.now()
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
-      if (
-        signal?.aborted ||
-        directOptions.disableDesktopBunAot ||
-        !attemptedBunAot ||
-        isTerminal(error)
-      ) {
+      if (signal?.aborted || directOptions.disableDesktopBunAot || !bunRole || isTerminal(error)) {
         throw error
       }
       console.warn(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         errorMessage(error)
       )
-      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, options.forkEntryPath)
+      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, options.forkEntryPath, bunRole)
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
@@ -146,7 +145,8 @@ async function launchDaemonChildInEitherScope(
     if (
       signal?.aborted ||
       error instanceof DaemonEndpointUnavailableError ||
-      error instanceof DaemonEndpointOwnershipError
+      error instanceof DaemonEndpointOwnershipError ||
+      isJitDaemonStartupTimeout(error, daemonBunAotRole(options))
     ) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
@@ -167,7 +167,8 @@ async function launchDaemonChildAttempt(
   signal?.throwIfAborted()
   options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
-  const healthProbe = startDaemonHealthProbe(options, usesBunAotForDaemonChild(options))
+  const bunRole = daemonBunAotRole(options)
+  const healthProbe = startDaemonHealthProbe(options, bunRole)
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
@@ -277,7 +278,7 @@ async function launchDaemonChildAttempt(
     }
     timer = setTimeout(
       () => void fail(new Error('Daemon startup timed out')),
-      resolveDaemonStartupTimeoutMs(options.startupTimeoutMs)
+      resolveDaemonStartupTimeoutMs(options.startupTimeoutMs, bunRole)
     )
 
     child.on('message', onReadyMessage)
