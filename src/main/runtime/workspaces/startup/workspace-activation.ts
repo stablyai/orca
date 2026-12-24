@@ -1,11 +1,13 @@
 import { OrcaRuntimeWithForegroundInspection } from './workspace-foreground-inspection'
 import {
-  type RuntimeNavigationTarget,
   navigationTargetsClients,
   navigationTargetsHost,
   resolveRuntimeNavigationTarget
 } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { phoneWakeReport } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -41,9 +43,10 @@ import {
   type FreshComposerPtyHost
 } from '../../terminal/wait/launch-composer-watch'
 import { ownsHostReadMarks } from '../../../bots/team-share/teammate-rules'
-import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
-
-type HostWindowOutcome = 'requested' | 'none' | 'unavailable'
+import type {
+  ManagedWorktreeActivationOptions,
+  ManagedWorktreeActivationResult
+} from './managed-worktree-activation-contract'
 
 export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntimeWithForegroundInspection {
   protected abstract toAgentSessionOptions(
@@ -56,24 +59,12 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
 
   async activateManagedWorktree(
     worktreeSelector: string,
-    opts: {
-      notifyClients?: boolean
-      clientKind?: 'mobile' | 'runtime'
-      navigation?: RuntimeNavigationTarget
-      /** Whose read clears the unread mark: a teammate's leaves the owner's (rule 6). */
-      reader: RpcCallerScope | undefined
-    }
-  ): Promise<{
-    repoId: string
-    worktreeId: string
-    activated: boolean
-    /** unsupported-headless means no renderer holds wake records; clients must not claim agents resumed. */
-    sleepingAgentWake: 'requested' | 'unsupported-headless' | 'not-applicable'
-    /** Request delivery to the host window, without an acknowledgement of navigation. */
-    hostWindow?: HostWindowOutcome
-  }> {
+    opts: ManagedWorktreeActivationOptions
+  ): Promise<ManagedWorktreeActivationResult> {
     this.assertGraphReady()
     const worktree = await this.resolveGitWorktreeSelector(worktreeSelector)
+    opts.signal?.throwIfAborted()
+    opts.plugin?.assertActive?.()
     const repo = this.store?.getRepo(worktree.repoId)
     if (!repo) {
       throw new Error('repo_not_found')
@@ -101,18 +92,23 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
 
     let sleepingAgentWake: 'requested' | 'unsupported-headless' | 'not-applicable' =
       'not-applicable'
-    let hostWindow: HostWindowOutcome | undefined
+    let hostWindow: ManagedWorktreeActivationResult['hostWindow']
     if (targetsHost || targetsClients) {
       // Inactive renderer-owned panes may need desktop activation to gain PTYs.
       if (targetsHost) {
-        const requested = this.notifyHostActivateWorktree(
+        const requested = this.workspaceNavigation.activateOnHost(
           repo.id,
           worktree.id,
           undefined,
           undefined,
           undefined,
           undefined,
-          { hostId: getRepoExecutionHostId(repo) }
+          {
+            hostId: getRepoExecutionHostId(repo),
+            ...(opts.plugin && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+              ? { allowRuntimeEnvironment: true as const }
+              : {})
+          }
         )
         hostWindow = requested
           ? 'requested'
@@ -121,7 +117,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
             : 'none'
       }
       if (targetsClients) {
-        this.notifyClientsActivateWorktree(repo.id, worktree.id, undefined, navigation)
+        this.workspaceNavigation.activateOnClients(repo.id, worktree.id, undefined, navigation)
       }
     }
     if (!targetsHost) {

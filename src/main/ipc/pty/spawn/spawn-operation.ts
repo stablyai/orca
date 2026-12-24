@@ -20,7 +20,7 @@ import {
   rejectPaneSpawnReservation,
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
-import { restoreProvisionalPtySize } from './spawn-options-assembly'
+import { restoreProvisionalPtySize } from './spawn-size-seed'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
@@ -30,9 +30,9 @@ import {
   captureSavedResumeCleanup,
   forgetRefusedResume,
   resumeSpawnRefusal,
-  savedResumeRecord,
   savedResumeResult
 } from '../host-env/saved-resume-admission'
+import { savedResumeRecord } from '../host-env/saved-resume-record'
 
 export function normalizePtySpawnSessionId(sessionId: string | undefined): string | undefined {
   return typeof sessionId === 'string' ? sessionId.trim() || undefined : undefined

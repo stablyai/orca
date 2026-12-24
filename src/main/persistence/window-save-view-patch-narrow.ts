@@ -107,10 +107,12 @@ function collectUnkeptMapsForUnchangedWorkspace(
     }
   }
 
-  if (record.lastFocusedAt && Object.hasOwn(record.lastFocusedAt, key)) {
-    if (isMissingOrHasUnknownKey(record.lastFocusedAt[key], placedTabIds!)) {
-      markUnkeptKey(unkeptKeysByMap, 'lastFocusedAt', key)
-    }
+  if (
+    record.lastFocusedAt &&
+    Object.hasOwn(record.lastFocusedAt, key) &&
+    isMissingOrHasUnknownKey(record.lastFocusedAt[key], placedTabIds!)
+  ) {
+    markUnkeptKey(unkeptKeysByMap, 'lastFocusedAt', key)
   }
 
   if (record.editorDrafts && Object.hasOwn(record.editorDrafts, key)) {

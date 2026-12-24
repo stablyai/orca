@@ -11,11 +11,26 @@ import {
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { useOwnsShellRequest } from './session-shell-request'
 
+type MobileSessionStoredChatTabScope = Pick<
+  MobileSessionKeyboardStateModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'sessionTabs'
+  | 'activeSessionTabId'
+  | 'activeSessionTabIdRef'
+  | 'activeSessionTabTypeRef'
+  | 'appliedSnapshotMarkerRef'
+  | 'pendingSelectionRef'
+  | 'setActiveSessionTabId'
+  | 'nativeChatTranscriptIsLocalReadable'
+  | 'nativeChatController'
+>
+
 /**
  * A relaunch opens on the chat the stored strip had active when the phone holds a copy of it, until the
  * host's first snapshot picks the tab. Other tabs wait for that snapshot, so the body says connecting or offline.
  */
-export function useMobileSessionStoredChatTab(scope: MobileSessionKeyboardStateModel): void {
+export function useMobileSessionStoredChatTab(scope: MobileSessionStoredChatTabScope): void {
   const {
     hostId,
     worktreeId,

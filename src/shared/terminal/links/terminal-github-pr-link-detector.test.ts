@@ -15,6 +15,21 @@ it.each([
   expect(detect(output).map((link) => link.url)).toEqual(['https://github.com/o/r/pull/5'])
 })
 
+it.each([
+  '已创建 https://github.com/o/r/pull/5。',
+  '已创建 https://github.com/o/r/pull/5，请查看',
+  'PR：https://github.com/o/r/pull/5（已合并）',
+  '「https://github.com/o/r/pull/5」を確認',
+  'see https://github.com/o/r/pull/5” now',
+  'see https://github.com/o/r/pull/5…',
+  'see https://github.com/o/r/pull/5、次',
+  'see https://github.com/o/r/pull/5：ok'
+])('stops the pull request url before non-ASCII prose punctuation in %j', (output) => {
+  const detect = createTerminalGitHubPRLinkDetector()
+
+  expect(detect(output).map((link) => link.url)).toEqual(['https://github.com/o/r/pull/5'])
+})
+
 const earlierWebLink = 'Docs \x1b]8;;https://example.com/docs\x1b\\docs\x1b]8;;\x1b\\ then '
 const pullRequestLink = '\x1b]8;;https://github.com/o/r/pull/42\x1b\\PR #42\x1b]8;;\x1b\\\n'
 

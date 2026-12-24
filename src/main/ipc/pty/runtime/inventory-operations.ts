@@ -13,6 +13,7 @@ import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-pr
 import { getAllDaemonAdapters } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
 import { daemonRuntimeDirFor } from '../../../daemon/endpoint/publication/daemon-runtime-dir'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { mayUnaskedDaemonRunSessions } from '../../../daemon/providers/routing/daemon-unlisted-session'
 
@@ -21,7 +22,7 @@ function markSshInventoryUnverifiable(
   hostId: ExecutionHostId,
   error: unknown
 ): void {
-  const reason = error instanceof Error ? error.message : String(error)
+  const reason = errorMessage(error)
   for (const ptyId of getPtyIdsForHost(hostId)) {
     runtime?.markPtyLivenessUnverifiable?.(ptyId, reason)
   }

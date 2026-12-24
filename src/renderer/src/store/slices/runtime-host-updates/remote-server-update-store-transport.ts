@@ -11,7 +11,10 @@ import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environme
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { getManagedOrcadApi } from '@/runtime/hosts/installation/managed-orcad-api-availability'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { orcadUpdateAnywayConfirmation } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  orcadUpdateAnywayConfirmation,
+  orcadUpdateConsent
+} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   forceUpdateMessage,
   managedServerOutcomeLabel
@@ -107,15 +110,15 @@ export function createTransport(
                 ...(pastLiveTerminals ? { pastLiveTerminals } : {})
               })
             ),
-          describeManagedOutcome: (result, held) =>
-            held
-              ? forceUpdateMessage(
-                  undefined,
-                  orcadUpdateAnywayConfirmation(result) === 'uncounted'
-                    ? { uncounted: true }
-                    : { liveTerminals: result.liveTerminals }
-                )
+          describeManagedOutcome: (result, held) => {
+            const confirmation = held && orcadUpdateAnywayConfirmation(result)
+            return confirmation
+              ? forceUpdateMessage(undefined, {
+                  ...orcadUpdateConsent(null, confirmation),
+                  liveTerminals: result.liveTerminals
+                })
               : managedServerOutcomeLabel(result)
+          }
         }
       : {})
   }
