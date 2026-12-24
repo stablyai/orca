@@ -79,7 +79,7 @@ export async function openWorkspaceFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { preview: false }
+    { preview: false, resolveFileAliases: true }
   )
   return fileId && (await pluginEditorOpened(workspace.id, fileId))
     ? { requestId, ok: true }

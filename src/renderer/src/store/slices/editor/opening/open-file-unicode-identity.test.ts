@@ -1,7 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../../types'
-import { link, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -135,6 +135,19 @@ function delayNextIdentity() {
   })
   return () => ready.resolve()
 }
+
+it('keeps a dirty buffer when a plugin opens its file by a different name', async () => {
+  const source = join(root, 'policy.md')
+  const alias = join(root, 'AGENTS.md')
+  await writeFile(source, 'original')
+  // Creating a Windows symlink can require elevation. Both links share the target identity.
+  const createAlias = process.platform === 'win32' ? link : symlink
+  await createAlias(source, alias)
+  await open(alias)
+  store.getState().setEditorDraft(alias, 'unsaved')
+  expect(await open(source, { preview: false, resolveFileAliases: true })).toBe(alias)
+  expect(store.getState().editorDrafts[alias]).toBe('unsaved')
+})
 
 describe('opening Unicode-equivalent and case-variant local Mac filenames', () => {
   it.each([

@@ -38,6 +38,8 @@ import type {
 } from './restored-editor-owner'
 
 export type OpenFileOptions = {
+  /** Compare local file identities when the caller can pass a symlink's resolved target. */
+  resolveFileAliases?: boolean
   placementWorkspaceId?: string
   executionHostId?: ExecutionHostId
   preview?: boolean

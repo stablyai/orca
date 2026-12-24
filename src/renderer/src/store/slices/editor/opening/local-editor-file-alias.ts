@@ -84,21 +84,21 @@ export function editorFileAliasCandidates(
   file: FileToOpen,
   options: OpenFileOptions | undefined
 ): OpenFile[] | undefined {
+  const resolveAliases = options?.resolveFileAliases && !isPairedWebClientWindow()
   if (
     file.mode !== 'edit' ||
-    !usesLocalMacFileIdentity() ||
+    (!resolveAliases && !usesLocalMacFileIdentity()) ||
     (options?.executionHostId && options.executionHostId !== LOCAL_EXECUTION_HOST_ID) ||
     runtimeOwnerKey(file.operationProvenance?.generation.route.runtimeEnvironmentId) !== null
   ) {
     return
   }
-  const bucket = aliasesByOpenFiles
-    .get(state.openFiles)
-    ?.get(file.worktreeId)
-    ?.get(aliasKey(file.filePath))
+  const bucket = resolveAliases
+    ? state.openFiles.filter((open) => open.worktreeId === file.worktreeId && open.mode === 'edit')
+    : aliasesByOpenFiles.get(state.openFiles)?.get(file.worktreeId)?.get(aliasKey(file.filePath))
   if (
-    !bucket ||
-    bucket.some((open) => open.filePath === file.filePath) ||
+    !bucket?.length ||
+    bucket.some((open) => open.filePath === file.filePath && isLocalEditorFile(state, open)) ||
     !isLocalEditorFile(state, file) ||
     getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)?.kind !==
       'local'

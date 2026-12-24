@@ -8,8 +8,8 @@ import {
 } from '../../../../shared/file-access/path-existence-batch'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { readdir, stat } from 'node:fs/promises'
-import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
+import { readdir } from 'node:fs/promises'
+import { statBigInt, statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
@@ -214,8 +214,8 @@ export function registerFilesystemReadHandlers(
         args.filePath,
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
-          if (process.platform === 'darwin' && args.includeFileIdentity === true) {
-            const entry = await stat(filePath, { bigint: true })
+          if (args.includeFileIdentity === true) {
+            const entry = await statBigInt(windowsFsPath(filePath))
             return {
               size: Number(entry.size),
               isDirectory: entry.isDirectory(),
