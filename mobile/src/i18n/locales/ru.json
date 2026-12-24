@@ -2334,7 +2334,24 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Сегодня",
+        "yesterday": "Вчера",
+        "didNotFinish": "Не завершено",
+        "finished": "Завершено",
+        "runs": "Запуски",
+        "since": "Запусков: {{count}} · Начало: {{time}}",
+        "all": "Все",
+        "count_one": "{{count}} запуск",
+        "count_few": "{{count}} запуска",
+        "count_many": "{{count}} запусков",
+        "count_other": "{{count}} запуска"
+      },
       "botFold": {
+        "ranTimes": "Запусков: {{count}}",
+        "didNotFinish": "Не завершено: {{count}}",
+        "messages": "Сообщений: {{count}}",
+        "since": "Начало: {{time}}",
         "automationCreated": "Автоматизация создана",
         "automationUpdated": "Автоматизация обновлена",
         "count": "Обновлений: {{count}}",

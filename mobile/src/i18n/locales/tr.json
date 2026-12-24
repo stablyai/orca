@@ -2218,7 +2218,22 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Bugün",
+        "yesterday": "Dün",
+        "didNotFinish": "Tamamlanamadı",
+        "finished": "Tamamlandı",
+        "runs": "Çalıştırmalar",
+        "since": "Başlangıç: {{time}} · {{count}} çalıştırma",
+        "all": "Tümü",
+        "count_one": "{{count}} çalıştırma",
+        "count_other": "{{count}} çalıştırma"
+      },
       "botFold": {
+        "ranTimes": "{{count}} çalıştırma",
+        "didNotFinish": "{{count}} tamamlanamadı",
+        "messages": "{{count}} mesaj",
+        "since": "Başlangıç: {{time}}",
         "count": "{{count}} güncelleme",
         "memoryUpdated": "Bellek güncellendi",
         "toolAdded": "Araç eklendi",
