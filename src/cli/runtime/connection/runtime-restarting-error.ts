@@ -60,7 +60,10 @@ export function runtimeRestartedSincePreflightError(): RuntimeClientError {
   )
 }
 
-export function assertPinnedRuntime(pinnedRuntimeId: string | null | undefined, runtimeId: string): void {
+export function assertPinnedRuntime(
+  pinnedRuntimeId: string | null | undefined,
+  runtimeId: string
+): void {
   if (pinnedRuntimeId && runtimeId !== pinnedRuntimeId) {
     throw runtimeRestartedSincePreflightError()
   }
