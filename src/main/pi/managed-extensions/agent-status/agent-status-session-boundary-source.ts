@@ -43,6 +43,8 @@ function getPiSessionShutdownHandlerSourceLines(managed = true): string[] {
   const statusOnly = (...lines: string[]): string[] => (managed ? lines : [])
   return [
     "  onStatus('session_shutdown', (event) => {",
+    // The add-on stops its in-process children here; forget them before the timers clear, as that can re-arm one.
+    '    for (const [id, detail] of subagentDetails) if (detail.inProcess) forgetSubagent(id)',
     ...statusOnly(
       '    clearPendingAgentEndCheck()',
       // The replacement registration re-arms on session_start, so this one never posts after it.
@@ -55,8 +57,6 @@ function getPiSessionShutdownHandlerSourceLines(managed = true): string[] {
       // Pi can tear down dialogs without resolving their promises or sending close events.
       '    piUiPromptDepth = 0'
     ),
-    // The add-on stops its in-process children here, and their endings can miss this registration.
-    '    for (const [id, detail] of subagentDetails) if (detail.inProcess) forgetSubagent(id)',
     ...statusOnly('    lifecycleState.shutdownOwner = lifecycleState.onEvent'),
     '    const reason = (event as { reason?: unknown } | null)?.reason',
     '    const target = (event as { targetSessionFile?: unknown } | null)?.targetSessionFile',

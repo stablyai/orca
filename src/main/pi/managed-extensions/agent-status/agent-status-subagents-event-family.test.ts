@@ -5,7 +5,8 @@ import {
   childIds,
   endTurn,
   idle,
-  posts
+  posts,
+  startAsync
 } from './agent-status-subagent-event-fixtures'
 
 afterEach(() => {
@@ -165,4 +166,17 @@ it.each(['quit', 'reload'])('posts no completion for late endings after %s', asy
   expect(posts(harness).filter((post) => post.hook_event_name === 'agent_end')).toMatchObject([
     { session_boundary: true }
   ])
+})
+
+it('leaves no repost timer in the retired registration when another child is still running', async () => {
+  vi.useFakeTimers()
+  const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
+  await harness.callHook('agent_start')
+  startAsync(harness, 'detached', 'worker')
+  harness.emitPiEvent('subagents:started', { id: 'tw-6', type: 'Explore' })
+  await endTurn(harness)
+
+  await harness.callHook('session_shutdown', { reason: 'reload' })
+  expect(harness.rosterSizes()).toEqual([1, 1, 0])
+  expect(vi.getTimerCount()).toBe(0)
 })
