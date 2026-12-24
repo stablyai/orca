@@ -148,7 +148,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     try {
       await initDaemonPtyProvider(signal, {
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
-        // Desktop and serve share one per-machine restore budget (D1 Q1).
+        // Desktop and serve share one per-machine restore budget.
         spawnAdmission: resolveTerminalSpawnAdmissionMode(),
         manualRestart: options.manualRestart,
         shouldInstall: options.shouldInstall,

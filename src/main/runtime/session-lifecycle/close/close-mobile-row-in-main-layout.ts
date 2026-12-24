@@ -236,7 +236,7 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
     return true
   }
 
-  /** Retire rows immediately: window snapshots and exiting SSH registrations lag main's close. leafId=null retires the tab. Interim until main merges layout per commit (L260). */
+  /** Retire rows immediately: window snapshots and exiting SSH registrations lag main's close. leafId=null retires the tab. Interim until main merges layout per commit. */
   private retireMainClosedRows(worktreeId: string, tabId: string, leafId: string | null): void {
     let snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     const rows = (snapshot?.tabs ?? []).filter(

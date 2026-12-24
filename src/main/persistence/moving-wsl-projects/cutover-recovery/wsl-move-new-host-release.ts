@@ -1,5 +1,5 @@
 /**
- * R38 Move to a replaced distro's host, step one. The host first takes the distro's new registry
+ * Move to a replaced distro's host, step one. The host first takes the distro's new registry
  * GUID, so what it holds is accepted under it and the re-take journals it. Then each finished move
  * gives back, newest first, the projects the new host lacks, that still have a row here, and whose
  * folder the new distro has: those plan as new again. A move all of whose projects go is dropped

@@ -84,7 +84,7 @@ export class RemoteServerPureClientPartitions {
     }
   }
 
-  /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze (S6). */
+  /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze. */
   onPureClientDowngraded(environmentId: string, stillApplies?: () => boolean): void {
     if (this.verifiedNonPureEnvs.has(environmentId)) {
       return
