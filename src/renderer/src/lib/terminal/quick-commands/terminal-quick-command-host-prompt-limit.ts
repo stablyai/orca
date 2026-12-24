@@ -1,4 +1,7 @@
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { terminalQuickCommandAgentPromptMaxLength } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   parseExecutionHostId,
@@ -16,6 +19,6 @@ export function getTerminalQuickCommandHostPromptMaxLength(
     return null
   }
   return terminalQuickCommandAgentPromptMaxLength(
-    lastVerifiedRuntimeStatus(statuses.get(parsed.environmentId))?.capabilities
+    lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, parsed.environmentId))?.capabilities
   )
 }

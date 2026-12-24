@@ -63,13 +63,31 @@ function workersEqual(
   return a.length === b.length && a.every((worker, index) => sameWorker(worker, b[index]!))
 }
 
-function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
+function sameBackgroundWait(
+  a: OrchestrationSessionWorker['backgroundWait'],
+  b: OrchestrationSessionWorker['backgroundWait']
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  return (
+    a.since === b.since &&
+    a.commands.length === b.commands.length &&
+    a.commands.every((command, index) => command === b.commands[index])
+  )
+}
+
+export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
   return (
     a.dispatchId === b.dispatchId &&
     a.title === b.title &&
     a.agent === b.agent &&
     a.state === b.state &&
     a.activity === b.activity &&
+    sameBackgroundWait(a.backgroundWait, b.backgroundWait) &&
     a.pendingQuestion === b.pendingQuestion &&
     a.liveness === b.liveness &&
     a.host === b.host &&
@@ -79,7 +97,9 @@ function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker
     a.chatSessionId === b.chatSessionId &&
     a.startedAt === b.startedAt &&
     a.settledAt === b.settledAt &&
-    a.summary === b.summary
+    a.summary === b.summary &&
+    a.progressNote === b.progressNote &&
+    a.progressUpdatedAt === b.progressUpdatedAt
   )
 }
 
@@ -133,7 +153,11 @@ async function readFeed(feed: Feed): Promise<void> {
     }
   } finally {
     feed.reading = false
-    if (feed.rereadQueued) {
+    // Disposed while reading: a removed chat polls no more.
+    const disposed = feeds.get(feedKey(feed.target, feed.sessionId)) !== feed
+    if (disposed) {
+      feed.rereadQueued = false
+    } else if (feed.rereadQueued) {
       feed.rereadQueued = false
       void readFeed(feed)
     } else {
@@ -144,6 +168,27 @@ async function readFeed(feed: Feed): Promise<void> {
 
 function isMethodNotFound(error: unknown): boolean {
   return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+}
+
+/** Disposes a removed chat's feed: stops its poll and deletes it from the registry. */
+export function disposeOrchestrationSessionWorkers(
+  target: RuntimeClientTarget,
+  sessionId: string
+): void {
+  const key = feedKey(target, sessionId)
+  const feed = feeds.get(key)
+  if (!feed) {
+    return
+  }
+  feeds.delete(key)
+  if (feed.timer) {
+    clearTimeout(feed.timer)
+    feed.timer = null
+  }
+}
+
+export function orchestrationSessionWorkersFeedCountForTests(): number {
+  return feeds.size
 }
 
 /** A new transcript row may be the command that started a worker; only an older host, which

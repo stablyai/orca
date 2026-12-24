@@ -18,6 +18,11 @@ import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
+import { droppedCodexResumeAgentCommand } from '../host-env/codex-resume'
+import {
+  markRuntimeWindowsFallbackSpawn,
+  type RuntimeCodexRestartEntry
+} from '../host-env/codex-restart-runtime'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -26,7 +31,8 @@ import {
 } from '../../../../shared/agent-launch/startup/jcode-runtime-dir'
 
 export async function prepareRuntimePtySpawn(
-  ctx: RuntimePtySpawnState
+  ctx: RuntimePtySpawnState,
+  codexAccountRestart?: RuntimeCodexRestartEntry
 ): Promise<PtySpawnResult | null> {
   const args = ctx.args
   if (!ctx.preAdoptedStablePane) {
@@ -72,6 +78,7 @@ export async function prepareRuntimePtySpawn(
     worktreeId: args.worktreeId,
     cwd: args.cwd,
     sessionId: ctx.sessionId,
+    connectionId: args.connectionId,
     shellOverride: args.shellOverride,
     plannedPty: args.launchRuntime?.pty,
     projectRuntimeSource: {
@@ -98,6 +105,7 @@ export async function prepareRuntimePtySpawn(
   ctx.terminalRuntimeOptions = target.terminalRuntimeOptions
   ctx.daemonShellOverride = ctx.terminalRuntimeOptions.shellOverride
   ctx.expectedWslDistro = target.expectedWslDistro
+  ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
@@ -154,23 +162,33 @@ export async function prepareRuntimePtySpawn(
     expectedWslDistro: ctx.expectedWslDistro,
     codexSelectionTarget: ctx.codexSelectionTarget,
     preAdopted: Boolean(ctx.preAdoptedStablePane),
+    reattachCandidate: Boolean(
+      ctx.callerRequestedSessionId !== undefined && args.isNewSession !== true
+    ),
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     sessionId: ctx.sessionId,
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
-    resumeOnSelectedAccount: false,
+    resumeOnSelectedAccount: codexAccountRestart?.resumeOnSelectedAccount === true,
     emptySessionIdSkipsHostEnv: true,
     // The distro may stop after the hold read: a background start's prep must not wake it (E9).
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
-    deps: ctx.deps
+    deps:
+      codexAccountRestart && 'prepared' in codexAccountRestart
+        ? { ...ctx.deps, prepareCodexResumeHome: () => codexAccountRestart.prepared ?? null }
+        : ctx.deps
   })
+  if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
+    markRuntimeWindowsFallbackSpawn(ctx)
+  }
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
       ...args.launchConfig,
-      agentCommand: hostEnv.launchCommand ?? args.launchConfig.agentCommand
+      agentCommand:
+        droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ?? args.launchConfig.agentCommand
     }
   }
   ctx.launchCommand = hostEnv.launchCommand
@@ -181,6 +199,7 @@ export async function prepareRuntimePtySpawn(
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
+  ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
 
   return null
 }

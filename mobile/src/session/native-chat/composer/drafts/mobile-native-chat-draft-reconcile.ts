@@ -11,6 +11,7 @@ import {
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
 } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+import { shortenPluginSkillName } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { nativeChatPendingOccurrence } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import type { NativeChatPendingSend } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
@@ -25,7 +26,7 @@ export type UnconfirmedSend = {
 
 export type PendingImagePreviewEcho = Pick<
   NativeChatPendingSend,
-  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence'
+  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence' | 'claimedGluedRowIds'
 > & { images?: string[] }
 
 export type SentImagePreview = {
@@ -146,16 +147,21 @@ export function findLandedImagePreviewEchoes(
     if (!entry.images?.length) {
       continue
     }
-    const targetText = normalizeNativeChatUserText(entry.text)
+    const targetText = shortenPluginSkillName(normalizeNativeChatUserText(entry.text))
+    // Only exclude glued rows recorded against this entry; a send retired by a row never carries that row's claim.
+    const entryClaimedGluedRows = entry.claimedGluedRowIds?.length
+      ? new Set(entry.claimedGluedRowIds)
+      : null
     const candidates = normalized.filter((message) => {
-      if (message.role !== 'user') {
+      if (message.role !== 'user' || entryClaimedGluedRows?.has(message.id)) {
         return false
       }
       if (targetText) {
-        const text = normalizedNativeChatUserMessageText(message)
-        if (text === null) {
+        const rowText = normalizedNativeChatUserMessageText(message)
+        if (rowText === null) {
           return false
         }
+        const text = shortenPluginSkillName(rowText)
         // Adjacent TUI sends may concatenate; allow prefix matches only for proven image rows or image echoes can never retire.
         return (
           text === targetText || (imageMessageIds.has(message.id) && text.startsWith(targetText))
@@ -192,7 +198,7 @@ export function findLandedUnconfirmedSends(
     }
     const key = isImageSourceUserTurn(message)
       ? ''
-      : (normalizedNativeChatUserMessageText(message) ?? '')
+      : shortenPluginSkillName(normalizedNativeChatUserMessageText(message) ?? '')
     const current = userMessagesByText.get(key) ?? []
     current.push({ id: message.id, index })
     userMessagesByText.set(key, current)
@@ -208,7 +214,7 @@ export function findLandedUnconfirmedSends(
       continue
     }
     const echo = userMessagesByText
-      .get(entry.normalizedText)
+      .get(shortenPluginSkillName(entry.normalizedText))
       ?.find((message) => message.index > tailIndex && !claimedMessageIds.has(message.id))
     if (echo) {
       claimedMessageIds.add(echo.id)

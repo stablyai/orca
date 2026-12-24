@@ -18,7 +18,7 @@ export function compressedFramesDisabled(): boolean {
 }
 
 const COMPRESSED_FRAME_KIND = 0x7a
-const HEADER_BYTES = 6
+export const COMPRESSED_FRAME_HEADER_BYTES = 6
 const PAYLOAD_KIND_BYTES = { text: 1, binary: 2 } as const
 
 export type CompressedFramePayloadKind = keyof typeof PAYLOAD_KIND_BYTES
@@ -40,12 +40,12 @@ export function encodeCompressedFrame(args: {
   inflatedByteLength: number
   gzipped: Uint8Array
 }): Uint8Array {
-  const frame = new Uint8Array(HEADER_BYTES + args.gzipped.byteLength)
+  const frame = new Uint8Array(COMPRESSED_FRAME_HEADER_BYTES + args.gzipped.byteLength)
   const view = new DataView(frame.buffer)
   view.setUint8(0, COMPRESSED_FRAME_KIND)
   view.setUint8(1, PAYLOAD_KIND_BYTES[args.payloadKind])
   view.setUint32(2, args.inflatedByteLength, true)
-  frame.set(args.gzipped, HEADER_BYTES)
+  frame.set(args.gzipped, COMPRESSED_FRAME_HEADER_BYTES)
   return frame
 }
 
@@ -55,7 +55,7 @@ export function readCompressedFrame(frame: Uint8Array): {
   inflatedByteLength: number
   gzipped: Uint8Array
 } | null {
-  if (frame.byteLength < HEADER_BYTES || frame[0] !== COMPRESSED_FRAME_KIND) {
+  if (frame.byteLength < COMPRESSED_FRAME_HEADER_BYTES || frame[0] !== COMPRESSED_FRAME_KIND) {
     return null
   }
   const payloadKind =
@@ -71,7 +71,7 @@ export function readCompressedFrame(frame: Uint8Array): {
   return {
     payloadKind,
     inflatedByteLength: view.getUint32(2, true),
-    gzipped: frame.subarray(HEADER_BYTES)
+    gzipped: frame.subarray(COMPRESSED_FRAME_HEADER_BYTES)
   }
 }
 

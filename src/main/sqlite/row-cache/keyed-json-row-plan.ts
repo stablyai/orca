@@ -22,6 +22,11 @@ export type KeyedJsonRowLoad<T> =
   | { kind: 'import'; value: T; receipt: string; rows: KeyedJsonRow[] }
   | { kind: 'unavailable'; error: unknown; legacy?: T }
 
+export type KeyedJsonRowStreamedLoad<T> =
+  | { kind: 'rows'; rebuilt?: true }
+  | { kind: 'import'; value: T; receipt: string }
+  | { kind: 'unavailable'; error: unknown; legacy?: T }
+
 export type RowWriteOptions = {
   importReceipt?: string
   busyTimeoutMs?: number
@@ -119,4 +124,72 @@ export function receiptNames(stored: unknown, receipt: string): boolean {
     return false
   }
   return stored === receipt || /^\d+:\d+:([0-9a-f]{64})$/.exec(stored)?.[1] === receipt
+}
+
+export function applyRowWritePlan(
+  stored: Map<string, StoredRow>,
+  plan: RowWritePlan
+): Map<string, StoredRow> {
+  if (plan.next) {
+    return plan.next
+  }
+  for (const [key, row] of plan.changes) {
+    if (row) {
+      stored.set(key, { seq: row.seq, hash: row.hash })
+    } else {
+      stored.delete(key)
+    }
+  }
+  return stored
+}
+
+export function shouldStreamSnapshotRows(args: {
+  source:
+    | { kind: 'absent' }
+    | { kind: 'read'; text: string; receipt: string }
+    | { kind: 'unreadable'; error: unknown }
+  parsed: unknown
+  legacyPath: string | undefined
+  streamOnImport: boolean
+  receipt: unknown
+}): boolean {
+  const { source, parsed, legacyPath, streamOnImport, receipt } = args
+  return (
+    source.kind !== 'unreadable' &&
+    (streamOnImport ||
+      !(source.kind === 'read' && legacyPath && parsed !== null) ||
+      receiptNames(receipt, source.receipt))
+  )
+}
+
+export function resolveStreamedRowLoad<T>(args: {
+  source:
+    | { kind: 'absent' }
+    | { kind: 'read'; text: string; receipt: string }
+    | { kind: 'unreadable'; error: unknown }
+  parsed: T | null
+  legacyPath: string | undefined
+  snapshot:
+    | { kind: 'rows'; receipt: unknown; rebuilt?: true }
+    | { kind: 'unavailable'; error: unknown }
+  removeLegacy: (path: string, receipt: string) => void
+}): KeyedJsonRowStreamedLoad<T> {
+  const { source, parsed, legacyPath, snapshot, removeLegacy } = args
+  if (snapshot.kind === 'unavailable') {
+    return {
+      kind: 'unavailable',
+      error: snapshot.error,
+      ...(parsed !== null ? { legacy: parsed } : {})
+    }
+  }
+  if (source.kind === 'unreadable') {
+    return { kind: 'unavailable', error: source.error }
+  }
+  if (source.kind === 'read' && legacyPath) {
+    if (parsed !== null && !receiptNames(snapshot.receipt, source.receipt)) {
+      return { kind: 'import', value: parsed, receipt: source.receipt }
+    }
+    removeLegacy(legacyPath, source.receipt)
+  }
+  return snapshot.rebuilt ? { kind: 'rows', rebuilt: true } : { kind: 'rows' }
 }

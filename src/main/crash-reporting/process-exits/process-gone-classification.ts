@@ -6,6 +6,20 @@ import { HEAVY_WORKER_HOST_NAME } from '../../utility-worker-host/heavy-worker-h
 export type ProcessGoneSource = 'renderer' | 'child'
 export type ExpectedTeardownScope = 'none' | 'renderer-reload' | 'app-shutdown'
 
+export const MAIN_PROCESS_SURVIVAL_MS = 10_000
+
+export function isWindowsRendererKill(
+  platform: NodeJS.Platform,
+  event: { source: string; reason: string; exitCode: number | null }
+): boolean {
+  return (
+    platform === 'win32' &&
+    event.source === 'renderer' &&
+    event.reason === 'killed' &&
+    event.exitCode === 1
+  )
+}
+
 const WINDOWS_CONTROL_TERMINATION_EXIT_CODES = new Set([0xc000013a, 0x40010004])
 // Chromium's PID-namespace SIGTERM handler exits 241; waitpid reports 241 << 8.
 const LINUX_NAMESPACE_SIGTERM_WAIT_STATUS = 0xf100
@@ -13,8 +27,9 @@ const RECOVERABLE_CHILD_PROCESS_TYPES = new Set(['gpu'])
 const RECOVERABLE_UTILITY_SERVICE_NAMES = new Set([
   'audio.mojom.AudioService',
   'network.mojom.NetworkService',
-  // Screen-capture service exits are recoverable Chromium churn.
-  'video_capture.mojom.VideoCaptureService'
+  // Screen-capture and V8 PAC proxy resolver exits are recoverable Chromium churn.
+  'video_capture.mojom.VideoCaptureService',
+  'proxy_resolver.mojom.ProxyResolverFactory'
 ])
 // Orca's own utility processes whose exits the app already handles and reports in place.
 const RECOVERABLE_ORCA_UTILITY_NAMES = new Set([
@@ -23,7 +38,12 @@ const RECOVERABLE_ORCA_UTILITY_NAMES = new Set([
   JOURNAL_SQL_READER_HOST_NAME,
   HEAVY_WORKER_HOST_NAME
 ])
-const RECOVERABLE_CHILD_PROCESS_REASONS = new Set(['abnormal-exit', 'crashed', 'killed'])
+const RECOVERABLE_CHILD_PROCESS_REASONS = new Set([
+  'abnormal-exit',
+  'crashed',
+  'killed',
+  'launch-failed'
+])
 const NON_RECOVERABLE_RENDERER_REASONS = new Set(['integrity-failure'])
 
 /** Electron's child-process-gone names: a utility's mojo service, and its fork serviceName. */
@@ -101,10 +121,13 @@ export function shouldRecordProcessGoneCrash({
   exitCode: number | null
   expectedTeardown: ExpectedTeardownScope
 }): boolean {
+  if (expectedTeardown === 'app-shutdown') {
+    return false
+  }
   if (isRecoverableChildProcess({ source, processType, serviceName, name, reason })) {
     return false
   }
-  // Intentional teardown uses killed; explicit crash and OOM reasons remain reportable.
+  // Intentional reload teardown uses killed; explicit crash and OOM reasons remain reportable.
   if (reason !== 'killed') {
     return true
   }
@@ -114,9 +137,6 @@ export function shouldRecordProcessGoneCrash({
     isWindowsControlTerminationExitCode(exitCode) ||
     (platform === 'linux' && exitCode === LINUX_NAMESPACE_SIGTERM_WAIT_STATUS)
   ) {
-    return false
-  }
-  if (expectedTeardown === 'app-shutdown') {
     return false
   }
   return !(source === 'renderer' && expectedTeardown === 'renderer-reload')

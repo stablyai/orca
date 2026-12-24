@@ -7,14 +7,31 @@ import {
 } from './agent-task-complete-settings'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type TerminalBellCompletionArbitration = {
+  pendingTerminalBellNotification: boolean
+  hookOwnedIdleAbsorbsBell: boolean
+  agentTaskCompleteNotificationGeneration: number
+  wasAgentTaskCompleteTrackingEnabled: boolean
+  requiresFreshWorkingForAgentTaskCompleteNotification: boolean
+  wasAgentTaskCompleteOsNotificationEnabled: boolean
+  terminalBellNotificationTimer: ReturnType<typeof setTimeout> | null
+  onBell: () => void
+  clearTerminalBellNotificationTimer: () => void
+  scheduleTerminalBellNotification: () => void
+  hasPendingAgentTaskCompleteNotification: () => boolean
+  clearPendingAgentTaskCompleteNotification: () => void
+  syncAgentTaskCompleteTrackingEnabled: () => boolean
+}
+
 export function installTerminalBellCompletionArbitration(session: ConnectPanePtySession): void {
-  // BEL raises attention and OS notification; replay resets stale focus-report modes so shell clicks cannot generate false bells (shared/terminal-mode-reset-profiles.ts).
+  // BEL raises attention and OS notification; replay resets stale focus-report modes so shell clicks cannot generate false bells (src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts).
   session.onBell = (): void => {
     // Treat standalone restored-session BEL as authoritative output; any suppression belongs in explicit notification policy.
     session.deps.markTerminalBell({
       worktreeId: session.deps.worktreeId,
       tabId: session.deps.tabId,
-      paneKey: session.cacheKey
+      paneKey: session.cacheKey,
+      workspaceOwner: captureNotificationTransportOwner(session.transport)
     })
     // Delay BEL’s OS notice so a same-burst title completion can win the shared cooldown.
     if (session.hookOwnedIdleAbsorbsBell === true) {

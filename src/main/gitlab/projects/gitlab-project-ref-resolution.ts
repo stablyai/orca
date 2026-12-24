@@ -5,13 +5,14 @@ import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remot
 import { UNSIGNED_REMOTE_NAME_LISTING_TTL_MS } from '../../git/remotes/remote-name-listing'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { clearProjectRefInFlight, runProjectRefProbeOnce } from './project-ref-inflight'
+import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
-  _resetGlabUnauthenticatedHosts,
+  getGlabHostSubfolder,
   getGlabPartialHosts,
   isGlabHostKnownUnauthenticated,
   parseGlabAuthStatusHosts,
   rememberGlabHostUnauthenticated,
+  rememberGlabHostSubfolders,
   rememberGlabKnownHost,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
@@ -20,6 +21,7 @@ import {
   normalizeGitLabHost,
   parseGitLabProjectRef,
   parseGitLabProjectRefCandidate,
+  stripGitLabSubfolder,
   type ProjectRef
 } from './project-ref-parser'
 
@@ -28,18 +30,6 @@ const PROJECT_REF_CACHE_MAX_ENTRIES = 512
 type CachedProjectRef = { value: ProjectRef | null; expiresAt: number; configSignature?: string }
 
 const projectRefCache = new Map<string, CachedProjectRef>()
-
-/** @internal - exposed for tests only */
-export function _resetProjectRefCache(): void {
-  projectRefCache.clear()
-  clearProjectRefInFlight()
-  _resetGlabUnauthenticatedHosts()
-}
-
-/** @internal - exposed for tests only */
-export function _getProjectRefCacheSize(): number {
-  return projectRefCache.size
-}
 
 function rememberProjectRefCacheEntry(
   cacheKey: string,
@@ -148,10 +138,19 @@ async function resolveProjectRefForRemote(
     if (stdout === null) {
       return null
     }
+    const publishProject = (project: ProjectRef): ProjectRef => {
+      const resolved = resolveGitLabRemoteProjectPath(
+        project,
+        stdout,
+        connectionId,
+        localGitOptions
+      )
+      publish(resolved)
+      return resolved
+    }
     const result = parseGitLabProjectRef(stdout, knownHosts)
     if (result) {
-      publish(result)
-      return result
+      return publishProject(result)
     }
     const remoteCandidate = parseGitLabProjectRefCandidate(stdout)
     if (
@@ -164,8 +163,7 @@ async function resolveProjectRefForRemote(
       ))
     ) {
       rememberGlabKnownHost(remoteCandidate.host, connectionId, localGitOptions)
-      publish(remoteCandidate)
-      return remoteCandidate
+      return publishProject(remoteCandidate)
     }
     const partial = parseGitLabProjectRef(
       stdout,
@@ -173,8 +171,7 @@ async function resolveProjectRefForRemote(
     )
     if (partial) {
       // Evidence from an unsettled discovery uses the same finite expiry and never remembers auth.
-      publish(partial)
-      return partial
+      return publishProject(partial)
     }
   } catch (error) {
     // Failed SSH and transient probes do not establish a stable non-GitLab remote.
@@ -184,6 +181,21 @@ async function resolveProjectRefForRemote(
   }
   publish(null)
   return null
+}
+
+/** HTTP clone URLs include the instance's relative URL root; the API project path starts after it. */
+export function resolveGitLabRemoteProjectPath(
+  project: ProjectRef,
+  remoteUrl: string,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): ProjectRef {
+  // SSH paths already start at the namespace.
+  if (!/^https?:\/\//i.test(remoteUrl.trim())) {
+    return project
+  }
+  const subfolder = getGlabHostSubfolder(project.host, connectionId, localGitOptions)
+  return subfolder ? stripGitLabSubfolder(project, subfolder) : project
 }
 
 export async function getProjectRef(
@@ -216,12 +228,11 @@ export function glabHostnameArgs(
   return connectionId && projectRef?.host ? ['--hostname', projectRef.host] : []
 }
 
-/** mr/issue commands reject --hostname; use GITLAB_HOST instead. */
-export function glabHostEnvOptions(
-  projectRef: Pick<ProjectRef, 'host'> | null | undefined,
-  connectionId?: string | null
-): { env?: NodeJS.ProcessEnv } {
-  if (!connectionId || !projectRef?.host) {
+/** mr/issue reject --hostname, and older glab resolves a bare -R against its default host, not the cwd remote; use GITLAB_HOST. */
+export function glabHostEnvOptions(projectRef: Pick<ProjectRef, 'host'> | null | undefined): {
+  env?: NodeJS.ProcessEnv
+} {
+  if (!projectRef?.host) {
     return {}
   }
   const env: NodeJS.ProcessEnv = { ...process.env, GITLAB_HOST: projectRef.host }
@@ -251,6 +262,7 @@ async function isGlabConfiguredForRemoteHost(
       rememberGlabHostUnauthenticated(projectRef.host, connectionId, localGitOptions)
       return false
     }
+    rememberGlabHostSubfolders(`${result.stdout}\n${result.stderr}`, connectionId, localGitOptions)
     return true
   } catch (error) {
     const execLike = error as { stdout?: unknown; stderr?: unknown; message?: unknown }
@@ -260,6 +272,7 @@ async function isGlabConfiguredForRemoteHost(
         .join('\n') || String(error)
     const hosts = parseGlabAuthStatusHosts(output).map(normalizeGitLabHost)
     if (hosts.includes(normalizeGitLabHost(projectRef.host))) {
+      rememberGlabHostSubfolders(output, connectionId, localGitOptions)
       return true
     }
     rememberGlabHostUnauthenticated(projectRef.host, connectionId, localGitOptions)

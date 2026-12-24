@@ -1,5 +1,8 @@
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import { normalizeHostedReviewBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import {
+  hostedReviewBaseMatchesHead,
+  normalizeHostedReviewBaseRef
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type {
   HostedReviewCreationEligibility,
   HostedReviewProvider
@@ -19,13 +22,13 @@ function resolveUnavailableHostedReviewBranch(
   status: UnavailableHostedReviewStatus
 ): string | null {
   const branch = status.branch?.trim() ?? ''
-  const baseBranch = normalizeHostedReviewBaseRef(status.baseRef ?? '').trim()
+  const baseRef = status.baseRef ?? ''
   if (
     branch === '' ||
     branch === 'HEAD' ||
-    baseBranch === '' ||
+    normalizeHostedReviewBaseRef(baseRef) === '' ||
     !supportsHostedReviewCreation(provider) ||
-    branch.toLowerCase() === baseBranch.toLowerCase()
+    hostedReviewBaseMatchesHead(baseRef, branch)
   ) {
     return null
   }
@@ -79,7 +82,7 @@ export function buildLocalBlockerHostedReviewCreationEligibility(
     provider,
     review: null,
     canCreate: false as const,
-    defaultBaseRef: normalizeHostedReviewBaseRef(status.baseRef ?? '').trim(),
+    defaultBaseRef: status.baseRef?.trim() ?? '',
     head: branch,
     // Local Git blockers cannot establish whether a hosted review exists.
     reviewLookupOutcome: 'unavailable' as const
@@ -113,7 +116,7 @@ export function buildCreatePrIntentUnavailableEligibility(
     provider,
     review: null,
     canCreate: false as const,
-    defaultBaseRef: normalizeHostedReviewBaseRef(status.baseRef ?? '').trim(),
+    defaultBaseRef: status.baseRef?.trim() ?? '',
     head: branch,
     reviewLookupOutcome: 'unavailable' as const
   }

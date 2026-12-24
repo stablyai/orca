@@ -14,6 +14,11 @@ import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-term
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type LiveDataCallback = {
+  unregisterE2ePtyDataInjection: () => void
+  dataCallback: (data: string, meta?: PtyDataMeta, streamGeneration?: number) => void
+}
+
 export function bindLiveDataCallback(session: ConnectPanePtySession): void {
   session.dataCallback = (
     data: string,
@@ -86,7 +91,6 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         return
       }
     }
-    session.respondToTerminalPixelSizeQueries(data)
     observeTerminalBracketedPasteModeOutput(session.pane.terminal, data)
     // Why: under main side-effect authority these facts arrive via pty:sideEffect; byte-scanning here would double-fire. Remote PTYs / kill-switch-off keep this path.
     if (!session.mainSideEffectAuthority) {
@@ -129,6 +133,8 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
           salvageDiscardedDeliveryQueries(session, ptyId, data, meta)
+        } else {
+          session.respondToDiscardedPixelSizeQueries(data)
         }
         if (restoreWasInFlight) {
           session.hiddenOutputRestoreFreshSnapshotNeeded = true
@@ -166,17 +172,26 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
       if (hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
         salvageDiscardedDeliveryQueries(session, ptyId, rendererData, rendererMeta)
+      } else {
+        session.respondToDiscardedPixelSizeQueries(rendererData)
       }
       session.schedulePendingStartupCommandDelivery()
       return
     }
-    if (!foreground && orderedRendererData.length === 0) {
-      session.recordRendererOrderedSeq(rendererMeta)
-      session.schedulePendingStartupCommandDelivery()
-      return
+    if (!foreground) {
+      if (orderedRendererData.length < rendererData.length) {
+        session.respondToDiscardedPixelSizeQueries(
+          rendererData.slice(0, rendererData.length - orderedRendererData.length)
+        )
+      }
+      if (orderedRendererData.length === 0) {
+        session.recordRendererOrderedSeq(rendererMeta)
+        session.schedulePendingStartupCommandDelivery()
+        return
+      }
     }
     // Keep source order aligned with sibling producers; xterm's async write buffer made the old inversion latent.
-    if (pendingForegroundQuery?.oscColorQueryData) {
+    if (pendingForegroundQuery?.oscColorQueryData && session.shouldAnswerPaneOscColorQueries()) {
       sendTerminalOscColorQueryReplies(
         pendingForegroundQuery.oscColorQueryData,
         session.pane.terminal,
@@ -219,9 +234,12 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
             : { ...rendererMeta, midEscape: 'unknown' }
         )
         session.requestHiddenOutputRestoreIfNeeded()
-      } else if (session.hiddenOutputRestoreInFlight) {
-        session.hiddenOutputRestoreNeeded = true
-        session.hiddenOutputRestoreFreshSnapshotNeeded = true
+      } else {
+        session.respondToDiscardedPixelSizeQueries(orderedRendererData)
+        if (session.hiddenOutputRestoreInFlight) {
+          session.hiddenOutputRestoreNeeded = true
+          session.hiddenOutputRestoreFreshSnapshotNeeded = true
+        }
       }
       // Why: hidden chunks with a restore already latched are dropped; the reveal snapshot covers their bytes.
     } else {

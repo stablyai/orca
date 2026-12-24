@@ -2,19 +2,24 @@ import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-pat
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
+  listVisibleWorktreeGraphSharedStrict,
   listWorktreeGraph,
-  listWorktrees,
-  listWorktreesSharedStrictAllowingTrueEmpty
+  listWorktrees
 } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { peekWorktreeCatalog } from './repo-worktree-catalog-owner'
+import {
+  resolveWorktreeScanCacheTtlMs,
+  resolveWorktreeScanRuntime
+} from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import type { Store } from '../../persistence/loading-store/store'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
-import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
 
 type LocalRepoWorktreeListOptions = {
   wslDistro?: string
@@ -23,14 +28,6 @@ type LocalRepoWorktreeListOptions = {
 
 function hasLocalRepoWorktreeListOptions(options: LocalRepoWorktreeListOptions | undefined) {
   return options?.wslDistro !== undefined || options?.signal !== undefined
-}
-
-export function isRepoRoot(repos: Repo[], resolvedTarget: string): boolean {
-  return repos.some(
-    (repo) =>
-      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-      areWorktreePathsEqual(repo.path, resolvedTarget)
-  )
 }
 
 export function createFolderWorktree(repo: Repo): GitWorktreeInfo {
@@ -54,9 +51,12 @@ export async function listRepoWorktrees(
 // A failed scan must reject: an authoritative empty list would prune live worktrees.
 export async function listRepoWorktreesForDetectedScan(
   repo: Repo,
-  options?: LocalRepoWorktreeListOptions
+  options?: LocalRepoWorktreeListOptions,
+  fresh = false
 ): Promise<GitWorktreeInfo[]> {
-  return listRoutedRepoWorktrees(repo, options, listWorktreesSharedStrictAllowingTrueEmpty)
+  return listRoutedRepoWorktrees(repo, options, (path, opts) =>
+    listRegisteredWorktreeCatalog(path, opts, fresh)
+  )
 }
 
 function assertLocalGitRoute(repo: Repo): void {
@@ -93,22 +93,40 @@ async function listRoutedRepoWorktrees(
   return preserveFolderUpgradeWorktreePath(repo, worktrees)
 }
 
-// Path-only callers skip the expensive per-worktree sparse-checkout probe.
+/**
+ * Path-only callers skip the expensive per-worktree sparse-checkout probe. `strict`: a failed Git
+ * scan rejects instead of reading as no worktrees, for callers that must not treat it as absence.
+ */
 export async function listRepoWorktreeGraph(
   repo: Repo,
-  options?: LocalRepoWorktreeListOptions
+  options?: LocalRepoWorktreeListOptions,
+  { strict = false }: { strict?: boolean } = {}
 ): Promise<GitWorktreeInfo[]> {
-  if (isFolderRepo(repo)) {
-    return [createFolderWorktree(repo)]
-  }
-  assertLocalGitRoute(repo)
-  const worktrees = hasLocalRepoWorktreeListOptions(options)
-    ? await listWorktreeGraph(repo.path, options)
-    : await listWorktreeGraph(repo.path)
-  return preserveFolderUpgradeWorktreePath(repo, worktrees)
+  return listRoutedRepoWorktrees(
+    repo,
+    options,
+    strict ? listVisibleWorktreeGraphSharedStrict : listWorktreeGraph
+  )
 }
 
-export async function listLocalRepoWorktreesStrict(
+/** Fast-path membership check against a current catalog observation; false means fall back to a live scan. */
+export function isLocalPathInCurrentWorktreeCatalog(
+  store: Store,
+  repo: Repo,
+  matchesPath: (worktreePath: string) => boolean
+): boolean {
+  const peeked = peekWorktreeCatalog(repo, resolveWorktreeScanRuntime(store, repo).runtimeKey)
+  return Boolean(
+    peeked?.current &&
+    // Worktrees removed outside Orca never invalidate the catalog, so old rows cannot prove ownership.
+    Date.now() - peeked.observation.completedAt <= resolveWorktreeScanCacheTtlMs(repo) &&
+    peeked.observation.outcome.kind === 'rows' &&
+    peeked.observation.outcome.worktrees.some((worktree) => matchesPath(worktree.path))
+  )
+}
+
+/** Strict local graph scan skipping per-worktree sparse-checkout probes for path-only callers. */
+export async function listLocalRepoWorktreeGraphStrict(
   repo: Repo,
   options?: LocalRepoWorktreeListOptions
 ): Promise<GitWorktreeInfo[]> {
@@ -119,7 +137,7 @@ export async function listLocalRepoWorktreesStrict(
     return [createFolderWorktree(repo)]
   }
   const worktrees = hasLocalRepoWorktreeListOptions(options)
-    ? await listWorktreesStrict(repo.path, options)
-    : await listWorktreesStrict(repo.path)
+    ? await listVisibleWorktreeGraphSharedStrict(repo.path, options)
+    : await listVisibleWorktreeGraphSharedStrict(repo.path)
   return preserveFolderUpgradeWorktreePath(repo, worktrees)
 }

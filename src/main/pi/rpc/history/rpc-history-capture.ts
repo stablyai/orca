@@ -1,4 +1,5 @@
 import type { AgentSessionProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { readPiEntries } from './rpc-history-catch-up'
@@ -36,6 +37,8 @@ export type PiHistoryCaptureParts = {
 /** Save reconciled cursors off the send path; failed or superseded captures leave later opens to skip ambiguous history. */
 export class PiHistoryCapture {
   private anchor: PiHistoryAnchor | undefined
+  /** Claim requests so far; only the latest may commit, so an earlier capture never outlives a later one. */
+  private requests = 0
   private queue: Promise<void> = Promise.resolve()
 
   constructor(private readonly parts: () => PiHistoryCaptureParts) {}
@@ -53,17 +56,25 @@ export class PiHistoryCapture {
     this.anchor = anchor
   }
 
-  turnEnded(): void {
+  /** A row Pi wrote outside a turn shows only once a capture can claim past it; until then catch-up imports it. */
+  showsIdleRow = (): boolean => this.claimableAnchor(this.parts()) !== undefined
+
+  queueTail = (): Promise<void> => this.queue
+
+  drain = (): Promise<void> => drainSerializedPromiseQueue(() => this.queue)
+
+  claim(): void {
+    const request = ++this.requests
     const deps = this.parts()
-    const anchor = this.anchor
-    if (!anchor || !deps.persist) {
+    const anchor = this.claimableAnchor(deps)
+    if (!anchor) {
       return
     }
     const activity = deps.activity()
     this.queue = this.queue
-      .then(() => this.capture(deps, anchor, activity))
+      .then(() => this.capture(deps, anchor, activity, request))
       .catch((error: unknown) =>
-        deps.logger.warn('Pi turn was not recorded for catch-up', {
+        deps.logger.warn('Pi history was not claimed for catch-up', {
           scope: 'pi-history-capture',
           sessionId: deps.sessionId,
           error
@@ -71,12 +82,19 @@ export class PiHistoryCapture {
       )
   }
 
+  /** A capture claims only from an anchor the open reconciled, and only when it can persist the claim. */
+  private claimableAnchor(deps: PiHistoryCaptureParts): PiHistoryAnchor | undefined {
+    return deps.persist ? this.anchor : undefined
+  }
+
   private async capture(
     deps: PiHistoryCaptureParts,
     anchor: PiHistoryAnchor,
-    activity: number
+    activity: number,
+    request: number
   ): Promise<void> {
-    const moved = () => this.anchor !== anchor || deps.activity() !== activity
+    const moved = () =>
+      request !== this.requests || this.anchor !== anchor || deps.activity() !== activity
     await deps.drained()
     const sink = deps.sink
     const written = await sink?.written?.()
@@ -128,5 +146,50 @@ function piRpcHistoryCaptureParts(
     handle: () => session.openedLink?.handle ?? null,
     ...(deps.persistResumePoint ? { persist: deps.persistResumePoint } : {}),
     logger: deps.logger
+  }
+}
+
+export function trackPiRetiredHistoryDrain(
+  retiringHistory: Set<Promise<void>>,
+  retirement: Promise<void>,
+  history: Pick<PiHistoryCapture, 'drain'>
+): void {
+  const pending: Promise<void> = retirement
+    .then(() => history.drain())
+    .catch(() => undefined)
+    .finally(() => void retiringHistory.delete(pending))
+  retiringHistory.add(pending)
+}
+
+export async function drainPiObservedExits(
+  retiring: ReadonlySet<Promise<void>>,
+  sessions: ReadonlyMap<string, Pick<PiRpcSession, 'drainObservedExit'>>
+): Promise<void> {
+  await Promise.all([...retiring, ...[...sessions.values()].map((s) => s.drainObservedExit())])
+}
+
+export async function drainPiPendingWrites(
+  retiring: ReadonlySet<Promise<void>>,
+  sessions: ReadonlyMap<string, Pick<PiRpcSession, 'history'>>
+): Promise<void> {
+  const awaited = new Set<Promise<void>>()
+  for (;;) {
+    const pendingRetiring = [...retiring].filter((entry) => !awaited.has(entry))
+    pendingRetiring.forEach((entry) => awaited.add(entry))
+    const active = new Map(
+      [...sessions.values()].map((session) => [session, session.history.queueTail()])
+    )
+    await Promise.all([
+      ...pendingRetiring,
+      ...[...active.keys()].map((session) => session.history.drain())
+    ])
+    if (
+      [...retiring].every((entry) => awaited.has(entry)) &&
+      [...sessions.values()].every(
+        (session) => active.has(session) && session.history.queueTail() === active.get(session)
+      )
+    ) {
+      return
+    }
   }
 }

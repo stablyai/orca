@@ -1,6 +1,9 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TerminalIdentityReadContext } from '../../../terminal/query/terminal-identity-read-context'
 import { ptyRecordForPaneKey } from '../../../terminal/query/pty-pane-record'
+import {
+  captureMainSurfacesPtysForPane,
+  mainSurfacesPtysForPane
+} from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
 import { RuntimeSleptAgentWakes } from './slept-agent-wake-runtime'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
@@ -31,7 +34,7 @@ import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assign
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
-import { ChatWorkerModelWait } from '../../workers/turn-stops/chat-worker-model-wait'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
   protected terminalIdentitySources = () => ({
@@ -40,7 +43,9 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     reverse: this.handleByPtyId,
     leaves: this.leaves,
     ptys: this.ptysById,
-    capturePaneOf: () => this.captureTerminalPaneReader()
+    capturePaneOf: () => this.captureTerminalPaneReader(),
+    leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
+    capturePtysForPane: () => captureMainSurfacesPtysForPane(this)
   })
 
   protected getPtyRecordForPaneKey(
@@ -54,13 +59,8 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         ptys: this.ptysById,
         leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
         capturePaneOf: () => this.captureTerminalPaneReader(),
-        ...(!ORCA_LAYOUT_OWNER_IS_MAIN
-          ? {
-              paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty),
-              leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
-              ptysForPane: (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
-            }
-          : {})
+        leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
+        ptysForPane: (pane: string) => mainSurfacesPtysForPane(this, pane)
       },
       context
     )
@@ -82,19 +82,17 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     return makePaneKey(record.tabId, record.leafId)
   }
 
+  /** The workspace a terminal runs in (a teammate's own runs in its Home), as orchestration and
+   *  automations address it. */
   getTerminalWorktreeIdForHandle(
     handle: string,
     context?: TerminalIdentityReadContext
   ): string | null {
-    const livePty = this.getLivePtyForHandle(handle, context)
-    if (livePty?.pty.worktreeId) {
-      return livePty.pty.worktreeId
-    }
     const record = this.handles.get(handle)
-    if (!record || record.runtimeId !== this.runtimeId) {
-      return null
-    }
-    return record.worktreeId
+    const filed =
+      this.getLivePtyForHandle(handle, context)?.pty.worktreeId ||
+      (record?.runtimeId === this.runtimeId ? record.worktreeId : null)
+    return filed ? physicalWorkspaceOf(filed) : null
   }
 
   protected setPtyManagementTitleFromObservedTitle(
@@ -159,6 +157,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         return false
       }
       trackedPty.foregroundAgent = agent
+      this.releaseScreenIdle(ptyId, agent)
       return true
     } catch {
       return false
@@ -182,16 +181,6 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   /** The structured idle edge: any journal movement is a chance to redrive parked mail. */
-  /** Chat workers whose model is not answering: one watch per working chat worker. A chat that
-   *  never orchestrated must not create the database. */
-  private chatWorkerModelWaitWatch?: ChatWorkerModelWait
-  private get chatWorkerModelWait(): ChatWorkerModelWait {
-    return (this.chatWorkerModelWaitWatch ??= new ChatWorkerModelWait({
-      ...this.workerTurnStopReportDeps,
-      getDb: () => this.getExistingOrchestrationDb()
-    }))
-  }
-
   notifyStructuredSessionJournalActivity(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.onJournalActivity(sessionId)
   }
@@ -257,7 +246,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   /** Settlement drops anything parked for the session; nothing will ever redrive it again. */
   forgetStructuredSessionMail(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.forgetSession(sessionId)
-    this.chatWorkerModelWaitWatch?.end(sessionId)
+    this.chatWorkerModelWait.end(sessionId)
   }
 
   /** After a check, move, takeover or reset, delete the cards that would hand a chat mail it no

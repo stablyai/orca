@@ -10,8 +10,9 @@ import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-do
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
+import { unsentSendIsOwnersWork } from './queued-messages/journal-unsent-send-hold'
 
-/** A failed start returns only the person's direct text; dispatch still owns its rejection. */
+/** A failed start returns the person's text and room posts; dispatch owns its rejection. */
 export function applyJournalDomainLifecycleDispatches(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -55,18 +56,20 @@ export function applyJournalDomainLifecycleDispatches(
     if (input.keepFailedStart && dispatch.state === 'rejected') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
       const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
-      const personal =
-        attempt &&
-        (attempt.admission.sourceKind === 'user' ||
-          (attempt.admission.sourceKind === null && attempt.admission.origin === 'client'))
       if (
         attempt &&
-        personal &&
         attempt.admission.familyId === null &&
         body?.kind === 'message' &&
+        unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
         !body.command &&
         !journalDomainQueueRow(db, target, dispatch.clientMessageId)
       ) {
+        const handle = attempt.admission.providerHandle
+        const handleAgent = handle
+          ? handle.kind === 'opaque'
+            ? handle.agent
+            : handle.kind
+          : undefined
         const card = {
           messageId: dispatch.clientMessageId,
           body,
@@ -80,7 +83,18 @@ export function applyJournalDomainLifecycleDispatches(
           queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
-          ...(attempt.admission.options ? { options: attempt.admission.options } : {})
+          ...(!(
+            attempt.submission.targetSelection?.options &&
+            Object.keys(attempt.submission.targetSelection.options).length > 0
+          ) && attempt.admission.options
+            ? {
+                options: attempt.admission.options,
+                ...(handleAgent ? { optionsAgent: handleAgent } : {})
+              }
+            : {}),
+          ...(attempt.submission.targetSelection
+            ? { targetSelection: attempt.submission.targetSelection }
+            : {})
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = result.cursor.sequence + 1

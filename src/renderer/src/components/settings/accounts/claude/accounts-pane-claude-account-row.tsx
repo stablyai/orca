@@ -1,50 +1,46 @@
-import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
-import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { Badge } from '../../../ui/badge'
-import { Button } from '../../../ui/button'
-import { ButtonGroup } from '../../../ui/button-group'
 import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../../provider-accounts/provider-account-visibility'
-import {
-  formatAccountTimestamp,
-  getClaudeAccountRuntimeLabel,
-  joinAccountDetails
-} from '../scope/accounts-pane-runtime'
-import type { AccountsPaneSectionModel } from '../accounts-pane-types'
-import {
-  canOfferClaudeSignInLink,
-  ClaudeSignInLinkMenu,
-  withCopiedClaudeLink
-} from './claude-sign-in-link-menu'
-import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
+import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane-types'
+import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude-sign-in-link-menu'
+import { claudeAccountRowCopy } from './claude-account-row-copy'
+import { ClaudeAccountRowActions } from './claude-account-row-actions'
+import { accountResetAction } from '../account-reset-action'
+import { AccountNameInlineEdit } from '../account-name-inline-edit'
+import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
+import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderClaudeAccountRow(
   account: ClaudeRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
   t: Translate = translate,
-  intlLocale?: string
+  intlLocale?: string,
+  orderHandle?: React.ReactNode
 ): React.JSX.Element {
   const {
     accountOwner,
     accountRuntime,
     accountRuntimeUnavailable,
     accountVisibilityOptions,
-    claudeAccountPlans,
+    claudeAccountUsage,
     claudeAccounts,
     claudeAction,
     isRemoteAccountScope,
+    renameAccount,
+    renameTarget,
     renamingAccountKeys,
     runClaudeAccountAction,
     setRemoveClaudeTarget,
-    setRenameTarget
+    setRenameTarget,
+    usageActions
   } = model
   const isActive = providerAccountIsActiveInView(
     account,
@@ -53,12 +49,36 @@ export function renderClaudeAccountRow(
     accountVisibilityOptions
   )
   const isReauthing = claudeAction === `reauth:${account.id}`
+  const isRemoving = claudeAction === `remove:${account.id}`
   const isBusy = claudeAction !== 'idle' || accountRuntimeUnavailable
+  const isEditing = renameTarget?.provider === 'claude' && renameTarget.id === account.id
+  const isRenaming = renamingAccountKeys.has(`claude:${account.id}`)
   const accountRuntimeView = getProviderAccountRuntime(account)
-  const accountLabel = getManagedAccountPrimaryLabel(account)
-  const plan = getObservedAccountPlan(claudeAccountPlans, account.id, accountRuntimeView)
-  // A named row keeps its sign-in email visible, most of all when it needs signing in.
-  const namedEmail = account.displayName ? account.email : null
+  const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
+  const isPaused = pauseControl?.isPaused('claude', account.id) === true
+  const clearRenameTarget = (): void =>
+    setRenameTarget((current) =>
+      current?.provider === 'claude' && current.id === account.id ? null : current
+    )
+  const reading = account.needsSignIn
+    ? null
+    : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
+  const resetAction = accountResetAction({
+    reset: usageActions?.claudeReset,
+    accountId: account.id,
+    reading,
+    isActive,
+    isWsl: accountRuntimeView.runtime === 'wsl'
+  })
+  const copy = claudeAccountRowCopy({
+    account,
+    plan,
+    scopeRuntimeLabel: accountRuntime.label,
+    isRemoteScope: isRemoteAccountScope,
+    t,
+    intlLocale
+  })
   const reauthenticate = (copyLink: boolean): Promise<void> =>
     runClaudeAccountAction(
       `reauth:${account.id}`,
@@ -76,116 +96,142 @@ export function renderClaudeAccountRow(
       accountRuntimeView
     )
 
+  const needsSignIn = account.needsSignIn === true
+  const selectAccount = needsSignIn
+    ? undefined
+    : () => {
+        void runClaudeAccountAction(
+          `select:${account.id}`,
+          () =>
+            selectClaudeProviderAccount(accountOwner, {
+              accountId: account.id,
+              ...accountRuntimeView
+            }),
+          accountRuntimeView
+        )
+      }
+
   return (
-    <div
+    <AccountCard
+      accountId={account.id}
       key={account.id}
-      className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${
-        isActive
-          ? 'border-foreground/20 bg-accent/15'
-          : 'border-border/70 hover:border-border hover:bg-accent/8'
-      }`}
-    >
-      <div className="flex w-full items-center justify-between gap-3 max-md:flex-col max-md:items-start">
-        <button
-          type="button"
-          onClick={() => {
-            void runClaudeAccountAction(
-              `select:${account.id}`,
-              () =>
-                selectClaudeProviderAccount(accountOwner, {
-                  accountId: account.id,
-                  ...accountRuntimeView
-                }),
-              accountRuntimeView
-            )
-          }}
-          disabled={isBusy || account.needsSignIn}
-          className="flex min-w-0 flex-1 flex-col gap-0.5 text-left disabled:cursor-default"
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-medium">{accountLabel}</span>
-            <Badge
-              variant="outline"
-              className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/70"
-            >
-              {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}
-            </Badge>
-            {isActive ? (
-              <Badge
-                variant="outline"
-                className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/80"
-              >
-                {t('auto.components.settings.AccountsPane.e74831fb6b', 'Active')}
-              </Badge>
-            ) : null}
-          </div>
-          <span className="truncate text-[11px] text-muted-foreground">
-            {joinAccountDetails(
-              account.needsSignIn
-                ? [
-                    namedEmail,
-                    t('accounts.claude.signInRequired', 'Sign in again to use this account')
-                  ]
-                : [
-                    account.organizationName,
-                    plan,
-                    namedEmail,
-                    formatAccountTimestamp(account.lastAuthenticatedAt, intlLocale)
-                  ]
-            )}
-          </span>
-        </button>
-        <div className="flex shrink-0 items-center justify-end gap-1 max-md:w-full max-md:flex-wrap">
-          <AccountRenameButton
+      title={
+        isEditing ? (
+          <AccountNameInlineEdit
+            displayName={account.displayName ?? null}
+            fallbackLabel={account.email}
             t={t}
-            disabled={claudeAction === `remove:${account.id}`}
-            pending={renamingAccountKeys.has(`claude:${account.id}`)}
-            onRename={() => setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))}
-          />
-          <ButtonGroup>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={(event) => {
-                event.stopPropagation()
-                void reauthenticate(false)
-              }}
-              disabled={isBusy}
-              className="h-6 px-2 text-muted-foreground hover:text-foreground"
-            >
-              {isReauthing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3" />
-              )}
-              {t('accounts.claude.signInAgain', 'Sign in again')}
-            </Button>
-            {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
-              <ClaudeSignInLinkMenu
-                variant="ghost"
-                disabled={isRemoteAccountScope || isBusy}
-                onCopyLink={() => void reauthenticate(true)}
-              />
-            ) : null}
-          </ButtonGroup>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={(event) => {
-              event.stopPropagation()
-              setRemoveClaudeTarget({
-                id: account.id,
-                runtime: getProviderAccountRuntime(account)
-              })
+            onCancel={clearRenameTarget}
+            onSave={(displayName) => {
+              clearRenameTarget()
+              void renameAccount(
+                renameTargetFor('claude', account, accountRuntimeView),
+                displayName
+              )
             }}
-            disabled={isBusy}
-            className="h-6 px-2 text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 className="size-3" />
-            {t('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
-          </Button>
-        </div>
-      </div>
-    </div>
+          />
+        ) : (
+          copy.name
+        )
+      }
+      orderHandle={orderHandle}
+      stackActions={needsSignIn}
+      label={copy.identity}
+      selecting={claudeAction === `select:${account.id}`}
+      tags={
+        accountRuntimeView.runtime === 'wsl' ? (
+          <AccountCardTag tone="runtime">{copy.runtimeLabel}</AccountCardTag>
+        ) : undefined
+      }
+      active={isActive}
+      paused={isPaused}
+      editing={isEditing}
+      renaming={isRenaming}
+      detail={copy.subtitle}
+      info={
+        <>
+          {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
+          {copy.mismatchedLogin ? (
+            <div>
+              {t(
+                'accounts.claude.signedInAsOtherInfo',
+                'Needs attention · Signed in as {{value0}} instead',
+                { value0: copy.mismatchedLogin }
+              )}
+            </div>
+          ) : needsSignIn ? (
+            <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
+          ) : (
+            <AccountUsageDetails limits={reading} />
+          )}
+        </>
+      }
+      usage={
+        account.needsSignIn ? undefined : (
+          <AccountCardUsage
+            provider="claude"
+            reading={reading}
+            isRefreshing={usageActions?.refreshingClaude === true}
+            paused={isPaused}
+            onRefresh={usageActions?.refreshClaude}
+            refreshDisabled={accountRuntimeUnavailable}
+            unreadAccountId={
+              !isRemoteAccountScope && accountRuntimeView.runtime === 'host'
+                ? account.id
+                : undefined
+            }
+            reset={resetAction}
+            t={t}
+          />
+        )
+      }
+      onSelect={selectAccount}
+      selectDisabled={isBusy}
+      actions={
+        <ClaudeAccountRowActions
+          identity={copy.identity}
+          signIn={{
+            required: needsSignIn,
+            disabled: isBusy,
+            pending: isReauthing,
+            onSignIn: () => void reauthenticate(false)
+          }}
+          signInLink={
+            canOfferClaudeSignInLink(accountRuntimeView.runtime)
+              ? {
+                  disabled: isRemoteAccountScope || isBusy,
+                  onCopyLink: () => void reauthenticate(true)
+                }
+              : undefined
+          }
+          menu={{
+            accountLabel: copy.menuLabel,
+            reapply:
+              isActive && selectAccount
+                ? { disabled: isBusy || isEditing, onSelect: selectAccount }
+                : undefined,
+            rename: {
+              disabled: isRemoving,
+              pending: isRenaming,
+              onRename: () =>
+                setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))
+            },
+            pause: pauseControl
+              ? {
+                  paused: isPaused,
+                  disabled: isRemoving,
+                  onToggle: () => pauseControl.toggle('claude', account.id)
+                }
+              : undefined,
+            remove: {
+              label: t('accounts.rowMenu.remove', 'Remove…'),
+              disabled: isBusy,
+              onRemove: () => setRemoveClaudeTarget({ id: account.id, runtime: accountRuntimeView })
+            }
+          }}
+          t={t}
+        />
+      }
+    />
   )
 }

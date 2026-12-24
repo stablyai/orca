@@ -3,8 +3,13 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getGitPaneSearchEntries } from './git-search'
 import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -43,7 +48,8 @@ export function BranchPrefixSetting({
     hostScope.available && strategy.setting.state === 'ready' && custom.setting.state === 'ready'
   const unsupported =
     strategy.setting.state === 'unsupported' || custom.setting.state === 'unsupported'
-  const onServer = hostScope.target.kind === 'environment'
+  const environmentId = runtimeTargetEnvironmentId(hostScope.target)
+  const onServer = environmentId !== null
 
   // Local drafts preserve caret/fast typing through async writes; adopt external reloads but ignore delayed echoes of our own edits.
   const [customPrefixDraft, setCustomPrefixDraft] = useState(savedCustom)
@@ -57,6 +63,12 @@ export function BranchPrefixSetting({
   const usesGitUsername = branchPrefix === 'git-username'
   const inputValue = usesGitUsername ? (onServer ? '' : displayedGitUsername) : customPrefixDraft
   const showInput = branchPrefix !== null && branchPrefix !== 'none'
+  const remoteHostPlatform = useRuntimeHostStatusSelector(
+    hostScope.available ? environmentId : null,
+    (entry) => entry?.status?.hostPlatform ?? null
+  )
+  const localHostPlatform = isWebClientLocation() ? null : getRendererAppPlatform()
+  const hostPlatform = onServer ? remoteHostPlatform : localHostPlatform
 
   return (
     <SearchableSetting
@@ -65,7 +77,7 @@ export function BranchPrefixSetting({
         'auto.components.settings.GitPane.1ffaadf0a0',
         'Prefix added to branch names when creating worktrees.'
       )}
-      keywords={['branch naming', 'git username', 'custom']}
+      keywords={getGitPaneSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="space-y-0.5">
@@ -77,17 +89,17 @@ export function BranchPrefixSetting({
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : t(
                 'auto.components.settings.GitPane.1ec5c91e1d',
-                'Choose whether branch names use your Git username, a custom prefix, or no prefix.'
+                'Use your Git username, a custom prefix or no prefix.'
               )}
         </p>
       </div>
-      <div className="flex w-fit gap-1 rounded-md border border-border/50 p-1">
+      <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-md border border-border/50 p-1">
         {(['git-username', 'custom', 'none'] as const).map((option) => (
           <button
             key={option}
             disabled={!ready}
             onClick={() => void strategy.update(option)}
-            className={`rounded-sm px-3 py-1 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50 ${
+            className={`grow rounded-sm px-3 py-1 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50 ${
               branchPrefix === option
                 ? 'bg-accent font-medium text-accent-foreground'
                 : 'text-muted-foreground hover:text-foreground'
@@ -126,7 +138,7 @@ export function BranchPrefixSetting({
           readOnly={usesGitUsername || !ready}
         />
       )}
-      {showInput && <BranchPrefixFeedback rawPrefix={inputValue} />}
+      {showInput && <BranchPrefixFeedback rawPrefix={inputValue} hostPlatform={hostPlatform} />}
     </SearchableSetting>
   )
 }

@@ -1,5 +1,6 @@
 // A remote host's Dispatches live on it, so its worker lineage is read from it and stored under it.
 
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -12,6 +13,7 @@ import {
 } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type HostRead = {
   reading: boolean
@@ -83,11 +85,8 @@ function clearRetry(read: HostRead): void {
 }
 
 function hostRemoved(environmentId: string): boolean {
-  return useAppStore.getState().removedRuntimeEnvironmentIds?.has(environmentId) === true
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  const removed = useAppStore.getState().removedRuntimeEnvironmentIds
+  return removed !== undefined && isRemovedRuntimeEnvironmentId(environmentId, removed)
 }
 
 /** Only well-formed contexts under bounded keys, at most the host-side cap; a malformed reply reads as none. */
@@ -95,8 +94,8 @@ export function parseRemoteAgentOrchestration(
   result: unknown
 ): Record<string, AgentStatusOrchestrationContext> {
   const contexts: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])
-  const raw = isRecord(result) ? result.contexts : undefined
-  if (!isRecord(raw)) {
+  const raw = isPlainRecord(result) ? result.contexts : undefined
+  if (!isPlainRecord(raw)) {
     return contexts
   }
   let count = 0
@@ -115,7 +114,7 @@ export function parseRemoteAgentOrchestration(
 }
 
 function parseRevision(result: unknown): number | null {
-  if (!isRecord(result)) {
+  if (!isPlainRecord(result)) {
     return null
   }
   return typeof result.revision === 'number' &&
@@ -153,7 +152,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
     // A host removed mid-read must not leave its lineage behind.
     if (!hostRemoved(environmentId)) {
       const revision = parseRevision(result)
-      const unchanged = isRecord(result) && result.unchanged === true
+      const unchanged = isPlainRecord(result) && result.unchanged === true
       if (unchanged && sinceRevision !== undefined) {
         if (revision !== null) {
           read.revision = revision

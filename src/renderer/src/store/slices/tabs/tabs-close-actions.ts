@@ -1,13 +1,18 @@
-import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
-import { structuredAgentSessionAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import { createDraftOverlay } from '../../status-transaction/draft-overlay'
 import {
   landsOnEmptiedWorktree,
   emptiedWorktreeLandingPatch,
   landOnEmptiedWorktree
 } from './tabs-empty-workspace'
-import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
+import { retireNativeChatTab } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
+import { releaseRemovedChatTabsLater } from '@/components/native-chat/session/native-chat-removed-tab-releaser'
 import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import { anotherChatTabInWorktree, closedChatPaneTabIds } from './closed-chat-pane-ownership'
+import { closedChatRecording } from './recently-closed-chat-tabs'
+import type { TabsSlice } from './tabs-slice-contract'
 import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import { pickNextActiveTab, sanitizeRecentTabIds } from './tab-selection-history'
@@ -19,6 +24,7 @@ import {
   shouldRetainStructuredAgentSessionLaunchTab
 } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
   structuredAgentSessionFocusOwner,
@@ -27,7 +33,6 @@ import {
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { removeTabsAttention } from '../workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { closeContentTabThroughLayoutOwner } from './content-tab-close-through-layout-owner'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -40,8 +45,8 @@ import {
 } from '../../record-transitions/keyed-record-transitions'
 
 export function createTabsCloseActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'closeUnifiedTab'> {
   return {
     closeUnifiedTab: (tabId, opts) => {
@@ -51,9 +56,12 @@ export function createTabsCloseActions(
         return null
       }
       const { tab, worktreeId } = found
+      clearPendingFrameDrawnFollow(worktreeId)
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
-        : editorTabRetirement(set, get, state, tab)
+        : editorTabRetirement(set, get, state, tab, {
+            discardUnsavedDraft: opts?.discardUnsavedDraft
+          })
       forgetDesktopCreatedServerTab(tab.id)
       forgetDesktopCreatedServerTab(tab.entityId)
       const group = findGroupForTab(state.groupsByWorktree, worktreeId, tab.groupId)
@@ -74,14 +82,19 @@ export function createTabsCloseActions(
       const remainingOrder = dedupeTabOrder(dedupedGroupOrder.filter((id) => id !== tabId))
       const wasLastTab = remainingOrder.length === 0
       const retainedChatView =
+        tab.contentType === 'agent-session' &&
         opts?.preserveAgentSession &&
-        (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
-          (other) =>
-            other.id !== tab.id &&
-            other.contentType === 'agent-session' &&
-            other.entityId === tab.entityId &&
-            other.executionHostId === tab.executionHostId
+        anotherChatTabInWorktree(
+          state,
+          tab,
+          worktreeId,
+          (other) => other.executionHostId === tab.executionHostId
         )
+      const recordClosedChat = closedChatRecording(
+        get,
+        tab,
+        opts?.recordClose === 'user' && !retainedChatView
+      )
       if (tab.contentType === 'agent-session' && !retainedChatView) {
         const provisional =
           shouldRetainStructuredAgentSessionLaunchTab(worktreeId, tab.entityId) ||
@@ -102,11 +115,11 @@ export function createTabsCloseActions(
             target,
             worktreeId,
             sessionId: tab.entityId,
+            tabId: tab.id,
             provisional,
             layoutOwner: state,
-            // Switch point: main's frames draw this machine's chats, so main opens it again.
-            ...(ORCA_LAYOUT_OWNER_IS_MAIN &&
-            target.kind === 'local' &&
+            // Main's frames draw this machine's chats, so main opens it again.
+            ...(target.kind === 'local' &&
             tab.agentSessionAgent &&
             isTuiAgent(tab.agentSessionAgent)
               ? { reopen: reopenChatTab(worktreeId, tab.entityId, tab.agentSessionAgent) }
@@ -138,11 +151,13 @@ export function createTabsCloseActions(
       const closeHere = (): void =>
         settleAttentionRemovedBy(set, get, () =>
           set((current) => {
+            let closed: Tab | undefined
             const nextTabs = (current.unifiedTabsByWorktree[worktreeId] ?? []).filter((item) => {
-              if (item.id === tabId) {
-                retireRemovedNativeChatTabs([item], [])
+              if (item.id !== tabId) {
+                return true
               }
-              return item.id !== tabId
+              closed = item
+              return false
             })
             // Bulk closes bypass terminals.closeTab, so clear entity-keyed unread markers here too.
             const nextUnreadTerminalTabs = terminalEntityId
@@ -150,7 +165,9 @@ export function createTabsCloseActions(
               : current.unreadTerminalTabs
             // Why: a structured chat tab owns its markers directly; nothing else retires them.
             const structuredAttention =
-              tab.contentType === 'agent-session' ? removeTabsAttention(current, [tabId]) : null
+              tab.contentType === 'agent-session'
+                ? removeTabsAttention(current, [tabId], closedChatPaneTabIds(current, tab))
+                : null
             let nextGroups = (current.groupsByWorktree[worktreeId] ?? []).map((candidate) =>
               candidate.id === group?.id
                 ? {
@@ -182,6 +199,10 @@ export function createTabsCloseActions(
             const nextUnifiedTabsByWorktree = replaceTabBuckets(current.unifiedTabsByWorktree, [
               [worktreeId, nextTabs]
             ])
+            if (closed?.contentType === 'agent-session') {
+              retireNativeChatTab(closed, nextUnifiedTabsByWorktree, current)
+              releaseRemovedChatTabsLater([closed])
+            }
             const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
               [worktreeId, nextGroups]
             ])
@@ -203,13 +224,12 @@ export function createTabsCloseActions(
               ...(shouldDeactivateWorktree ? emptiedWorktreeLandingPatch(current, worktreeId) : {}),
               ...(!shouldDeactivateWorktree && ownsGlobalSelection(current, worktreeId)
                 ? buildActiveSurfacePatch(
-                    {
-                      ...current,
+                    createDraftOverlay(current, {
                       unifiedTabsByWorktree: nextUnifiedTabsByWorktree,
                       groupsByWorktree: nextGroupsByWorktree,
                       layoutByWorktree: nextLayoutByWorktree,
                       activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-                    },
+                    }),
                     worktreeId,
                     nextActiveGroupIdByWorktree[worktreeId] ?? null
                   )
@@ -217,14 +237,17 @@ export function createTabsCloseActions(
             }
           })
         )
-      // Switch point: main closes an editor, browser, chat or simulator tab first; its frame drops it.
+      // Main closes an editor, browser, chat, room or simulator tab first; its frame drops it.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,
+          ...(isEditorTabContentType(tab.contentType)
+            ? { recordClose: opts?.recordClose ?? editorTabReopenRecord(state, tab) }
+            : {}),
           closeHere: () => {
             closeHere()
             retireEditor()
+            recordClosedChat()
           },
           // An editor close lands through closeFile, which owns its content.
           ...(isEditorTabContentType(tab.contentType) || opts?.preserveWorktreeSelection
@@ -233,20 +256,19 @@ export function createTabsCloseActions(
           // A chat tab owns its markers; nothing else retires them.
           ...(tab.contentType === 'agent-session'
             ? {
-                closed: () =>
+                closed: () => {
+                  recordClosedChat()
                   settleAttentionRemovedBy(
                     set,
                     get,
                     // The tab is gone by now, so its chat's pane address is named here.
                     () =>
                       set((current) =>
-                        removeTabsAttention(current, [
-                          tabId,
-                          structuredAgentSessionAddressTabId(tabId, tab.entityId)
-                        ])
+                        removeTabsAttention(current, [tabId], closedChatPaneTabIds(current, tab))
                       ),
-                    { tabsBefore: state }
+                    { before: state }
                   )
+                }
               }
             : {}),
           ...(isEditorTabContentType(tab.contentType) ? { closed: retireEditor } : {})
@@ -259,6 +281,7 @@ export function createTabsCloseActions(
       }
       closeHere()
       retireEditor()
+      recordClosedChat()
       if (opts?.recordInteraction !== false) {
         get().recordFeatureInteraction?.('terminal-tabs')
       }
@@ -280,4 +303,12 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
           activate: false
         })
     )
+}
+
+function editorTabReopenRecord(
+  state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
+  tab: Pick<Tab, 'entityId'>
+): 'user' | 'cleanup' {
+  const file = state.openFiles.find((entry) => entry.id === tab.entityId)
+  return file && !shouldRememberEditorTab(file, state.editorDrafts) ? 'cleanup' : 'user'
 }

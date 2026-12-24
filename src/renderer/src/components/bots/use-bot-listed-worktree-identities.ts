@@ -1,33 +1,86 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { readBots, useBots } from '@/lib/bot-catalog'
+import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
+import type { AppState } from '@/store/types'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { getBotHomes, getBotListedWorktreeIdentities } from '../../../../shared/bots/bot-homes'
+import { getBotHiddenWorktreeIdentities, getBotHomes } from '../../../../shared/bots/bot-homes'
+import type { Bot } from '../../../../shared/bot-types'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+import {
+  type BotStoreInstallations,
+  selectBotStoreInstallations,
+  selectStampedBotWorktrees,
+  useBotLineageChildren,
+  useBotStoreInstallations,
+  useStampedBotWorktrees
+} from './use-bot-worker-statuses'
 
+const NO_FOLDERS: readonly FolderWorkspace[] = []
 const NONE: ReadonlySet<string> = new Set()
-const NO_CHILDREN: ReadonlyMap<string, readonly Worktree[]> = new Map()
 
-/** The worktrees to leave out of their project list while Hide bot workspaces is on and the Bots section shows them. */
-export function useBotListedWorktreeIdentities(): ReadonlySet<string> {
-  const hideBotCreated = useAppStore((s) => s.hideBotCreatedWorkspaces)
-  const botsEnabled = useBotsEnabled()
-  const bots = useBots(hideBotCreated && botsEnabled)
-  const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  // With no bot to list, Projects skip the sidebar-wide children projection.
-  const childrenByParent = useAppStoreWithHostStatuses((s, statuses) =>
-    bots.length === 0 ? NO_CHILDREN : selectSidebarChildrenByParentIdentity(s, statuses)
+function hiddenIdentities(
+  botHomes: ReturnType<typeof getBotHomes<Bot, FolderWorkspace>>,
+  childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
+  rows: readonly Worktree[],
+  installations: BotStoreInstallations
+): ReadonlySet<string> {
+  if (botHomes.length === 0) {
+    return NONE
+  }
+  return getBotHiddenWorktreeIdentities(
+    botHomes.map(({ home }) => home),
+    childrenByParent,
+    {
+      rows,
+      owners: botHomes.map(({ bot }) => ({
+        botId: bot.id,
+        hostId: bot.hostId,
+        installationId: installations.get(bot.hostId)
+      }))
+    }
   )
+}
+
+/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates). */
+export function readBotHiddenWorktreeIdentities(
+  state: AppState,
+  statuses: RuntimeStatuses
+): ReadonlySet<string> {
+  const bots = state.hideBotCreatedWorkspaces && selectBotsListed(state) ? readBots() : []
+  if (!bots.length) {
+    return NONE
+  }
+  const homes = getBotHomes(bots, selectFolderWorkspaces(state))
+  return hiddenIdentities(
+    homes,
+    selectSidebarChildrenByParentIdentity(state, statuses),
+    selectStampedBotWorktrees(state),
+    selectBotStoreInstallations(state, statuses, new Set(homes.map(({ bot }) => bot.hostId)))
+  )
+}
+
+/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates). */
+export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
+  const hideBotCreated = useAppStoreKey('hideBotCreatedWorkspaces')
+  const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsListed)
+  const bots = useBots(hideBotCreated && botsEnabled)
+  const folderWorkspaces = useAppStoreKeyWhen(
+    bots.length > 0,
+    'folderWorkspaces',
+    (folders) => folders,
+    NO_FOLDERS
+  )
+  const stampedRows = useStampedBotWorktrees(bots.length > 0)
+  // With no bot to list, Projects skip the sidebar-wide children projection.
+  const childrenByParent = useBotLineageChildren(bots.length > 0)
+  const botHomes = useMemo(() => getBotHomes(bots, folderWorkspaces), [bots, folderWorkspaces])
+  const installations = useBotStoreInstallations(botHomes, ({ bot }) => bot.hostId)
   return useMemo(
-    () =>
-      bots.length === 0
-        ? NONE
-        : getBotListedWorktreeIdentities(
-            getBotHomes(bots, folderWorkspaces).map(({ home }) => home),
-            childrenByParent
-          ),
-    [bots, folderWorkspaces, childrenByParent]
+    () => hiddenIdentities(botHomes, childrenByParent, stampedRows, installations),
+    [botHomes, stampedRows, childrenByParent, installations]
   )
 }

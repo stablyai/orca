@@ -15,6 +15,7 @@ import type {
   AgentSessionTabTable,
   PersistedAgentSessionTab
 } from '../../runtime/agent-session/records/agent-session-tab-table'
+import type { AgentSessionBackgroundDiff } from '../../runtime/agent-session/records/agent-session-background-meta'
 
 type KeyedRowWrites = { upsert: [key: string, json: string][]; remove: string[] }
 
@@ -28,7 +29,7 @@ export type AgentSessionStoreRowWrites = {
     recorded: boolean
     tabs: PersistedAgentSessionTab[]
     /** Open chats with no tab; null when unchanged. */
-    background: string[] | null
+    background: AgentSessionBackgroundDiff | null
     /** The one-time background backfill finished in this write. */
     backgroundBackfilled: boolean
   } | null
@@ -102,9 +103,11 @@ export function agentSessionStoreRowChanges(
   ) {
     throw new Error('agent_session_store_write_invalid')
   }
+  // The same table object is unchanged: comparing it would walk every tab on each write.
   const tabsChanged =
     published.sessionTabs && draft.sessionTabs
-      ? !published.sessionTabs.equals(draft.sessionTabs)
+      ? published.sessionTabs !== draft.sessionTabs &&
+        !published.sessionTabs.equals(draft.sessionTabs)
       : published.sessionTabs !== draft.sessionTabs
   const tabs = tabsChanged
     ? (draft.sessionTabs?.entries() ?? []).map(([tabId, sessionId]) => ({ tabId, sessionId }))
@@ -142,10 +145,20 @@ export function agentSessionStoreRowChanges(
 function changedBackground(
   published: AgentSessionTabTable | null,
   next: AgentSessionTabTable | null
-): string[] | null {
+): AgentSessionBackgroundDiff | null {
   const before = published?.backgroundSessionIds() ?? []
   const after = next?.backgroundSessionIds() ?? []
-  return before.length === after.length && before.every((id, index) => id === after[index])
-    ? null
-    : after
+  const add: string[] = []
+  const remove: string[] = []
+  for (const id of after) {
+    if (!published?.isInBackground(id)) {
+      add.push(id)
+    }
+  }
+  for (const id of before) {
+    if (!next?.isInBackground(id)) {
+      remove.push(id)
+    }
+  }
+  return add.length > 0 || remove.length > 0 ? { add, remove } : null
 }

@@ -1,15 +1,25 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
-import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
-import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
-import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
-import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
+import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
-  protected async runFetchCodexOnlyCycle(signal: AbortSignal): Promise<void> {
+  protected async runFetchCodexOnlyCycle(
+    signal: AbortSignal,
+    options?: { allowDisabled?: boolean }
+  ): Promise<void> {
     if (signal.aborted) {
       return
     }
+    const allowDisabled = options?.allowDisabled === true
+    if (!allowDisabled && !this.isProviderUsageEnabled('codex')) {
+      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
+      return
+    }
+    const codexProviderSignal = this.providerUsageAbortSignal('codex')
+    const codexSignal = allowDisabled ? signal : AbortSignal.any([signal, codexProviderSignal])
     const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration
     const codexHome = await this.resolveCodexHome(codexTarget)
@@ -20,7 +30,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         this.state.codex?.status === 'fetching'
       ) {
         this.updateState({ ...this.state, codex: null })
+      } else if (this.state.codex?.status === 'error') {
+        this.trackActiveFailureStreak('codex', this.state.codex)
       }
+      return
+    }
+    if (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex'))) {
       return
     }
     const codexHomePath = codexHome.homePath
@@ -32,18 +47,29 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       codex: this.withFetchingStatus(previousState.codex, 'codex')
     })
 
+    await this.watchHostCredential('codex', codexTarget.runtime, codexHomePath, codexSignal)
+    if (
+      signal.aborted ||
+      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
+    ) {
+      return
+    }
     const missingWslCodexHome = codexHomePath
       ? null
       : this.getMissingWslCodexHomeResult(codexTarget)
     const codex = await (
       missingWslCodexHome
         ? Promise.resolve(missingWslCodexHome)
-        : fetchCodexRateLimits({
-            codexHomePath,
-            readingAccount: codexHome.readingAccount,
-            networkProxySettings: this.networkProxySettingsResolver?.(),
-            signal
-          })
+        : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
+            codexSignal.aborted
+              ? providerDisabledUsageSnapshot('codex')
+              : fetchCodexRateLimits({
+                  codexHomePath,
+                  readingAccount: codexHome.readingAccount,
+                  networkProxySettings: this.networkProxySettingsResolver?.(),
+                  signal: codexSignal
+                })
+          )
     ).catch((err): ProviderRateLimits => ({
       provider: 'codex',
       session: null,
@@ -53,11 +79,20 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       status: 'error'
     }))
 
-    if (signal.aborted) {
+    if (
+      signal.aborted ||
+      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
+    ) {
       return
     }
 
     const latestCodexHome = await this.resolveCodexHome(codexTarget)
+    if (
+      signal.aborted ||
+      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
+    ) {
+      return
+    }
     if (latestCodexHome.skip && codexGeneration === this.codexFetchGeneration) {
       this.updateState({
         ...this.state,
@@ -71,7 +106,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
 
     if (shouldApplyCodex) {
-      this.trackActiveFailureStreak('codex', codex)
+      this.trackWatchedProviderSettlement('codex', codex)
       this.rememberUsageReadingAccount('codex', codexTarget, codexHomePath, codexProvenance)
     }
     this.updateState({
@@ -82,21 +117,32 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected async runFetchClaudeOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { force?: boolean; explicit?: boolean; allowDisabled?: boolean; requestedAt?: number }
   ): Promise<void> {
     if (signal.aborted) {
+      return
+    }
+    const allowDisabled = options?.allowDisabled === true
+    if (!allowDisabled && !this.isProviderUsageEnabled('claude')) {
+      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return
     }
     // Why: automated checks must honor the endpoint's Retry-After even when live display is available.
     if (!options?.force && this.shouldSkipAutomatedFetch('claude', this.state.claude)) {
       return
     }
+    const claudeProviderSignal = this.providerUsageAbortSignal('claude')
+    const claudeSignal = allowDisabled
+      ? AbortSignal.any([signal, this.claudeUsageAbortController.signal])
+      : AbortSignal.any([signal, this.claudeUsageAbortController.signal, claudeProviderSignal])
     const oauthEnabled = this.isClaudeOAuthUsageEnabled()
     const claudeTarget = this.claudeFetchTarget
-    // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
+    const isAborted = () =>
+      signal.aborted ||
+      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
     const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (signal.aborted || claudeGeneration !== this.claudeFetchGeneration) {
+    if (isAborted() || claudeGeneration !== this.claudeFetchGeneration) {
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
@@ -107,33 +153,45 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
     const previousState = this.state
-
-    this.updateState({
-      ...previousState,
-      claude: this.withFetchingStatus(previousState.claude, 'claude')
-    })
-
-    const claude = await fetchActiveClaudeRateLimits({
-      authPreparation: claudeAuthPreparation,
-      allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
-      allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal: this.claudeUsageFetchSignal(signal)
-    }).catch((err): ProviderRateLimits => ({
-      provider: 'claude',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Unknown error',
-      status: 'error'
-    }))
-
-    if (signal.aborted) {
+    const startClaude = this.withFetchingStatus(previousState.claude, 'claude')
+    if (previousState.claude?.status !== 'fetching' && startClaude !== previousState.claude) {
+      this.updateState({ ...previousState, claude: startClaude })
+    }
+    const watchDir = this.claudeWatchConfigDir(claudeAuthPreparation)
+    await this.watchHostCredential('claude', claudeTarget.runtime, watchDir, claudeSignal)
+    if (isAborted()) {
       return
     }
-
+    const explicit = options?.explicit === true
+    const claude = await import('../providers/claude/claude-active-usage-fetch')
+      .then(({ fetchActiveClaudeRateLimits }) =>
+        claudeSignal.aborted
+          ? providerDisabledUsageSnapshot('claude')
+          : fetchActiveClaudeRateLimits({
+              authPreparation: claudeAuthPreparation,
+              allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
+              allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+              networkProxySettings: this.networkProxySettingsResolver?.(),
+              explicit,
+              requestedAt: options?.requestedAt,
+              previousReading: previousState.claude,
+              ...this.bindClaudeOutcome(explicit, claudeTarget, claudeGeneration),
+              signal: claudeSignal
+            })
+      )
+      .catch((err): ProviderRateLimits => ({
+        provider: 'claude',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: err instanceof Error ? err.message : 'Unknown error',
+        status: 'error'
+      }))
+    if (isAborted()) {
+      return
+    }
     const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (signal.aborted) {
+    if (isAborted()) {
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
@@ -141,53 +199,98 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       claudeGeneration === this.claudeFetchGeneration &&
       claudeProvenance === latestClaudeProvenance &&
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
-
     if (shouldApplyClaude) {
-      this.trackActiveFailureStreak('claude', claude)
-      const home = claudeAuthPreparation?.configDir
-      this.rememberUsageReadingAccount('claude', claudeTarget, home, claudeProvenance)
+      const nextClaude = this.resolveClaudeFetchApply(claude, previousState.claude)
+      const identical = isIdenticalClaudeObservation(this.state.claude, nextClaude)
+      this.trackWatchedProviderSettlement('claude', claude)
+      if (!identical) {
+        this.rememberUsageReadingAccount(
+          'claude',
+          claudeTarget,
+          claudeAuthPreparation?.configDir,
+          claudeProvenance
+        )
+        this.updateState({ ...this.state, claude: nextClaude })
+      }
     }
-    this.updateState({
-      ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude
-    })
   }
 
-  protected async runFetchGrokOnlyCycle(signal: AbortSignal): Promise<void> {
+  protected async runFetchGrokOnlyCycle(
+    signal: AbortSignal,
+    options?: { allowDisabled?: boolean }
+  ): Promise<void> {
     if (signal.aborted) {
       return
     }
+    const allowDisabled = options?.allowDisabled === true
+    if (!allowDisabled && !this.isProviderUsageEnabled('grok')) {
+      const disabledSnapshot = providerDisabledUsageSnapshot('grok')
+      if (this.state.grok !== disabledSnapshot) {
+        this.updateState({ ...this.state, grok: disabledSnapshot })
+      }
+      return
+    }
+    const grokProviderSignal = this.providerUsageAbortSignal('grok')
+    const grokSignal = allowDisabled ? signal : AbortSignal.any([signal, grokProviderSignal])
     const previousState = this.state
-    const grokAuthReadResult = readGrokAuthSession()
-    this.grokAuthConfigured = grokAuthReadResult.status === 'ok'
-
     this.updateState({
       ...previousState,
       grok: this.withFetchingStatus(previousState.grok, 'grok')
     })
 
-    const grok = await fetchGrokRateLimits({
-      signal,
-      authReadResult: grokAuthReadResult
-    }).catch((err): ProviderRateLimits => ({
-      provider: 'grok',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Unknown error',
-      status: 'error'
-    }))
+    const grok = await this.fetchGrokWithCredentialWatch(grokSignal).catch(
+      (err): ProviderRateLimits => ({
+        provider: 'grok',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: err instanceof Error ? err.message : 'Unknown error',
+        status: 'error'
+      })
+    )
 
-    if (signal.aborted) {
+    if (
+      signal.aborted ||
+      (!allowDisabled && (grokProviderSignal.aborted || !this.isProviderUsageEnabled('grok')))
+    ) {
       return
     }
 
-    this.trackActiveFailureStreak('grok', grok)
+    this.trackWatchedProviderSettlement('grok', grok)
     this.updateState({
       ...this.state,
       grok: this.applyStalePolicy(grok, previousState.grok)
     })
+  }
+
+  protected runFetchKimiOnlyCycle(
+    signal: AbortSignal,
+    options?: { allowDisabled?: boolean }
+  ): Promise<void> {
+    return runKimiOnlyUsageCycle(
+      {
+        isEnabled: () => this.isProviderUsageEnabled('kimi'),
+        providerSignal: () => this.providerUsageAbortSignal('kimi'),
+        getCurrent: () => this.state.kimi,
+        withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'kimi'),
+        fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
+        applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+        onBeforeFetch: (kimi) => {
+          this.lastActiveFailureRetryAtByProvider.kimi = Date.now()
+          this.updateState({ ...this.state, kimi })
+        },
+        onSettled: (kimi) => this.trackWatchedProviderSettlement('kimi', kimi),
+        onApplied: (kimi) => this.updateState({ ...this.state, kimi })
+      },
+      signal,
+      options
+    )
+  }
+
+  protected runFetchAntigravityOnlyCycle(
+    signal: AbortSignal,
+    options?: AntigravityFetchOptions
+  ): Promise<void> {
+    return this.runAntigravityUsageFetchCycle(signal, options)
   }
 }

@@ -1,20 +1,47 @@
-import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { ChevronDown, ChevronRight, FileText } from 'lucide-react-native'
 import {
   NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
   nativeChatTurnDiffEditFile,
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
-import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
+import { MobileNativeChatDiffBody } from './MobileNativeChatDiffCard'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { colors, pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { toolType } from './mobile-native-chat-tool-styles'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
+import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { AutoHeight } from '../../../../components/motion/AutoHeight'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 
+/** "+4 −1" as every diff row says it: a real minus, no zero side, at the value column's caption size. */
+function DiffCounts({
+  added,
+  removed,
+  fontScale
+}: {
+  added: number
+  removed: number
+  fontScale: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Text style={chatMetaType(fontScale)}>
+      {added > 0 ? <Text style={styles.added}>{`+${added}`}</Text> : null}
+      {added > 0 && removed > 0 ? ' ' : null}
+      {removed > 0 ? <Text style={styles.removed}>{`−${removed}`}</Text> : null}
+    </Text>
+  )
+}
+
+/** One changed file: its name, its folder and counts; a tap opens its diff edge to edge in the card. */
 function FileRow({
   file,
   fontScale
@@ -22,10 +49,18 @@ function FileRow({
   file: NativeChatTurnDiffFile
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const [open, setOpen] = useMobileNativeChatDisclosure(
     `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`,
     false
   )
+  // Restored files land open. A first tap still animates from zero, and closing keeps its frame.
+  const [startCollapsed] = useState(!open)
+  const [hasOpened, setHasOpened] = useState(open)
+  if (open && !hasOpened) {
+    setHasOpened(true)
+  }
   const type = toolType(fontScale)
   const name = nativeChatEditFileBaseName(file.path)
   return (
@@ -37,86 +72,67 @@ function FileRow({
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
       >
-        <ChevronRight
-          size={14 * fontScale}
-          color={colors.textMuted}
-          style={open ? styles.open : undefined}
-        />
-        <Text style={[styles.path, type.meta]} numberOfLines={1}>
+        <Text style={[styles.path, type.row]} numberOfLines={1}>
           {name}
         </Text>
-        <Text style={[styles.directory, type.meta]} numberOfLines={1}>
+        <Text style={[styles.directory, chatMetaType(fontScale)]} numberOfLines={1}>
           {file.path.slice(0, -name.length)}
         </Text>
-        <Text style={[styles.added, type.meta]}>+{file.added}</Text>
-        <Text style={[styles.removed, type.meta]}>-{file.removed}</Text>
+        <DiffCounts added={file.added} removed={file.removed} fontScale={fontScale} />
+        <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        </DisclosureChevron>
       </Pressable>
-      {open
-        ? file.edits.map((edit) => {
-            const patch = nativeChatTurnDiffEditFile(edit)
-            const key = `turn-diff-card:${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`
-            return patch ? (
-              <MobileNativeChatDiffCard
-                key={key}
-                file={patch}
-                fontScale={fontScale}
-                initialOpen
-                disclosureKey={key}
-                rootIdentity={key}
-              />
-            ) : null
-          })
-        : null}
+      {hasOpened ? (
+        <AutoHeight open={open} startCollapsed={startCollapsed}>
+          <FileBody file={file} fontScale={fontScale} />
+        </AutoHeight>
+      ) : null}
     </View>
   )
 }
 
-export function MobileNativeChatTurnDiffRollup({
-  diff,
+/** An opened file: its diffs edge to edge, then Open file. Its own component, so a closed row
+ *  resolves no patch until it opens. */
+function FileBody({
+  file,
   fontScale
 }: {
-  diff: NativeChatTurnDiff
+  file: NativeChatTurnDiffFile
   fontScale: number
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const [showAll, setShowAll] = useMobileNativeChatDisclosure(
-    `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
-    false
-  )
-  const files = showAll ? diff.files : diff.files.slice(0, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
-  const remaining = diff.files.length - files.length
-  const type = toolType(fontScale)
+  const openFile = useMobileNativeChatOpenFile()
+  const patches = file.edits.map((edit) => ({
+    key: `turn-diff-card:${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`,
+    patch: nativeChatTurnDiffEditFile(edit)
+  }))
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <Text style={[styles.label, type.meta]}>
-          {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-            count: diff.files.length,
-            defaultValue_one: '{{count}} changed file'
-          })}
-        </Text>
-        <Text style={[styles.added, type.meta]}>+{diff.added}</Text>
-        <Text style={[styles.removed, type.meta]}>-{diff.removed}</Text>
-        {diff.truncated ? (
-          <Text style={[styles.label, type.meta]}>
-            {t('components.native-chat.turnDiff.partial', 'Partial diff')}
-          </Text>
-        ) : null}
-      </View>
-      {files.map((file) => (
-        <FileRow key={file.path} file={file} fontScale={fontScale} />
-      ))}
-      {remaining > 0 ? (
+    <View>
+      {patches.map(({ key, patch }) =>
+        patch ? (
+          <MobileNativeChatDiffBody
+            key={key}
+            file={patch}
+            fontScale={fontScale}
+            disclosureKey={key}
+            rootIdentity={key}
+            variant="flush"
+          />
+        ) : null
+      )}
+      {/* The turn's last word on the file: one deleted then recreated still opens. */}
+      {openFile && !file.deleted ? (
         <Pressable
+          style={({ pressed }) => [styles.file, styles.openFile, pressed && pressedStyle]}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.file, pressed && pressedStyle]}
-          onPress={() => setShowAll(true)}
+          onPress={() => openFile(file.path)}
         >
-          <Text style={[styles.label, type.meta]}>
-            {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-              count: remaining
-            })}
+          <FileText size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <Text style={[styles.note, toolType(fontScale).row]} numberOfLines={1}>
+            {t('chat.toolSheet.openFile', 'Open file')}
           </Text>
         </Pressable>
       ) : null}
@@ -124,27 +140,118 @@ export function MobileNativeChatTurnDiffRollup({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+/** A turn's file changes as a card under the reply: "Changed 3 files +12 −4" over the files, which
+ *  folds away on its own header and eases open and shut. */
+export function MobileNativeChatTurnDiffRollup({
+  diff,
+  fontScale,
+  inRow = false
+}: {
+  diff: NativeChatTurnDiff
+  fontScale: number
+  /** Inside the reply's row, which already holds the screen inset. */
+  inRow?: boolean
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const turnKey = diff.files[0]?.edits[0]?.target.messageId
+  // Open until folded: the card is how a turn shows what it changed.
+  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, true)
+  const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
+  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
+    diff.files,
+    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
+  )
+  const type = toolType(fontScale)
+  return (
+    <View style={[styles.card, !inRow && styles.inset]}>
+      <Pressable
+        style={({ pressed }) => [styles.header, pressed && pressedStyle]}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+      >
+        <Text style={[styles.title, type.row]} numberOfLines={1}>
+          {t('components.native-chat.turnDiff.changed', 'Changed {{count}} files', {
+            count: diff.files.length,
+            defaultValue_one: 'Changed {{count}} file'
+          })}
+        </Text>
+        <DiffCounts added={diff.added} removed={diff.removed} fontScale={fontScale} />
+        {diff.truncated ? (
+          <Text style={[styles.note, chatMetaType(fontScale)]} numberOfLines={1}>
+            {t('components.native-chat.turnDiff.partial', 'Partial diff')}
+          </Text>
+        ) : null}
+        <View style={styles.headerEnd}>
+          <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={180}>
+            <ChevronDown size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          </DisclosureChevron>
+        </View>
+      </Pressable>
+      <AutoHeight open={open}>
+        <View style={styles.files}>
+          {files.map((file) => (
+            <FileRow key={file.path} file={file} fontScale={fontScale} />
+          ))}
+          {remaining > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.file, pressed && pressedStyle]}
+              onPress={() => setShowAll(true)}
+            >
+              <Text style={[styles.note, chatMetaType(fontScale)]}>
+                {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                  count: remaining
+                })}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </AutoHeight>
+    </View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // A plain edge and no fill: the card holds the files without adding another grey slab.
   card: {
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     borderRadius: radii.surface,
-    padding: spacing.sm,
-    marginBottom: spacing.md,
-    marginHorizontal: spacing.lg,
-    gap: spacing.xs
+    overflow: 'hidden'
   },
-  header: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  inset: { marginHorizontal: spacing.lg },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md
+  },
+  title: { flexShrink: 1, fontWeight: '500', color: colors.chatForegroundStrong },
+  headerEnd: { marginLeft: 'auto' },
+  note: { flexShrink: 1, color: colors.textMuted },
+  files: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    paddingVertical: spacing.xs
+  },
   file: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.sm
+    minHeight: 40,
+    paddingHorizontal: spacing.md
   },
-  path: { maxWidth: '65%', flexShrink: 1, color: colors.textPrimary },
+  path: { maxWidth: '60%', flexShrink: 1, color: colors.chatForegroundStrong },
+  // Under the diff, a hairline from it, like the file rows' own edge.
+  openFile: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle
+  },
   directory: { flex: 1, color: colors.textMuted },
-  label: { color: colors.textMuted },
-  added: { color: colors.gitDecorationAdded },
-  removed: { color: colors.gitDecorationDeleted },
-  open: { transform: [{ rotate: '90deg' }] }
+  added: { color: colors.gitDecorationAdded, fontVariant: ['tabular-nums'] },
+  removed: { color: colors.gitDecorationDeleted, fontVariant: ['tabular-nums'] }
 }))

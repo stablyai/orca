@@ -44,30 +44,6 @@ export function evaluateHostDetails(status: RuntimeStatus): RuntimeCompatVerdict
   })
 }
 
-export function getHostDetailsSummary(details: RuntimeHostDetails | undefined): string {
-  if (!details || details.status === 'loading') {
-    return translate('auto.components.settings.RuntimeEnvironmentsPane.5120beaac6', 'Checking…')
-  }
-  if (details.status === 'error' && !isTransportConnected(details)) {
-    return translate(
-      'auto.components.settings.RuntimeEnvironmentsPane.c8791efc45',
-      'Status unavailable'
-    )
-  }
-  if (details.runtimeStatus === null && details.compatibility === null) {
-    return translate(
-      'auto.components.settings.RuntimeEnvironmentsPane.serverRuntimeUnavailable',
-      'Orca unavailable'
-    )
-  }
-  if (details.compatibility?.kind === 'blocked') {
-    return details.compatibility.reason === 'client-too-old'
-      ? translate('auto.components.settings.RuntimeEnvironmentsPane.62ac182a27', 'Update client')
-      : translate('auto.components.settings.RuntimeEnvironmentsPane.86ed75bec8', 'Update server')
-  }
-  return translate('auto.components.settings.RuntimeEnvironmentsPane.9a91c4a0eb', 'Compatible')
-}
-
 export function getHostDetailsDescription(
   details: RuntimeHostDetails | undefined,
   t: Translate = translate
@@ -160,21 +136,6 @@ function getHostModelCapabilityLabel(capability: string): string {
     default:
       return capability
   }
-}
-
-export function getActiveServerModeDescription(
-  allowLocalRuntime: boolean,
-  t: Translate = translate
-): string {
-  return allowLocalRuntime
-    ? t(
-        'auto.components.settings.serverList.defaultHostHelp',
-        'Existing projects stay where they are.'
-      )
-    : t(
-        'auto.components.settings.serverList.defaultHostWebHelp',
-        'This browser opens new projects on the chosen server.'
-      )
 }
 
 export function isRuntimeEnvironmentRemovalBlocked(

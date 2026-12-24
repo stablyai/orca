@@ -1,9 +1,9 @@
 import { useStore } from 'zustand'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
-import { isRecord } from '../document/ipynb-parse'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 export type QueuedCell = { key: string; code: string }
 
@@ -51,10 +51,10 @@ const ENVIRONMENTS_STORAGE_KEY = 'orca.notebookPythonEnvironments'
 function loadEnvironments(): Record<string, PythonEnvironment> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(ENVIRONMENTS_STORAGE_KEY) ?? '{}')
-    return isRecord(stored)
+    return isPlainRecord(stored)
       ? Object.fromEntries(
           Object.entries(stored).flatMap(([filePath, env]) =>
-            isRecord(env) && typeof env.path === 'string' && typeof env.name === 'string'
+            isPlainRecord(env) && typeof env.path === 'string' && typeof env.name === 'string'
               ? [
                   [
                     filePath,

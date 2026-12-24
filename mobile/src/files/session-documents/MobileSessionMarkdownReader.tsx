@@ -1,187 +1,414 @@
-import { useState } from 'react'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
-import { RefreshCw } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
+import { View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileRichMarkdownEditor } from '../../components/rich-markdown/MobileRichMarkdownEditor'
-import { resolveMarkdownFloatingActionsBottom } from './markdown-floating-actions-layout'
 import { markdownReaderStatusText } from './mobile-markdown-reader-status'
-import { colors, spacing, pressedStyle } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { styles } from '../../session/mobile-session-styles'
+import type { MobilePalette } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
+import { stylesSheet } from '../../session/mobile-session-styles'
 import type { MarkdownDocState } from './session-document-state'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
-import { useDocumentEditDraft } from '../../drafts/use-document-edit-draft'
-import { DocumentEditDraftOfferBar } from '../../drafts/DocumentEditDraftOfferBar'
+import { Presence } from '../../components/motion/AutoHeight'
+import {
+  useDocumentEditDraft,
+  type DocumentEditDraftOffer
+} from '../../drafts/use-document-edit-draft'
+import { documentEditDraftOfferText } from '../../drafts/DocumentEditDraftOfferBar'
+import { MobileMarkdownNoteBar, type MobileMarkdownNoteBarProps } from './MobileMarkdownNoteBar'
+import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
+import { openExternalLink } from '../../platform/external-links/external-link'
+import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
+import {
+  getDocumentEditDraftSnapshot,
+  markdownTabDraftKey,
+  saveDocumentEditDraft,
+  type MarkdownDraftLocation
+} from '../../drafts/document-edit-draft-rows'
+import {
+  collectOrphanedMarkdownDrafts,
+  matchOrphanedMarkdownDraftByBaseHash,
+  type OrphanedMarkdownDraft
+} from './orphaned-markdown-draft-tabs'
+import { triggerError } from '../../platform/haptics/haptics'
+import type { MobileSessionController } from '../../session/use-mobile-session-controller'
+import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
+import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 
+type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
+
+export type MobileSessionMarkdownPaneController = Pick<
+  MobileSessionController,
+  | 'client'
+  | 'hostId'
+  | 'worktreeId'
+  | 'orphanedMarkdownTabIds'
+  | 'persistedOrphanedDrafts'
+  | 'sessionTabs'
+  | 'markdownDocs'
+  | 'readMarkdownTab'
+  | 'updateMarkdownLocalContent'
+  | 'saveMarkdownTab'
+  | 'copyMarkdownText'
+  | 'discardMarkdownLocalContent'
+  | 'forgetIndexedMarkdownDraft'
+  | 'discardOrphanedMarkdownDraft'
+  | 'showToast'
+>
+
+export function MobileSessionMarkdownPane({
+  controller,
+  tab,
+  executionHost,
+  onOpenLink,
+  keyboardLift
+}: {
+  controller: MobileSessionMarkdownPaneController
+  tab: Extract<MobileSessionTab, { type: 'markdown' }>
+  executionHost?: ExecutionHostId
+  onOpenLink?: (url: string) => void
+  keyboardLift: number
+}) {
+  const { client, hostId, worktreeId, orphanedMarkdownTabIds, persistedOrphanedDrafts } = controller
+  const orphanedDrafts = useMemo(
+    () =>
+      collectOrphanedMarkdownDrafts({
+        scope: { hostId, executionHost, worktreeId },
+        sessionTabs: controller.sessionTabs,
+        markdownDocs: controller.markdownDocs,
+        orphanedTabIds: orphanedMarkdownTabIds,
+        persistedDrafts: persistedOrphanedDrafts
+      }),
+    [
+      controller.markdownDocs,
+      controller.sessionTabs,
+      executionHost,
+      hostId,
+      orphanedMarkdownTabIds,
+      persistedOrphanedDrafts,
+      worktreeId
+    ]
+  )
+  return (
+    <MarkdownReader
+      tab={tab}
+      session={{ client, hostId, executionHost, worktreeId }}
+      doc={controller.markdownDocs.get(tab.id)}
+      orphaned={orphanedMarkdownTabIds.has(tab.id)}
+      orphanedDrafts={orphanedDrafts}
+      onRefresh={() => void controller.readMarkdownTab(tab)}
+      onChange={(content) => controller.updateMarkdownLocalContent(tab.id, content)}
+      onSave={() => void controller.saveMarkdownTab(tab)}
+      onCopy={(text) => void controller.copyMarkdownText(text)}
+      onDiscard={() => controller.discardMarkdownLocalContent(tab)}
+      onDiscardOffer={() => controller.forgetIndexedMarkdownDraft(tab.id)}
+      onDiscardOrphanedDraft={(draft) => {
+        if (draft.isLiveDirty) {
+          const orphanTab = controller.sessionTabs.find(
+            (candidate) => candidate.type === 'markdown' && candidate.id === draft.tabId
+          )
+          if (orphanTab?.type === 'markdown') {
+            controller.discardMarkdownLocalContent(orphanTab)
+            return
+          }
+        }
+        void controller
+          .discardOrphanedMarkdownDraft(
+            draft.tabId,
+            !draft.isLiveDirty && draft.savedAt > 0 && draft.baseHash ? draft : undefined
+          )
+          .then((ok) => ok || triggerError())
+      }}
+      onOpenLink={onOpenLink}
+      onOpenFileFailed={controller.showToast}
+      keyboardLift={keyboardLift}
+    />
+  )
+}
+
+// Nothing floats over the note: its next step waits at the foot while the keyboard is down.
 export function MarkdownReader({
-  documentId,
-  draftKey,
+  tab,
+  session,
   doc,
+  orphaned = false,
+  orphanedDrafts,
   onRefresh,
   onChange,
   onSave,
   onCopy,
-  onCopyPath,
   onDiscard,
-  loadImageSource,
+  onDiscardOffer,
+  onDiscardOrphanedDraft,
+  onOpenLink,
+  onOpenFileFailed,
   keyboardLift
 }: {
-  documentId: string
-  draftKey: string
+  tab: { id: string; title?: string; relativePath: string; filePath?: string }
+  session: {
+    client: MobileFilePreviewRpcSender | null
+    hostId: string
+    executionHost?: ExecutionHostId
+    worktreeId: string
+  }
   doc: MarkdownDocState | undefined
+  orphaned?: boolean
+  orphanedDrafts?: readonly OrphanedMarkdownDraft[]
   onRefresh: () => void
   onChange: (content: string) => void
   onSave: () => void
   onCopy: (text: string) => void
-  onCopyPath: () => void
   onDiscard: () => void
-  loadImageSource?: (path: string) => Promise<string>
+  onDiscardOffer?: () => void
+  onDiscardOrphanedDraft?: (draft: OrphanedMarkdownDraft) => void
+  onOpenLink?: (url: string) => void
+  onOpenFileFailed: (message: string) => void
+  /** The session's keyboard lift, which leaves out the safe area under the content. */
   keyboardLift: number
 }) {
-  useMobileColorScheme()
+  const { client, hostId, executionHost, worktreeId } = session
+  const documentId = tab.id
+  const documentPath = tab.relativePath
+  const draftLocation = useMemo(
+    () => ({
+      scope: { hostId, executionHost, worktreeId },
+      tabId: documentId,
+      title: tab.title ?? '',
+      relativePath: documentPath,
+      filePath: tab.filePath ?? ''
+    }),
+    [documentId, documentPath, executionHost, hostId, tab.filePath, tab.title, worktreeId]
+  )
+  const draftKey = markdownTabDraftKey(draftLocation.scope, documentId)
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // Native Keyboard events under-report the WebView editor's covered area, so prefer the larger WebView-measured inset.
-  const [webviewKeyboardInset, setWebviewKeyboardInset] = useState(0)
-  const effectiveKeyboardLift = Math.max(keyboardLift, webviewKeyboardInset)
+  const locale = useMobileUiLocale()
+  const intlLocale = intlLocaleFor(locale)
+  const insets = useSafeAreaInsets()
+  const workspaceRouter = useWorkspaceRouteHandoff()
+  const handleOpenLink = (url: string): void => {
+    if (/^mailto:/i.test(url.trim()) || !onOpenLink) {
+      void openExternalLink(url)
+      return
+    }
+    onOpenLink(url)
+  }
+  const openFile = useMobileSessionMarkdownFileLinkOpener({
+    client,
+    hostId,
+    executionHost,
+    worktreeId,
+    documentPath,
+    pushPreviewRoute: workspaceRouter.push,
+    onOpenFailed: onOpenFileFailed
+  })
+  const loadImageSource = (path: string) =>
+    loadMarkdownPreviewImage(client, worktreeId, documentPath, path)
+  const [editing, setEditing] = useState(false)
+  const [fallbackSavedAt] = useState(() => Date.now())
   const ready = doc?.status === 'ready' ? doc : null
+  const persistedSelfDraft = orphaned
+    ? (orphanedDrafts?.find((draft) => draft.tabId === documentId) ?? null)
+    : null
   const editDraft = useDocumentEditDraft({
     draftKey,
+    markdown: draftLocation,
     base: ready?.content ?? null,
-    editable: ready?.editable === true,
+    editable: !orphaned && ready?.editable === true,
     live: ready?.localContent ?? '',
     onRestore: onChange
   })
-  if (!doc || doc.status === 'loading') {
-    return (
-      <MobileStateView loading title={t('session.markdownReader.loading', 'Loading document…')} />
-    )
-  }
-  if (doc.status === 'error') {
-    return <MobileLoadErrorState error={doc.message} onRetry={onRefresh} />
+  const matchedOrphanedDraft = useMemo(
+    () =>
+      !orphaned &&
+      ready !== null &&
+      !ready.isDirty &&
+      !editDraft.offer &&
+      editDraft.ready &&
+      orphanedDrafts &&
+      orphanedDrafts.length > 0
+        ? matchOrphanedMarkdownDraftByBaseHash(ready.content, orphanedDrafts, editDraft.baseHash)
+        : null,
+    [editDraft.baseHash, editDraft.offer, editDraft.ready, orphaned, orphanedDrafts, ready]
+  )
+
+  const orphanedSelfDraft = orphaned && !ready ? persistedSelfDraft : null
+  if (!orphanedSelfDraft) {
+    if (!doc || doc.status === 'loading') {
+      return (
+        <MobileStateView loading title={t('session.markdownReader.loading', 'Loading document…')} />
+      )
+    }
+    if (doc.status === 'error') {
+      return <MobileLoadErrorState error={doc.message} onRetry={onRefresh} />
+    }
   }
 
-  const statusText = markdownReaderStatusText(doc)
-  const showRefresh = (doc.stale && !doc.isDirty) || !doc.editable
-  const showSave = doc.isDirty || doc.saving
-  // Why: editor focus lives in a WebView, so lift native Save/Discard controls instead of resizing it.
-  const floatingBottom = resolveMarkdownFloatingActionsBottom({
-    keyboardLift: effectiveKeyboardLift,
-    restingBottom: spacing.lg,
-    liftedClearance: spacing.md
-  })
+  const slotDraft = orphaned ? getDocumentEditDraftSnapshot(draftKey) : null
+  const externalDraft = persistedSelfDraft ?? matchedOrphanedDraft
+  const bar =
+    externalDraft && (!ready || (!editDraft.offer && !ready.isDirty))
+      ? offerBar(
+          {
+            content: externalDraft.content,
+            baseHash: externalDraft.baseHash,
+            savedAt: externalDraft.savedAt || fallbackSavedAt,
+            baseMatches: false
+          },
+          t,
+          intlLocale,
+          colors,
+          {
+            onDiscard: () => onDiscardOrphanedDraft?.(externalDraft),
+            onRestore: () => {},
+            onCopy: () => onCopy(externalDraft.content)
+          }
+        )
+      : editDraft.offer
+        ? offerBar(editDraft.offer, t, intlLocale, colors, {
+            onDiscard: () => {
+              if (orphaned && !ready?.isDirty && onDiscardOrphanedDraft) {
+                onDiscardOrphanedDraft({
+                  tabId: documentId,
+                  title: tab.title ?? '',
+                  relativePath: documentPath,
+                  filePath: tab.filePath ?? '',
+                  refreshedAt: 0,
+                  content: editDraft.offer!.content,
+                  baseHash: editDraft.offer!.baseHash,
+                  savedAt: editDraft.offer!.savedAt
+                })
+                return
+              }
+              editDraft.discardOffer()
+              if (orphaned && ready?.isDirty) {
+                // Keep live edits durable after dismissing an older offer, since autosave stops while orphaned.
+                persistOrphanedLiveDraft(
+                  draftKey,
+                  ready.localContent,
+                  editDraft.baseHash ?? '',
+                  draftLocation
+                )
+              } else if (!ready?.isDirty) {
+                onDiscardOffer?.()
+              }
+            },
+            onRestore: editDraft.restore,
+            onCopy: () => onCopy(editDraft.offer?.content ?? '')
+          })
+        : orphaned && ready?.isDirty
+          ? offerBar(
+              {
+                content: ready.localContent,
+                baseHash: slotDraft?.baseHash ?? '',
+                savedAt: slotDraft?.savedAt ?? fallbackSavedAt,
+                baseMatches: false
+              },
+              t,
+              intlLocale,
+              colors,
+              { onDiscard, onRestore: () => {}, onCopy: () => onCopy(ready.localContent) }
+            )
+          : !orphaned && ready
+            ? noteBar(ready, t, locale, colors, { onSave, onDiscard, onRefresh })
+            : null
 
   return (
     <View style={styles.markdownEditor}>
       <MobileRichMarkdownEditor
         key={documentId}
-        content={doc.localContent}
-        editable={doc.editable && !doc.saving}
+        content={orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent}
+        editable={!orphaned && ready !== null && ready.editable && !ready.saving}
         onChange={onChange}
-        onKeyboardInsetChange={setWebviewKeyboardInset}
+        onOpenLink={handleOpenLink}
+        onOpenFile={openFile}
         loadImageSource={loadImageSource}
+        // Same sum as the terminal dock: the lift plus the safe area it leaves out.
+        formatRowBottom={keyboardLift + insets.bottom}
+        onEditingChange={setEditing}
       />
-      {editDraft.offer ? (
-        <DocumentEditDraftOfferBar
-          offer={editDraft.offer}
-          bottom={floatingBottom}
-          onDiscard={editDraft.discardOffer}
-          onRestore={editDraft.restore}
-          onCopy={() => onCopy(editDraft.offer?.content ?? '')}
-        />
-      ) : (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.markdownFloatingBar,
-            // Why: editor focus lives in a WebView, so lift native Save/Discard controls instead of resizing it.
-            { bottom: floatingBottom }
-          ]}
-        >
-          {statusText ? (
-            <Text
-              style={[styles.markdownFloatingStatus, doc.saveError ? styles.markdownError : null]}
-              numberOfLines={2}
-            >
-              {statusText}
-            </Text>
-          ) : null}
-          <View style={styles.markdownFloatingActions}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.markdownFloatingButton,
-                styles.markdownCopyButton,
-                pressed && pressedStyle
-              ]}
-              onPress={() => onCopy(doc.localContent)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                doc.truncated
-                  ? t('session.markdownReader.copyLoadedSource', 'Copy loaded Markdown source')
-                  : t('session.markdownReader.copySource', 'Copy Markdown source')
-              }
-            >
-              <Text style={styles.markdownFloatingButtonText}>
-                {doc.truncated
-                  ? t('session.markdownReader.copyLoaded', 'Copy loaded')
-                  : t('common.copy', 'Copy')}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.markdownFloatingButton,
-                styles.markdownCopyButton,
-                pressed && pressedStyle
-              ]}
-              onPress={onCopyPath}
-              accessibilityRole="button"
-              accessibilityLabel={t('session.markdownReader.copyPathLabel', 'Copy Markdown path')}
-            >
-              <Text style={styles.markdownFloatingButtonText}>
-                {t('session.markdownReader.copyPath', 'Copy path')}
-              </Text>
-            </Pressable>
-            {showRefresh ? (
-              <Pressable
-                style={({ pressed }) => [styles.markdownFloatingButton, pressed && pressedStyle]}
-                onPress={onRefresh}
-              >
-                <RefreshCw size={13} color={colors.textPrimary} />
-                <Text style={styles.markdownFloatingButtonText}>
-                  {t('common.refresh', 'Refresh')}
-                </Text>
-              </Pressable>
-            ) : null}
-            {doc.isDirty ? (
-              <Pressable
-                style={({ pressed }) => [styles.markdownFloatingButton, pressed && pressedStyle]}
-                onPress={onDiscard}
-              >
-                <Text style={styles.markdownFloatingButtonText}>
-                  {t('session.markdownReader.discard', 'Discard')}
-                </Text>
-              </Pressable>
-            ) : null}
-            {showSave ? (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.markdownFloatingButton,
-                  styles.markdownSaveButton,
-                  (!doc.editable || !doc.isDirty || doc.saving) && styles.markdownButtonDisabled,
-                  pressed && pressedStyle
-                ]}
-                disabled={!doc.editable || !doc.isDirty || doc.saving}
-                onPress={onSave}
-              >
-                {doc.saving ? (
-                  <ActivityIndicator size="small" color={colors.textPrimary} />
-                ) : (
-                  <Text style={styles.markdownFloatingButtonText}>{t('common.save', 'Save')}</Text>
-                )}
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-      )}
+      <Presence>{bar && !editing ? <MobileMarkdownNoteBar {...bar} /> : null}</Presence>
     </View>
   )
+}
+
+function persistOrphanedLiveDraft(
+  draftKey: string,
+  content: string,
+  baseHash: string,
+  location: MarkdownDraftLocation
+): void {
+  saveDocumentEditDraft(draftKey, { content, baseHash, savedAt: Date.now() }, location)
+}
+
+function noteBar(
+  doc: ReadyMarkdownDoc,
+  t: Translate,
+  locale: SupportedUiLocale,
+  colors: MobilePalette,
+  actions: { onSave: () => void; onDiscard: () => void; onRefresh: () => void }
+): MobileMarkdownNoteBarProps | null {
+  const status = markdownReaderStatusText(doc, t, locale)
+  const reason = status
+    ? { text: status, color: doc.saveError ? colors.statusRed : undefined }
+    : undefined
+  if (doc.isDirty || doc.saving) {
+    return {
+      reason,
+      quiet: {
+        label: t('session.markdownReader.discard', 'Discard'),
+        disabled: doc.saving,
+        onPress: actions.onDiscard
+      },
+      primary: {
+        label: t('common.save', 'Save'),
+        pending: doc.saving,
+        disabled: !doc.editable,
+        onPress: actions.onSave
+      }
+    }
+  }
+  if (!reason) {
+    return null
+  }
+  // Only a desktop change has a next step here; read-only and truncated notes just say so.
+  return doc.stale
+    ? {
+        reason,
+        primary: {
+          label: t('common.refresh', 'Refresh'),
+          secondary: true,
+          onPress: actions.onRefresh
+        }
+      }
+    : { reason }
+}
+
+function offerBar(
+  offer: DocumentEditDraftOffer,
+  t: Translate,
+  intlLocale: string,
+  colors: MobilePalette,
+  actions: { onDiscard: () => void; onRestore: () => void; onCopy: () => void }
+): MobileMarkdownNoteBarProps {
+  return {
+    reason: {
+      text: documentEditDraftOfferText(offer, t, intlLocale),
+      color: offer.baseMatches ? undefined : colors.statusAmber
+    },
+    quiet: { label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: actions.onDiscard },
+    primary: offer.baseMatches
+      ? { label: t('files.unsavedEditsOffer.restore', 'Restore'), onPress: actions.onRestore }
+      : {
+          label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
+          onPress: actions.onCopy
+        }
+  }
 }

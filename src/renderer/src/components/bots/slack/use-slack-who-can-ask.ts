@@ -5,12 +5,11 @@ import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import {
   BOT_MAX_MEMBERS,
-  botMembersFrom,
   slackMembersOf,
   type Bot,
   type BotMember
 } from '../../../../../shared/bot-types'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botSlackErrorMessage } from './bot-slack-copy'
 
 /**
@@ -32,9 +31,7 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
   return useMemo(
     (): BotWhoCanAskService => ({
       listed: (members: readonly BotMember[]) =>
-        rowTeamId === undefined
-          ? botMembersFrom(members, 'slack')
-          : slackMembersOf({ members, slack: first, slackApps }, rowTeamId),
+        slackMembersOf({ members, slack: first, slackApps }, rowTeamId),
       stamp:
         rowTeamId === undefined ? { source: 'slack' } : { source: 'slack', workspaceId: rowTeamId },
       max: BOT_MAX_MEMBERS,

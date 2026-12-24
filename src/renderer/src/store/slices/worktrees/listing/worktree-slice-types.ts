@@ -1,6 +1,4 @@
-import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
 import type {
   DetectedWorktree,
   DetectedWorktreeListResult,
@@ -12,14 +10,12 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { DirectSshAuthority } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { HostQualifiedDetectedWorktreeResult } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
+import type { RepoKind } from '../../../../../../shared/repository/repo-types'
 import type {
   WorkspaceLineage,
   WorktreeLineage
 } from '../../../../../../shared/worktree/lineage-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-export type WorktreeSliceGet = Parameters<StateCreator<AppState>>[1]
-export type WorktreeSliceSet = Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0]
 
 export type BackgroundRuntimeRefreshOptions = {
   reuseRecentCompatibilityFailure?: boolean
@@ -27,6 +23,8 @@ export type BackgroundRuntimeRefreshOptions = {
 
 export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
   executionHostId: ExecutionHostId
+  repoKind?: RepoKind
+  waitForStartupBatch?: () => Promise<void>
   requireAuthoritative?: boolean
   directSshAuthority?: DirectSshAuthority
   // Each caller’s purge snapshot needs its own teardown; never share it with coalesced scan state (#10562).
@@ -42,6 +40,7 @@ export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
 export type AdmittedDetectedWorktreeRefresh = {
   status: 'admitted'
   result: DetectedWorktreeListResult
+  repoKind?: RepoKind
   providerResult?: HostQualifiedDetectedWorktreeResult
   executionHostId: ExecutionHostId
   directSshAuthority?: DirectSshAuthority

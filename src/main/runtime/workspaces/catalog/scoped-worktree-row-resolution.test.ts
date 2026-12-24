@@ -122,4 +122,50 @@ describe('resolveScopedWorktreeIdRow with one batch of reads', () => {
       ])
     )
   })
+
+  it('stamps only the requested target worktree without traversing unrelated rows in a large repo', async () => {
+    const meta = new Map<string, WorktreeMeta>()
+    const many = Array.from({ length: 200 }, (_, i) =>
+      checkout(`/work/app-wt/wt-${i}`, `branch-${i}`, i === 0)
+    )
+    let metaReads = 0
+    let metaWrites = 0
+    const store = {
+      getRepos: () => [local],
+      getRepo: () => local,
+      getProjects: () => [],
+      getSettings: () => ({}),
+      getAllWorktreeMeta: () => Object.fromEntries(meta),
+      getAllWorktreeMetaForHost: () => Object.fromEntries(meta),
+      getWorktreeMeta: (id: string) => meta.get(id),
+      getWorktreeMetaForHost: (id: string) => {
+        metaReads += 1
+        return meta.get(id)
+      },
+      setWorktreeMeta: (target: { id: string; hostId: ExecutionHostId }) => {
+        metaWrites += 1
+        const row = mergeWorktreeMetaForWrite(meta.get(target.id), {
+          hostId: target.hostId,
+          instanceId: `instance:${target.id}`,
+          sortOrder: 0
+        })
+        meta.set(target.id, row)
+        return row
+      },
+      getAllWorktreeLineage: () => ({}),
+      getAllWorkspaceLineage: () => ({}),
+      removeWorktreeLineage: () => {}
+    }
+    const deps = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only the accessors above.
+      store: store as unknown as RepoWorktreeRowDeps['store'],
+      scanRepo: async () => ({ ok: true, worktrees: many }),
+      listFolderWorkspaces: () => []
+    } satisfies RepoWorktreeRowDeps
+
+    const row = await resolveScopedWorktreeIdRow(deps, `${local.id}::/work/app-wt/wt-42`)
+    expect(row?.id).toBe(`${local.id}::/work/app-wt/wt-42`)
+    expect(metaReads).toBeLessThanOrEqual(2)
+    expect(metaWrites).toBe(1)
+  })
 })
