@@ -107,9 +107,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     scanner,
     captureOf,
     flushTyped,
-    prepareScan: () => discoverAddedShadowRoots(),
-    completeDiscovery: () =>
-      addedNodesOverflowed ? walkWholeDocument() : discoverAddedShadowRoots()
+    prepareScan: () => discoverAddedShadowRoots()
   })
   const focus = createBrowserPasswordFocusTracker({
     port,

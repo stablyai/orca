@@ -34,7 +34,7 @@ export type BrowserPasswordFormScanner = {
   noteTypeChange: (input: HTMLInputElement, oldType: string | null) => void
   /** Finds open shadow roots under `node`; returns the ones not seen before. */
   discoverShadowRoots: (node: Node) => ShadowRoot[]
-  /** Drops detached roots; one that is re-attached later is discovered again. */
+  /** Holds detached roots only weakly, so the page can free them; re-attached ones are tracked again. */
   pruneShadowRoots: () => void
   hasAnyInput: () => boolean
   /** Connected open shadow roots currently tracked by the scanner (prunes detached hosts). */
@@ -147,6 +147,7 @@ export function createBrowserPasswordFormScanner(
   const everPassword = new WeakSet<HTMLInputElement>()
   const toggledPasswords = createBrowserPasswordWeakElementSet<HTMLInputElement>()
   const shadowRoots = new Set<ShadowRoot>()
+  const detachedShadowRoots = new Set<WeakRef<ShadowRoot>>()
   const formSignatures = createBrowserPasswordElementTokens<BrowserPasswordFormRoot>()
 
   const notePasswordInputs = (inputs: Iterable<HTMLInputElement>): void => {
@@ -189,6 +190,16 @@ export function createBrowserPasswordFormScanner(
     for (const root of shadowRoots) {
       if (!root.host.isConnected) {
         shadowRoots.delete(root)
+        detachedShadowRoots.add(new WeakRef(root))
+      }
+    }
+    for (const ref of detachedShadowRoots) {
+      const root = ref.deref()
+      if (!root || root.host.isConnected) {
+        detachedShadowRoots.delete(ref)
+      }
+      if (root?.host.isConnected) {
+        shadowRoots.add(root)
       }
     }
   }
@@ -283,7 +294,10 @@ export function createBrowserPasswordFormScanner(
     },
     discoverShadowRoots,
     pruneShadowRoots,
-    hasAnyInput: () => shadowRoots.size > 0 || document.querySelector('input') !== null,
+    hasAnyInput() {
+      pruneShadowRoots()
+      return shadowRoots.size > 0 || document.querySelector('input') !== null
+    },
     activeShadowRoots() {
       pruneShadowRoots()
       return Array.from(shadowRoots)
