@@ -1,7 +1,7 @@
 import {
   getExtensionField,
   mergeAttributes,
-  type InputRuleFinder,
+  type InputRule,
   type PasteRuleFinder,
   type PasteRuleMatch
 } from '@tiptap/core'
@@ -54,17 +54,22 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
 }
 
-// Text like `handlers[0](event)` is code, and Tiptap would keep the brackets of a `<target>`.
-function skipIndexesAndBracketedTargets(find: InputRuleFinder): InputRuleFinder {
-  if (typeof find !== 'function') {
-    return find
+function staysText({ state, range, match }: Parameters<InputRule['handler']>[0]): boolean {
+  // These targets and labels do not read back as typed.
+  if (/^\[\s|\]\(.*(?:[\\<`]|\[\[)/.test(match[0])) {
+    return true
   }
-  return (text) => {
-    const match = find(text)
-    const skipped =
-      match && (/[a-z\d)\]]/i.test(text.charAt(match.index - 1)) || match.text.includes('](<'))
-    return skipped ? null : match
+  const before = state.doc.resolve(range.from).nodeBefore
+  if (!before) {
+    // A space after such a label would start a list, heading or quote and drop the link.
+    return /^\[(?:[-+*>]|#+|\d+\.)\]/.test(match[0])
   }
+  // Text like `handlers[0](event)` is code, unless a link or a full address shows otherwise.
+  return (
+    /[a-z\d$)\]]_*$/i.test(before.text ?? '') &&
+    !before.marks.some((mark) => mark.type.name === 'link') &&
+    !/^[a-z]+:/i.test(match.data?.href)
+  )
 }
 
 export const RichMarkdownLink = Link.extend({
@@ -129,14 +134,15 @@ export const RichMarkdownLink = Link.extend({
     ]
   },
   addInputRules() {
-    // Enabled for typing only: the option also makes links out of Markdown in pasted text.
+    // Tiptap's `markdownLinks` option would also convert pasted text.
     const markdownRules = getExtensionField<NonNullable<typeof Link.config.addInputRules>>(
       Link,
       'addInputRules',
       { ...this, options: { ...this.options, markdownLinks: true } }
     )
     return markdownRules().map((rule) => {
-      rule.find = skipIndexesAndBracketedTargets(rule.find)
+      const { handler } = rule
+      rule.handler = (props) => (staysText(props) ? null : handler(props))
       return keepTypingMarks(rule, this.type)
     })
   },

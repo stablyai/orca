@@ -27,7 +27,7 @@ function withEditor<T>(run: (editor: Editor) => void, read: (editor: Editor) => 
 const readMarkdown = (editor: Editor): string => editor.getMarkdown().trimEnd()
 const readFirstBlock = (editor: Editor): unknown => editor.getJSON().content?.[0]?.content
 
-function type(editor: Editor, text: string): void {
+function type(editor: Editor, text: Iterable<string>): void {
   for (const char of text) {
     const { from, to } = editor.state.selection
     const insert = () => editor.state.tr.insertText(char, from, to)
@@ -40,7 +40,7 @@ function type(editor: Editor, text: string): void {
   }
 }
 
-function typed(text: string): string {
+function typed(text: Iterable<string>): string {
   return withEditor((editor) => type(editor, text), readMarkdown)
 }
 
@@ -80,6 +80,15 @@ describe('rich markdown emphasis shortcuts', () => {
     expect(typed(line)).toBe(line)
     expect(typed('**[guide](docs/guide.md)** first')).toBe('[**guide**](docs/guide.md) first')
     expect(typed('call fn[0](a) first')).toBe('call fn\\[0\\](a) first')
+  })
+
+  it('keeps the text of a link that would not read back, and of a snippet inserted in one go', () => {
+    expect(typed('[1.](docs/a.md) first')).toBe('\\[1.\\](docs/a.md) first')
+    expect(typed('see [a](docs\\) first')).toBe('see \\[a\\](docs\\\\) first')
+    expect(typed('see [a](u<b>) first')).toBe('see \\[a\\](u&lt;b&gt;) first')
+    expect(typed([' **bold**', ' [a](docs/a.md)', ' end'])).toBe(
+      ' \\*\\*bold\\*\\* \\[a\\](docs/a.md) end'
+    )
   })
 
   it('applies the same rule to pasted text', () => {

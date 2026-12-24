@@ -29,7 +29,17 @@ function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
 export function keepTypingMarks(rule: InputRule, type: MarkType): InputRule {
   const { handler } = rule
   rule.handler = (props) => {
-    const { storedMarks, selection, tr } = props.state
+    const { match, range } = props
+    const { doc, storedMarks, selection, tr } = props.state
+    const label = match.at(-1)!
+    const labelEnd = match[0].indexOf(label) + label.length
+    // Text inserted in one go is not in the document yet, and Tiptap would delete what follows instead.
+    if (
+      range.from + labelEnd > doc.content.size ||
+      doc.textBetween(range.from, range.from + labelEnd) !== match[0].slice(0, labelEnd)
+    ) {
+      return null
+    }
     const marks = storedMarks ?? selection.$from.marks()
     const result = handler(props)
     if (result !== null) {
