@@ -96,6 +96,11 @@ export class HistoryCatchUpGroup {
     ) {
       throw new Error('too-large')
     }
+    // The guard must keep matching the bytes we measured, even after a producer hands off the group.
+    if (prepared.expected) {
+      Object.freeze(prepared.expected)
+      Object.freeze(prepared)
+    }
     this.bytes += prepared.cost
     this.entries.push(prepared)
   }
