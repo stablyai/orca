@@ -12,7 +12,7 @@ export function parseBrowserExtensionJson(text: string): unknown {
       if (comment.startsWith('/*') && (length < 4 || !comment.endsWith('*/'))) {
         throw new Error('A comment is not closed')
       }
-      // Not stripComments: it adds a character per comment, which moves the line JSON.parse reports.
+      // Not stripComments: it adds a character per comment, which shifts the position JSON.parse reports.
       parts.push(source.slice(end, offset), comment.replace(/[^\r\n]/g, ' '))
       end = offset + length
     }
