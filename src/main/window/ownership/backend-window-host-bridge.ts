@@ -11,6 +11,7 @@ import {
   type HeldPtyInputSegment,
   type OtherWindowTabOverview
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../shared/window-ownership/window-ownership-lookup'
 import {
   createWindowOwnershipSnapshotReader,
@@ -66,6 +67,7 @@ export function createBackendWindowHostBridge(
 ): BackendWindowHostBridge {
   const reader = createWindowOwnershipSnapshotReader()
   const closing = new Set<string>()
+  let transferring: ReadonlySet<WorkspaceIdentity> = new Set()
   let quitFrozen = false
   let disposed = false
   setWindowOwnershipReader(reader)
@@ -106,6 +108,8 @@ export function createBackendWindowHostBridge(
     ownerOfTab: (ws, tabId) => reader.groups.ownerOfTab(ws, tabId),
     hasNonMainOwners: () => reader.hasNonMainOwners(),
     isWindowClosing: (k) => closing.has(k),
+    isTransferring: (ws) => transferring.has(ws),
+    currentClaimsSnapshot: () => reader.claimsSnapshot(),
     claimsSnapshot: async () => {
       const raw = await invoke({ call: 'snapshot' }).catch(() => null)
       const parsed = WindowOwnershipSnapshotSchema.safeParse(raw)
@@ -189,7 +193,7 @@ export function createBackendWindowHostBridge(
       return row ? { ok: true, row } : { ok: true }
     }
     if (a.type === 'openMain') {
-      return (await w.openMainWindow?.()) === true
+      return (await w.openMainWindow?.({ inBackground: a.inBackground })) === true
     }
     if (a.type === 'release') {
       const rendererId = w.getRendererId?.(a.windowKey) ?? null
@@ -216,10 +220,20 @@ export function createBackendWindowHostBridge(
     } else if (a.type === 'changed') {
       reader.update(a.snapshot)
       w.broadcastChanged(a.snapshot)
+    } else if (a.type === 'transfers') {
+      transferring = new Set(a.workspaces)
     } else if (a.type === 'titles') {
       menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
-      const opts = a.parentWindowKey ? { parentWindowKey: a.parentWindowKey } : undefined
+      const opts =
+        a.parentWindowKey !== undefined || a.kind
+          ? {
+              ...(a.parentWindowKey !== undefined
+                ? { parentWindowKey: a.parentWindowKey ?? undefined }
+                : {}),
+              ...(a.kind ? { kind: a.kind } : {})
+            }
+          : undefined
       if (a.payload) {
         p.setWindowPayload(a.windowKey, a.payload, opts)
       } else {
@@ -228,13 +242,19 @@ export function createBackendWindowHostBridge(
     } else {
       const dispatch = {
         focus: () => a.type === 'focus' && w.focusWindow(a.windowKey, a.mode),
+        selectWorkspace: () =>
+          a.type === 'selectWorkspace' &&
+          w.selectWorkspace?.(a.windowKey, a.ref, {
+            providesInitialSurface: a.providesInitialSurface,
+            tabId: a.tabId,
+            leafId: a.leafId
+          }),
         destroy: () => a.type === 'destroy' && w.destroyWindow(a.windowKey),
         close: () => a.type === 'close' && w.closeWindow(a.windowKey),
         releaseAborted: () =>
           a.type === 'releaseAborted' && w.notifyReleaseAborted(a.windowKey, a.transferId),
         moved: () => a.type === 'moved' && w.sendMoved(a.windowKey, a.notice),
-        moveFailed: () => a.type === 'moveFailed' && w.sendMoveFailed(a.windowKey, a.notice),
-        botMoves: () => a.type === 'botMoves' && w.onBotMovesCommitted?.(a.moves)
+        moveFailed: () => a.type === 'moveFailed' && w.sendMoveFailed(a.windowKey, a.notice)
       }
       dispatch[a.type]()
     }
@@ -263,8 +283,13 @@ export function createBackendWindowHostBridge(
     handleAction,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
-    onBackendConnectionChanged: (connected, incarnation) =>
-      restoreController.onBackendConnectionChanged(connected, incarnation),
+    onBackendConnectionChanged: (connected, incarnation) => {
+      if (!connected) {
+        // A backend that stopped mid-move never says that it ended.
+        transferring = new Set()
+      }
+      restoreController.onBackendConnectionChanged(connected, incarnation)
+    },
     dispose(): void {
       if (!disposed) {
         disposed = true
