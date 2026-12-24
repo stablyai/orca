@@ -124,6 +124,12 @@ const RATCHET_INPUTS = {
 // runs when its own script changes.
 export const VERIFY_CHECKS = [
   {
+    name: 'agent guidance',
+    args: ['config/scripts/static-analysis/agent-guidance/check-agent-guidance.mjs'],
+    inputs: ['AGENTS.md', 'skills/', 'resources/native-chat-visuals/skills/'],
+    matches: (files) => files.some((file) => file.endsWith('/AGENTS.md'))
+  },
+  {
     name: 'rpc params catalog',
     args: [
       'config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs',
