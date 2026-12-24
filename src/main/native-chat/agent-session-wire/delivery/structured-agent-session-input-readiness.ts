@@ -1,3 +1,4 @@
+import { staleUsageLimitRejection } from '../recovery/structured-agent-session-usage-limit-target'
 import { isUnsettledQueuedMessage } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { JournalWriterPublication } from '../../agent-session-journal/journal-writer-changes'
 import { verifiedSuccessor } from '../host/structured-agent-session-account-move-transition'
@@ -208,10 +209,11 @@ export async function assertStructuredAgentSessionInputReady(input: {
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
-        { surface: 'rejection' }
-      )
+      ...(staleUsageLimitRejection(selection, next.clientMessageId) ??
+        agentSessionFailureWords(
+          agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+          { surface: 'rejection' }
+        ))
     })
   }
   if (waits) {
