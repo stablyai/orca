@@ -27,6 +27,7 @@ import { REGISTERED_STRUCTURED_AGENTS } from '../../agent-launch/agent-launch-su
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
+import { freehandLaunchNeedsHooks } from '../../freehand/hook-settings'
 import {
   applyAgentStatusHooksEnabled,
   installManagedAgentHooks,
@@ -129,7 +130,9 @@ function fullHookTargets(settings: GlobalSettings): readonly AgentHookTarget[] {
 }
 
 type HookStore = Partial<Pick<Store, 'updateSettingsAndFlush'>> & {
-  getSettings: () => NonNullable<AgentStatusHooksSettings> & NativeChatDefaultSettings
+  getSettings: () => NonNullable<AgentStatusHooksSettings> &
+    NativeChatDefaultSettings &
+    Pick<GlobalSettings, 'agentDefaultArgs' | 'agentDefaultEnv'>
   isWritesFrozen?: () => boolean
 }
 
@@ -188,8 +191,10 @@ export function prepareAgentHookEdit(
           : { userInitiated: explicitEnable })
       })
     }
-    if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
-      agents.push('hermes')
+    for (const agent of collectLaunchHookTargets(previous, result)) {
+      if (!agents.includes(agent)) {
+        agents.push(agent)
+      }
     }
     return agents.length
       ? installManagedAgentHooks(result, {
@@ -238,4 +243,18 @@ export async function saveAgentHookEdit(
     shouldUpdate: (current) => !row || Object.keys(prepared.deriveUpdates(current)).length > 0
   })
   return prepared.finish(result, 'runtime')
+}
+
+export function collectLaunchHookTargets(
+  before: GlobalSettings,
+  after: GlobalSettings
+): AgentHookTarget[] {
+  const agents: AgentHookTarget[] = []
+  if (hermesLaunchNeedsPlugin(before, after)) {
+    agents.push('hermes')
+  }
+  if (freehandLaunchNeedsHooks(before, after)) {
+    agents.push('freehand')
+  }
+  return agents
 }

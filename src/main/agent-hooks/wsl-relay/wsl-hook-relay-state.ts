@@ -6,6 +6,7 @@ export type WslRelayDistroState = {
   child?: { kill: () => void }
   mux?: SshChannelMultiplexer
   guestHome?: string
+  freehandHomeDir?: string
   codexHomePath?: string
   guestEndpointFilePath?: string
   claudeAgentViewDir?: string

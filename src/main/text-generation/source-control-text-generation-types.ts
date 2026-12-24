@@ -142,6 +142,8 @@ export type LocalSourceControlPlanInput = {
   laneId?: string
   wslDistro?: string
   spawnAgent: SpawnSourceControlAgent
+  /** Optional hook run after the child exits and before its staged temp directory is deleted. */
+  beforeCleanup?: (directory: string) => Promise<void> | void
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
 }

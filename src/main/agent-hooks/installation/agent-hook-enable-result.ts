@@ -21,9 +21,11 @@ const targets = (names: unknown) =>
   AGENT_HOOK_WRITE_TARGETS.filter((agent) => Array.isArray(names) && names.includes(agent))
 
 export async function readAgentHookRows(store: HookStore, args: unknown) {
-  const agents = readAgentHookAdmission(store.getSettings()) ? targets(args) : []
-  const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
   const settings = store.getSettings()
+  const agents = readAgentHookAdmission(settings) ? targets(args) : []
+  const live = agents.length
+    ? await getManagedAgentHookStatuses(agents, { launchSettings: settings })
+    : []
   return agents.map((agent) => {
     const status =
       live.find((entry) => entry.agent === agent) ??

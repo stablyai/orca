@@ -24,6 +24,7 @@ type GuestInstallState = {
   distro: string
   mux?: SshChannelMultiplexer
   guestHome?: string
+  freehandHomeDir?: string
   codexHomePath?: string
   claudeAgentViewDir?: string
   claudeConfigDir?: string
@@ -91,6 +92,7 @@ async function installGuestHooksAndPlugins(
     mux,
     guestHome,
     codexHomePath: state.codexHomePath ?? null,
+    freehandHomeDir: state.freehandHomeDir,
     distro: state.distro,
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
@@ -176,21 +178,35 @@ export async function installWslRelayGuestFromHome(
   mux: SshChannelMultiplexer,
   instanceKey: string
 ): Promise<void> {
-  const homeResult = (await mux.request(WSL_HOOK_FS_METHODS.home)) as {
-    ok?: boolean
-    home?: string
-    portFallback?: boolean
-    boundPort?: number
-  }
-  if (homeResult?.ok !== true || typeof homeResult.home !== 'string') {
+  const rawHome = await mux.request(WSL_HOOK_FS_METHODS.home)
+  const homeResult =
+    rawHome !== null && typeof rawHome === 'object' ? Object.assign({}, rawHome) : null
+  const guestHome =
+    homeResult &&
+    'ok' in homeResult &&
+    homeResult.ok === true &&
+    'home' in homeResult &&
+    typeof homeResult.home === 'string'
+      ? homeResult.home
+      : null
+  if (!guestHome || !homeResult) {
     throw new Error(`relay for '${state.distro}' returned no home dir`)
   }
-  if (homeResult.portFallback === true) {
+  if ('portFallback' in homeResult && homeResult.portFallback === true) {
+    const boundPort =
+      'boundPort' in homeResult && typeof homeResult.boundPort === 'number'
+        ? homeResult.boundPort
+        : 'unknown'
     deps.warn(
-      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${homeResult.boundPort ?? 'unknown'} (endpoint-file re-coordination)`
+      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${boundPort} (endpoint-file re-coordination)`
     )
   }
-  state.guestHome = homeResult.home
-  state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
-  await runWslRelayGuestInstall(deps, state, mux, homeResult.home)
+  state.guestHome = guestHome
+  const freehandHome =
+    'freehandHome' in homeResult && typeof homeResult.freehandHome === 'string'
+      ? homeResult.freehandHome.trim()
+      : ''
+  state.freehandHomeDir = freehandHome.startsWith('/') ? freehandHome : undefined
+  state.guestEndpointFilePath = wslHookRelayEndpointFilePath(guestHome, instanceKey)
+  await runWslRelayGuestInstall(deps, state, mux, guestHome)
 }

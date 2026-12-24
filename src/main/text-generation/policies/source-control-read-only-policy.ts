@@ -11,12 +11,14 @@ import {
   HAS_ANTIGRAVITY_SETTINGS_FLAG,
   prepareAntigravityTextTaskPolicy
 } from './source-control-antigravity-policy'
+import { prepareFreehandTextTaskPolicy } from './source-control-freehand-policy'
 import { prepareKimiTextTaskPolicy } from './source-control-kimi-policy'
 import { z } from 'zod'
 import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
 import { KIMI_VALUE_OPTIONS } from '../../../shared/source-control/ai/generation/commit-message-generation-options'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import { isNamingOnlyTextAgent } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
@@ -32,12 +34,15 @@ import type {
 
 const codexExclusions = [...CODEX_DISABLE_PLUGINS_ARGS, '-c', 'features.apps=false']
 
-async function recipeFile(
+const WSL_MISSING_FILE_MARKER = '__ORCA_TEXT_TASK_FILE_MISSING__'
+
+async function readPolicyFile(
   file: string,
   target: LocalGenerationTarget,
   signal: AbortSignal,
-  commandEnv?: Record<string, string>
-): Promise<string> {
+  commandEnv: Record<string, string> | undefined,
+  allowMissing: boolean
+): Promise<string | null> {
   signal.throwIfAborted()
   const distro =
     process.platform === 'win32' ? wslDistroForCommand(target.cwd, target.wslDistro) : null
@@ -46,11 +51,14 @@ async function recipeFile(
     const { prelude, words } = wslGuestShellPaths([target.cwd, file].map(guestUncPath), 1)
     const home =
       commandEnv?.HOME ?? (target.env?.HOME !== process.env.HOME ? target.env?.HOME : undefined)
+    const missingCheck = allowMissing
+      ? `if [ ! -e "$file" ]; then printf '%s' '${WSL_MISSING_FILE_MARKER}'; exit 0; fi; `
+      : ''
     const result = await runWslProcess({
       distro,
       loginPath: 'preferred',
       ...(home !== undefined ? { env: { ORCA_TEXT_TASK_HOME: home } } : {}),
-      script: `${prelude}cd ${words[0]} || exit 1; set -- ${words[1]}; if [ "\${ORCA_TEXT_TASK_HOME+x}" ]; then HOME=$ORCA_TEXT_TASK_HOME; fi; case "$1" in "~/"*) file=$HOME/\${1#??} ;; *) file=$1 ;; esac; cat -- "$file"`,
+      script: `${prelude}cd ${words[0]} || exit 1; set -- ${words[1]}; if [ "\${ORCA_TEXT_TASK_HOME+x}" ]; then HOME=$ORCA_TEXT_TASK_HOME; fi; case "$1" in "~/"*) file=$HOME/\${1#??} ;; *) file=$1 ;; esac; ${missingCheck}cat -- "$file"`,
       timeoutMs: 10_000,
       maxOutputBytes: 1024 * 1024
     })
@@ -58,16 +66,32 @@ async function recipeFile(
     if (result.code !== 0 || result.timedOut || result.outputTruncated) {
       throw new Error('Text task recipe file could not be read')
     }
-    return result.stdout
+    return allowMissing && result.stdout === WSL_MISSING_FILE_MARKER ? null : result.stdout
   }
   const home =
     process.platform === 'win32'
       ? (target.env?.USERPROFILE ?? homedir())
       : (target.env?.HOME ?? homedir())
   const expanded = file.startsWith('~/') ? path.join(home, file.slice(2)) : file
-  const content = await readFile(path.resolve(target.cwd, expanded), 'utf8')
-  signal.throwIfAborted()
-  return content
+  try {
+    const content = await readFile(path.resolve(target.cwd, expanded), 'utf8')
+    signal.throwIfAborted()
+    return content
+  } catch (error) {
+    if (allowMissing && isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+async function recipeFile(
+  file: string,
+  target: LocalGenerationTarget,
+  signal: AbortSignal,
+  commandEnv?: Record<string, string>
+): Promise<string> {
+  return (await readPolicyFile(file, target, signal, commandEnv, false)) ?? ''
 }
 
 function dshPolicy(
@@ -176,6 +200,11 @@ export function prepareSourceControlReadOnlyPlan(input: {
     }
     if (input.agentId === 'dsh') {
       return dshPolicy(plan)
+    }
+    if (input.agentId === 'freehand') {
+      return prepareFreehandTextTaskPolicy(plan, target, (file) =>
+        readPolicyFile(file, target, signal, plan.env, true)
+      )
     }
     if (input.agentId !== 'codex') {
       return plan

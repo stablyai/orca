@@ -17,7 +17,7 @@ const STATIC_INTERPRETER_PROCESS_NAMES = new Set([
 
 export const PYTHON_PROCESS_RE = /^python(?:\d+(?:\.\d+)*)?$/
 
-function isInterpreterProcessName(normalized: string): boolean {
+export function isInterpreterProcessName(normalized: string): boolean {
   return STATIC_INTERPRETER_PROCESS_NAMES.has(normalized) || PYTHON_PROCESS_RE.test(normalized)
 }
 

@@ -12,7 +12,7 @@ import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
 // Bump to discard and rebuild this transcript-derived cache.
-export const SESSION_SEARCH_SCHEMA_VERSION = 8
+export const SESSION_SEARCH_SCHEMA_VERSION = 9
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   -- OpenCode sessions share a store path here; files.path holds the unique synthetic candidate.
   file_path TEXT NOT NULL,
   codex_home TEXT,
+  log_file_path TEXT,
   title TEXT NOT NULL,
   cwd TEXT,
   cwd_key TEXT,
@@ -231,18 +232,23 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock only when missing. */
+/** Version 8 indexes predate these columns; check under the write lock only when missing. */
 export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
-  const tableInfo = db.prepare('PRAGMA table_info(files)')
-  const hasColumn = (): boolean =>
-    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
-  if (hasColumn()) {
+  const additiveColumns = [
+    { table: 'files', column: 'prefix_hash', info: db.prepare('PRAGMA table_info(files)') },
+    { table: 'sessions', column: 'log_file_path', info: db.prepare('PRAGMA table_info(sessions)') }
+  ] as const
+  const hasColumn = (entry: (typeof additiveColumns)[number]): boolean =>
+    entry.info.all().some((column) => asRecord(column)?.name === entry.column)
+  if (additiveColumns.every(hasColumn)) {
     return
   }
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (!hasColumn()) {
-      db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
+    for (const entry of additiveColumns) {
+      if (!hasColumn(entry)) {
+        db.exec(`ALTER TABLE ${entry.table} ADD COLUMN ${entry.column} TEXT`)
+      }
     }
     db.exec('COMMIT')
   } catch (error) {

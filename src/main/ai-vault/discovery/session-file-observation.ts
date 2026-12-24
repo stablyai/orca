@@ -19,15 +19,67 @@ export async function directoryMtime(path: string, signal?: AbortSignal): Promis
   }
 }
 
+export type ContentDependencyResolver = (
+  path: string
+) => string | readonly string[] | undefined | Promise<string | readonly string[] | undefined>
+
+async function observeSessionSidecars(
+  paths: readonly string[],
+  signal?: AbortSignal
+): Promise<{ sidecar: SessionSidecarObservation; sidecarPath: string | undefined }> {
+  if (paths.length === 0) {
+    return { sidecar: 'none', sidecarPath: undefined }
+  }
+  const observations = await Promise.all(
+    paths.map(async (entryPath) => ({
+      entryPath,
+      obs: await observeSessionSidecar(entryPath, signal)
+    }))
+  )
+  const unknown = observations.find((item) => item.obs === 'unknown')
+  if (unknown) {
+    return { sidecar: 'unknown', sidecarPath: unknown.entryPath }
+  }
+  const parts: string[] = []
+  let maxMtimeMs = 0
+  let totalSizeBytes = 0
+  for (let index = 0; index < observations.length; index += 1) {
+    const obs = observations[index]?.obs
+    if (obs && typeof obs === 'object') {
+      parts.push(`${index}:${obs.mtimeMs}:${obs.sizeBytes}`)
+      if (obs.mtimeMs > maxMtimeMs) {
+        maxMtimeMs = obs.mtimeMs
+      }
+      totalSizeBytes += obs.sizeBytes
+    }
+  }
+  if (parts.length === 0) {
+    return { sidecar: 'none', sidecarPath: paths[0] }
+  }
+  return {
+    sidecar: {
+      path: `multi:${parts.join('|')}`,
+      mtimeMs: maxMtimeMs,
+      sizeBytes: totalSizeBytes
+    },
+    sidecarPath: paths[0]
+  }
+}
+
 export async function observeSessionFile(
   path: string,
-  contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>,
+  contentDependencyPath?: ContentDependencyResolver,
   signal?: AbortSignal
 ): Promise<SessionFileObservation> {
   try {
     const fileStat = await wslGatedStat(path, 'scan', signal)
-    const sidecarPath = contentDependencyPath ? await contentDependencyPath(path) : undefined
-    const sidecar = sidecarPath ? await observeSessionSidecar(sidecarPath, signal) : 'none'
+    const resolved = contentDependencyPath ? await contentDependencyPath(path) : undefined
+    const { sidecar, sidecarPath } =
+      typeof resolved === 'string'
+        ? { sidecar: await observeSessionSidecar(resolved, signal), sidecarPath: resolved }
+        : resolved
+          ? await observeSessionSidecars(resolved, signal)
+          : { sidecar: 'none' as const, sidecarPath: undefined }
     return {
       file: {
         path,

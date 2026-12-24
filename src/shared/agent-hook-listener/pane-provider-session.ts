@@ -1,3 +1,4 @@
+import { readAgentCwd } from './pane-provider-cwd'
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import {
   readAntigravityLiveModel,
@@ -175,7 +176,7 @@ function readPaneProviderSession(
       return liveModel && liveModel !== continued.model ? { ...continued, model: liveModel } : null
     }
   }
-  const cwd = readAgentCwd(source, hookPayload, continued)
+  const cwd = readAgentCwd(source, eventName, hookPayload, continued)
   return {
     ...providerSession,
     ...(cwd ? { cwd } : {}),
@@ -210,29 +211,6 @@ function continuedProviderSession(
   const sameAgent =
     previous?.source === source || (source === 'claude' && previous?.source === undefined)
   return sameAgent && continues ? previous?.providerSession : undefined
-}
-
-/** The folder the pane's agent started in. Only Claude/Codex hooks are known to report it (Cursor's cwd is a shell command's). */
-function readAgentCwd(
-  source: AgentHookSource,
-  hookPayload: Record<string, unknown>,
-  continued: AgentProviderSessionMetadata | undefined
-): string | undefined {
-  if (source !== 'claude' && source !== 'codex') {
-    return undefined
-  }
-  const reported = readPathFromKeys(hookPayload, ['cwd'])
-  if (source === 'codex') {
-    return continued?.cwd ?? reported
-  }
-  // Only SessionStart names Claude's launch folder; later hooks follow its Bash tool's `cd`.
-  if (hookPayload.hook_event_name !== 'SessionStart') {
-    return continued?.cwd
-  }
-  // A new process runs where it reports, even when its launch seed recorded another folder.
-  return hookPayload.source === 'startup' || hookPayload.source === 'resume'
-    ? (reported ?? continued?.cwd)
-    : (continued?.cwd ?? reported)
 }
 
 /** A status correlation may reuse an established owner without publishing a new restore locator. */

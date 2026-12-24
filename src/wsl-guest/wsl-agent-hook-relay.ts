@@ -86,10 +86,15 @@ async function main(): Promise<void> {
   const installPlugins = createInstallPluginsHandler(new PluginOverlayManager(), process.env)
   dispatcher.onRequest(AGENT_HOOK_INSTALL_PLUGINS_METHOD, async (params) => installPlugins(params))
 
-  registerWslHookFsHandlers(dispatcher, homedir(), () => ({
-    portFallback: hookServer.usedPortFallback,
-    boundPort: hookServer.getCoordinates().port
-  }))
+  registerWslHookFsHandlers(
+    dispatcher,
+    homedir(),
+    () => ({
+      portFallback: hookServer.usedPortFallback,
+      boundPort: hookServer.getCoordinates().port
+    }),
+    { freehandHome: process.env.FREEHAND_HOME }
+  )
 
   try {
     await hookServer.start()

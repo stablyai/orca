@@ -55,7 +55,7 @@ export const AGENT_HOOK_METHODS = [
       const settings = runtime.requireStore().getSettings()
       // Only local callers aggregate this desktop's managed SSH hosts; remote callers inspect this host alone.
       const [liveStatuses, managedHosts] = await Promise.all([
-        getManagedAgentHookStatuses(),
+        getManagedAgentHookStatuses(undefined, { launchSettings: settings }),
         clientKind === undefined
           ? (getManagedHostAgentHookStatusReader()?.().catch(() => []) ?? Promise.resolve([]))
           : Promise.resolve([])

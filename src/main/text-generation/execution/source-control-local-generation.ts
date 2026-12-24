@@ -12,6 +12,12 @@ import {
   setLocalGenerationCancelToken
 } from './source-control-generation-lanes'
 import { runLocalSourceControlPlan } from './source-control-local-process'
+import path from 'node:path'
+import {
+  resolveLocalFreehandHomeDir,
+  syncRefreshedFreehandAuthAsync,
+  withFreehandHomeGenerationLock
+} from '../policies/source-control-freehand-policy'
 import { prepareSourceControlReadOnlyPlan } from '../policies/source-control-read-only-policy'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generation-limits'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
@@ -33,7 +39,9 @@ export function runLocalPlanForAgent(input: {
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
 }): Promise<InternalTextGenerationResult> {
-  const needsPolicy = ['codex', 'kimi', 'dsh', 'antigravity', 'amp', 'muse'].includes(input.agentId)
+  const needsPolicy = ['codex', 'kimi', 'dsh', 'antigravity', 'amp', 'muse', 'freehand'].includes(
+    input.agentId
+  )
   const wslDistro =
     input.plan.promptFile || input.plan.taskFiles?.length || needsPolicy
       ? (wslDistroForCommand(input.target.cwd, input.target.wslDistro) ?? undefined)
@@ -48,8 +56,25 @@ export function runLocalPlanForAgent(input: {
     )
   }
   const totalTimeoutMs = input.timeoutMs ?? SOURCE_CONTROL_GENERATION_TIMEOUT_MS
-  const launch = (plan: CommitMessagePlan<GenerationArgument>, timeoutMs?: number) =>
-    runLocalSourceControlPlan({
+  const freehandHomeDir =
+    input.agentId === 'freehand' && !wslDistro
+      ? resolveLocalFreehandHomeDir(target, input.plan.env)
+      : null
+  const launch = (plan: CommitMessagePlan<GenerationArgument>, timeoutMs?: number) => {
+    const stagedFreehandAuthRaw =
+      freehandHomeDir !== null
+        ? plan.taskFiles?.find((file) => file.name === 'auth.json')?.content
+        : undefined
+    const beforeCleanup =
+      freehandHomeDir !== null && stagedFreehandAuthRaw !== undefined
+        ? (directory: string) =>
+            syncRefreshedFreehandAuthAsync(
+              directory,
+              path.join(freehandHomeDir, 'auth.json'),
+              stagedFreehandAuthRaw
+            )
+        : undefined
+    return runLocalSourceControlPlan({
       plan,
       cwd: input.target.cwd,
       env: wslDistro ? input.target.env : target.env,
@@ -57,8 +82,10 @@ export function runLocalPlanForAgent(input: {
       laneId: input.target.laneId,
       wslDistro,
       spawnAgent: input.spawnAgent,
+      beforeCleanup,
       timeoutMs: timeoutMs ?? input.timeoutMs
     })
+  }
   const prepare = (): LocalProcessExecution<InternalTextGenerationResult> => {
     const result = Promise.withResolvers<InternalTextGenerationResult>()
     const canceled = new AbortController()
@@ -127,6 +154,15 @@ export function runLocalPlanForAgent(input: {
           processClosed: Promise.resolve()
         }
       : launch(input.plan)
+  }
+  if (input.agentId === 'freehand' && freehandHomeDir !== null) {
+    return withFreehandHomeGenerationLock(freehandHomeDir, async () => {
+      if (input.shouldExecute?.() === false) {
+        return { success: false, error: 'Generation canceled.', canceled: true }
+      }
+      const execution = await start()
+      return await execution.result.finally(() => execution.processClosed)
+    })
   }
   if (input.agentId !== 'codex') {
     const execution = start()

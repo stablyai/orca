@@ -103,6 +103,7 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   zcode: { homeDir: '.zcode/cli', configFiles: ['config.json', 'setting.json'] },
   dsh: { homeDir: '.dsh', configFiles: ['cordis.patch.yml'], homeEnv: ['DSH_HOME'] },
   jcode: { homeDir: '.jcode', configFiles: ['config.toml'], homeEnv: ['JCODE_HOME'] },
+  freehand: { homeDir: '.freehand', configFiles: ['config.json'], homeEnv: ['FREEHAND_HOME'] },
   kiro: {
     homeDir: '.kiro',
     orcaNamedFiles: [`hooks/${KIRO_STANDALONE_HOOKS_FILE_NAME}`],

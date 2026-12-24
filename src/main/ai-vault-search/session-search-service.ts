@@ -50,6 +50,7 @@ export function createSessionSearchService({
           hits: result.hits.map(
             ({
               filePath,
+              logFilePath,
               codexHome,
               source,
               evidence,
@@ -58,7 +59,12 @@ export function createSessionSearchService({
               ...hit
             }) => ({
               ...hit,
-              source: { presence: source, filePath, ...(codexHome === null ? {} : { codexHome }) },
+              source: {
+                presence: source,
+                filePath,
+                ...(logFilePath ? { logFilePath } : {}),
+                ...(codexHome === null ? {} : { codexHome })
+              },
               evidence:
                 evidence === null
                   ? null

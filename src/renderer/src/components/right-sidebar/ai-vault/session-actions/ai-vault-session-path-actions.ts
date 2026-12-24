@@ -17,7 +17,7 @@ export function canUseLocalAiVaultSessionPathActions(
 
 /** File viewing needs a conversation resource on this computer, not a session storage locator. */
 export function canOpenAiVaultSessionLogInOrca(
-  session: Pick<AiVaultSession, 'agent' | 'filePath' | 'executionHostId'>
+  session: Pick<AiVaultSession, 'agent' | 'filePath' | 'executionHostId' | 'logFilePath'>
 ): boolean {
   return (
     canUseLocalAiVaultSessionPathActions(session.executionHostId) &&

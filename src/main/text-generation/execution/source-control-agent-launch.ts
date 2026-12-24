@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import { spawnProcess } from '@orca/process-host'
 import {
   withCliRuntimeOnPath,
@@ -128,10 +129,22 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
       }
     ) as SpawnedSourceControlAgentProcess
   }
+  const localEnv: NodeJS.ProcessEnv = {
+    ...(input.commandEnv
+      ? (mergeCommandEnvironment(spawnEnv, input.commandEnv, process.platform) ?? spawnEnv)
+      : spawnEnv)
+  }
+  inheritWindowsDiscoveryPath(spawnEnv, localEnv)
+  for (const key of Object.keys(localEnv)) {
+    if (BACKGROUND_HOOK_ENV_KEYS.has(process.platform === 'win32' ? key.toUpperCase() : key)) {
+      delete localEnv[key]
+    }
+  }
+  localEnv[ORCA_AGENT_HOOKS_DISABLED_ENV] = '1'
   const child =
     process.platform === 'win32'
-      ? spawnWindowsAgent(input, spawnEnv)
-      : spawnSupervisedAgent(input, spawnEnv)
+      ? spawnWindowsAgent(input, localEnv)
+      : spawnSupervisedAgent(input, localEnv)
   if (input.stdinMode === 'ignore') {
     child.stdin?.on?.('error', () => {})
     child.stdin?.end()
