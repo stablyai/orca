@@ -1,15 +1,15 @@
 // Coalesces overlapping full-inventory base-frame collections across concurrent initial subscribers
 // and retains a cross-subscriber frame cache keyed by workspace and freshness token.
 
+import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
+import type { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   assertActive,
@@ -24,9 +24,9 @@ import {
 } from './collect-session-tabs-frames'
 import {
   computeSessionTabsFreshnessToken,
+  createSessionTabsFreshnessDeps,
   freshnessTokensEqual,
   verifySessionTabsFrameCacheOracle,
-  type SessionTabsFrameFreshnessDeps,
   type SessionTabsFrameSliceContext
 } from './session-tabs-frame-freshness'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
@@ -82,7 +82,7 @@ export type RuntimeSessionTabsFrameCollectorHost = {
   readonly getUnpersistedTrackedTitleForPty: (ptyId: string | null) => string | null
   readonly getPtyTitleDisplayClear: (ptyId: string | null) => unknown
   readonly readPaneAgentIdentity: (paneKey: string) => Parameters<typeof endedByUser>[0]
-  readonly getListedBrowserTabsByPageId: (worktreeId: string) => ReadonlyMap<string, unknown>
+  readonly getListedBrowserTabsByPageId: (worktreeId: string) => Map<string, BrowserTabInfo>
   readonly getMobileSessionProjectionHost: () => RuntimeMobileSessionProjectionHost
   readonly toMobileSessionTabsResult: (
     snapshot: RuntimeMobileSessionTabsSnapshot,
@@ -126,32 +126,6 @@ function captureSliceContext(
   }
 }
 
-function createFreshnessDeps(
-  host: RuntimeSessionTabsFrameCollectorHost
-): SessionTabsFrameFreshnessDeps {
-  return {
-    hasOwedVersion: (worktreeId) => host.mobileSessionTabsByWorktree.hasOwedVersion(worktreeId),
-    deliverySource: (worktreeId) => host.mobileSessionTabsByWorktree.deliverySource(worktreeId),
-    tabs: host.tabs,
-    leaves: host.leaves,
-    ptysById: host.ptysById,
-    getLeafKey: (tabId, leafId) => host.getLeafKey(tabId, leafId),
-    getPtyAvailability: (ptyId) => host.readPtyAvailability(ptyId),
-    getRendererStatusState: (paneKey) => windowStatusReplicaPool(host.runtime).paneState(paneKey),
-    getProviderSessionRows: (paneKey) => host.getAgentProviderSessionRowsForPaneFn?.(paneKey),
-    getStatusRows: (paneKey, terminalHandle) =>
-      host.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
-    getTrackedTitle: (ptyId) => host.getUnpersistedTrackedTitleForPty(ptyId),
-    getTitleDisplayClear: (ptyId) => host.getPtyTitleDisplayClear(ptyId),
-    isPaneResumeRetired: (paneKey) => endedByUser(host.readPaneAgentIdentity(paneKey)),
-    hasLiveBrowserTabs: (worktreeId) => host.getListedBrowserTabsByPageId(worktreeId).size > 0,
-    getSavedWorkspaceTabs: (worktreeId) =>
-      host.frameCacheInputs.savedWorkspaceTabsForWorktree(worktreeId),
-    getAcceptedRendererSnapshot: (worktreeId) =>
-      host.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
-  }
-}
-
 export async function collectRuntimeSessionTabsFrames(
   coalescer: SessionTabsInventoryFrameCoalescer,
   host: RuntimeSessionTabsFrameCollectorHost,
@@ -162,7 +136,20 @@ export async function collectRuntimeSessionTabsFrames(
 ): Promise<CollectedSessionTabsFrames> {
   let sliceHost: RuntimeMobileSessionProjectionHost | undefined
   let sliceContext: SessionTabsFrameSliceContext | undefined
-  const freshnessDeps = createFreshnessDeps(host)
+  let baseGetLiveBrowserTabs: ((worktreeId: string) => Map<string, BrowserTabInfo>) | undefined
+  let sliceListedBrowserTabs = new Map<string, Map<string, BrowserTabInfo>>()
+  const readListedBrowserTabs = (worktreeId: string): Map<string, BrowserTabInfo> => {
+    let cached = sliceListedBrowserTabs.get(worktreeId)
+    if (!cached) {
+      cached = (baseGetLiveBrowserTabs ?? host.getListedBrowserTabsByPageId)(worktreeId)
+      sliceListedBrowserTabs.set(worktreeId, cached)
+    }
+    return cached
+  }
+  const freshnessDeps = createSessionTabsFreshnessDeps(
+    host,
+    (worktreeId) => readListedBrowserTabs(worktreeId).size > 0
+  )
   const deps: Omit<SlicedFrameCollectionDeps, 'frameCache' | 'pruneFrameCache'> = {
     readSnapshots,
     readCurrentSnapshot: (worktreeId) => host.mobileSessionTabsByWorktree.get(worktreeId),
@@ -187,7 +174,13 @@ export async function collectRuntimeSessionTabsFrames(
       : undefined,
     readChangeSequence: () => host.readChangeSequence(),
     beginSlice: () => {
-      sliceHost = host.getMobileSessionProjectionHost()
+      sliceListedBrowserTabs = new Map()
+      const projectionHost = host.getMobileSessionProjectionHost()
+      baseGetLiveBrowserTabs = projectionHost.getLiveBrowserTabs
+      sliceHost = {
+        ...projectionHost,
+        getLiveBrowserTabs: readListedBrowserTabs
+      }
       sliceContext = captureSliceContext(host)
     },
     projectFrame: (snapshot) => host.toMobileSessionTabsResult(snapshot, sliceHost),

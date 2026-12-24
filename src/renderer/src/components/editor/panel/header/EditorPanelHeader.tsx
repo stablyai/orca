@@ -1,9 +1,10 @@
+import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
 import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
 import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -34,7 +35,7 @@ import { appStoreActions } from '@/store/actions'
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
 
-type EditorPanelHeaderProps = {
+type EditorPanelHeaderProps = GitExecutableBitChange & {
   activeFile: OpenFile
   copiedPathVisible: boolean
   isSingleDiff: boolean
@@ -97,6 +98,7 @@ export function EditorPanelHeader({
   markdownFrontmatterVisible,
   sideBySide,
   openFileState,
+  executableBitChange,
   onCopyPath,
   onOpenDiffTargetFile,
   onOpenPreview,
@@ -119,7 +121,7 @@ export function EditorPanelHeader({
     activeFile.worktreeId,
     activeFile
   )
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[activeFile.worktreeId])
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', activeFile.worktreeId)
   const clearNotes = useClearNotesConfirm()
   const hasUnsentFileNotes = useMemo(() => {
     const matchesPath = pathSpellingMatcher(
@@ -128,9 +130,15 @@ export function EditorPanelHeader({
     )
     return diffComments.some((comment) => !comment.sentAt && matchesPath(comment.filePath))
   }, [activeFile.relativePath, activeFile.worktreeId, diffComments])
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap === true)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace === true)
-  const editorWordWrap = useAppStore((s) => s.settings?.editorWordWrap !== false)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap === true)
+  const diffShowWhitespace = useAppStoreKey(
+    'settings',
+    (settings) => settings?.diffShowWhitespace === true
+  )
+  const editorWordWrap = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorWordWrap !== false
+  )
   const updateSettings = appStoreActions.updateSettings
   const { changeCount, goToPreviousDiff, goToNextDiff } = useDiffNavigation()
   const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')
@@ -166,6 +174,7 @@ export function EditorPanelHeader({
         canShowMarkdownPreview={canShowMarkdownPreview}
         onCopyPath={onCopyPath}
         onOpenMarkdownPreview={onOpenMarkdownPreview}
+        executableBitChange={executableBitChange}
       />
       {isSingleDiff && (
         <SendNotesSlot className="ml-1">

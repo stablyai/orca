@@ -38,6 +38,7 @@ export function readJournalDomainAcpBackgroundTasks(
   )
   const last = keyPrefix.charCodeAt(keyPrefix.length - 1)
   const keyEnd = `${keyPrefix.slice(0, -1)}${String.fromCharCode(last + 1)}`
+  // `+sequence` keeps SQLite on the key range; ordering by a position index reads the whole chat.
   return db
     .prepare(
       `SELECT payload_json FROM journal_items
@@ -48,7 +49,7 @@ export function readJournalDomainAcpBackgroundTasks(
           WHERE json_extract(block.value,'$.type')='background-task'
             AND json_extract(block.value,'$.state')='unverifiable'
         )
-      ORDER BY sequence DESC, sequence_index DESC, ordinal DESC
+      ORDER BY +sequence DESC, sequence_index DESC, ordinal DESC
       LIMIT ?`
     )
     .all(...prefix, keyPrefix, keyEnd, MAX_EXPIRED_TASK_ROWS)

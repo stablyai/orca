@@ -18,6 +18,7 @@ import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
 import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
 import { DiffFileEncodingSettings } from './DiffFileEncodingSettings'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
+import { EditorAmbiguousCharactersSetting } from './EditorAmbiguousCharactersSetting'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorKeybindingsSetting } from './EditorKeybindingsSetting'
 import { EditorJsonSchemasSetting } from './EditorJsonSchemasSetting'
@@ -166,6 +167,7 @@ export function GeneralEditorSettingsSection({
         />
         <EditorTypographySettings settings={settings} updateSettings={updateSettings} />
         <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
+        <EditorAmbiguousCharactersSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
         <EditorJsonSchemasSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting
@@ -191,7 +193,7 @@ export function GeneralEditorSettingsSection({
         </SearchableSetting>
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.inlineBlame}
-          title={t('settings.general.inlineBlameTitle', 'Inline git blame')}
+          title={t('settings.general.inlineBlameTitle', 'Inline Git blame')}
           description={t(
             'settings.general.inlineBlameDescription',
             'Show who last changed the cursor line, and when, at the end of the line.'
@@ -199,7 +201,7 @@ export function GeneralEditorSettingsSection({
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.inlineBlame)}
         >
           <SettingsSwitchRow
-            label={t('settings.general.inlineBlameTitle', 'Inline git blame')}
+            label={t('settings.general.inlineBlameTitle', 'Inline Git blame')}
             description={t(
               'settings.general.inlineBlameDescription',
               'Show who last changed the cursor line, and when, at the end of the line.'
@@ -269,7 +271,7 @@ export function GeneralEditorSettingsSection({
           id={GENERAL_SETTING_ANCHORS.diffWrap}
           title={t(
             'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-            'Diff word wrap'
+            'Wrap lines in diffs'
           )}
           description={t(
             'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',
@@ -282,7 +284,7 @@ export function GeneralEditorSettingsSection({
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-                'Diff word wrap'
+                'Wrap lines in diffs'
               )}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -295,7 +297,7 @@ export function GeneralEditorSettingsSection({
           <SettingsSegmentedControl
             ariaLabel={t(
               'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-              'Diff word wrap'
+              'Wrap lines in diffs'
             )}
             value={settings.diffWordWrap ? 'on' : 'off'}
             onChange={(option) => updateSettings({ diffWordWrap: option === 'on' })}
@@ -388,7 +390,7 @@ export function GeneralEditorSettingsSection({
             )}
             description={t(
               'auto.components.settings.GeneralEditorSettingsSection.f80603d293',
-              'Show markdown note controls in every markdown view and include markdown notes in agent handoff actions.'
+              'Show note controls in Markdown views and include notes in agent handoffs.'
             )}
             checked={settings.markdownReviewToolsEnabled}
             onChange={() =>

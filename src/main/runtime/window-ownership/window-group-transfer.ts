@@ -10,6 +10,7 @@ import {
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { splitSelectionOf } from '../../../shared/window-ownership/window-split-selection'
 import { tabsPoppedOutWith } from '../../../shared/window-ownership/window-group-layout-moves'
 import type {
   ClaimOptions,
@@ -23,11 +24,14 @@ import {
   ownerOfWorkspace,
   quiesceTabs,
   reportQuiesceTabsFailure,
+  returnToOf,
   runCommit,
+  showInFront,
   type Committed,
   type GroupTransferContext,
   type HeldInput
 } from './window-group-commit'
+import { presentArrival, showsArrival } from './window-arrival-front'
 import { groupOfTab, ownerOfTab } from './window-group-ownership'
 import { joinGroup, moveIntoTabWindow } from './window-group-join'
 import { moveBack } from './window-group-release'
@@ -38,6 +42,8 @@ export type TabsMoveParams = {
   readonly tabIds: readonly string[]
   readonly target: ClaimTarget
   readonly opts: ClaimOptions
+  /** The user moved a strip, not its tabs, so it stays a strip of its own where it can. */
+  readonly asGroup?: boolean
 }
 
 /** Move tabs of one workspace to a new tab window, an existing tab window of it, or back to its owner (§6.1–6.3). */
@@ -97,6 +103,12 @@ export async function executeTabsMove(
       return { ok: false, code: 'invalid_target' }
     }
   }
+  const grabbed = params.tabIds[0]!
+  const shownId = params.asGroup
+    ? ports.layout.activeTabOfGroup?.(ws, groupOfTab(layout, grabbed)!)
+    : undefined
+  const front =
+    layout.tabs.find((tab) => tab.id === shownId) ?? layout.tabs.find((tab) => tab.id === grabbed)
   state.lockWorkspaces([ws])
   const windowKey = targetKey ?? randomUUID()
   let createdWindow = false
@@ -108,6 +120,7 @@ export async function executeTabsMove(
           kind: 'tab',
           windowKey,
           primaryClaim: groupClaim(hostId, workspaceKey, anchor),
+          ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {}),
           ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )
@@ -155,11 +168,11 @@ export async function executeTabsMove(
           } else if (targetKey === null) {
             committed = await popOut(ctx, ws, hostId, workspaceKey, moving, windowKey, held)
           } else {
-            committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held)
+            committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held, params.asGroup)
           }
         } else {
           receiver = ownerOfWorkspace(state, ws)
-          committed = await moveBack(ctx, ws, moving, held, 'release')
+          committed = await moveBack(ctx, ws, moving, held, 'release', params.asGroup)
         }
       }
     } finally {
@@ -168,8 +181,11 @@ export async function executeTabsMove(
     if (!committed.ok) {
       return failMove(ctx, windowKey, createdWindow, committed.code)
     }
-    if (!state.frozenForQuit && state.claimsByWindow.has(receiver)) {
-      ports.windows.focusWindow(receiver, opts.cause === 'user' ? 'focus' : 'show-inactive')
+    if (showsArrival(opts, targetKey === null)) {
+      showInFront(ctx, { hostId, workspaceKey }, receiver, front)
+    }
+    if (state.claimsByWindow.has(receiver)) {
+      presentArrival(state, ports, receiver, opts)
     }
     return { ok: true, windowKey: receiver }
   } finally {
@@ -222,13 +238,7 @@ async function popOut(
     view: {
       activeWorkspace: { hostId, workspaceKey },
       activeRepoId: null,
-      split: {
-        activeGroupId: groupId,
-        activeTabId: first,
-        activeTabType: null,
-        activeFileId: null,
-        activeBrowserTabId: null
-      }
+      split: splitSelectionOf(groupId)
     }
   })
   const assign =
@@ -238,7 +248,8 @@ async function popOut(
   let groupId: string | undefined
   if (source.tabOrder.every((id) => tabIds.includes(id))) {
     groupId = source.id
-    const claimed = await runCommit(ctx, ws, null, assign(source.id), held, 'claim', {
+    const returnTo = returnToOf(ctx.state, ws, layout, source.id)
+    const claimed = await runCommit(ctx, ws, null, assign(source.id, returnTo), held, 'claim', {
       targetView: () => targetView(source.id),
       liveTarget: windowKey
     })

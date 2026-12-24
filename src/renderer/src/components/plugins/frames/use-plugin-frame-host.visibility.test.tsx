@@ -100,7 +100,7 @@ function mount(visible: boolean): {
 }
 
 describe('usePluginFrameHost while its panel is hidden', () => {
-  it('stops the watchdog while hidden and pings once as soon as it is shown again', () => {
+  it('stops the watchdog while hidden and pings once as soon as it is shown again', async () => {
     vi.useFakeTimers()
     const frame = mount(true)
     act(() => {
@@ -119,8 +119,8 @@ describe('usePluginFrameHost while its panel is hidden', () => {
     act(() => frame.setVisible(true))
     expect(pings(frame.sent)).toHaveLength(2)
     // Still a working watchdog once shown: an unanswered ping suspends the panel.
-    act(() => {
-      vi.advanceTimersByTime(PANEL_WATCHDOG_PONG_TIMEOUT_MS)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PANEL_WATCHDOG_PONG_TIMEOUT_MS + 1)
     })
     expect(frame.onUnresponsive).toHaveBeenCalledTimes(1)
   })

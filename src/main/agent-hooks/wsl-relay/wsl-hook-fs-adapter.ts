@@ -1,5 +1,5 @@
 // Adapt the guest fs bridge to SFTP so WSL can reuse SSH hook installers over the existing relay.
-import type { SFTPWrapper } from 'ssh2'
+import type { SFTPWrapper, Stats } from 'ssh2'
 
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
@@ -66,7 +66,8 @@ export async function installWslGuestHooks(options: {
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
-    ...(claudeVersion ? { claudeVersion } : {})
+    ...(claudeVersion ? { claudeVersion } : {}),
+    spoolClaudeToolEvents: true
   })
   const failed = results.filter((r) => r.state === 'error').length
   if (failed > 0) {
@@ -77,6 +78,10 @@ export async function installWslGuestHooks(options: {
 }
 
 type SftpCallback<T = void> = (err: Error | null, value?: T) => void
+type WslHookStat = Pick<Stats, 'mode' | 'isDirectory'>
+
+const POSIX_FILE_TYPE_MASK = 0o170000
+const POSIX_DIRECTORY_TYPE = 0o040000
 
 // Translate guest errno to ssh2 status codes for the shared installer error classifiers.
 const ERRNO_TO_SFTP_CODE: Record<string, number> = {
@@ -136,15 +141,11 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
     ): void {
       callVoid(WSL_HOOK_FS_METHODS.writeFile, { path, content, mode: options?.mode }, callback)
     },
-    stat(path: string, callback: SftpCallback<{ mode: number }>): void {
-      call<{ mode: number }, { mode: number }>(
-        WSL_HOOK_FS_METHODS.stat,
-        { path },
-        callback,
-        (r) => ({
-          mode: r.mode
-        })
-      )
+    stat(path: string, callback: SftpCallback<WslHookStat>): void {
+      call<{ mode: number }, WslHookStat>(WSL_HOOK_FS_METHODS.stat, { path }, callback, (r) => ({
+        mode: r.mode,
+        isDirectory: () => (r.mode & POSIX_FILE_TYPE_MASK) === POSIX_DIRECTORY_TYPE
+      }))
     },
     // Guest POSIX rename supplies OpenSSH atomic overwrite semantics.
     ext_openssh_rename(src: string, dst: string, callback: SftpCallback): void {

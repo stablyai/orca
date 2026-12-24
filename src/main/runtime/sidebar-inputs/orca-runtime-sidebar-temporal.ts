@@ -30,7 +30,6 @@ import {
   getWorktreeIdFromHostIdentity,
   parseWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
-import { anySleepKeyNames } from '../terminal/stop/worktree-terminal-sleep-key'
 import { resolveAgentWorkspaceExecutionHostId } from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import {
   MAIN_WINDOW_KEY,
@@ -83,6 +82,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       this.invalidateResolvedWorktreeCache()
       this.sortStampNotices.schedule(worktreeId)
     },
+    isHostListPane: (paneKey, worktreeId) =>
+      this.agentTransitions.isHostListPane(paneKey, worktreeId),
     now: Date.now
   })
   readonly terminalUse = new TerminalUseProducer({
@@ -247,7 +248,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       isActive: (worktreeId) => worktreeId in facts || paused.has(worktreeIdentityKey(worktreeId)),
       // A sleep this host ran (or is running) is definitive: no grace.
       isUnverifiableGap: (worktreeId) =>
-        !anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId) &&
+        !this.terminalSleepStateByHostWorktree.hasWorktree(worktreeId) &&
         (this.mobileSessionTabsByWorktree
           .get(worktreeId)
           ?.tabs.some((tab) => tab.type === 'terminal') ??

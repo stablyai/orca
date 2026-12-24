@@ -4,6 +4,7 @@ import { installProviderAccountCatalogWarmup } from '../../providers/accounts/pr
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
 import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
+import { hiddenKeybindingActionIds } from '../../../shared/keybindings/hidden-actions'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -13,7 +14,7 @@ import {
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { areFloatingWorkspaceShortcutsActive } from '../../../shared/settings/floating-workspace-cohort'
@@ -95,13 +96,17 @@ export async function initializeMainProcessAccountServices(
         : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy',
     getFloatingWorkspaceShortcutsActive: () =>
       areFloatingWorkspaceShortcutsActive(store.getSettings()),
-    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
+    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings()),
+    getHiddenActionIds: () => hiddenKeybindingActionIds(store.getSettings())
   })
   // Map first, then the predicate committed with it, so guests never pair a stale map with it.
-  browserManager.setSettingsResolver(() => ({
-    keybindings: core.keybindings?.getOverrides(),
-    floatingWorkspaceShortcutsActive: core.keybindings?.committedFloatingWorkspaceShortcutsActive()
-  }))
+  whenBrowserHubLoaded(({ browserManager }) =>
+    browserManager.setSettingsResolver(() => ({
+      keybindings: core.keybindings?.getOverrides(),
+      floatingWorkspaceShortcutsActive:
+        core.keybindings?.committedFloatingWorkspaceShortcutsActive()
+    }))
+  )
   setAgentBrowserUseEnabledResolver(() => store.getSettings().agentBrowserUseEnabled !== false)
   setGiteaApiBaseUrlResolver(() => store.getSettings().giteaApiBaseUrl)
 }
