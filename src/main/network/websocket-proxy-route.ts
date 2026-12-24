@@ -1,15 +1,28 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns'
 import type { LookupFunction } from 'node:net'
+import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
+import { isLoopbackAddress } from '../../shared/network/loopback-address'
+import { normalizeProxyBypassRules, normalizeProxyUrl } from '../../shared/network/network-proxy'
+import { matchesProxyBypassRules } from '../../shared/network/proxy-bypass-rules'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { resolveEnvProxyUrlForWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
+import {
+  isWebSocketProxyBypassed,
+  resolvePairedEnvProxyUrl,
+  resolveEnvProxyUrlForWebSocket
+} from '../../shared/network/websocket/env-proxy-websocket-agent'
 import {
   RoutedWebSocketAgent,
   type WebSocketProxyResolver,
   type WebSocketRoute
 } from '../../shared/network/websocket/routed-websocket-agent'
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
-import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
-import { safeDefaultProxySession } from './system-proxy-lookup-cache'
+import { defaultProxySession } from './electron-default-proxy-session'
+import {
+  DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS,
+  resolveConfiguredOrSystemProxyEnv
+} from './system-proxy-child-env'
+import { coalescedResolveProxy, safeDefaultProxySession } from './system-proxy-lookup-cache'
+import { filterRulesForScheme, parseSystemProxyRule } from './system-proxy-pac-rules'
 
 // Data dials follow their control within seconds: one lookup serves them all, and a proxy
 // change (settings or a new session policy) starts over at once.
@@ -37,6 +50,84 @@ export async function lookupWebSocketRoute(target: URL): Promise<WebSocketRoute 
   }
   const proxy = resolveEnvProxyUrlForWebSocket(target, resolved?.env ?? process.env)
   return proxy ? { proxy, directFallback: resolved?.source === 'system' } : null
+}
+
+export async function resolvePairedSystemProxy(origin: string): Promise<string | null> {
+  const session = defaultProxySession('system')
+  if (!session) {
+    return null
+  }
+  const lookup = coalescedResolveProxy(session, `${origin}/`)
+  return sharedPromiseSettlementWaiters(lookup).wait({
+    timeoutMs: DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS
+  })
+}
+
+// Paired hosts can be reachable only through a private route. Never race it with a direct dial.
+export async function lookupPairedRuntimeRoute(
+  target: URL,
+  resolveSystem = resolvePairedSystemProxy,
+  environmentId?: string
+): Promise<WebSocketRoute | null> {
+  if (isLoopbackAddress(target.hostname)) {
+    return null
+  }
+  const settings = readNetworkProxySettings()
+  if (
+    environmentId &&
+    Array.isArray(settings?.pairedRuntimeDirectServerIds) &&
+    settings.pairedRuntimeDirectServerIds.includes(environmentId)
+  ) {
+    return null
+  }
+  if (settings?.httpProxyUrl?.trim()) {
+    const port = Number(target.port || (target.protocol === 'wss:' ? 443 : 80))
+    const rules = normalizeProxyBypassRules(settings.httpProxyBypassRules).split(';')
+    const bypass = filterRulesForScheme(rules, target.protocol.slice(0, -1))
+    if (matchesProxyBypassRules({ host: target.hostname, port }, bypass, 'chromium')) {
+      return null
+    }
+    const configured = normalizeProxyUrl(settings.httpProxyUrl)
+    if (!configured.ok || !configured.value) {
+      throw new Error('Invalid paired runtime proxy')
+    }
+    const proxy = new URL(configured.value)
+    if (proxy.protocol === 'socks5:') {
+      // Chromium resolves SOCKS5 destination names at the proxy.
+      proxy.protocol = 'socks5h:'
+    }
+    if (!['http:', 'https:', 'socks5h:'].includes(proxy.protocol)) {
+      throw new Error('Paired runtime connections require an HTTP, HTTPS or SOCKS5 proxy')
+    }
+    return { proxy, directFallback: false }
+  }
+  if (isWebSocketProxyBypassed(target)) {
+    return null
+  }
+  const inherited = resolvePairedEnvProxyUrl(target)
+  if (inherited) {
+    return { proxy: inherited, directFallback: false }
+  }
+
+  const origin = new URL(target.origin)
+  origin.protocol = target.protocol === 'wss:' ? 'https:' : 'http:'
+  const decision = await resolveSystem(origin.origin)
+  if (decision === null) {
+    return null
+  }
+  const rules = parseSystemProxyRule(decision)
+  if (rules.directFirst) {
+    return null
+  }
+  const proxy = rules.proxies[0]
+  if (!proxy || !/^(?:https?|socks5):/.test(proxy)) {
+    throw new Error('Paired runtime connections require an HTTP, HTTPS or SOCKS5 proxy')
+  }
+  const url = new URL(proxy)
+  if (url.protocol === 'socks5:') {
+    url.protocol = 'socks5h:'
+  }
+  return { proxy: url, directFallback: false }
 }
 
 export function createCachedWebSocketRouteResolver(

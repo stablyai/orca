@@ -16,6 +16,32 @@ function defaultsFor(rootPath: string): WorktreeVisibilityDefaults {
   return { external: 'hide', customSources: [{ id: rootPath, rootPath }] }
 }
 
+it('keeps a published server preference when an unrelated save returns an older snapshot', async () => {
+  const settings = { ...getDefaultSettings('/Users/test'), pairedRuntimeDirectServerIds: ['a'] }
+  const previous = useAppStore.getState().settings
+  const first = Promise.withResolvers<GlobalSettings>()
+  const second = Promise.withResolvers<GlobalSettings>()
+  const set = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  vi.stubGlobal('window', { api: { settings: { set } } })
+  try {
+    useAppStore.setState({ settings })
+    const superseded = useAppStore.getState().updateSettingsOrThrow({ theme: 'light' })
+    const saving = useAppStore.getState().updateSettingsOrThrow({ theme: 'dark' })
+    useAppStore.setState({ settings: { ...settings, pairedRuntimeDirectServerIds: ['b'] } })
+    second.resolve({ ...settings, theme: 'dark' })
+    await saving
+    first.resolve({ ...settings, theme: 'light' })
+    await superseded
+    expect(useAppStore.getState().settings).toMatchObject({
+      theme: 'dark',
+      pairedRuntimeDirectServerIds: ['b']
+    })
+  } finally {
+    useAppStore.setState({ settings: previous })
+    vi.unstubAllGlobals()
+  }
+})
+
 describe('owner worktree visibility hydration', () => {
   it('does not roll back saves acknowledged while it was reading the default host', async () => {
     let releaseDefaultHostRead!: () => void

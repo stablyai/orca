@@ -123,7 +123,7 @@ export function parseProxyBypassTarget(rawUrl: string): SchemeAwareProxyBypassTa
   }
 }
 
-function filterRulesForScheme(rules: readonly string[], scheme: string): string {
+export function filterRulesForScheme(rules: readonly string[], scheme: string): string {
   return rules
     .filter((rule) => {
       const match = RULE_SCHEME_PREFIX.exec(rule)

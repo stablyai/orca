@@ -12,6 +12,8 @@ export type PairedRuntimeConnection = {
   /** A pairing's device token, or a device key (a shared agent's host, signed in by key alone). */
   credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential
   pairedDeviceId?: string
+  /** Local saved environment identity; not part of the pairing offer or wire auth. */
+  localEnvironmentId?: string
 }
 
 type OfferConnectionFields = Pick<

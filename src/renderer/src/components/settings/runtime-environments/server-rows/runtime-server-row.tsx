@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   getOrcadSshDeployment,
+  isDirectUserPairedRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -22,6 +23,7 @@ import {
 } from './runtime-server-row-presentation'
 import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
 import { RuntimeServerRowDetails } from './runtime-server-row-details'
+import { RuntimeServerProxyPreference } from './runtime-server-proxy-preference'
 import { RuntimeServerRowMenuItems } from './runtime-server-row-menu'
 import { useRuntimeServerRowState } from './runtime-server-row-state'
 import {
@@ -294,6 +296,9 @@ export function RuntimeServerRow({
             unreachable={row.probeFailed}
           >
             {managed ? <ManagedServerDetailLines lifecycle={managed} /> : null}
+            {sshAccessApi && !sshRoute && isDirectUserPairedRuntimeEnvironment(environment) ? (
+              <RuntimeServerProxyPreference environmentId={environment.id} />
+            ) : null}
           </RuntimeServerRowDetails>
         ) : null}
       </>

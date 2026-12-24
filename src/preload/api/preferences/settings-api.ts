@@ -24,6 +24,7 @@ export type SettingsApi = {
   /** Blocking IPC for startup decisions that cannot wait for hydration; call sparingly. */
   getSync: () => GlobalSettings | null
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
+  setPairedRuntimeDirect: (args: { environmentId: string; direct: boolean }) => Promise<void>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
   /** Desktop only: one row of the Agent status hooks list. */
   setAgentHookEnabled?: (args: AgentHookEdit) => Promise<AgentHookInstallStatus[]>

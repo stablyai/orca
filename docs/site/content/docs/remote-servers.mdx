@@ -106,6 +106,14 @@ You can also add it from the sidebar: in the add-project menu, open the project 
 
 Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Orca Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
+### Connect through a proxy
+
+On the client computer, open **Settings → Advanced → Network → Configure proxy**. Enter an HTTP, HTTPS or SOCKS5 proxy URL in **HTTP proxy**. Keep the server's original address in the access link. The selected proxy must allow connections to that address and port.
+
+The proxy also applies to LAN and Tailscale addresses. Add exceptions to **Proxy bypass rules**. Loopback addresses, including local SSH forwards, stay direct. To make a saved server use a direct route instead, open its **Details** in Remote Orca Servers and enable **Connect directly (ignore desktop proxy)**. Disconnect and reconnect. Other saved servers keep inheriting desktop settings.
+
+With the proxy field empty, the desktop app checks `NO_PROXY`, then `HTTP_PROXY` for `ws://` or `HTTPS_PROXY` for `wss://`, then `ALL_PROXY`, then the system proxy (including PAC). Reconnect after changing the settings. If the selected proxy fails, Orca reports the failure without retrying directly. SOCKS5 selected by desktop settings or system PAC resolves destination names at the proxy. In inherited environment variables, use `socks5://` for local name resolution or `socks5h://` for proxy-side name resolution.
+
 ## Use the remote server
 
 Once the server shows **Connected**, select it or one of its projects and use Orca normally. Terminals, agent processes, files, worktrees, and session state live on the server computer.

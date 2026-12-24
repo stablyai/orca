@@ -12,7 +12,10 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { remoteRuntimeOneLinkFor } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
+import {
+  remoteRuntimeOneLinkFor,
+  setRemoteRuntimeOneLink
+} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
 import type { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { bindPairedTeammateView } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -141,5 +144,41 @@ it('keeps a paired Relay host’s own link beside the owner’s views of teammat
     for (const environment of [desk, ...views]) {
       releaseRemoteRuntimeOneLink(environment.id)
     }
+  }
+})
+
+it('does not reuse a saved server link for a different environment with identical pairing data', () => {
+  const desk: KnownRuntimeEnvironment = {
+    id: 'server-a',
+    name: 'Desk',
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    runtimeId: null,
+    preferredEndpointId: 'direct',
+    endpoints: [
+      {
+        id: 'direct',
+        kind: 'websocket',
+        label: 'Direct',
+        endpoint: direct.endpoint,
+        deviceToken: 'token',
+        publicKeyB64: 'key'
+      }
+    ]
+  }
+  const other = { ...desk, id: 'server-b' }
+  const first = getPreferredPairedRuntimeConnection(desk)
+  const second = getPreferredPairedRuntimeConnection(other)
+  expect(first.localEnvironmentId).toBe('server-a')
+  expect(second.localEnvironmentId).toBe('server-b')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry only hands back each link.
+  const control = { name: desk.id } as unknown as RemoteRuntimeSharedControlConnection
+  try {
+    setRemoteRuntimeOneLink(desk.id, first, () => control)
+    expect(remoteRuntimeOneLinkFor(first)).toBe(control)
+    expect(remoteRuntimeOneLinkFor(second)).toBeNull()
+  } finally {
+    releaseRemoteRuntimeOneLink(desk.id)
   }
 })

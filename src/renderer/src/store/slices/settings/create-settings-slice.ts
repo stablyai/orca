@@ -163,7 +163,7 @@ async function persistSettingsUpdates(
       state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
     shouldPublish,
     onAcknowledged,
-    set
+    set: ownerHydration.settingsPublisher(set, currentSettings, normalizedUpdates)
   })
   if (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true) {
     let published = false
@@ -268,6 +268,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       if (!shouldPublish()) {
         return true
       }
+      const publish = ownerHydration.settingsPublisher(set, get().settings)
       const railVersion = appRailRefreshVersion(get)
       const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
         environmentId: nextId
@@ -283,7 +284,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
         if (!shouldPublish()) {
           return true
         }
-        set((state) => ({
+        publish((state) => ({
           settings:
             state.settings && railVersion !== appRailRefreshVersion(get)
               ? mergeAppRailSettings(hydrated.settings, state.settings)

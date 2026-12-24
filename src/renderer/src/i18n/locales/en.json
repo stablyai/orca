@@ -16310,7 +16310,10 @@
           "add": "Add",
           "noServers": "No servers",
           "makeLocalDefault": "Open new projects on this computer",
-          "updateArrow": "→ {{version}}"
+          "updateArrow": "→ {{version}}",
+          "proxySaveFailed": "Couldn’t save the proxy preference.",
+          "proxyDirect": "Connect directly (ignore desktop proxy)",
+          "proxyDirectHint": "Unchecked uses this computer’s proxy settings. Disconnect and reconnect this server to apply a change."
         },
         "sshBulkRemove": {
           "removedCount": "{{count}} removed",

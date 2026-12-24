@@ -148,6 +148,7 @@ export function buildDefaultSettings(args: {
     terminalScrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
     httpProxyUrl: '',
     httpProxyBypassRules: '',
+    pairedRuntimeDirectServerIds: [],
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
     ...DEFAULT_LINK_OPENING_SETTINGS,

@@ -263,6 +263,22 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
+    z
+      .object({
+        op: z.literal('pairedSystemProxy'),
+        origin: z
+          .string()
+          .max(2048)
+          .refine((value) => {
+            const url = URL.parse(value)
+            return (
+              url !== null &&
+              (url.protocol === 'http:' || url.protocol === 'https:') &&
+              url.origin === value
+            )
+          })
+      })
+      .strip(),
     z.object({
       op: z.literal('send'),
       senderId: z.number().int().nonnegative().nullable(),
