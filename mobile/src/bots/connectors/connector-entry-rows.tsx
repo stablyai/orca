@@ -29,9 +29,9 @@ import { ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import type { MobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ToolRow } from '../tools/MobileBotToolsPage'
 import type { ConnectorPage } from './connector-pages'
 import { slackRowFace } from './mobile-slack-copy'
@@ -219,7 +219,8 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             title={title}
             subtitle={face?.description}
             subtitleLines={1}
-            value={face?.status?.label}
+            // An unfinished setup's description says it already.
+            value={face?.next === 'finish' ? undefined : face?.status?.label}
             navigates
             onPress={() => setPage({ kind: 'slack', teamId: entry.teamId })}
           />

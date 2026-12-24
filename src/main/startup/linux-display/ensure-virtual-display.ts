@@ -16,6 +16,7 @@ import {
   readRunningXvfbAuthPath,
   removeVirtualDisplayAuthFile
 } from './xvfb-xauthority'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Linux offscreen serve needs X11 before ready; Electron headless/Ozone-headless also crash on page load, so provision Xvfb when absent.
 
@@ -279,10 +280,7 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
   } catch (error) {
     removeVirtualDisplayAuthFile(authFilePath)
     xvfbAuthFilePath = null
-    console.warn(
-      '[serve] Could not start Xvfb:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[serve] Could not start Xvfb:', errorMessage(error))
     return 'unavailable'
   }
 

@@ -14,8 +14,6 @@ const TRANSPORT_FIELDS: Record<keyof RpcRequest, true> = {
   params: true
 }
 
-export const RPC_TRANSPORT_FIELDS: readonly string[] = Object.keys(TRANSPORT_FIELDS)
-
 // Caller-facing frame; the physical sender adds the credential.
 export type RpcRequestFrame = Omit<RpcRequest, 'deviceToken'> & { envelope?: RpcEnvelopeFields }
 

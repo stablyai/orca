@@ -19,6 +19,19 @@ import {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type WritePtyOutputToXterm = {
+  synchronizedForegroundOutputActive: boolean
+  synchronizedForegroundMarkerTail: string
+  synchronizedForegroundFrameInteractive: boolean
+  synchronizedForegroundInteractivePresentPending: boolean
+  synchronizedForegroundFrameTogglesCursor: boolean
+  writePtyOutputToXterm: (
+    data: string,
+    foreground: boolean,
+    opts?: { hiddenStartupRendererQuery?: boolean; liveStartupBatch?: boolean }
+  ) => void
+}
+
 export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void {
   const shouldRefreshForegroundSynchronously = (): boolean =>
     CLIENT_PLATFORM === 'win32' && session.shouldRefreshForegroundSynchronously()

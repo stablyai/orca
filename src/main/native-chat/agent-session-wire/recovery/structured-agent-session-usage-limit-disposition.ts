@@ -228,7 +228,7 @@ export function readUsageLimitCutDispositionForController(
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
   isEnabled: () => boolean
 ): Promise<UsageLimitCutDisposition> {
-  return cold.read(id, true).then((raw) => {
+  return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
     const cut = active && !active.signedOut ? active : null
