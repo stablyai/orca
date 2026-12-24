@@ -20,6 +20,8 @@ it('writes every cleared prompt again or settles it when the abort and a resend 
   const written: unknown[] = []
   const request = async (command: string, params: { message?: string }) => {
     if (command === 'clear_queue') {
+      // As a sign-in retry would, after Pi already has the request.
+      await delivery.submit('late', 1, { type: 'prompt', message: 'late' })
       return { steering: ['first', 'second'] }
     }
     if (command === 'abort') {
@@ -48,5 +50,5 @@ it('writes every cleared prompt again or settles it when the abort and a resend 
   expect(settled.mock.calls.map(([id, outcome]) => [id, outcome.state])).toEqual([
     ['first', 'rejected']
   ])
-  expect(delivery.unread().map((prompt) => prompt.id)).toEqual(['second'])
+  expect(delivery.unread().map((prompt) => prompt.id)).toEqual(['second', 'late'])
 })

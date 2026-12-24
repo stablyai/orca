@@ -29,7 +29,9 @@ export function piDeliverNowOf(
 /** `clear_queue` returns only what Pi has not read, so nothing is written twice. */
 async function sendPiMessageNow(session: PiRpcSession, clientMessageId: string): Promise<boolean> {
   const { connection, turns } = session
-  if (!turns.delivery.unread().some((prompt) => prompt.id === clientMessageId)) {
+  // Read before the request: a sign-in retry can add a prompt while it is pending.
+  const unread = turns.delivery.unread()
+  if (!unread.some((prompt) => prompt.id === clientMessageId)) {
     return false
   }
   const cleared = (await connection.request('clear_queue', {}, { timeoutMs: 2_000 })) as {
@@ -38,7 +40,7 @@ async function sendPiMessageNow(session: PiRpcSession, clientMessageId: string):
   }
   const count = (cleared.steering?.length ?? 0) + (cleared.followUp?.length ?? 0)
   // Pi reads its queue oldest first, so what it handed back is the newest of what is unread.
-  const returned = count > 0 ? turns.delivery.unread().slice(-count) : []
+  const returned = count > 0 ? unread.slice(-count) : []
   const target = returned.find((prompt) => prompt.id === clientMessageId)
   // Pi no longer holds these, so from here every one is written again or settled.
   let aborted = false

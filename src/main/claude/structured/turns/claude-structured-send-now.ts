@@ -77,6 +77,10 @@ export async function sendClaudeMessageNow(
     try {
       withdrawn = await session.connection.cancelAsyncMessage(waiter.sentUuid)
     } catch (error) {
+      // Its echo arrived while the withdrawal was pending.
+      if (waiter.settledUuid) {
+        return true
+      }
       // Unanswered, the CLI may still drop it and its frame for that is ignored above.
       if (claudeLeftUnanswered(error)) {
         const reason = dispatchWriteOutcomeUnknownReason(error)
