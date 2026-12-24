@@ -206,7 +206,6 @@
 5 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-activity-items.ts:wildcard
 1 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing.ts:wildcard
 1 src/renderer/src/components/right-sidebar/ai-vault/accounts/ai-vault-account-directory.ts:wildcard
-2 src/renderer/src/components/right-sidebar/ai-vault/accounts/ai-vault-account-work-test-fixture.ts:wildcard
 1 src/renderer/src/components/right-sidebar/ai-vault/panel/AiVaultPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/ai-vault/panel/use-ai-vault-group-room-rows.ts:wildcard
 1 src/renderer/src/components/right-sidebar/ai-vault/scanning/ai-vault-saved-session-lists.ts:wildcard
@@ -371,7 +370,6 @@
 1 src/renderer/src/components/status-bar/composition/StatusBarAccountControls.tsx:wildcard
 1 src/renderer/src/components/status-bar/composition/use-status-bar-controller.ts:wildcard
 2 src/renderer/src/components/status-bar/plugins/PluginStatusBarItems.tsx:wildcard
-13 src/renderer/src/components/status-bar/resources/use-resource-usage-status-controller.ts:wildcard
 2 src/renderer/src/components/status-bar/usage/UsageMachine.fixture.tsx:wildcard
 1 src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.ts:wildcard
 4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard

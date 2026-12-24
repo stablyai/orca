@@ -59,6 +59,7 @@ export class RuntimeTargetUsageReader {
     // Why: the list arrives over IPC, so only known providers are read.
     const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
     const before = readSelection()
+    const automaticUsageOff = wanted.map((provider) => !this.host.isProviderUsageEnabled(provider))
     const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
     const readOne = (provider: TargetUsageReadProvider): Promise<ProviderRead> =>
       this.readProviderForTarget(provider, target, signal, explicit).catch(
@@ -81,8 +82,18 @@ export class RuntimeTargetUsageReader {
             : before[provider] === after[provider]
               ? after[provider]
               : undefined
-      if (accountId !== undefined) {
-        result[provider] = { accountId, reading }
+      if (accountId === undefined) {
+        return
+      }
+      // Why re-check: OAuth usage may have been turned off while a sibling provider was still reading.
+      if (provider === 'claude' && !this.host.isClaudeOAuthUsageEnabled()) {
+        result.claude = { accountId, reading: null }
+        return
+      }
+      result[provider] = {
+        accountId,
+        reading,
+        ...(automaticUsageOff[index] ? { automaticUsageOff: true } : {})
       }
     })
     return result
