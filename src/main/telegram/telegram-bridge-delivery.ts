@@ -1,5 +1,7 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
+import type { Bot } from '../../shared/bot-types'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -39,6 +41,19 @@ export {
   retireTelegramPrompts,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
+
+export type TelegramBridgeDeps = {
+  seam: () => ExternalConversationSeam | null
+  host: () => ExternalConversationHost
+  stateStore: TelegramStateStore
+  getClient: (id: string) => TelegramBotApiClient | null
+  listConnectedBotIds: () => string[]
+  getBotForTelegramId: (id: string) => Bot | null
+  getInstallationId?: (id: string) => string | undefined
+  replyJournal?: () => ConnectorReplyJournal | null
+  now?: () => number
+  statusThrottleMs?: number
+}
 
 function callbackExternalId(botId: string, msg: TelegramMessage, store?: TelegramStateStore) {
   const { id: chatId } = msg.chat

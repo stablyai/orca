@@ -84,7 +84,10 @@ export type TelegramMessage = {
   audio?: TelegramMediaFile
   video?: TelegramMediaFile
   video_note?: TelegramMediaFile
-  forum_topic_created?: { name?: string }
+  /** `is_name_implicit`: Telegram named the topic, not its creator. */
+  forum_topic_created?: { name?: string; is_name_implicit?: true }
+  /** `name` only when the name changed; absent for an icon edit. */
+  forum_topic_edited?: { name?: string; icon_custom_emoji_id?: string }
   migrate_to_chat_id?: number
   migrate_from_chat_id?: number
 }

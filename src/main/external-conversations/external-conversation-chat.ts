@@ -51,11 +51,16 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'conversation'
   > & {
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
+    subscribeStatus?: StructuredAgentSessionHost['subscribeStatus']
     deps: {
       store: {
-        getConversation(
-          sessionId: string
-        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
+        getConversation(sessionId: string): {
+          currentFence: number
+          provider?: string
+          asyncQuestionsSkippedThrough?: string
+          conversationName?: string
+          conversationNameSource?: 'user'
+        } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
       journalDatabase?: Pick<
@@ -171,6 +176,28 @@ export function watchChatNews(
               ),
             at: completedAt
           })
+        }
+      }
+    }) ?? (() => {})
+  let release = subscribe(chats.current())
+  const stopFollowing = chats.onChanged(() => {
+    release()
+    release = subscribe(chats.current())
+  })
+  return () => {
+    stopFollowing()
+    release()
+  }
+}
+
+/** Tells `listener` whenever a chat's saved name may have changed, followed across reinstalls. */
+export function watchChatNames(chats: ConversationChatHost, listener: () => void): () => void {
+  const subscribe = (chat: ConversationChat | null): (() => void) =>
+    chat?.subscribeStatus?.({
+      id: 'external-conversation-names',
+      emit: (event) => {
+        if (event.type === 'snapshot' && event.conversationNames) {
+          listener()
         }
       }
     }) ?? (() => {})

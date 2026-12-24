@@ -17,6 +17,19 @@ export const TELEGRAM_UPLOAD_TIMEOUT_MS = 120_000
 
 export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>
 
+export type TelegramMediaUploadCommon = {
+  chatId: number | string
+  chatType?: TelegramChatType
+  filename: string
+  mimeType?: string
+  caption?: string
+  parseMode?: 'HTML'
+  messageThreadId?: number
+  replyToMessageId?: number
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
 export type TelegramReplyParameters = {
   message_id: number
   allow_sending_without_reply?: true
@@ -115,18 +128,7 @@ export class TelegramHttpTransport {
     method: 'sendPhoto' | 'sendDocument',
     fieldName: 'photo' | 'document',
     bytes: Uint8Array | Blob,
-    params: {
-      chatId: number | string
-      chatType?: TelegramChatType
-      filename: string
-      mimeType?: string
-      caption?: string
-      parseMode?: 'HTML'
-      messageThreadId?: number
-      replyToMessageId?: number
-      signal?: AbortSignal
-      timeoutMs?: number
-    }
+    params: TelegramMediaUploadCommon
   ): Promise<T> {
     const form = new FormData()
     form.append('chat_id', String(params.chatId))

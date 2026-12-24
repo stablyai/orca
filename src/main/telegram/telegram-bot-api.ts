@@ -15,7 +15,8 @@ import {
   buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS,
   TelegramHttpTransport,
-  type TelegramFetchFn
+  type TelegramFetchFn,
+  type TelegramMediaUploadCommon
 } from './telegram-http-transport'
 import { buildSetMyProfilePhotoForm } from './telegram-profile-photo-payload'
 
@@ -40,19 +41,6 @@ export type TelegramBotApiClientOptions = {
   apiBaseUrl?: string
   fetchFn?: TelegramFetchFn
   requestTimeoutMs?: number
-}
-
-type TelegramMediaUploadCommon = {
-  chatId: number | string
-  chatType?: TelegramChatType
-  filename: string
-  mimeType?: string
-  caption?: string
-  parseMode?: TelegramParseMode
-  messageThreadId?: number
-  replyToMessageId?: number
-  signal?: AbortSignal
-  timeoutMs?: number
 }
 
 function stripUndefined(obj: Record<string, unknown>): Record<string, unknown> {
@@ -212,6 +200,17 @@ export class TelegramBotApiClient {
       { chat_id: params.chatId, message_id: params.messageId },
       params.signal
     )
+  }
+
+  editForumTopic(p: {
+    chatId: number | string
+    messageThreadId: number
+    name: string
+    signal?: AbortSignal
+    timeoutMs?: number
+  }): Promise<boolean> {
+    const body = { chat_id: p.chatId, message_thread_id: p.messageThreadId, name: p.name }
+    return this.transport.callJson('editForumTopic', body, p.signal, p.timeoutMs)
   }
 
   answerCallbackQuery(params: {

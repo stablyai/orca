@@ -88,6 +88,7 @@ export class TelegramHostService {
       recentContext: this.recentContext,
       getBot: findBot,
       claimOwner: (id, from, text) => this.claimOwner(id, from, text),
+      onPrivateTopic: (...topic) => this.bridge.topicTitles.noteTopic(...topic),
       now: deps.now
     })
     this.poller = new TelegramPollerManager({
@@ -165,8 +166,7 @@ export class TelegramHostService {
     this.started = false
     this.bridge.stopWatching()
     void this.poller.stopAll().finally(() => void this.stateStore.flush().catch(() => undefined))
-    ;[this.clients, this.retries].forEach((m) => m.clear())
-    this.replies.clear()
+    ;[this.clients, this.retries, this.replies].forEach((m) => m.clear())
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
       this.router.clearTeammateContext(id)
