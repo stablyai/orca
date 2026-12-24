@@ -29459,6 +29459,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "folder",
     "table": {
       "lastActive": "Last active",
       "actions": "Actions"
@@ -29490,7 +29491,8 @@
       "moreErrors": "{{value0}} more scan errors"
     },
     "status": {
-      "notManaged": "Not managed"
+      "notManaged": "Not managed",
+      "keepFolder": "Keep: folder"
     },
     "chart": {
       "folderSizes": "Folder sizes",
@@ -29517,6 +29519,7 @@
     "delete": {
       "pending": "Deletion is in progress.",
       "main": "The main worktree is protected.",
+      "folder": "Folder projects are protected.",
       "unmanaged": "This workspace is no longer managed by Orca.",
       "unavailable": "This workspace is protected or unavailable."
     },
