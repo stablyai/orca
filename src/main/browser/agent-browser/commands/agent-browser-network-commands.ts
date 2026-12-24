@@ -1,6 +1,7 @@
 import type {
   BrowserInterceptEnableResult,
   BrowserInterceptDisableResult,
+  BrowserInterceptedRequest,
   BrowserCaptureStartResult,
   BrowserCaptureStopResult,
   BrowserConsoleResult,
@@ -8,6 +9,7 @@ import type {
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import {
   toBrowserConsoleResult,
+  toBrowserInterceptedRequests,
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
@@ -29,17 +31,13 @@ export class AgentBrowserNetworkCommands {
   ): Promise<BrowserInterceptEnableResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const urlPattern = patterns?.[0] ?? '**/*'
-      const args = ['network', 'route', urlPattern]
-      const result = await this.executor.execAgentBrowser<BrowserInterceptEnableResult>(
-        sessionName,
-        args
-      )
+      await this.executor.execAgentBrowser(sessionName, ['network', 'route', urlPattern])
       const session = this.executor.sessions.get(sessionName)
       if (session) {
         this.executor.pendingInterceptRestore.delete(sessionName)
         session.activeInterceptPatterns = patterns?.length ? patterns : ['*']
       }
-      return result
+      return { enabled: true, patterns: [urlPattern] }
     })
   }
 
@@ -48,27 +46,26 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<BrowserInterceptDisableResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = await this.executor.execAgentBrowser<BrowserInterceptDisableResult>(
-        sessionName,
-        ['network', 'unroute']
-      )
+      await this.executor.execAgentBrowser(sessionName, ['network', 'unroute'])
       const session = this.executor.sessions.get(sessionName)
       if (session) {
         this.executor.pendingInterceptRestore.delete(sessionName)
         session.activeInterceptPatterns = []
       }
-      return result
+      return { disabled: true }
     })
   }
 
   async interceptList(
     worktreeId?: string,
     browserPageId?: string
-  ): Promise<{ requests: unknown[] }> {
+  ): Promise<{ requests: BrowserInterceptedRequest[] }> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.executor.execAgentBrowser<{
-        requests: unknown[]
-      }>(sessionName, ['network', 'requests'])
+      const output = await this.executor.execAgentBrowser<AgentBrowserNetworkOutput>(sessionName, [
+        'network',
+        'requests'
+      ])
+      return toBrowserInterceptedRequests(output)
     })
   }
 

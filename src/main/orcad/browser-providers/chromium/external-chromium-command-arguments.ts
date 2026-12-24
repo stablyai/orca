@@ -10,6 +10,13 @@ import {
   assertAgentBrowserPassthroughStaysOnPage,
   splitAgentBrowserCommandLine
 } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
+import {
+  toBrowserConsoleResult,
+  toBrowserInterceptedRequests,
+  toBrowserNetworkLogResult,
+  type AgentBrowserConsoleOutput,
+  type AgentBrowserNetworkOutput
+} from '../../../browser/agent-browser/observation/agent-browser-log-entries'
 
 export function externalChromiumWaitCommand(
   params: Record<string, unknown>
@@ -140,10 +147,14 @@ export function externalChromiumCommandArguments(
     case 'browserCookieSet':
       return agentBrowserCookieSetArguments(params)
     case 'browserInterceptEnable':
-      return ['network', 'route', (params.patterns as string[] | undefined)?.[0] ?? '**/*']
+      return ['network', 'route', interceptPattern(params)]
     default:
       return null
   }
+}
+
+function interceptPattern(params: Record<string, unknown>): string {
+  return (params.patterns as string[] | undefined)?.[0] ?? '**/*'
 }
 
 export function normalizeExternalChromiumCommandResult(
@@ -151,6 +162,7 @@ export function normalizeExternalChromiumCommandResult(
   params: Record<string, unknown>,
   result: unknown
 ): unknown {
+  const limit = typeof params.limit === 'number' ? params.limit : undefined
   switch (method) {
     case 'browserClick':
       return { clicked: String(params.element) }
@@ -175,6 +187,16 @@ export function normalizeExternalChromiumCommandResult(
         deviceScaleFactor: 1,
         mobile: false
       }
+    case 'browserInterceptEnable':
+      return { enabled: true, patterns: [interceptPattern(params)] }
+    case 'browserInterceptDisable':
+      return { disabled: true }
+    case 'browserInterceptList':
+      return toBrowserInterceptedRequests(result as AgentBrowserNetworkOutput)
+    case 'browserNetworkLog':
+      return toBrowserNetworkLogResult(result as AgentBrowserNetworkOutput, limit)
+    case 'browserConsoleLog':
+      return toBrowserConsoleResult(result as AgentBrowserConsoleOutput, limit)
     default:
       return result
   }

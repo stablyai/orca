@@ -187,11 +187,8 @@ export class AgentBrowserElementCommands {
           'select an option in',
           SELECT_OPTION_TARGET_FUNCTION
         )
-        return await this.executor.execAgentBrowser<BrowserSelectResult>(sessionName, [
-          'select',
-          element,
-          value
-        ])
+        await this.executor.execAgentBrowser(sessionName, ['select', element, value])
+        return { selected: value }
       },
       { elements: [element] }
     )
@@ -236,14 +233,15 @@ export class AgentBrowserElementCommands {
       browserPageId,
       async (sessionName) => {
         const args = checked ? ['check', element] : ['uncheck', element]
-        return await this.executor.execAgentBrowser<BrowserCheckResult>(sessionName, args)
+        await this.executor.execAgentBrowser(sessionName, args)
+        return { checked }
       },
       { elements: [element] }
     )
   }
 
   async scroll(
-    direction: string,
+    direction: BrowserScrollResult['scrolled'],
     amount?: number,
     worktreeId?: string,
     browserPageId?: string
@@ -253,7 +251,8 @@ export class AgentBrowserElementCommands {
       if (amount != null) {
         args.push(String(amount))
       }
-      return await this.executor.execAgentBrowser<BrowserScrollResult>(sessionName, args)
+      await this.executor.execAgentBrowser(sessionName, args)
+      return { scrolled: direction }
     })
   }
 
