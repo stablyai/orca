@@ -215,22 +215,28 @@ async function detectChromiumBrowser(
   }
 }
 
+async function detectAvailableFirefox(options?: {
+  requireCookies?: boolean
+}): Promise<DetectedBrowser | null> {
+  if (!isMainThread) {
+    return detectFirefox(options)
+  }
+  try {
+    const { detectFirefoxInWorker } =
+      await import('./source-sites/browser-cookie-source-sites-client')
+    return selectFirefox(await detectFirefoxInWorker(), options)
+  } catch (error) {
+    console.warn('[browser] Firefox discovery failed', error)
+    return null
+  }
+}
+
 export async function detectInstalledBrowserByFamily(
   family: string,
   options?: { requireCookies?: boolean }
 ): Promise<DetectedBrowser | null> {
   if (family === 'firefox') {
-    if (!isMainThread) {
-      return detectFirefox(options)
-    }
-    try {
-      const { detectFirefoxInWorker } =
-        await import('./source-sites/browser-cookie-source-sites-client')
-      return selectFirefox(await detectFirefoxInWorker(), options)
-    } catch (error) {
-      console.warn('[browser] Firefox discovery failed', error)
-      return null
-    }
+    return detectAvailableFirefox(options)
   }
   if (family === 'safari') {
     return detectSafari()
@@ -248,7 +254,7 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
     }
   }
 
-  const firefox = await detectInstalledBrowserByFamily('firefox')
+  const firefox = await detectAvailableFirefox()
   if (firefox) {
     detected.push(firefox)
   }
