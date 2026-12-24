@@ -27,8 +27,8 @@ function projectComposer(
   const context = emulator.getCursorLineContext(undefined, options)
   const region = detectTerminalComposerDraft(context)
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
-  const typed = region && (readTerminalComposerTypedText(context) ?? region.text)
-  return { region, typed: typed || undefined }
+  const typed = readTerminalComposerTypedText(context)
+  return { region, typed: typed === '' ? typed : region ? (typed ?? region.text) : undefined }
 }
 
 export function projectTerminalRows(
@@ -80,7 +80,7 @@ export function projectTerminalTailLines(
   }
   return {
     ...projectTerminalRows(tail, limit),
-    ...(typed ? { draft: typed } : {})
+    ...(typed !== undefined ? { draft: typed } : {})
   }
 }
 
@@ -100,7 +100,7 @@ export function projectTerminalVisibleLines(
   }
   return {
     ...projectTerminalRows(visible),
-    ...(typed ? { draft: typed } : {}),
+    ...(typed !== undefined ? { draft: typed } : {}),
     ...(region ? { composerDraft: region.text } : {})
   }
 }
