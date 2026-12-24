@@ -41,7 +41,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['split'],
     positionalArgs: ['device'],
     notes: [
-      '--gpu applies only when this command boots a named Android AVD: `avd` uses the renderer in the AVD config, `host` the host GPU, and `auto` the host GPU on macOS (falling back to the AVD config) and the AVD config elsewhere. Omit it to use the setting in Settings > Mobile Emulator. Running devices keep their renderer.',
+      '--gpu applies only when this command boots a named Android AVD: `avd` uses the renderer in the AVD config, `host` the host GPU, and `auto` the AVD config too, except on macOS when its `hw.gpu.mode` is `auto` or missing: then the host GPU, falling back to the AVD config if the emulator exits. Omit it to use the setting in Settings > Mobile Emulator, which starts as `auto`. Running devices keep their renderer.',
       '--split opens the emulator tab in its own split beside --terminal, else beside your terminal; a tab that is already open stays where it is.',
       '--direction vertical puts them side by side (the default); --direction horizontal stacks them.'
     ]

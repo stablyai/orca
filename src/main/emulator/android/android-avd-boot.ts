@@ -67,7 +67,8 @@ export async function bootAndroidDevice(
   }
   const known = new Set(running.map(adbConnectionKey))
   const emulator = sdk.emulator
-  const launches = androidGpuLaunches(options.gpu).map((gpu) => () => {
+  const gpuLaunches = await androidGpuLaunches(deviceOrName, options.gpu)
+  const launches = gpuLaunches.map((gpu) => () => {
     const launch = launchAvd(emulator, deviceOrName, gpu)
     return { ...launch, ...options.ownership.record(deviceOrName, launch.state) }
   })

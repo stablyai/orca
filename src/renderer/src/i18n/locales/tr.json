@@ -30795,7 +30795,7 @@
     },
     "boot": {
       "androidGpu": "Android grafikleri",
-      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. “AVD ayarı” her cihazın kendi grafik modunu izler; bu, ana makine GPU'su veya yazılım olabilir. “Otomatik”, macOS'ta ana makine GPU'sunu, Windows ve Linux'ta AVD ayarını kullanır.",
+      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. “AVD ayarı” her zaman cihazın kendi grafik modunu izler. “Otomatik” de öyle yapar; ancak macOS'ta, modu otomatik olan veya ayarlanmamış cihazlar için ana makine GPU'sunu kullanır.",
       "gpuAuto": "Otomatik",
       "gpuHost": "Ana makine GPU'su",
       "gpuAvd": "AVD ayarı",

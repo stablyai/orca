@@ -30888,7 +30888,7 @@
     },
     "boot": {
       "androidGpu": "Android-Grafik",
-      "androidGpuDescription": "Renderer für virtuelle Android-Geräte, die Orca startet. „AVD-Einstellung“ folgt dem Grafikmodus des jeweiligen Geräts, also Host-GPU oder Software. „Automatisch“ verwendet unter macOS die Host-GPU und unter Windows und Linux die AVD-Einstellung.",
+      "androidGpuDescription": "Renderer für virtuelle Android-Geräte, die Orca startet. „AVD-Einstellung“ folgt immer dem Grafikmodus des jeweiligen Geräts. „Automatisch“ ebenso, außer unter macOS: Dort wird die Host-GPU für Geräte verwendet, deren Modus automatisch oder nicht festgelegt ist.",
       "gpuAuto": "Automatisch",
       "gpuHost": "Host-GPU",
       "gpuAvd": "AVD-Einstellung",

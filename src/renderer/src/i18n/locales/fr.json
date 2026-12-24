@@ -31517,7 +31517,7 @@
     },
     "boot": {
       "androidGpu": "Affichage graphique Android",
-      "androidGpuDescription": "Moteur de rendu des appareils virtuels Android démarrés par Orca. « Réglage de l'AVD » suit le mode graphique de chaque appareil, qui peut être le GPU de l'hôte ou un rendu logiciel. « Automatique » utilise le GPU de l'hôte sous macOS et le réglage de l'AVD sous Windows et Linux.",
+      "androidGpuDescription": "Moteur de rendu des appareils virtuels Android démarrés par Orca. « Réglage de l'AVD » suit toujours le mode graphique de chaque appareil. « Automatique » aussi, sauf sous macOS, où il utilise le GPU de l'hôte pour les appareils dont le mode est automatique ou non défini.",
       "gpuAuto": "Automatique",
       "gpuHost": "GPU de l'hôte",
       "gpuAvd": "Réglage de l'AVD",
