@@ -1,4 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import { pressEmulatorKey } from './emulator-key-command'
+import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
@@ -9,10 +11,16 @@ import {
   getRequiredFiniteNumber,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { EMULATOR_TAB_HANDLERS, getAttachSplitParam } from './emulator-tabs'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { EMULATOR_DEVICE_ACTION_HANDLERS } from './emulator-device-actions'
+import { EMULATOR_STOP_HANDLERS } from './emulator-stop-commands'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
+import {
+  EMULATOR_INSTALL_RPC_TIMEOUT_MS,
+  EMULATOR_LAUNCH_RPC_TIMEOUT_MS
+} from '../../shared/emulator/simulator-app-timeouts'
 
 type EmulatorAttachResult = {
   info?: {
@@ -22,12 +30,6 @@ type EmulatorAttachResult = {
   deviceUdid?: string
   streamUrl?: string
 }
-
-type EmulatorKillResult = {
-  deviceUdid?: string
-}
-
-type EmulatorShutdownResult = EmulatorKillResult
 
 type EmulatorGesturePoint = {
   edge?: number
@@ -116,6 +118,8 @@ function parseEmulatorGesturePoints(raw: string): EmulatorGesturePoint[] {
 }
 
 export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
+  ...EMULATOR_TAB_HANDLERS,
+  ...EMULATOR_STOP_HANDLERS,
   ...EMULATOR_DEVICE_ACTION_HANDLERS,
   'emulator list': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
@@ -133,7 +137,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree, focus },
+      { device, worktree, focus, ...(await getAttachSplitParam(flags, client)) },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {
@@ -144,21 +148,20 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
       return `Attached to ${udid}${stream ? ` (preview: ${stream})` : ''}`
     })
   },
-  'emulator tap': async ({ flags, client, cwd, json }) => {
+  'emulator tap': async (context) => {
+    const { flags, client, cwd, json } = context
+    if (flags.has('label')) {
+      return tapEmulatorLabel(context)
+    }
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const x = getRequiredFiniteNumber(flags, 'x')
     const y = getRequiredFiniteNumber(flags, 'y')
     assertNormalizedCoordinate(x, 'x')
     assertNormalizedCoordinate(y, 'y')
-    const res = await client.call('emulator.tap', {
-      x,
-      y,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call('emulator.tap', { x, y, ...target })
     printResult(res, json, () => `Tapped (${x}, ${y})`)
   },
+  'emulator wait': waitForEmulatorLabel,
   'emulator type': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const text = getRequiredStringFlag(flags, 'text')
@@ -170,6 +173,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(res, json, () => 'Typed text')
   },
+  'emulator key': pressEmulatorKey,
   'emulator gesture': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const points = parseEmulatorGesturePoints(getRequiredStringFlag(flags, 'points'))
@@ -184,12 +188,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   'emulator button': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const name = getRequiredStringFlag(flags, 'name')
-    const res = await client.call('emulator.button', {
-      name,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call('emulator.button', { name, ...target })
     printResult(res, json, () => `Pressed ${name}`)
   },
   'emulator rotate': async ({ flags, client, cwd, json }) => {
@@ -214,59 +213,35 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(res, json, (r: unknown) => (typeof r === 'string' ? r : JSON.stringify(r, null, 2)))
   },
-  'emulator kill': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.kill', {
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, (r: unknown) => {
-      const result = r as EmulatorKillResult
-      return `Killed ${result.deviceUdid || target.device || 'emulator'}`
-    })
-  },
-  'emulator shutdown': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.shutdown', {
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, (r: unknown) => {
-      const result = r as EmulatorShutdownResult
-      return `Shut down ${result.deviceUdid || target.device || 'emulator'}`
-    })
-  },
   'emulator install': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const apkPath = resolveRepoPathArgument(
+    const appPath = resolveRepoPathArgument(
       getRequiredStringFlag(flags, 'path'),
       cwd,
       client.isRemote,
       'Remote emulator install'
     )
-    const res = await client.call('emulator.install', {
-      path: apkPath,
-      reinstall: flags.get('reinstall') === true,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, () => `Installed ${apkPath}`)
+    const res = await client.call(
+      'emulator.install',
+      {
+        path: appPath,
+        reinstall: flags.get('reinstall') === true,
+        ...target
+      },
+      { timeoutMs: EMULATOR_INSTALL_RPC_TIMEOUT_MS }
+    )
+    printResult(res, json, () => `Installed ${appPath}`)
   },
   'emulator launch': async ({ flags, client, cwd, json }) => {
     const packageName = getRequiredStringFlag(flags, 'package')
     // A blank --activity must fail: dropped, it launches the app's default activity instead.
     const activity = getPresentNonBlankStringFlag(flags, 'activity')
     const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.launch', {
-      package: packageName,
-      activity,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call(
+      'emulator.launch',
+      { package: packageName, activity, ...target },
+      { timeoutMs: EMULATOR_LAUNCH_RPC_TIMEOUT_MS }
+    )
     printResult(res, json, () => `Launched ${packageName}`)
   },
   'emulator permissions': async ({ flags, client, cwd, json }) => {

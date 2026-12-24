@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { renderHook, act } from '@testing-library/react'
 import { it, expect, vi } from 'vitest'
+import { nativeChatPromptPills } from '../composer/editor/native-chat-prompt-document'
 import { createPromptTextPositionTracking } from '../composer/editor/native-chat-prompt-text-position'
 import { useNativeChatComposerPaste } from './use-native-chat-composer-paste'
 import { createNativeChatPromptInput } from '../composer/editor/native-chat-prompt-input-adapter'
@@ -91,4 +92,38 @@ it('maps once per pending point per step and does no work after a text-only menu
   expect(counts()).toEqual([1, 10, 10])
   points.forEach((p) => p.dispose())
   expect(counts()).toEqual([0, 0, 0])
+})
+
+it.each([
+  ['one drop', true],
+  ['pasted files', false]
+])('inserts %s in one step however many files it has', (_gesture, reserved) => {
+  const textPositions = createPromptTextPositionTracking()
+  const steps: number[] = []
+  const editor = new Editor({
+    extensions: [StarterKit, ...nativeChatPromptPills],
+    onTransaction: ({ transaction }) => steps.push(transaction.steps.length)
+  })
+  const input = createNativeChatPromptInput({
+    editor,
+    textPositions,
+    applyPosition: () => {},
+    scopeKey: undefined,
+    adopted: { current: undefined }
+  })
+  for (const count of [10, 100]) {
+    const gesture = input.captureInsertion!()!
+    const placements = Array.from({ length: count }, () =>
+      reserved ? gesture.reserve() : input.captureInsertion!()!
+    )
+    steps.length = 0
+    placements[0]!.insert(
+      placements.map((_, i) => `/file-${i}.mov`),
+      placements
+    )
+    expect(steps).toEqual([1])
+    placements.forEach((p) => p.dispose())
+    gesture.dispose()
+  }
+  editor.destroy()
 })
