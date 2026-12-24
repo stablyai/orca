@@ -86,6 +86,9 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         hostIds: readonly string[] = [],
         run: LayoutCommandRunOptions = {}
       ) => {
+        if (run.admit && !run.admit([session])) {
+          return { ok: false, code: 'tab_not_found' }
+        }
         const live = { ...run.live, visibility: run.visibility }
         const change = applyCommandToSession(
           resolveHostId(hostIds[0]),

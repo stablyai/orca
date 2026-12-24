@@ -1,0 +1,106 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import {
+  setupTerminals,
+  WORKTREE_ID
+} from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
+
+beforeAll(() => {
+  const userDataPath = join(tmpdir(), 'orca-exited-pane-close-absent')
+  setAppEnvironment({
+    getAppPath: () => userDataPath,
+    getPath: () => userDataPath,
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+})
+
+/** A split tab in an open window, whose first `exited` panes' processes ended while main keeps them. */
+async function splitTab(exited: number) {
+  const { runtime, terminals, showInWindow } = await setupTerminals(1)
+  const [first] = terminals
+  if (!first?.tabId) {
+    throw new Error('no terminal started')
+  }
+  const { tabId } = first
+  await runtime.splitTerminal(first.handle, { direction: 'horizontal' })
+  await showInWindow(tabId)
+  const panes = async () =>
+    (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
+      ({ handle, leafId, ptyId }) => ({ handle, paneKey: `${tabId}:${leafId}`, ptyId })
+    )
+  const started = await panes()
+  for (const { ptyId } of started.slice(0, exited)) {
+    await runtime.onPtyExit(ptyId!, -1, undefined, { hostExitConfirmed: true })
+  }
+  const [dead, sibling] = await panes()
+  if (!dead || !sibling || dead.ptyId !== null) {
+    throw new Error('the exited pane is not listed')
+  }
+  /** Runs `meanwhile` once a close reaches main's layout, before it is written. */
+  const beforeCommit = (meanwhile: () => Promise<unknown>): void => {
+    const apply = runtime.applyLayoutCommand.bind(runtime)
+    vi.spyOn(runtime, 'applyLayoutCommand').mockImplementationOnce(async (command, run) => {
+      await meanwhile()
+      return apply(command, run)
+    })
+  }
+  return { runtime, dead, sibling, siblingPtyId: started[1]!.ptyId!, panes, beforeCommit }
+}
+
+describe('closing an exited pane by handle', () => {
+  it('closes only that pane, and never a tab whose sibling still runs', async () => {
+    const { runtime, dead, sibling, siblingPtyId, panes } = await splitTab(1)
+
+    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    expect(await panes()).toEqual([dead, sibling])
+
+    await runtime.closeTerminal(dead.handle)
+    expect(await panes()).toEqual([sibling])
+    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+  })
+
+  it('closes a tab whose every process ended', async () => {
+    const { runtime, dead, panes } = await splitTab(2)
+    await runtime.closeTerminalTab(dead.handle)
+    expect(await panes()).toEqual([])
+  })
+
+  it('refuses the tab when a pane starts in it before main writes the close', async () => {
+    const { runtime, dead, panes, beforeCommit } = await splitTab(2)
+    beforeCommit(() =>
+      runtime.applyLayoutCommand({
+        type: 'splitPane',
+        workspace: WORKTREE_ID,
+        tabId: dead.paneKey.split(':')[0]!,
+        leafId: dead.paneKey.split(':')[1]!,
+        direction: 'vertical',
+        newLeafId: '33333333-3333-4333-8333-333333333333'
+      })
+    )
+    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    expect(await panes()).toHaveLength(3)
+  })
+
+  it.each(['closeTerminal', 'closeTerminalTab'] as const)(
+    'refuses %s once the pane restarts before main writes the close',
+    async (close) => {
+      const { runtime, dead, panes, beforeCommit } = await splitTab(2)
+      const [tabId = ''] = dead.paneKey.split(':')
+      const restart = {
+        type: 'restartPane' as const,
+        workspace: WORKTREE_ID,
+        tabId,
+        paneKey: dead.paneKey
+      }
+      beforeCommit(() => runtime.applyLayoutCommand(restart))
+      await expect(runtime[close](dead.handle)).rejects.toThrow('terminal_handle_stale')
+      expect(await panes()).toHaveLength(2)
+    }
+  )
+})

@@ -3,6 +3,11 @@ import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connectio
 // The host sends these passthrough refusals as their bare wire code; each entry names the subject.
 const RUNTIME_REFUSAL_EXPLANATIONS: ReadonlyMap<string, (subject: string) => string> = new Map([
   [
+    'terminal_tab_live',
+    (terminal: string) =>
+      `Terminal ${terminal} has exited, but another terminal in its tab may still be running, so Orca did not close the tab. Close it with the handle of the running terminal and --tab.`
+  ],
+  [
     'terminal_tab_pinned',
     (terminal: string) =>
       `Terminal ${terminal} is in a pinned tab, so Orca did not close it. Unpin the tab in Orca first.`

@@ -3,7 +3,10 @@
 
 import type { RuntimeSessionTabCloseReason } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import type {
+  LayoutCommandRunOptions,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
 // Type-only: the stops module sits late in the runtime's class chain, and this runs early in it.
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
@@ -13,10 +16,20 @@ const NO_STOP: ExplicitCloseStop = { stopped: false }
 export type MainLayoutCloseHost = {
   /** Every pane of a tab main owns, in pane order. */
   panesOfTab: (tabId: string) => { leafId: string; ptyId: string | null }[]
-  applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
+  applyLayoutCommand: (
+    command: WindowLayoutCommand,
+    run?: Pick<LayoutCommandRunOptions, 'admit'>
+  ) => Promise<LayoutApplyReply>
   stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
   /** The tab's saved remote session id, which a relay may still run with no pane bound to it. */
   remoteSessionIdOf: (tabId: string) => string | undefined
+  /** Set by a close whose handle may name an ended process, which must not end any other. */
+  liveness?: {
+    /** Whether its host certified the terminal exited; lost contact is not that. */
+    exited: (ptyId: string) => boolean
+    /** Whether the pane, or with null any pane of the tab, has a process starting or not proven exited. */
+    mayRun: (tabId: string, leafId: string | null) => boolean
+  }
 }
 
 export type MainLayoutCloseTarget = {
@@ -46,6 +59,7 @@ export type MainLayoutClose = {
 /**
  * Closes the pane, or its tab, in main's layout. Null when main's layout holds no such pane. A
  * pinned tab refuses (`terminal_tab_pinned`) unless forced; any other refusal throws its code.
+ * With `liveness`, closing a pane whose process ended refuses if anything it would close may run.
  */
 export async function closeInMainLayout(
   host: MainLayoutCloseHost,
@@ -60,6 +74,27 @@ export async function closeInMainLayout(
     return null
   }
   const closesTab = target.wholeTab || panes.length <= 1
+  const addressedPtyId = target.addressedPtyId === undefined ? pane.ptyId : target.addressedPtyId
+  const { liveness } = host
+  const guard = liveness && (!addressedPtyId || liveness.exited(addressedPtyId)) ? liveness : null
+  let refused: 'terminal_handle_stale' | 'terminal_tab_live' | null = null
+  // Judged as main writes the close: a process can start while the command waits its turn.
+  const admit = ({ exited, mayRun }: NonNullable<typeof guard>): boolean => {
+    const now = host.panesOfTab(target.tabId)
+    const current = now.find((entry) => entry.leafId === target.leafId)
+    if (current?.ptyId !== pane.ptyId || mayRun(target.tabId, target.leafId)) {
+      refused = 'terminal_handle_stale'
+    } else if (
+      closesTab &&
+      (now.some((entry) => !panes.some(({ leafId }) => leafId === entry.leafId)) ||
+        mayRun(target.tabId, null) ||
+        // A sole pane's saved session is its own, and ends with it.
+        (panes.length > 1 && dormant.some((id) => !exited(id))))
+    ) {
+      refused = 'terminal_tab_live'
+    }
+    return refused === null
+  }
   const reply = await host.applyLayoutCommand(
     closesTab
       ? {
@@ -75,8 +110,12 @@ export async function closeInMainLayout(
           workspace: target.worktreeId,
           tabId: target.tabId,
           leafId: target.leafId
-        }
+        },
+    guard ? { admit: () => admit(guard) } : undefined
   )
+  if (refused) {
+    throw new Error(refused)
+  }
   if (!reply.ok) {
     if (reply.code === 'tab_not_found' || reply.code === 'pane_not_found') {
       return { outcome: 'gone', closesTab, addressedStop: NO_STOP }
@@ -87,7 +126,6 @@ export async function closeInMainLayout(
   if (reply.result.refused?.some((entry) => entry.code === 'tab_pinned')) {
     throw new Error('terminal_tab_pinned')
   }
-  const addressedPtyId = target.addressedPtyId === undefined ? pane.ptyId : target.addressedPtyId
   const ended = closesTab
     ? [...new Set([...panes.flatMap((entry) => (entry.ptyId ? [entry.ptyId] : [])), ...dormant])]
     : addressedPtyId
