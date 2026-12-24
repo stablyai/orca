@@ -32,7 +32,9 @@ export async function postLarkPromptCard(
   replyInThreadDisabled: Set<string>
 ): Promise<LarkPendingPrompt | null> {
   if (prompt.kind === 'unsupported') {
-    const question = `${prompt.text ?? 'Needs attention in Orca.'}\n\nAnswer in Orca to continue.`
+    // Escaped, or a leading "1." starts a list that runs the option lines together.
+    const text = prompt.text?.replace(/^(\d+)\. /gm, '$1\\. ') ?? 'Needs attention in Orca.'
+    const question = `${text}\n\nAnswer in Orca to continue.`
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled)
   }

@@ -150,6 +150,32 @@ describe('Lark prompt lifecycle', () => {
     return { server, service, stateStore, fake }
   }
 
+  it('keeps the options of two questions asked at once on their own lines', async () => {
+    const { server, fake } = await createHarness()
+    fake.emit({
+      kind: 'prompt',
+      conversation: {
+        source: 'lark',
+        externalId: larkConversationExternalId(APP_SCOUT, 'oc_dm_two_questions')
+      },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:dm',
+      prompt: {
+        promptId: 'prompt_two_questions',
+        kind: 'unsupported',
+        text: '1. Which branch?\nmain\nrelease/2.0\n\n2. Which checks?\nLint\nE2E',
+        raisedBy: 'conversation'
+      }
+    })
+    await vi.waitFor(() => expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1))
+
+    // Lark renders an unescaped "1." as a list and joins the lines under it.
+    const card = JSON.parse(server.ops.find((op) => op.kind === 'send')!.content!)
+    expect(card.body.elements[0].content).toBe(
+      '1\\. Which branch?\nmain\nrelease/2.0\n\n2\\. Which checks?\nLint\nE2E\n\nAnswer in Orca to continue.'
+    )
+  })
+
   it('posts prompts without an in-memory turn and masks Orca-raised prompts in groups', async () => {
     const { server, stateStore, fake } = await createHarness()
     const dmExternalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_no_turn')
