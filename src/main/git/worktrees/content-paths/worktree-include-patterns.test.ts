@@ -89,6 +89,12 @@ it('copies the rest of a matched folder when a literal line names a file inside 
   ])
 })
 
+it('still copies matches when an unnamed ignored folder has a bracket in its name', async () => {
+  write('.gitignore', '.envrc\n[[]slug]/\nnode_modules/\n')
+  write('[slug]/.envrc')
+  expect(await resolveLines('**/.envrc')).toEqual(['.envrc', 'svc-a/.envrc', 'svc-b/.envrc'])
+})
+
 it('never copies a folder that holds another worktree', async () => {
   git('worktree', 'add', '-q', join(repo, '.agent/worktrees/one'), '-b', 'one')
   write('.agent/worktrees/one/.envrc')
