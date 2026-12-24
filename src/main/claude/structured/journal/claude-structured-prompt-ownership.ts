@@ -3,7 +3,10 @@ import {
   AgentSessionPromptUnavailableError
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { StructuredAgentSessionAdapterStop } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
+import type {
+  AgentSessionCancelOutcome,
+  StructuredAgentSessionAdapterStop
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { answerClaudePrompt, cancelClaudeTurn } from '../turns/claude-structured-control-actions'
 import { leaveClaudePlanModeOnApproval } from '../permissions/claude-plan-approval-mode'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
@@ -43,7 +46,7 @@ function cancelClaudeConversation(
   request: CancelInput,
   timeoutMs: number | undefined,
   onDispatchSettledLate: ClaudeLateDispatchSettlement | undefined
-): Promise<{ cancelled: boolean }> {
+): Promise<AgentSessionCancelOutcome> {
   const acquisitionGeneration = session.acquisitionGeneration
   const isCurrent = async (): Promise<boolean> =>
     sessions.get(request.sessionId) === session &&
@@ -64,7 +67,7 @@ export async function cancelClaudeStructuredTurn(input: {
   sessions: Map<string, ClaudeSession>
   timeoutMs?: number
   onDispatchSettledLate?: ClaudeLateDispatchSettlement
-}): Promise<{ cancelled: boolean }> {
+}): Promise<AgentSessionCancelOutcome> {
   const { request, sessions } = input
   // Interrupt and child shutdown share the Stop grace period.
   const timeoutMs = Math.min(input.timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)

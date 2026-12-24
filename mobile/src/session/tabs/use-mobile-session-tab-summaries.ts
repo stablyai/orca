@@ -11,6 +11,7 @@ import type { Bot } from '../../../../src/shared/bot-types'
 import { isOwnBotHome } from '../../../../src/shared/bots/bot-home-of'
 import { resolvePreWorkChatTabPresentation } from '../../../../src/shared/agent-session/conversation-naming/agent-session-chat-label'
 import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 const fork = Symbol('fork')
 const userName = Symbol('userName')
@@ -144,21 +145,16 @@ export function useMobileSessionTabSummaries(
 export function useMobileSessionTabSummaryChannel() {
   const [channel] = useState(() => {
     let value: readonly MobileSessionTabSummary[] = []
-    const listeners = new Set<() => void>()
+    const listeners = createListenerSet()
     return {
       get: () => value,
       set: (next: readonly MobileSessionTabSummary[]) => {
         if (next !== value) {
           value = next
-          listeners.forEach((notify) => notify())
+          listeners.notify()
         }
       },
-      subscribe: (listener: () => void) => {
-        listeners.add(listener)
-        return () => {
-          listeners.delete(listener)
-        }
-      }
+      subscribe: listeners.subscribe
     }
   })
   return channel
