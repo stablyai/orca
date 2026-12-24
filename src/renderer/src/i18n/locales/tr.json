@@ -3794,6 +3794,8 @@
           "cleanup": {
             "9d6e531da6": "Çalışma alanı artık mevcut değil.",
             "changedSinceConfirmation": "Onaydan sonra çalışma alanı değişti. Kaldırmadan önce incelemek için yenileyin.",
+            "hostCollisionUpdateNamedServer": "Bu çalışma alanı birden fazla ana makinede aynı yolda bulunuyor. Çalışma alanını güvenle kaldırmak için {{server}} üzerindeki Orca’yı güncelleyin.",
+            "hostCollisionUpdateServer": "Bu çalışma alanı birden fazla ana makinede aynı yolda bulunuyor. Çalışma alanını güvenle kaldırmak için eşleştirilmiş sunucudaki Orca’yı güncelleyin.",
             "hostCollision": "Hata: bu çalışma alanı aynı yolda birden fazla sunucuda mevcut",
             "hostUnresolved": "Orca, bu çalışma alanının hangi sunucuya ait olduğunu belirleyemiyor. Projeleri yenileyip tekrar inceleyin.",
             "gitStatusUnavailable": "Orca bu çalışma alanının git durumunu kontrol edemedi. Tekrar deneyin veya onu sunucuya özel kenar çubuğundan ya da proje listesinden silin.",
@@ -23452,6 +23454,8 @@
       "notices": {
         "contextCleared": "Bağlam temizlendi",
         "compaction": "Bağlam sıkıştırıldı",
+        "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
+        "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
         "details": "Ayrıntılar",
         "plan": "Plan",
         "historyRepaired": "Bu sohbetin geçmişinin bir bölümü yüklenemedi.",
@@ -33680,6 +33684,12 @@
         "continue": "Slack’te devam et",
         "adding": "{{name}} Slack’e ekleniyor…",
         "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
+      },
+      "admin": {
+        "ask": "Yöneticinize sorun",
+        "asked": "Slack yöneticiniz bilgilendirildi.",
+        "check": "Yeniden kontrol et",
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
       }
     },
     "whoCanAsk": {
@@ -35826,6 +35836,7 @@
           "nestedWorkspaceFailed": "İç içe çalışma alanı kaldırılamadı",
           "workspaceMissing": "Çalışma alanı artık mevcut değil",
           "forceNeedsApproval": "Zorla silmeden önce onay gerekiyor",
+          "pairedServerUpdateRequired": "Eşleştirilmiş sunucunun güncellenmesi gerekiyor",
           "hostOwnerUnclear": "Ana makine sahibi belirsiz",
           "removalFailed": "Kaldırma başarısız oldu"
         }

@@ -3412,6 +3412,8 @@
           "cleanup": {
             "9d6e531da6": "L'espace de travail n'existe plus.",
             "changedSinceConfirmation": "L'espace de travail a changé après confirmation. Actualisez pour le passer en revue avant de le supprimer.",
+            "hostCollisionUpdateNamedServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour supprimer cet espace de travail en toute sécurité, mettez à jour Orca sur {{server}}.",
+            "hostCollisionUpdateServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour supprimer cet espace de travail en toute sécurité, mettez à jour Orca sur le serveur associé.",
             "hostCollision": "Erreur : cet espace de travail existe sur plusieurs hôtes au même chemin",
             "hostUnresolved": "Orca ne peut pas déterminer quel hôte possède cet espace de travail. Actualisez les projets et examinez-le à nouveau.",
             "gitStatusUnavailable": "Orca n'a pas pu vérifier le statut git de cet espace de travail. Réessayez, ou supprimez-le depuis la barre latérale propre à son hôte ou depuis la liste des projets.",
@@ -23786,6 +23788,8 @@
       "notices": {
         "contextCleared": "Contexte effacé",
         "compaction": "Contexte compacté",
+        "configurationWarning": "{{agent}} : avertissement de configuration. Voir les détails.",
+        "deprecationNotice": "{{agent}} : avis de dépréciation. Voir les détails.",
         "details": "Détails",
         "plan": "Plan",
         "historyRepaired": "Une partie de l'historique de ce chat n'a pas pu être chargée.",
@@ -35028,6 +35032,12 @@
         "continue": "Continuer dans Slack",
         "adding": "Ajout de {{name}} à Slack…",
         "ownApproval": "Slack demande une approbation séparée pour {{name}}."
+      },
+      "admin": {
+        "ask": "Demander à l’administrateur",
+        "asked": "Votre administrateur Slack a été prévenu.",
+        "check": "Revérifier",
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela."
       }
     },
     "whoCanAsk": {
@@ -36480,6 +36490,7 @@
           "nestedWorkspaceFailed": "Impossible de supprimer l'espace de travail imbriqué",
           "workspaceMissing": "L'espace de travail n'existe plus",
           "forceNeedsApproval": "Confirmation requise avant la suppression forcée",
+          "pairedServerUpdateRequired": "Le serveur associé doit être mis à jour",
           "hostOwnerUnclear": "Hôte propriétaire incertain",
           "removalFailed": "Échec de la suppression"
         },
