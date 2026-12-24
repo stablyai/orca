@@ -22,6 +22,7 @@ import { prepareRecipeVmEnvironmentCall } from '../pairing/recipe-vm-wake-gate'
 import { sendReconnectingWslHost } from '../pairing/wsl-host-reconnect-gate'
 import { resolveRemoteConnection } from '../pairing/runtime-remote-pairing'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+import { assertPinnedRuntime } from './runtime-restarting-error'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { assertMachineRelays, relayedRefusalForCli } from './relayed-wsl-route'
 import type { RelayedWslRoute } from './relayed-wsl-route-id'
@@ -60,6 +61,8 @@ export class RemoteRuntimeCompatGate {
     signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
+    /** Refuse, unsent, when the status read on the sending socket names another runtime. */
+    pinnedRuntimeId?: string | null | undefined
     /** `orca status` on a WSL host: a probe that never wakes or reconnects it. */
     statusProbe?: boolean
   }): Promise<RuntimeRpcResponse<TResult>> {
@@ -119,7 +122,13 @@ export class RemoteRuntimeCompatGate {
     args: Parameters<RemoteRuntimeCompatGate['send']>[0],
     connection: PairedRuntimeConnection
   ): Promise<RuntimeRpcResponse<TResult>> {
-    if (!args.requestSelection && (this.checked || args.method === 'status.get')) {
+    // A pinned call always takes the status-preflight path, checked or not: the pin is only
+    // as good as the status read on the socket that carries the call.
+    if (
+      !args.pinnedRuntimeId &&
+      !args.requestSelection &&
+      (this.checked || args.method === 'status.get')
+    ) {
       return args.transport.sendWebSocketRequest<TResult>(
         connection,
         args.method,
@@ -138,6 +147,7 @@ export class RemoteRuntimeCompatGate {
         if (response.ok === false) {
           throw new RuntimeRpcFailureError(response)
         }
+        assertPinnedRuntime(args.pinnedRuntimeId, response._meta.runtimeId)
         this.noteVerifiedStatus(response.result)
         this.recordUsage(connection, response._meta.runtimeId, response.result)
       },
@@ -185,7 +195,8 @@ export class RemoteRuntimeCompatGate {
     }
     const statusOnly = args.method === 'status.get' && !selection
     const call = { method: args.method, params: args.params, envelope: args.envelope }
-    if (this.relayedHostStatus && !selection && !statusOnly) {
+    // A pinned call re-reads the host's status instead of trusting the cached one.
+    if (this.relayedHostStatus && !args.pinnedRuntimeId && !selection && !statusOnly) {
       return await this.sendVetted<TResult>(args, connection, route, name, call)
     }
     const read = () => this.readRelayedHostStatus<TResult>(args, connection, route, name)
@@ -199,6 +210,10 @@ export class RemoteRuntimeCompatGate {
       // is a person's, so a cheap read wakes the host, and its status is read again.
       await this.sendVetted(args, connection, route, name, { method: RELAYED_WSL_WAKE_READ_METHOD })
       status = await read()
+    }
+    if (status.ok) {
+      // The pin names the relayed host, whose status this read just got — not the machine relaying to it.
+      assertPinnedRuntime(args.pinnedRuntimeId, status._meta.runtimeId)
     }
     if (statusOnly || status.ok === false) {
       if (status.ok === false && !statusOnly) {

@@ -23,6 +23,7 @@ export function botShareCreateDeps(
           rrule: schedule.rrule,
           dtstart: Date.now(),
           ...(schedule.timezone ? { timezone: schedule.timezone, timezoneExplicit: true } : {}),
+          ...(schedule.skipScheduleSpread ? { skipScheduleSpread: true } : {}),
           enabled: false
         },
         undefined,

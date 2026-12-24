@@ -46,6 +46,7 @@ export function buildAutomationEditDraft(automation: Automation): AutomationDraf
     customSchedule: hasCustomSchedule ? automation.rrule : '',
     savedSchedule: scheduled ? automation.rrule : null,
     missedRunGraceMinutes: String(automation.missedRunGraceMinutes),
+    skipScheduleSpread: automation.skipScheduleSpread ?? false,
     ...(automation.bot
       ? {
           savedBotAutomation: {

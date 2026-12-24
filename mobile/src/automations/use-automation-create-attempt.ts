@@ -13,6 +13,10 @@ import {
   type AutomationDraft
 } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
+import {
+  assertAutomationCreateRetryScheduleSpreadSupported,
+  type ScheduleSpreadSnapshotGuard
+} from './automation-schedule-spread-gate'
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
@@ -77,7 +81,8 @@ export function useAutomationCreateAttempt(
       targets: AutomationTargets,
       capabilities: readonly string[],
       current: () => boolean,
-      prepare?: () => Promise<AutomationDraft | null>
+      prepare?: () => Promise<AutomationDraft | null>,
+      snapshotGuard?: ScheduleSpreadSnapshotGuard
     ) => {
       if (attempt.current?.affirmed) {
         return
@@ -89,6 +94,14 @@ export function useAutomationCreateAttempt(
       const generation = client.getGeneration?.()
       const sameAuthority = () => current() && generation === client.getGeneration?.()
       const prepared = firstSubmission && prepare ? await prepare() : draft
+      if (!sameAuthority()) {
+        assertAutomationCreateRetryScheduleSpreadSupported(
+          attempt.current?.params ?? {},
+          prepared ?? draft,
+          capabilities,
+          false
+        )
+      }
       if (!prepared || !sameAuthority()) {
         return
       }
@@ -98,11 +111,35 @@ export function useAutomationCreateAttempt(
           targets,
           capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
             ? randomV4Uuid()
-            : undefined
+            : undefined,
+          capabilities,
+          snapshotGuard?.isCurrentSnapshot() ?? true
         ),
         draft: { ...draft }
       }
       attempt.current = submitted
+      try {
+        // A retry sends these cached params, not the current draft: gate what will actually go out.
+        assertAutomationCreateRetryScheduleSpreadSupported(
+          submitted.params,
+          prepared,
+          capabilities,
+          snapshotGuard?.isCurrentSnapshot() ?? true
+        )
+        await snapshotGuard?.assertSnapshotHostCurrent(
+          client,
+          submitted.params.skipScheduleSpread === true || prepared.skipScheduleSpread === true
+        )
+        if (!sameAuthority()) {
+          throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
+        }
+      } catch (failure) {
+        // A rejected first submission sent nothing; keeping its cached params would stale the retry.
+        if (firstSubmission) {
+          attempt.current = null
+        }
+        throw failure
+      }
       const sameAttempt = () => attempt.current === submitted && sameAuthority()
       let response: RpcResponse
       try {

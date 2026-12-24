@@ -65,6 +65,28 @@ describe('automationScheduleSpreadMs', () => {
   })
 })
 
+describe('opting out of the spread', () => {
+  it('returns zero when skipped, and the default spread when absent or false', () => {
+    const skipped = { id: 'auto-a', rrule: 'FREQ=HOURLY;BYMINUTE=0', dtstart: DTSTART }
+    for (let index = 0; index < 50; index += 1) {
+      expect(
+        automationScheduleSpreadMs(
+          { ...skipped, id: `auto-${index}`, skipScheduleSpread: true },
+          HOUR_START,
+          'UTC'
+        )
+      ).toBe(0)
+    }
+    const spreads = Array.from({ length: 50 }, (_, index) =>
+      automationScheduleSpreadMs({ ...skipped, id: `auto-${index}` }, HOUR_START, 'UTC')
+    )
+    expect(spreads.some((spread) => spread > 0)).toBe(true)
+    expect(
+      automationScheduleSpreadMs({ ...skipped, skipScheduleSpread: false }, HOUR_START, 'UTC')
+    ).toBe(automationScheduleSpreadMs(skipped, HOUR_START, 'UTC'))
+  })
+})
+
 describe('a run inside its start window', () => {
   it('shows its next run as now, never as past', () => {
     expect(shownNextRunAt(HOUR_START, HOUR_START + SCHEDULED_START_WINDOW_MS)).toBe(

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
-import { applyBotAgentSetupEdit, getBotTargetFlags } from './automation-bot-create'
+import { AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
+import {
+  applyBotAgentSetupEdit,
+  createBotAutomation,
+  getBotTargetFlags
+} from './automation-bot-create'
 
 describe('applyBotAgentSetupEdit', () => {
   it('refuses a Pi model without its provider, which Pi chats cannot select', () => {
@@ -111,5 +116,66 @@ describe('getBotTargetFlags', () => {
     )
 
     expect(resolved?.target).toEqual({ botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' })
+  })
+})
+
+describe('createBotAutomation schedule-spread pin', () => {
+  it('forwards the probed runtime id as preflightRuntimeId on automation.create', async () => {
+    const call = vi.fn(async (method: string) => {
+      if (method === 'bots.list') {
+        return {
+          id: 'request',
+          ok: true,
+          result: {
+            bots: [{ id: 'bot-1', name: 'ops-bot', agent: 'claude' }],
+            webhooks: false,
+            threadReplies: false
+          },
+          _meta: { runtimeId: 'bot-host-runtime' }
+        }
+      }
+      if (method === 'status.get') {
+        return {
+          id: 'request',
+          ok: true,
+          result: { capabilities: [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY] },
+          _meta: { runtimeId: 'bot-host-runtime' }
+        }
+      }
+      return {
+        id: 'request',
+        ok: true,
+        result: { automation: { id: 'automation-1' } },
+        _meta: { runtimeId: 'bot-host-runtime' }
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomation only calls client.call.
+    const client = { call } as unknown as RuntimeClient
+    const flags = new Map<string, string | boolean>([
+      ['bot', 'ops-bot'],
+      ['name', 'Nightly'],
+      ['prompt', 'Report'],
+      ['skip-schedule-spread', true]
+    ])
+    const resolved = await getBotTargetFlags(flags, client, undefined, { dtstart: 0 })
+    if (!resolved) {
+      throw new Error('bot target missing')
+    }
+    call.mockClear()
+
+    await createBotAutomation(
+      client,
+      flags,
+      resolved,
+      { rrule: 'FREQ=DAILY', dtstart: 0 },
+      undefined
+    )
+
+    expect(call.mock.calls.map(([method]) => method)).toEqual(['status.get', 'automation.create'])
+    expect(call).toHaveBeenCalledWith(
+      'automation.create',
+      expect.objectContaining({ skipScheduleSpread: true }),
+      { preflightRuntimeId: 'bot-host-runtime' }
+    )
   })
 })

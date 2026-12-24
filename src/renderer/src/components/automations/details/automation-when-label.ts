@@ -14,6 +14,22 @@ export type AutomationNextRunDisplay = {
   scheduledAt: number | null
 }
 
+export function formatAutomationGrace(minutes: number, t: Translate = translate): string {
+  if (minutes <= 0) {
+    return t('auto.components.automations.AutomationDetail.noGrace', 'No grace')
+  }
+  if (minutes < 60) {
+    return t('auto.components.automations.AutomationDetail.graceMinutes', '{{count}} minutes', {
+      count: minutes,
+      defaultValue_one: '{{count}} minute'
+    })
+  }
+  return t('auto.components.automations.AutomationDetail.graceHours', '{{count}} hours', {
+    count: minutes / 60,
+    defaultValue_one: '{{count}} hour'
+  })
+}
+
 /** How often a local automation runs, in the list and on its detail page. */
 export function automationCadenceLabel(
   automation: Automation,

@@ -4,6 +4,7 @@ import { AUTOMATION_HANDLERS } from './automations'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { applyAutomationLaunchSetupPatch } from '../../shared/automations/launch/automation-launch-setup'
 import { AutomationCreate } from '../../shared/rpc-contract/automations/automation-params'
+import { AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -80,7 +81,8 @@ describe('automations edit schedule flags', () => {
     await edit()
     expect(call).toHaveBeenCalledWith(
       'automation.update',
-      expect.objectContaining({ updates: expect.objectContaining(EVENT_ONLY_SCHEDULE) })
+      expect.objectContaining({ updates: expect.objectContaining(EVENT_ONLY_SCHEDULE) }),
+      { preflightRuntimeId: undefined }
     )
   })
 })
@@ -106,7 +108,8 @@ describe('automations edit --trigger', () => {
       'automation.update',
       expect.objectContaining({
         updates: expect.objectContaining({ rrule: 'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=0' })
-      })
+      }),
+      { preflightRuntimeId: undefined }
     )
   })
 })
@@ -137,7 +140,8 @@ describe('automations --prompt', () => {
     await create()
     expect(call).toHaveBeenCalledWith(
       'automation.create',
-      expect.objectContaining({ prompt: '  변경 사항 요약\n    다음 단계\n' })
+      expect.objectContaining({ prompt: '  변경 사항 요약\n    다음 단계\n' }),
+      { preflightRuntimeId: undefined }
     )
   })
 
@@ -177,6 +181,107 @@ describe('automations create --base-branch', () => {
 
     const createCall = call.mock.calls.find(([method]) => method === 'automation.create')
     expect(createCall?.[1]).toHaveProperty('baseBranch', expected)
+  })
+})
+
+describe('automations schedule spread flags', () => {
+  it('sends --skip-schedule-spread on create and --spread-schedule on edit', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: {
+        automation: { id: 'automation', workspaceMode: 'new_per_run', skipScheduleSpread: true },
+        owner: null,
+        capabilities: [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY]
+      },
+      _meta: { runtimeId: 'host' }
+    })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+
+    await AUTOMATION_HANDLERS['automations create']({
+      flags: new Map<string, string | boolean>([
+        ['name', 'Hourly'],
+        ['trigger', 'hourly'],
+        ['provider', 'codex'],
+        ['prompt', 'Check'],
+        ['skip-schedule-spread', true]
+      ]),
+      client,
+      cwd: '/unused',
+      json: true
+    })
+    const createCall = call.mock.calls.find(([method]) => method === 'automation.create')
+    expect(createCall?.[1]).toMatchObject({ skipScheduleSpread: true })
+    expect(createCall?.[2]).toEqual({ preflightRuntimeId: 'host' })
+
+    await AUTOMATION_HANDLERS['automations edit']({
+      flags: new Map<string, string | boolean>([
+        ['id', 'automation'],
+        ['spread-schedule', true]
+      ]),
+      client,
+      cwd: '/unused',
+      json: true
+    })
+    expect(call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        updates: expect.objectContaining({ skipScheduleSpread: false })
+      }),
+      { preflightRuntimeId: 'host' }
+    )
+  })
+
+  it('refuses both spread switches on edit before any runtime call', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+
+    await expect(
+      AUTOMATION_HANDLERS['automations edit']({
+        flags: new Map<string, string | boolean>([
+          ['id', 'automation'],
+          ['skip-schedule-spread', true],
+          ['spread-schedule', true]
+        ]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('refuses --skip-schedule-spread create on a host without the capability, without creating', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: {
+        capabilities: [],
+        automation: { id: 'automation', workspaceMode: 'new_per_run' }
+      },
+      _meta: { runtimeId: 'host' }
+    })
+
+    await expect(
+      AUTOMATION_HANDLERS['automations create']({
+        flags: new Map<string, string | boolean>([
+          ['name', 'Hourly'],
+          ['trigger', 'hourly'],
+          ['provider', 'codex'],
+          ['prompt', 'Check'],
+          ['skip-schedule-spread', true]
+        ]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('scheduled time')
+    })
+    expect(call.mock.calls.some(([method]) => method === 'automation.create')).toBe(false)
   })
 })
 

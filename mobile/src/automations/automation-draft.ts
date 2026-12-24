@@ -16,6 +16,8 @@ import {
 import { acceptsAutomationDraftSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-input-gate'
 import { isValidAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-parsing'
 import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '../../../src/shared/automations/launch/automation-precheck'
+import { automationDraftEditableFields } from './automation-draft-fields'
+import { assertAutomationDraftScheduleSpreadSupported } from './automation-schedule-spread-gate'
 
 export type AutomationDraft = {
   targetEdited?: boolean
@@ -38,6 +40,7 @@ export type AutomationDraft = {
   precheckCommand: string
   precheckTimeout: string
   grace: string
+  skipScheduleSpread: boolean
 }
 
 export function newAutomationDraft(current?: MobileAutomation): AutomationDraft {
@@ -59,7 +62,8 @@ export function newAutomationDraft(current?: MobileAutomation): AutomationDraft 
     extraAgentArgs: current?.extraAgentArgs ?? '',
     precheckCommand: current?.precheck?.command ?? '',
     precheckTimeout: String(current?.precheck?.timeoutSeconds ?? 60),
-    grace: String(current?.missedRunGraceMinutes ?? 720)
+    grace: String(current?.missedRunGraceMinutes ?? 720),
+    skipScheduleSpread: current?.skipScheduleSpread ?? false
   }
 }
 
@@ -70,9 +74,8 @@ export function automationDraftEdits(
 ): Partial<AutomationDraft> | null {
   const before = new Map(Object.entries(original))
   const edits = Object.entries(draft).filter(([key, value]) => value !== before.get(key))
-  return edits.some(([key]) => key !== 'targetEdited' && key !== 'setupDecisionEdited')
-    ? Object.fromEntries(edits)
-    : null
+  const changed = edits.some(([key]) => key !== 'targetEdited' && key !== 'setupDecisionEdited')
+  return changed ? Object.fromEntries(edits) : null
 }
 
 export function automationDraftChanged(original: AutomationDraft, draft: AutomationDraft): boolean {
@@ -82,10 +85,8 @@ export function automationDraftChanged(original: AutomationDraft, draft: Automat
 // The host checks arguments for an agent or surface this build doesn't know.
 function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
   const { agentId, surface } = draft
-  if (
-    isTuiAgent(agentId) &&
-    (surface === undefined || surface === 'chat' || surface === 'terminal')
-  ) {
+  const surfaceKnown = surface === undefined || surface === 'chat' || surface === 'terminal'
+  if (isTuiAgent(agentId) && surfaceKnown) {
     assertAutomationExtraAgentArgs({ ...draft, agentId, surface })
   }
 }
@@ -175,34 +176,12 @@ export function validateAutomationDraft(
   return null
 }
 
-function editableFields(draft: AutomationDraft): UpdateFields {
-  return {
-    name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
-    // A saved agent this build doesn't know is never written back.
-    ...(isTuiAgent(draft.agentId) ? { agentId: draft.agentId } : {}),
-    rrule: draft.rrule,
-    timezone: draft.timezone,
-    baseBranch: draft.baseBranch || null,
-    setupDecision: draft.setupDecision,
-    ...(draft.setupDecision === 'run' && draft.setupTrustHash
-      ? { setupTrustHash: draft.setupTrustHash }
-      : {}),
-    reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession,
-    extraAgentArgs: draft.extraAgentArgs,
-    precheck: draft.precheckCommand.trim()
-      ? { command: draft.precheckCommand, timeoutSeconds: Number(draft.precheckTimeout) }
-      : null,
-    missedRunGraceMinutes: Number(draft.grace)
-  }
-}
-
 export function automationDraftPatch(
   draft: AutomationDraft,
   original: AutomationDraft
 ): UpdateFields {
-  const fields: Record<string, unknown> = editableFields(draft)
-  const before: Record<string, unknown> = editableFields(original)
+  const fields: Record<string, unknown> = automationDraftEditableFields(draft)
+  const before: Record<string, unknown> = automationDraftEditableFields(original)
   // The host keeps the saved pin unless a write names the decision, so a re-decided save always names it.
   const patch: UpdateFields = automationSetupRedecided(draft, original)
     ? {
@@ -265,15 +244,18 @@ function automationTarget(draft: AutomationDraft, targets: AutomationTargets): A
 export function automationCreateParams(
   draft: AutomationDraft,
   targets: AutomationTargets,
-  creationKey?: string
+  creationKey?: string,
+  capabilities: readonly string[] = [],
+  snapshotCurrent = true
 ): RpcSendParams<'automation.create'> {
+  assertAutomationDraftScheduleSpreadSupported(draft, capabilities, { snapshotCurrent })
   const target = automationTarget(draft, targets)
   // A new automation's agent picker only offers agents this build knows.
   if (!isTuiAgent(draft.agentId)) {
     throw new AutomationDraftValidationError('project')
   }
   return {
-    ...automationCreateLaunchFields(draft.surface, editableFields(draft)),
+    ...automationCreateLaunchFields(draft.surface, automationDraftEditableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
     prompt: draft.prompt.trim(),
@@ -293,8 +275,14 @@ export function automationUpdateParams(
   id: string,
   draft: AutomationDraft,
   original: AutomationDraft,
-  targets: AutomationTargets
+  targets: AutomationTargets,
+  capabilities: readonly string[],
+  snapshotCurrent = true
 ): Pick<RpcSendParams<'automation.update'>, 'id' | 'updates' | 'destination'> {
+  assertAutomationDraftScheduleSpreadSupported(draft, capabilities, {
+    snapshotCurrent,
+    previousSkipScheduleSpread: original.skipScheduleSpread
+  })
   const updates = automationDraftPatch(draft, original)
   if (
     !draft.targetEdited &&

@@ -9655,6 +9655,8 @@
       "timeoutMinutes": "{{count}} min",
       "timeoutSeconds": "{{count}} sec",
       "catchUp": "Catch up missed runs",
+      "startAtScheduledTime": "Start at scheduled time",
+      "scheduleSpreadOptOutUpdateRequired": "Update Orca on this host to start an automation at its scheduled time instead of spreading it.",
       "baseBranch": "Base branch",
       "defaultBranch": "Default",
       "setupScript": "Setup script",

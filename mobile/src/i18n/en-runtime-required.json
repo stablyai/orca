@@ -192,7 +192,8 @@
       "catchUpHours_one": "Within {{count}} hour",
       "catchUpHours_other": "Within {{count}} hours",
       "catchUpMinutes_one": "Within {{count}} minute",
-      "catchUpMinutes_other": "Within {{count}} minutes"
+      "catchUpMinutes_other": "Within {{count}} minutes",
+      "scheduleSpreadOptOutUpdateRequired": "Update Orca on this host to start an automation at its scheduled time instead of spreading it."
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",

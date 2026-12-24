@@ -9,7 +9,13 @@ import type { BotController } from './bot-controller'
 import { botHomeFolder, type BotHomeFilesystem } from './bot-home'
 import { changeBotToolServers } from './bot-tools-file'
 
-export type BotPackageSchedule = { name: string; prompt: string; rrule: string; timezone?: string }
+export type BotPackageSchedule = {
+  name: string
+  prompt: string
+  rrule: string
+  timezone?: string
+  skipScheduleSpread?: boolean
+}
 
 /** What the bot has that its owner still sets up; its first turn offers each as the work needs it. */
 export type BotPackageSetup = {

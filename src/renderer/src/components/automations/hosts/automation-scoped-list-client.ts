@@ -1,8 +1,7 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callAuthority } from './automation-authority-call'
+import { updateFenced } from './automation-fenced-update'
 import type {
   Automation,
   AutomationCreateInput,
@@ -27,18 +26,15 @@ import type {
   AutomationDestination,
   AutomationOwnerPrecondition
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
-import {
-  toRuntimeAutomationCreateInput,
-  toRuntimeAutomationUpdateInput
-} from './automation-host-client'
+import { toRuntimeAutomationCreateInput } from './automation-host-client'
 import {
   assertAuthorityCapability,
+  getConfirmedAutomationRuntimeId,
   prepareAutomationLaunchSetup,
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
   AutomationHostScopeUnsupportedError,
-  rethrowRerunError,
-  REQUEST_TIMEOUT_MS
+  rethrowRerunError
 } from './automation-capability-probe'
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
@@ -57,12 +53,6 @@ export class AutomationListResponseError extends Error {
 export type ScopedAutomationList = AutomationListResult & {
   /** Rows dropped because their metadata was missing, duplicated, or scoped elsewhere. */
   invalidRows: number
-}
-
-function runtimeTarget(authority: AutomationAuthorityRef): RuntimeClientTarget {
-  return authority.kind === 'desktop'
-    ? { kind: 'local' }
-    : { kind: 'environment', environmentId: authority.environmentId }
 }
 
 function scopeSelector(owner: AutomationOwnerRef): AutomationListScopeSelector {
@@ -91,20 +81,6 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
           }
         : { kind: 'self' }
   }
-}
-
-async function callAuthority<TResult>(
-  authority: AutomationAuthorityRef,
-  method: RpcMethodName,
-  params: unknown
-): Promise<TResult> {
-  return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
-    timeoutMs: REQUEST_TIMEOUT_MS,
-    // Why: a same-id re-pair must invalidate this request instead of retargeting it.
-    ...(authority.kind === 'runtime'
-      ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
-      : {})
-  })
 }
 
 function validated(raw: unknown, selector: AutomationListScopeSelector): ScopedAutomationList {
@@ -220,25 +196,6 @@ export async function listAutomationRunsPageForOwner(
   return await listRunsPageFenced(owner.authority, automationId, ownerPrecondition(owner), options)
 }
 
-/** Share owned/orphan mutation transport and capability probing; only the fence precondition differs. */
-async function updateFenced(
-  authority: AutomationAuthorityRef,
-  id: string,
-  updates: AutomationUpdateInput,
-  expectedOwner: AutomationOwnerPrecondition,
-  destination?: AutomationDestination
-): Promise<Automation> {
-  await assertOwnerFencingSupported(authority)
-  const prepared = await prepareAutomationLaunchSetup(authority, updates)
-  const result = await callAuthority<{ automation: Automation }>(authority, 'automation.update', {
-    id,
-    updates: toRuntimeAutomationUpdateInput(prepared),
-    expectedOwner,
-    destination
-  })
-  return result.automation
-}
-
 async function deleteFenced(
   authority: AutomationAuthorityRef,
   id: string,
@@ -252,9 +209,17 @@ export async function updateAutomationForOwner(
   owner: AutomationOwnerRef,
   id: string,
   updates: AutomationUpdateInput,
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  currentSkipScheduleSpread?: boolean
 ): Promise<Automation> {
-  return await updateFenced(owner.authority, id, updates, ownerPrecondition(owner), destination)
+  return await updateFenced(
+    owner.authority,
+    id,
+    updates,
+    ownerPrecondition(owner),
+    destination,
+    currentSkipScheduleSpread
+  )
 }
 
 export async function deleteAutomationForOwner(
@@ -269,9 +234,17 @@ export async function updateOrphanAutomation(
   authority: AutomationAuthorityRef,
   id: string,
   updates: AutomationUpdateInput,
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  currentSkipScheduleSpread?: boolean
 ): Promise<Automation> {
-  return await updateFenced(authority, id, updates, ORPHAN_OWNER_PRECONDITION, destination)
+  return await updateFenced(
+    authority,
+    id,
+    updates,
+    ORPHAN_OWNER_PRECONDITION,
+    destination,
+    currentSkipScheduleSpread
+  )
 }
 
 export async function deleteOrphanAutomation(
@@ -334,10 +307,15 @@ export async function createAutomationForDestination(
   }
   const status = await assertOwnerFencingSupported(authority)
   // Why before create: a move is create-then-delete and must refuse before mutating anything.
-  const prepared = await prepareAutomationLaunchSetup(authority, input, status)
-  const result = await callAuthority<{ automation: Automation }>(authority, 'automation.create', {
-    ...toRuntimeAutomationCreateInput(prepared),
-    destination
-  })
+  const prepared = await prepareAutomationLaunchSetup(authority, input, { freshStatus: status })
+  const result = await callAuthority<{ automation: Automation }>(
+    authority,
+    'automation.create',
+    {
+      ...toRuntimeAutomationCreateInput(prepared),
+      destination
+    },
+    input.skipScheduleSpread === true ? getConfirmedAutomationRuntimeId(authority, true) : undefined
+  )
   return result.automation
 }

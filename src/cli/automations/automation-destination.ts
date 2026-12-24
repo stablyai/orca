@@ -1,5 +1,6 @@
 // Capture the authority's SSH generation so it can reject removed or re-registered targets at write time.
 
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   Automation,
   AutomationCreateInput
@@ -20,10 +21,7 @@ import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime
 import { RuntimeClient } from '../runtime/client'
 import { fetchSshTargetSummaries } from '../hosts/host-selector-alternatives'
 import { callerChat } from './automation-caller-chat'
-import {
-  assertAutomationFieldsSupported,
-  readAutomationHostCapabilities
-} from './automation-host-support'
+import { assertAutomationFieldsSupported } from './automation-host-support'
 
 /** Empty selectors mean the execution host cannot change. */
 export type AutomationDestinationTarget = { repo?: string; workspace?: string }
@@ -150,20 +148,21 @@ export async function createRepoAutomation(
   target: AutomationDestinationTarget,
   create: AutomationCreateParams
 ) {
-  const clientCapabilities = await assertAutomationFieldsSupported(client, create)
   const { writer, params } = await routeAutomationCreate(client, target, create)
-  const writerCapabilities =
-    writer === client ? clientCapabilities : await assertAutomationFieldsSupported(writer, create)
+  const status = await writer.call<RuntimeStatus>('status.get')
+  const preflightRuntimeId = await assertAutomationFieldsSupported(writer, create, status)
   // The host rejects requests that combine a launch patch with legacy extra arguments.
   const useTerminalPatch =
     !hasExtraAgentArgs(create.extraAgentArgs) &&
-    (writerCapabilities ?? (await readAutomationHostCapabilities(writer))).includes(
-      AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY
-    )
+    (status.result.capabilities ?? []).includes(AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY)
   const { extraAgentArgs: _blank, ...rest } = params
   // The caller's chat lives on this client's host, so only a local write names it.
-  return writer.call<{ automation: Automation }>('automation.create', {
-    ...(useTerminalPatch ? { ...rest, launchSetupPatch: { surface: 'terminal' } } : params),
-    ...(writer === client ? callerChat() : {})
-  })
+  return writer.call<{ automation: Automation }>(
+    'automation.create',
+    {
+      ...(useTerminalPatch ? { ...rest, launchSetupPatch: { surface: 'terminal' } } : params),
+      ...(writer === client ? callerChat() : {})
+    },
+    { preflightRuntimeId }
+  )
 }

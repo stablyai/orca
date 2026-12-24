@@ -30760,6 +30760,19 @@
       "listSkippedTitle": "The last run skipped setup because its branch's orca.yaml setup commands changed. Review them from the actions menu."
     },
     "once": "Once",
+    "scheduleSpread": {
+      "label": "Schedule spread",
+      "helpLabel": "Schedule spread help",
+      "help": "Orca spreads hourly and daily runs up to 3 minutes past their scheduled time so many automations do not start at once. Choose On time to start on the first scheduler check at or after the scheduled time instead; a busy host can still delay the run.",
+      "spread": "Spread (default)",
+      "onTime": "On time",
+      "detailSkipped": "On time (no spread)",
+      "detailDefault": "Spread a few minutes (default)",
+      "moveMismatch": "The destination automation does not match the changes you saved, so the original was kept. Try again."
+    },
+    "scheduleSpreadOptOut": {
+      "hostUpdateRequired": "Update Orca on this host to start an automation at its scheduled time instead of spreading it."
+    },
     "botTarget": {
       "chat": "{{name}}'s Chat",
       "runsIn": "Runs in",

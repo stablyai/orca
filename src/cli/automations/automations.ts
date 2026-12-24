@@ -3,7 +3,6 @@ import type {
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,
@@ -37,8 +36,7 @@ import {
   readAutomationRunsPage
 } from './automation-runs-paging'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
-import { getExplicitTarget } from './automation-target-flags'
+import { getExplicitTarget, resolveDefaultTarget } from './automation-target-flags'
 import {
   getBaseBranchFlag,
   getEnabledFlag,
@@ -46,6 +44,7 @@ import {
   getProviderFlag,
   getReuseSessionFlag,
   getScheduleFlag,
+  getSkipScheduleSpreadFlag,
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
@@ -81,32 +80,12 @@ type AutomationUpdateParams = AutomationUpdateInput & {
   workspace?: string
 }
 
-async function resolveDefaultTarget(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  client: Parameters<CommandHandler>[0]['client']
-): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
-  const target = await getExplicitTarget(flags, cwd, client)
-  if (target.repo || target.workspace || client.isRemote) {
-    return target
-  }
-  try {
-    return { workspace: await resolveCurrentWorktreeSelector(cwd, client, 'workspace') }
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
-      throw error
-    }
-    return {}
-  }
-}
-
 // Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
 async function resolveAutomationMutationState(
   client: Parameters<CommandHandler>[0]['client'],
   id: string
 ): Promise<AutomationShowPayload> {
-  const result = await client.call<AutomationShowPayload>('automation.show', { id })
-  return result.result
+  return (await client.call<AutomationShowPayload>('automation.show', { id })).result
 }
 
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
@@ -157,6 +136,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
+      skipScheduleSpread: getSkipScheduleSpreadFlag(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
@@ -178,7 +158,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const setupDecision = getAutomationSetupFlag(flags)
     const target = await getExplicitTarget(flags, cwd, client)
     // `--trigger none` on edit leaves only the automation's events to start it.
-    const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
     const botEdits = getBotTargetEditFlags(flags)
@@ -201,17 +180,21 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
+      skipScheduleSpread: getSkipScheduleSpreadFlag(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...(on ? { on } : {}),
       ...(once ? { once } : {}),
-      ...schedule
+      ...getScheduleFlag(flags, { allowEventOnly: true })
     } satisfies AutomationUpdateParams
-    await assertAutomationFieldsSupported(client, updates)
     const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
       client,
       id
     )
+    const preflightRuntimeId = await assertAutomationFieldsSupported(client, {
+      ...updates,
+      currentSkipScheduleSpread: current.skipScheduleSpread
+    })
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     assertAutomationSetupMode(
       setupDecision,
@@ -223,21 +206,27 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         ? await findBot(client, current.bot.botId)
         : undefined
     const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
+    const editedUpdates = {
+      ...updates,
+      ...(precheck !== undefined ? { precheck } : {}),
+      ...(bot ? { bot } : {})
+    }
     // Owner fencing covers the source host; moves must fence the destination too.
-    const destination = await resolveAutomationDestination(client, target)
-    const result = await client.call<{ automation: Automation }>('automation.update', {
-      id,
-      ...(expectedOwner ? { expectedOwner } : {}),
-      ...(destination ? { destination } : {}),
-      // A setup choice that relies on the current mode must not land after a switch to existing.
-      ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
-      updates: {
-        ...updates,
-        ...(precheck !== undefined ? { precheck } : {}),
-        ...(bot ? { bot } : {})
+    const result = await client.call<{ automation: Automation }>(
+      'automation.update',
+      {
+        id,
+        ...(expectedOwner ? { expectedOwner } : {}),
+        destination: await resolveAutomationDestination(client, target),
+        // A setup choice that relies on the current mode must not land after a switch to existing.
+        ...(setupDecision && !updates.workspaceMode
+          ? { expectedWorkspaceMode: 'new_per_run' }
+          : {}),
+        updates: editedUpdates,
+        ...callerChat()
       },
-      ...callerChat()
-    })
+      { preflightRuntimeId }
+    )
     printSavedAutomation(result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.

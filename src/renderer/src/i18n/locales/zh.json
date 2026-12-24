@@ -30513,6 +30513,19 @@
       "listSkipped": "已跳过设置",
       "listSkippedTitle": "由于分支的 orca.yaml 设置命令已更改，上次运行跳过了设置。请从操作菜单中审查"
     },
+    "scheduleSpread": {
+      "label": "计划错峰启动",
+      "helpLabel": "计划错峰启动帮助",
+      "help": "Orca 会将每小时和每天的运行在计划时间后最多错峰 3 分钟启动，以免多个自动化同时开始。选择“按时开始”后，运行将在计划时间或之后的第一次调度检查时开始；主机繁忙时仍可能延迟。",
+      "spread": "错峰（默认）",
+      "onTime": "按时开始",
+      "detailSkipped": "按时开始（不错峰）",
+      "detailDefault": "错峰几分钟（默认）",
+      "moveMismatch": "目标自动化与您保存的更改不一致，因此已保留原自动化。请重试。"
+    },
+    "scheduleSpreadOptOut": {
+      "hostUpdateRequired": "请更新此主机上的 Orca，以便自动化按计划时间开始，而不是错峰启动。"
+    },
     "botTarget": {
       "chat": "{{name}} 的聊天",
       "runsIn": "运行位置",

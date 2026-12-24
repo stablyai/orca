@@ -142,7 +142,10 @@ export const AUTOMATION_METHODS = [
         : await context.runtime.createAutomation(input)
       recordAutomationSavedCard(caller, 'created', automation)
       return {
-        automation: automationForClient(automation, context),
+        automation: {
+          ...automationForClient(automation, context),
+          skipScheduleSpread: automation.skipScheduleSpread ?? false
+        },
         ...(await triggerOmissions(context, [automation]))
       }
     }

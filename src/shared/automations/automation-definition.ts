@@ -92,6 +92,8 @@ export type Automation = {
    * captured at creation: a server keeps it, a desktop follows its own clock. Older peers omit it.
    */
   timezoneExplicit?: boolean
+  /** Start on the first tick at or after each nominal time, with no spread delay. Absent: spread (default). */
+  skipScheduleSpread?: boolean
   rrule: string
   dtstart: number
   enabled: boolean
@@ -130,6 +132,8 @@ export type AutomationCreateInput = {
   reuseSession?: boolean
   timezone: string
   timezoneExplicit?: boolean
+  /** Start on the first tick at or after each nominal time, with no spread delay. Absent: spread (default). */
+  skipScheduleSpread?: boolean
   rrule: string
   dtstart: number
   enabled?: boolean
@@ -159,6 +163,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'reuseSession'
     | 'timezone'
     | 'timezoneExplicit'
+    | 'skipScheduleSpread'
     | 'rrule'
     | 'dtstart'
     | 'enabled'

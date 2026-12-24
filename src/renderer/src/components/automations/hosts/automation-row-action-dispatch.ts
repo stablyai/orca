@@ -111,7 +111,8 @@ export async function dispatchAutomationUpdate(
   updates: AutomationUpdateInput,
   legacy: () => Promise<Automation>,
   action: AutomationRowAction = 'toggle',
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  currentSkipScheduleSpread?: boolean
 ): Promise<AutomationDispatchResult<Automation>> {
   return await dispatch(
     context,
@@ -123,7 +124,8 @@ export async function dispatchAutomationUpdate(
         capturedAutomationOwner(context.capturedOwners, row.rowKey).authority ?? context.authority,
         row.automationId,
         updates,
-        destination
+        destination,
+        currentSkipScheduleSpread
       ),
     legacy
   )

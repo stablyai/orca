@@ -15,10 +15,13 @@ export const SCHEDULED_START_WINDOW_MS = MAX_SCHEDULE_SPREAD_MS + 60 * 1000
  * is the zone its schedule is read in (undefined: this host's clock), as for its occurrences.
  */
 export function automationScheduleSpreadMs(
-  automation: Pick<Automation, 'id' | 'rrule' | 'dtstart'>,
+  automation: Pick<Automation, 'id' | 'rrule' | 'dtstart' | 'skipScheduleSpread'>,
   occurrence: number,
   timezone: string | undefined
 ): number {
+  if (automation.skipScheduleSpread) {
+    return 0
+  }
   let gapMs: number
   try {
     gapMs =

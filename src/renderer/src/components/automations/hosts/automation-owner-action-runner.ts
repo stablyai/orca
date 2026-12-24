@@ -164,12 +164,13 @@ export async function updateOwnedAutomation(
   authority: AutomationAuthorityRef,
   id: string,
   updates: AutomationUpdateInput,
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  currentSkipScheduleSpread?: boolean
 ): Promise<AutomationActionResult<Automation>> {
   return await attempt(
     availability,
-    (owner) => updateAutomationForOwner(owner, id, updates, destination),
-    () => updateOrphanAutomation(authority, id, updates, destination)
+    (owner) => updateAutomationForOwner(owner, id, updates, destination, currentSkipScheduleSpread),
+    () => updateOrphanAutomation(authority, id, updates, destination, currentSkipScheduleSpread)
   )
 }
 
@@ -244,6 +245,32 @@ export async function listOwnedAutomationRunsPage(
     (owner) => listAutomationRunsPageForOwner(owner, automationId, options),
     () => listOrphanAutomationRunsPage(authority, automationId, options)
   )
+}
+
+export {
+  movedAutomationCopyCarriesRequest,
+  movedAutomationCopyRequestUpdates
+} from './automation-move-copy'
+
+/** Apply a move's requested payload to its idempotent destination copy; null when it did not take. */
+export async function reconcileMovedAutomationCopy(
+  authority: AutomationAuthorityRef,
+  destination: AutomationDestination,
+  copy: Pick<Automation, 'id' | 'skipScheduleSpread'>,
+  updates: AutomationUpdateInput
+): Promise<Automation | null> {
+  try {
+    const updated = await updateAutomationForOwner(
+      { authority, selector: destination.selector },
+      copy.id,
+      updates,
+      destination,
+      copy.skipScheduleSpread
+    )
+    return updated ?? null
+  } catch {
+    return null
+  }
 }
 
 /** Create is destination-keyed rather than owner-keyed: the row does not exist yet. */

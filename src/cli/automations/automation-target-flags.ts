@@ -6,7 +6,10 @@ import type { ProjectHostSetup } from '../../shared/project/project-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
+import {
+  getOptionalWorktreeSelector,
+  resolveCurrentWorktreeSelector
+} from '../workspace-selection/workspace-selector'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -41,6 +44,25 @@ export async function getExplicitTarget(
   }
   const workspace = await getOptionalWorktreeSelector(flags, 'workspace', cwd, client)
   return { repo, workspace }
+}
+
+export async function resolveDefaultTarget(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  client: Parameters<CommandHandler>[0]['client']
+): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
+  const target = await getExplicitTarget(flags, cwd, client)
+  if (target.repo || target.workspace || client.isRemote) {
+    return target
+  }
+  return resolveCurrentWorktreeSelector(cwd, client, 'workspace')
+    .then((workspace) => ({ workspace }))
+    .catch((error) => {
+      if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
+        throw error
+      }
+      return {}
+    })
 }
 
 function buildAutomationRunContextFromSetup(setup: ProjectHostSetup): WorkspaceRunContext {

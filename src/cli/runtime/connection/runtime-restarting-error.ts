@@ -60,6 +60,15 @@ export function runtimeRestartedSincePreflightError(): RuntimeClientError {
   )
 }
 
+export function assertPinnedRuntime(
+  pinnedRuntimeId: string | null | undefined,
+  runtimeId: string
+): void {
+  if (pinnedRuntimeId && runtimeId !== pinnedRuntimeId) {
+    throw runtimeRestartedSincePreflightError()
+  }
+}
+
 /** No nextSteps, so the CLI adds its plain "Orca isn't running right now" guidance. */
 export function runtimeNotRunningError(): RuntimeClientError {
   return new RuntimeClientError(

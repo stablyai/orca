@@ -1,5 +1,7 @@
 import type { Translate } from '../i18n/mobile-i18n'
 import { matchAutomationOwnerConflict } from '../../../src/shared/automations/ownership/automation-owner-conflict'
+import { AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE } from '../../../src/shared/automations/automation-runtime-capabilities'
+import { AutomationScheduleSpreadUpdateRequiredError } from './automation-schedule-spread-gate'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 
 export const AUTOMATION_OUTCOME_UNKNOWN =
@@ -118,6 +120,12 @@ export function automationErrorMessage(error: unknown, t: Translate): string {
     return t(
       'automations.mobile.agentDiscoveryUnavailable',
       'Agent discovery is unavailable for this project host. Saved agent choices are preserved.'
+    )
+  }
+  if (error instanceof AutomationScheduleSpreadUpdateRequiredError) {
+    return t(
+      'automations.mobile.scheduleSpreadOptOutUpdateRequired',
+      AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
     )
   }
   const refusal = automationUpdateRefusal(error)
