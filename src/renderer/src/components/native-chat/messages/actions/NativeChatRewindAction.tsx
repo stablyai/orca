@@ -6,14 +6,19 @@ import type { NativeChatRewindSurface } from './use-native-chat-rewind-host'
 
 export function NativeChatRewindAction({
   itemId,
-  rewind
+  rewind,
+  beforeCompaction
 }: {
   itemId: string
   rewind: NativeChatRewindSurface
+  /** `itemId` is a compaction's command message: the action undoes that compaction. */
+  beforeCompaction?: boolean
 }) {
   const t = useTranslate()
   const confirm = useNativeChatRewindConfirm()
-  const label = t('components.native-chat.rewind.action', 'Rewind to here')
+  const label = beforeCompaction
+    ? t('components.native-chat.rewind.compaction.action', 'Rewind to before compaction')
+    : t('components.native-chat.rewind.action', 'Rewind to here')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -25,7 +30,7 @@ export function NativeChatRewindAction({
           aria-disabled={Boolean(rewind.disabledReason)}
           onClick={() => {
             if (!rewind.disabledReason) {
-              void rewind.request(itemId, confirm)
+              void rewind.request(itemId, confirm, beforeCompaction)
             }
           }}
         >

@@ -8,6 +8,7 @@ import {
   agentSessionContextFloorSequence,
   isAgentSessionContextClear
 } from '../../conversation-context/agent-session-context-clear'
+import { isAgentSessionCompactionRow } from '../../conversation-context/agent-session-compaction'
 
 /** User messages past `floor` the host can rewind to; a native rewind needs each message's provider id. */
 export function agentSessionRewindTargetIds(
@@ -23,6 +24,13 @@ export function agentSessionRewindTargetIds(
   const openers = turnOpeners(items)
   const openerFor = (turn: string): string | undefined => openers.get(turn)
   const keys = savedRewindKeys(submissions)
+  // Codex names no user item for `/compact`: its command turn's provider turn is the boundary.
+  const claimed = new Set(
+    items.flatMap((item) => {
+      const turn = readAgentJournalTurn(item.body)
+      return turn?.providerTurnId && turn.userItemId ? [turn.userItemId] : []
+    })
+  )
   return new Set(
     items
       .filter(
@@ -31,9 +39,37 @@ export function agentSessionRewindTargetIds(
           isAgentSessionRewindTarget(item, openerFor) &&
           (portable
             ? !keys.omitted.has(item.itemId)
-            : !keys.hasSubmission(item.itemId) || keys.nativeIdentity(item.itemId) !== null)
+            : !keys.hasSubmission(item.itemId) ||
+              keys.nativeIdentity(item.itemId) !== null ||
+              (isCompactCommand(item) && claimed.has(item.itemId)))
       )
       .map((item) => item.itemId)
+  )
+}
+
+function isCompactCommand(item: AgentJournalRenderItem): boolean {
+  return item.body.kind === 'message' && item.body.command?.name === 'compact'
+}
+
+/** Finished compaction rows a command ran (`/compact`, or Orca's idle one), each with that command's
+ *  message: rewinding the message returns the chat to just before the compaction. An automatic
+ *  compaction sits inside a prompt's turn, which rewind only takes whole, so it gets none. */
+export function agentSessionCompactionRewindTargets(
+  items: readonly AgentJournalRenderItem[],
+  eligible: ReadonlySet<string>
+): ReadonlyMap<string, string> {
+  const openers = turnOpeners(items)
+  const commands = new Set(items.filter(isCompactCommand).map((item) => item.itemId))
+  return new Map(
+    items.flatMap((item) => {
+      if (!isAgentSessionCompactionRow(item.body) || item.turnScope?.kind !== 'turn') {
+        return []
+      }
+      const command = openers.get(item.turnScope.turnItemId)
+      return command && commands.has(command) && eligible.has(command)
+        ? [[item.itemId, command] as const]
+        : []
+    })
   )
 }
 

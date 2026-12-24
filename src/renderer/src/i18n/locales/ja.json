@@ -23226,7 +23226,13 @@
         "unavailableNoCheckpoint": "このメッセージのファイルスナップショットは保存されていません。",
         "unavailableExpired": "このメッセージのファイルスナップショットは利用できなくなっています。",
         "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
-        "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。"
+        "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。",
+        "compaction": {
+          "action": "圧縮前に巻き戻す",
+          "title": "圧縮前に巻き戻しますか?",
+          "description": "圧縮とそれ以降のやり取りを破棄します。チャットは圧縮前の完全な会話から続行します。",
+          "restoreFilesDescription": "既定ではオフです。圧縮以降の Agent および手動によるすべてのファイル編集を元に戻します。"
+        }
       },
       "visualUnavailable": "ビジュアライゼーションを利用できません",
       "visualImageNotFound": "画像が見つかりません",

@@ -12,6 +12,7 @@ import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { splitTranscriptStreamLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { claudeSessionIdForRewind } from '../structured/lifecycle/claude-structured-session-id'
+import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
 import { materializeClaudeRewindTranscript } from './claude-rewind-transcript'
 
 type TranscriptUserRow = {
@@ -46,9 +47,15 @@ export function isLocalCommandCaveatRow(row: Record<string, unknown>): boolean {
   )
 }
 
+function isCompactCommandRow(row: TranscriptUserRow): boolean {
+  const content = claudeRecord(row.message)?.content
+  return typeof content === 'string' && content.startsWith('<command-name>/compact</command-name>')
+}
+
 /**
  * Rewind cuts at the prompt's parent, skipping a local command's caveat so the next prompt isn't
- * read as that command. Null for the first prompt, undefined if not found.
+ * read as that command. A `/compact` saves its boundary and summary ahead of its own row, so it
+ * cuts at the row the boundary continues. Null for the first prompt, undefined if not found.
  */
 export async function readClaudePromptParentUuid(input: {
   providerSessionId: string
@@ -63,9 +70,12 @@ export async function readClaudePromptParentUuid(input: {
   }
   // Claude appends a local command's caveat before the command row, so one pass sees it first.
   const caveatParents = new Map<string, string | null>()
+  // The newest boundary's own rows (summary, attachments, caveat), until the agent answers again.
+  let compaction: { before: string | null; rows: Set<unknown> } | null = null
   for await (const { line } of splitTranscriptStreamLines(createReadStream(path))) {
     const mayBeCaveat = line.includes(LOCAL_COMMAND_CAVEAT_OPEN)
-    if (!mayBeCaveat && !line.includes(input.promptUuid)) {
+    const mayBeBoundary = line.includes('"compact_boundary"')
+    if (!compaction && !mayBeBoundary && !mayBeCaveat && !line.includes(input.promptUuid)) {
       continue
     }
     let row: unknown
@@ -74,11 +84,23 @@ export async function readClaudePromptParentUuid(input: {
     } catch {
       continue
     }
+    const entry = claudeRecord(row)
+    if (entry?.type === 'system' && entry.subtype === 'compact_boundary' && !entry.isSidechain) {
+      compaction = { before: claudeText(entry.logicalParentUuid), rows: new Set([entry.uuid]) }
+    } else if (entry?.type === 'assistant' && !entry.isSidechain) {
+      compaction = null
+    } else if (compaction && entry && compaction.rows.has(entry.parentUuid)) {
+      compaction.rows.add(entry.uuid)
+    }
     if (!isUserRow(row)) {
       continue
     }
     const parent = typeof row.parentUuid === 'string' && row.parentUuid ? row.parentUuid : null
     if (row.uuid === input.promptUuid) {
+      if (compaction?.rows.has(parent) && isCompactCommandRow(row)) {
+        // With no saved boundary parent, reject: the row's own parent would keep the compaction.
+        return compaction.before ?? undefined
+      }
       const caveatParent = parent ? caveatParents.get(parent) : undefined
       return caveatParent === undefined ? parent : caveatParent
     }

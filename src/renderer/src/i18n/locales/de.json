@@ -24132,7 +24132,13 @@
         "unavailableNoCheckpoint": "Für diese Nachricht wurde kein Datei-Snapshot gespeichert.",
         "unavailableExpired": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar.",
         "filesRestoreFailedAfterRewind": "Der Chat wurde zurückgesetzt, aber die Arbeitsbereichsdateien konnten nicht wiederhergestellt werden. Dateiänderungen auf dem Datenträger wurden behalten.",
-        "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten."
+        "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten.",
+        "compaction": {
+          "action": "Vor die Komprimierung zurücksetzen",
+          "title": "Vor die Komprimierung zurücksetzen?",
+          "description": "Verwirft die Komprimierung und alles danach. Der Chat wird mit der vollständigen Unterhaltung von davor fortgesetzt.",
+          "restoreFilesDescription": "Standardmäßig aus. Macht alle Dateiänderungen des Agenten und alle manuellen Änderungen seit der Komprimierung rückgängig."
+        }
       },
       "drop": {
         "messageTitle": "Ablegen, um Dateien an diese Nachricht anzuhängen",

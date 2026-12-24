@@ -24177,7 +24177,13 @@
         "unavailableNoCheckpoint": "此訊息未儲存檔案快照。",
         "unavailableExpired": "此訊息的檔案快照已無法使用。",
         "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",
-        "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。"
+        "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。",
+        "compaction": {
+          "action": "回溯到壓縮之前",
+          "title": "回溯到壓縮之前？",
+          "description": "捨棄本次壓縮及其之後的所有內容。聊天將以壓縮前的完整對話繼續。",
+          "restoreFilesDescription": "預設關閉。復原自壓縮以來代理程式和手動進行的所有檔案變更。"
+        }
       },
       "drop": {
         "messageTitle": "拖放以附加到此訊息",

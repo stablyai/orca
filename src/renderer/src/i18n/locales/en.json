@@ -24253,7 +24253,13 @@
         "unavailableNoCheckpoint": "No file snapshot was saved for this message.",
         "unavailableExpired": "The file snapshot for this message is no longer available.",
         "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
-        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
+        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk.",
+        "compaction": {
+          "action": "Rewind to before compaction",
+          "title": "Rewind to before compaction?",
+          "description": "Discard the compaction and everything after it. The chat continues with the full conversation from before it.",
+          "restoreFilesDescription": "Off by default. Undoes all agent and manual file edits made since the compaction."
+        }
       },
       "drop": {
         "messageTitle": "Drop to attach to this message",

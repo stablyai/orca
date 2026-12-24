@@ -1,4 +1,7 @@
+import { useContext } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
+import { NativeChatRewindContext } from '../actions/native-chat-rewind-context'
 import { nativeChatCompactionSizes } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { NativeChatCompactionRow } from './NativeChatCompactionRow'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
@@ -43,12 +46,16 @@ function compactionSizesText(
 /** A finished compaction with the sizes its provider reported, or the one that failed and why. */
 export function NativeChatCompactionNotice({
   look,
-  agentName
+  agentName,
+  rowId
 }: {
   look: Extract<NativeChatNoticeLook, { kind: 'compaction' }>
   agentName?: string
+  rowId?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const rewind = useContext(NativeChatRewindContext)
+  const commandId = rowId ? rewind?.compactionTargets?.get(rowId) : undefined
   return look.failure ? (
     <NativeChatCompactionRow
       state="failed"
@@ -71,6 +78,11 @@ export function NativeChatCompactionNotice({
           : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
       }
       sizes={compactionSizesText(look, t)}
+      action={
+        rewind && commandId ? (
+          <NativeChatRewindAction itemId={commandId} rewind={rewind} beforeCompaction />
+        ) : undefined
+      }
     />
   )
 }
