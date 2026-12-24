@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 const { step, log, js, guest } = q
 const norm = (p) => p.replace(/\\/g, '/').toLowerCase()
 // every saved entry of the test file, in every table and partition, plus any other place that holds the text
-function saved(tag, dirs) {
+export function saved(tag, dirs) {
   const o = [], hit = (p) => typeof p === 'string' && dirs.some((d) => p.replace(/\\/g, '/').toLowerCase().includes(d))
   for (const f of q.stateFiles(tag).filter((f) => /\.(sqlite|db|json)$/.test(f))) {
     const file = f.split(/[\\/]/).slice(-2).join('/'), walk = (x, p) => { if (Array.isArray(x)) return x.forEach((v, i) => walk(v, [...p, i])); if (typeof x === 'string') { if (x.includes('DRAFT-')) o.push(`TEXT ${p.join(' > ').slice(-420)} = ${JSON.stringify(x.slice(0, 40))}`); else if (/^[[{]/.test(x)) try { walk(JSON.parse(x), p) } catch {} return } if (!x || typeof x !== 'object') return; if (hit(x.filePath)) o.push(`ENTRY ${p.join(' > ').slice(-420)} | filePath=${x.filePath} | runtimeEnvironmentId=${x.runtimeEnvironmentId ?? '-'} | worktreeId=${x.worktreeId ?? '-'} | dirtyDraftContent=${x.dirtyDraftContent === undefined ? 'NO' : JSON.stringify(x.dirtyDraftContent.slice(0, 40))} | signature=${x.lastKnownDiskSignature ? 'yes' : 'no'}`); for (const [k, v] of Object.entries(x)) walk(v, [...p, k]) }
@@ -18,8 +18,8 @@ function saved(tag, dirs) {
   return o.join('\n') || 'none'
 }
 const drafts = () => js(`return {drafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).slice(-70),String(v).slice(0,40)]),open:(g().openFiles||[]).map(f=>[f.filePath,f.isDirty,f.worktreeId.replace(/^.*?::/,'')])}`)
-const openIt = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p);if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(7000);const t=(g().unifiedTabsByWorktree[w.id]||[]).find(t=>t.contentType==='editor');return {id:w.id,path:w.path,tab:t?.label,tabId:t?.id}`, { p: norm(p) })
-const text = () => js(`return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText)`)
+export const openIt = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p);if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(7000);const t=(g().unifiedTabsByWorktree[w.id]||[]).find(t=>t.contentType==='editor');return {id:w.id,path:w.path,tab:t?.label,tabId:t?.id}`, { p: norm(p) })
+export const text = () => js(`return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText)`)
 export async function run(tag = 'dr', w = 'w10', T = 'trees10', quick = false, ord = false) {
   const dirs = [`/${w}/`, `/${T}/`], rows = (t) => log(`STATE ROWS ${t}\n${saved(tag, dirs)}`), born = (t) => step(`window load time, ${t}`, () => js('return new Date(performance.timeOrigin).toISOString()'))
   app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, T, 'one two', '')); if (ord) log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'git', '-C', `/home/u/${w}/cw`, 'worktree', 'add', '-q', '-b', 'ord', `/home/u/${w}/ord`))
