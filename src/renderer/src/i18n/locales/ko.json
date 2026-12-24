@@ -24509,6 +24509,8 @@
           "noWorkspaces": "워크스페이스를 찾을 수 없습니다.",
           "fallbackRepository": "저장소",
           "gitListFailed": "Git이 워크트리 목록을 가져올 수 없습니다.",
+          "sharedReasonWithMore_one": "저장소 {{count}}개({{names}} 외 {{moreCount}}개)를 확인할 수 없습니다: {{reason}}. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
+          "sharedReasonWithMore_other": "저장소 {{count}}개({{names}}, 외 {{moreCount}}개)를 확인하지 못했습니다: {{reason}}. 일부 워크스페이스가 누락되었을 수 있습니다. 새로고침하여 다시 시도하세요.",
           "multipleErrorsWithMore_one": "저장소 {{count}}개({{names}} 외 {{moreCount}}개)를 확인할 수 없습니다. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
           "multipleErrorsWithMore_other": "저장소 {{count}}개({{names}}, 외 {{moreCount}}개)를 확인하지 못했습니다. 일부 워크스페이스가 누락되었을 수 있습니다. 새로고침하여 다시 시도하세요.",
           "multipleErrorsCount_one": "저장소 {{count}}개({{names}})를 확인할 수 없습니다. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",

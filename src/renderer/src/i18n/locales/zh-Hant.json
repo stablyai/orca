@@ -25671,6 +25671,8 @@
           "noWorkspaces": "未找到工作區。",
           "fallbackRepository": "一個存放庫",
           "gitListFailed": "Git 無法列出工作樹",
+          "sharedReasonWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
+          "sharedReasonWithMore_one": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsCount_other": "無法檢查 {{count}} 個存放庫（{{names}}）。部分工作區可能未顯示。請重新整理後再試一次。",
           "readyCount_other": "找到 {{count}} 個工作區。",
