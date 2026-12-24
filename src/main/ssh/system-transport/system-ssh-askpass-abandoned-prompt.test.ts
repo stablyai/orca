@@ -1,6 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import { connect } from 'node:net'
 import { text } from 'node:stream/consumers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { requestCredential, submitCredential } from '../../ipc/ssh/ssh-passphrase'
 import { setSshDesktopHost } from '../application/ssh-desktop-host'
 import {
@@ -10,7 +13,8 @@ import {
 import { createSystemSshAskpassBridge, type SystemSshAskpassBridge } from './system-ssh-askpass'
 
 const TARGET = 'abandoned-prompt-host'
-let openDialogs: { requestId: string; detail: string }[] = []
+const dialogSchema = z.object({ requestId: z.string(), detail: z.string().optional() })
+let openDialogs: z.infer<typeof dialogSchema>[] = []
 let shown: string[] = []
 
 beforeEach(() => {
@@ -18,10 +22,10 @@ beforeEach(() => {
   shown = []
   setSshDesktopHost({
     publish: (channel, payload) => {
-      const dialog = payload as { requestId: string; detail: string }
+      const dialog = dialogSchema.parse(payload)
       if (channel === 'ssh:credential-request') {
         openDialogs.push(dialog)
-        shown.push(dialog.detail)
+        shown.push(dialog.detail ?? '')
       } else {
         openDialogs = openDialogs.filter((open) => open.requestId !== dialog.requestId)
       }
@@ -85,11 +89,11 @@ describe.skipIf(process.platform === 'win32')('askpass prompts whose ssh has gon
   it('never opens a dialog for a request that died in the queue', async () => {
     const first = ask('first')
     await vi.waitFor(() => expect(openDialogs).toHaveLength(1), 5_000)
-    const queued = ask('queued')
-    // Long enough for the helper to start and join the queue behind the open dialog.
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-    queued.helper.kill('SIGHUP')
-    await queued.stdout
+    // A raw client: its close proves the bridge read the request and saw it leave.
+    const queued = connect(Number(bridge.env.ORCA_SSH_ASKPASS_PORT), '127.0.0.1').resume()
+    const token = bridge.env.ORCA_SSH_ASKPASS_TOKEN
+    queued.end(`${JSON.stringify({ token, prompt: "queued@host's password:", promptType: '' })}\n`)
+    await once(queued, 'close')
     const last = ask('last')
     submitCredential({ requestId: openDialogs[0].requestId, value: 'one' })
     expect(await first.stdout).toBe('one\n')
