@@ -24,9 +24,9 @@ it.each([
   ['./helper?v=1', '/helper.ts?v=1'],
   ['./helper?raw=100%', '/helper.ts?raw=100%'],
   ['./helper#hash', '/helper.ts#hash']
-])('preserves the URL suffix when resolving %s', async (specifier, expected) => {
+])('preserves the URL suffix when resolving %s', (specifier, expected) => {
   const parentURL = pathToFileURL(join(pluginRoot, 'entry.ts')).href
-  const result = await resolve(specifier, { parentURL }, async () => {
+  const result = resolve(specifier, { parentURL }, () => {
     throw new Error('Expected the plugin hook to resolve the import')
   })
 
