@@ -12,16 +12,6 @@ type LocalGitExecOptions = {
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRepoRef)
 
-/** @internal - exposed for tests only */
-export function _resetBitbucketRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getBitbucketRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
 function decodeSegment(value: string): string {
   try {
     return decodeURIComponent(value)

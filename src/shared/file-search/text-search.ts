@@ -8,12 +8,7 @@ import { normalizeSearchResult } from './search-match-count'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
-import {
-  splitSearchGlobPatterns,
-  toGitGlobPathspecs,
-  toRgExcludeGlobs,
-  toRgIncludeGlobs
-} from './text-search-glob-patterns'
+import { toRgExcludeGlobs, toRgIncludeGlobs } from './text-search-glob-patterns'
 import {
   joinSearchRoot,
   normalizeRelativePath,
@@ -136,54 +131,6 @@ export function ingestRgJsonLine(
     }
   }
   return 'continue'
-}
-
-export function buildGitGrepArgs(query: string, opts: SearchOptionsLike): string[] {
-  // Disable submodule recursion to avoid its conflict with --untracked; NUL delimiters disambiguate colons in filenames.
-  const gitArgs: string[] = [
-    '-c',
-    'submodule.recurse=false',
-    '-c',
-    'grep.column=false',
-    'grep',
-    '-n',
-    '-I',
-    '--null',
-    '--no-color',
-    '--untracked',
-    '--no-recurse-submodules',
-    ...(!opts.caseSensitive ? ['-i'] : []),
-    ...(opts.wholeWord ? ['-w'] : []),
-    opts.useRegex ? '--extended-regexp' : '--fixed-strings',
-    '-e',
-    query,
-    '--'
-  ]
-
-  let hasPathspecs = false
-  let hasIncludePathspecs = false
-  if (opts.includePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.includePattern, 'git')) {
-      const pathspecs = toGitGlobPathspecs(pat)
-      gitArgs.push(...pathspecs)
-      hasPathspecs ||= pathspecs.length > 0
-      hasIncludePathspecs ||= pathspecs.length > 0
-    }
-  }
-  if (opts.excludePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.excludePattern, 'git')) {
-      const pathspecs = toGitGlobPathspecs(pat, true)
-      gitArgs.push(...pathspecs)
-      hasPathspecs ||= pathspecs.length > 0
-    }
-  }
-  // Why: git grep needs a pathspec to search the working tree; '.' means everything under cwd.
-  if (opts.includePattern && !hasIncludePathspecs) {
-    gitArgs.push(':(top,literal).git')
-  } else if (!hasPathspecs) {
-    gitArgs.push('.')
-  }
-  return gitArgs
 }
 
 /** Locate all columns in git-grep’s line-level hits; incompatible ERE queries return null for whole-line highlighting. */

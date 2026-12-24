@@ -17,16 +17,6 @@ type LocalGitExecOptions = {
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseAzureDevOpsRepoRef)
 
-/** @internal - exposed for tests only */
-export function _resetAzureDevOpsRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getAzureDevOpsRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
 function decodeSegment(value: string): string {
   try {
     return decodeURIComponent(value)

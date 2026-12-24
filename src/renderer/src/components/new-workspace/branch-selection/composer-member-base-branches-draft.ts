@@ -51,10 +51,3 @@ export function clearComposerMemberBaseBranches(projectId: string | null | undef
     emitChange()
   }
 }
-
-export function clearAllComposerMemberBaseBranches(): void {
-  if (drafts.size > 0) {
-    drafts.clear()
-    emitChange()
-  }
-}

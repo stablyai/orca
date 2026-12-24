@@ -16,10 +16,6 @@ function isCodexApprovalDecision(optionId: string): optionId is CodexApprovalDec
   return CODEX_APPROVAL_DECISIONS.some((decision) => decision === optionId)
 }
 
-export function encodeCodexQuestionOptionId(questionId: string, answer: string): string {
-  return `${encodeURIComponent(questionId)}:${encodeURIComponent(answer)}`
-}
-
 export function decodeCodexQuestionOptionId(
   optionId: string
 ): { questionId: string; answer: string } | null {

@@ -3716,8 +3716,7 @@
       "stateClosed": "닫힘",
       "stateDraft": "초안",
       "stateMerged": "병합됨",
-      "stateOpen": "열림",
-      "unavailable": "체크를 사용할 수 없습니다."
+      "stateOpen": "열림"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "PR을 만들기 전에 브랜치를 체크아웃하세요.",
@@ -4956,11 +4955,6 @@
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
       "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요.",
       "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
-    },
-    "textSizeSheet": {
-      "chatTitle": "채팅 텍스트",
-      "size": "크기",
-      "moreChat": "추가 텍스트 설정"
     },
     "terminalToolbar": {
       "directionPad": "방향 패드",

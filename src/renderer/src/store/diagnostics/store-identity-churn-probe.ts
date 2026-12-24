@@ -3,16 +3,6 @@ import type { StateCreator } from 'zustand'
 
 export const storeIdentityChurnProbe = { armed: false, captureSites: false }
 
-export type StoreIdentityChurnRow = {
-  field: string
-  /** Writes that replaced the reference while the value stayed equal. */
-  churnedWrites: number
-  /** Writes that replaced the reference at all. */
-  replacedWrites: number
-  /** Write sites that churned, worst first; empty unless capture was requested. */
-  sites: { site: string; churnedWrites: number }[]
-}
-
 // Why bounded: an unbounded deep compare over a fully populated store would
 // dominate the measurement it is trying to take.
 const NODE_BUDGET = 20_000
@@ -65,14 +55,6 @@ function increment(counts: Map<string, number>, field: string): void {
   counts.set(field, (counts.get(field) ?? 0) + 1)
 }
 
-export function armStoreIdentityChurnProbe(options?: { captureSites?: boolean }): void {
-  churnedWritesByField.clear()
-  replacedWritesByField.clear()
-  churnedWritesByFieldSite.clear()
-  storeIdentityChurnProbe.captureSites = options?.captureSites === true
-  storeIdentityChurnProbe.armed = true
-}
-
 // Skip Zustand and all *-probe middleware frames to report the caller that allocated the partial.
 const SOURCE_FRAME = /:\d+:\d+\)?$/
 const PROBE_FRAME = /-probe\.[cm]?[jt]s\b/
@@ -86,24 +68,6 @@ function callingSite(): string {
     }
   }
   return 'unknown'
-}
-
-export function disarmStoreIdentityChurnProbe(): void {
-  storeIdentityChurnProbe.armed = false
-}
-
-/** Fields that churned at least once, worst first. */
-export function readStoreIdentityChurnReport(): StoreIdentityChurnRow[] {
-  return [...churnedWritesByField.entries()]
-    .map(([field, churnedWrites]) => ({
-      field,
-      churnedWrites,
-      replacedWrites: replacedWritesByField.get(field) ?? 0,
-      sites: [...(churnedWritesByFieldSite.get(field)?.entries() ?? [])]
-        .map(([site, count]) => ({ site, churnedWrites: count }))
-        .sort((left, right) => right.churnedWrites - left.churnedWrites)
-    }))
-    .sort((left, right) => right.churnedWrites - left.churnedWrites)
 }
 
 function recordSite(field: string): void {

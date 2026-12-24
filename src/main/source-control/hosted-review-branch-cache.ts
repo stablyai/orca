@@ -243,12 +243,6 @@ function startLookup(
   return promise
 }
 
-export async function withHostedReviewBranchCache(
-  ...args: Parameters<typeof readHostedReviewBranchCache>
-): Promise<HostedReviewInfo | null> {
-  return (await readHostedReviewBranchCache(...args)).review
-}
-
 /** Share fresh answers/in-flight lookups across clients and back off failed branches. */
 export async function readHostedReviewBranchCache(
   identity: HostedReviewBranchCacheIdentity,

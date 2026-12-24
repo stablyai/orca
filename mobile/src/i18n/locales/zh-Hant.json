@@ -3794,8 +3794,7 @@
       "stateClosed": "已關閉",
       "stateDraft": "草稿",
       "stateMerged": "已合併",
-      "stateOpen": "開放",
-      "unavailable": "無法取得檢查結果"
+      "stateOpen": "開放"
     },
     "tab": {
       "updated": "更新於 {{time}}",
@@ -5034,11 +5033,6 @@
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
       "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。",
       "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字設定"
     },
     "terminalToolbar": {
       "directionPad": "方向鍵",

@@ -18,16 +18,6 @@ type LocalGitExecOptions = {
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseGiteaRepoRef)
 
-/** @internal - exposed for tests only */
-export function _resetGiteaRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getGiteaRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
 function decodeSegment(value: string): string {
   try {
     return decodeURIComponent(value)

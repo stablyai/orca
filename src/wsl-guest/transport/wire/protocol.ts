@@ -25,11 +25,6 @@ export type HandshakeMessage =
 
 export type RelayHandshakeRuntime = { kind: string; version: string }
 
-export function encodeHandshakeFrame(msg: HandshakeMessage): Buffer {
-  const payload = Buffer.from(JSON.stringify(msg), 'utf-8')
-  return encodeFrame(MessageType.Handshake, 0, 0, payload)
-}
-
 // Validate pre-auth version strings before any reader interpolates hostile JSON into logs.
 const HANDSHAKE_STRING_FIELDS: Readonly<Record<HandshakeMessage['type'], readonly string[]>> = {
   'orca-relay-handshake': ['version'],
@@ -93,15 +88,6 @@ export function parseHandshakeMessage(payload: Buffer): HandshakeMessage {
 
 export const KEEPALIVE_SEND_MS = 5_000
 export const TIMEOUT_MS = 20_000
-
-export const STREAM_CHUNK_SIZE = 256 * 1024
-export const MAX_CONCURRENT_STREAMS = 16
-export const STREAM_ACK_WINDOW_CHUNKS = 4
-
-// Large git results follow as bulk-lane git.responseChunk frames; older relays return plain results.
-export type GitResponseStreamMarker = {
-  __orcaGitResponseStream: { streamId: number; totalBytes: number; chunkCount: number }
-}
 
 export const RelayErrorCode = {
   TooManyStreams: -33006,

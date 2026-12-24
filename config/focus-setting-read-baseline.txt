@@ -208,13 +208,13 @@
 1 src/renderer/src/lib/workspace/ownership/runtime-session-mirror-owners.ts
 1 src/renderer/src/lib/workspace/ownership/single-runtime-legacy-owner.ts
 1 src/renderer/src/lib/workspace/ownership/terminal-close-route.ts
-4 src/renderer/src/lib/workspace/ownership/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
+3 src/renderer/src/lib/workspace/ownership/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
 1 src/renderer/src/lib/workspace/ownership/worktree-runtime-owner.ts # a setup terminal with no row spawns on the focused runtime
 2 src/renderer/src/runtime/browser/creation/web-runtime-browser-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/creation/web-runtime-terminal-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake.ts
 2 src/renderer/src/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey.ts
-2 src/renderer/src/runtime/hosts/observations/provider-runtime-context.ts
+1 src/renderer/src/runtime/hosts/observations/provider-runtime-context.ts
 2 src/renderer/src/runtime/hosts/observations/use-integration-provider-status-refresh.ts
 1 src/renderer/src/runtime/hosts/preflight/local-preflight-context.ts
 1 src/renderer/src/runtime/hosts/selection/default-creation-host.ts # the sanctioned reader of the default host

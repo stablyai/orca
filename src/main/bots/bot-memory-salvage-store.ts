@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { SALVAGE, salvageLineDate, salvageLineHash } from './bot-memory-salvage'
+import { salvageLineHash } from './bot-memory-salvage'
 
 export function salvageStoreFile(userDataPath: string): string {
   return join(userDataPath, 'bot-memory-salvage.json')
@@ -43,7 +43,6 @@ const BotSalvageSchema = lazyZodSchema(() =>
 )
 const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotSalvageSchema) }))
 
-export type SalvageSource = z.infer<typeof SourceSchema>
 export type BotSalvage = z.infer<typeof BotSalvageSchema>
 
 export type SalvageStoreIo = {
@@ -182,25 +181,4 @@ export class BotSalvageStore {
     this.writing = run.catch(() => {})
     return run
   }
-}
-
-/**
- * The candidates the next proposal lists, by hash: those listed before and left unanswered first,
- * then the rest, each group oldest line first, so a backlog never starves what was offered once.
- */
-export function salvageNextProposal(salvage: BotSalvage): string[] {
-  const date = ([, source]: [string, SalvageSource]): string =>
-    salvageLineDate(source.line) ?? source.month
-  const waiting = Object.entries(salvage.sources).filter(
-    ([, source]) =>
-      source.state === 'candidate' ||
-      (source.state === 'expired' && source.expiries < SALVAGE.expiriesFinal)
-  )
-  return waiting
-    .toSorted(
-      (a, b) =>
-        Number(b[1].expiries > 0) - Number(a[1].expiries > 0) || date(a).localeCompare(date(b))
-    )
-    .slice(0, SALVAGE.perProposal)
-    .map(([hash]) => hash)
 }

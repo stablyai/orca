@@ -119,10 +119,6 @@ export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapab
   return refreshPromise
 }
 
-export function readLocalRuntimeGitBashAvailable(): boolean | undefined {
-  return localGitBashAvailable
-}
-
 export function readLocalRuntimeGitBashObservation(): {
   available: boolean | undefined
   observedAt: number | null

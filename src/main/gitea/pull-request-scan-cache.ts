@@ -148,7 +148,3 @@ export function _resetGiteaPullRequestScanCache(): void {
   scanGenerations.clear()
   activeScanCounts.clear()
 }
-
-export function _getGiteaPullRequestScanCacheSize(): number {
-  return scanCache.size
-}
