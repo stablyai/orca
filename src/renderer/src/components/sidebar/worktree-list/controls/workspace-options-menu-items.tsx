@@ -18,6 +18,7 @@ import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import {
   HidePoppedOutWorkspacesFilterRow,
+  ShowArchivedWorkspacesFilterRow,
   WorkspaceFilterOptionRow
 } from './workspace-filter-option-row'
 import {
@@ -296,6 +297,7 @@ export function WorkspaceOptionsMenuItems({
             <>
               <HidePoppedOutWorkspacesFilterRow />
               <HideBotCreatedFilterRow />
+              <ShowArchivedWorkspacesFilterRow />
             </>
           )}
         </Fragment>

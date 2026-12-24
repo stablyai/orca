@@ -45,6 +45,7 @@ import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-stat
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
+import { updateSidebarArchive } from '../../../../../shared/sidebar-list/selection/sidebar-archive'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
@@ -119,6 +120,14 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     setHideWorkspacesFromOtherDevices: (v) => set({ hideWorkspacesFromOtherDevices: v }),
     hidePoppedOutWorkspaces: false,
     setHidePoppedOutWorkspaces: (v) => set({ hidePoppedOutWorkspaces: v }),
+
+    sidebarArchivedWorkspaceKeys: [],
+    setWorkspacesArchivedInSidebar: (worktrees, archived) =>
+      set(({ sidebarArchivedWorkspaceKeys: keys }) => ({
+        sidebarArchivedWorkspaceKeys: updateSidebarArchive(keys, worktrees, archived)
+      })),
+    showArchivedWorkspaces: false,
+    setShowArchivedWorkspaces: (show) => set({ showArchivedWorkspaces: show }),
     alwaysShowDefaultBranchWorkspace: true,
     setAlwaysShowDefaultBranchWorkspace: (v) => set({ alwaysShowDefaultBranchWorkspace: v }),
     ...createUiBotPreferenceActions(set, get),

@@ -150,6 +150,8 @@ export function getDefaultUIState(): PersistedUIState {
     hideDetachedHeadWorkspaces: false,
     hideWorkspacesFromOtherDevices: false,
     hidePoppedOutWorkspaces: false,
+    sidebarArchivedWorkspaceKeys: [],
+    showArchivedWorkspaces: false,
     alwaysShowDefaultBranchWorkspace: true,
     _explorerDisplayRootMigrated: true,
     explorerDisplayRootByWorktree: {},

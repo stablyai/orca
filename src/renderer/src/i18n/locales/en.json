@@ -9509,6 +9509,7 @@
           "49f62c5665": "Workspace board"
         },
         "SidebarWorkspaceFilterSection": {
+          "showArchived": "Show archived",
           "c3fa13dc2e": "Hide default branch",
           "ed1611b65b": "Hide sleeping",
           "82594419ba": "Filters",
@@ -9629,6 +9630,7 @@
           "ccbd1e2c69": "Customize {{value0}} appearance"
         },
         "WorktreeCard": {
+          "archivedInSidebar": "Archived in sidebar",
           "a88c92d0e3": "{{value0}}/{{value1}} already exists.",
           "6f09f58541": "Delete workspace",
           "0777de5970": "Primary worktree (original clone directory)",
@@ -9751,6 +9753,8 @@
           "projectGroupSubmenu": "Project Group",
           "muteNotifications": "Mute Notifications",
           "unmuteNotifications": "Unmute Notifications",
+          "archiveWorkspace": "Archive",
+          "unarchiveWorkspace": "Unarchive",
           "copyAutoNameError": "Auto-Name Error"
         },
         "WorktreeList": {

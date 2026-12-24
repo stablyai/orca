@@ -1,8 +1,10 @@
+import { isSidebarArchived } from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
   folderWorkspaceToWorktree,
+  getFolderWorkspaceWorktree,
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
@@ -21,7 +23,10 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceLaneKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
+import {
+  getFolderWorkspaceLaneKey,
+  withSidebarFolderHost
+} from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
 import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
@@ -29,24 +34,30 @@ import type {
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 
-function findFolderWorkspaceByKey(
+export function findFolderWorkspaceByKey(
   worktreeId: string,
   folderWorkspaces: readonly FolderWorkspace[],
-  executionHostId?: ExecutionHostId | null
+  executionHostId?: ExecutionHostId | null,
+  projectGroups?: readonly ProjectGroup[]
 ): FolderWorkspace | null {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type !== 'folder') {
     return null
   }
-  return (
-    folderWorkspaces.find(
-      (workspace) =>
-        workspace.id === scope.folderWorkspaceId &&
-        (!executionHostId ||
-          getFolderWorkspaceHostIdentity(workspace) ===
-            composeWorktreeHostIdentity(executionHostId, worktreeId))
-    ) ?? null
-  )
+  for (const workspace of folderWorkspaces) {
+    if (workspace.id !== scope.folderWorkspaceId) {
+      continue
+    }
+    const folder = projectGroups ? withSidebarFolderHost(workspace, projectGroups) : workspace
+    if (
+      !executionHostId ||
+      getFolderWorkspaceHostIdentity(folder) ===
+        composeWorktreeHostIdentity(executionHostId, worktreeId)
+    ) {
+      return folder
+    }
+  }
+  return null
 }
 
 export function getKnownSidebarWorktreeById(
@@ -70,22 +81,30 @@ export function getKnownSidebarWorktreeById(
   return folderWorkspace ? folderWorkspaceToWorktree(folderWorkspace) : null
 }
 
-export function sidebarWorkspaceStillExists(
+export function sidebarWorkspaceCanBeRevealed(
   worktreeId: string,
   worktrees: readonly Worktree[],
   folderWorkspaces: readonly FolderWorkspace[],
-  executionHostId?: ExecutionHostId
+  executionHostId?: ExecutionHostId,
+  hiddenArchive?: ReadonlySet<string>
 ): boolean {
   if (
     worktrees.some(
       (worktree) =>
         worktree.id === worktreeId &&
-        (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId)
+        (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId) &&
+        !worktree.isArchived &&
+        !isSidebarArchived(worktree, hiddenArchive)
     )
   ) {
     return true
   }
-  return findFolderWorkspaceByKey(worktreeId, folderWorkspaces, executionHostId) !== null
+  const folder = findFolderWorkspaceByKey(worktreeId, folderWorkspaces, executionHostId)
+  return (
+    !!folder &&
+    !folder.isArchived &&
+    !isSidebarArchived(getFolderWorkspaceWorktree(folder), hiddenArchive)
+  )
 }
 
 export function getFolderWorkspaceRevealGroupKeys(
@@ -104,7 +123,8 @@ export function getFolderWorkspaceRevealGroupKeys(
   const folderWorkspace = findFolderWorkspaceByKey(
     worktreeId,
     folderWorkspaces,
-    options?.executionHostId
+    options?.executionHostId,
+    projectGroups
   )
   if (!folderWorkspace) {
     return []

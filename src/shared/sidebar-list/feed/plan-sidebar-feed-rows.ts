@@ -13,6 +13,7 @@ import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-cr
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { withoutRelayedWslCopies } from '../../remote-runtime/relay/relayed-wsl-listed-copies'
+import { withoutArchivedSidebarRows } from '../selection/sidebar-archive'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import {
@@ -200,7 +201,11 @@ export function planSidebarFeedRows(
     forcedVisibleWorktreeIds
   })
   const visibleWorktrees = withoutRelayedWslCopies(
-    everyVisibleWorktree,
+    withoutArchivedSidebarRows(
+      everyVisibleWorktree,
+      extras.hiddenSidebarArchive,
+      forcedVisibleWorktreeIds
+    ),
     getWorktreeHostIdentity,
     relayedWslCopies
   )
@@ -235,7 +240,7 @@ export function planSidebarFeedRows(
   })
   const foldersHere = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const visibleFolderWorkspaces = withoutRelayedWslCopies(
-    foldersHere,
+    withoutArchivedSidebarRows(foldersHere, extras.hiddenSidebarArchive, forcedVisibleWorktreeIds),
     getFolderWorkspaceHostIdentity,
     relayedWslCopies
   )

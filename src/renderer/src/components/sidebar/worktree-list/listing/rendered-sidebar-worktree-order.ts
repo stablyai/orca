@@ -1,4 +1,8 @@
 import {
+  hiddenSidebarArchive,
+  withoutArchivedSidebarRows
+} from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
+import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo,
   selectFolderWorkspaces
@@ -45,6 +49,7 @@ import {
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
+import { resolveSidebarFolderHosts } from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
 import { visibleSidebarFolders } from './use-host-visible-scope'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
@@ -103,7 +108,10 @@ export function computeRenderedSidebarRows(
     : state.repos
   const { scopedFolderWorkspaces, scopedProjectGroups } = scopeFolderWorkspacesForProjectWindow({
     scope: projectWindowScope,
-    folderWorkspaces: selectFolderWorkspaces(state),
+    folderWorkspaces: withoutArchivedSidebarRows(
+      resolveSidebarFolderHosts(selectFolderWorkspaces(state), allProjectGroups),
+      hiddenSidebarArchive(state, projectWindowScope)
+    ),
     projectGroups: allProjectGroups,
     scopedRepos: effectiveRepos
   })

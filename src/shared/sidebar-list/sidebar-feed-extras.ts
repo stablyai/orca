@@ -12,6 +12,7 @@ export type SidebarFeedWindowExtras = {
   /** Host identities a Bots section lists instead of their project; see withoutBotListedWorktrees. */
   botListedWorktreeIdentities?: ReadonlySet<string>
   relayedWslCopies?: RelayedWslCopies
+  hiddenSidebarArchive?: ReadonlySet<string>
   importedWorktreesByRepo?: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo?: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   /** Fixed project-window membership scope (U3); replaces repo/host filters using O1's lineage-root rule. */
