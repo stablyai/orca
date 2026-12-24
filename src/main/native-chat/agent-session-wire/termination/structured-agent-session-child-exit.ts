@@ -89,7 +89,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   const outcomeLost = Boolean(
     exit.outcomeLost || child.outcomeLost || providerRelayHandedOffAtQuit(sessionId)
   )
-  const failure = provenEndFailure(failedClose ? close?.failure : exit.failure, outcomeLost)
+  const closeFailure = provenEndFailure(close?.failure, outcomeLost)
+  const failure = failedClose ? closeFailure : provenEndFailure(exit.failure, outcomeLost)
   // Use the first death observation when settling the running turn.
   const observation = child.exitObservation?.()
   const observedAt = observation?.observedAt ?? exit.observedAt ?? context.now()
@@ -148,7 +149,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   const endChild = (): void => {
     context.startupAttempts?.childEnded(sessionId, child, {
       byOrca: expected || !!close,
-      ...(close?.failure ? { failure: close.failure, reason: close.reason ?? exit.reason } : {})
+      ...(closeFailure ? { failure: closeFailure, reason: close?.reason ?? exit.reason } : {})
     })
     if (session.child === child) {
       session.child = null
