@@ -603,6 +603,7 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       '1:x',
       '2:Bar',
       '3:color',
+      '3:RED',
       '4:make'
     ])
   })
