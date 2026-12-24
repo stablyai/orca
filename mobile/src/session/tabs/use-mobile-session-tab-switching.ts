@@ -7,10 +7,13 @@ import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-terminal-reply-schema'
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import type { TabActivationIntent } from '../../../../src/shared/workspace-layout/tab-groups/tab-activation-intent'
 import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
 
 export type SwitchSessionTabOptions = {
   activate?: boolean
+  /** `automatic` for a switch nobody tapped: the host then leaves a slept pane asleep. */
+  intent?: TabActivationIntent
   /** Called if host activation fails while this switch is still the active selection. */
   onActivationFailed?: () => void
 }
@@ -54,7 +57,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
   // Silent: only the sidebar row the user taps buzzes, never a landing tab, link or split focus.
   // Why: unsubscribe restores old dims (clears phone-fit banner); resubscribe phone-fits the new one.
   const switchTab = useCallback(
-    (handle: string) => {
+    (handle: string, intent: TabActivationIntent = 'user') => {
       tabSwitchSeqRef.current += 1
       const matchingTab = sessionTabs.find(
         (tab): tab is Extract<MobileSessionTab, { type: 'terminal' }> =>
@@ -85,7 +88,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       ) {
         unsubscribeTerminal(handle)
       }
-      subscribeToTerminal(handle, { intent: 'user' })
+      subscribeToTerminal(handle, intent === 'user' ? { intent } : undefined)
       if (client) {
         if (matchingTab) {
           void activateMobileSessionTab(client, {
@@ -93,7 +96,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             tabId: matchingTab.id,
             notifyClients: false,
             navigation: 'caller',
-            intent: 'user'
+            intent
           })
             .then(reportActivation)
             .catch(() => {})
@@ -113,6 +116,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
 
   const switchSessionTab = useCallback(
     (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
+      const intent = options?.intent ?? 'user'
+      const explicit = intent === 'user' ? { intent } : undefined
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
         return
       }
@@ -125,16 +130,16 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
             tabSwitchSeqRef.current += 1
-            subscribeToTerminal(tab.terminal, { intent: 'user' })
+            subscribeToTerminal(tab.terminal, explicit)
             return
           }
-          switchTab(tab.terminal)
+          switchTab(tab.terminal, intent)
           return
         }
         tabSwitchSeqRef.current += 1
         terminalDiagnosticsRef.current.tabSwitch('terminal', tab.id, true)
         pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-        setPendingOpenTarget(scope, tab.id)
+        setPendingOpenTarget(scope, explicit ? tab.id : false)
         activeSessionTabTypeRef.current = 'terminal'
         setActiveSessionTabId(tab.id)
         const prev = activeHandleRef.current
@@ -151,7 +156,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             tabId: tab.id,
             notifyClients: false,
             navigation: 'caller',
-            intent: 'user'
+            intent
           })
             .then(reportActivation)
             .catch(() => {})
@@ -199,7 +204,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
           tabId: tab.id,
           notifyClients: false,
           navigation: 'caller',
-          intent: 'user'
+          intent
         })
           .then((response) => {
             reportActivation(response)

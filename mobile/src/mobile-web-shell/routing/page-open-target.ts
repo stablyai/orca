@@ -6,6 +6,7 @@ import {
 import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
+import { hrefNamesScreen } from '../../navigation/host-stack-route-match'
 import { readTrail, withoutArrivalParams } from '../../navigation/restore/route-trail'
 import {
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
@@ -15,8 +16,9 @@ import {
 
 type PageLocation = Readonly<{ sessionId: string; href: string; trail: readonly string[] | null }>
 
-function pathOf(href: string): string {
-  return href.split('?')[0]
+function sameScreen(a: string, b: string): boolean {
+  const url = new URL(b, 'orca-page://document')
+  return hrefNamesScreen(a, url.pathname, url.searchParams)
 }
 
 function sameTrail(a: readonly string[] | null, b: readonly string[] | null): boolean {
@@ -155,9 +157,7 @@ export function usePageOpenTarget(args: {
         if (value === requested) {
           setLocated((current) => {
             const top = current?.trail?.at(-1)
-            return current && top && pathOf(top) !== pathOf(value)
-              ? { ...current, trail: null }
-              : current
+            return current && top && !sameScreen(top, value) ? { ...current, trail: null } : current
           })
         }
       }

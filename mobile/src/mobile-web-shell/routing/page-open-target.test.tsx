@@ -52,6 +52,17 @@ describe('usePageOpenTarget stack restore', () => {
     expect(shell.target.pageRoute.trail).toBeUndefined()
   })
 
+  it('drops the stack for a tap on the same session on another server', () => {
+    const shell = mountShell({ pathname: SESSION })
+    act(() => shell.target.recordLocation(TRAIL[2], TRAIL))
+    const tap = `${TRAIL[2]}&executionHost=runtime%3Ae1`
+    shell.render({ route: { pathname: SESSION, params: { open: tap } } })
+    act(() => shell.target.onRouteParamClear('open', tap))
+    shell.render({ route: { pathname: SESSION } })
+    shell.render({ sessionId: 'doc-2' })
+    expect(shell.target.pageRoute.trail).toBeUndefined()
+  })
+
   it('keeps the stack when the page only takes back the last place or a tap for the top screen', () => {
     const shell = mountShell({ pathname: SESSION })
     act(() => shell.target.recordLocation(TRAIL[2], TRAIL))

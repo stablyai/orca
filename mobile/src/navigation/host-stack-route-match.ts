@@ -51,3 +51,23 @@ export function isSameScreen(
       (target.params.expectedPeerFingerprint ?? '')
   )
 }
+
+/** Whether an href names the screen at `pathname` and `search`: the same path on another server or peer is a different one. */
+export function hrefNamesScreen(href: string, pathname: string, search: URLSearchParams): boolean {
+  const url = new URL(href, 'orca-page://document')
+  return (
+    decodedPathname(url.pathname) === decodedPathname(pathname) &&
+    paramExecutionHost(url.searchParams.get('executionHost')) ===
+      paramExecutionHost(search.get('executionHost')) &&
+    (url.searchParams.get('expectedPeerFingerprint') ?? '') ===
+      (search.get('expectedPeerFingerprint') ?? '')
+  )
+}
+
+function decodedPathname(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname)
+  } catch {
+    return pathname
+  }
+}

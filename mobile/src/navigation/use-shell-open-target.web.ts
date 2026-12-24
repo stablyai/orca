@@ -15,7 +15,7 @@ import {
   handOffRoute,
   servedHere
 } from './route-handoff.web'
-import { paramExecutionHost } from './host-stack-route-match'
+import { hrefNamesScreen } from './host-stack-route-match'
 import { isStandaloneSessionHref } from './host-stack-navigation'
 import { seedTrailPane } from './restore/session-trail-pane'
 
@@ -181,13 +181,7 @@ export function useShellOpenTarget(): boolean {
       // Already on top: a second copy would only stack the same screen under itself, so hand it the target's params (a notification's pane) instead.
       const current = getRouteInfoFromState(container.getRootState())
       const params = searchParamsOf(target)
-      if (
-        decodedPathnameOf(target) === current.pathname &&
-        paramExecutionHost(current.searchParams.get('executionHost')) ===
-          paramExecutionHost(params.executionHost) &&
-        (current.searchParams.get('expectedPeerFingerprint') ?? '') ===
-          (params.expectedPeerFingerprint ?? '')
-      ) {
+      if (hrefNamesScreen(target, current.pathname, current.searchParams)) {
         if (Object.keys(params).length > 0) {
           router.setParams(params)
         }

@@ -30,8 +30,8 @@ export function useSessionRouteRequest(
   // A rebuilt screen's URL pane is not a boot request but what it last showed.
   const restored = routeKey !== null && urlValue !== null && trailPaneOf(routeKey) === urlValue
   const seed = shellParams?.[param] || (shellIntent && !restored ? null : urlValue)
-  const [request, setRequest] = useState<{ value: string } | null>(() =>
-    seed ? { value: seed } : null
+  const [request, setRequest] = useState<{ value: string; restored?: boolean } | null>(() =>
+    seed ? { value: seed, restored: restored && !shellParams?.[param] } : null
   )
   const applied = useRef(seed)
   const mountUrlValue = useRef(urlValue)
