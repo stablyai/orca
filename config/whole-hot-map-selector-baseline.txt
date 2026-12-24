@@ -514,7 +514,6 @@
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
-5 src/renderer/src/lib/agent-session/tab-identity/use-tab-agent.ts:wildcard
 2 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
 1 src/renderer/src/lib/browser-return-watch.ts:wildcard
