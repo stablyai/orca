@@ -163,12 +163,10 @@ function CommentRow({
       )}
     </div>
   )
-  return comment.hiddenReason ? (
+  return (
     <HiddenCommentFold hiddenReason={comment.hiddenReason} author={comment.author}>
       {card}
     </HiddenCommentFold>
-  ) : (
-    card
   )
 }
 
