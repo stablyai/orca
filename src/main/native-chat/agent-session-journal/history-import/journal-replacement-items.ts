@@ -1,8 +1,7 @@
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { MAX_PRESERVED_EDIT_INPUT_BYTES } from '../../agent-session-wire/publication/history/agent-session-bounded-frame-item'
-import { capEditPatch } from '../../transcript-decoding/claude-edit-patch'
+import { claudeImportedEditPatch } from '../../transcript-decoding/claude-edit-patch'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import {
   boundLegacyImportBlock,
@@ -63,10 +62,7 @@ export function legacyItemBody(
       ? message.blocks.map((block) => {
           const bounded = boundLegacyImportBlock(block, limits, message.role)
           return bounded.type === 'tool-result' && bounded.editPatch
-            ? {
-                ...bounded,
-                editPatch: capEditPatch(bounded.editPatch, MAX_PRESERVED_EDIT_INPUT_BYTES)
-              }
+            ? { ...bounded, editPatch: claudeImportedEditPatch(bounded.editPatch) }
             : bounded
         })
       : message.blocks

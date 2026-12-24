@@ -11,6 +11,7 @@ import { jsonBytes } from '../agent-session-wire/publication/history/json-string
 
 const CUT_COUNTS_BYTES = 64
 const MAX_CUT_LINE_CHARS = 2_000
+const MAX_UNCUT_IMPORT_ROWS = 400
 
 /** Resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
 export function claudeEditPatch(
@@ -113,9 +114,16 @@ function snippetsHoldEdit(input: unknown): boolean {
   })
 }
 
+/** The patch an imported result keeps. A phone row can shorten long lines but not drop rows, so only
+ *  a patch of many rows is cut. */
+export function claudeImportedEditPatch(patch: NativeChatEditPatch): NativeChatEditPatch {
+  const rows = patch.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
+  return rows > MAX_UNCUT_IMPORT_ROWS ? capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES) : patch
+}
+
 /** Keeps the first rows a card can draw, within `maxBytes` of JSON; past that a huge line is clipped,
  *  so it cannot hide the rest. A cut patch counts the whole edit's rows. */
-export function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChatEditPatch {
+function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChatEditPatch {
   const lineLimit = exceedsBytes(patch, maxBytes) ? MAX_CUT_LINE_CHARS : Number.POSITIVE_INFINITY
   const hunks: NativeChatEditPatchHunk[] = []
   let bytesLeft =
