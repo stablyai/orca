@@ -5,7 +5,7 @@ import { xtermWebViewSource } from '../document/native-terminal-html'
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../preferences/terminal-font-style'
 import { TERMINAL_DOCUMENT_MARKUP, terminalDocumentMarkup } from './document-markup'
 
-describe('terminal webview labels and media-picker fileName (P1b-2)', () => {
+describe('terminal webview labels and media-picker fileName', () => {
   it('renders English default labels and escapes custom labels in terminal webview HTML', () => {
     expect(TERMINAL_DOCUMENT_MARKUP).toContain('<button id="sel-menu-copy">Copy</button>')
     expect(TERMINAL_DOCUMENT_MARKUP).toContain('<button id="sel-menu-all">Select all</button>')
