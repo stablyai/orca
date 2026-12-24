@@ -12,7 +12,6 @@ import type {
 } from '../../../../../shared/worktree/types'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerDecisions } from '../composer-decisions'
 import type { ComposerStoreActions } from './composer-store-actions'
 import type { SparsePreset } from '../../../../../shared/worktree/create-types'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -44,7 +43,6 @@ export type ComposerTargetStoreModel = {
   telemetrySource: WorkspaceCreateTelemetrySource | undefined
   enableIssueAutomation: boolean
   initialProjectGroupId: string | undefined
-  decisions: ComposerDecisions
   actions: ComposerStoreActions
   setNewWorkspaceDraft: ComposerStoreActions['setNewWorkspaceDraft']
   clearNewWorkspaceDraft: ComposerStoreActions['clearNewWorkspaceDraft']

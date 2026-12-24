@@ -20,7 +20,6 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerDecisions } from '../composer-decisions'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -65,7 +64,7 @@ const COMPOSER_TARGET_ACTIONS = {
   fetchSparsePresets: appStoreActions.fetchSparsePresets
 }
 
-export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
+export function useComposerTargetStore(options: ComposerStateInput) {
   const {
     initialRepoId,
     initialEphemeralVmRecipeId,
@@ -221,7 +220,6 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
-    decisions,
     actions,
     setNewWorkspaceDraft,
     clearNewWorkspaceDraft,
