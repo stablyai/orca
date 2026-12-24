@@ -1,3 +1,4 @@
+import * as helperTool from '../../../codex/structured/journal/codex-kept-tool'
 import { isDeepStrictEqual } from 'node:util'
 import {
   agentJournalItemKey,
@@ -54,16 +55,12 @@ type TimelineItemResolution =
       change: 'open' | 'update' | 'close'
       keepsSavedCall?: true
     }
+  | helperTool.CodexHelperToolWrite
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only over its own row still there: a late addition that a rewind since may have cut. */
   | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */
-  | {
-      kind: 'literal-if-absent'
-      identity: AgentJournalItemIdentity
-      body: AgentJournalItemBody
-      absentItemId: string
-    }
+  | ({ kind: 'literal-if-absent'; absentItemId: string } & Omit<JournalResolvedItem, 'turnScope'>)
   | timeline.MissingMcpAppResolution
   | timeline.UrlApprovalSubjectResolution
   | { kind: 'acp-loss-warning'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
@@ -116,10 +113,10 @@ export type JournalTimelineItemResolution = TimelineItemResolution & {
 }
 
 export type JournalTimelineItemResult = (
-  | { kind: 'resolved'; item: JournalResolvedItem }
+  | ({ kind: 'resolved'; item: JournalResolvedItem } & helperTool.CodexHelperToolResult)
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
-  | { kind: 'dropped'; reason: 'item-settled' }
-  | { kind: 'dropped'; reason: 'request-pending' }
+  | { kind: 'dropped'; reason: 'item-settled' | 'request-pending' }
+  | helperTool.CodexHelperToolDrop
   | { kind: 'dropped' }
 ) & { stopped?: true }
 
@@ -157,6 +154,8 @@ function resolveTimelineItem(
   reservedBytes: number
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
+    case 'codex-kept-tool':
+      return helperTool.resolveCodexHelperTool(view, resolution, reservedBytes)
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
     case 'literal-if-present':
