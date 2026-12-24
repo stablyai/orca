@@ -23,6 +23,8 @@ export const EMULATOR_FAILURE_COPY = {
   serveSimEndpointUnreachable: 'serve-sim started but its stream endpoint is not reachable.',
   deviceHubInputBlocked:
     "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+  simulatorChanged:
+    'This workspace is no longer using that simulator, so nothing was changed. Try again on the current one.',
   noAppForUrl: 'No app on this device can open that link.',
   androidSdkMissing: 'Android SDK not found. Install Android Studio and set ANDROID_HOME.',
   adbUnavailable: 'adb is unavailable.',
@@ -56,7 +58,7 @@ export type EmulatorCodedMessage = {
 // Thrown errors reach clients as only `{ code, message }`, so match the message within its operational code.
 const COPY_CODES_BY_ERROR_CODE: Readonly<Record<string, readonly EmulatorFailureCode[]>> = {
   emulator_disabled: ['disabled'],
-  emulator_no_active: ['noSession', 'workspaceChanged'],
+  emulator_no_active: ['noSession', 'workspaceChanged', 'simulatorChanged'],
   emulator_device_not_found: [
     'noDeviceSpecified',
     'simulatorNotFound',

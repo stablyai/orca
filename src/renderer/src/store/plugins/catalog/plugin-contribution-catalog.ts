@@ -6,7 +6,7 @@ import type {
   PluginHostListEntry,
   PluginHostPanel
 } from '../../../../../shared/plugins/plugin-list-entry'
-import { disambiguatedPluginNames } from '../../../components/plugins/presentation/plugin-name-disambiguation'
+import { disambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */

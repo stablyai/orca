@@ -36,10 +36,14 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     () => getWindowSidebarFilters(filterState, projectWindowScope),
     [filterState, projectWindowScope]
   )
-  const sortedIds = useOrderHeldWhileEngaged(
-    useSidebarWorktreeSortOrder({ repoMap, sortBy }),
-    sortBy
-  )
+  const sortOrder = useSidebarWorktreeSortOrder({
+    repoMap,
+    sortBy,
+    groupBy: args.groupBy,
+    workspaceStatuses: args.workspaceStatuses
+  })
+  const sortedIds = useOrderHeldWhileEngaged(sortOrder.sortedIds, sortBy)
+  const doneLaneOrder = useOrderHeldWhileEngaged(sortOrder.doneLaneOrder, sortBy)
   const {
     visibleWorktrees: rawVisibleWorktrees,
     pairedDeviceIdsByEnvironment,
@@ -130,6 +134,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     pinnedDisplayPolicy: args.pinnedDisplayPolicy,
     defaultHostId,
     worktrees: worktreesForRows,
+    doneLaneOrder,
     repos,
     repoMap,
     worktreeMap: args.worktreeMap,

@@ -30986,6 +30986,7 @@
       "scrcpyDownloadFailed": "無法下載 scrcpy 伺服器：{{detail}}",
       "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。",
       "simulatorNotResponding": "模擬器已停止回應（simctl {{command}} 逾時）。請重新啟動模擬器，然後再試一次。",
+      "simulatorChanged": "此工作區已不再使用該模擬器，因此未做任何變更。請在目前的模擬器上重試。",
       "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。",
       "foldersUnsupported": "無法將資料夾加入裝置。",
       "uninstallableFile": "無法在此安裝 {{extension}} 檔案。",
@@ -31072,6 +31073,14 @@
       "recent": "最近的連結",
       "clearRecent": "清除",
       "invalid": "請輸入不含空格的完整連結，例如 https://example.com 或 myapp://path。"
+    },
+    "keyboard": {
+      "menu": "鍵盤",
+      "failed": "無法變更模擬器的鍵盤。",
+      "sendEscape": "傳送 Escape",
+      "toggleSoftware": "切換軟體鍵盤",
+      "simulateHardware": "模擬硬體鍵盤",
+      "capture": "鍵盤擷取"
     },
     "frame": {
       "label": "裝置外框",

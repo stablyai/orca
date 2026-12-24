@@ -4,7 +4,7 @@ import { assertEditorBufferInvariant } from './editor-buffer-record-lifecycle'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import type { OpenFile } from '../types/open-file'
 import { isDetachedEditorBufferId } from './editor-buffer-views'
-import { getEditorModelOwnerKey } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
