@@ -96,6 +96,9 @@ export async function isCrossSiteFrameUnderPointer(
   send: GuestSessionCdpSender,
   point: Point
 ): Promise<boolean> {
-  const route = await resolvePointerRoute(webContents, send, point, { pressing: true })
-  return route.sessions.length > 0
+  if (hasNoCrossSiteChildFrames(webContents)) {
+    return false
+  }
+  const frame = await crossSiteFrameAt(webContents, send, undefined, point)
+  return frame !== null && (await isCrossSiteFrameTarget(webContents, send, frame.frameId))
 }
