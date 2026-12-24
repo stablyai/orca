@@ -1,10 +1,8 @@
-import { getMainHttpClient } from '../network/http-client'
 import { EmulatorError } from './emulator-errors'
 import type { AxOrientation } from './serve-sim-ax-normalization'
+import { readSimulatorOrientation, type SimulatorOrientation } from './simulator-orientation'
 
 type Point = { x: number; y: number }
-
-const CONFIG_TIMEOUT_MS = 2_000
 
 /**
  * Maps a point of an app drawn portrait or landscape to the portrait frame serve-sim taps use, or
@@ -13,7 +11,7 @@ const CONFIG_TIMEOUT_MS = 2_000
 export function mapAxPointToDevice(
   { x, y }: Point,
   appOrientation: AxOrientation,
-  deviceOrientation: unknown
+  deviceOrientation: SimulatorOrientation | null
 ): Point | null {
   if (deviceOrientation === 'landscape_left' || deviceOrientation === 'landscape_right') {
     // The Home Screen and portrait-only apps stay portrait on a turned device.
@@ -28,9 +26,11 @@ export function mapAxPointToDevice(
 export async function deviceTapPointForAxPoint(
   point: Point,
   appOrientation: AxOrientation,
-  wsUrl: string | null
+  udid: string
 ): Promise<Point> {
-  const mapped = mapAxPointToDevice(point, appOrientation, await readDeviceOrientation(wsUrl))
+  // iOS's own value: the helper's goes stale when something other than Orca turns the simulator.
+  const deviceOrientation = await readSimulatorOrientation(udid).catch(() => null)
+  const mapped = mapAxPointToDevice(point, appOrientation, deviceOrientation)
   if (!mapped) {
     throw new EmulatorError(
       'emulator_error',
@@ -38,22 +38,4 @@ export async function deviceTapPointForAxPoint(
     )
   }
   return mapped
-}
-
-async function readDeviceOrientation(wsUrl: string | null): Promise<unknown> {
-  if (!wsUrl) {
-    throw new EmulatorError('emulator_no_active', 'No active emulator stream for this tap')
-  }
-  try {
-    const configUrl = wsUrl.replace(/^ws/, 'http').replace(/\/ws$/, '/config')
-    const response = await getMainHttpClient().fetch(configUrl, {
-      signal: AbortSignal.timeout(CONFIG_TIMEOUT_MS)
-    })
-    const config: unknown = await response.json()
-    return config && typeof config === 'object' && 'orientation' in config
-      ? config.orientation
-      : null
-  } catch {
-    return null
-  }
 }

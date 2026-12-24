@@ -19,18 +19,24 @@ export type AxMatch = { x: number; y: number; enabled: boolean }
 
 type LabelTest = (nodeLabel: string) => boolean
 
-function matchingNodes(node: AxNode, test: LabelTest): AxNode[] {
-  const inner = (node.children ?? []).flatMap((child) => matchingNodes(child, test))
+function onScreenMatches(node: AxNode, test: LabelTest): AxMatch[] {
+  const inner = (node.children ?? []).flatMap((child) => onScreenMatches(child, test))
   // The innermost match wins: a screen or button often repeats the label of the text inside it.
   if (inner.length > 0) {
     return inner
   }
   const labels = [node.label, node.text, node.contentDesc]
-  return labels.some((label) => label !== undefined && test(label.trim())) ? [node] : []
+  return labels.some((label) => label !== undefined && test(label.trim()))
+    ? onScreenCenter(node)
+    : []
+}
+
+function hasArea(frame: AxFrame | undefined): frame is AxFrame {
+  return frame !== undefined && frame.width > 0 && frame.height > 0
 }
 
 function onScreenCenter({ frame, enabled }: AxNode): AxMatch[] {
-  if (!frame || frame.width <= 0 || frame.height <= 0) {
+  if (!hasArea(frame)) {
     return []
   }
   const x = frame.x + frame.width / 2
@@ -53,7 +59,7 @@ export function isCompleteAxTree(tree: unknown): boolean {
   const isWhole = (node: AxNode): boolean =>
     node.truncated !== true && (node.children ?? []).every(isWhole)
   const hasFrame = (node: AxNode): boolean =>
-    node.frame !== undefined || (node.children ?? []).some(hasFrame)
+    hasArea(node.frame) || (node.children ?? []).some(hasFrame)
   const roots = axRoots(tree)
   return roots.every(isWhole) && roots.some(hasFrame)
 }
@@ -62,8 +68,7 @@ export function isCompleteAxTree(tree: unknown): boolean {
 export function findAxMatches(tree: unknown, label: string): AxMatch[] {
   const roots = axRoots(tree)
   const wanted = label.trim()
-  const find = (test: LabelTest): AxMatch[] =>
-    roots.flatMap((root) => matchingNodes(root, test)).flatMap(onScreenCenter)
+  const find = (test: LabelTest): AxMatch[] => roots.flatMap((root) => onScreenMatches(root, test))
   const whole = find((nodeLabel) => nodeLabel === wanted)
   return whole.length > 0
     ? whole

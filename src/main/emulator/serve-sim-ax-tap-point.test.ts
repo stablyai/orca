@@ -9,7 +9,7 @@ it.each([
   ['portrait', 'landscape_left', { x: 0.1, y: 0.3 }],
   ['landscape', 'portrait', null],
   ['landscape', 'portrait_upside_down', null],
-  ['portrait', undefined, null]
+  ['portrait', null, null]
 ] as const)('maps a point of a %s app on a %s device', (app, device, expected) => {
   expect(mapAxPointToDevice({ x: 0.1, y: 0.3 }, app, device)).toEqual(expected)
 })

@@ -30,7 +30,8 @@ export async function waitForAxLabel<TResponse extends { result: unknown }>(
       }
       unread = error.message
     }
-    if (Date.now() + POLL_INTERVAL_MS > deadline) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
       const outcome = unread
         ? `could not be checked (${unread})`
         : gone
@@ -41,6 +42,6 @@ export async function waitForAxLabel<TResponse extends { result: unknown }>(
         `"${label}" ${outcome} after ${timeoutMs} ms.`
       )
     }
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
+    await new Promise((resolve) => setTimeout(resolve, Math.min(POLL_INTERVAL_MS, remaining)))
   }
 }

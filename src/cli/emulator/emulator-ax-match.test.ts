@@ -24,6 +24,12 @@ describe('findAxMatches', () => {
     expect(findAxMatches(tree, 'Settings')).toEqual([center(0.5, 0.5)])
   })
 
+  it('falls back to the outer element when the inner one is not on screen', () => {
+    const inner = { label: 'Go', frame: { x: 0, y: 0, width: 0, height: 0 } }
+    const tree = [{ label: 'Go', frame: at(0, 0), children: [inner] }]
+    expect(findAxMatches(tree, 'Go')).toEqual([center(0, 0)])
+  })
+
   it('matches one line of a multi-line label only when no whole label matches', () => {
     const tab = { contentDesc: 'Home\nTab 1 of 3', frame: at(0, 0.8) }
     expect(findAxMatches([tab], 'Home')).toEqual([center(0, 0.8)])
@@ -46,6 +52,7 @@ it.each([
   ['an empty tree', [], false],
   ['an empty Android tree', { children: [] }, false],
   ['a tree without positions', { children: [{ text: 'Row', children: [] }] }, false],
+  ['an iOS root without a size', [{ frame: { x: 0, y: 0, width: 0, height: 0 } }], false],
   ['a cut-off tree', [{ frame: at(0, 0), children: [{ truncated: true }] }], false]
 ])('counts %s as proof that a label is gone', (_name, tree, complete) => {
   expect(isCompleteAxTree(tree)).toBe(complete)
