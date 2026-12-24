@@ -114,7 +114,10 @@ export class WslMoveOrchestrator {
       this.queued.add(key, distro, trigger)
       return
     }
-    if (trigger === 'project-opened' && !this.projectOpened.take(key, this.ports.now())) {
+    if (
+      (trigger === 'project-opened' || trigger === 'project-restored') &&
+      !this.projectOpened.take(key, trigger, this.ports.now())
+    ) {
       return
     }
     await this.run(key, distro, trigger)

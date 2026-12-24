@@ -187,17 +187,17 @@ export function registerWslMoveOrchestrator(
     const orchestrator = currentWslMoveOrchestrator()
     return !wslHostsGateOpen() ? [] : orchestrator?.choicesLoaded ? orchestrator.list() : null
   })
-  // The window opened a bridge project of this distro; the orchestrator checks it is running.
+  // The window opened, or restored, a bridge project of this distro; the orchestrator checks it is running.
   ipcMain.handle(
     'wslMoveOrchestrator:projectOpened',
-    (event: { sender?: WebContents }, distro: unknown): void => {
+    (event: { sender?: WebContents }, distro: unknown, byUser: unknown): void => {
       // Before construction it is held and replayed: the window sends it once per distro change.
       if (
         wslHostsOptedIn(store.getSettings()) &&
         isMainWindow(event.sender) &&
         typeof distro === 'string'
       ) {
-        noteWslMoveProjectOpened(distro)
+        noteWslMoveProjectOpened(distro, byUser === true)
       }
     }
   )

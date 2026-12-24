@@ -57,7 +57,7 @@ export function prepareWslMoveOrchestratorHost(
   userDataPath: string,
   distro: string,
   stillWanted: () => boolean,
-  onTimer: boolean,
+  nobodyActed: boolean,
   connectOnly = false
 ): Promise<WslMoveHostReadiness> {
   const service = getWslHostService()
@@ -72,7 +72,8 @@ export function prepareWslMoveOrchestratorHost(
       hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
       keptDisconnected: async () =>
         disconnectedByUser(distro) ||
-        (onTimer && (await service.recordForEnvironment(environmentId))?.connectOnLaunch === false),
+        (nobodyActed &&
+          (await service.recordForEnvironment(environmentId))?.connectOnLaunch === false),
       connect: (_distro, request) => connectUntilReadyShows(service, environmentId, request),
       // Re-checked here: a block learned after the step began must still stop the add.
       add: () =>

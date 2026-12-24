@@ -92,9 +92,10 @@ async function settleInDoubtMove(
   }
   if (trigger !== 'timer' || !hostReady) {
     // Asked first, and told to connect only: the user may remove the host while it is readied.
+    const nobodyActed = trigger === 'timer' || trigger === 'project-restored'
     const readiness = (await ports.hasHost(distro))
       ? await ports
-          .prepareHost(distro, () => !changedUnder(record), trigger === 'timer', true)
+          .prepareHost(distro, () => !changedUnder(record), nobodyActed, true)
           .catch((): WslMoveHostReadiness => 'unverifiable')
       : 'failed'
     if (readiness !== 'ready' || changedUnder(record)) {

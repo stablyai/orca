@@ -24,6 +24,7 @@ const store = vi.hoisted(() => ({
   reads: 0,
   onRead: (_read: number): void => {},
   added: true,
+  connectOnLaunch: true,
   onRunningRead: (): void => {},
   save: async (): Promise<void> => {}
 }))
@@ -40,7 +41,8 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-connection-record', async (importOrig
             localPort: 1,
             remotePort: 2,
             environmentId,
-            createdAt: 1
+            createdAt: 1,
+            connectOnLaunch: store.connectOnLaunch
           }
         ]
       : []
@@ -68,6 +70,7 @@ beforeEach(() => {
   store.reads = 0
   store.onRead = () => {}
   store.added = true
+  store.connectOnLaunch = true
   store.onRunningRead = () => {}
   store.save = async () => {}
   connect.mockClear()
@@ -111,8 +114,8 @@ it('checks once when its own connect shows ready only after the pairing is saved
   store.save = () => new Promise((resolve) => (finishSave = resolve))
   const ports = fakePorts({
     isHostReady: isWslMoveHostReady,
-    prepareHost: (distro, stillWanted, onTimer) =>
-      prepareWslMoveOrchestratorHost('/profile', distro, stillWanted, onTimer),
+    prepareHost: (distro, stillWanted, nobodyActed) =>
+      prepareWslMoveOrchestratorHost('/profile', distro, stillWanted, nobodyActed),
     preview: vi.fn(async () => ready('Ubuntu', [blocker])),
     load: () => ({
       kind: 'readable',
@@ -187,4 +190,50 @@ it('never adds back a host the user removes while an earlier move settles', asyn
   expect(removed).toHaveBeenCalledOnce()
   expect(add).not.toHaveBeenCalled()
   orchestrator.dispose()
+})
+
+it('settles for a restored project without connecting a host set not to connect at launch', async () => {
+  store.connectOnLaunch = false
+  const settleMove = vi.fn(async () => null)
+  const orchestrator = new WslMoveOrchestrator(
+    fakePorts({
+      isHostReady: isWslMoveHostReady,
+      hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
+      prepareHost: (...request) => prepareWslMoveOrchestratorHost('/profile', ...request),
+      unsettledMove: () => 'in-doubt',
+      settleMove
+    })
+  )
+  await orchestrator.trigger('Ubuntu', 'project-restored')
+  expect(connect).not.toHaveBeenCalled()
+  expect(settleMove).not.toHaveBeenCalled()
+  // Right after: the restore never uses up the user's own open.
+  await orchestrator.trigger('Ubuntu', 'project-opened')
+  expect(connect).toHaveBeenCalledOnce()
+  expect(settleMove).toHaveBeenCalledOnce()
+  orchestrator.dispose()
+})
+
+it('settles for a restored project when its host is connected, or connects at launch', async () => {
+  const settleMove = vi.fn(async () => null)
+  const restore = async (): Promise<void> => {
+    const orchestrator = new WslMoveOrchestrator(
+      fakePorts({
+        isHostReady: isWslMoveHostReady,
+        hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
+        prepareHost: (...request) => prepareWslMoveOrchestratorHost('/profile', ...request),
+        unsettledMove: () => 'in-doubt',
+        settleMove
+      })
+    )
+    await orchestrator.trigger('Ubuntu', 'project-restored')
+    orchestrator.dispose()
+  }
+  await restore()
+  expect(connect).toHaveBeenCalledOnce()
+  expect(settleMove).toHaveBeenCalledOnce()
+  store.connectOnLaunch = false
+  await restore()
+  expect(connect).toHaveBeenCalledOnce()
+  expect(settleMove).toHaveBeenCalledTimes(2)
 })
