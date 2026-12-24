@@ -22,6 +22,12 @@ export function groupRequestChat(
       "A group's bots answer in the group's own chats, so send it again without --chat new."
     )
   }
+  if (receiving.explicitHome) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "A group's bots answer in the group's own chats, so send it again without --chat home."
+    )
+  }
   // The named chat is one of the target's, so any chat but its group member session is outside.
   if (receiving.chat && !chatPicked && toOtherChat(receiving, groupScope.target.sessionId)) {
     throw new OrchestrationError(

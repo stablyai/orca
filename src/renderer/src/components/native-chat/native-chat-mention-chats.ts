@@ -11,8 +11,10 @@ export type NativeChatMentionChat = {
   icon: ReactNode
   line: ReactNode
   time: string | null
-  /** Picking it gives the plain bot pill: another bot's Home Chat, which `bot:` alone reaches. */
+  /** Picking it gives the plain bot pill, which follows the bot's default chat routing. */
   plain: boolean
+  /** True for the bot's Home Chat row so non-Home defaults emit the explicit `home` target. */
+  home?: boolean
 }
 
 export type NativeChatMentionChatsView =

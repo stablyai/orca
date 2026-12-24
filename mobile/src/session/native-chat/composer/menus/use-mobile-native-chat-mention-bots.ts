@@ -9,6 +9,7 @@ import {
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
+import type { BotDefaultChatRouting } from '../../../../../../src/shared/bot-types'
 import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
 import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
 import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
@@ -57,6 +58,7 @@ export type MentionBot = {
   name: string
   avatar: MobileBotAvatarSource
   paused: boolean
+  defaultChatRouting?: BotDefaultChatRouting
   /** The bot whose chat this is: its row lists its other chats. */
   own: boolean
   /** What it is for, from its SOUL.md; never for the chat's own bot. */
@@ -158,6 +160,7 @@ export function useMobileNativeChatMentionBots(
         name: bot.name,
         avatar: mobileBotAvatarSource(bot),
         paused: bot.paused,
+        ...(bot.defaultChatRouting ? { defaultChatRouting: bot.defaultChatRouting } : {}),
         own,
         ...(purpose ? { purpose } : {})
       }

@@ -11,7 +11,9 @@ import type { ProjectGroup } from '../../shared/project/groups/project-group-typ
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import type { WorkspaceBotOwner } from '../../shared/worktree/types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { cleanupDeletedBotOrchestration } from '../runtime/rpc/methods/bots-delete-cleanup'
 import { releaseBotHomeOwners } from '../runtime/workspaces/metadata/release-bot-home-owners'
 import * as botChatSession from './bot-chat-session'
 import { BotController } from './bot-controller'
@@ -345,13 +347,34 @@ describe('bot deletion & group cleanup invariants', () => {
       plan.some((r) => String(r.detail).includes('idx_bot_conversation_acts_for_list_holder'))
     ).toBe(true)
 
-    const delArgs = { sessionIds: ['s-dead'], listHolderPrefix: prefix }
-    expect(db.deleteBotConversationActsFor(delArgs)).toBe(2)
+    db.upsertBotSourceChatBinding(
+      { botId: 'b-dead', scopeKey: 'owner', sourceKey: 'session:src-1' },
+      'chat-dead'
+    )
+    db.upsertBotSourceChatBinding(
+      { botId: 'b-other', scopeKey: 'owner', sourceKey: 'session:src-1' },
+      'chat-live'
+    )
+
+    await cleanupDeletedBotOrchestration(
+      stub<OrcaRuntimeService>({ getExistingOrchestrationDb: () => db }),
+      'b-dead',
+      ['s-dead']
+    )
     expect(
       db.getBotConversationActsFor('s-dead') ?? db.getBotConversationActsFor('s-mate')
     ).toBeUndefined()
     expect(db.getBotConversationActsFor('s-live')).toBeDefined()
-    expect(db.pruneSettledBotRequests('b-dead')).toBe(1)
+    expect(
+      db.getBotSourceChatBinding({ botId: 'b-dead', scopeKey: 'owner', sourceKey: 'session:src-1' })
+    ).toBeUndefined()
+    expect(
+      db.getBotSourceChatBinding({
+        botId: 'b-other',
+        scopeKey: 'owner',
+        sourceKey: 'session:src-1'
+      })
+    ).toBe('chat-live')
     expect(db.getBotRequest('m-settled') ?? db.getBotRequestOutcome('m-settled')).toBeNull()
     expect(['m-reply', 'm-open', 'm-live'].every((id) => Boolean(db.getBotRequest(id)))).toBe(true)
   })

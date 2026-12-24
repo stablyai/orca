@@ -13,6 +13,8 @@ import { isBotGroupMemberSession } from './bot-group'
 
 /** A chat pick's link scheme; an older Orca matches only `bot:`, so it never reads one as the bot alone. */
 export const BOT_CHAT_MENTION_PREFIX = 'bot-chat:'
+/** Explicit Home Chat mention target, used when a bot's default routing is not Home Chat. */
+export const BOT_HOME_CHAT_TARGET = 'home'
 
 // The name is escaped as markdown link text is, so no name can close the token early or carry an
 // id of its own: the id after it is always the one picked.
@@ -93,7 +95,7 @@ export function botMentionChatsMatching<Chat extends { search: string }>(
 
 /** A picked chat shown by its id, until something reads its title. */
 export function botChatIdLabel(chatId: string): string {
-  return `chat ${chatId.slice(0, 6)}`
+  return chatId === BOT_HOME_CHAT_TARGET ? 'Home Chat' : `chat ${chatId.slice(0, 6)}`
 }
 
 /** How a token reads as plain text: `@<name>`, and ` › chat <id>` for one of its chats. */
@@ -174,7 +176,7 @@ export function mentionedClientBots(text: string): { id: string; name: string; c
 }
 
 /** This host's unpaused bots `text` names, by the id each token is bound to, once per bot and chat, in order;
- *  `chatId` is null for the bot alone (its Home Chat). */
+ *  `chatId` is null for the bot alone (follows the bot's default chat routing). */
 export function mentionedBots<B extends Pick<Bot, 'id' | 'paused'>>(
   text: string,
   bots: readonly B[]

@@ -2,7 +2,7 @@ import { useCallback, type ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { botChatIdLabel } from '../../../../shared/bots/bot-mention-context'
+import { BOT_HOME_CHAT_TARGET, botChatIdLabel } from '../../../../shared/bots/bot-mention-context'
 import { useBotChatTree } from './use-bot-chat-tree'
 
 /** A sent chat pick's title as the bot's chat list on its host reads now, by id: a renamed chat shows
@@ -20,6 +20,9 @@ function BotChatMentionTitle({
   const bots = useBots(useBotsEnabled() && hostId !== null)
   const bot = bots.find((entry) => entry.hostId === hostId && entry.id === botId) ?? null
   const chat = useBotChatTree(bot).chats.find((entry) => entry.chatId === chatId)
+  if (chatId === BOT_HOME_CHAT_TARGET) {
+    return <>{t('bots.chats.home', 'Home Chat')}</>
+  }
   if (!chat) {
     return <>{botChatIdLabel(chatId)}</>
   }

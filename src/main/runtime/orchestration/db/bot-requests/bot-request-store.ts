@@ -43,6 +43,9 @@ export type BotRequestAdmission =
 
 const SAVEPOINT = 'bot_request_admission'
 
+/** Key: a database instance. Value: the request ids it reserved and has neither admitted nor released. */
+const heldReservations = new WeakMap<OrchestrationDb, Set<string>>()
+
 /**
  * Stores the mail and its request record together, or neither: the same send again while the first
  * is still open returns the first.
@@ -98,16 +101,21 @@ export function botRequestBlocked(
 ): Exclude<BotRequestAdmission, { kind: 'sent' }> | null {
   // Status holds no place: information sent twice is sent twice.
   if (input.sendKey && input.purpose !== 'status') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT; the adapter exposes unknown.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT and EXISTS to 0 or 1; the adapter exposes unknown.
     const earlier = this.db
       .prepare(
-        `SELECT r.message_id FROM bot_requests r
-         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-         WHERE r.send_key = ? AND o.message_id IS NULL`
+        `SELECT r.message_id, EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id) AS mailed
+           FROM bot_requests r
+           LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+         WHERE r.send_key = ? AND o.message_id IS NULL
+         ORDER BY mailed DESC`
       )
-      .get(input.sendKey) as { message_id: string } | undefined
-    if (earlier) {
-      return { kind: 'duplicate', messageId: earlier.message_id }
+      .all(input.sendKey) as { message_id: string; mailed: number }[]
+    const heldMessageIds = heldReservations.get(this)
+    // Only live reservations without mail block; delivered mail gives the retry its original receipt.
+    const blocking = earlier.find((row) => row.mailed === 1 || heldMessageIds?.has(row.message_id))
+    if (blocking) {
+      return { kind: 'duplicate', messageId: blocking.message_id }
     }
   }
   return null
@@ -146,7 +154,13 @@ export function reserveBotRequest(
   if (blocked) {
     return blocked
   }
-  insertRequestRow(this, input.messageId, input)
+  // A restarted delivery may reuse its message id: take over its orphaned row instead of inserting it twice.
+  if (this.getMessageById(input.messageId) || !this.getBotRequest(input.messageId)) {
+    insertRequestRow(this, input.messageId, input)
+  }
+  const heldMessageIds = heldReservations.get(this) ?? new Set<string>()
+  heldReservations.set(this, heldMessageIds)
+  heldMessageIds.add(input.messageId)
   return { kind: 'reserved' }
 }
 
@@ -159,15 +173,19 @@ export function admitReservedBotRequest(
   if (!this.getBotRequest(message.id)) {
     throw new Error(`bot request ${message.id} is not reserved`)
   }
-  return withinAdmission(this, () => {
-    const stored = this.insertMessage(message)
+  const stored = withinAdmission(this, () => {
+    const admitted = this.insertMessage(message)
     onAdmitted?.()
-    return stored
+    return admitted
   })
+  // After commit: a rollback leaves the row reserved and still held here.
+  heldReservations.get(this)?.delete(message.id)
+  return stored
 }
 
 /** Gives back a reserved place whose mail was never stored. */
 export function releaseBotRequest(this: OrchestrationDb, messageId: string): void {
+  heldReservations.get(this)?.delete(messageId)
   if (this.getMessageById(messageId)) {
     return
   }

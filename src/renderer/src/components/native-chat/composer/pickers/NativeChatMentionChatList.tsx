@@ -33,7 +33,7 @@ export function NativeChatMentionChatList({
   filter: string
   activeIndex: number
   listboxId: string
-  /** The chat a pill already names (its Home Chat for a plain pill), marked in its list. */
+  /** The chat a pill already names (the default-routing option for a plain pill), marked in its list. */
   checkedId?: string | null
   activeItemRef: React.MutableRefObject<HTMLButtonElement | null>
   onPick: (chat: NativeChatMentionChat) => void

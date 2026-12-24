@@ -1,5 +1,5 @@
 // A bot pill's ⌄: the bot's chats in a list at the pill, the current one checked. Picking one changes
-// the pill (Home Chat makes it the bot alone); Esc or a click elsewhere changes nothing.
+// the pill (the default-routing option makes it the bot alone); Esc or a click elsewhere changes nothing.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -61,7 +61,7 @@ export function NativeChatBotChatChooser({
   const searchLabel = t('components.native-chat.composer.searchBotChats', 'Search chats')
   const query = searching ? filter : ''
   const options = shown ? nativeChatMentionChatOptions(shown, query) : []
-  // A plain pill names the Home Chat, even when the filter hides it.
+  // A plain pill selects the bot's default route, even when the filter hides it.
   const checkedId = chatId || chats.find((chat) => chat.plain)?.id || null
   const targetId = moved ?? checkedId
   const selectedIndex = options.findIndex((chat) => chat.id === targetId)
