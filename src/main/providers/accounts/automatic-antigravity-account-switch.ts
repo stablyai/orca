@@ -82,7 +82,7 @@ export async function switchAntigravityAfterLimit(
       latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
     const run = await openAgyAttempt(service, input.isCurrent, eligibleCuts, deps.now, sameSettings)
     if ('result' in run) {
-      return run.result
+      return run.result ?? input.stop?.('person_or_newer_work')
     }
     const signIn = antigravityChatSignIn.get().revision
     const envRev = hostShellEnvironmentRevision()
@@ -272,6 +272,10 @@ export async function switchAntigravityAfterLimit(
       return run.end(outcome, entry, reasons)
     }
     await saveStops()
-    return run.settle(reasons.length && stillValid() ? { reasons } : undefined)
+    return run.settle(
+      reasons.length && stillValid()
+        ? { reasons }
+        : input.stop?.(reasons.length ? 'person_or_newer_work' : 'source_unknown')
+    )
   })
 }

@@ -274,7 +274,7 @@ export class AutomaticSwitchContinuationTracker {
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
-      result: result === 'failed_other' ? 'not_continued' : result,
+      result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),
       ...(result === 'not_continued' && { reason: 'person_or_newer_work' }),
       ...(includeRecover ? { recoverMs: this.now() - meta.turnEndedAt } : {})

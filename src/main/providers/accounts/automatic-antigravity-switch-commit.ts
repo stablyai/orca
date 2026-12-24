@@ -284,7 +284,7 @@ export function commitAgySwitchSelection(args: {
       if (!args.swallows(error, definiteUnpublished && !releaseWrite)) {
         throw error
       }
-      return undefined
+      return args.stop?.(deps.now() >= entryDeadlineAt ? 'timeout' : 'person_or_newer_work')
     } finally {
       if (settled) {
         releaseWrite?.()

@@ -824,3 +824,15 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   expect(pick('gemini', new Set(['a']))).toMatchObject({ candidate: { accountId: 'b' } })
   expect(pick('gemini', new Set(['a', 'b']))).toMatchObject({ candidate: { accountId: 'c' } })
 })
+
+it('names a cut from a different selected account', async () => {
+  const reasons: string[] = []
+  const h = await createAgyHarness({
+    stop: (reason) => {
+      reasons.push(reason)
+    }
+  })
+  const cut = await h.makeCut('other', 'b', 'gemini-4-neon-high')
+  expect(await h.runSwitch([cut])).toBeUndefined()
+  expect(reasons).toEqual(['source_unknown'])
+})

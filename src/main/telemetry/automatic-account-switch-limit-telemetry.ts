@@ -8,7 +8,8 @@ import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip
+  AutomaticAccountSwitchSkip,
+  AutomaticSwitchStop
 } from '../providers/accounts/automatic-switch-adapter'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type {
@@ -84,7 +85,7 @@ export class AutomaticSwitchLimitReachedDeduper {
     now: number,
     decision: AutomaticAccountSwitchReason | 'moved',
     hop = 0,
-    skip?: AutomaticAccountSwitchSkip,
+    skip?: Pick<AutomaticAccountSwitchSkip, 'reason'>,
     threw = false
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
@@ -145,13 +146,17 @@ export class AutomaticSwitchLimitReachedDeduper {
 
   batch(
     result: AutomaticAccountSwitchResult | undefined,
-    stopped: AutomaticAccountSwitchReason | undefined,
+    stopped: AutomaticSwitchStop | undefined,
     failed: boolean,
     now: () => number
   ) {
     const moved = result && !('reasons' in result) ? result : undefined
     const reasons = result && 'reasons' in result ? result.reasons : moved?.skippedReasons
-    const skips = new Map(reasons?.map((s) => [s.cut.id, s]))
+    const deferred = result && 'reasons' in result ? result.deferred : undefined
+    const waiting = deferred && new Set(deferred.map((c) => c.id))
+    const skips = new Map(
+      reasons?.map(({ cut, reason, hop, timedOut }) => [cut.id, { reason, hop, timedOut }])
+    )
     return (c: AutomaticAccountSwitchCut, didMove: boolean, key: string) => {
       const skip = skips.get(c.id)
       if (didMove) {
@@ -159,7 +164,7 @@ export class AutomaticSwitchLimitReachedDeduper {
         this.attempt(c.id, c.cut, now(), 'moved', hop)
       } else if (skip && skip.reason !== 'stays-on-profile') {
         this.attempt(c.id, c.cut, now(), skip.timedOut ? 'timeout' : skip.reason, skip.hop, skip)
-      } else {
+      } else if (stopped !== 'waiting' && !waiting?.has(c.id)) {
         this.attempt(
           c.id,
           c.cut,

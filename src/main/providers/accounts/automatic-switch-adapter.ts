@@ -139,9 +139,11 @@ export type AutomaticAccountSwitchCut = {
   }
 }
 
+export type AutomaticSwitchStop = AutomaticAccountSwitchReason | 'waiting'
+
 export type HostAutomaticAccountSwitchRequest = {
   provider: AutomaticSwitchProvider
-  stop?: (reason: AutomaticAccountSwitchReason) => undefined
+  stop?: (reason: AutomaticSwitchStop) => undefined
   hostId: string
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean

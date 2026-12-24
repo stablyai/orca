@@ -1,4 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import type { EventName } from '../../../../../shared/telemetry/telemetry-event-classification'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AutomaticAccountSwitchResult,
@@ -7,6 +8,7 @@ import type {
 } from '../../../../providers/accounts/automatic-switch-adapter'
 import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { AutomaticSwitchContinuationTracker } from '../../../../telemetry/automatic-account-switch-telemetry'
 import * as telemetryClient from '../../../../telemetry/client'
 import { validate } from '../../../../telemetry/validator'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
@@ -16,7 +18,8 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   hostTestAttachParams,
-  hostTestOperationId
+  hostTestOperationId,
+  hostTestRestingOptionsRecord
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -122,15 +125,20 @@ it('asks again on the next sweep after a busy wait, with no backoff or note, the
   }
 })
 
-type TrackedCall = { event: string; props: Record<string, unknown> }
+const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+type TrackedCall = { event: EventName; props: Record<string, unknown> }
 
 function spyTrack(): TrackedCall[] {
   const calls: TrackedCall[] = []
   vi.spyOn(telemetryClient, 'track').mockImplementation((event, props) => {
     const payload: Record<string, unknown> = props && typeof props === 'object' ? { ...props } : {}
-    expect(validate(event, payload).ok).toBe(true)
     calls.push({ event, props: payload })
     return true
+  })
+  onTestFinished(() => {
+    for (const { event, props } of calls) {
+      expect(validate(event, props).ok).toBe(true)
+    }
   })
   return calls
 }
@@ -148,6 +156,10 @@ async function createCodexSwitchRig(opts: {
   const home = { variable: 'CODEX_HOME' as const, path: '/tmp/orca-tel-codex' }
   let currentHome = home
   let moves = 0
+  const moveHost = () => {
+    moves += 1
+    currentHome = { ...home, path: `${home.path}-m${moves}` }
+  }
   const rig = await createQueuedMessageTestRig({
     restartable: true,
     attach: { accountHome: home },
@@ -179,8 +191,7 @@ async function createCodexSwitchRig(opts: {
             switch: async (req) => {
               const out = await opts.switchFn(req)
               if (out && !('reasons' in out)) {
-                moves += 1
-                currentHome = { ...home, path: `${home.path}-m${moves}` }
+                moveHost()
               }
               return out
             }
@@ -189,97 +200,152 @@ async function createCodexSwitchRig(opts: {
       ])
     }
   })
+  onTestFinished(rig.dispose)
   rig.host.deps.launchAccountHome = async () => currentHome
   await eventually(() =>
     expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
   )
   await rig.host.setSessionTabVisibility(SESSION, true)
-  return rig
+  return { ...rig, moveHost }
 }
 
-it('sends 1 attempt across 300 passes, previous=timeout on move, nothing after reset, and emits limit_reached on off->on', async () => {
+async function limitChat(
+  rig: Awaited<ReturnType<typeof createCodexSwitchRig>>,
+  duration = 3_600_000,
+  id = SESSION
+) {
+  const { journal } = await rig.host.conversation(id)
+  await appendUsageLimitedTurn(journal, {
+    resetsAt: NOW + duration,
+    fence: rig.store.getRecord(id)!.lease.runtimeFence,
+    at: NOW
+  })
+}
+
+function attempts(calls: TrackedCall[]) {
+  return calls.filter((c) => c.event === 'automatic_account_switch_attempt').map((c) => c.props)
+}
+
+it('records a held follower moving during unchanged backoff', async () => {
   const tracked = spyTrack()
   let now = NOW
-  let mode: 'timeout' | 'move' = 'timeout'
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    targetHold: () => (now < NOW + 5_000 ? NOW + 5_000 : undefined),
+    switchFn: async ({ stop }) => stop?.('source_unknown')
+  })
+  rig.moveHost()
+  await limitChat(rig)
+  await rig.host.usageLimitContinue.tick()
+  now += 21_000
+  await rig.host.usageLimitContinue.tick()
+  await eventually(async () => {
+    if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      rig.proveOpen()
+    }
+    await rig.host.usageLimitContinue.tick()
+    expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+  })
+  expect(attempts(tracked)).toMatchObject([
+    { reason: 'source_unknown' },
+    { outcome: 'moved', previous: 'source_unknown' }
+  ])
+})
+
+it('keeps an internal wait silent until timeout', async () => {
+  const tracked = spyTrack()
+  let now = NOW
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    switchFn: async ({ stop }) => stop?.(now === NOW ? 'waiting' : 'timeout')
+  })
+  await limitChat(rig)
+  await rig.host.usageLimitContinue.tick()
+  expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
+  expect(attempts(tracked)).toEqual([])
+  now += 301_000
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(attempts(tracked)).toMatchObject([{ reason: 'timeout' }])
+  })
+})
+
+it('preserves failed_other when adding the continuation reason', () => {
+  const tracked = spyTrack()
+  const tracker = new AutomaticSwitchContinuationTracker(() => NOW)
+  const record = hostTestRestingOptionsRecord()
+  const cut = { turnItemId: 'turn', turnEndedAt: NOW, resetsAt: NOW + 60000, chain: 0 }
+  tracker.noteMoved(
+    'cut',
+    { id: record.sessionId, record, home: record.accountHome!, cut },
+    undefined
+  )
+  tracker.emit('cut', 'failed_other')
+  expect(continued(tracked)).toMatchObject([{ result: 'failed_other', reason: 'continue_failed' }])
+})
+
+function continued(calls: TrackedCall[]) {
+  return calls.filter((c) => c.event === 'automatic_account_switch_continued').map((c) => c.props)
+}
+
+it('sends one timeout across 300 passes and remembers it on move', async () => {
+  const tracked = spyTrack()
+  let now = NOW
   let switchCalls = 0
   const rig = await createCodexSwitchRig({
     now: () => now,
     switchFn: async ({ cuts, stop }) => {
       switchCalls += 1
-      return mode === 'timeout' ? stop?.('timeout') : { ...cuts[0]!, movedTo: 'B' }
+      return switchCalls <= 300 ? stop?.('timeout') : { ...cuts[0]!, movedTo: 'B' }
     }
   })
-  try {
-    const { journal } = await rig.host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      resetsAt: NOW + 48 * 3_600_000,
-      fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
-      at: now
-    })
-    for (let i = 0; i < 300; i++) {
-      const target = i + 1
-      await eventually(async () => {
-        await rig.host.usageLimitContinue.tick()
-        expect(switchCalls).toBe(target)
-      })
-      now += 301_000
-    }
-    expect(switchCalls).toBe(300)
-    expect(
-      tracked.filter((c) => c.event === 'automatic_account_switch_limit_reached')
-    ).toHaveLength(1)
-    expect(tracked.filter((c) => c.event === 'automatic_account_switch_attempt')).toHaveLength(1)
-    mode = 'move'
+  await limitChat(rig, 48 * 3_600_000)
+  for (let target = 1; target <= 300; target++) {
     await eventually(async () => {
       await rig.host.usageLimitContinue.tick()
-      expect(
-        tracked.filter((c) => c.event === 'automatic_account_switch_attempt').map((c) => c.props)
-      ).toEqual([
-        expect.objectContaining({ outcome: 'failed', reason: 'timeout' }),
-        expect.objectContaining({ outcome: 'moved', previous: 'timeout' })
-      ])
+      expect(switchCalls).toBe(target)
     })
-  } finally {
-    await rig.dispose()
+    now += 301_000
   }
-  vi.restoreAllMocks()
+  expect(tracked.filter((c) => c.event === 'automatic_account_switch_limit_reached')).toHaveLength(
+    1
+  )
+  expect(attempts(tracked)).toHaveLength(1)
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(attempts(tracked)).toEqual([
+      expect.objectContaining({ outcome: 'failed', reason: 'timeout' }),
+      expect.objectContaining({ outcome: 'moved', previous: 'timeout' })
+    ])
+  })
+})
 
-  // Passed reset sends nothing; off->on stays silent while off then sends limit_reached(true) + attempt.
-  const trackedOff = spyTrack()
-  let now2 = NOW
+it('reports enabled limits from opt-in until reset', async () => {
+  const tracked = spyTrack()
+  let now = NOW
   let switchingOn = false
-  const rig2 = await createCodexSwitchRig({
-    now: () => now2,
+  const rig = await createCodexSwitchRig({
+    now: () => now,
     switchingOn: () => switchingOn,
     autoContinue: () => false,
     switchFn: async ({ cuts }) => ({ reasons: [{ cut: cuts[0]!, reason: 'no-other-account' }] })
   })
-  try {
-    const { journal } = await rig2.host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      resetsAt: NOW + 600_000,
-      fence: rig2.store.getRecord(SESSION)!.lease.runtimeFence,
-      at: now2
-    })
-    const switchEvents = () =>
-      trackedOff.filter((c) => c.event.startsWith('automatic_account_switch_'))
-    await rig2.host.usageLimitContinue.tick()
-    expect(switchEvents()).toEqual([])
-    switchingOn = true
-    await rig2.host.usageLimitContinue.tick()
-    expect(
-      switchEvents().map((c) => [c.event, c.props.reason ?? c.props.automatic_switching_enabled])
-    ).toEqual([
-      ['automatic_account_switch_limit_reached', true],
-      ['automatic_account_switch_attempt', 'no-other-account']
-    ])
-    // Advance past reset: sends nothing more (keeps last reason).
-    now2 = NOW + 601_000
-    await rig2.host.usageLimitContinue.tick()
-    expect(switchEvents()).toHaveLength(2)
-  } finally {
-    await rig2.dispose()
-  }
+  await limitChat(rig, 600_000)
+  const switchEvents = () => tracked.filter((c) => c.event.startsWith('automatic_account_switch_'))
+  await rig.host.usageLimitContinue.tick()
+  expect(switchEvents()).toEqual([])
+  switchingOn = true
+  await rig.host.usageLimitContinue.tick()
+  expect(
+    switchEvents().map((c) => [c.event, c.props.reason ?? c.props.automatic_switching_enabled])
+  ).toEqual([
+    ['automatic_account_switch_limit_reached', true],
+    ['automatic_account_switch_attempt', 'no-other-account']
+  ])
+  // Advance past reset: sends nothing more (keeps last reason).
+  now = NOW + 601_000
+  await rig.host.usageLimitContinue.tick()
+  expect(switchEvents()).toHaveLength(2)
 })
 
 it.each(['continue', 'close'] as const)(
@@ -293,47 +359,28 @@ it.each(['continue', 'close'] as const)(
       targetHold: () => (holdUntil > now ? holdUntil : undefined),
       switchFn: async ({ cuts }) => ({ ...cuts[0]!, movedTo: 'B' })
     })
-    try {
-      const { journal } = await rig.host.conversation(SESSION)
-      await appendUsageLimitedTurn(journal, {
-        resetsAt: NOW + 3_600_000,
-        fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
-        at: NOW
+    await limitChat(rig)
+    await rig.host.usageLimitContinue.tick()
+    expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
+    expect(continued(tracked)).toEqual([])
+    if (action === 'continue') {
+      now = holdUntil + 16_000
+      holdUntil = 0
+      await eventually(async () => {
+        await rig.host.usageLimitContinue.tick()
+        if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+          rig.proveOpen()
+        }
+        expect(continued(tracked)).toEqual([expect.objectContaining({ result: 'turn_started' })])
       })
-      const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
-      await rig.host.usageLimitContinue.tick()
-      // Waiting hold releases worker verdict as stays immediately (same as main) while keeping continued pending.
-      expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
-      expect(tracked.filter((c) => c.event === 'automatic_account_switch_continued')).toEqual([])
-      if (action === 'continue') {
-        now = holdUntil + 16_000
-        holdUntil = 0
-        await eventually(async () => {
-          await rig.host.usageLimitContinue.tick()
-          if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-            rig.proveOpen()
-          }
-          expect(
-            tracked
-              .filter((c) => c.event === 'automatic_account_switch_continued')
-              .map((c) => c.props)
-          ).toEqual([expect.objectContaining({ result: 'turn_started' })])
-        })
-      } else {
-        await rig.host.setSessionTabVisibility(SESSION, false)
-        await eventually(async () => {
-          await rig.host.usageLimitContinue.tick()
-          expect(
-            tracked
-              .filter((c) => c.event === 'automatic_account_switch_continued')
-              .map((c) => c.props)
-          ).toEqual([
-            expect.objectContaining({ result: 'not_continued', reason: 'person_or_newer_work' })
-          ])
-        })
-      }
-    } finally {
-      await rig.dispose()
+    } else {
+      await rig.host.setSessionTabVisibility(SESSION, false)
+      await eventually(async () => {
+        await rig.host.usageLimitContinue.tick()
+        expect(continued(tracked)).toEqual([
+          expect.objectContaining({ result: 'not_continued', reason: 'person_or_newer_work' })
+        ])
+      })
     }
   }
 )
@@ -353,45 +400,35 @@ it('records per-chat reasons in a batch and ignores deferred cuts', async () => 
       deferred: [cuts.find((c) => c.id === 'chat-defer')!]
     })
   })
-  try {
-    const home = batchRig.store.getRecord(SESSION)!.accountHome
-    for (const id of ['chat-cool', 'chat-defer', 'chat-ext']) {
-      attachKey = id === 'chat-ext' ? 'auth:oauth-personal' : 'acct-a'
-      const env = {
-        ...hostTestAttachParams(null).envelope,
-        sessionId: id,
-        clientOperationId: hostTestOperationId()
-      }
-      expect(
-        await batchRig.host.attach(
-          QUEUED_RIG_CALLER,
-          hostTestAttachParams(null, { envelope: env, accountHome: home })
-        )
-      ).toMatchObject({ ok: true })
-      await batchRig.host.setSessionTabVisibility(id, true)
-      await eventually(() =>
-        expect(batchRig.host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
+  const home = batchRig.store.getRecord(SESSION)!.accountHome
+  for (const id of ['chat-cool', 'chat-defer', 'chat-ext']) {
+    attachKey = id === 'chat-ext' ? 'auth:oauth-personal' : 'acct-a'
+    const env = {
+      ...hostTestAttachParams(null).envelope,
+      sessionId: id,
+      clientOperationId: hostTestOperationId()
+    }
+    expect(
+      await batchRig.host.attach(
+        QUEUED_RIG_CALLER,
+        hostTestAttachParams(null, { envelope: env, accountHome: home })
       )
-    }
-    attachKey = 'acct-a'
-    for (const id of [SESSION, 'chat-cool', 'chat-defer', 'chat-ext']) {
-      const { journal } = await batchRig.host.conversation(id)
-      await appendUsageLimitedTurn(journal, {
-        resetsAt: NOW + 3_600_000,
-        fence: batchRig.store.getRecord(id)!.lease.runtimeFence,
-        at: NOW
-      })
-    }
-    await batchRig.host.usageLimitContinue.tick()
-    // Deferred chat stays silent; other 3 each emit their own distinct reason.
-    const reasons = trackedBatch
-      .filter((c) => c.event === 'automatic_account_switch_attempt')
-      .map((c) => c.props.reason)
-      .sort()
-    expect(reasons).toEqual(['all-cooling-down', 'all-paused', 'external_login'])
-  } finally {
-    await batchRig.dispose()
+    ).toMatchObject({ ok: true })
+    await batchRig.host.setSessionTabVisibility(id, true)
+    await eventually(() =>
+      expect(batchRig.host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
+    )
   }
+  attachKey = 'acct-a'
+  for (const id of [SESSION, 'chat-cool', 'chat-defer', 'chat-ext']) {
+    await limitChat(batchRig, 3_600_000, id)
+  }
+  await batchRig.host.usageLimitContinue.tick()
+  await batchRig.host.usageLimitContinue.tick()
+  const reasons = attempts(trackedBatch)
+    .map((c) => c.reason)
+    .sort()
+  expect(reasons).toEqual(['all-cooling-down', 'all-paused', 'external_login'])
 })
 
 it('records one ineligible decision when the chat cannot enter a batch', async () => {
@@ -402,21 +439,8 @@ it('records one ineligible decision when the chat cannot enter a batch', async (
       throw new Error('unexpected switch')
     }
   })
-  try {
-    const { journal } = await rig.host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      resetsAt: NOW + 600_000,
-      fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
-      at: NOW
-    })
-    await rig.host.usageLimitContinue.tick()
-    await rig.host.usageLimitContinue.tick()
-    expect(
-      tracked
-        .filter((c) => c.event === 'automatic_account_switch_attempt')
-        .map((c) => c.props.reason)
-    ).toEqual(['not_eligible'])
-  } finally {
-    await rig.dispose()
-  }
+  await limitChat(rig, 600_000)
+  await rig.host.usageLimitContinue.tick()
+  await rig.host.usageLimitContinue.tick()
+  expect(attempts(tracked).map((c) => c.reason)).toEqual(['not_eligible'])
 })

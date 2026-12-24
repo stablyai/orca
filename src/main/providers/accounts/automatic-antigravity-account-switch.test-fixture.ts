@@ -62,6 +62,7 @@ export async function createAgyHarness(
   root: string,
   options: {
     accounts?: ReturnType<typeof storedAccount>[]
+    stop?: HostAutomaticAccountSwitchRequest['stop']
     selectedAccountId?: string
     failWrite?: boolean
     conflictAfterBeforeWrite?: boolean
@@ -194,6 +195,7 @@ export async function createAgyHarness(
     switchAntigravityAfterLimit(
       {
         provider: 'antigravity',
+        stop: options.stop,
         hostId: cuts[0].record?.location.executionHostId ?? 'local',
         cuts,
         isCurrent: () => true,
