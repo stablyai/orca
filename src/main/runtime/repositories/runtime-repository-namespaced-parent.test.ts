@@ -28,10 +28,10 @@ vi.mock('../../git/repositories/cloning/repo-clone-path', async (importOriginal)
   const actual = await importOriginal<typeof RepoClonePath>()
   return {
     ...actual,
-    ensureCloneDestination: async () => {},
     getSavedProjectPathKeys: async (path: string) => [actual.getClonePathComparisonKey(path)]
   }
 })
+vi.mock('../../filesystem/ensure-directory', () => ({ ensureDirectory: async () => {} }))
 vi.mock('./windows-drive-folder-exemption', () => ({ refuseWindowsDriveProject: async () => {} }))
 vi.mock('../../repository-icons/repo-icon-autodetect', () => ({
   detectRepoLocalMetadata: async () => ({})

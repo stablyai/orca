@@ -3,6 +3,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 import {
   readHooksJson,
@@ -43,12 +44,15 @@ import {
 } from './codex-real-home-hooks-json'
 
 /** Default to the next native pane's home, or ~/.codex outside the app. */
-export function readCurrentCodexHookStatus(runtimeHomePath?: string): AgentHookInstallStatus {
+export function readCurrentCodexHookStatus(
+  runtimeHomePath?: string,
+  repairedHome?: ReturnType<typeof resolveCodexHookStatusHome>
+): AgentHookInstallStatus {
   const answer = readKnownCodexHookAnswer()
   if (runtimeHomePath !== undefined) {
     return readCodexHookHomeStatus(runtimeHomePath, answer)
   }
-  const home = resolveCodexHookStatusHome()
+  const home = repairedHome ?? resolveCodexHookStatusHome()
   if (home.kind === 'unknown') {
     return {
       agent: 'codex',
@@ -117,11 +121,11 @@ function readHomeStatus(
     spelled = readHookTrustKeySpellings(home.tomlPath)
   } catch (error) {
     trustStates = new Map()
-    trustReadError = error instanceof Error ? error.message : String(error)
+    trustReadError = errorMessage(error)
   }
   // Windows Codex ignores approvals kept only under the forward-slash key.
   const approvals = new Map(
-    [...approvalsAtOrcaEntries(trustStates, slots, home.keySourcePaths, command)].map(
+    [...approvalsAtOrcaEntries(trustStates, slots, home.keySourcePaths)].map(
       ([eventLabel, held]) => [eventLabel, held.filter((approval) => spelled(approval.key))]
     )
   )

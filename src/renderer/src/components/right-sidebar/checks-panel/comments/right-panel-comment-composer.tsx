@@ -337,11 +337,7 @@ export function RightPanelCommentComposer({
             ) : (
               <span className="flex items-center gap-2">
                 <span>{submitLabel}</span>
-                <ShortcutKeyCombo
-                  keys={[isMac ? '⌘' : 'Ctrl', 'Enter']}
-                  className="shrink text-[10px] [&_span]:min-w-0 [&_span]:px-1"
-                  separatorClassName="mx-0 text-[10px] text-muted-foreground"
-                />
+                <ShortcutKeyCombo keys={[isMac ? '⌘' : 'Ctrl', 'Enter']} size="compact" />
               </span>
             )}
           </TooltipContent>

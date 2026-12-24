@@ -69,6 +69,14 @@ const ROWS: BotMemoryHistoryView[] = [
     undoable: true
   },
   {
+    id: 'r7',
+    at: at(1, 13, 20),
+    by: { kind: 'owner', via: 'cli' },
+    chat: null,
+    change: { added: [], removed: [line('- 2026-10-18 Standup is at 9:30')] },
+    undoable: true
+  },
+  {
     id: 'r6',
     at: at(1, 11, 2),
     by: { kind: 'owner' },

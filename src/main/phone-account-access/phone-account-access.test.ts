@@ -33,6 +33,7 @@ import { AccountPhonesStore } from './account-phones-store'
 import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
+import { TeammatePhones } from './teammate-phones'
 import {
   AUTH,
   auth,
@@ -184,6 +185,7 @@ const opened = (index = 0, key = phone.secretKey, requestId = 'open-1') => {
 }
 
 function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
+  const passes = new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch })
   return new PhoneAccountAccess({
     cloud: connector,
     kind,
@@ -193,7 +195,11 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
       publicKey: server.getE2EEPublicKey() ?? ''
     }),
     onComputerReady: () => () => {},
-    passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
+    passes,
+    teammates: new TeammatePhones({
+      passes,
+      endPhones: (ended) => server.endTeammatePhones(ended)
+    }),
     mintCode: (name, proved) => server.createAccountPhoneOffer(name, proved),
     endPhones: () => server.endAccountPhones(),
     linkedAccount: () => 'ada',

@@ -37,6 +37,7 @@ import {
   agentSessionFingerprintConflict,
   computeAgentSessionPayloadFingerprint
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { agentSessionProviderHandleLinkId } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -215,7 +216,8 @@ function adoptedProviderHandleLink(
   observedAt: number
 ): AgentSessionProviderHandleLink {
   return {
-    linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
+    // The first resume shares this fence and mints its own link id from the agent name.
+    linkId: agentSessionProviderHandleLinkId('adopted', ADOPTED_HANDLE_FENCE, handle.nativeId),
     handle,
     origin: 'adopted',
     mintedAtFence: ADOPTED_HANDLE_FENCE,
@@ -276,7 +278,7 @@ export function classifyStoreFailure(
   currentFence: number | null,
   record: AgentSessionRecord | null = null
 ): AgentSessionWireRefusal {
-  const rawCode = error instanceof Error ? error.message : String(error)
+  const rawCode = errorMessage(error)
   if (!isAgentSessionWireRefusalCode(rawCode)) {
     throw error
   }

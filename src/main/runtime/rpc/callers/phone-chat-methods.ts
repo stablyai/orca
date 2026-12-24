@@ -6,6 +6,7 @@ export const PHONE_CHAT_METHODS: ReadonlySet<string> = new Set([
   'status.get',
   'pairing.getEndpoints',
   'pairing.provisionRelay',
+  'pairing.renewPhonePass',
   // The agent and its chats.
   'bots.list',
   'bots.avatar.read',

@@ -58,7 +58,8 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
   const current = (successor?: string) => {
     const id = successor ?? pty.ptyId
     if (!expected) {
-      return !remote && !readRemote() && !read(id)
+      // Opening a database after capture cannot establish that the assignment changed.
+      return !db || (!remote && !readRemote() && !read(id))
     }
     if (remote !== null || readRemote() !== null) {
       return false
@@ -150,6 +151,10 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
     },
     stopped() {
       owner.exited = true
+      if (!db) {
+        // The exit may have held a worker while the switch already owns its continuation.
+        host.resume.skipContinueForHeldPane(paneKey)
+      }
     },
     workerBound: ready?.promise,
     noteCreated(id: string, result: RuntimeTerminalCreate) {

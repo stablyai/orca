@@ -1,10 +1,9 @@
-import { blockMarkdown } from '../serialization/html-block-markdown'
+import { blocksMarkdown } from '../serialization/html-block-markdown'
 import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter'
 import { escapeLiteralHtml } from '../serialization/markdown-escaping'
 import { markdownToHtml } from '../serialization/markdown-to-html'
 import {
   BARE_URL_LINK_ATTRIBUTE,
-  LIST_RUN_ATTRIBUTE,
   WORKSPACE_IMAGE_PATH_ATTRIBUTE
 } from '../serialization/markdown-inline-render'
 import { post } from '../document/host-bridge'
@@ -25,37 +24,21 @@ import {
   withByteOrderMarkOf
 } from '../../../../../src/shared/text/byte-order-mark'
 
-const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
 const FRONT_MATTER_ATTRIBUTE = 'data-front-matter'
-
-// A run joins tight only to the run beside it split from its own source list; a blank line loosens it.
-function blockGap(node: Node, previous: Node): string {
-  if (!(node instanceof Element)) {
-    return '\n\n'
-  }
-  const run = node.getAttribute(LIST_RUN_ATTRIBUTE)
-  const sibling = node.previousElementSibling
-  return run && sibling === previous && sibling.getAttribute(LIST_RUN_ATTRIBUTE) === run
-    ? '\n'
-    : '\n\n'
-}
+const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
 
 /** What the surface holds right now, as markdown: every body block, blank ones dropped. */
 export function currentMarkdown(scope: RichMarkdownEditorScope): string {
-  let markdown = ''
-  let previous: Node | undefined
-  for (const node of editorElement(scope).childNodes) {
-    if (node instanceof Element && node.hasAttribute(FRONT_MATTER_ATTRIBUTE)) {
-      continue
-    }
-    const block = blockMarkdown(node)
-    if (!block.trim()) {
-      continue
-    }
-    markdown += previous ? blockGap(node, previous) + block : block
-    previous = node
+  const editor = editorElement(scope)
+  const metadata = scope.frontMatter
+    ? editor.querySelector(`pre[${FRONT_MATTER_ATTRIBUTE}][contenteditable="false"]`)
+    : null
+  const body = blocksMarkdown(editor, 'document', false, metadata).trimEnd()
+  // Two body delimiters around ordinary text must not reopen as read-only metadata.
+  if (scope.frontMatter || !extractFrontMatter(body)) {
+    return body
   }
-  return markdown.trimEnd()
+  return body.startsWith('---') ? `***${body.slice(3)}` : `&#43;${body.slice(1)}`
 }
 
 // A task's own words: its checkbox label, nested lists and code blocks are not part of its name.

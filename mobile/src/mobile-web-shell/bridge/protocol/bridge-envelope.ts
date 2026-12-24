@@ -272,10 +272,11 @@ const BridgeHostMessageSchema = z.union([
     hostStatus: salvagedOptional('hostStatus', z.looseObject({})).optional(),
     hostStatusComplete: salvagedOptional('hostStatusComplete', z.boolean()).optional(),
     storage: BridgeInitStorageSchema.optional(),
+    storageWriteId: z.number().int().nonnegative().optional().catch(undefined),
     refreshTerminalShortcuts: salvagedOptional('refreshTerminalShortcuts', z.boolean()).optional(),
     /**
      * The allowlisted keys the shell holds a value for that `storage` could not carry, because the
-     * app's value is over the page's own cap (ruling 33.6).
+     * app's value is over the page's own cap.
      *
      * Advisory, not the enforcement. The shell refuses a write to one of these on its own side
      * too, because a page served from an older desktop bundle ignores this field entirely and
