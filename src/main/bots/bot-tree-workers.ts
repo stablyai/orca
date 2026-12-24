@@ -1,4 +1,5 @@
 // One row per worker group and handed-over agent, keyed by bot and origin chat.
+import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
 import { isRecord } from '../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   BotTreeChoice,
@@ -7,6 +8,7 @@ import type {
   BotTreeWorkerGroup,
   BotTreeWorkerState
 } from '../../shared/bots/bot-tree'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
   sessionWorkerAgentState,
@@ -181,9 +183,15 @@ export async function readBotTreeWorkers(
       }
       const workspace = row.worktreeId ? workspaces.get(row.worktreeId) : undefined
       const handle = row.paneKey ? runtime.getTerminalHandleForPaneKey(row.paneKey) : null
+      // A native chat's pane key names its session; a paired server's names one on that host.
+      const chatSession = !row.hostId && row.paneKey ? chatPaneKeySessionId(row.paneKey) : null
+      const sessionId = chatSession ? entry.rootOf(chatSession) : null
+      const session = sessionChoice(sessionId)
       push(entry.bot.id, chatId, {
-        workerId: row.paneKey ?? row.key,
-        sessionId: null,
+        workerId: sessionId
+          ? `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`
+          : (row.paneKey ?? row.key),
+        sessionId,
         paneKey: row.paneKey ?? null,
         dispatchId: null,
         dispatchIds: [],
@@ -192,14 +200,14 @@ export async function readBotTreeWorkers(
         workerName: row.hostId
           ? null
           : botTreeWorkerName(runtime, {
-              sessionId: null,
+              sessionId,
               paneKey: row.paneKey ?? null,
               worktreeId: row.worktreeId ?? null
             }),
         title: row.title,
         state: row.state,
         ...(row.note ? { note: row.note } : {}),
-        ...choice(row.agent, null, null),
+        ...choice(row.agent ?? session.agent, session.model, session.effort),
         startedAt: row.startedAt,
         settledAt: row.settledAt ?? null,
         hostId: row.hostId ?? workspace?.hostId ?? null,

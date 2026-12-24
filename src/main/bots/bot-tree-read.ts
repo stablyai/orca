@@ -15,7 +15,13 @@ import {
 import type { BotTreeReadParams } from '../../shared/rpc-contract/bots-tree-params'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotItemListQuery } from './bot-items-reads'
-import { choice, readBotFacts, type BotFacts, type BotTreeDispatch } from './bot-tree-facts'
+import {
+  choice,
+  readBotFacts,
+  unlistedChat,
+  type BotFacts,
+  type BotTreeDispatch
+} from './bot-tree-facts'
 import { botTreeItems, itemOnlyDispatches, readBotTreeItems, uniquePrs } from './bot-tree-items'
 import { readBotTreeWorkers } from './bot-tree-workers'
 
@@ -56,6 +62,14 @@ export async function readBotTree(
   const recovered = facts.flatMap((entry) =>
     itemOnlyDispatches(db, entry, itemsByBot.get(entry.bot.id) ?? [])
   )
+  // An item can reach a worker another bot's chat started; that chat is not missing.
+  for (const { botId, chatId } of recovered) {
+    const chats = facts.find((entry) => entry.bot.id === botId)!.chats
+    const chat = chatId && !chats.has(chatId) ? unlistedChat(chatId) : null
+    if (chat) {
+      chats.set(chat.chatId, chat)
+    }
+  }
   // Across bots too: a worker followed up from another bot's chat lists once, where it started.
   const seen = new Set<string>()
   const groups = groupBotTreeWorkers(
@@ -172,6 +186,10 @@ export async function readBotTree(
         .filter((chat) => {
           if (chat.workers.length > 0 || chat.problems.length > 0) {
             return true
+          }
+          // Another bot's chat is here only for its workers.
+          if (chat.state === 'not-listed') {
+            return chat.finishedHidden > 0
           }
           if (chat.chatId === NO_HOME_CHAT_ID) {
             return false

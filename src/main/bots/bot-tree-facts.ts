@@ -7,7 +7,11 @@ import type {
   BotTreeChoice,
   BotTreeDispatchIdentity
 } from '../../shared/bots/bot-tree'
-import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { DispatchCreatorLink } from '../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
@@ -50,6 +54,27 @@ export function choice(
 export function sessionChoice(sessionId: string | null): BotTreeChoice {
   const record = sessionId ? readAgentSessionRecordStore()?.getRecord(sessionId) : null
   return choice(record?.provider, record?.options?.model, record?.options?.effort)
+}
+
+/** A creator chat this bot does not list, as another bot's; null once it is deleted or unknown. */
+export function unlistedChat(chatId: string): BotTreeChat | null {
+  const found = resolveLineageRunningSession(readAgentSessionRecordStore(), chatId)
+  const deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(chatId)
+  if (found.kind === 'unverifiable' || deleted) {
+    return null
+  }
+  return {
+    chatId,
+    title: found.record.conversationName?.trim() || 'Untitled',
+    origin: 'other',
+    state: 'not-listed',
+    lastActiveAt: 0,
+    ...sessionChoice(chatId),
+    itemIds: [],
+    workers: [],
+    finishedHidden: 0,
+    problems: []
+  }
 }
 
 function epochMs(value: string | null | undefined): number {

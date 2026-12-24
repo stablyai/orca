@@ -34,7 +34,9 @@ function workerLines(worker: BotTreeWorker, full: boolean): string[] {
     worker.workerName && oneLine(worker.workerName),
     // A name that only repeats the Task title says it once.
     worker.workerName !== worker.title && `task ${JSON.stringify(oneLine(worker.title))}`,
-    worker.dispatchId ? `dispatch ${worker.dispatchId}` : `pane ${worker.workerId}`,
+    worker.dispatchId
+      ? `dispatch ${worker.dispatchId}`
+      : !worker.sessionId && `pane ${worker.workerId}`,
     worker.sessionId && `session ${worker.sessionId}`,
     worker.note,
     worker.startedByWorkerId && `started by worker ${worker.startedByWorkerId}`
@@ -123,7 +125,7 @@ function botLines(bot: BotTreeBot, full: boolean): string[] {
   const loose = bot.items.filter(
     (item) =>
       !listed.has(item.id) &&
-      (item.problems.length > 0 || (item.status !== 'done' && item.status !== 'canceled'))
+      (full || item.problems.length > 0 || (item.status !== 'done' && item.status !== 'canceled'))
   )
   return [
     head,

@@ -90,7 +90,8 @@ export type BotTreeChat = BotTreeChoice & {
   liveSessionId?: string
   title: string
   origin: string
-  state: 'replying' | 'needs-you' | 'idle' | 'closed' | 'missing'
+  /** `not-listed`: the chat exists, but is not one of this bot's listed chats. */
+  state: 'replying' | 'needs-you' | 'idle' | 'closed' | 'missing' | 'not-listed'
   lastActiveAt: number
   itemIds: string[]
   workers: BotTreeWorker[]
