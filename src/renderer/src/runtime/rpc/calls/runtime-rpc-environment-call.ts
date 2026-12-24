@@ -22,6 +22,7 @@ async function callRuntimeEnvironmentOnce(args: {
   wake?: boolean
   /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
   personAsked?: boolean
+  directSendQueuedAt?: number
   /** An orchestration write's retry key. Not with `signal`: the abortable path carries none. */
   orchestrationRequestId?: string
 }): Promise<unknown> {
@@ -51,6 +52,9 @@ async function callRuntimeEnvironmentOnce(args: {
     ...(args.background ? { background: true } : {}),
     ...(args.wake ? { wake: true } : {}),
     ...(args.personAsked ? { personAsked: true } : {}),
+    ...(args.directSendQueuedAt !== undefined
+      ? { directSendQueuedAt: args.directSendQueuedAt }
+      : {}),
     ...(args.orchestrationRequestId ? { orchestrationRequestId: args.orchestrationRequestId } : {})
   })
 }

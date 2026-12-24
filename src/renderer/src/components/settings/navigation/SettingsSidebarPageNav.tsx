@@ -65,7 +65,12 @@ function SettingsSidebarRowContent({
   const Icon = item.icon
   return (
     <>
-      <Icon className={cn('size-4 shrink-0', !isActive && 'text-worktree-sidebar-foreground/65')} />
+      <Icon
+        className={cn(
+          'size-4 shrink-0',
+          !isActive && 'text-worktree-sidebar-foreground opacity-65 forced-colors:opacity-100'
+        )}
+      />
       <span className="min-w-0 wrap-anywhere">{item.title}</span>
       {trailing}
       {isVisibleInstallStatus(item.installStatus) ? (

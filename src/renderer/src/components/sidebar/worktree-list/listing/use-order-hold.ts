@@ -23,7 +23,7 @@ let rowMenuList: OrderHoldList | null = null
 let rowMenuObserver: MutationObserver | null = null
 const listeners = new Set<() => void>()
 
-function listOf(target: EventTarget | null): OrderHoldList | null {
+export function orderHoldListOf(target: EventTarget | null): OrderHoldList | null {
   if (!(target instanceof Element)) {
     return null
   }
@@ -57,9 +57,9 @@ function isEngaged(list: OrderHoldList): boolean {
 }
 
 const OPEN_ROW_MENU_TRIGGER =
-  '[data-worktree-sidebar-container] [aria-haspopup="menu"][aria-expanded="true"]'
+  '[data-worktree-sidebar-container] [aria-haspopup="menu"][aria-expanded="true"], [data-order-hold-list="projects"][aria-expanded="true"]'
 
-/** A project row's menu is portaled out of the list, but its trigger stays in the row. */
+/** A project row's menu is portaled out of the list. Its button stays in the row; a right-click anchor names its list. */
 function findOpenRowMenu(): HTMLElement | null {
   const menuId = document.querySelector(OPEN_ROW_MENU_TRIGGER)?.getAttribute('aria-controls')
   return menuId ? document.getElementById(menuId) : null
@@ -78,7 +78,7 @@ function observeRowMenuClose(menu: HTMLElement): void {
 }
 
 function handlePointerOver(event: Event): void {
-  const pointer = listOf(event.target)
+  const pointer = orderHoldListOf(event.target)
   const rowMenu = pointerList === 'projects' && pointer !== 'projects' ? findOpenRowMenu() : null
   if (rowMenu) {
     observeRowMenuClose(rowMenu)
@@ -86,6 +86,25 @@ function handlePointerOver(event: Event): void {
   } else {
     update({ pointer })
   }
+}
+
+let presses = 0
+
+/** React renders between two listeners of one event, so the drag must finish its drop before the order moves. */
+function endAfterEvent(end: 'pressed' | 'drag'): void {
+  const press = presses
+  setTimeout(() => {
+    // A press since then holds on its own.
+    if (press === presses) {
+      update({ [end]: null })
+    }
+  })
+}
+
+// Pointer events pause during a drag, so its end also ends the hover hold.
+function endNativeDrag(): void {
+  update({ pointer: null, rowMenu: null })
+  endAfterEvent('drag')
 }
 
 // On window: a row drag stops its pointerup there, so document never sees the press end.
@@ -99,13 +118,20 @@ const WINDOW_HANDLERS: [string, (event: Event) => void][] = [
       }
     }
   ],
-  ['pointerdown', (event) => update({ pressed: listOf(event.target) })],
-  ['pointerup', () => update({ pressed: null })],
-  ['pointercancel', () => update({ pressed: null })],
-  ['dragstart', (event) => update({ drag: listOf(event.target) })],
-  // Pointer events pause during a drag, so its end also ends the hover hold.
-  ['dragend', () => update({ drag: null, pointer: null, rowMenu: null })],
-  ['drop', () => update({ drag: null, pointer: null, rowMenu: null })]
+  [
+    'pointerdown',
+    (event) => {
+      presses += 1
+      update({ pressed: orderHoldListOf(event.target), drag: null })
+    }
+  ],
+  ['pointerup', () => endAfterEvent('pressed')],
+  ['pointercancel', () => endAfterEvent('pressed')],
+  // The release can then go to another app. A row's own blur passes here too.
+  ['blur', (event) => event.target === window && endAfterEvent('pressed')],
+  ['dragstart', (event) => update({ drag: orderHoldListOf(event.target) })],
+  ['dragend', endNativeDrag],
+  ['drop', endNativeDrag]
 ]
 
 function subscribe(listener: () => void): () => void {

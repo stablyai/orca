@@ -18,7 +18,7 @@ export type FirstSizePane = {
   workspaceId: string
   tabId?: string
   leafId?: string
-  /** The group a new tab joins; an existing tab's own group wins in the layout-owner build. */
+  /** The group a new tab joins; an existing tab's own group wins. */
   groupId?: string
   initialSize?: PtyGridSize
 }
