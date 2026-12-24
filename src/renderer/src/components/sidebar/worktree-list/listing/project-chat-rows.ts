@@ -18,10 +18,8 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  indexHiddenProjects,
-  type HiddenProjects
-} from '../../../../../../shared/project/catalog/hidden-projects'
+import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { getVisibleSidebarHostIdSet } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { createWorktreeAgentHostKeysSelector } from '../../workspace-card/activity/worktree-agent-rows-projection'
 import type { SectionRowsArgs } from './sidebar-list-model'
@@ -29,17 +27,15 @@ import type { SectionRowsArgs } from './sidebar-list-model'
 /** How many chats each of these checkouts has, in order; re-reads when any of their agent lists change. */
 export function useChatCounts(homes: readonly Worktree[]): readonly number[] {
   const projection = useAppStoreKey('agentStatusByPaneKey', (agents) => agents.projection)
-  const sources = useMemo(() => {
-    const ids = homes.map((home) => home.id)
-    return homes.map(({ id, hostId }) => ({
-      id,
-      // Only a same-id copy on another host mixes its agents in.
-      ownKeys:
-        hostId && ids.indexOf(id) !== ids.lastIndexOf(id)
-          ? createWorktreeAgentHostKeysSelector(id, hostId)
-          : null
-    }))
-  }, [homes])
+  const sources = useMemo(
+    () =>
+      homes.map(({ id, hostId }) => ({
+        id,
+        // A same-id copy on another host mixes its agents in, listed here or not.
+        ownKeys: hostId ? createWorktreeAgentHostKeysSelector(id, hostId) : null
+      })),
+    [homes]
+  )
   const subscribe = useCallback(
     (listener: () => void) => {
       const offs = sources.map(({ id }) => projection.subscribe(`roots\0${id}`, listener))
@@ -64,10 +60,21 @@ export function useChatCounts(homes: readonly Worktree[]): readonly number[] {
   return useMemo(() => (counts ? counts.split(',').map(Number) : []), [counts])
 }
 
+/** The hosts the sidebar's host filter shows; null shows all. */
+export function useVisibleHostIds(): ReadonlySet<ExecutionHostId> | null {
+  const visibleHostIds = useAppStoreKey('visibleWorkspaceHostIds')
+  const hostScope = useAppStoreKey('workspaceHostScope')
+  return useMemo(
+    () => getVisibleSidebarHostIdSet(visibleHostIds, hostScope),
+    [visibleHostIds, hostScope]
+  )
+}
+
 /** Where a header's main checkouts come from. */
 type ProjectHomes = {
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
-  isRowHidden: HiddenProjects['isRowHidden']
+  /** The checkout's project is hidden, or its host is filtered out. */
+  isRowHidden: (home: Worktree) => boolean
   /** Each project section's repo ids: one project can span registrations with different ids. */
   sectionRepoIds: ReadonlyMap<string, ReadonlySet<string>>
 }
@@ -99,15 +106,20 @@ export function useProjectTreeRows(
   const enabled = useShowsProjectChats() && listsProjects
   // Cached per repos array, so this is the same index the plan used.
   const { isRowHidden } = indexHiddenProjects(repos, defaultHostId)
+  const filteredHostIds = useVisibleHostIds()
+  // A project window ignores the host filter, as its rows do.
+  const visibleHostIds = projectWindowScope ? null : filteredHostIds
   const homes = useMemo<ProjectHomes>(
     () => ({
       worktreesByRepo,
-      isRowHidden,
+      isRowHidden: (home) =>
+        isRowHidden(home) ||
+        visibleHostIds?.has(getWorktreeExecutionHostId(home, undefined, defaultHostId)) === false,
       sectionRepoIds: new Map(
         enabled ? sections.map((section) => [section.key, section.group.repoIds]) : []
       )
     }),
-    [enabled, worktreesByRepo, isRowHidden, sections]
+    [enabled, worktreesByRepo, isRowHidden, visibleHostIds, defaultHostId, sections]
   )
   // Off, Tree reads nothing: no header's main checkouts are looked up or subscribed to.
   const mains = useMemo(
@@ -204,11 +216,11 @@ export function withProjectChatRows(
     }
     const groupDepth = row.projectGroupDepth ?? 0
     if (!row.repo) {
-      const next = rows[index + 1]
+      // A group backed by a folder can start its first chat here; others list only what they have.
       if (
         row.projectGroup &&
         'parentPath' in row.projectGroup &&
-        next?.type === 'folder-workspace'
+        (row.projectGroup.parentPath || rows[index + 1]?.type === 'folder-workspace')
       ) {
         const projectGroup = row.projectGroup
         out.push({

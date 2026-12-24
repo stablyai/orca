@@ -4,7 +4,11 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import { useShowsProjectChats } from '../listing/use-shows-project-chats'
-import { PROJECT_GROUP_HEADER_INDENT, WORKTREE_CARD_SURFACE_MARGIN } from './indentation'
+import {
+  MAX_PROJECT_GROUP_HEADER_DEPTH,
+  PROJECT_GROUP_HEADER_INDENT,
+  WORKTREE_CARD_SURFACE_MARGIN
+} from './indentation'
 import { shouldUseHeaderTopSpacing } from '../viewport/virtual-rows'
 
 type Edge = 'top' | 'middle' | 'bottom' | 'single'
@@ -142,9 +146,10 @@ export function useProjectFrames(
   )
 }
 
-// Each depth steps a card 10px in on the left, with the header indent, and 6px in on the right.
-const cardLeft = (depth: number): number => 4 + depth * PROJECT_GROUP_HEADER_INDENT
-const cardRight = (depth: number): number => 4 + depth * 6
+// Each depth steps a card 10px in on the left, with the header indent and its cap, and 6px in on the right.
+const cardStep = (depth: number): number => Math.min(depth, MAX_PROJECT_GROUP_HEADER_DEPTH)
+const cardLeft = (depth: number): number => 4 + cardStep(depth) * PROJECT_GROUP_HEADER_INDENT
+const cardRight = (depth: number): number => 4 + cardStep(depth) * 6
 
 /** A card's (or a group panel's) edges, in px in from the row's sides; a header's own highlight keeps to them. */
 export function getTreeCardInset(depth: number): { left: number; right: number } {

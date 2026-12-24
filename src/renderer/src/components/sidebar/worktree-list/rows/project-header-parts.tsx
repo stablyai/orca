@@ -21,7 +21,8 @@ import {
   headerHostId,
   isProjectHome,
   mainCheckoutOf,
-  useChatCounts
+  useChatCounts,
+  useVisibleHostIds
 } from '../listing/project-chat-rows'
 import {
   getWorktreeExecutionHostId,
@@ -62,13 +63,15 @@ export const ProjectSummary = React.memo(function ProjectSummary({
   hostId: ExecutionHostId | undefined
 }): React.JSX.Element {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
+  const visibleHostIds = useVisibleHostIds()
   const worktrees = useMemo(() => {
     const repoIds = new Set([repo.id, ...[...(hostRepos?.values() ?? [])].map(({ id }) => id)])
     const copies = [...repoIds].flatMap((id) => worktreesByRepo[id] ?? [])
-    return hostId
-      ? copies.filter((worktree) => getWorktreeExecutionHostId(worktree, repo) === hostId)
-      : copies
-  }, [worktreesByRepo, repo, hostRepos, hostId])
+    return copies.filter((worktree) => {
+      const worktreeHostId = getWorktreeExecutionHostId(worktree, repo)
+      return hostId ? worktreeHostId === hostId : visibleHostIds?.has(worktreeHostId) !== false
+    })
+  }, [worktreesByRepo, repo, hostRepos, hostId, visibleHostIds])
   const mains = useMemo(() => worktrees.filter(isProjectHome), [worktrees])
   const refs = useMemo(
     () => worktrees.map((row) => ({ id: row.id, hostId: getWorktreeExecutionHostId(row, repo) })),

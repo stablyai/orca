@@ -112,6 +112,7 @@ export function getSidebarFolderOccurrences(
       rows: EMPTY_WORKTREES,
       pairByIdentity: EMPTY_FOLDER_PAIR_MAP,
       isFolder: returnFalse,
+      isHiddenRow: hiddenProjects.isRowHidden,
       withPlacedRows: (
         worktrees: readonly Worktree[],
         childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>

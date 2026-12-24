@@ -44,9 +44,9 @@ import {
   getTreeFamilyShift,
   getTreeRowFrame,
   getTreeRowLane,
-  ProjectFrameEdge,
   type ProjectFramePiece
 } from './project-frame'
+import { getItemPreviewOffset, renderWorkspaceRowFrames } from './project-frame-layer'
 
 export type WorktreeVirtualRowContext = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
@@ -233,12 +233,7 @@ export function renderWorktreeVirtualRow(
   const sourceHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => vItem.index >= start && vItem.index <= end
   )
-  const itemPreviewOffset =
-    (itemKey
-      ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-          ctx.dragUnitsByRow.get(vItem.index)?.identity ?? itemKey
-        )
-      : 0) ?? 0
+  const itemPreviewOffset = getItemPreviewOffset(ctx, vItem.index, itemKey)
   const activeFamily = ctx.activeFamilyRoots.has(frame.root)
   const familyHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => frame.root >= start && frame.root <= end
@@ -276,7 +271,6 @@ export function renderWorktreeVirtualRow(
           : undefined
       }
     >
-      <ProjectFrameEdge piece={projectFrame} gapInside />
       <div
         className="relative"
         data-worktree-lineage-row={frame.guides ? '' : undefined}
@@ -353,12 +347,7 @@ export function renderActiveFamilyBackdrops(
     const height = Math.max(0, last.end - top - (includesBottom ? lastFrame.after : 0))
     const familyHidden = ctx.hiddenDragRanges.some(({ start, end }) => root >= start && root <= end)
     const rootKey = rootRow.type === 'item' ? getWorktreeHostIdentity(rootRow.worktree) : null
-    const rootPreviewOffset =
-      (rootKey
-        ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-            ctx.dragUnitsByRow.get(root)?.identity ?? rootKey
-          )
-        : 0) ?? 0
+    const rootPreviewOffset = getItemPreviewOffset(ctx, root, rootKey)
     const familyVariant =
       isWorkspaceItemRow(rootRow) &&
       isActiveSidebarWorkspace(
@@ -406,6 +395,7 @@ export function renderWorktreeVirtualRows(
 ): React.JSX.Element {
   return (
     <>
+      {renderWorkspaceRowFrames(ctx, virtualItems)}
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]

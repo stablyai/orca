@@ -14,28 +14,32 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { resolveTerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
+import {
+  readNewAgentTabDefault,
+  resolveTerminalAgentTabShortcut
+} from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { launchAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 /** Opens the project's main checkout without lifting the sidebar's default-branch filter, then starts the default agent there. */
 export function startProjectChat(main: Pick<Worktree, 'id' | 'hostId'>): void {
   const mainWorktreeId = main.id
-  const resolved = resolveTerminalAgentTabShortcut({
-    activeWorktreeId: mainWorktreeId,
-    keybindings: useAppStore.getState().keybindings,
-    matchShortcut: (actionId) => actionId === 'tab.newAgent'
-  })
   const opened = activateAndRevealWorkspace(mainWorktreeId, {
     revealInSidebar: false,
     clearSidebarFilters: false,
     // Until an agent is known, an empty checkout still needs its default terminal.
-    providesInitialSurface: resolved.agent !== null,
+    providesInitialSurface: readNewAgentTabDefault(useAppStore.getState(), mainWorktreeId) !== null,
     // The same project on two hosts shares this id; open this host's copy.
     executionHostId: main.hostId
   })
   if (opened === false) {
     return
   }
+  // Only once this copy is active: the default agent is read from the active workspace's host.
+  const resolved = resolveTerminalAgentTabShortcut({
+    activeWorktreeId: mainWorktreeId,
+    keybindings: useAppStore.getState().keybindings,
+    matchShortcut: (actionId) => actionId === 'tab.newAgent'
+  })
   // The host matters too: switching to another host's copy (same id) must cancel a pending launch.
   launchAgentTabShortcut(mainWorktreeId, resolved, () => {
     const state = useAppStore.getState()

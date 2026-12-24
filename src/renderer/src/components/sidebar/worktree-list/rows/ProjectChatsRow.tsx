@@ -79,7 +79,7 @@ function ProjectActions({
         label={t('components.sidebar.projectChats.addChat', '+ chat')}
         // A folder project has no main checkout to chat in; its new workspace is its new chat.
         onAction={main ? () => startProjectChat(main) : create}
-        disabled={!main && createState.disabled}
+        disabled={!main && (isGitRepoKind(row.repo) || createState.disabled)}
       />
       {isGitRepoKind(row.repo) ? (
         <TextAction

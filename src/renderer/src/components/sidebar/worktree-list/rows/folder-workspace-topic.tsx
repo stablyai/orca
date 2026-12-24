@@ -7,11 +7,12 @@ import {
   useAgentPresentation,
   useWorktreeAgentRow
 } from '../../workspace-card/activity/useWorktreeAgentRows'
+import { useHostRootKeys } from '../../workspace-card/activity/use-worktree-agent-host-roots'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
 
 type CardProps = React.ComponentProps<typeof WorktreeCard>
 
-/** Whether a group session still carries the name Orca gave it ("platform workspace"), in any UI language. */
+/** Whether a group session still carries the name Orca gave it ("platform workspace"), in English or the current UI language. */
 export function hasDefaultFolderWorkspaceName(name: string, groupName: string): boolean {
   const english = `${groupName} workspace`
   const localized = translate(
@@ -37,9 +38,10 @@ function FirstAgentTitled({ paneKey, ...card }: CardProps & { paneKey: string })
 /** Project tree: a default-named group session reads by its first agent's topic instead. */
 export function FolderWorkspaceTopicCard(card: CardProps): React.JSX.Element {
   const id = card.worktree.id
-  const firstRoot = useAgentPresentation(
+  const allRoots = useAgentPresentation(
     `roots\0${id}`,
-    useCallback((p) => p.display.roots(id)[0] ?? null, [id])
+    useCallback((p) => p.display.roots(id), [id])
   )
+  const firstRoot = useHostRootKeys(id, card.worktree.hostId, allRoots)[0]
   return firstRoot ? <FirstAgentTitled {...card} paneKey={firstRoot} /> : <WorktreeCard {...card} />
 }
