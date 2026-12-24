@@ -1,6 +1,7 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
@@ -72,7 +73,7 @@ export function preserveLiteralMarkdownSource(
         // Every mark, attribute and text position must survive reopening this block.
         if (
           parsed.content?.length === 1 &&
-          editor.schema.nodeFromJSON(parsed.content[0]).eq(block)
+          reopensAsShown(editor.schema.nodeFromJSON(parsed.content[0]), block)
         ) {
           result = candidate
         }
