@@ -7,6 +7,7 @@ import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-ses
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { removeChromiumCrashpadPipeName } from '../../pty/shell-startup/chromium-crashpad-pipe-env'
+import { removeInheritedVsCodeGitAskpass } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { stripInheritedBuildModeEnv } from '../../pty/shell-startup/build-mode-env'
 import { stripPiProcessOwnerEnv } from '../../pty/shell-startup/pi-process-owner-env'
 import { dropIncoherentCondaActivationEnv } from '../../pty/shell-startup/conda-activation-env'
@@ -26,6 +27,7 @@ import {
   expandWindowsPathEnvironmentVariables
 } from '../../../shared/shell/launch/windows-environment-expansion'
 import { applyScrubSafeAgentEnvAliases } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtySubprocessOptions } from './pty-subprocess'
 import { FIGTERM_SESSION_ENV_KEYS } from '../../pty/shell-startup/figterm-session-env'
@@ -176,10 +178,16 @@ function removeInheritedDevAgentHookEndpoint(
 }
 
 /** A persistent daemon's inherited environment cannot supply ownership for a new pane. */
-export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<string, string> {
+export function createDaemonPtyEnvironment(
+  opts: PtySubprocessOptions,
+  vsCodeGitAskpassDead = false
+): Record<string, string> {
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
+  if (vsCodeGitAskpassDead) {
+    removeInheritedVsCodeGitAskpass(inheritedEnv)
+  }
   const env: Record<string, string> = {
     ...mergeGitConfigEnvProtocol(inheritedEnv, opts.env),
     TERM: 'xterm-256color',
@@ -247,6 +255,7 @@ export function finalizeDaemonPtyEnvironment(
     : undefined
   promoteAgentTeamsShimPath(env, requestedPath)
   stripLegacyTerminalShimEnv(env, process.platform)
+  boundWindowsPathEnv(env, { pathPrefix: requestedEnv?.ORCA_WINDOWS_CLI_PATH_PREFIX })
   dropIncoherentCondaActivationEnv(env, process.platform)
   stripPiProcessOwnerEnv(env)
   // A live daemon pins this runtime across app updates; callers cannot name the host executable.

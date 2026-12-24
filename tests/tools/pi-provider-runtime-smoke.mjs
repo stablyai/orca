@@ -201,7 +201,12 @@ try {
   } finally {
     clearTimeout(deadline)
     lines.close()
-    rpc.kill()
+    // Windows cannot delete the scratch directory while the child still uses it as cwd.
+    if (rpc.exitCode === null && rpc.signalCode === null) {
+      const exited = once(rpc, 'exit')
+      rpc.kill()
+      await exited
+    }
   }
   console.log(
     JSON.stringify(

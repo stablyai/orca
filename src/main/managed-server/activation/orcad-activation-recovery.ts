@@ -1,6 +1,7 @@
 // Reconcile interrupted transactions to the recorded slot and state; retain the fence whenever ownership remains unproven.
 import type { ServeReadiness } from '../../server/serve-readiness'
 import {
+  orcadActivationTransactionRoot,
   planOrcadTransactionRecovery,
   type OrcadActivationTransaction
 } from './orcad-activation-transaction'
@@ -32,13 +33,13 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
 import {
   clearOrcadActivationFailure,
-  lastOrcadActivationFailure,
-  orcadActivationHostKey
+  lastOrcadActivationFailure
 } from './orcad-activation-failure-note'
 import {
-  describeOrcadLaunchBlocked,
   ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
   endOrcadLaunchBlockStreak,
+  OrcadLaunchBlockedError,
+  orcadLaunchBlockStreakKey,
   retryOrcadLaunchBlock,
   orcadLaunchBlockedReason
 } from './orcad-launch-blocked'
@@ -53,7 +54,11 @@ export type OrcadActivationRecoveryResult =
       readiness: ServeReadiness | null
     }
   /** A launch failure behind an unverifiable refusal still ended a run. */
-  | (OrcadManagedRefusal & { launchFailure?: Error })
+  | (OrcadManagedRefusal & {
+      launchFailure?: Error
+      /** The slot guard's refusal, so callers' retry ladders read its verdict instead of retrying it. */
+      launchBlocked?: OrcadLaunchBlockedError
+    })
 
 type OrcadActivationRecoveryOptions = OrcadIncumbentRecoveryOptions
 
@@ -67,16 +72,21 @@ export async function recoverInterruptedOrcadActivation(
   preRead?: OrcadActivationIdlePreRead
 ): Promise<OrcadActivationRecoveryResult> {
   const result = await recoverOnce(options, preRead)
-  // Pending and other unverifiable answers leave the host as fenced as before, so they keep the count.
-  if (result.outcome === 'none' || result.outcome === 'recovered') {
+  // Only a finished recovery is a settled start. 'none' precedes every launch, so ending the streak
+  // there would keep a refusal that never clears looking self-clearing forever; pending and other
+  // unverifiable answers leave the host as fenced as before. A ready launch ends it on its own.
+  if (result.outcome === 'recovered') {
     endOrcadLaunchBlockStreak(launchBlockStreakKey(options))
   }
   return result
 }
 
-/** A host that can't name itself still gets a bounded streak, keyed by its remote home. */
+/** The same streak the relaunch's own refusals count on (launchOrcadAndAwaitReadiness). */
 function launchBlockStreakKey(options: OrcadActivationRecoveryOptions): string {
-  return orcadActivationHostKey(options) ?? `unnamed\0${options.remoteHome}`
+  return orcadLaunchBlockStreakKey(
+    options.conn,
+    orcadActivationTransactionRoot(options.host, options.remoteHome)
+  )
 }
 
 async function recoverOnce(
@@ -124,12 +134,22 @@ async function recoverOnce(
     if (blocked !== null) {
       // Retried unverifiable work would hit the same refusal on every connect; surface a lasting one,
       // and a self-clearing one once it repeats, so no caller retries it silently without end.
-      const retry = retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked)
+      // The relaunch already counted its refusal; a raw one (no such path today) counts here.
+      const retry =
+        error instanceof OrcadLaunchBlockedError
+          ? error.retry
+          : retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked, options.host.os)
+      const launchBlocked = new OrcadLaunchBlockedError(blocked, retry, {
+        cause: error,
+        context: 'recovery',
+        os: options.host.os
+      })
       return {
         outcome: 'refused',
         verdict: 'unverifiable',
         code: retry ? ORCAD_RECOVERY_UNVERIFIABLE_CODE : ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
-        reason: describeOrcadLaunchBlocked(blocked, retry)
+        reason: launchBlocked.message,
+        launchBlocked
       }
     }
     return {
@@ -158,13 +178,20 @@ async function reconcileOrcadTransaction(
   if (plan.action === 'refuse') {
     return { outcome: 'refused', verdict: 'unverifiable', code: plan.code, reason: plan.reason }
   }
-  if (plan.action === 'undo' && transaction.operation === 'rollback' && transaction.stopRequest) {
+  if (
+    plan.action === 'undo' &&
+    transaction.operation !== 'decommission' &&
+    transaction.stopRequest
+  ) {
     const stop = await recoverFencedOrcadStop(options, transaction.stopRequest)
     if (stop.state === 'unsettled') {
       return {
         outcome: 'refused',
         verdict: stop.verdict,
-        code: 'orcad_recovery_rollback_stop_unsettled',
+        code:
+          transaction.operation === 'rollback'
+            ? 'orcad_recovery_rollback_stop_unsettled'
+            : 'orcad_recovery_update_stop_unsettled',
         reason: stop.reason
       }
     }
@@ -173,13 +200,13 @@ async function reconcileOrcadTransaction(
       return {
         outcome: 'recovered',
         resolution: 'restored-incumbent',
-        activeVersion: transaction.incumbentVersion,
+        activeVersion: transaction.stopRequest.version,
         readiness: null
       }
     }
     return reconcileOrcadDecommission(options, {
       action: 'keep-serving',
-      version: transaction.incumbentVersion
+      version: transaction.stopRequest.version
     })
   }
   if (

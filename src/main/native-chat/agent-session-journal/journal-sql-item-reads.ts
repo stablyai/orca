@@ -242,7 +242,8 @@ export function journalVisibleItem(
 /** The input order's newest turn: latest position, then the greatest item ID among ties. */
 export function newestJournalDomainTurnOrClear(
   db: Database.Database,
-  prefix: Prefix
+  prefix: Prefix,
+  skip?: (item: AgentJournalRenderItem) => boolean
 ): AgentJournalRenderItem | null {
   let newest: AgentJournalRenderItem | null = null
   for (const row of db
@@ -258,7 +259,7 @@ export function newestJournalDomainTurnOrClear(
     ) {
       break
     }
-    if (!newest || item.itemId.localeCompare(newest.itemId) > 0) {
+    if ((!newest || item.itemId.localeCompare(newest.itemId) > 0) && !skip?.(item)) {
       newest = item
     }
   }
@@ -301,7 +302,7 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
 const readGoalRow = (db: Database.Database, prefix: Prefix) =>
   db
     .prepare(`SELECT payload_json, owner_fence FROM journal_items INDEXED BY journal_items_goal_transition
-    WHERE session_id=? AND epoch=? AND hidden=0 AND goal_transition=1 ORDER BY sequence DESC, ordinal ASC LIMIT 1`)
+    WHERE session_id=+? AND epoch=+? AND hidden=0 AND goal_transition=1 ORDER BY sequence DESC, ordinal ASC LIMIT 1`)
     .get(...prefix)
 
 /** The newest transition wins; on equal sequence the earlier-admitted row, as a fold scan keeps it. */

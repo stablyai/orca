@@ -55,6 +55,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
+  resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   bindAccountRateLimits?: (
     home: string,
@@ -195,6 +196,8 @@ export type ClaudeSession = {
   mcpSkills?: ClaudeMcpSkills
   /** Monotonic fence advanced when a dispatch starts, including unresolved dispatches. */
   dispatchSequence: number
+  /** Latest dispatch Claude echoed or answered; stdin is ordered, so it has read every earlier one. */
+  latestReadDispatchSequence: number
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
   settingsObservation?: { pending: boolean }
   optionMutationSequence: number
@@ -271,10 +274,7 @@ export type ClaudeAcquisitionAttempt = {
 export function createClaudeAcquisitionAttempt(
   prompts: ClaudePromptRegistry
 ): ClaudeAcquisitionAttempt {
-  let finish = (): void => {}
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const { promise: finished, resolve } = Promise.withResolvers<void>()
   const attempt: ClaudeAcquisitionAttempt = {
     connection: null,
     prompts,
@@ -283,7 +283,7 @@ export function createClaudeAcquisitionAttempt(
     cancelled: false,
     exitProven: false,
     finished,
-    finish
+    finish: resolve
   }
   return attempt
 }

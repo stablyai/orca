@@ -119,6 +119,7 @@ export async function jiraIssueCommentsForTarget(
   const args = {
     key,
     siteId: siteId ?? undefined,
+    strict: true,
     ...(references ? { mediaFormat: 'reference' as const } : {})
   }
   const comments =

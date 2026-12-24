@@ -1,6 +1,6 @@
 // A recovery launch the slot guard refuses must say why, and only a mutex wait stays a silent retry.
 import { spawnSync } from 'node:child_process'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
@@ -10,18 +10,25 @@ import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { posixSlotLaunchGuardCommands } from '../install/orcad-remote-pid-marker'
 import { FakeOrcadHost, NEW, OLD } from './orcad-activation-host-test-harness'
 import { recoverInterruptedOrcadActivation } from './orcad-activation-recovery'
-import { serializeOrcadActivationTransaction } from './orcad-activation-transaction'
+import { wakeStoppedManagedOrcad } from '../lifecycle/orcad-managed-wake'
+import {
+  orcadActivationTransactionRoot,
+  serializeOrcadActivationTransaction
+} from './orcad-activation-transaction'
 import {
   createOrcadActivationTransaction,
   withOrcadActivationIncumbentStopped
 } from './orcad-activation-transaction-transitions'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
-import { orcadActivationHostKey } from './orcad-activation-failure-note'
 import {
   describeOrcadLaunchBlocked,
+  orcadLaunchBlockStreakKey,
   endOrcadLaunchBlockStreak,
   orcadLaunchBlockClearsItself,
-  orcadLaunchBlockedReason
+  orcadLaunchBlockedReason,
+  OrcadLaunchBlockedError,
+  orcadRecoveryRefusalError,
+  setOrcadLaunchBlockClockForTests
 } from './orcad-launch-blocked'
 import { orcadLaunchCommand } from '../install/orcad-remote-launch'
 
@@ -71,13 +78,21 @@ const slot = {
   sleep: async () => undefined
 }
 
+// The streak's time floor reads this clock; tests move it by hand, never by waiting.
+let clockMs = 0
+beforeEach(() => {
+  clockMs = 0
+  setOrcadLaunchBlockClockForTests(() => clockMs)
+})
+
 afterEach(() => {
+  setOrcadLaunchBlockClockForTests(null)
   transport.host = null
   transport.launchBlocked = null
-  // The streak is per process; `slot` names no target, so recovery keys it by its remote home.
-  endOrcadLaunchBlockStreak(`unnamed\0${slot.remoteHome}`)
-  for (const id of ['wsl:Ubuntu', 'wsl:Debian']) {
-    endOrcadLaunchBlockStreak(orcadActivationHostKey({ ...slot, conn: wslConn(id) }) ?? '')
+  // The streak is per process: clear every host these tests use.
+  const root = orcadActivationTransactionRoot(slot.host, slot.remoteHome)
+  for (const conn of [slot.conn, wslConn('wsl:Ubuntu'), wslConn('wsl:Debian')]) {
+    endOrcadLaunchBlockStreak(orcadLaunchBlockStreakKey(conn, root))
   }
 })
 
@@ -114,10 +129,10 @@ function interruptedHost(launchBlocked: string | null): FakeOrcadHost {
 
 describe('recovery whose relaunch the slot guard refuses', () => {
   it('names the refusing check instead of an unverifiable retry, and finishes once it clears', async () => {
-    const host = interruptedHost('F:BAD_META:11')
+    const host = interruptedHost('F:REFUSED:11')
     const refused = await recoverInterruptedOrcadActivation(slot)
     expect(refused).toMatchObject({ outcome: 'refused', code: 'orcad_recovery_launch_blocked' })
-    expect('reason' in refused ? refused.reason : '').toContain('launch check F:BAD_META:11')
+    expect('reason' in refused ? refused.reason : '').toContain('launch check F:REFUSED:11')
     // Nothing was started, so the journal and an ownerless fence stay for the next connect.
     expect(host.journal).not.toBeNull()
     expect(host.alive.size).toBe(0)
@@ -131,7 +146,20 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     expect(host.alive).toEqual(new Set([OLD]))
   })
 
-  it.each(['M1', 'M2', 'M3', 'P1', 'S1', 'F:UNKNOWN:11', 'F:BUSY:11', 'U:UNKNOWN', 'U:BUSY'])(
+  // BAD_META passes by itself once orcad.lock is old enough and its holder is dead.
+  it.each([
+    'M1',
+    'M2',
+    'M3',
+    'P1',
+    'S1',
+    'F:UNKNOWN:11',
+    'F:BUSY:11',
+    'F:BAD_META:11',
+    'U:UNKNOWN',
+    'U:BUSY',
+    'U:BAD_META:LOCK'
+  ])(
     'keeps %s, which can clear by itself, a retried refusal that says to connect again',
     async (code) => {
       interruptedHost(code)
@@ -165,11 +193,16 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     expect(await attempt('GENERIC')).toBe(retried)
     // Alternating codes still add up.
     expect(await attempt('M2')).toBe(retried)
+    // Three or more, yet all within 35 s of the first: still retried.
+    expect(await attempt('S1')).toBe(retried)
+    clockMs += 35_000
     expect(await attempt('S1')).toBe(surfaced)
     transport.launchBlocked = 'M1'
     const last = await recoverInterruptedOrcadActivation(named)
     const reason = 'reason' in last ? last.reason : ''
-    expect(reason).toContain('refused 3 times without a recovery in between')
+    expect(reason).toContain(
+      'kept refusing for over 35 seconds (3 times or more) without a recovery in between'
+    )
     expect(reason).toContain('wsl --shutdown')
     expect(host.journal).not.toBeNull()
     // Each host counts on its own.
@@ -187,18 +220,66 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     expect(await attempt('M2')).toBe(retried)
   })
 
-  it.each(['P2', 'S2', 'U1', 'U2', 'U:REFUSED', 'F:MISSING_SOCK:11', 'F:OTHER:11'])(
-    'surfaces %s with what to clear on the host',
-    async (code) => {
-      interruptedHost(code)
-      const refused = await recoverInterruptedOrcadActivation(slot)
-      expect(refused).toMatchObject({ outcome: 'refused', code: 'orcad_recovery_launch_blocked' })
-      const reason = 'reason' in refused ? refused.reason : ''
-      // Terminate keeps the WSL VM's boot, so the same check would refuse again.
-      expect(reason).toContain('wsl --shutdown')
-      expect(reason).not.toContain('wsl --terminate')
+  // A wake that saw only a LIVE PID proves no answer; the caller's own probe ends the streak.
+  it('keeps counting across a wake that only found a live PID', async () => {
+    const named = { ...slot, conn: wslConn('wsl:Ubuntu') }
+    const attempt = async (): Promise<string> => {
+      const result = await recoverInterruptedOrcadActivation(named)
+      return 'code' in result ? result.code : result.outcome
     }
-  )
+    interruptedHost('M1')
+    expect(await attempt()).toBe('orcad_recovery_unverifiable')
+    clockMs += 20_000
+    expect(await attempt()).toBe('orcad_recovery_unverifiable')
+    const live = FakeOrcadHost.deployedOld()
+    live.record = JSON.stringify(
+      withActivatedVersion(emptyOrcadActivationRecord(), OLD, null, new Date(0))
+    )
+    transport.host = live
+    transport.launchBlocked = null
+    await expect(wakeStoppedManagedOrcad(named)).resolves.toMatchObject({ outcome: 'serving' })
+    interruptedHost('M1')
+    clockMs += 20_000
+    expect(await attempt()).toBe('orcad_recovery_launch_blocked')
+  })
+
+  it('hands a lasting refusal met by a wake to its caller typed, so its ladder stops', async () => {
+    interruptedHost('S2')
+    const wake = await wakeStoppedManagedOrcad({ ...slot, conn: wslConn('wsl:Ubuntu') })
+    expect(wake.outcome).toBe('recovery-refused')
+    const launchBlocked = wake.outcome === 'recovery-refused' ? wake.launchBlocked : undefined
+    expect(launchBlocked).toMatchObject({ reason: 'S2', retry: false })
+    expect(orcadRecoveryRefusalError({ reason: 'x', launchBlocked })).toBe(launchBlocked)
+    expect(orcadRecoveryRefusalError({ reason: 'x' })).toEqual(new Error('x'))
+  })
+
+  // No branch of the guard passes these by itself (see orcadLaunchBlockClearsItself).
+  it.each([
+    'P2',
+    'S2',
+    'U1',
+    'U2',
+    'U:REFUSED',
+    'U:BAD_META',
+    'F:MISSING_SOCK:11',
+    'F:OTHER:11',
+    'F:BAD_META:01',
+    'F:BAD_META:10',
+    'F:UNKNOWN:10',
+    'F:BUSY:00'
+  ])('surfaces %s with what to clear on the host', async (code) => {
+    interruptedHost(code)
+    const refused = await recoverInterruptedOrcadActivation(slot)
+    expect(refused).toMatchObject({ outcome: 'refused', code: 'orcad_recovery_launch_blocked' })
+    const reason = 'reason' in refused ? refused.reason : ''
+    // Terminate keeps the WSL VM's boot, so the same check would refuse again.
+    expect(reason).toContain('wsl --shutdown')
+    expect(reason).not.toContain('wsl --terminate')
+    // Callers rethrow the typed refusal, so their retry ladders stop on it instead of retrying.
+    const launchBlocked = refused.outcome === 'refused' ? refused.launchBlocked : undefined
+    expect(launchBlocked).toBeInstanceOf(OrcadLaunchBlockedError)
+    expect(launchBlocked).toMatchObject({ reason: code, retry: false, message: reason })
+  })
 })
 
 function emittedLaunch(os: 'linux-x64' | 'darwin-arm64'): string {
@@ -221,6 +302,14 @@ function abortLabels(command: string): string[] {
 }
 
 describe('the guard reason codes', () => {
+  it('classes F:BAD_META:11 as self-clearing on Linux only, where the guard can pass it', () => {
+    expect(orcadLaunchBlockClearsItself('F:BAD_META:11', 'linux')).toBe(true)
+    expect(orcadLaunchBlockClearsItself('F:BAD_META:11', 'darwin')).toBe(false)
+    // A busy or timed-out probe can answer CLEAN next, which passes only an owned data root.
+    expect(orcadLaunchBlockClearsItself('F:UNKNOWN:01')).toBe(true)
+    expect(orcadLaunchBlockClearsItself('F:BUSY:11', 'darwin')).toBe(true)
+  })
+
   it('passes a known, non-empty label to every abort the launch can reach', () => {
     const labels = abortLabels(emittedLaunch('linux-x64'))
     expect(labels).not.toContain('')
@@ -237,6 +326,7 @@ describe('the guard reason codes', () => {
         'U2',
         'U:REFUSED',
         'U:MISSING_SOCK',
+        'U:BAD_META:LOCK',
         'U:BAD_META',
         '"F:$v:$v$v"',
         '"U:$v"'
