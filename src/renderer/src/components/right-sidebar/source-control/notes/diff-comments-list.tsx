@@ -181,7 +181,7 @@ export function DiffCommentsInlineList({
                         aiReviewSeverityClassName(c.aiReview.severity)
                       )}
                     >
-                      {`${c.aiReview.reviewerLabel} · ${aiReviewSeverityLabel(c.aiReview.severity, t)}`}
+                      {`${[c.aiReview.reviewerLabel, ...(c.aiReview.also ?? []).map((entry) => entry.reviewerLabel)].join(', ')} · ${aiReviewSeverityLabel(c.aiReview.severity, t)}`}
                     </span>
                   ) : (
                     <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none text-muted-foreground">
@@ -196,7 +196,10 @@ export function DiffCommentsInlineList({
                     </span>
                   ) : null}
                   <span className="block min-w-0 flex-1 whitespace-pre-wrap break-words text-[11px] leading-snug text-foreground">
-                    {c.aiReview?.title || c.body}
+                    {c.aiReview?.title ? (
+                      <span className="font-medium">{`${c.aiReview.title}: `}</span>
+                    ) : null}
+                    {c.body}
                   </span>
                 </button>
                 <button

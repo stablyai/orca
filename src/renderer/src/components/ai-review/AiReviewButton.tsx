@@ -1,4 +1,5 @@
 import { Sparkles } from 'lucide-react'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -11,15 +12,18 @@ export function AiReviewButton({
   worktreeId,
   branchBaseRef,
   preferBranch = false,
+  executionHostId,
   className
 }: {
   worktreeId: string | null
   branchBaseRef: string | null
+  /** The card's host, so a workspace id with rows on two hosts still resolves to one. */
+  executionHostId?: ExecutionHostId
   preferBranch?: boolean
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const review = useAiReview(worktreeId)
+  const review = useAiReview(worktreeId, executionHostId)
   if (!worktreeId || !review.target) {
     return null
   }

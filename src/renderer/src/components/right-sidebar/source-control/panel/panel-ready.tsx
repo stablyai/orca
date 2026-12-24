@@ -174,7 +174,11 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
 
         {activeWorktreeId && (
           <div className="flex justify-end px-2 pb-0.5">
-            <AiReviewButton worktreeId={activeWorktreeId} branchBaseRef={compareBaseRef ?? null} />
+            <AiReviewButton
+              worktreeId={activeWorktreeId}
+              branchBaseRef={compareBaseRef ?? null}
+              executionHostId={scope?.executionHostId}
+            />
           </div>
         )}
 

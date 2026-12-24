@@ -5,6 +5,7 @@ import type {
   AiReviewReviewer,
   AiReviewRunStatus
 } from '../../../../shared/ai-review/ai-review-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -96,9 +97,11 @@ export type AiReviewState = {
   cancel: () => void
 }
 
-export function useAiReview(worktreeId: string | null): AiReviewState {
+export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId): AiReviewState {
   const key = useAppStoreFields(TARGET_FIELDS, (s) =>
-    worktreeId ? targetKey(runtimeTargetForWorkspaceOwner(s, { workspaceId: worktreeId })) : null
+    worktreeId
+      ? targetKey(runtimeTargetForWorkspaceOwner(s, { workspaceId: worktreeId, hostId }))
+      : null
   )
   // The key is stable across renders; rebuild the target from it so effects do not refire.
   const target = useMemo<RuntimeClientTarget | null>(
