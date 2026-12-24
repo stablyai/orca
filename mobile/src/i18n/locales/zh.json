@@ -4334,7 +4334,7 @@
       "workspaceFile": "工作区文件"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "在终端中继续"
+      "continueInTerminal": "在终端中打开副本"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "滚动到最新消息"
@@ -4941,7 +4941,7 @@
     },
     "terminalChatContinuation": {
       "busy": "另一个聊天或终端正在打开。请稍候再试。",
-      "continueInChat": "在聊天中继续",
+      "continueInChat": "在新聊天中恢复",
       "failed": "无法在聊天中继续。{{detail}}",
       "failedAfterClose": "无法在聊天中继续。{{detail}} 对话在智能体历史记录中。",
       "otherJob": "此终端中正在运行 {{process}}。请先退出它，然后在聊天中继续。",
