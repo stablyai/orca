@@ -401,6 +401,14 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "Se actualizó {{name}}",
+      "automationCreated": "Se creó {{name}}",
+      "title": "Qué cambió",
+      "remembered_one": "{{count}} dato recordado",
+      "remembered_other": "{{count}} datos recordados",
+      "remembered_many": "{{count}} datos recordados"
+    },
     "card": {
       "savedForLater": "{{what}} · guardado para más tarde",
       "moreOptions": "Más opciones",
@@ -1747,6 +1755,18 @@
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
     },
     "question": {
+      "fromChat": "Del chat «{{chat}}»",
+      "saved": "Pregunta guardada en Elementos",
+      "answer": "Responder",
+      "notSent": "No se pudo enviar tu respuesta. Vuelve a intentarlo.",
+      "movedOn": "Esta pregunta ya se respondió.",
+      "typeAnswer": "Escribe tu respuesta",
+      "answering": "Respondiendo a «{{question}}»",
+      "stopAnswering": "Dejar de responder",
+      "ownWords": "Responde con tus propias palabras",
+      "readMore": "Toca para leer más",
+      "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
+      "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
     }
   },
@@ -2303,7 +2323,23 @@
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Hoy",
+        "yesterday": "Ayer",
+        "didNotFinish": "Sin completar",
+        "finished": "Finalizada",
+        "runs": "Ejecuciones",
+        "since": "{{count}} ejecuciones desde {{time}}",
+        "all": "Todas",
+        "count_one": "{{count}} ejecución",
+        "count_many": "{{count}} ejecuciones",
+        "count_other": "{{count}} ejecuciones"
+      },
       "botFold": {
+        "ranTimes": "{{count}} ejecuciones",
+        "didNotFinish": "Sin completar: {{count}}",
+        "messages": "{{count}} mensajes",
+        "since": "desde {{time}}",
         "count": "{{count}} actualizaciones",
         "memoryUpdated": "Memoria actualizada",
         "toolAdded": "Herramienta agregada",
@@ -8254,6 +8290,25 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "por ti",
+          "byAnotherAgent": "por otro agente",
+          "inChat": "en {{chat}}",
+          "newStatus": "Nuevo · {{status}}",
+          "forOwner": "para {{name}}",
+          "commented": "Comentario añadido · {{status}}",
+          "linkedTo": "Se enlazó {{name}} · {{status}}",
+          "linked": "Enlazado · {{status}}",
+          "itemsAdded_one": "{{count}} elemento agregado",
+          "itemsAdded_other": "{{count}} elementos agregados",
+          "itemsAdded_many": "{{count}} elementos agregados",
+          "itemsDone_one": "{{count}} elemento completado",
+          "itemsDone_other": "{{count}} elementos completados",
+          "itemsDone_many": "{{count}} elementos completados",
+          "itemsUpdated_one": "{{count}} elemento actualizado",
+          "itemsUpdated_other": "{{count}} elementos actualizados",
+          "itemsUpdated_many": "{{count}} elementos actualizados"
+        },
         "opensInItems": "Se abre en Elementos",
         "marked": "Marcó como «Hecho» {{items}}",
         "canceled": "Canceló {{items}}",

@@ -2365,6 +2365,19 @@
           "bots": "ボット",
           "items": "アイテム"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "ターミナルのローカルネットワーク接続を維持",
+        "description": "Orca のアップデートやクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなるのを防ぎます。",
+        "copy": "オフの場合、Orca のアップデートやターミナルサービスのクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなることがあります（「No route to host」）。オン・オフの変更は、ターミナルサービスを再起動すると適用されます。再起動すると実行中のセッションは終了します。Orca を終了するだけでは適用されません。",
+        "restartBanner": "変更を適用するには、ターミナルサービスを再起動してください。実行中のセッションは終了します。",
+        "restart": "ターミナルを再起動",
+        "kw": {
+          "localNetwork": "ローカルネットワーク",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "ターミナル"
+        }
       }
     },
     "recoverServer": {
@@ -24884,6 +24897,13 @@
         "turnDiffsSearchEdits": "編集",
         "promptSuggestionsTitle": "プロンプトの提案",
         "promptSuggestionsCopy": "Tab で候補を採用します。候補ごとに Claude または Codex のリクエストが 1 回追加されます。",
+        "promptSuggestionsFallbackTitle": "他の Agent 向けに次のプロンプトを提案",
+        "promptSuggestionsFallbackCopy": "有効な Agent に高速な追加リクエストを送り、Antigravity、OpenCode、Grok などの ACP チャットで次のプロンプトを予測します。",
+        "promptSuggestionsFallbackRemoteCopy": "Antigravity、OpenCode、Grok などの ACP チャットで、{{host}} 上で次のプロンプトを予測します。{{host}} で「プロンプトの提案」を有効にする必要があります。",
+        "promptSuggestionsPredictorTitle": "提案を生成する Agent",
+        "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
+        "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
+        "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
         "composerSpellcheckTitle": "スペルチェックと自動修正",
@@ -28574,6 +28594,7 @@
   "fileSearch": {
     "failed": "検索失敗。もう一度お試しください",
     "filters": {
+      "textOnlyNote": "フィルターと一致条件は「テキスト」の結果にのみ適用され、「ファイル」には適用されません。",
       "toggle": "検索の詳細を切り替える",
       "active": "{{count}} 件が有効",
       "includeSummary": "含める: {{patterns}}",

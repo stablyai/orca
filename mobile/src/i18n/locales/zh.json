@@ -394,6 +394,12 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "已更新“{{name}}”",
+      "automationCreated": "已创建“{{name}}”",
+      "title": "更改内容",
+      "remembered_other": "已记住 {{count}} 条信息"
+    },
     "card": {
       "savedForLater": "已保存“{{what}}”，供稍后查看",
       "moreOptions": "更多选项",
@@ -1692,6 +1698,18 @@
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
     },
     "question": {
+      "fromChat": "来自“{{chat}}”",
+      "saved": "问题已保存到“事项”",
+      "answer": "回答",
+      "notSent": "无法发送回答，请重试",
+      "movedOn": "这个问题已有回答",
+      "typeAnswer": "输入你的回答",
+      "answering": "正在回答“{{question}}”",
+      "stopAnswering": "停止回答",
+      "ownWords": "用自己的话回答",
+      "readMore": "轻点以阅读更多",
+      "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
+      "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
       "openInItems": "在“事项”中打开"
     }
   },
@@ -2238,7 +2256,21 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "didNotFinish": "未完成",
+        "finished": "已完成",
+        "runs": "运行记录",
+        "since": "自 {{time}} 起运行了 {{count}} 次",
+        "all": "全部",
+        "count_other": "{{count}} 次运行"
+      },
       "botFold": {
+        "ranTimes": "已运行 {{count}} 次",
+        "didNotFinish": "{{count}} 次未完成",
+        "messages": "{{count}} 条消息",
+        "since": "自 {{time}} 起",
         "count": "{{count}} 条更新",
         "memoryUpdated": "已更新记忆",
         "toolAdded": "已添加工具",
@@ -8050,6 +8082,19 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "由你操作",
+          "byAnotherAgent": "由另一个智能体操作",
+          "inChat": "在“{{chat}}”中",
+          "newStatus": "新增 · {{status}}",
+          "forOwner": "给 {{name}}",
+          "commented": "已评论 · {{status}}",
+          "linkedTo": "已关联 {{name}} · {{status}}",
+          "linked": "已关联 · {{status}}",
+          "itemsAdded_other": "已添加 {{count}} 个事项",
+          "itemsDone_other": "已完成 {{count}} 个事项",
+          "itemsUpdated_other": "已更新 {{count}} 个事项"
+        },
         "opensInItems": "在“事项”中打开",
         "marked": "将 {{items}} 标记为已完成",
         "canceled": "取消了 {{items}}",

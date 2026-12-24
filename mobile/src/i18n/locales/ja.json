@@ -394,6 +394,12 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} を更新しました",
+      "automationCreated": "{{name}} を作成しました",
+      "title": "変更内容",
+      "remembered_other": "{{count}} 件記憶しました"
+    },
     "card": {
       "savedForLater": "{{what}} を後で確認できるように保存しました",
       "moreOptions": "その他のオプション",
@@ -1692,6 +1698,18 @@
       "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
     },
     "question": {
+      "fromChat": "「{{chat}}」から",
+      "saved": "質問を「アイテム」に保存しました",
+      "answer": "回答",
+      "notSent": "回答を送信できませんでした。もう一度お試しください。",
+      "movedOn": "この質問は回答済みです。",
+      "typeAnswer": "回答を入力",
+      "answering": "回答中：「{{question}}」",
+      "stopAnswering": "回答をやめる",
+      "ownWords": "自分の言葉で回答する",
+      "readMore": "タップして続きを読む",
+      "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
+      "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
     }
   },
@@ -2238,7 +2256,21 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "今日",
+        "yesterday": "昨日",
+        "didNotFinish": "未完了",
+        "finished": "完了",
+        "runs": "実行履歴",
+        "since": "{{time}} 以降に {{count}} 回実行",
+        "all": "すべて",
+        "count_other": "{{count}} 回実行"
+      },
       "botFold": {
+        "ranTimes": "{{count}} 回実行",
+        "didNotFinish": "未完了 {{count}} 件",
+        "messages": "メッセージ {{count}} 件",
+        "since": "{{time}} 以降",
         "count": "{{count}} 件の更新",
         "memoryUpdated": "メモリを更新しました",
         "toolAdded": "ツールを追加しました",
@@ -8057,6 +8089,19 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "あなたによる操作",
+          "byAnotherAgent": "別の Agent による操作",
+          "inChat": "チャット：{{chat}}",
+          "newStatus": "新規 · {{status}}",
+          "forOwner": "{{name}} 宛て",
+          "commented": "コメント追加 · {{status}}",
+          "linkedTo": "{{name}} をリンク · {{status}}",
+          "linked": "リンク済み · {{status}}",
+          "itemsAdded_other": "アイテムを {{count}} 件追加",
+          "itemsDone_other": "アイテムを {{count}} 件完了",
+          "itemsUpdated_other": "アイテムを {{count}} 件更新"
+        },
         "opensInItems": "「アイテム」で開きます",
         "marked": "{{items}} を完了にしました",
         "canceled": "{{items}} をキャンセルしました",

@@ -394,6 +394,13 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} aktualisiert",
+      "automationCreated": "{{name}} erstellt",
+      "title": "Was sich geändert hat",
+      "remembered_one": "{{count}} Information gemerkt",
+      "remembered_other": "{{count}} Informationen gemerkt"
+    },
     "card": {
       "savedForLater": "{{what}} für später gespeichert",
       "moreOptions": "Weitere Optionen",
@@ -1696,6 +1703,18 @@
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
     },
     "question": {
+      "fromChat": "Aus dem Chat „{{chat}}“",
+      "saved": "Frage unter „Einträge“ gespeichert",
+      "answer": "Antworten",
+      "notSent": "Antwort konnte nicht gesendet werden. Erneut versuchen.",
+      "movedOn": "Diese Frage wurde bereits beantwortet.",
+      "typeAnswer": "Antwort eingeben",
+      "answering": "Antwort auf „{{question}}“",
+      "stopAnswering": "Antworten abbrechen",
+      "ownWords": "Mit eigenen Worten antworten",
+      "readMore": "Zum Weiterlesen tippen",
+      "wordsOnly": "Nur Text möglich. Zum Senden von Dateien im Chat diese Leiste schließen.",
+      "noLongerOpen": "Keine Antwort mehr nötig. Leiste schließen, um zum Chat zurückzukehren.",
       "openInItems": "Unter „Einträge“ öffnen"
     }
   },
@@ -2242,7 +2261,22 @@
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Heute",
+        "yesterday": "Gestern",
+        "didNotFinish": "Unvollständig",
+        "finished": "Abgeschlossen",
+        "runs": "Ausführungen",
+        "since": "{{count}} Ausführungen seit {{time}}",
+        "all": "Alle",
+        "count_one": "{{count}} Ausführung",
+        "count_other": "{{count}} Ausführungen"
+      },
       "botFold": {
+        "ranTimes": "{{count}} Ausführungen",
+        "didNotFinish": "{{count}} unvollständig",
+        "messages": "{{count}} Nachrichten",
+        "since": "seit {{time}}",
         "count": "{{count}} Updates",
         "memoryUpdated": "Speicher aktualisiert",
         "toolAdded": "Tool hinzugefügt",
@@ -8061,6 +8095,22 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "von dir",
+          "byAnotherAgent": "von einem anderen Agenten",
+          "inChat": "Chat: {{chat}}",
+          "newStatus": "Neu · {{status}}",
+          "forOwner": "für {{name}}",
+          "commented": "Kommentiert · {{status}}",
+          "linkedTo": "{{name}} verknüpft · {{status}}",
+          "linked": "Verknüpft · {{status}}",
+          "itemsAdded_one": "{{count}} Eintrag hinzugefügt",
+          "itemsAdded_other": "{{count}} Einträge hinzugefügt",
+          "itemsDone_one": "{{count}} Eintrag erledigt",
+          "itemsDone_other": "{{count}} Einträge erledigt",
+          "itemsUpdated_one": "{{count}} Eintrag aktualisiert",
+          "itemsUpdated_other": "{{count}} Einträge aktualisiert"
+        },
         "opensInItems": "Wird unter „Einträge“ geöffnet",
         "marked": "{{items}} als erledigt markiert",
         "canceled": "{{items}} abgebrochen",
