@@ -9,7 +9,7 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
   return {
     openSettingsPage: () => {
       if (!isMainWindow()) {
-        // Settings opens in the main window for all secondary windows (plan §1.3), re-creating main if closed.
+        // Settings opens in the main window for all secondary windows, re-creating main if closed.
         const target = get().settingsNavigationTarget
         if (target) {
           set({ settingsNavigationTarget: null })

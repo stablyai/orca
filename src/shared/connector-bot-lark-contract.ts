@@ -155,7 +155,8 @@ export type ConnectorLarkCheckApprovalResult = {
 
 /** `app`: another app's bot in one of the chats, not a person. */
 export type ConnectorLarkPerson = { openId: string; name: string; app?: true }
-export type ConnectorLarkGroup = { chatId: string; name: string }
+/** `nameShared`: another of the bot's groups has the same name, so the name alone doesn't say which. */
+export type ConnectorLarkGroup = { chatId: string; name: string; nameShared?: true }
 export type ConnectorLarkPeopleResult = {
   people: ConnectorLarkPerson[]
   groups?: ConnectorLarkGroup[]

@@ -102,6 +102,7 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     session.activePanePtyBindingBoundAt = performance.now()
     session.registerSideEffectFactConsumerForPty(ptyId)
     session.syncHiddenRendererPtyDelivery()
+    session.withdrawHealedRecoveryOffer()
     // A live bind proves this pane is current again after detach/reattach.
     useAppStore.getState().restoreAgentPaneAuthority?.(session.cacheKey)
     notifyCodexPaneBoundForStaleSweep(ptyId)
