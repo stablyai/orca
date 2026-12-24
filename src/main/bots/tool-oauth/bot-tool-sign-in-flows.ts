@@ -17,6 +17,7 @@ import {
   BotToolSignInError,
   inTransaction,
   keyOf,
+  requireSignInKeyring,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
@@ -154,6 +155,7 @@ export async function beginFlowSignIn(
   begun: { url: string; grant: number },
   redirectUri: string
 ): Promise<BotToolSignInAttempt> {
+  requireSignInKeyring()
   const { signal } = flow.controller
   const attempt = await beginBotToolSignIn(key, { redirectUri, signal }).catch(
     async (error: unknown) => {
