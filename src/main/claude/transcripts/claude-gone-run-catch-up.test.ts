@@ -12,6 +12,8 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { claudePromptUuidForSubmission } from '../structured/lifecycle/claude-structured-session-id'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   closeTestAgentSessionDatabase,
@@ -108,7 +110,12 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {},
+  options: {
+    leafUuid?: string | null
+    savePartialReply?: boolean
+    transcriptHome?: string
+    clientMessageId?: string
+  } = {},
   background?: true | typeof catchUpClaudeGoneRun,
   newerHelper = false
 ) {
@@ -149,7 +156,9 @@ async function relaunchAfter(
   ).session.journal
   const appendOptions = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   const userItem = await live.appendItem(
-    { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
+    options.clientMessageId
+      ? { provider: 'orca', clientMessageId: options.clientMessageId }
+      : { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Count to 600' }] },
     appendOptions
   )
@@ -215,6 +224,7 @@ async function relaunchAfter(
   return {
     warnings: entries.map((entry) => `${entry.message} ${JSON.stringify(entry.fields)}`),
     turnItemId: turn.itemId,
+    kinds: items.map((item) => item.body.kind),
     turns: items.filter((item) => item.body.kind === 'turn'),
     assistantItems: items.filter(
       (item) => item.body.kind === 'message' && item.body.role === 'assistant'
@@ -251,6 +261,38 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   // The rest of the reply lands once, after the part saved live.
   expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+})
+
+// No turn has ended in Orca yet, so the saved handle has no leaf to read on from.
+it('a first turn Claude finished settles as finished', async () => {
+  const send = agentJournalSubmissionKey('send-1')
+  const sent = claudePromptUuidForSubmission(claudeRecord(null, PROVIDER).sessionId, send)
+  for (const clientMessageId of [undefined, 'send-1']) {
+    const uuid = clientMessageId ? sent : 'u1'
+    const first = [prompt(uuid, null, 3, 'Count to 600'), { ...firstPart, parentUuid: uuid }]
+    const options = { leafUuid: null, savePartialReply: !clientMessageId, clientMessageId }
+    const relaunched = await relaunchAfter([...first, lastPart], options)
+    const replies = [numbers(1, 300), numbers(301, 600)]
+    expect(relaunched).toMatchObject({ warnings: [], state: 'completed', offer: null, replies })
+    expect(relaunched.kinds).not.toContain('status')
+
+    const cut = await relaunchAfter(first, options)
+    expect(cut.offer?.activity?.state).toBe('working')
+    expect(cut.replies).toEqual([numbers(1, 300)])
+  }
+})
+
+it("a taken-over conversation's other turns never finish the first prompt sent here", async () => {
+  const options = { leafUuid: null, savePartialReply: false }
+  const other = prompt('u9', 'd0', 8, 'Something else')
+  const otherReply = reply('a9', 'u9', 9, 'Other answer', 'end_turn')
+  for (const transcript of [before, [...before, asked, other, otherReply]]) {
+    const relaunched = await relaunchAfter(transcript, options)
+    expect(relaunched).toMatchObject({ state: 'interrupted', replies: [] })
+  }
+  const finished = await relaunchAfter([...before, asked, firstPart, lastPart], options)
+  const replies = [numbers(1, 300), numbers(301, 600)]
+  expect(finished).toMatchObject({ state: 'completed', replies })
 })
 
 it('settles the root even when a newer helper is running', async () => {
@@ -369,7 +411,7 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   await rename(join(projects, '-workspace'), hashed)
   const resolved = await findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
   expect(resolved).toBe(join(hashed, `${PROVIDER}.jsonl`))
-  vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+  vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('io error'), { code: 'EIO' }))
   expect((await relaunchAfter(finished, {}, true)).state).toBe('running')
   const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
   asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))

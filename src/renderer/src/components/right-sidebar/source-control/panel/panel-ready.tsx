@@ -14,11 +14,9 @@ import {
   SourceControlHeaderOverflowMenu,
   type SourceControlPanelActions
 } from './header-overflow-menu'
-import { useSourceControlScope } from './worktree-scope'
+import { isEmbeddedSourceControlCard, useSourceControlScope } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
-import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
-import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
@@ -67,23 +65,22 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     visibleCreatePrHeaderAction
   } = model
   // One probe per panel: the header Graph button and the scope menu's Graph item share it.
-  const graphSupport = useGitGraphSupport(currentWorktreeId, isGitHistoryVisible)
-  // A folder card's header owns filter, Graph and overflow; the selected panel's file-list header does.
   const scope = useSourceControlScope()
-  const embedded = scope !== null
-  // A folder card's Graph opens in the folder workspace that shows the card.
-  const placementWorkspaceId = scope?.placementWorkspaceId
-  const { activeWorktree } = props
-  const taskFolderRoute = useTaskFolderSourceControlRoute(
-    activeWorktree.taskFolderRoot && (activeWorktree.taskFolderMembers?.length ?? 0) > 1
-      ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
-      : null
+  const graphSupport = useGitGraphSupport(
+    currentWorktreeId,
+    isGitHistoryVisible,
+    scope?.executionHostId
   )
+  // A folder card's header owns filter, Graph and overflow; a full panel's file-list header does.
+  const embedded = isEmbeddedSourceControlCard(scope)
+  // A scoped panel's Graph opens in the workspace that shows it.
+  const placementWorkspaceId = scope?.placementWorkspaceId
   const openGraph = (event?: SourceControlRowOpenEvent): void => {
     void openGitGraph(
       currentWorktreeId,
       () => resolveSplitTargetGroupId(event),
-      placementWorkspaceId
+      placementWorkspaceId,
+      scope?.executionHostId
     )
   }
   const panelActions: SourceControlPanelActions = {
@@ -130,7 +127,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       <div
         ref={setSourceControlRoot}
         className={
-          model.scope
+          embedded
             ? 'relative flex flex-col overflow-hidden'
             : 'relative flex h-full flex-col overflow-hidden'
         }
@@ -204,34 +201,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
           />
-          {taskFolderRoute && props.activeWorktree.taskFolderRoot ? (
-            <TaskFolderUnifiedSourceControl
-              key={JSON.stringify([
-                taskFolderRoute.hostId,
-                props.activeWorktree.id,
-                props.activeWorktree.taskFolderId
-              ])}
-              taskFolderId={props.activeWorktree.taskFolderId}
-              route={taskFolderRoute}
-              taskFolderRoot={props.activeWorktree.taskFolderRoot}
-              members={props.activeWorktree.taskFolderMembers ?? []}
-              anchorCheckoutPath={worktreePath}
-              anchorRetry={
-                model.isCommitting
-                  ? 'commit'
-                  : model.inFlightRemoteOpKind === 'push' ||
-                      model.inFlightRemoteOpKind === 'force_push' ||
-                      model.inFlightRemoteOpKind === 'publish'
-                    ? 'push'
-                    : null
-              }
-              anchorContent={
-                <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
-              }
-            />
-          ) : (
-            <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
-          )}
+          <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
         </div>
 
         {selectedKeys.size > 0 && (

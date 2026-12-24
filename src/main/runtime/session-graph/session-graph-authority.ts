@@ -30,8 +30,8 @@ import {
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import {
-  folderCatalogOf,
-  resolveKeyedFolderWorkspace,
+  resolveKeyedFolderWorkspaceFromStore as resolveFolderKey,
+  type FolderCatalog,
   type WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
@@ -192,11 +192,12 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   /** `wslUserAct`: the user's start, so its folder check may start a stopped WSL distro (E9). */
   protected async resolveFolderWorkspaceLaunchScope(
     selector: string,
-    options: { wslUserAct?: boolean } = {},
+    options: { wslUserAct?: boolean; folderCatalog?: FolderCatalog } = {},
     resolvedFolder?: FolderWorkspace,
     checkPath = true
   ): Promise<(TerminalWorkspaceLaunchScope & { folderWorkspace: FolderWorkspace }) | null> {
-    const workspace = resolvedFolder ?? this.resolveFolderWorkspaceSelector(selector)
+    const workspace =
+      resolvedFolder ?? resolveFolderKey(this.store, selector, undefined, options.folderCatalog)
     if (!workspace) {
       return null
     }
@@ -219,7 +220,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
         // Background work holds with Start, before any physical folder check.
         const blocked = await blockedWslDistroForPath(workspace.folderPath)
         if (blocked?.state === 'offline') {
-          throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
+          throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
         }
         if (blocked) {
           throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
@@ -240,7 +241,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     selector: string,
     requiredHostId?: ExecutionHostId
   ): FolderWorkspace | null {
-    return resolveKeyedFolderWorkspace(folderCatalogOf(this.store), selector, requiredHostId)
+    return resolveFolderKey(this.store, selector, requiredHostId)
   }
 
   /** Folder workspaces first, then Git worktrees; project-group folders have no repo row (STA-12562). Launching needs the folder on disk; teardown must not. */
