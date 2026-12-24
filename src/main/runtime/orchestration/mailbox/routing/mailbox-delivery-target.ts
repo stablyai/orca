@@ -5,14 +5,14 @@ import {
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 
-type ReservedTypes = ReadonlySet<string> | undefined
-
 export type ForegroundShellProbe = {
   incarnationId: string | null
   read: () => Promise<boolean>
   /** Mail stays unread after this read, with the types each mailbox reserves for another path. */
   onHeld?: (reservedByMailbox: DeferredReservedTypesByMailbox) => void
 }
+
+type ReservedTypes = ReadonlySet<string> | undefined
 
 // Each mailbox keeps the types another path owns, so redelivery doesn't type them.
 type ProbeDeferral = {
