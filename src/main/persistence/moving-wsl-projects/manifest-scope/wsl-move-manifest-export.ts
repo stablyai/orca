@@ -217,15 +217,12 @@ export function exportWslMoveManifest(
     [...(request.mappedDrives ?? []), ...(request.driveFolders ?? [])],
     { onMappedDrive: (letter) => usedLetters.add(letter), unmovedPaths: request.unmovedPaths }
   )
-  const payload = rewriteOrcadMigrationPayloadPaths(
-    { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
-    rewriter
-  )
-  if (payload.dormantState?.workspaceSession) {
-    payload.dormantState.workspaceSession = withOneEntryPerOpenFile(
-      payload.dormantState.workspaceSession
+  const payload = withOneEntryPerOpenFile(
+    rewriteOrcadMigrationPayloadPaths(
+      { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
+      rewriter
     )
-  }
+  )
   // Sign what the journal and the host read back: the parsed form (the parser keeps only the fields
   // it knows, so a session field it drops would break the digest) of the JSON (an in-memory value
   // with toJSON serializes differently), never the live objects.
