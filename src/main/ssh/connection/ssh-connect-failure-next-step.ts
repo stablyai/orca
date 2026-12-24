@@ -35,7 +35,7 @@ const PROXY_CLOSED = /\bConnection (?:closed|reset) by UNKNOWN port 65535\b/
 // Windows OpenSSH's own report that a ProxyCommand didn't start; "ssh_askpass: posix_spawnp:" is not about a proxy.
 const PROXY_SPAWN_FAILED = /(?:^|stderr: )posix_spawnp: No such file or directory/m
 const SHELL_COMMAND_MISSING =
-  /\bexec: .+: not found|command not found|is not recognized as an internal or external command/
+  /\bexec: [^:\n]+: not found|command not found|is not recognized as an internal or external command/
 
 // SSH's own wording, raw or through system ssh, names the failure; match it, not exact codes alone.
 function classify(error: Error): FailureKind | null {
