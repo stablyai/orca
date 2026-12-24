@@ -10198,7 +10198,9 @@
     "computer": "Bilgisayar",
     "enclosingFolder": "Üst klasör",
     "chooseADrive": "Bir sürücü seçin",
-    "selectFolder": "Klasör seç"
+    "selectFolder": "Klasör seç",
+    "searchFolders": "Klasörlerde ara",
+    "noMatch": "“{{query}}” ile eşleşen klasör yok"
   },
   "projectAdmission": {
     "openFolder": "Klasör aç",

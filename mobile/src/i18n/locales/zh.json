@@ -10189,7 +10189,9 @@
     "computer": "电脑",
     "enclosingFolder": "上级文件夹",
     "chooseADrive": "选择驱动器",
-    "selectFolder": "选择文件夹"
+    "selectFolder": "选择文件夹",
+    "searchFolders": "搜索文件夹",
+    "noMatch": "没有与“{{query}}”匹配的文件夹"
   },
   "projectAdmission": {
     "openFolder": "打开文件夹",

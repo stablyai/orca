@@ -10286,7 +10286,9 @@
     "computer": "電腦",
     "enclosingFolder": "上層資料夾",
     "chooseADrive": "選擇磁碟機",
-    "selectFolder": "選擇資料夾"
+    "selectFolder": "選擇資料夾",
+    "searchFolders": "搜尋資料夾",
+    "noMatch": "沒有符合「{{query}}」的資料夾"
   },
   "projectAdmission": {
     "openFolder": "開啟資料夾",

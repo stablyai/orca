@@ -10198,7 +10198,9 @@
     "computer": "Computer",
     "enclosingFolder": "Übergeordneter Ordner",
     "chooseADrive": "Laufwerk wählen",
-    "selectFolder": "Ordner auswählen"
+    "selectFolder": "Ordner auswählen",
+    "searchFolders": "Ordner durchsuchen",
+    "noMatch": "Keine Ordner passen zu „{{query}}“"
   },
   "projectAdmission": {
     "openFolder": "Ordner öffnen",

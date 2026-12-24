@@ -10785,7 +10785,9 @@
     "computer": "Компьютер",
     "enclosingFolder": "Папка выше",
     "chooseADrive": "Выберите диск",
-    "selectFolder": "Выбрать папку"
+    "selectFolder": "Выбрать папку",
+    "searchFolders": "Поиск папок",
+    "noMatch": "Нет папок по запросу «{{query}}»"
   },
   "projectAdmission": {
     "openFolder": "Открыть папку",
