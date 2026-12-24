@@ -25,7 +25,7 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
   const open = useWslMoveDialogStore(
     (s) => s.dialog.stage !== 'closed' && !('hidden' in s.dialog && s.dialog.hidden)
   )
-  // D3a-2: the per-distro move state for the host rows' status lines, only while hosts are on.
+  // The per-distro move state for the host rows' status lines, only while hosts are on.
   useEffect(() => followWslMoveOrchestratorStatus(), [])
   // A run this window did not start (it reloaded mid-move) still gets its progress and reload.
   useEffect(
@@ -55,7 +55,7 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
       noteWslBridgeProjectOpened(activePath)
     }
   }, [activePath])
-  // An automatic move (D3a) needs this window's slept-pane bindings, as the dialog's start does.
+  // An automatic move needs this window's slept-pane bindings, as the dialog's start does.
   useEffect(
     () =>
       window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {

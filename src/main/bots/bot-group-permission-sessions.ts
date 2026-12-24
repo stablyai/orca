@@ -1,24 +1,9 @@
-import { botGroupRoomMembers, type BotGroup } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 export type BotGroupPermissionLookup = {
   readonly readable: boolean
   readonly byBotId: ReadonlyMap<string, readonly string[]>
-}
-
-function collectBotGroupMemberSessions(groups: readonly BotGroup[]): Map<string, string[]> {
-  const byBotId = new Map<string, string[]>()
-  for (const group of groups) {
-    for (const { botId, sessionId } of botGroupRoomMembers(group).flat()) {
-      const sessionIds = byBotId.get(botId)
-      if (sessionIds) {
-        sessionIds.push(sessionId)
-      } else {
-        byBotId.set(botId, [sessionId])
-      }
-    }
-  }
-  return byBotId
 }
 
 /** Active group member session IDs per bot, read only from an orchestration database that already
@@ -34,9 +19,23 @@ export function readBotGroupPermissionSessions(
     if (db.botGroupStorageState() !== 'populated') {
       return { readable: true, byBotId: new Map() }
     }
-    const all = db.listBotGroups(true)
-    const hasLegacy = db.listLegacyBotGroups().length > 0
-    return { readable: !hasLegacy, byBotId: collectBotGroupMemberSessions(all) }
+    const byBotId = new Map<string, string[]>()
+    let readable = true
+    for (const group of db.readBotGroupsIncludingLegacy()) {
+      if (!('folderWorkspaceId' in group)) {
+        readable = false
+        continue
+      }
+      for (const { botId, sessionId } of botGroupRoomMembers(group).flat()) {
+        const sessionIds = byBotId.get(botId)
+        if (sessionIds) {
+          sessionIds.push(sessionId)
+        } else {
+          byBotId.set(botId, [sessionId])
+        }
+      }
+    }
+    return { readable, byBotId }
   } catch (error: unknown) {
     console.warn('[bots] could not read group member sessions', error)
     return { readable: false, byBotId: new Map() }
