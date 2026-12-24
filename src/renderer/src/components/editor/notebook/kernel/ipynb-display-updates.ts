@@ -1,6 +1,7 @@
 import type { KernelOutputType } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { fingerprintString } from '../../../../../../shared/text/string-fingerprint'
-import { isRecord, parseIpynbOutput, type IpynbOutput } from '../document/ipynb-parse'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+import { parseIpynbOutput, type IpynbOutput } from '../document/ipynb-parse'
 import { fitDisplayUpdateBudget } from './ipynb-kernel-output-budget'
 import { applyKernelOutput, toStoredOutputs, type NotebookOutput } from './ipynb-kernel-outputs'
 import { updateSession, type CellRun, type NotebookKernelSession } from './ipynb-kernel-store'
@@ -27,7 +28,7 @@ function committedDisplays(run: CellRun): DisplaySlot[] | undefined {
   }
   const slots: DisplaySlot[] = []
   for (const [index, output] of run.outputs.entries()) {
-    const id = isRecord(output.transient) ? output.transient.display_id : undefined
+    const id = isPlainRecord(output.transient) ? output.transient.display_id : undefined
     if (typeof id === 'string' && id) {
       slots.push({ index, id, fingerprint: fingerprint(output) })
     }
@@ -79,7 +80,7 @@ export function applyNotebookOutput(
     const next = applyKernelOutput(runs[active], type, content)
     return next === runs[active] ? runs : { ...runs, [active]: next }
   }
-  const id = isRecord(content.transient) ? content.transient.display_id : undefined
+  const id = isPlainRecord(content.transient) ? content.transient.display_id : undefined
   if (typeof id !== 'string' || !id) {
     return runs
   }
@@ -134,12 +135,12 @@ export function patchStoredDisplays(
   key: string
 ): NotebookOutput[] | null {
   if (
-    !isRecord(cell) ||
+    !isPlainRecord(cell) ||
     cell.cell_type !== 'code' ||
     cell.id !== key ||
     cell.execution_count !== run.executionCount ||
     !Array.isArray(cell.outputs) ||
-    !cell.outputs.every(isRecord)
+    !cell.outputs.every(isPlainRecord)
   ) {
     return null
   }

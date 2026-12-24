@@ -76,6 +76,68 @@ export function quoteGitHubSearchValue(value: string): string {
   return /[\s"]/.test(value) ? quoteSearchValue(value) : value
 }
 
+// Wrapping a leading/trailing bare boolean operator makes GitHub's advanced search return 0 results.
+const DANGLING_BOOLEAN_OPERATOR = /^(?:AND|OR)(?=\s|$)|(?:^|\s)(?:AND|OR|NOT)$/
+
+function scanSearchTextForGrouping(text: string): { canGroup: boolean; hasTopLevelOr: boolean } {
+  let depth = 0
+  let quoted = false
+  let escaped = false
+  let hasTopLevelOr = false
+  let token = ''
+  for (let i = 0; i <= text.length; i += 1) {
+    const char = text[i]
+    if (quoted) {
+      if (escaped) {
+        escaped = false
+      } else if (char === '\\') {
+        escaped = true
+      } else if (char === '"') {
+        quoted = false
+      }
+      continue
+    }
+    if (char === undefined || /\s/.test(char)) {
+      if (depth === 0) {
+        if (token === 'OR') {
+          hasTopLevelOr = true
+        }
+        token = ''
+      }
+      continue
+    }
+    if (char === '\\') {
+      return { canGroup: false, hasTopLevelOr: false }
+    }
+    if (char === '"') {
+      quoted = true
+    } else if (char === '(') {
+      depth += 1
+    } else if (char === ')') {
+      depth -= 1
+      if (depth < 0) {
+        return { canGroup: false, hasTopLevelOr: false }
+      }
+    }
+    if (depth === 0 || (char === '(' && depth === 1)) {
+      token += char
+    }
+  }
+  return depth === 0 && !quoted
+    ? { canGroup: true, hasTopLevelOr }
+    : { canGroup: false, hasTopLevelOr: false }
+}
+
+export function canGroupSearchText(text: string): boolean {
+  return scanSearchTextForGrouping(text).canGroup
+}
+
+export function wrapTopLevelOrSearchText(text: string): string {
+  return scanSearchTextForGrouping(text).hasTopLevelOr && !DANGLING_BOOLEAN_OPERATOR.test(text)
+    ? `(${text})`
+    : text
+}
+
 export function defaultOpenWorkItemQuery(): ParsedTaskQuery {
   return {
     scope: 'all',

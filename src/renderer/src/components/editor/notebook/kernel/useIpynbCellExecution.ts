@@ -20,7 +20,6 @@ import {
   type QueuedCell
 } from './ipynb-kernel-store'
 import { parseIpynb, parseIpynbWithRawCells, type ParsedIpynb } from '../document/ipynb-parse'
-import '../document/useIpynbDocumentEditing'
 import { getIpynbCellKey } from '../document/ipynb-source-drafts'
 
 function executionRefusal(host: NotebookExecutionHost, language: string): string | null {

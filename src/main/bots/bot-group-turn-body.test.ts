@@ -50,6 +50,11 @@ const reportPost = line({
   text: `Scout followed up: ${EVENT_TEXT}`,
   fromReports: true
 })
+const chatPost = line({
+  author: { kind: 'bot', id: 'bot-0', name: 'Scout' },
+  text: `Scout followed up from another of its chats: ${EVENT_TEXT}`,
+  fromChat: true
+})
 const handoff = line({
   id: 'handoff-1',
   sequence: 2,
@@ -106,6 +111,7 @@ describe("a room turn on an event's or an item's words never reads as the owner'
     ['a hand-off of an automation run', turnOn(handoff, runPost)],
     ['a hand-off of an item update', turnOn(handoff, itemPost)],
     ["a hand-off of a worker's report after a Stop", turnOn(handoff, reportPost)],
+    ["a hand-off of a member's request from its other chat", turnOn(handoff, chatPost)],
     ['a replay of an automation run after a crash', turnOn(runPost, runPost)]
   ])('%s', (_name, body) => {
     expect(body.blocks[0]).toMatchObject({ text: expect.stringContaining(EVENT_TEXT) })
@@ -151,7 +157,7 @@ describe('the quoted spans of a room turn', () => {
     expect(turn('').quoted).toBeUndefined()
   })
 
-  it('quote what a run quoted after its prompt, and all of a late report', () => {
+  it('quote what a run quoted after its prompt, all of a late report or of a request from another chat', () => {
     expect(quotedText(turnOn(handoff, runPost))).toEqual([
       'Scout: @Forge take this one',
       EVENT_TEXT.slice(RUN.instructionsLength)
@@ -159,6 +165,10 @@ describe('the quoted spans of a room turn', () => {
     expect(quotedText(turnOn(handoff, reportPost))).toEqual([
       'Scout: @Forge take this one',
       reportPost.text
+    ])
+    expect(quotedText(turnOn(handoff, chatPost))).toEqual([
+      'Scout: @Forge take this one',
+      chatPost.text
     ])
   })
 })

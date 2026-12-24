@@ -126,7 +126,7 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
   }
 
   /** An SSH relay answers only for its own host; locally, the provider that answered decides what silence means. */
-  private listHostInventoryForExitProof(
+  protected listHostInventoryForExitProof(
     hostId: ExecutionHostId
   ): Promise<WorkerTerminalHostInventory | null> | null {
     const controller = this.ptyController

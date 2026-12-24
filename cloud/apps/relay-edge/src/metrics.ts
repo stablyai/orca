@@ -29,7 +29,7 @@ export type MetricEvent =
   | 'splice_bytes'
   // Every close the edge sends: label '<role>:<code>', reason in blob 4. Alerts: 4401 share, 4429/4503 spikes.
   | 'refuse'
-  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency, R6).
+  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency).
   | 'db_op'
   // Object backend daily sweep: label 'swept' | 'wiped'.
   | 'sweep'
@@ -68,6 +68,12 @@ export type MetricEvent =
   // that close code; double2 = seconds between last-known-alive and the actual close.
   // reason 'keepalive' | 'legacy' of the new control.
   | 'reconnect_gap'
+  // A host's control came back although its last one never closed here: the object was reset (code
+  // update, runtime restart), which drops sockets without close events. Written instead of
+  // reconnect_gap. A count only: the object cannot know when it was reset, and it usually starts
+  // again only when the desktop returns. For the same reason label 'rebind' (else 'new') does not
+  // mean a quick return. reason 'keepalive' | 'legacy'.
+  | 'control_lost'
   // Pre-auth socket refused by the per-source limiter: label 'phone' | 'data' | 'health' | 'resolve'. Unpushed-host phones: 'not_on_edge'.
   | 'preauth_limited'
   | 'not_on_edge'

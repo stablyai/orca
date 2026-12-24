@@ -10,6 +10,7 @@ import type {
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
 } from '../../../shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 
 type SleepRuntime = {
@@ -22,7 +23,7 @@ export class ProjectMovePauseError extends Error {
     cause: unknown,
     readonly outcomes: readonly WorkspaceSleepOutcome[]
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'ProjectMovePauseError'
   }
 }

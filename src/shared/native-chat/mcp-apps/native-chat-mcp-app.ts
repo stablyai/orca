@@ -1,3 +1,6 @@
+import { fingerprintStringList } from '../../text/string-fingerprint'
+import { isPlainRecord } from '../../validation/plain-record'
+
 // MCP Apps (SEP-1865): a tool whose `_meta.ui.resourceUri` names a `ui://` HTML resource the host renders.
 
 export const MCP_APP_PROTOCOL_VERSION = '2026-01-26'
@@ -8,7 +11,7 @@ export const MCP_APP_FRAME_NAME_PREFIX = 'orca-mcp-app:'
 /** A snapshot travels in one remote reply, whose JSON is capped at 4 MiB. */
 export const MCP_APP_MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024
 
-const MAX_RESOURCE_URI_LENGTH = 4096
+export const MAX_RESOURCE_URI_LENGTH = 4096
 const MAX_DOMAINS = 32
 const MAX_DOMAIN_LENGTH = 256
 // Scheme-qualified origins with at most a leading subdomain wildcard, so a server can't widen the policy.
@@ -55,16 +58,29 @@ export type AgentJournalMcpApp = {
   /** The call's input, result and the app's policy; the document lives apart, once per content. */
   snapshotPath: string
   documentPath: string
+  hasAppData?: boolean
   prefersBorder?: boolean
 }
 
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */
-export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'> & {
+export type NativeChatMcpAppRef = Omit<
+  AgentJournalMcpApp,
+  'snapshotPath' | 'documentPath' | 'hasAppData'
+> & {
   itemId: string
+  version?: string
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+/** The host stores both files by content. Keep its local paths off the wire. */
+export function mcpAppVersion(app: AgentJournalMcpApp): string {
+  return fingerprintStringList([
+    app.server,
+    app.tool,
+    app.resourceUri,
+    app.documentPath,
+    app.snapshotPath
+  ])
+}
 
 /** A `ui://` URI within bounds, else null. */
 export function readMcpAppResourceUri(value: unknown): string | null {
@@ -77,18 +93,18 @@ export function readMcpAppResourceUri(value: unknown): string | null {
 
 /** A tool's `_meta.ui.resourceUri`, or the deprecated flat `ui/resourceUri`. */
 export function mcpAppToolResourceUri(meta: unknown): string | null {
-  if (!isRecord(meta)) {
+  if (!isPlainRecord(meta)) {
     return null
   }
   return (
-    readMcpAppResourceUri(isRecord(meta.ui) ? meta.ui.resourceUri : undefined) ??
+    readMcpAppResourceUri(isPlainRecord(meta.ui) ? meta.ui.resourceUri : undefined) ??
     readMcpAppResourceUri(meta['ui/resourceUri'])
   )
 }
 
 /** Tools default to both audiences; one that lists visibility without `app` is the model's only. */
 export function mcpAppToolCallableByApp(meta: unknown): boolean {
-  const visibility = isRecord(meta) && isRecord(meta.ui) ? meta.ui.visibility : undefined
+  const visibility = isPlainRecord(meta) && isPlainRecord(meta.ui) ? meta.ui.visibility : undefined
   return !Array.isArray(visibility) || visibility.includes('app')
 }
 
@@ -120,7 +136,7 @@ function readDomains(value: unknown): string[] | undefined {
 }
 
 export function readMcpAppCsp(value: unknown): McpAppCsp | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const csp: McpAppCsp = {}
@@ -134,16 +150,16 @@ export function readMcpAppCsp(value: unknown): McpAppCsp | undefined {
 }
 
 export function readMcpAppPermissions(value: unknown): McpAppPermission[] | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
-  const granted = PERMISSION_KEYS.filter((key) => isRecord(value[key]))
+  const granted = PERMISSION_KEYS.filter((key) => isPlainRecord(value[key]))
   return granted.length > 0 ? granted : undefined
 }
 
 /** Content blocks MCP defines; anything else would make the app SDK reject the whole result. */
 function isMcpContentBlock(block: unknown): boolean {
-  if (!isRecord(block) || typeof block.type !== 'string') {
+  if (!isPlainRecord(block) || typeof block.type !== 'string') {
     return false
   }
   switch (block.type) {
@@ -156,7 +172,7 @@ function isMcpContentBlock(block: unknown): boolean {
       return typeof block.uri === 'string' && typeof block.name === 'string'
     case 'resource':
       return (
-        isRecord(block.resource) &&
+        isPlainRecord(block.resource) &&
         typeof block.resource.uri === 'string' &&
         (typeof block.resource.text === 'string' || typeof block.resource.blob === 'string')
       )
@@ -171,7 +187,7 @@ export function readMcpAppToolResult(value: unknown): McpAppToolResult | null {
   if (typeof value === 'string' || Array.isArray(value)) {
     return readMcpAppToolResult({ content: value })
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const content =
@@ -182,8 +198,10 @@ export function readMcpAppToolResult(value: unknown): McpAppToolResult | null {
         : []
   return {
     content,
-    ...(isRecord(value.structuredContent) ? { structuredContent: value.structuredContent } : {}),
+    ...(isPlainRecord(value.structuredContent)
+      ? { structuredContent: value.structuredContent }
+      : {}),
     ...(value.isError === true ? { isError: true } : {}),
-    ...(isRecord(value._meta) ? { _meta: value._meta } : {})
+    ...(isPlainRecord(value._meta) ? { _meta: value._meta } : {})
   }
 }
