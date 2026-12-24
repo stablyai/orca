@@ -1,4 +1,5 @@
 // Projects stored Feishu/Lark credentials plus live WS/REST/state snapshots into UI runtime rows.
+import { botLarkServiceName } from '../../shared/bot-types'
 import type { LarkCredentialStore } from './lark-credential-store'
 import type { LarkAppRuntimeState } from './lark-host-service-types'
 import type { LarkRestClient } from './lark-rest-client'
@@ -37,4 +38,17 @@ export async function listLarkAppStates(
       ...(last !== undefined ? { lastInboundMessageAt: last } : {})
     }
   })
+}
+
+/** Why an app is dead, from the state its connector card shows; null while it works or reconnects. */
+export function larkProblem(live: LarkAppRuntimeState | undefined): string | null {
+  if (live?.wsState === 'failed') {
+    const service = botLarkServiceName(live)
+    return live.wsFailureReason === 'auth_error'
+      ? `${service} rejected the saved credentials. Ask your owner to update them under Connectors → ${service}.`
+      : (live.wsFailureDetail ?? `${service} is disconnected; Orca keeps retrying.`)
+  }
+  return live && live.wsState !== 'disconnected'
+    ? null
+    : 'Feishu / Lark connection is starting or offline.'
 }
