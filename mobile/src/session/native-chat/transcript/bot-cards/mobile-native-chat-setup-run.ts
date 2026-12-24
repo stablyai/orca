@@ -143,9 +143,19 @@ function scanSetupRows(rows: readonly NativeChatMessage[], depth = 0): SetupRunS
   if (cached && cached.length === rows.length) {
     return cached
   }
-  const subsetFrom = subsetLineage.get(rows)?.deref()
-  if (subsetFrom && depth < 5) {
-    const source = scanSetupRows(subsetFrom, depth + 1)
+  const firstSubset = subsetLineage.get(rows)?.deref()
+  if (firstSubset && depth < 5) {
+    let subsetRoot: readonly NativeChatMessage[] = firstSubset
+    let hops = depth + 1
+    while (hops < 5) {
+      const parent = subsetLineage.get(subsetRoot)?.deref()
+      if (!parent) {
+        break
+      }
+      subsetRoot = parent
+      hops += 1
+    }
+    const source = scanSetupRows(subsetRoot, hops)
     if (source.runs === null) {
       const scan: SetupRunScan = { length: rows.length, runs: null, maxIndex: -1, earlier: NONE }
       scanCache.set(rows, scan)

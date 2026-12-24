@@ -440,6 +440,66 @@ describe('mobileNativeChatEarlierSetupRows streaming performance contract (STA-3
     expect(setupScanVisits).toBe(0)
     expect(mapAllocs).toBe(0)
   })
+
+  it('scans only the final subset array once when setup cards coexist with automation runs and hidden CI lines', () => {
+    const history: NativeChatMessage[] = [
+      automationRunRow('auto-0', 900),
+      ciEventRow('ci-0', 950),
+      ...makeHistory(496, true)
+    ]
+    const trackedHistory = trackRoleVisits(history)
+    const tailUser = textRow('u-tail', 'user', 'Answer me', 2_000)
+    let latestData: NativeChatMessage[] = []
+
+    function Harness({
+      messages,
+      streaming
+    }: {
+      messages: NativeChatMessage[]
+      streaming: string | null
+    }): null {
+      const folded = useMobileNativeChatProjection(messages, 'claude', PROJECTION_SCOPE, false)
+      latestData = useMobileNativeChatTransientData(
+        { folded, streaming, pending: EMPTY_PENDING },
+        'scope-1'
+      )
+      return null
+    }
+
+    act(() => {
+      tree = create(
+        createElement(Harness, {
+          messages: [
+            ...trackedHistory.rows,
+            tailUser,
+            textRow('a-live', 'assistant', 'Token 0', 2_001)
+          ],
+          streaming: null
+        })
+      )
+    })
+    expect(latestData.some((row) => row.id === 'ci-0')).toBe(false)
+    expect(measureSetupScan(latestData).earlier).toEqual(new Set([11]))
+
+    act(() => {
+      tree!.update(
+        createElement(Harness, {
+          messages: [
+            ...trackedHistory.rows,
+            tailUser,
+            textRow('a-live', 'assistant', 'Token 1', 2_002)
+          ],
+          streaming: 'Streaming 1'
+        })
+      )
+    })
+    trackedHistory.reset()
+    const measured = measureSetupScan(latestData)
+    // Only the final filtered array (497 tracked history rows) is scanned — never intermediate automation-folded rows (which would double to 994 visits and 2 Maps).
+    expect(trackedHistory.visits()).toBe(497)
+    expect(measured.mapAllocs).toBe(1)
+    expect(measured.earlier).toEqual(new Set([11]))
+  })
 })
 
 describe('mobileNativeChatEarlierSetupRows correctness', () => {
