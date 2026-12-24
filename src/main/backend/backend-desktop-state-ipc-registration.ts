@@ -34,6 +34,7 @@ import { readSettingsWithRuntimeEnvironmentPreference } from '../ipc/runtime-env
 import { registerSessionHandlers } from '../ipc/session'
 import type { SessionSenderResolver } from '../ipc/session-write-trace'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../ipc/worktrees/creation/worktree-base-directory-watcher'
+import { didLocalWorktreeRootsChange } from '../ipc/worktrees/paths/worktree-root-settings-change'
 import type { Store } from '../persistence/loading-store/store'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
@@ -121,12 +122,12 @@ async function applyBackendSettingsSideEffects(args: {
       shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }).catch((err) => console.warn('[settings] failed to reconcile managed agent hooks:', err))
   }
-  if (
-    ('workspaceDir' in sanitizedArgs && before.workspaceDir !== result.workspaceDir) ||
-    ('nestWorkspaces' in sanitizedArgs && before.nestWorkspaces !== result.nestWorkspaces)
-  ) {
-    void prepareLocalWorktreeRootsForRepos(store)
+  if (didLocalWorktreeRootsChange(sanitizedArgs, before, result)) {
     scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+    // A root created just now is only watched by a sync that runs once it exists.
+    void prepareLocalWorktreeRootsForRepos(store).finally(
+      scheduleCurrentWorktreeBaseDirectoryWatcherSync
+    )
   }
   for (const key of Object.keys(sanitizedArgs)) {
     const afterValue = Reflect.get(result, key)

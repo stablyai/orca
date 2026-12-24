@@ -103,6 +103,7 @@ export function transferOrcaProfileProject(
     sourceState,
     sourceRepo,
     targetRepo,
+    targetSettings: targetState.settings,
     includeSessions: args.mode === 'move'
   })
   const targetAfterState = applyPayloadToTarget(targetState, payload)

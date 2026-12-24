@@ -59,13 +59,15 @@ function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
 
 /** Changes whenever what Orca lists, or where it nests workspaces, changes: archive and rename both write rows. */
 export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string | null): string {
-  const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
+  const { workspaceDir, nestWorkspaces, workspaceDirHistory, hostSettingOverrides } =
+    store.getSettings()
   return JSON.stringify([
     listedPaths(store, botsRoot),
     store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
-    workspaceDirHistory
+    workspaceDirHistory,
+    hostSettingOverrides
   ])
 }
 

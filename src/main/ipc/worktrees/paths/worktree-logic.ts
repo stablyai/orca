@@ -1,20 +1,15 @@
 import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
 import type { WorktreePathSettings } from './worktree-path-settings'
 import type { OrcaWorkspaceLayout } from '../../../../shared/worktree/paths/orca-workspace-layout'
-import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   isWindowsAbsolutePathLike,
   resolveRuntimePath
 } from '../../../../shared/file-access/cross-platform-path'
-import {
-  isWslUncPath,
-  resolveWslRepoWorktreeBasePath
-} from '../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getWslHome, getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-
-type WorktreeBasePathRepo = Pick<Repo, 'path' | 'worktreeBasePath'>
+import { getEffectiveWorktreeBasePath, type WorktreeBasePathRepo } from './repo-worktree-location'
 
 export {
   getWorktreeNameGitPlatform,
@@ -207,10 +202,6 @@ export function getWorktreeCreationLayout(
   }
 }
 
-export function hasRepoWorktreeBasePath(repo: Pick<Repo, 'worktreeBasePath'>): boolean {
-  return getRepoWorktreeBasePath(repo) !== undefined
-}
-
 function getRuntimePathOps(
   repoPath: string,
   workspaceDir: string
@@ -229,22 +220,6 @@ function resolveWorkspaceDirForRepo(repoPath: string, workspaceDir: string): str
 
 function isWorkspaceDirRelativeToRepo(repoPath: string, workspaceDir: string): boolean {
   return !getRuntimePathOps(repoPath, workspaceDir).isAbsolute(workspaceDir)
-}
-
-function getEffectiveWorktreeBasePath(
-  repo: WorktreeBasePathRepo,
-  settings: WorktreePathSettings
-): string {
-  const basePath = getRepoWorktreeBasePath(repo)
-  if (basePath === undefined) {
-    return settings.workspaceDir
-  }
-  return resolveWslRepoWorktreeBasePath(repo.path, basePath)
-}
-
-function getRepoWorktreeBasePath(repo: Pick<Repo, 'worktreeBasePath'>): string | undefined {
-  const trimmed = repo.worktreeBasePath?.trim()
-  return trimmed || undefined
 }
 
 /** Prefer WSL filesystem for WSL-owned repos or Windows-drive repos executed by WSL Git, avoiding slow 9p stats. */

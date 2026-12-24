@@ -11,19 +11,22 @@ import {
   type RetiredNameRegistry
 } from '../../../../shared/worktree/naming/retired-name-registry'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   computeRemoteWorktreePath,
   computeWorktreePathAsync,
-  getWorktreePathSettings,
-  hasRepoWorktreeBasePath
+  getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
+import { hasConfiguredWorktreeLocation } from '../../../ipc/worktrees/paths/repo-worktree-location'
+import {
+  getRemoteRetirementNamespaceKeysToRead,
+  RETIREMENT_PROBE_NAME,
+  type RetirementPathSettings
+} from './remote-retirement-namespace-reads'
 import { worktreePathComparisonKey } from '../../catalog/worktree-path-comparison-key'
 import {
   retirementHostIdentity,
   retirementNamespaceKey,
-  retirementNamespaceKeysToRead,
   type SshTargetLookup
 } from './worktree-retirement-namespace'
 import { discoverRetiredWorktreeNames } from './worktree-retirement-discovery'
@@ -34,8 +37,6 @@ import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-sto
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getWorktreeMirrorDistro } from '../../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../../execution-host/local-project-runtime-resolution'
-
-const RETIREMENT_PROBE_NAME = 'orca-retirement-probe'
 
 type WslHomeRead = (distro: string) => Promise<string | null>
 
@@ -64,10 +65,6 @@ export function hasRetiredNameRegistryStore<
     typeof store.mergeRetiredWorktreeNames === 'function'
   )
 }
-type RetirementPathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'> & {
-  wslMirrorDistro?: string
-}
-
 function withMirrorDistro(
   store: RetirementRuntimeStore,
   repo: Repo,
@@ -98,7 +95,7 @@ async function getRetirementProbePath(
   const pathSettings = getWorktreePathSettings(repo, settings, settings.wslMirrorDistro)
   return repo.connectionId
     ? computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, pathSettings, {
-        useConfiguredAbsolutePath: hasRepoWorktreeBasePath(repo)
+        useConfiguredAbsolutePath: hasConfiguredWorktreeLocation(repo, settings)
       })
     : computeWorktreePathAsync(RETIREMENT_PROBE_NAME, repo.path, pathSettings, readHome)
 }
@@ -113,7 +110,7 @@ export function getRemoteRetirementNamespaceKey(
   }
   const pathSettings = getWorktreePathSettings(repo, settings)
   const probePath = computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, pathSettings, {
-    useConfiguredAbsolutePath: hasRepoWorktreeBasePath(repo)
+    useConfiguredAbsolutePath: hasConfiguredWorktreeLocation(repo, settings)
   })
   return retirementNamespaceKey(retirementHostIdentity(repo, lookupSshTarget), probePath)
 }
@@ -129,11 +126,13 @@ async function getRetirementCollisionKey(
   readHome: WslHomeRead = getWslHomeAsync
 ): Promise<string> {
   const hostIdentity = retirementHostIdentity(repo, lookupSshTarget)
+  const workspaceRoot = getWorktreePathSettings(repo, settings).workspaceDir
   const cacheKey = [
     hostIdentity,
     repo.path,
     repo.worktreeBasePath ?? '',
-    settings.workspaceDir,
+    hasConfiguredWorktreeLocation(repo, settings) ? 'configured' : 'sibling-fallback',
+    workspaceRoot,
     settings.nestWorkspaces ? 'nested' : 'flat',
     settings.wslMirrorDistro ?? ''
   ].join('\u0000')
@@ -172,12 +171,13 @@ function readNamespaceRegistry(
   store: RetirementReadStore,
   repo: Repo,
   namespaceKeys: readonly string[],
+  settings: RetirementPathSettings,
   lookup: SshTargetLookup
 ): RetiredNameRegistry {
   let registry = EMPTY_RETIRED_NAME_REGISTRY
   const keys = new Set(
     namespaceKeys.flatMap((namespaceKey) =>
-      retirementNamespaceKeysToRead(repo, namespaceKey, lookup)
+      getRemoteRetirementNamespaceKeysToRead(repo, namespaceKey, settings, lookup)
     )
   )
   for (const key of keys) {
@@ -221,7 +221,7 @@ export async function getRetiredNameRegistryForRepo(
     }
     registry = mergeRetiredNameRegistries(
       registry,
-      readNamespaceRegistry(store, repo, namespaceKeys, lookup)
+      readNamespaceRegistry(store, repo, namespaceKeys, settings, lookup)
     )
   }
   for (const candidate of repos) {

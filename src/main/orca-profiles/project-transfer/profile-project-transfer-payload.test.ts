@@ -59,6 +59,7 @@ describe('createTransferPayload', () => {
       sourceState,
       sourceRepo,
       targetRepo: sourceRepo,
+      targetSettings: sourceState.settings,
       includeSessions: true
     })
 

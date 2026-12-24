@@ -24,6 +24,7 @@ import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/elec
 import { getLoadedBrowserSessionRegistry } from '../../browser/loaded-browser-singletons'
 import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/worktree-root-preparation'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
+import { didLocalWorktreeRootsChange } from '../worktrees/paths/worktree-root-settings-change'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   claimHeldHermesRepair,
@@ -170,12 +171,12 @@ export async function applySettingsUpdateSideEffects(args: {
     rebuildAppMenu()
     rebuildSystemTrayMenu()
   }
-  if (
-    ('workspaceDir' in sanitizedArgs && before.workspaceDir !== result.workspaceDir) ||
-    ('nestWorkspaces' in sanitizedArgs && before.nestWorkspaces !== result.nestWorkspaces)
-  ) {
-    void prepareLocalWorktreeRootsForRepos(store)
+  if (didLocalWorktreeRootsChange(sanitizedArgs, before, result)) {
     scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+    // A root created just now is only watched by a sync that runs once it exists.
+    void prepareLocalWorktreeRootsForRepos(store).finally(
+      scheduleCurrentWorktreeBaseDirectoryWatcherSync
+    )
   }
   if (APPEARANCE_MENU_KEYS.some((key) => key in sanitizedArgs)) {
     rebuildAppMenu()

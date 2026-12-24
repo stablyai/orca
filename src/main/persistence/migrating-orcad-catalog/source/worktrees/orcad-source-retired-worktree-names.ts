@@ -11,9 +11,12 @@ import {
 } from '../../../../../shared/worktree/naming/retired-name-registry'
 import { getRemoteRetirementNamespaceKey } from '../../../../workspaces/removal/retirement/worktree-name-retirement'
 import {
+  getRemoteRetirementNamespaceKeysToRead,
+  withoutHostWorkspaceDirectory
+} from '../../../../workspaces/removal/retirement/remote-retirement-namespace-reads'
+import {
   swapRetirementNamespaceHost,
-  retirementHostIdentity,
-  retirementNamespaceKeysToRead
+  retirementHostIdentity
 } from '../../../../workspaces/removal/retirement/worktree-retirement-namespace'
 import { compareKeys } from '../catalog/orcad-source-key-order'
 
@@ -21,7 +24,7 @@ const EMPTY_REGISTRY: RetiredNameRegistry = { exhaustedTiers: 0, names: [] }
 
 export function collectOrcadMigrationRetiredWorktreeNamespaces(
   state: PersistedState,
-  catalog: OrcadMigrationCatalogPayload
+  catalog: Pick<OrcadMigrationCatalogPayload, 'repositories'>
 ): OrcadMigrationDormantStatePayload['retiredWorktreeNamespaces'] {
   const lookup = (targetId: string) => state.sshTargets.find((target) => target.id === targetId)
   const byDestination = new Map<
@@ -33,9 +36,12 @@ export function collectOrcadMigrationRetiredWorktreeNamespaces(
     if (!canonicalSource) {
       continue
     }
-    const sourceNamespaceKeys = retirementNamespaceKeysToRead(repo, canonicalSource, lookup).filter(
-      (key) => state.retiredWorktreeNamesByNamespace?.[key] !== undefined
-    )
+    const sourceNamespaceKeys = getRemoteRetirementNamespaceKeysToRead(
+      repo,
+      canonicalSource,
+      state.settings,
+      lookup
+    ).filter((key) => state.retiredWorktreeNamesByNamespace?.[key] !== undefined)
     if (sourceNamespaceKeys.length === 0) {
       continue
     }
@@ -50,8 +56,17 @@ export function collectOrcadMigrationRetiredWorktreeNamespaces(
     if (isEmptyRetiredNameRegistry(registry)) {
       continue
     }
+    // The migrated catalog carries no per-host directory, so the destination never reads its key.
+    const transferredSource = getRemoteRetirementNamespaceKey(
+      repo,
+      withoutHostWorkspaceDirectory(state.settings),
+      lookup
+    )
+    if (!transferredSource) {
+      continue
+    }
     const namespaceKey = swapRetirementNamespaceHost(
-      canonicalSource,
+      transferredSource,
       retirementHostIdentity(repo, lookup),
       LOCAL_EXECUTION_HOST_ID
     )
