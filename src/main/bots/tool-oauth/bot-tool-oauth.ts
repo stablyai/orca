@@ -7,6 +7,7 @@ import type { BotToolSignInFailure } from '../../../shared/bot-tool-sign-in'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shared/auth.js'
+import { canSeal } from '../bot-tool-credential-envelope'
 import { botToolCredentialsTransaction, type BotToolOAuthRecord } from '../bot-tool-credentials'
 import type { BotToolDiscoveryOptions } from './bot-tool-oauth-discovery'
 import { secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
@@ -22,6 +23,13 @@ export type BotToolGrant = { token: string; grant: number }
 export class BotToolSignInError extends Error {
   constructor(readonly code: BotToolSignInFailure) {
     super(`Sign-in failed: ${code}`)
+  }
+}
+
+/** Before any request: tokens can't be saved without a keyring, so the app's grant would be orphaned. */
+export function requireSignInKeyring(): void {
+  if (!canSeal()) {
+    throw new BotToolSignInError('no-keyring')
   }
 }
 

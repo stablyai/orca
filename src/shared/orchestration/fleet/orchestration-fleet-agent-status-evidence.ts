@@ -1,5 +1,5 @@
 // Internal fleet evidence makes missing identity/clock explicit union arms; optional IPC fields previously silently lost binding or freshness.
-// Runtime resolves identity; wire AgentStatusIpcPayload stays unchanged (L-1, W1-14/RR-W-P1A).
+// Runtime resolves identity; wire AgentStatusIpcPayload stays unchanged.
 
 import type { AgentStatusIpcPayload } from '../../agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusState, AgentType } from '../../agent-status/contracts/agent-status-types'

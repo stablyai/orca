@@ -1,4 +1,6 @@
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { subagentMessageText } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { workerDockAgentFacts } from './dock/worker-dock-agent-facts'
 import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
@@ -39,6 +41,28 @@ function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
     case 'monitoring':
     case 'working':
       return 'running'
+  }
+}
+
+/** What an agent's row says under its name, whichever provider runs it. */
+function agentLine(
+  row: AgentChildRowModel,
+  view: AgentChildWorkView | undefined,
+  t: Translate
+): Pick<WorkerDockRowView, 'activity' | 'facts'> {
+  if (row.kind !== 'agent') {
+    return {}
+  }
+  const facts = workerDockAgentFacts({
+    model: row.model,
+    effort: view?.effort,
+    tokens: row.totalTokens
+  })
+  const says = row.detail?.kind === 'operation' || row.detail?.kind === 'message'
+  const activity = says ? agentChildRowDetailText(row, Date.now(), t) : ''
+  return {
+    ...(activity ? { activity: subagentMessageText(activity).replace(/\s+/g, ' ') } : {}),
+    ...(facts ? { facts } : {})
   }
 }
 
@@ -168,9 +192,11 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             model: row.model ?? null,
             state,
             changedAt: view?.settledAt ?? row.firstObservedAt ?? null,
-            startedAt: row.firstObservedAt || null,
+            // First seen dates its first run; a resumed one has run for less than that.
+            startedAt: (view?.invocation.generation ?? 1) > 1 ? null : row.firstObservedAt || null,
             reason:
               state === 'failed' || state === 'unexpected' ? (view?.lastMessage ?? null) : null,
+            ...agentLine(row, view, t),
             settlement: null,
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
