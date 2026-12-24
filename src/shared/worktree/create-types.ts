@@ -257,6 +257,8 @@ export type RemoveWorktreeResult = {
   preservedBranch?: PreservedWorktreeBranch
   /** Only hosts that enforce a runtime-qualified branch selector return this. */
   preservedBranchRuntimeId?: string
+  /** The host saved no fork remote to prune on retry. Older hosts omit this. */
+  preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
