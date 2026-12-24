@@ -67,6 +67,10 @@ export async function generateBotPicture(input: {
       env,
       signal: input.signal
     })
+    // The run can still succeed when canceled while its image was being read.
+    if (input.signal.aborted) {
+      throw new Error('Picture generation was canceled.')
+    }
     if (outcome.ok) {
       return { agent, image: Buffer.from(outcome.image.base64, 'base64') }
     }

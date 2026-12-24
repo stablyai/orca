@@ -5,13 +5,14 @@ import {
   BOT_AVATAR_SIZE,
   MAX_BOT_AVATAR_SOURCE_BYTES,
   MIN_BOT_AVATAR_SOURCE_SIDE,
-  isBotAvatarImage
+  isBotAvatarImage,
+  type BotPictureRevision
 } from '../../../../shared/bot-avatar'
 import { BotAvatarSet } from '../../../../shared/rpc-contract/bot-avatar-params'
 import { generateBotPicture } from '../../../avatar-generation/bot-picture-generation'
+import { botOfCaller } from '../../../bots/bot-of-caller'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { namedOrCallerBot } from './bots-caller-bot'
 
 async function readImage(path: string): Promise<Buffer> {
   const found = await stat(path).catch(() => null)
@@ -42,7 +43,17 @@ export const BOT_AVATAR_SET_METHOD = defineMethod({
   params: BotAvatarSet,
   handler: async (params, context) => {
     const { runtime } = context
-    const { bot, callerBot } = namedOrCallerBot(params, context)
+    runtime.bots.assertEnabled()
+    // A Look around run is its bot too, though its session is none of the bot's chats.
+    const callerBot = botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId)
+    const bot = params.botId
+      ? runtime.bots.list().find((entry) => entry.id === params.botId)
+      : callerBot
+    if (!bot) {
+      throw new InvalidArgumentError(
+        params.botId ? 'bot_not_found' : 'Name the bot with --bot, or run this from the bot’s chat.'
+      )
+    }
     if (callerBot && callerBot.id !== bot.id) {
       throw new InvalidArgumentError('A bot can change only its own picture.')
     }
@@ -51,7 +62,14 @@ export const BOT_AVATAR_SET_METHOD = defineMethod({
     }
     let source: Buffer
     let generatedBy: string | null = null
+    let startedFrom: BotPictureRevision | undefined
     if (params.description !== undefined) {
+      // Generating takes minutes: a picture or look chosen meanwhile is kept.
+      startedFrom = await runtime.bots.generationRevision(
+        bot.id,
+        bot.avatarRevision ?? 0,
+        bot.avatarRevisionEpoch
+      )
       const made = await generateBotPicture({
         description: params.description,
         preferred: runtime.requireStore().getSettings().avatarGenerationAgent,
@@ -66,7 +84,16 @@ export const BOT_AVATAR_SET_METHOD = defineMethod({
           ? await readImage(params.path)
           : Buffer.from(params.image ?? '', 'base64')
     }
-    const saved = await runtime.bots.setAvatarImage(bot.id, pictureOf(source))
+    const saved = await runtime.bots
+      .setAvatarImage(bot.id, pictureOf(source), startedFrom?.revision, startedFrom?.epoch)
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.message === 'bot_avatar_changed') {
+          throw new InvalidArgumentError(
+            `${bot.name}'s picture or look was changed while this one was being made, so it was kept. Run the command again to replace it.`
+          )
+        }
+        throw error
+      })
     return { botId: saved.id, botName: saved.name, generatedBy }
   }
 })

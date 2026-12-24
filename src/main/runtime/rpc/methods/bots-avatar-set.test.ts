@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOT_AVATAR_SET_METHOD } from './bots-avatar-set'
 
+const generate = vi.hoisted(() => vi.fn())
+vi.mock('../../../avatar-generation/bot-picture-generation', () => ({
+  generateBotPicture: generate
+}))
 vi.mock('../../../bots/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'ranger-chat' ? { id: 'ranger', name: 'Ranger' } : null
@@ -27,7 +31,18 @@ describe('bots.avatar.set', () => {
       { id: 'ranger', name: 'Ranger' },
       { id: 'scout', name: 'Scout' }
     ]
-    const runtime = { bots: { assertEnabled: () => {}, list: () => bots, setAvatarImage } }
+    const runtime = {
+      bots: {
+        assertEnabled: () => {},
+        enabled: () => true,
+        list: () => bots,
+        setAvatarImage,
+        generationRevision: async () => ({ revision: 3, epoch: 'start' })
+      },
+      lookAround: { botOfLook: (id: string) => (id === 'ranger-look' ? 'ranger' : null) },
+      requireStore: () => ({ getSettings: () => ({}) }),
+      getCommitMessageAgentEnvironmentResolvers: () => undefined
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case passes schema-shaped params.
     const done = BOT_AVATAR_SET_METHOD.handler(params as never, {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only runtime.bots here.
@@ -43,6 +58,9 @@ describe('bots.avatar.set', () => {
     await expect(other.done).rejects.toThrow('A bot can change only its own picture.')
     expect(other.setAvatarImage).not.toHaveBeenCalled()
 
+    const look = call({ botId: 'scout', callerSessionId: 'ranger-look', image })
+    await expect(look.done).rejects.toThrow('A bot can change only its own picture.')
+
     const own = call({ callerSessionId: 'ranger-chat', image })
     await own.done
     expect(own.setAvatarImage.mock.calls[0]?.[0]).toBe('ranger')
@@ -50,6 +68,13 @@ describe('bots.avatar.set', () => {
     const owner = call({ botId: 'scout', image })
     await owner.done
     expect(owner.setAvatarImage.mock.calls[0]?.[0]).toBe('scout')
+  })
+
+  it('saves a generated picture only over the one it started from', async () => {
+    generate.mockResolvedValue({ agent: 'codex', image: png })
+    const made = call({ callerSessionId: 'ranger-chat', description: 'a fox' })
+    await made.done
+    expect(made.setAvatarImage.mock.calls[0]?.slice(2)).toEqual([3, 'start'])
   })
 
   it('never reads a path a paired computer names', async () => {

@@ -9,7 +9,7 @@ export const BOT_AVATAR_SET_COMMAND_SPEC: CommandSpec = {
   notes: [
     'Run from a bot’s chat it sets that bot’s own picture; a bot can change no other. --bot is for its owner’s terminal.',
     '--describe makes the picture with Codex, Grok or Antigravity signed in on the bot’s computer, preferring the one the picture picker last used. It can take a few minutes.',
-    '--file takes a PNG or JPEG, cropped square from its center to 512 px.'
+    '--file takes a PNG or JPEG, cropped square from its center to 512 px. A host without an image encoder (a Node-only Orca server) takes only a square PNG of 512 to 2000 px, 2 MB or less.'
   ],
   examples: ['orca bot avatar set --describe "a friendly red fox wearing headphones"']
 }
