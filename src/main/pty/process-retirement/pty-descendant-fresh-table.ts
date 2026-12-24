@@ -24,17 +24,25 @@ export type ProcessTableReader = {
 
 const DESCENDANT_PS_ARGS = ['-axo', 'pid=,ppid=,pgid=,tpgid=,stat=,lstart=']
 
-export const readFreshProcessTable: ProcessTableReader = Object.assign(readFreshProcessTableOnce, {
-  deadlineAllowanceMs: inProcessDeadlineAllowanceMs
-})
+export const readFreshProcessTable: ProcessTableReader = Object.assign(
+  (timeoutMs?: number) => readFreshProcessTableOnce(timeoutMs),
+  { deadlineAllowanceMs: inProcessDeadlineAllowanceMs }
+)
+
+/** Start times in UTC, for identities that must survive a time zone change. */
+export const readFreshUtcProcessTable: ProcessTableReader = Object.assign(
+  (timeoutMs?: number) => readFreshProcessTableOnce(timeoutMs, { TZ: 'UTC0' }),
+  { deadlineAllowanceMs: inProcessDeadlineAllowanceMs }
+)
 
 async function readFreshProcessTableOnce(
-  timeoutMs = DESCENDANT_SNAPSHOT_TIMEOUT_MS
+  timeoutMs = DESCENDANT_SNAPSHOT_TIMEOUT_MS,
+  zone?: { TZ: string }
 ): Promise<ProcessTableCapture> {
   // Stamp before ps starts so a capture-second PID cannot appear older after a clock rollover.
   const capturedAtMs = Date.now()
   // Pin lstart’s locale so delayed identity checks parse it consistently.
-  const env = { ...process.env, LANG: 'C', LC_ALL: 'C' }
+  const env = { ...process.env, LANG: 'C', LC_ALL: 'C', ...zone }
   // Registered now, so no native read submitted before this request serves it; a stalled one leaves ps its full timeout.
   const inProcess = await runPsInProcess(DESCENDANT_PS_ARGS, {
     env,

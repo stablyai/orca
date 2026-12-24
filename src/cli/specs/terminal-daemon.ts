@@ -26,5 +26,16 @@ export const TERMINAL_DAEMON_COMMAND_SPECS: CommandSpec[] = [
       'The host re-checks that the daemon is still the one reported by status before stopping it, and refuses otherwise.'
     ],
     examples: ['orca terminal-daemon restart --yes']
+  },
+  {
+    path: ['terminal-daemon', 'paused'],
+    summary: 'List runaway processes Orca paused, and resume or kill them',
+    usage: 'orca terminal-daemon paused [--resume <id> | --kill <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'resume', 'kill'],
+    notes: [
+      'On macOS, Orca pauses the processes a terminal is starting when they grow without stopping. They stay paused, and keep their memory, until someone resumes or kills them.',
+      'Killing also ends everything those processes started. The rest of the terminal keeps running either way.'
+    ],
+    examples: ['orca terminal-daemon paused --json', 'orca terminal-daemon paused --kill <id>']
   }
 ]

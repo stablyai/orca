@@ -119,6 +119,14 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     }
   }
 
+  /** What the tab bar calls a terminal; null when this host does not know it. */
+  getTerminalTabTitle(ptyId: string): string | null {
+    const pty = this.ptysById.get(ptyId)
+    return pty
+      ? unshownPtyTitle(this, pty, getLatestPtyTitle(this.getPtyDisplayRecord(pty)), this.store)
+      : null
+  }
+
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
   protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord): string | null {
     const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[

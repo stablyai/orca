@@ -133,6 +133,9 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
         return
       case 'foreground-changed':
         this.recordTerminalSideEffectFact(ptyId, { kind: 'foreground-changed' })
+        return
+      case 'processes-paused':
+        this.recordTerminalSideEffectFact(ptyId, { kind: 'processes-paused' })
     }
   }
 

@@ -3,6 +3,11 @@ import {
   describePtyProcessCeiling,
   type PtyProcessCeilingState
 } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import type {
+  PausedProcessTree,
+  PausedProcessTreeOutcome
+} from '../../shared/terminal/pty/admission/paused-process-tree'
+import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -74,7 +79,57 @@ export function formatSeveredDaemonStatus(
   ].join('\n')
 }
 
+function formatPausedProcesses(trees: readonly PausedProcessTree[], serverFlag?: string): string {
+  if (trees.length === 0) {
+    return 'No paused processes.'
+  }
+  const suffix = serverFlag ? ` ${serverFlag}` : ''
+  return trees
+    .map(({ id, sessionId, pausedAt, processCount, title }) =>
+      [
+        `${title ?? sessionId}: ${processCount} paused process${processCount === 1 ? '' : 'es'} since ${new Date(pausedAt).toLocaleString()}`,
+        `  Resume: orca terminal-daemon paused --resume ${id}${suffix}`,
+        `  Kill:   orca terminal-daemon paused --kill ${id}${suffix}`
+      ].join('\n')
+    )
+    .join('\n')
+}
+
 export const TERMINAL_DAEMON_HANDLERS: Record<string, CommandHandler> = {
+  'terminal-daemon paused': async ({ client, json, flags }) => {
+    const resume = getOptionalStringFlag(flags, 'resume')
+    const kill = getOptionalStringFlag(flags, 'kill')
+    if (resume && kill) {
+      throw new RuntimeClientError('invalid_argument', 'Pass --resume or --kill, not both.')
+    }
+    const id = resume ?? kill
+    if (id) {
+      const result = await client.call<{ outcome: PausedProcessTreeOutcome }>(
+        'terminalDaemon.settlePausedProcesses',
+        { id, action: resume ? 'resume' : 'kill' }
+      )
+      if (result.result.outcome === 'unsettled') {
+        throw new RuntimeClientError(
+          'runtime_error',
+          'Some of these processes could not be reached, so they are still listed. Try again.'
+        )
+      }
+      printResult(result, json, ({ outcome }) =>
+        outcome === 'not-found'
+          ? 'No paused processes have that id; they may already be settled.'
+          : resume
+            ? 'Resumed.'
+            : 'Killed.'
+      )
+      return
+    }
+    const listed = await client.call<{ trees: PausedProcessTree[] }>(
+      'terminalDaemon.pausedProcesses'
+    )
+    printResult(listed, json, ({ trees }) =>
+      formatPausedProcesses(trees, followUpServerFlag(flags))
+    )
+  },
   'terminal-daemon status': async ({ flags, client, json }) => {
     const result = await client.call<SeveredStatusResult>('terminalDaemon.severedStatus')
     printResult(result, json, (value) =>

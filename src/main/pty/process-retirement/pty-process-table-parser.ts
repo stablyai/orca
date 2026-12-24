@@ -5,6 +5,8 @@ export type ProcessTableRow = {
   /** Foreground process group of the row's terminal; 0 or -1 without one. */
   tpgid?: number
   zombie?: true
+  /** Suspended by SIGSTOP or job control. */
+  stopped?: true
   /** Verbatim lstart; delayed SIGKILL also requires matching pgid and an unambiguous capture boundary. */
   startedAt: string
 }
@@ -41,6 +43,7 @@ export function parseProcessTable(
       pgid: Number(match[3]),
       ...(match[4] === undefined ? {} : { tpgid: Number(match[4]) }),
       ...(options.stat && match[5].startsWith('Z') ? { zombie: true as const } : {}),
+      ...(options.stat && match[5].startsWith('T') ? { stopped: true as const } : {}),
       startedAt: match[options.stat ? 6 : 5]
     })
   }

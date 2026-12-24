@@ -5,6 +5,7 @@ import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync
 import { TerminalSessionNameSyncGate } from '../lib/agent-session/history/session-names/TerminalSessionNameSyncGate'
 import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/listing/SavedHostScopeWidenGate'
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
+import { PausedProcessesNoticeHost } from '../components/terminal-pane/paused-processes/PausedProcessesNoticeHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
@@ -104,6 +105,7 @@ export function AppBackgroundServices(): React.JSX.Element {
         </LazyBackgroundService>
       ) : null}
       <RemoteHostBrowserControlNoticeHost />
+      <PausedProcessesNoticeHost />
       {/* Keep agent-status retention subscriptions out of the App render tree. */}
       <AiVaultTabTitleSyncGate />
       <TerminalSessionNameSyncGate />

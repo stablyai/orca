@@ -68,6 +68,8 @@ export class DaemonServer {
   constructor(options: DaemonServerOptions) {
     this.log = options.log ?? createNoopDaemonFileLog()
     this.terminalPolicy = options.terminalLimitPolicy ?? new HostTerminalPolicy()
+    const sendFact = (sessionId: string, kind: 'foreground-changed' | 'processes-paused'): void =>
+      sendDaemonTransientFact(this.attachments, this.streamDataBatcher, sessionId, { kind })
     this.automaticWork = new DaemonAutomaticWorkGuard({
       markerPath: options.automaticWorkMarkerPath,
       hostTerminalLedgerDir: options.hostTerminalLedgerDir,
@@ -75,7 +77,8 @@ export class DaemonServer {
       mode: options.spawnAdmission ?? 'observe',
       log: this.log,
       listSessions: () => this.host.listSessions(),
-      ownsEndpoint: () => !this.endpoint.lost && !this.handover.isRetired
+      ownsEndpoint: () => !this.endpoint.lost && !this.handover.isRetired,
+      onProcessesPaused: (sessionId) => sendFact(sessionId, 'processes-paused')
     })
     this.host = new TerminalHost({
       spawnSubprocess: options.spawnSubprocess,
@@ -88,10 +91,7 @@ export class DaemonServer {
         options.onPtySessionExit?.(sessionId)
         this.lifecycle.reevaluateIdleShutdown()
       },
-      onSessionForegroundChange: (sessionId) =>
-        sendDaemonTransientFact(this.attachments, this.streamDataBatcher, sessionId, {
-          kind: 'foreground-changed'
-        })
+      onSessionForegroundChange: (sessionId) => sendFact(sessionId, 'foreground-changed')
     })
     const streams = createDaemonSessionStreams({
       host: this.host,

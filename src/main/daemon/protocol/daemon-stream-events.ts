@@ -62,6 +62,8 @@ export type DaemonTransientFact =
   | { kind: '2031-unsubscribe' }
   /** The foreground process exited or a late lookup found an agent; older mains ignore unknown kinds. */
   | { kind: 'foreground-changed' }
+  /** The breaker paused a runaway tree in this terminal; older mains ignore unknown kinds. */
+  | { kind: 'processes-paused' }
 
 export type TransientFactEvent = {
   type: 'event'

@@ -15,13 +15,16 @@ export type ProcessGrowthLimits = {
   /** How long, and over how many consecutive rising samples, growth must hold to trip. */
   sustainMs: number
   minRisingSamples: number
+  /** A tripped terminal is contained only at this size; a trip alone needs as few as 400 new processes. */
+  runawayDescendants: number
 }
 
 export const DEFAULT_PROCESS_GROWTH_LIMITS: ProcessGrowthLimits = {
   hostElevatedDescendants: 1500,
   growthPerSecond: 40,
   sustainMs: 10_000,
-  minRisingSamples: 3
+  minRisingSamples: 3,
+  runawayDescendants: 1000
 }
 
 export type ProcessGrowthTrip = {
@@ -29,6 +32,7 @@ export type ProcessGrowthTrip = {
   scopeId: string | null
   descendants: number
   growthPerSecond: number
+  risingSince: number
 }
 
 type RisingStreak = { since: number; samples: number }
@@ -86,7 +90,8 @@ export function evaluateProcessGrowth(
       trips.push({
         scopeId: key === HOST_KEY ? null : key,
         descendants: current,
-        growthPerSecond: Math.round(rate)
+        growthPerSecond: Math.round(rate),
+        risingSince: streak.since
       })
     }
   }

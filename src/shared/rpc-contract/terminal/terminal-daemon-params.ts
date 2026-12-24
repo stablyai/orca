@@ -9,6 +9,13 @@ export const TerminalDaemonRestartSeveredParams = lazyZodSchema(() =>
   })
 )
 
+export const SettlePausedProcessesParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().min(1).max(64),
+    action: z.enum(['resume', 'kill'])
+  })
+)
+
 export const AutomaticWorkResumeParams = lazyZodSchema(() =>
   z.object({
     daemonNonce: z.string().min(1).max(128).optional(),

@@ -36420,5 +36420,14 @@
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"
+  },
+  "pausedProcesses": {
+    "title": "Orca paused runaway processes in “{{terminal}}”",
+    "titleUnnamed": "Orca paused runaway processes in a terminal",
+    "description": "The terminal kept starting new processes, so Orca paused them ({{processes}}). They still use memory. Kill them to free it, or resume them if you expected this.",
+    "kill": "Kill",
+    "resume": "Resume",
+    "killFailed": "Couldn’t kill the paused processes. Try again.",
+    "resumeFailed": "Couldn’t resume the paused processes. Try again."
   }
 }

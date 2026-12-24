@@ -30,6 +30,8 @@ export type TerminalSideEffectFact =
   | { kind: '2031-unsubscribe' }
   /** The foreground may have changed with no output (an agent exited or appeared, or runtime input landed); the pane re-reads it. */
   | { kind: 'foreground-changed'; input?: true }
+  /** The host paused a runaway process tree in this terminal; the window re-reads the paused list. */
+  | { kind: 'processes-paused' }
 
 export type TerminalSideEffectBatch = {
   ptyId: string

@@ -1,5 +1,13 @@
 import { TerminalLimitUpdateParams } from '../../../../../shared/rpc-contract/terminal/terminal-limit-params'
-import { TerminalDaemonRestartSeveredParams } from '../../../../../shared/rpc-contract/terminal/terminal-daemon-params'
+import {
+  SettlePausedProcessesParams,
+  TerminalDaemonRestartSeveredParams
+} from '../../../../../shared/rpc-contract/terminal/terminal-daemon-params'
+import {
+  listPausedProcessTrees,
+  settlePausedProcessTree
+} from '../../../../daemon/admission/paused-process-trees'
+import { getDaemonRuntimeDirPath } from '../../../../daemon/launch/daemon-launch-paths'
 import {
   readSeveredDaemonStatus,
   restartSeveredDaemon
@@ -41,5 +49,26 @@ export const TERMINAL_DAEMON_METHODS = [
     share: 'not-shared',
     params: TerminalDaemonRestartSeveredParams,
     handler: async (params) => restartSeveredDaemon(params)
+  }),
+  defineMethod({
+    name: 'terminalDaemon.pausedProcesses',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) => ({
+      trees: (await listPausedProcessTrees(getDaemonRuntimeDirPath())).map((tree) => {
+        const title = runtime.getTerminalTabTitle(tree.sessionId)
+        return title ? { ...tree, title } : tree
+      })
+    })
+  }),
+  defineMethod({
+    name: 'terminalDaemon.settlePausedProcesses',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SettlePausedProcessesParams,
+    handler: async ({ id, action }) => ({
+      outcome: await settlePausedProcessTree(getDaemonRuntimeDirPath(), id, action)
+    })
   })
 ]

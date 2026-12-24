@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import type {
   AutomaticWorkMode,
   AutomaticWorkResumeResult,
@@ -10,10 +11,11 @@ import {
   automaticWorkMarkerPathFor
 } from './automatic-work-run-marker-store'
 import type { AutomaticWorkRequestType } from './daemon-automatic-work-protocol'
-import { DaemonProcessGrowthMonitor } from './daemon-process-growth-monitor'
+import { DaemonProcessGrowthMonitor, type RunawayTerminal } from './daemon-process-growth-monitor'
 import { HostTerminalLedger, resolveMaxHostTerminals } from './host-terminal-ledger'
 import { LegacyRestoreRecords, legacyRestoreRecordsPathFor } from './legacy-restore-records'
 import type { HostTerminalPolicy } from './host-terminal-policy'
+import { pauseRunawayTree } from './runaway-process-containment'
 import { TerminalSpawnGate } from './terminal-spawn-gate'
 import type { TerminalSpawnAdmissionMode } from './terminal-spawn-admission-mode'
 
@@ -26,6 +28,7 @@ type DaemonAutomaticWorkGuardOptions = {
   log: { log: (event: string, details: Record<string, unknown>) => void }
   listSessions: () => readonly { sessionId: string; pid: number | null }[]
   ownsEndpoint: () => boolean
+  onProcessesPaused?: (sessionId: string) => void
   monitor?: DaemonProcessGrowthMonitor
 }
 
@@ -35,6 +38,7 @@ export class DaemonAutomaticWorkGuard {
   private readonly legacyRestores: LegacyRestoreRecords
   private readonly monitor: DaemonProcessGrowthMonitor
   private pressurePausedSince: number | null = null
+  private stopping = false
 
   constructor(private readonly options: DaemonAutomaticWorkGuardOptions) {
     this.marker = new AutomaticWorkRunMarker(options.markerPath, options.log, options.ownsEndpoint)
@@ -49,7 +53,8 @@ export class DaemonAutomaticWorkGuard {
         recentAutomaticWork: () => this.gate.hasRecentAutomaticWork(),
         sampleWhenIdle: options.mode === 'enforce',
         onLevelChanged: (level) => this.onPressureChanged(level),
-        onTrip: (trips) => this.onTrip(trips)
+        onTrip: (trips) => this.onTrip(trips),
+        onRunaway: (terminals) => this.pauseRunaways(terminals)
       })
     const policy = options.terminalPolicy
     this.gate = new TerminalSpawnGate({
@@ -77,6 +82,7 @@ export class DaemonAutomaticWorkGuard {
 
   /** Stop only after orderly disposal of all sessions. */
   stop(): void {
+    this.stopping = true
     this.monitor.stop()
     this.gate.stopHostTerminals()
     this.marker.markCleanExit()
@@ -84,6 +90,7 @@ export class DaemonAutomaticWorkGuard {
 
   /** Record intentional exits that bypass session teardown, such as macOS login retirement. */
   recordOrderlyExit(): void {
+    this.stopping = true
     this.monitor.stop()
     this.gate.stopHostTerminals()
     this.marker.markCleanExit()
@@ -134,7 +141,7 @@ export class DaemonAutomaticWorkGuard {
   }
 
   private onTrip(trips: readonly ProcessGrowthTrip[]): void {
-    // Pause new automatic work without killing agents; keep pressure pauses in memory for this run.
+    // Keep pressure pauses in memory for this run; pauseRunaways handles the processes already running.
     if (this.options.mode === 'enforce') {
       this.pressurePausedSince ??= Date.now()
     }
@@ -145,5 +152,35 @@ export class DaemonAutomaticWorkGuard {
         growthPerSecond: trip.growthPerSecond
       }))
     })
+  }
+
+  private async pauseRunaways(terminals: readonly RunawayTerminal[]): Promise<void> {
+    const { mode, markerPath, log } = this.options
+    // macOS only: Windows has no SIGSTOP, and Linux start times move with the clock, so a later Resume could miss.
+    if (mode !== 'enforce' || process.platform !== 'darwin' || !markerPath) {
+      return
+    }
+    for (const { scopeId, risingSince } of terminals) {
+      const scope = scopeId.slice(-12)
+      try {
+        const pause = await pauseRunawayTree({
+          runtimeDir: dirname(markerPath),
+          sessionId: scopeId,
+          risingSince,
+          rootPid: () =>
+            this.options.listSessions().find(({ sessionId }) => sessionId === scopeId)?.pid ?? null,
+          isStopping: () => this.stopping
+        })
+        if (pause) {
+          log.log('runaway-processes-paused', { scope, ...pause })
+          this.options.onProcessesPaused?.(scopeId)
+        }
+      } catch (error) {
+        log.log('runaway-processes-pause-failed', {
+          scope,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
   }
 }
