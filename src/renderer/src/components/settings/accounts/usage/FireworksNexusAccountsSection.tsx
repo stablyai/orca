@@ -3,6 +3,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { runWithFinally } from '@/lib/run-with-finally'
 import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FireworksNexusStatus } from '../../../../../../shared/agent-accounts/usage-credentials/fireworks-nexus-status'
 import { Badge } from '../../../ui/badge'
@@ -128,11 +129,10 @@ export function FireworksNexusAccountsSection({
 
   const handleRefresh = async (): Promise<void> => {
     setRefreshing(true)
-    try {
-      await refresh()
-    } finally {
-      setRefreshing(false)
-    }
+    await runWithFinally(
+      () => refresh(),
+      () => setRefreshing(false)
+    )
   }
 
   return (

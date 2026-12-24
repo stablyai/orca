@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FireworksNexusStatus } from '../../../../../../shared/agent-accounts/usage-credentials/fireworks-nexus-status'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { callFireworksNexusStatus } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
 import {
   usageCredentialAccessAfterError,
@@ -52,12 +53,13 @@ export function useFireworksNexusStatus(
 
   const refresh = async (): Promise<void> => {
     setReading(true)
-    try {
-      await appStoreActions.refreshFireworksNexusRateLimits()
-      await read()
-    } finally {
-      setReading(false)
-    }
+    await runWithFinally(
+      async () => {
+        await appStoreActions.refreshFireworksNexusRateLimits()
+        await read()
+      },
+      () => setReading(false)
+    )
   }
 
   return { status, access, reading, refresh }
