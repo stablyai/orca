@@ -296,11 +296,7 @@ export async function installOnJournal(
     adapter,
     journalDatabase,
     waitForRecovery: lifecycle.drain,
-    drainPendingWrites: createPendingWritesDrainer(
-      runtimeAdapters.registrations.map(({ adapter }) => adapter),
-      store,
-      deps.logger
-    ),
+    drainPendingWrites: createPendingWritesDrainer(runtimeAdapters.all, store, deps.logger),
     stopBackgroundWork: stopOwnedWork
   }
 }

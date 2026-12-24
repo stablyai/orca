@@ -211,7 +211,7 @@ function makeInstalledRuntime(input: {
     adapter,
     journalDatabase,
     waitForRecovery: waitForRecovery ?? (async () => {}),
-    drainPendingWrites: createPendingWritesDrainer([adapter, ...extraAdapters], store, logger)
+    drainPendingWrites: createPendingWritesDrainer(() => [adapter, ...extraAdapters], store, logger)
   }
 }
 

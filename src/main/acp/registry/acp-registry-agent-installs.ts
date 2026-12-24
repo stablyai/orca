@@ -149,12 +149,17 @@ function installFor(registryId: string, store: SettingsStore): Install {
     // sha256 (or the one published beside the archive) still vouches for the download.
     pin: () => release?.pin ?? null,
     refreshPin: async (signal) => {
-      release = await acpRegistryRelease(registryId, label, () => true, signal)
+      const next = await acpRegistryRelease(registryId, label, () => true, signal)
+      // Refuse a release settings can't hold before downloading it, not after publishing it.
+      if (next) {
+        installedAgents(store, registryId, { release: () => next, runtime })
+      }
+      release = next
     },
     // Custom-agent launches use the saved path, so its release outlives an update settings refused.
     retained: () => savedAgents(store).find((row) => row.id === agent)?.registry?.version ?? null,
-    // The saved row keeps launching this path, so the swap waits out its checks and chats, happens
-    // only when settings will take the new row, and launches resume only once that row is saved.
+    // The saved row keeps launching this path, so the swap waits out its checks and chats and
+    // happens only when settings will take the new row.
     replacing: (swap) => {
       const rows = () => installedAgents(store, registryId, { release: () => release, runtime })
       rows()
@@ -165,7 +170,7 @@ function installFor(registryId: string, store: SettingsStore): Install {
           saveAgents(store, rows())
           adopted = release
         } catch {
-          // Files are published either way; settle saves again and reports the failure.
+          // Files are published either way; settle saves once more and reports a second failure.
         }
       })
     }
