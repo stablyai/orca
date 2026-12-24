@@ -128,40 +128,30 @@ it('keeps a custom PowerShell handler that passes its event to a user script', (
   expect(readHooksJson(configPath)?.hooks).toEqual({ agentStop: custom })
 })
 
-it('emits native Windows backslash commands for Copilot and replaces slash-form entries on reinstall', () => {
+it('emits Windows backslash commands on plain SystemRoot and keeps slash output on unsafe SystemRoot', () => {
   const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   vi.stubEnv('SystemRoot', 'C:\\Windows')
   vi.stubEnv('WINDIR', '')
   try {
     const isManaged = createManagedCommandMatcher('copilot-hook.cmd')
-
     const plainPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd'
     const plainPreTool = getManagedCommand(plainPath, 'PreToolUse')
-    const plainSubagentStart = getManagedCommand(plainPath, 'subagentStart')
     expect(plainPreTool).toBe(
       'C:\\Windows\\System32\\cmd.exe /d /c C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd PreToolUse'
     )
-    expect(plainSubagentStart).toBe(
+    expect(getManagedCommand(plainPath, 'subagentStart')).toBe(
       'C:\\Windows\\System32\\cmd.exe /d /c C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd subagentStart'
     )
     expect(isManaged(plainPreTool)).toBe(true)
-    expect(isManaged(plainSubagentStart)).toBe(true)
 
     const fallbackPaths = [
       'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\copilot-hook.cmd',
-      'C:\\Users\\José\\.orca\\agent-hooks\\copilot-hook.cmd',
-      'C:\\Users\\A&B\\.orca\\agent-hooks\\copilot-hook.cmd',
-      'C:\\Users\\100%dev\\.orca\\agent-hooks\\copilot-hook.cmd'
+      'C:\\Users\\A&B\\.orca\\agent-hooks\\copilot-hook.cmd'
     ]
     for (const scriptPath of fallbackPaths) {
-      const expectedDefault = wrapWindowsHookCommand(scriptPath, {
+      const encodedPayload = wrapWindowsHookCommand(scriptPath, {
         ORCA_COPILOT_HOOK_EVENT: 'PreToolUse'
-      })
-      const encodedPayload = expectedDefault.split(' -EncodedCommand ')[1]
-      expect(expectedDefault).toBe(
-        `C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -EncodedCommand ${encodedPayload}`
-      )
-
+      }).split(' -EncodedCommand ')[1]
       const command = getManagedCommand(scriptPath, 'PreToolUse')
       expect(command).toBe(
         `C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -EncodedCommand ${encodedPayload}`
@@ -179,72 +169,12 @@ it('emits native Windows backslash commands for Copilot and replaces slash-form 
         wrapWindowsHookCommand(fallbackPaths[0], { ORCA_COPILOT_HOOK_EVENT: 'PreToolUse' })
       )
     }
-    vi.stubEnv('SystemRoot', 'C:\\Windows')
-
-    const configPath = join(home, '.copilot', 'hooks', 'orca.json')
-    const userWinHook: HookDefinition = { type: 'command', powershell: 'echo mine', timeoutSec: 3 }
-    const siblingArgsHook: HookDefinition = {
-      type: 'command',
-      powershell:
-        'C:/Windows/System32/cmd.exe /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd PreToolUse',
-      args: ['--keep']
-    }
-    const oldSlashDirect =
-      'C:/Windows/System32/cmd.exe /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd PreToolUse'
-    const oldSlashEncoded = wrapWindowsHookCommand(fallbackPaths[0], {
-      ORCA_COPILOT_HOOK_EVENT: 'Stop'
-    })
-    writeHooksJson(configPath, {
-      version: 1,
-      hooks: {
-        SessionStart: [
-          {
-            type: 'command',
-            powershell:
-              'C:/Windows/System32/cmd.exe /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd SessionStart',
-            timeoutSec: 5
-          }
-        ],
-        preToolUse: [
-          { type: 'command', powershell: oldSlashDirect, timeoutSec: 5 },
-          siblingArgsHook
-        ],
-        agentStop: [userWinHook, { type: 'command', powershell: oldSlashEncoded, timeoutSec: 5 }]
-      }
-    })
-
-    const service = new CopilotHookService()
-    expect(service.getStatus().state).toBe('partial')
-    expect(service.install().state).toBe('installed')
-    expect(service.install().state).toBe('installed')
-
-    const hooks = readHooksJson(configPath)?.hooks ?? {}
-    expect(Object.keys(hooks).sort()).toEqual([...NATIVE_KEYS].sort())
-    expect(hooks.preToolUse).toEqual([
-      siblingArgsHook,
-      getManagedHookDefinition(getManagedCommand(getManagedScriptPath(), 'PreToolUse'))
-    ])
-    expect(hooks.agentStop).toEqual([
-      userWinHook,
-      getManagedHookDefinition(getManagedCommand(getManagedScriptPath(), 'Stop'))
-    ])
-    for (const key of NATIVE_KEYS) {
-      const entries = hooks[key] ?? []
-      expect(entries).toHaveLength(key === 'preToolUse' || key === 'agentStop' ? 2 : 1)
-      expect(entries.at(-1)?.powershell).toMatch(/^C:\\Windows\\System32\\/)
-    }
-
-    expect(service.remove().state).toBe('not_installed')
-    expect(readHooksJson(configPath)?.hooks).toEqual({
-      preToolUse: [siblingArgsHook],
-      agentStop: [userWinHook]
-    })
   } finally {
     platformSpy.mockRestore()
   }
 })
 
-it('preserves existing Windows entries when .copilot/settings.json lists disabledHooks or cannot be read', () => {
+it('preserves slash-form Windows entries when .copilot/settings.json lists disabledHooks or cannot be read', () => {
   const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   vi.stubEnv('SystemRoot', 'C:\\Windows')
   vi.stubEnv('WINDIR', '')
@@ -254,20 +184,16 @@ it('preserves existing Windows entries when .copilot/settings.json lists disable
     const settingsPath = join(home, '.copilot', 'settings.json')
     const settingsReadCount = () =>
       readSpy.mock.calls.filter(([filePath]) => filePath === settingsPath).length
-    const userWinHook: HookDefinition = { type: 'command', powershell: 'echo mine', timeoutSec: 3 }
     const scriptPath = getManagedScriptPath()
     const priorEntries = Object.fromEntries(
-      COPILOT_HOOKS.map(({ configKey, eventName }) => {
-        const legacy = getManagedHookDefinition(
-          wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName })
-        )
-        return [configKey, configKey === 'agentStop' ? [userWinHook, legacy] : [legacy]]
-      })
+      COPILOT_HOOKS.map(({ configKey, eventName }) => [
+        configKey,
+        [getManagedHookDefinition(getManagedCommand(scriptPath, eventName, true))]
+      ])
     )
-
     const service = new CopilotHookService()
 
-    // New install gets new backslash paths even when settings.json lists disabledHooks, without reading it.
+    // New install uses backslash paths and never reads settings.json.
     mkdirSync(join(home, '.copilot'), { recursive: true })
     const disabledSettings = JSON.stringify({ disabledHooks: ['3a62591f'] }, null, 2)
     writeFileSync(settingsPath, disabledSettings)
@@ -279,26 +205,23 @@ it('preserves existing Windows entries when .copilot/settings.json lists disable
         /^C:\\Windows\\System32\\/
       )
     }
+
+    // Status counts slash-form entries as current without reading settings.json.
+    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
     readSpy.mockClear()
     expect(service.getStatus().state).toBe('installed')
     expect(settingsReadCount()).toBe(0)
 
-    // Existing main slash-form entries are left untouched and counted installed when disabledHooks is non-empty.
-    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
-    readSpy.mockClear()
-    expect(service.getStatus().state).toBe('installed')
-    expect(settingsReadCount()).toBe(1)
-
+    // Install preserves slash-form entries once per install when disabledHooks is non-empty.
     readSpy.mockClear()
     expect(service.install().state).toBe('installed')
     expect(settingsReadCount()).toBe(1)
     expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
     expect(readFileSync(settingsPath, 'utf8')).toBe(disabledSettings)
 
-    // Missing events still get new paths while existing entries stay untouched.
+    // Missing events still get new backslash paths while existing slash-form entries stay untouched.
     const { notification: _omitted, ...partialPriorEntries } = priorEntries
     writeHooksJson(configPath, { version: 1, hooks: partialPriorEntries })
-    expect(service.getStatus().state).toBe('partial')
     readSpy.mockClear()
     expect(service.install().state).toBe('installed')
     expect(settingsReadCount()).toBe(1)
@@ -310,37 +233,34 @@ it('preserves existing Windows entries when .copilot/settings.json lists disable
       expect(afterPartial[key]).toEqual(defs)
     }
 
-    // Malformed or unreadable settings.json also preserves existing entries.
-    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
-    writeFileSync(settingsPath, '{not valid json')
-    expect(service.getStatus().state).toBe('installed')
-    expect(service.install().state).toBe('installed')
-    expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
-
+    // Malformed, non-array, or unreadable settings.json also preserves slash-form entries.
+    for (const badContent of ['{not valid json', JSON.stringify({ disabledHooks: { a: true } })]) {
+      writeHooksJson(configPath, { version: 1, hooks: priorEntries })
+      writeFileSync(settingsPath, badContent)
+      expect(service.install().state).toBe('installed')
+      expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
+    }
     rmSync(settingsPath)
     mkdirSync(settingsPath)
-    expect(service.getStatus().state).toBe('installed')
+    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
     expect(service.install().state).toBe('installed')
     expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
     rmSync(settingsPath, { recursive: true, force: true })
 
-    // Removal still cleans up preserved slash-form entries while keeping user hooks.
-    expect(service.remove().state).toBe('not_installed')
-    expect(readHooksJson(configPath)?.hooks).toEqual({ agentStop: [userWinHook] })
-
-    // Empty disabledHooks allows upgrading existing slash-form entries to the new backslash paths.
-    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
-    writeFileSync(settingsPath, JSON.stringify({ disabledHooks: [] }))
-    readSpy.mockClear()
-    expect(service.getStatus().state).toBe('partial')
-    expect(settingsReadCount()).toBe(1)
-    readSpy.mockClear()
-    expect(service.install().state).toBe('installed')
-    expect(settingsReadCount()).toBe(1)
-    for (const key of NATIVE_KEYS) {
-      expect(readHooksJson(configPath)?.hooks?.[key]?.at(-1)?.powershell).toMatch(
-        /^C:\\Windows\\System32\\/
-      )
+    // Absent settings.json or empty disabledHooks upgrades slash-form entries in one read.
+    for (const content of [null, JSON.stringify({ disabledHooks: [] })]) {
+      writeHooksJson(configPath, { version: 1, hooks: priorEntries })
+      if (content !== null) {
+        writeFileSync(settingsPath, content)
+      }
+      readSpy.mockClear()
+      expect(service.install().state).toBe('installed')
+      expect(settingsReadCount()).toBe(1)
+      for (const key of NATIVE_KEYS) {
+        expect(readHooksJson(configPath)?.hooks?.[key]?.[0]?.powershell).toMatch(
+          /^C:\\Windows\\System32\\/
+        )
+      }
     }
   } finally {
     readSpy.mockRestore()

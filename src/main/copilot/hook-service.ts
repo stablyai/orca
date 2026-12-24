@@ -6,22 +6,18 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { isPlainRecord } from '../../shared/validation/plain-record'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
   hooksJsonErrorStatus,
-  parseHooksJson,
+  readHooksJson,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { readObservedFileSync } from '../filesystem/file-content-observation'
 import {
   COPILOT_CONFIG_KEYS,
   COPILOT_HOOKS,
@@ -29,8 +25,7 @@ import {
   definitionHasStaleManagedCommand,
   definitionsChanged,
   getManagedCommand,
-  getManagedHookDefinition,
-  getPreviousWindowsManagedCommand
+  getManagedHookDefinition
 } from './copilot-managed-hook-definitions'
 import {
   getManagedScript,
@@ -48,72 +43,11 @@ function getConfigPath(): string {
   return join(getCopilotHome(), 'hooks', 'orca.json')
 }
 
-function getSettingsPath(): string {
-  return join(getCopilotHome(), 'settings.json')
-}
-
 // Copilot tracks disabled hooks by command content, so rewriting commands would re-enable them.
-function shouldPreserveExistingHooks(settingsPath: string): boolean {
-  let raw: string
-  try {
-    raw = readObservedFileSync(settingsPath, 'utf-8')
-  } catch (error) {
-    return !isDefinitiveAbsence(error)
-  }
-  const { config } = parseHooksJson(raw)
-  if (!config) {
-    return true
-  }
-  const { disabledHooks } = config
-  if (disabledHooks === undefined || disabledHooks === null) {
-    return false
-  }
-  if (Array.isArray(disabledHooks)) {
-    return disabledHooks.length > 0
-  }
-  if (isPlainRecord(disabledHooks)) {
-    return Object.keys(disabledHooks).length > 0
-  }
-  return true
-}
-
-type PlannedCopilotHook = {
-  configKey: string
-  currentCommand: string
-  effectiveCommand: string
-  keepPrevious: boolean
-}
-
-function buildHookPlan(
-  hooks: Record<string, HookDefinition[]> | undefined,
-  scriptPath: string,
-  preservePrevious?: boolean
-): { entries: PlannedCopilotHook[]; preservePrevious: boolean } {
-  const planned = COPILOT_HOOKS.map(({ configKey, eventName }) => {
-    const currentCommand = getManagedCommand(scriptPath, eventName)
-    const definitions = Array.isArray(hooks?.[configKey]) ? hooks[configKey] : []
-    const previousCommand =
-      definitions.length > 0 ? getPreviousWindowsManagedCommand(scriptPath, eventName) : null
-    const hasPrevious =
-      previousCommand !== null &&
-      definitions.some((definition) => definitionHasCurrentCommand(definition, previousCommand))
-    return { configKey, currentCommand, previousCommand, hasPrevious }
-  })
-  const shouldPreserve =
-    planned.some((entry) => entry.hasPrevious) &&
-    (preservePrevious ?? shouldPreserveExistingHooks(getSettingsPath()))
-  return {
-    preservePrevious: shouldPreserve,
-    entries: planned.map(({ configKey, currentCommand, previousCommand, hasPrevious }) => {
-      const keepPrevious = shouldPreserve && hasPrevious && previousCommand !== null
-      return {
-        configKey,
-        currentCommand,
-        effectiveCommand: keepPrevious ? previousCommand : currentCommand,
-        keepPrevious
-      }
-    })
-  }
+function hasDisabledCopilotHooks(): boolean {
+  const settings = readHooksJson(join(getCopilotHome(), 'settings.json'))
+  const disabled = settings?.disabledHooks
+  return !settings || (disabled !== undefined && (!Array.isArray(disabled) || disabled.length > 0))
 }
 
 const PARSE_ERROR_DETAIL = 'Could not parse Copilot hooks/orca.json'
@@ -124,10 +58,6 @@ export class CopilotHookService {
   }
 
   getStatus(): AgentHookInstallStatus {
-    return this.readStatus()
-  }
-
-  private readStatus(preservePrevious?: boolean): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
     const { config, unparsable } = readHooksJsonWithRaw(configPath)
@@ -136,16 +66,19 @@ export class CopilotHookService {
     }
 
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
-    const { entries } = buildHookPlan(config.hooks, scriptPath, preservePrevious)
     const missing: string[] = []
     let presentCount = 0
     let staleManagedPresent = false
-    const commandByConfigKey = new Map<string, string>()
-    for (const { configKey, effectiveCommand } of entries) {
-      commandByConfigKey.set(configKey, effectiveCommand)
+    const commandByConfigKey = new Map<string, readonly string[]>()
+    for (const { configKey, eventName } of COPILOT_HOOKS) {
+      const commands = [
+        getManagedCommand(scriptPath, eventName),
+        getManagedCommand(scriptPath, eventName, true)
+      ]
+      commandByConfigKey.set(configKey, commands)
       const definitions = Array.isArray(config.hooks?.[configKey]) ? config.hooks![configKey]! : []
       const hasCurrentCommand = definitions.some((definition) =>
-        definitionHasCurrentCommand(definition, effectiveCommand)
+        commands.some((command) => definitionHasCurrentCommand(definition, command))
       )
       if (hasCurrentCommand) {
         presentCount += 1
@@ -157,11 +90,13 @@ export class CopilotHookService {
       if (!Array.isArray(definitions)) {
         continue
       }
-      const currentCommand = commandByConfigKey.get(configKey) ?? null
+      const currentCommands = commandByConfigKey.get(configKey)
+      const isStaleManaged = (command: string | undefined) =>
+        isManagedCommand(command) && !currentCommands?.includes(command ?? '')
       staleManagedPresent =
         staleManagedPresent ||
         definitions.some((definition) =>
-          definitionHasStaleManagedCommand(definition, currentCommand, isManagedCommand)
+          definitionHasStaleManagedCommand(definition, null, isStaleManaged)
         )
     }
 
@@ -197,7 +132,6 @@ export class CopilotHookService {
 
     const nextHooks = { ...config.hooks }
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
-    const { entries, preservePrevious } = buildHookPlan(nextHooks, scriptPath)
 
     for (const [configKey, definitions] of Object.entries(nextHooks)) {
       if (COPILOT_CONFIG_KEYS.has(configKey) || !Array.isArray(definitions)) {
@@ -211,19 +145,26 @@ export class CopilotHookService {
       }
     }
 
-    for (const { configKey, currentCommand, effectiveCommand, keepPrevious } of entries) {
+    let preserveSlash: boolean | undefined
+    for (const { configKey, eventName } of COPILOT_HOOKS) {
       const current = Array.isArray(nextHooks[configKey]) ? nextHooks[configKey] : []
-      if (keepPrevious) {
-        const isOtherManagedCommand = Object.assign(
-          (command: string | undefined) =>
-            command !== effectiveCommand && isManagedCommand(command),
+      const command = getManagedCommand(scriptPath, eventName)
+      const slashCommand = getManagedCommand(scriptPath, eventName, true)
+      if (
+        slashCommand !== command &&
+        current.some((definition) => definitionHasCurrentCommand(definition, slashCommand)) &&
+        (preserveSlash ??= hasDisabledCopilotHooks())
+      ) {
+        const isOtherManaged = Object.assign(
+          (candidate: string | undefined) =>
+            candidate !== slashCommand && isManagedCommand(candidate),
           { execForm: isManagedCommand.execForm }
         )
-        nextHooks[configKey] = removeManagedCommands(current, isOtherManagedCommand)
+        nextHooks[configKey] = removeManagedCommands(current, isOtherManaged)
         continue
       }
       const cleaned = removeManagedCommands(current, isManagedCommand)
-      nextHooks[configKey] = [...cleaned, getManagedHookDefinition(currentCommand)]
+      nextHooks[configKey] = [...cleaned, getManagedHookDefinition(command)]
     }
 
     config.version = 1
@@ -231,7 +172,7 @@ export class CopilotHookService {
     config.hooks = nextHooks
     writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(configPath, config)
-    return this.readStatus(preservePrevious)
+    return this.getStatus()
   }
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {

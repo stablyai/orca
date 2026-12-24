@@ -43,48 +43,25 @@ export function getPosixManagedCommand(scriptPath: string, eventName: string): s
   )
 }
 
-const WINDOWS_POWERSHELL_SYSTEM32_PATH = 'WindowsPowerShell\\v1.0\\powershell.exe'
-
-function getLegacyWindowsManagedCommand(scriptPath: string, eventName: string): string {
-  const direct = wrapWindowsDirectCmdHookCommand(scriptPath)
-  // /d suppresses cmd AutoRun output that would corrupt the {} response Copilot parses.
-  return direct
-    ? `${getWindowsSystem32Path('cmd.exe')} /d /c ${direct} ${eventName}`
-    : wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName })
-}
-
-export function getPreviousWindowsManagedCommand(
+export function getManagedCommand(
   scriptPath: string,
-  eventName: string
-): string | null {
-  if (process.platform !== 'win32') {
-    return null
-  }
-  const cmdExe = getSystem32ExePath('cmd.exe')
-  return wrapWindowsDirectCmdHookCommand(cmdExe) === null
-    ? null
-    : getLegacyWindowsManagedCommand(scriptPath, eventName)
-}
-
-export function getManagedCommand(scriptPath: string, eventName: string): string {
+  eventName: string,
+  slashForm = false
+): string {
   if (process.platform !== 'win32') {
     return getPosixManagedCommand(scriptPath, eventName)
   }
   const cmdExe = getSystem32ExePath('cmd.exe')
-  if (wrapWindowsDirectCmdHookCommand(cmdExe) === null) {
-    return getLegacyWindowsManagedCommand(scriptPath, eventName)
-  }
+  const useSlash = slashForm || wrapWindowsDirectCmdHookCommand(cmdExe) === null
   // Arguments survive runners that ignore hook env maps and keep managed commands distinct per event.
-  // Keep native backslash paths so both PowerShell and cmd.exe readers can run the hook.
-  if (wrapWindowsDirectCmdHookCommand(scriptPath) !== null) {
-    // /d suppresses cmd AutoRun output that would corrupt the {} response Copilot parses.
-    return `${cmdExe} /d /c ${scriptPath} ${eventName}`
-  }
-  return wrapWindowsHookCommand(
-    scriptPath,
-    { ORCA_COPILOT_HOOK_EVENT: eventName },
-    { executablePath: getSystem32ExePath(WINDOWS_POWERSHELL_SYSTEM32_PATH) }
-  )
+  const direct = wrapWindowsDirectCmdHookCommand(scriptPath)
+  const psOptions = useSlash
+    ? undefined
+    : { executablePath: getSystem32ExePath('WindowsPowerShell\\v1.0\\powershell.exe') }
+  // /d suppresses cmd AutoRun output that would corrupt the {} response Copilot parses.
+  return direct
+    ? `${useSlash ? getWindowsSystem32Path('cmd.exe') : cmdExe} /d /c ${useSlash ? direct : scriptPath} ${eventName}`
+    : wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName }, psOptions)
 }
 
 export function getManagedHookDefinition(command: string): HookDefinition {
