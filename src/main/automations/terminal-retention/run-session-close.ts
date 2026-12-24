@@ -63,16 +63,22 @@ async function closeRunSession(
   observed: ObservedRunSession,
   state: AutomationRunSessionState
 ): Promise<boolean> {
-  const outcome = await deps.closeRunTab(run, reason, observed)
+  // Saved before the kill, so an exit that settles the run during the close still reads the timer's reason.
+  const intent = { ...state, closedReason: reason }
+  if (!sameSession(run.session, intent)) {
+    await deps.recordRunSession(run, intent, false)
+  }
+  // A failed or withdrawn close leaves the session running, so a later exit of its own is not this timer's.
+  const withdraw = (): Promise<void> => deps.recordRunSession(run, state, false)
+  const outcome = await deps.closeRunTab(run, reason, observed).catch(async (error: unknown) => {
+    await withdraw()
+    throw error
+  })
   if (outcome === 'pending') {
-    // Its exit settles the run later; the timer's reason waits on the open session for that.
-    const deferred = { ...state, closedReason: reason }
-    if (!sameSession(run.session, deferred)) {
-      await deps.recordRunSession(run, deferred, false)
-    }
     return false
   }
   if (!outcome) {
+    await withdraw()
     return false
   }
   await deps.recordRunSession(

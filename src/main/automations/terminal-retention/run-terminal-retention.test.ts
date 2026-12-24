@@ -74,6 +74,23 @@ describe('run terminal retention', () => {
     }).sweep()
     expect(closed).toEqual([])
   })
+  it('saves the timer reason before the close can stop the run, and withdraws it when the close is refused', async () => {
+    const log: string[] = []
+    await createRunTerminalRetention({
+      ...retentionDeps(completedRun()),
+      closeDefaults: () => ({ idleMinutes: 1 }),
+      observeRunSession: () => ({ phase: 'idle', since: 1, typedByUser: false }),
+      recordRunSession: async (_run, session) => {
+        log.push(`record ${session.closedReason ?? 'none'}`)
+      },
+      closeRunTab: async () => {
+        log.push('close')
+        return false
+      },
+      now: () => 10 * 60_000
+    }).sweep()
+    expect(log).toEqual(['record idle', 'close', 'record none'])
+  })
   it('ends a run chat session once its tab is gone, even while the run is still dispatched', async () => {
     const forgotten: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention reads only these fields.

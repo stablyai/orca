@@ -270,11 +270,13 @@ export function runStartFailureFlags(
  *  timer state replaces the saved one. */
 export function durableDispatchFields(
   result: Pick<AutomationDispatchResult, 'launchedAt' | 'session'>,
-  current: Pick<AutomationRun, 'launchedAt'>
+  current: Pick<AutomationRun, 'launchedAt' | 'session'>
 ): Pick<AutomationRun, 'launchedAt' | 'session'> {
   const launchedAt = current.launchedAt ?? result.launchedAt
+  // A closed session never reopens, so a timer write read before its close can't undo it.
+  const reopens = current.session?.phase === 'closed' && result.session?.phase !== 'closed'
   return {
     ...(launchedAt !== undefined ? { launchedAt } : {}),
-    ...(result.session ? { session: result.session } : {})
+    ...(result.session && !reopens ? { session: result.session } : {})
   }
 }
