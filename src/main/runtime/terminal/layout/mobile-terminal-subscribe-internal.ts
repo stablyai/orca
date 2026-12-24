@@ -12,9 +12,9 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     options?: MobileSubscribeOptions
   ): Promise<boolean> {
     // A fresh view must not inherit a departed phone's claim.
-    this.resetMobileDisplayModeForFreshViewer(ptyId)
+    this.mobileDisplayModes.resetForFreshViewer(ptyId)
     if (options?.intent === 'user') {
-      this.clearDesktopRestoreHoldForExplicitMobileOpen(ptyId)
+      this.mobileDisplayModes.releaseDesktopRestoreHold(ptyId)
     }
     const mode = this.getMobileDisplayMode(ptyId)
 

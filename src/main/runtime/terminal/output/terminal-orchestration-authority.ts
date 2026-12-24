@@ -211,7 +211,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     if (!ptyId) {
       return null
     }
-    const tracked = this.terminalCwdByPtyId.get(ptyId)
+    const tracked = this.terminalCwds.cwdOf(ptyId)
     if (tracked) {
       return tracked
     }
@@ -225,7 +225,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   resolveTerminalFileUriHostname(handle: string): string | null {
     const ptyId = this.resolveLeafForHandle(handle)?.ptyId
-    return ptyId ? (this.terminalFileUriHostnameByPtyId.get(ptyId) ?? null) : null
+    return ptyId ? (this.terminalCwds.fileUriHostnameOf(ptyId) ?? null) : null
   }
 
   protected recordRecentPtyOutput(ptyId: string, data: string): void {

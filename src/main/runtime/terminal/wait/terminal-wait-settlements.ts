@@ -161,7 +161,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
       hostReadsForeground: (ptyId: string) =>
         this.launchedAgentHostProvesAgent(ptyId) || this.launchedAgentHostProvesShellAlone(ptyId),
-      readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
+      readCaughtUpRuledScreen: (ptyId: string) => this.terminalScreens.readCaughtUpRuled(ptyId),
       tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
       hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
         this.hasDeliverableMailForPty(ptyId, reserved),
@@ -259,7 +259,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       ptyId,
       screenHold: this.readPtyDeliveryInputHold(ptyId, agent),
       facts: this.terminalRunFacts,
-      state: this.readWholeScreenModel(ptyId),
+      state: this.terminalScreens.wholeModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent,
       providerHasDraft: this.providerScreenHasComposerDraft(ptyId, agent)
