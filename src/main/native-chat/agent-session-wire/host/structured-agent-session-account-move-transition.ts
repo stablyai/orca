@@ -40,7 +40,7 @@ export function moveAuthority(record?: AgentSessionRecord | null) {
 
 export type RestartSelection = { messageId: string; cardId?: string } & (
   | { current: RestartAccountCheck }
-  | { targetAccount: TargetAccount }
+  | ReturnType<typeof bindTarget>
 )
 
 type Proof = { session: Session; child?: Child; account?: AgentSessionRecord['launchedAccount'] }
@@ -51,7 +51,7 @@ export function bindTarget(session: Session, target: TargetAccount) {
     throw new Error('agent_session_ownership_unknown')
   }
   proofs.set(target, { session })
-  return target
+  return { targetAccount: target, verifiedSuccessor: verifiedSuccessor.bind(null, target) }
 }
 
 export function recordSuccessor(
