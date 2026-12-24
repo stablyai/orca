@@ -13,6 +13,7 @@ import {
   GEMINI_SESSION_OPTION_CATALOG
 } from './catalog-providers/agent-session-option-catalog-gemini-cursor'
 import { GROK_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-grok'
+import { KIMI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-kimi'
 import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-muse'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
 import { PI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-pi'
@@ -103,5 +104,7 @@ export function getAgentSessionOptionLaunchCatalog(
         ? PI_LAUNCH_OPTION_CATALOG
         : agent === 'dsh'
           ? DSH_LAUNCH_OPTION_CATALOG
-          : getAgentSessionOptionCatalog(agent)
+          : agent === 'kimi'
+            ? KIMI_LAUNCH_OPTION_CATALOG
+            : getAgentSessionOptionCatalog(agent)
 }

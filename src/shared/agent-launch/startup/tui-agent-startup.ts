@@ -17,7 +17,7 @@ import { planHermesStartupQuery } from './hermes-startup-query'
 import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
-import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
+import { resolveAgentLaunchCommand, withLaunchEnv } from './tui-agent-launch-command'
 import { withPlanPowerShellCallOperator } from './powershell-call-operator'
 import { argvPromptSeparator } from './argv-prompt-separator'
 import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-prompt-startup'
@@ -102,14 +102,14 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
         isRemote: args.isRemote
       })
     : baseCommand
+  const sessionEnv = withLaunchEnv(args.agentEnv, baseCommand.sessionOptionEnv)
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
+    agentEnv: sessionEnv,
     ...(recordedCommand.ok ? recordedCommand.resumeLaunch : baseCommand.resumeLaunch)
   })
   // Updater overrides belong to this launch, not the saved session's environment.
-  const agentEnv = baseCommand.startupEnv
-    ? { ...args.agentEnv, ...baseCommand.startupEnv }
-    : args.agentEnv
+  const agentEnv = withLaunchEnv(sessionEnv, baseCommand.startupEnv)
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {

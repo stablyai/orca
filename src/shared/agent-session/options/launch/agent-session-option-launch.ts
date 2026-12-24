@@ -34,6 +34,7 @@ import { decodeCatalogOptionValue } from '../selection/structured-agent-session-
 
 export type ResolvedSessionOptionLaunch = {
   args: string[]
+  env?: Readonly<Record<string, string>>
   permissionArgs?: readonly string[]
   appliedValues: Record<string, SessionOptionValue>
 }
@@ -152,6 +153,7 @@ export function resolveAgentSessionOptionLaunch(
   const parsed = tokenizeStartupCommand(text, 'posix')
   const permissionArgs = parsed.ok ? parsed.tokens : []
   return {
+    ...resolved,
     args: [...resolved.args, ...permissionArgs],
     permissionArgs,
     appliedValues: { ...resolved.appliedValues, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission }
@@ -180,6 +182,7 @@ function resolveModelOptionLaunch(
   const { model, options: modelOptions } = launchOptionsFor(catalog, modelId, values)
   const appliedValues: Record<string, SessionOptionValue> = {}
   const args: string[] = []
+  const env: Record<string, string> = {}
   const modelValues = yieldAgentChoicesToArgs(
     agent,
     {
@@ -238,9 +241,10 @@ function resolveModelOptionLaunch(
     }
     const compiled = option.apply.launchArgs(value, originalArgs)
     args.push(...compiled)
+    Object.assign(env, option.apply.launchEnv?.(value))
     appliedValues[option.id] = value
   }
-  return { args, appliedValues }
+  return { args, ...(Object.keys(env).length > 0 ? { env } : {}), appliedValues }
 }
 
 /** Unlisted models also accept the catalog's launch-only efforts, which their picker menu never offers. */
