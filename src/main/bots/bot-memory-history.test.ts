@@ -189,6 +189,24 @@ describe("a bot's memory history", () => {
     expect(await stored()).not.toMatch(/hunter2|ghp_/)
   })
 
+  it('keeps Undo for a fact whose further copy sits under a secret, or holds one', async () => {
+    const SECRET = '- password=hunter2hunter2'
+    const under = bot(`# Memory\n- 2026-02-01 fact\n${SECRET}\n- 2026-01-01 fact\n`)
+    expect(await under.forget('fact')).toBe(true)
+    expect(await under.stored()).not.toContain('hunter2')
+    expect(await under.undo((await under.rows())[0].id)).toBe(true)
+    // The copy can't name the secret it followed, so it comes back under the one before it.
+    expect(under.read()).toBe(`# Memory\n- 2026-02-01 fact\n- 2026-01-01 fact\n${SECRET}\n`)
+
+    const holding = bot(
+      '# Memory\n- 2026-02-01 fact\n- 2026-01-01 fact · from: token=hunter2hunter2\n'
+    )
+    expect(await holding.forget('fact')).toBe(true)
+    expect(await holding.stored()).not.toContain('hunter2')
+    expect(await holding.undo((await holding.rows())[0].id)).toBe(true)
+    expect(holding.read()).toBe('# Memory\n- 2026-02-01 fact\n')
+  })
+
   it('leaves an edit alone once its new words were changed again or forgotten', async () => {
     const reworded = bot('# Memory\n- releases on Monday\n')
     await reworded.reword('Monday', 'Tuesday')
