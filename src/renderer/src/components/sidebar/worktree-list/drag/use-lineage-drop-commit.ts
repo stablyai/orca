@@ -36,8 +36,6 @@ import { folderRenderedInSourceSection, getDragGroupSectionKey } from './groups'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 
-export type WorktreeLineageDropCommit = ReturnType<typeof useWorktreeLineageDropCommit>
-
 export function useWorktreeLineageDropCommit(args: {
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>

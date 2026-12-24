@@ -1,6 +1,5 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { findCachedWorkItemSources } from './work-item-cache-sources'
@@ -35,8 +34,8 @@ import {
 } from './work-item-routing'
 
 export const createWorkItemFetchActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   GitHubSlice,
   | 'getCachedWorkItems'

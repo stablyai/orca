@@ -3,7 +3,7 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { getWorktreeDragGroups, getWorktreeDragIndexes } from './groups'
+import { getWorktreeDragGroupKeys, getWorktreeDragGroups } from './groups'
 import { getWorktreeDragUnitGroups } from './worktree-drag-units'
 import {
   buildManualOrderUpdatesForGroupDrop,
@@ -81,7 +81,7 @@ describe('pinned duplicate drag groups', () => {
 
   it('indexes pinned and natural rows under separate drag groups', () => {
     const rows = duplicatePinnedRows()
-    const { groupKeyByRowKey } = getWorktreeDragIndexes(rows)
+    const groupKeyByRowKey = getWorktreeDragGroupKeys(rows)
     expect(groupKeyByRowKey.get('pinned:wt-1')).toBe(PINNED_GROUP_KEY)
     expect(groupKeyByRowKey.get('natural:wt-1')).toBe(repoSectionKey)
   })
