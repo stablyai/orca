@@ -10,7 +10,7 @@ type AvdLaunchRecord = {
   avdName: string
   state: () => AvdProcessState
   /** The adb connection it came up on; null until adb lists it. */
-  connection: string | null
+  device: AndroidAdbDevice | null
 }
 
 export type RecordedAvdLaunch = { connectedAs: (device: AndroidAdbDevice) => void }
@@ -20,13 +20,18 @@ export class AndroidBootOwnership {
   private launches: AvdLaunchRecord[] = []
 
   record(avdName: string, state: () => AvdProcessState): RecordedAvdLaunch {
-    const launch: AvdLaunchRecord = { avdName, state, connection: null }
+    const launch: AvdLaunchRecord = { avdName, state, device: null }
     this.launches = [...this.launches.filter((other) => other.state() !== 'failed'), launch]
     return {
       connectedAs: (device) => {
-        launch.connection = adbConnectionKey(device)
+        launch.device = device
       }
     }
+  }
+
+  /** After a power off: an exiting emulator can stall adb for seconds, so quit must not ask it again. */
+  forget(serial: string): void {
+    this.launches = this.launches.filter((launch) => launch.device?.serial !== serial)
   }
 
   async ownedSerials(runner: AndroidCommandRunner, sdk: AndroidSdkPaths): Promise<string[]> {
@@ -44,7 +49,9 @@ export class AndroidBootOwnership {
           return (
             launch.avdName === avdNames.get(device.serial) &&
             (state === 'running' ||
-              (state === 'exited' && launch.connection === adbConnectionKey(device)))
+              (state === 'exited' &&
+                launch.device !== null &&
+                adbConnectionKey(launch.device) === adbConnectionKey(device)))
           )
         })
       )

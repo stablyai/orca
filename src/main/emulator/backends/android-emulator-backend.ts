@@ -199,6 +199,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
       return
     }
     ensureAdbOk(await this.runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
+    this.bootOwnership.forget(serial)
   }
 
   /** At quit: Orca boots without a window, so one it no longer streams would run on unseen. */
