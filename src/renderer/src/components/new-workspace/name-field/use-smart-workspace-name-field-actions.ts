@@ -170,7 +170,17 @@ export function useSmartWorkspaceNameFieldActions(
           number: crossRepoPrompt.link.number,
           type: crossRepoPrompt.link.type,
           wakeWslDistro: true
+        }).catch(() => {
+          toast.error(
+            translate('workspace.sourceSearch.failed', 'Could not search {{value0}}.', {
+              value0: 'GitHub'
+            })
+          )
+          return undefined
         })
+        if (item === null && targetRepo === selectedRepo) {
+          setCrossRepoPrompt(null)
+        }
         if (!item) {
           return
         }
@@ -188,6 +198,7 @@ export function useSmartWorkspaceNameFieldActions(
       handledCrossRepoUrlRef,
       onGitHubItemSelect,
       onRepoChange,
+      selectedRepo,
       setCrossRepoPrompt,
       setGithubLoading,
       setOpen
@@ -197,9 +208,8 @@ export function useSmartWorkspaceNameFieldActions(
     if (!selectedRepo) {
       return
     }
-    setCrossRepoPrompt(null)
     await acceptGitHubLink(selectedRepo)
-  }, [acceptGitHubLink, selectedRepo, setCrossRepoPrompt])
+  }, [acceptGitHubLink, selectedRepo])
   const handleAddMatchingRepo = useCallback(async (): Promise<void> => {
     if (!crossRepoPrompt || !allowCrossRepoProjectAdd) {
       return
@@ -217,9 +227,19 @@ export function useSmartWorkspaceNameFieldActions(
       wake: true
     })
     if (slug && sameSlug(slug, crossRepoPrompt.link.slug)) {
+      setCrossRepoPrompt((prompt) =>
+        prompt === crossRepoPrompt ? { ...prompt, matchingRepo: added } : prompt
+      )
       await acceptGitHubLink(added)
     }
-  }, [acceptGitHubLink, addRepo, allowCrossRepoProjectAdd, crossRepoPrompt, repoSlugCacheRef])
+  }, [
+    acceptGitHubLink,
+    addRepo,
+    allowCrossRepoProjectAdd,
+    crossRepoPrompt,
+    repoSlugCacheRef,
+    setCrossRepoPrompt
+  ])
   const dismissCrossRepoPrompt = useCallback((): void => {
     handledCrossRepoUrlRef.current = debouncedQuery.trim()
     setCrossRepoPrompt(null)
