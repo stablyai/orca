@@ -231,9 +231,10 @@ export function latestStructuredAgentSessionUserItem(
 /** Why the latest request failed, typed: its refused send's rejection, or its turn's failure row. */
 export function latestStructuredAgentSessionFailure(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[]
+  submissions: readonly AgentJournalSubmission[],
+  bodyOf?: AgentJournalBodyLookup
 ): AgentSessionFailureFact | undefined {
-  const request = latestStructuredAgentSessionRequest(items, submissions)
+  const request = latestStructuredAgentSessionRequest(items, submissions, bodyOf)
   if (request?.kind === 'refused-send') {
     const submission = submissions.find(
       (entry) =>
@@ -242,10 +243,15 @@ export function latestStructuredAgentSessionFailure(
     )
     return readAgentSessionFailureFact(submission?.rejection)
   }
+  const commandTurns = commandTurnsOf(items, bodyOf)
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     const body = item?.body
-    if (!item || !isRootAgentJournalItem(item)) {
+    if (
+      !item ||
+      !isRootAgentJournalItem(item) ||
+      isStructuredAgentSessionCommandRow(item, commandTurns)
+    ) {
       continue
     }
     if (body?.kind === 'message' && body.role === 'user') {
