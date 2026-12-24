@@ -127,7 +127,9 @@
         "stackRegistrationFailed": "O pull request foi criado, mas o GitHub não conseguiu adicioná-lo à pilha. Tente novamente para concluir o registro na pilha."
       },
       "baseHeadTitleRequired": "a branch base, a branch head e o título são obrigatórios.",
-      "baseAndTitleRequired": "a branch base e o título são obrigatórios."
+      "baseAndTitleRequired": "a branch base e o título são obrigatórios.",
+      "authRequiredAzureDevOps": "Azure DevOps não está autenticado. Próximo passo: defina ORCA_AZURE_DEVOPS_TOKEN neste ambiente (e ORCA_AZURE_DEVOPS_API_BASE_URL para servidores auto-hospedados).",
+      "signInHintAzureDevOps": "Defina ORCA_AZURE_DEVOPS_TOKEN (e ORCA_AZURE_DEVOPS_API_BASE_URL para servidores auto-hospedados)"
     },
     "actionSaveFailed": "Não foi possível salvar esta ação. Tente salvá-la novamente em Configurações.",
     "model": {
@@ -4166,6 +4168,9 @@
         "remoteHostUnsupported": "Atualize o Orca neste host ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para configurar a URL do servidor Gitea.",
         "loadFailed": "Não foi possível carregar a URL do servidor Gitea salva para este host.",
         "retryLoad": "Tentar novamente"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Para um Azure DevOps Server auto-hospedado, defina também ORCA_AZURE_DEVOPS_API_BASE_URL."
       }
     },
     "shareSkills": {
@@ -31390,7 +31395,9 @@
       "avdBootTimeout": "O AVD \"{{avdName}}\" não terminou de inicializar a tempo.",
       "avdExitedBeforeBoot": "O AVD \"{{avdName}}\" parou antes de terminar de inicializar: {{detail}}",
       "scrcpyDownloadFailed": "Não foi possível baixar o servidor scrcpy: {{detail}}",
-      "scrcpyServerInvalid": "O servidor scrcpy baixado era inválido ou estava incompleto."
+      "scrcpyServerInvalid": "O servidor scrcpy baixado era inválido ou estava incompleto.",
+      "simulatorNotResponding": "O simulador parou de responder (o simctl {{command}} atingiu o tempo limite). Reinicie o simulador e tente novamente.",
+      "noAppForUrl": "Nenhum aplicativo neste dispositivo pode abrir esse link."
     },
     "pane": {
       "listDevicesFailed": "Não foi possível listar os dispositivos de emulador.",
@@ -31448,6 +31455,34 @@
       "androidGpuSearch": "Escolha se os dispositivos virtuais Android são renderizados na GPU do host.",
       "keywordGpu": "gpu",
       "keywordRenderer": "renderizador"
+    },
+    "control": {
+      "updateServer": "Atualize o Orca em {{host}} para usar isto.",
+      "updateOrca": "Reinicie o Orca para usar isto."
+    },
+    "actions": {
+      "more": "Mais ações",
+      "shake": "Agitar",
+      "screenshot": "Fazer captura de tela",
+      "openUrl": "Abrir URL…",
+      "shakeFailed": "Não foi possível agitar o dispositivo.",
+      "screenshotFailed": "Não foi possível fazer a captura de tela.",
+      "openUrlFailed": "Não foi possível abrir o link.",
+      "failed": "O dispositivo não respondeu. Tente novamente.",
+      "back": "Voltar",
+      "recentApps": "Aplicativos recentes",
+      "rotateLeft": "Girar para a esquerda",
+      "rotateRight": "Girar para a direita",
+      "volumeUp": "Aumentar volume",
+      "volumeDown": "Diminuir volume",
+      "power": "Botão liga/desliga (bloquear ou ativar)"
+    },
+    "openUrl": {
+      "label": "Link da web ou deep link",
+      "submit": "Abrir",
+      "recent": "Links recentes",
+      "clearRecent": "Limpar",
+      "invalid": "Digite um link completo sem espaços, como https://example.com ou myapp://path."
     }
   },
   "ephemeralVm": {

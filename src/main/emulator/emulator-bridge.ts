@@ -5,10 +5,7 @@ import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
 import { EmulatorSessionRegistry } from './emulator-session-registry'
-import {
-  EmulatorStartLeaseRegistry,
-  type EmulatorStartLease
-} from './emulator-start-lease-registry'
+import { EmulatorStartLeaseRegistry } from './emulator-start-lease-registry'
 import { listAvailableEmulatorDevices } from './emulator-device-inventory'
 import { deriveAxUrlFromStreamUrl } from './serve-sim-detached-session'
 import { IosEmulatorBackend } from './backends/ios-emulator-backend'
@@ -240,10 +237,7 @@ export class EmulatorBridge {
     return run(backend, device)
   }
 
-  async acquireHelperForDevice(
-    device: string,
-    options: EmulatorStartOptions = {}
-  ): Promise<EmulatorStartLease> {
+  async acquireHelperForDevice(device: string, options: EmulatorStartOptions = {}) {
     const backend = await this.backendForDevice(device)
     return this.startLeases.acquire(backend, device, options, (info) =>
       this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid)
@@ -289,6 +283,9 @@ export class EmulatorBridge {
           ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
           .catch(() => {})
       })
+    )
+    await Promise.allSettled(
+      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
     )
     this.sessionRegistry.clear()
   }
