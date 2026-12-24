@@ -3,7 +3,7 @@ import type { AppState } from '@/store/types'
 
 const { openOwnedHttpLink } = vi.hoisted(() => ({ openOwnedHttpLink: vi.fn(() => 'orca-browser') }))
 
-vi.mock('@/components/native-chat/links/actions/native-chat-http-link-source-owner', () => ({
+vi.mock('@/lib/browser/navigation/native-chat-http-link-source-owner', () => ({
   resolveNativeChatHttpLinkSourceOwner: () => ({ kind: 'ssh', connectionId: 'conn-1' })
 }))
 vi.mock('../workspace/workspace-browser-route-eligibility', () => ({

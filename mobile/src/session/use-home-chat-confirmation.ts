@@ -71,7 +71,7 @@ export function useHomeChatConfirmation(scope: {
 }): { value: string } | null {
   const { client, connState, hostId, worktreeId, sessionTabs, activeSessionTabId } = scope
   const { pendingSelectionRef } = scope
-  const request = useSessionRouteRequest('homeChat', SESSION_PANE_INTENT_PARAM, undefined, true)
+  const request = useSessionRouteRequest('homeChat', SESSION_PANE_INTENT_PARAM)
   const forget = useForgetSessionRouteRequest('homeChat')
   const target = useMemo(() => targetOf(request?.value), [request])
   const [attempt, setAttempt] = useState(0)

@@ -6,17 +6,21 @@ import { EmulatorMoreActionsMenu, type EmulatorDeviceActions } from './emulator-
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { EmulatorFrameMenu } from '../frame/emulator-frame-menu'
+import type { EmulatorFrameSelection } from '../frame/emulator-frame-radio-group'
 import type { EmulatorPlatform } from '../session/emulator-rotation'
 import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
 import { useTranslate } from '@/i18n/use-translate'
 
-type EmulatorPaneToolbarProps = {
+type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   displayName: string
   isLive: boolean
   loading: boolean
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
+  openPickerOnMount?: boolean
+  isActive: boolean
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
@@ -31,9 +35,13 @@ export function EmulatorPaneToolbar({
   devices,
   selectedUdid,
   serverLabel,
+  openPickerOnMount,
+  isActive,
   onSelectDevice,
   onAttach,
   onShutdown,
+  frame,
+  onFrameChange,
   platform,
   actions
 }: EmulatorPaneToolbarProps) {
@@ -68,6 +76,8 @@ export function EmulatorPaneToolbar({
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        openOnMount={openPickerOnMount}
+        isActive={isActive}
         onSelectDevice={onSelectDevice}
         disabled={loading}
       />
@@ -93,13 +103,18 @@ export function EmulatorPaneToolbar({
           onClick={() => actions.onButton('recents')}
         />
       )}
-      {/* Where it is hidden, the More actions menu still rotates. */}
+      {/* Hidden buttons stay reachable in the More actions menu. */}
       <ToolbarIconButton
         label={t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
         icon={<RotateCw className="size-3.5" />}
         className={platform === 'android' ? '@max-md:hidden' : undefined}
         disabled={!isLive || loading}
         onClick={() => actions.onRotate()}
+      />
+      <EmulatorFrameMenu
+        frame={frame}
+        onFrameChange={onFrameChange}
+        className={isLive ? '@max-lg:hidden' : '@max-xs:hidden'}
       />
       {isLive ? (
         <ToolbarIconButton
@@ -130,7 +145,12 @@ export function EmulatorPaneToolbar({
         </Button>
       )}
       {isLive && (
-        <EmulatorMoreActionsMenu platform={platform} disabled={loading} actions={actions} />
+        <EmulatorMoreActionsMenu
+          platform={platform}
+          disabled={loading}
+          actions={actions}
+          frameSelection={{ frame, onFrameChange }}
+        />
       )}
     </div>
   )

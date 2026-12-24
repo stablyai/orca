@@ -36,7 +36,7 @@ export function useNotificationPaneNavigation({
   ) => Promise<void>
   awaitingInitialRouteOpenRef?: { current: boolean | string }
   /** Stands in for the route's request: the Home Chat that replaced the one it named. */
-  replacementRequest?: { value: string } | null
+  replacementRequest?: { value: string; acknowledge?: () => void } | null
 }) {
   const routeRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const request = replacementRequest ?? routeRequest
@@ -59,9 +59,11 @@ export function useNotificationPaneNavigation({
     if (!terminalsLoaded) {
       return
     }
+    const acknowledge = request.acknowledge
     if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
       applied.current = request
       optimisticAttemptRef.current += 1
+      acknowledge?.()
       return
     }
     const tab = notificationPaneTab(sessionTabs, paneKey)
@@ -100,6 +102,7 @@ export function useNotificationPaneNavigation({
               )
             }
           })
+          acknowledge?.()
         } else {
           void openNativeSession(
             {
@@ -109,10 +112,11 @@ export function useNotificationPaneNavigation({
               agent: tab.agent
             },
             { isCancelled: () => optimisticAttemptRef.current !== attempt }
-          )
+          ).then(acknowledge)
         }
       } else {
         switchSessionTab(tab)
+        acknowledge?.()
       }
     } else if (openNativeSession && worktreeId) {
       const sessionId = structuredSessionIdFromNotificationPane(paneKey)
@@ -122,7 +126,7 @@ export function useNotificationPaneNavigation({
         void openNativeSession(
           { kind: 'notification', sessionId, worktreeId },
           { isCancelled: () => optimisticAttemptRef.current !== attempt }
-        )
+        ).then(acknowledge)
       }
     }
   }, [
