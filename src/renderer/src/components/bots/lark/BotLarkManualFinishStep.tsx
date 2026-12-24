@@ -15,8 +15,8 @@ import {
   type ConnectorLarkAppStatus,
   type LarkRegion
 } from '../../../../../shared/connector-bot-lark-contract'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { ConnectorTryIt } from '../ConnectorTryIt'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
 import { LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
 import {
   formatLarkPairingCommand,

@@ -4,13 +4,13 @@ import { linearListCustomViewIssues } from '@/runtime/linear/runtime-linear-proj
 import {
   collectionWithWorkspaceError,
   emptyLinearCollection,
-  evictStaleEntries,
   largestCachedCollectionBelowLimit,
   linearCollectionCacheKey
 } from './linear-cache'
 import { inflightCustomViewIssueRequests } from './linear-slice-request-state'
 import { getLinearReadScope, scopedLinearCacheKey } from './linear-slice-scope'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearCustomViewIssueActions(
   set: LinearSliceSet,

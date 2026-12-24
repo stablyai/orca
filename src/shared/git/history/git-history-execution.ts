@@ -144,10 +144,14 @@ async function resolveNamedRef(
   return revision ? gitHistoryRefFromFullName(fullName, normalized, revision) : undefined
 }
 
+/** Host's compare base for a branch page, so the page cuts where branch compare does; null keeps the ref's own tip. */
+type GitHistoryBranchBaseResolver = (baseRefId: string) => Promise<string | null>
+
 export async function loadGitHistoryFromExecutor(
   git: GitHistoryExecutor,
   cwd: string,
-  options: GitHistoryOptions = {}
+  options: GitHistoryOptions = {},
+  resolveBranchBaseOid?: GitHistoryBranchBaseResolver
 ): Promise<GitHistoryResult> {
   const limit = clampHistoryLimit(options.limit)
   const refs = options.branchOnly ? 'head' : (options.refs ?? 'head')
@@ -171,10 +175,17 @@ export async function loadGitHistoryFromExecutor(
   const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
   const currentRef = current?.currentRef
   const branchName = current?.branchName ?? null
-  const [remoteRef, rawBaseRef] = await Promise.all([
+  const [remoteRef, namedBaseRef] = await Promise.all([
     resolveUpstreamRef(git, cwd, branchName),
     resolveNamedRef(git, cwd, options.baseRef)
   ])
+
+  const branchBaseOid =
+    options.branchOnly && namedBaseRef && namedBaseRef.id !== currentRef?.id
+      ? await resolveBranchBaseOid?.(namedBaseRef.id)
+      : null
+  const rawBaseRef =
+    namedBaseRef && branchBaseOid ? { ...namedBaseRef, revision: branchBaseOid } : namedBaseRef
 
   const baseRef =
     rawBaseRef && rawBaseRef.id !== remoteRef?.id && rawBaseRef.id !== currentRef?.id
