@@ -155,7 +155,7 @@ export class RemoteServerLastSeenStore {
     return removedKeys
   }
 
-  /** Incrementally update only the changed/removed workspaces without touching the rest of the server (S4). */
+  /** Incrementally update only the changed/removed workspaces without touching the rest of the server. */
   updateWorkspacesDelta(
     environmentId: string,
     updated: readonly { readonly key: string; readonly layout: PublishedWorkspaceLayout }[],
