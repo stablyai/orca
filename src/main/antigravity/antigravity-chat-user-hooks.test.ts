@@ -1,0 +1,345 @@
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ANTIGRAVITY_EVENTS } from './hook-events'
+import { getAntigravityPosixManagedCommand } from './hook-command'
+import {
+  rewriteAntigravityHooksJsonForHome,
+  syncAntigravityUserHooks
+} from './antigravity-chat-user-hooks'
+
+vi.mock('./native-account-launch', () => ({
+  restoreSelectedAntigravityAccount: async () => undefined
+}))
+
+const { antigravityAgyNamingAccount, antigravityAgyOrcaAccount, antigravityLegacyOrcaAccount } =
+  await import('./antigravity-agy-orca-home')
+
+const folders: string[] = []
+afterEach(() => {
+  for (const dir of folders.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  vi.restoreAllMocks()
+})
+
+function folder(prefix = 'agy-hooks-'): string {
+  const path = mkdtempSync(join(tmpdir(), prefix))
+  folders.push(path)
+  return path
+}
+
+describe('syncAntigravityUserHooks', () => {
+  it('copies absolute and Orca-managed hooks.json bytes verbatim into isolated and legacy chat homes', async () => {
+    const home = folder()
+    const legacyHome = folder()
+    const user = folder()
+    const configDir = join(user, '.gemini', 'config')
+    mkdirSync(configDir, { recursive: true })
+    const managedCommand = getAntigravityPosixManagedCommand(
+      '/Users/example/.orca/agent-hooks/antigravity-hook.sh',
+      ANTIGRAVITY_EVENTS[0]!
+    )
+    const raw = `{\n  "orca-status": {\n    "PreInvocation": [\n      { "type": "command", "command": ${JSON.stringify(managedCommand)} }\n    ]\n  },\n  "user-hooks": {\n    "enabled": true,\n    "Stop": [\n      { "type": "command", "command": "/usr/local/bin/my-hook" },\n      { "type": "command", "command": "grep -c 'foo/bar' /tmp/in" },\n      { "type": "command", "command": "python3", "args": ["-c", "a/b"] }\n    ]\n  }\n}\n`
+    writeFileSync(join(configDir, 'hooks.json'), raw)
+
+    await antigravityAgyOrcaAccount.prepare!(
+      { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' },
+      { method: 'gemini-api-key' }
+    )
+    await antigravityLegacyOrcaAccount.prepare!(
+      { GEMINI_HOME: legacyHome, HOME: user, GEMINI_API_KEY: 'k' },
+      { method: 'gemini-api-key' }
+    )
+
+    expect(readFileSync(join(home, 'config', 'hooks.json'), 'utf8')).toBe(raw)
+    expect(readFileSync(join(legacyHome, 'config', 'hooks.json'), 'utf8')).toBe(raw)
+  })
+
+  it('rewrites relative POSIX hook paths across Antigravity bundles, shell flags, redirections, and control keywords', async () => {
+    const home = folder()
+    const user = folder('agy hooks ')
+    const configDir = join(user, '.gemini', 'config')
+    mkdirSync(configDir, { recursive: true })
+    const input = {
+      'orca-status': {
+        Stop: [{ type: 'command', command: '/usr/local/bin/orca-managed' }]
+      },
+      hooks: {
+        enabled: true,
+        Stop: [{ type: 'command', command: './bundle-named-hooks.sh' }]
+      },
+      'user-bundle': {
+        SessionStart: [
+          { type: 'command', command: './hook.sh' },
+          { type: 'command', command: '../shared/hook.sh' },
+          { type: 'command', command: 'scripts/hook.sh --cfg=./a.json' },
+          { type: 'command', command: "bash -lc 'node ./nested.mjs --flag'" },
+          { type: 'command', command: 'sh -c "$VAR && printf \'hi\\n\' && ./hook.sh>/dev/null"' },
+          { type: 'command', command: 'if true; then scripts/cond.sh\nelse ./alt.sh; fi' },
+          { type: 'command', command: "grep -c 'foo/bar' /tmp/file" },
+          { type: 'command', command: "python3 -c 'a/b'" },
+          { type: 'command', command: './exec-hook.sh', args: ['./arg.txt', '--out=./out.log'] },
+          { type: 'command', command: 'node', args: ['./worker.mjs'] },
+          { matcher: '*', hooks: [{ type: 'command', command: './nested-matcher.sh' }] },
+          { type: 'command', bash: './bash-hook.sh', powershell: './ps-hook.ps1' }
+        ]
+      }
+    }
+    writeFileSync(join(configDir, 'hooks.json'), JSON.stringify(input, null, 2))
+
+    await syncAntigravityUserHooks(home, user, undefined, 'darwin')
+
+    const rewritten = JSON.parse(readFileSync(join(home, 'config', 'hooks.json'), 'utf8'))
+    const q = (rel: string) => `'${resolve(configDir, rel)}'`
+    expect(rewritten['orca-status'].Stop[0].command).toBe('/usr/local/bin/orca-managed')
+    expect(rewritten.hooks.enabled).toBe(true)
+    expect(rewritten.hooks.Stop[0].command).toBe(q('./bundle-named-hooks.sh'))
+    const entries = rewritten['user-bundle'].SessionStart
+    expect(entries.map((entry: Record<string, unknown>) => entry.command)).toEqual([
+      q('./hook.sh'),
+      q('../shared/hook.sh'),
+      `${q('scripts/hook.sh')} --cfg=${q('./a.json')}`,
+      `bash -lc 'node '\\''${resolve(configDir, './nested.mjs')}'\\'' --flag'`,
+      `sh -c "$VAR && printf 'hi\\n' && ${q('./hook.sh')}>/dev/null"`,
+      `if true; then ${q('scripts/cond.sh')}\nelse ${q('./alt.sh')}; fi`,
+      `grep -c 'foo/bar' /tmp/file`,
+      `python3 -c 'a/b'`,
+      resolve(configDir, './exec-hook.sh'),
+      'node',
+      undefined,
+      undefined
+    ])
+    expect(entries[8].args).toEqual([
+      resolve(configDir, './arg.txt'),
+      `--out=${resolve(configDir, './out.log')}`
+    ])
+    expect(entries[9].args).toEqual([resolve(configDir, './worker.mjs')])
+    expect(entries[10].hooks[0].command).toBe(q('./nested-matcher.sh'))
+    expect(entries[11].bash).toBe(q('./bash-hook.sh'))
+    expect(entries[11].powershell).toBe(`& ${q('./ps-hook.ps1')}`)
+  })
+
+  it('preserves mixed-case Go duplicate keys, untouched formatting, numbers, and BOM via surgical edits', () => {
+    const configDir = '/Users/ada/.gemini/config'
+    const raw =
+      '\uFEFF{\n' +
+      '  "orca-status": { "Stop": [{ "command": "/abs/orca", "timeout": 1e1 }] },\n' +
+      '  "hooks": { "Stop": [\n' +
+      '    { "Command": "./first.sh", "command": "/abs/override", "Command": "./winner.sh" },\n' +
+      '    { "Command": "./kept.sh", "command": null },\n' +
+      '    { "Bash": "./first-bash.sh", "bash": "/abs/b", "Bash": "./win-bash.sh" },\n' +
+      '    { "PowerShell": "./first-ps.ps1", "powershell": "/abs/p", "PowerShell": "./win-ps.ps1" },\n' +
+      '    { "Command": "node", "Args": ["./old.mjs"], "args": ["./new.mjs"] },\n' +
+      '    { "Hooks": [{ "command": "./nested-a.sh" }], "hooks": [{ "command": "./nested-b.sh" }] }\n' +
+      '  ] }\n' +
+      '}\n'
+
+    const output = rewriteAntigravityHooksJsonForHome(
+      Buffer.from(raw, 'utf8'),
+      configDir,
+      'darwin'
+    ).toString('utf8')
+
+    expect(output.startsWith('\uFEFF')).toBe(true)
+    expect(output).toContain('"timeout": 1e1')
+    expect(output).toContain(
+      `{ "Command": "./first.sh", "command": "/abs/override", "Command": "${configDir}/winner.sh" }`
+    )
+    expect(output).toContain(`{ "Command": "${configDir}/kept.sh", "command": null }`)
+    expect(output).toContain(
+      `{ "Bash": "./first-bash.sh", "bash": "/abs/b", "Bash": "${configDir}/win-bash.sh" }`
+    )
+    expect(output).toContain(
+      `{ "PowerShell": "./first-ps.ps1", "powershell": "/abs/p", "PowerShell": "${configDir}/win-ps.ps1" }`
+    )
+    expect(output).toContain(
+      `{ "Command": "node", "Args": ["./old.mjs"], "args": ["${configDir}/new.mjs"] }`
+    )
+    expect(output).toContain(
+      `{ "Hooks": [{ "command": "./nested-a.sh" }], "hooks": [{ "command": "${configDir}/nested-b.sh" }] }`
+    )
+  })
+
+  it('resolves Windows cmd.exe, apostrophe paths, parentheses, PowerShell & operator, and exec-form cmd /c', () => {
+    const configDir = 'C:\\Users\\Ada Lovelace\\.gemini\\config'
+    const raw = Buffer.from(
+      JSON.stringify({
+        'win-bundle': {
+          Stop: [
+            { type: 'command', command: '.\\hook.cmd' },
+            { type: 'command', command: ".\\it's.cmd --arg .\\other.cmd" },
+            { type: 'command', command: 'powershell -File .\\hook.ps1' },
+            { type: 'command', command: 'powershell -Command "& .\\hook.ps1"' },
+            { type: 'command', command: 'pwsh -Command ".\\hook.ps1 --flag"' },
+            { type: 'command', powershell: '.\\ps-only.ps1' },
+            { type: 'command', powershell: '& .\\already-called.ps1' },
+            { type: 'command', command: 'cmd.exe /c "if exist .\\a.cmd (call .\\a.cmd)"' },
+            { type: 'command', command: 'cmd.exe', args: ['/c', '.\\inner.cmd'] }
+          ]
+        }
+      })
+    )
+
+    const output = JSON.parse(
+      rewriteAntigravityHooksJsonForHome(raw, configDir, 'win32').toString('utf8')
+    )
+    const entries = output['win-bundle'].Stop
+    expect(entries).toEqual([
+      { type: 'command', command: '"C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.cmd"' },
+      {
+        type: 'command',
+        command:
+          '"C:\\Users\\Ada Lovelace\\.gemini\\config\\it\'s.cmd" --arg "C:\\Users\\Ada Lovelace\\.gemini\\config\\other.cmd"'
+      },
+      {
+        type: 'command',
+        command: 'powershell -File "C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.ps1"'
+      },
+      {
+        type: 'command',
+        command: `powershell -Command "& 'C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.ps1'"`
+      },
+      {
+        type: 'command',
+        command: `pwsh -Command "& 'C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.ps1' --flag"`
+      },
+      {
+        type: 'command',
+        powershell: "& 'C:\\Users\\Ada Lovelace\\.gemini\\config\\ps-only.ps1'"
+      },
+      {
+        type: 'command',
+        powershell: "& 'C:\\Users\\Ada Lovelace\\.gemini\\config\\already-called.ps1'"
+      },
+      {
+        type: 'command',
+        command:
+          'cmd.exe /c "if exist "C:\\Users\\Ada Lovelace\\.gemini\\config\\a.cmd" (call "C:\\Users\\Ada Lovelace\\.gemini\\config\\a.cmd")"'
+      },
+      {
+        type: 'command',
+        command: 'cmd.exe',
+        args: ['/c', 'C:\\Users\\Ada Lovelace\\.gemini\\config\\inner.cmd']
+      }
+    ])
+  })
+
+  it('returns malformed, non-object, and oversized files untouched and propagates assertCurrent on read/write errors', async () => {
+    const configDir = '/tmp/cfg'
+    for (const bad of ['{broken', '["array"]', 'null']) {
+      const buf = Buffer.from(bad, 'utf8')
+      expect(rewriteAntigravityHooksJsonForHome(buf, configDir, 'darwin')).toBe(buf)
+    }
+
+    const home = folder()
+    const user = folder()
+    const userCfg = join(user, '.gemini', 'config')
+    mkdirSync(userCfg, { recursive: true })
+    const source = join(userCfg, 'hooks.json')
+    writeFileSync(source, ' '.repeat(1024 * 1024 + 10))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const stale = new Error('stale launch')
+    await expect(
+      syncAntigravityUserHooks(home, user, () => {
+        throw stale
+      })
+    ).rejects.toBe(stale)
+
+    writeFileSync(source, '{"my-bundle":{"Stop":[{"type":"command","command":"echo ok"}]}}')
+    await expect(
+      syncAntigravityUserHooks(home, user, () => {
+        throw stale
+      })
+    ).rejects.toBe(stale)
+  })
+
+  it('removes stale hooks.json when the user removes ~/.gemini/config/hooks.json and skips naming homes', async () => {
+    const home = folder()
+    const namingHome = folder()
+    const user = folder()
+    const configDir = join(user, '.gemini', 'config')
+    mkdirSync(configDir, { recursive: true })
+    const source = join(configDir, 'hooks.json')
+    writeFileSync(source, '{"my-bundle":{"SessionStart":[{"type":"command","command":"echo hi"}]}}')
+    mkdirSync(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
+    writeFileSync(
+      join(user, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+      '{"refresh_token":"r"}'
+    )
+
+    await syncAntigravityUserHooks(home, user)
+    expect(existsSync(join(home, 'config', 'hooks.json'))).toBe(true)
+
+    await antigravityAgyNamingAccount(namingHome, join(home, 'antigravity-acp')).prepare!(
+      { GEMINI_HOME: namingHome, HOME: user, GEMINI_API_KEY: 'k' },
+      { method: 'gemini-api-key' }
+    )
+    expect(existsSync(join(namingHome, 'config', 'hooks.json'))).toBe(false)
+
+    rmSync(source)
+    await syncAntigravityUserHooks(home, user)
+    expect(existsSync(join(home, 'config', 'hooks.json'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'replaces symlinked destination hooks.json and config directory without modifying the outside target',
+    async () => {
+      const home = folder()
+      const user = folder()
+      const outsideDir = folder('agy-outside-')
+      const outside = join(outsideDir, 'hooks.json')
+      writeFileSync(outside, '{"outside":true}')
+      const configDir = join(user, '.gemini', 'config')
+      mkdirSync(configDir, { recursive: true })
+      const raw = '{"my-bundle":{"Stop":[{"type":"command","command":"/bin/true"}]}}'
+      writeFileSync(join(configDir, 'hooks.json'), raw)
+
+      symlinkSync(outsideDir, join(home, 'config'))
+      await syncAntigravityUserHooks(home, user)
+      expect(lstatSync(join(home, 'config')).isSymbolicLink()).toBe(false)
+      expect(readFileSync(join(home, 'config', 'hooks.json'), 'utf8')).toBe(raw)
+      expect(readFileSync(outside, 'utf8')).toBe('{"outside":true}')
+
+      rmSync(join(home, 'config', 'hooks.json'))
+      symlinkSync(outside, join(home, 'config', 'hooks.json'))
+      await syncAntigravityUserHooks(home, user)
+      expect(lstatSync(join(home, 'config', 'hooks.json')).isSymbolicLink()).toBe(false)
+      expect(readFileSync(join(home, 'config', 'hooks.json'), 'utf8')).toBe(raw)
+      expect(readFileSync(outside, 'utf8')).toBe('{"outside":true}')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps existing hooks.json and does not fail launch when source hooks.json is unreadable',
+    async () => {
+      const home = folder()
+      const user = folder()
+      const configDir = join(user, '.gemini', 'config')
+      mkdirSync(configDir, { recursive: true })
+      const source = join(configDir, 'hooks.json')
+      const initial = '{"my-bundle":{"Stop":[{"type":"command","command":"/bin/true"}]}}'
+      writeFileSync(source, initial)
+      await syncAntigravityUserHooks(home, user)
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      chmodSync(source, 0o000)
+      try {
+        await expect(syncAntigravityUserHooks(home, user)).resolves.toBeUndefined()
+      } finally {
+        chmodSync(source, 0o600)
+      }
+      expect(readFileSync(join(home, 'config', 'hooks.json'), 'utf8')).toBe(initial)
+    }
+  )
+})
