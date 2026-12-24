@@ -53,6 +53,20 @@ export function useMarkdownPreviewScrollViewport({
     if (!restorePixels || !container) {
       return
     }
+    // Why: an unconsumed restore mark would claim a later user scroll to the same offset.
+    const consumeMark = (event: Event): void => {
+      const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+      scrollMarks.consume(event, container.scrollTop, maxScrollTop)
+    }
+    container.addEventListener('scroll', consumeMark, { passive: true })
+    return () => container.removeEventListener('scroll', consumeMark)
+  }, [rootRef, restorePixels, scrollMarks])
+
+  useLayoutEffect(() => {
+    const container = rootRef.current
+    if (!restorePixels || !container) {
+      return
+    }
     const targetScrollTop =
       markdownDomScrollTarget(
         container,
