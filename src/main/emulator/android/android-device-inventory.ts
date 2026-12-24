@@ -69,6 +69,18 @@ export async function findRunningAvdSerial(
   return null
 }
 
+/** The adb serial of a running device, named by its serial or by its AVD. */
+export async function findRunningSerial(
+  runner: AndroidCommandRunner,
+  sdk: AndroidSdkPaths,
+  deviceOrName: string
+): Promise<string | null> {
+  const running = await listRunningAdbDevices(runner, sdk)
+  return running.some((device) => device.serial === deviceOrName)
+    ? deviceOrName
+    : findRunningAvdSerial(runner, sdk, deviceOrName, running)
+}
+
 export async function listAndroidDevices(
   runner: AndroidCommandRunner,
   sdk: AndroidSdkPaths,
