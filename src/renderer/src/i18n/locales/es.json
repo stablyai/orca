@@ -33811,6 +33811,12 @@
         "continue": "Continuar en Slack",
         "adding": "Añadiendo {{name}} a Slack…",
         "ownApproval": "Slack pide aprobar {{name}} por separado."
+      },
+      "admin": {
+        "ask": "Pedir al administrador",
+        "asked": "Se notificó a tu administrador de Slack.",
+        "check": "Verificar de nuevo",
+        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo."
       }
     },
     "whoCanAsk": {
