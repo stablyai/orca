@@ -1289,64 +1289,29 @@
         "openMemory": "Abrir memória"
       },
       "google": {
-        "ended": "Esta configuração do Google terminou.",
         "receipt": {
-          "change": "Alterar",
-          "dismissed": "✓ Dispensado",
-          "imported": "✓ Você adicionou o arquivo da sua equipe",
-          "chose": "✓ Você escolheu {{what}}",
-          "signedInAs": "✓ Conectado como {{email}}",
-          "signedIn": "✓ Conectado",
-          "done": "✓ Concluído",
-          "takeOver": "✓ {{bot}} assume a partir daqui",
-          "stopped": "Configuração interrompida"
+          "change": "Alterar"
         },
-        "heading": "Conectar Google",
         "path": {
           "title": "Como devemos configurar?",
-          "why": "Você cria seu próprio app do Google, então seu login fica no seu computador.",
           "doIt": "Faça por mim",
           "guideHere": "Me guie aqui",
           "guideBrowser": "Me guie no meu navegador",
-          "doItNote": "{{bot}} clica por você",
-          "guideHereNote": "Você clica, no Orca",
-          "guideBrowserNote": "Você clica, no seu navegador"
+          "doItNote": "{{bot}} clica por você"
         },
-        "notNow": "Agora não",
         "progress": {
           "heading": "Configurando Google",
-          "done": "Concluído",
-          "waiting": "Aguardando você",
-          "working": "Trabalhando",
-          "stopped": "Parado",
-          "doneCount": "{{count}} passos concluídos",
-          "more": "+ {{count}} passos restantes"
-        },
-        "account": {
-          "title": "Qual conta Google devo usar?",
-          "personal": "Conta pessoal",
-          "work": "Conta de trabalho",
-          "note": "Todas as páginas do Google Cloud abrem com a conta que você escolher."
-        },
-        "services": {
-          "title": "Quais serviços Google devo usar?",
-          "note": "Com qualquer um destes, posso encontrar pessoas pelo nome. Você pode adicionar mais depois."
+          "waiting": "Aguardando você"
         },
         "continue": "Continuar",
         "connect": {
-          "titleAccount": "Entre para conectar {{email}}",
-          "title": "Entre para conectar",
-          "onComputer": "Entre no Google pelo Orca no seu computador.",
           "signIn": "Entrar no Google"
         },
-        "movedDown": "Continua mais abaixo.",
         "connected": {
-          "heading": "Google conectado",
-          "canUse": "{{bot}} pode usar {{services}}."
+          "heading": "Google conectado"
         },
         "copied": "Copiado. Envie para o administrador do Google.",
         "action": {
-          "onComputer": "Para “{{action}}”, use o Orca no seu computador.",
           "makeNewKey": "Criar nova chave",
           "importKey": "Importar arquivo de chave",
           "allow": "Permitir {{services}}",
@@ -1363,9 +1328,6 @@
         "otherAccount": "Trocar de conta",
         "letMe": "Eu faço este passo",
         "step": {
-          "headingCount": "Sua vez · {{n}} de {{total}}",
-          "watching": "Observando a página",
-          "onComputer": "Faça isso no Google Cloud no seu computador.",
           "account": "Entrar no Google",
           "project": "Criar um projeto",
           "apis": "Ativar {{services}}",
@@ -1376,14 +1338,10 @@
           "connect": "Conectar e verificar"
         },
         "done": "Concluído",
-        "takeOver": "Assumir a partir daqui",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Agenda",
-          "files": "Drive, Docs e Planilhas",
-          "gmailDescription": "Pesquisar e ler e-mails, escrever rascunhos e enviar quando você mandar",
-          "calendarDescription": "Ver, criar e mover eventos",
-          "filesDescription": "Encontrar, ler e editar arquivos"
+          "files": "Drive, Docs e Planilhas"
         },
         "notes": {
           "project": {
@@ -1393,15 +1351,6 @@
           "apis": {
             "project": "Verifique se o projeto no topo é o que você acabou de criar.",
             "enable": "Clique em <b>Next</b>, depois em <b>Enable</b>."
-          },
-          "branding": {
-            "start": "Clique em <b>Get started</b>.",
-            "name": "Nome do app <b>Orca</b> e seu e-mail como e-mail de suporte.",
-            "external": "Público: <b>External</b>.",
-            "internal": "Público: <b>Internal</b>.",
-            "either": "Público: <b>External</b> para uma conta do Gmail, <b>Internal</b> para uma conta de trabalho.",
-            "contact": "Seu e-mail como e-mail de contato.",
-            "agree": "Marque <b>I agree to the Google API Services: User Data Policy</b> e depois clique em <b>Create</b>."
           },
           "links": {
             "domain": "Em <b>App domain</b>, cole os links da página inicial e da política de privacidade.",
@@ -1421,7 +1370,6 @@
         "blocker": {
           "stoppedWhy": "Configuração interrompida: {{reason}}",
           "stopped": "Configuração interrompida.",
-          "paused": "A configuração foi pausada em {{step}}. Tudo até aqui está salvo.",
           "yourTurn": "Sua vez: {{step}}.",
           "noKey": "O Orca precisa da chave do app primeiro.",
           "keyGone": "A chave deste app não funciona mais: foi removida no Google Cloud.",
@@ -1433,7 +1381,6 @@
           "adminBlocked": "O administrador do Google da sua empresa bloqueou {{services}}.",
           "checkFailed": "O Orca não conseguiu verificar {{services}}."
         },
-        "ownerStep": "Passo {{step}} de 3",
         "adminRequest": "Marque este app do Google como Confiável no Admin Console (Segurança › Controles de API › Gerenciar acesso de apps de terceiros): {{clientId}}"
       },
       "importDone": {
@@ -2423,6 +2370,10 @@
         "via": "{{name}} via {{bot}}"
       },
       "slackMirror": {
+        "copyText": "Copiar texto",
+        "reasonEmpty": "Não havia nada para publicar.",
+        "reasonTooLong": "A mensagem é longa demais para o Slack.",
+        "reasonFile": "Um arquivo é grande demais para o Slack.",
         "switch": "Publicar este chat no Slack",
         "delete": "Excluir do Slack",
         "channel": "Também publica na thread de {{channel}}",

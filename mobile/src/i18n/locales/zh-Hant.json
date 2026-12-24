@@ -1260,64 +1260,29 @@
         "openMemory": "開啟記憶"
       },
       "google": {
-        "ended": "此 Google 設定已結束。",
         "receipt": {
-          "change": "更改",
-          "dismissed": "✓ 已關閉",
-          "imported": "✓ 你已新增團隊的檔案",
-          "chose": "✓ 你選擇了「{{what}}」",
-          "signedInAs": "✓ 已以 {{email}} 身分登入",
-          "signedIn": "✓ 已登入",
-          "done": "✓ 已完成",
-          "takeOver": "✓ 接下來由 {{bot}} 接手",
-          "stopped": "設定已停止"
+          "change": "更改"
         },
-        "heading": "連線 Google",
         "path": {
           "title": "要如何設定？",
-          "why": "你將自行建立 Google 應用程式，因此你的登入資訊會保留在你的電腦上。",
           "doIt": "幫我完成",
           "guideHere": "在這裡指導我",
           "guideBrowser": "在我的瀏覽器中指導我",
-          "doItNote": "由 {{bot}} 替你點選完成",
-          "guideHereNote": "你在 Orca 中點選操作",
-          "guideBrowserNote": "你在瀏覽器中點選操作"
+          "doItNote": "由 {{bot}} 替你點選完成"
         },
-        "notNow": "暫時不要",
         "progress": {
           "heading": "正在設定 Google",
-          "done": "已完成",
-          "waiting": "等待你處理",
-          "working": "工作中",
-          "stopped": "已停止",
-          "doneCount": "已完成 {{count}} 個步驟",
-          "more": "+ 另外 {{count}} 個步驟"
-        },
-        "account": {
-          "title": "我應該使用哪個 Google 帳戶？",
-          "personal": "個人帳戶",
-          "work": "工作帳戶",
-          "note": "所有 Google Cloud 頁面都會以你選擇的帳戶開啟。"
-        },
-        "services": {
-          "title": "我應該使用哪些 Google 服務？",
-          "note": "無論選擇哪一項，我都能按姓名查詢聯絡人。你之後還可以新增更多服務。"
+          "waiting": "等待你處理"
         },
         "continue": "繼續",
         "connect": {
-          "titleAccount": "登入以連線 {{email}}",
-          "title": "登入以連線",
-          "onComputer": "請在電腦上的 Orca 中登入 Google。",
           "signIn": "登入 Google"
         },
-        "movedDown": "已在下方繼續。",
         "connected": {
-          "heading": "Google 已連線",
-          "canUse": "{{bot}} 可以使用 {{services}}。"
+          "heading": "Google 已連線"
         },
         "copied": "已複製。請傳送給你的 Google 管理員。",
         "action": {
-          "onComputer": "如需「{{action}}」，請使用電腦上的 Orca。",
           "makeNewKey": "新增金鑰",
           "importKey": "匯入金鑰檔案",
           "allow": "授權 {{services}}",
@@ -1334,9 +1299,6 @@
         "otherAccount": "切換帳戶",
         "letMe": "這一步我來做",
         "step": {
-          "headingCount": "輪到你了 · 第 {{n}} 步，共 {{total}} 步",
-          "watching": "正在觀察頁面",
-          "onComputer": "請在電腦上的 Google Cloud 中完成此操作。",
           "account": "登入 Google",
           "project": "建立專案",
           "apis": "啟用 {{services}}",
@@ -1347,14 +1309,10 @@
           "connect": "連線並檢查"
         },
         "done": "完成",
-        "takeOver": "接下來交給 bot",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Google 日曆",
-          "files": "雲端硬碟、文件和表格",
-          "gmailDescription": "搜尋和閱讀郵件、撰寫草稿，經你同意後傳送",
-          "calendarDescription": "檢視、建立和調整行程",
-          "filesDescription": "查詢、閱讀和編輯檔案"
+          "files": "雲端硬碟、文件和表格"
         },
         "notes": {
           "project": {
@@ -1364,15 +1322,6 @@
           "apis": {
             "project": "確認頂部顯示的專案是你剛剛建立的專案。",
             "enable": "點選<b>下一步</b>，然後點選<b>啟用</b>。"
-          },
-          "branding": {
-            "start": "點選<b>開始</b>。",
-            "name": "應用程式名稱填寫 <b>Orca</b>，使用者支援電子郵件選擇你的電子郵件位址。",
-            "external": "受眾群體：<b>外部</b>。",
-            "internal": "受眾群體：<b>內部</b>。",
-            "either": "受眾群體：Gmail 帳戶選擇<b>外部</b>，工作帳戶選擇<b>內部</b>。",
-            "contact": "聯絡資訊中填寫你的電子郵件位址。",
-            "agree": "勾選 <b>I agree to the Google API Services: User Data Policy</b>，然後點選<b>建立</b>。"
           },
           "links": {
             "domain": "在<b>應用程式網域</b>下，貼上首頁和隱私權政策連結。",
@@ -1392,7 +1341,6 @@
         "blocker": {
           "stoppedWhy": "設定已停止：{{reason}}",
           "stopped": "設定已停止。",
-          "paused": "設定在「{{step}}」這一步暫停了。目前的進度都已儲存。",
           "yourTurn": "輪到你了：{{step}}。",
           "noKey": "Orca 需要先取得應用程式金鑰。",
           "keyGone": "此應用程式的金鑰已失效：它已在 Google Cloud 中被刪除。",
@@ -1404,7 +1352,6 @@
           "adminBlocked": "你公司的 Google 管理員已阻止 {{services}}。",
           "checkFailed": "Orca 無法檢查 {{services}}。"
         },
-        "ownerStep": "第 {{step}} 步，共 3 步",
         "adminRequest": "請在 Google 管理控制台（安全性 › API 控制元件 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信」：{{clientId}}"
       },
       "importDone": {
@@ -2367,6 +2314,8 @@
         "sentAsGoal": "作為目標傳送"
       },
       "connectorAsker": {
+        "captionPlace": "透過 {{place}}",
+        "caption": "{{name}}（透過 {{place}}）",
         "directMessage": "{{source}} 私訊",
         "groupMessage": "{{source}} 群組私訊",
         "you": "你",
@@ -2421,6 +2370,10 @@
         "unavailable": "狀態未知"
       },
       "slackMirror": {
+        "copyText": "複製文字",
+        "reasonEmpty": "沒有可張貼的內容。",
+        "reasonTooLong": "訊息過長，無法張貼到 Slack。",
+        "reasonFile": "檔案過大，無法張貼到 Slack。",
         "switch": "將此聊天張貼到 Slack",
         "delete": "從 Slack 刪除",
         "channel": "同時張貼到 {{channel}} 討論串",
