@@ -198,8 +198,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       return getRemoteFileUrl(worktreePath, relativePath, line, endLine, base)
     },
     getRemoteCommitUrl: async (worktreePath, sha) => {
-      await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
-      return getRemoteCommitUrl(worktreePath, sha)
+      await awaitWindowsHostGitEnvironmentReady({ ...base, cwd: worktreePath })
+      return getRemoteCommitUrl(worktreePath, sha, base)
     }
   }
 }
