@@ -27,6 +27,7 @@ import type {
 import { RelayLinkLanes } from './relay-link-lanes'
 import { countIdleBlockingConnections } from './mobile-socket-idle-passive'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
+import { createRelayConnectOutcomeObserver } from '../../../telemetry/mobile-outcome-rollup'
 
 export type { PreparedEarlyRelayE2EE }
 
@@ -204,6 +205,7 @@ export class MobileSocketWiring {
   ): E2EEChannel {
     const connectionId = randomBytes(8).toString('hex')
     this.connectionIds.set(ws, connectionId)
+    const relayOutcome = createRelayConnectOutcomeObserver(metadata, this.options.deviceRegistry)
     const channel = new E2EEChannel(ws, {
       serverSecretKey: this.options.e2eeKeypair.secretKey,
       transportContext:
@@ -248,9 +250,11 @@ export class MobileSocketWiring {
             this.options.deviceRegistry.retireForkedTicket(device.deviceId)
           }
         }
+        relayOutcome.onReady(device)
         this.options.onReady?.(socket, firstPairedDevice ?? undefined)
       },
-      onError: (code, reason) => {
+      onError: (code, reason, handshakeFailure) => {
+        relayOutcome.onError(handshakeFailure)
         const reportUnpairedDevice = code === 4001 && reason === 'Unauthorized'
         this.channels.get(ws)?.destroy()
         this.channels.delete(ws)

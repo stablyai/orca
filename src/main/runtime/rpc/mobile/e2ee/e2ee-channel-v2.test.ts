@@ -199,7 +199,11 @@ describe('E2EEChannel v2', () => {
     second.channel.onMessage(replayedMutation)
     second.channel.handleRawMessage(capturedAuth)
     second.channel.handleRawMessage(capturedMutation)
-    expect(second.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
+    expect(second.onError).toHaveBeenCalledWith(
+      4003,
+      'Decryption failed before authentication',
+      'decrypt'
+    )
     expect(second.resolveAuthenticatedDevice).not.toHaveBeenCalled()
     expect(replayedMutation).not.toHaveBeenCalled()
   })
@@ -208,13 +212,21 @@ describe('E2EEChannel v2', () => {
     const textCtx = setup('direct')
     startV2(textCtx, 'direct')
     textCtx.channel.handleRawMessage('corrupt-post-ready-frame')
-    expect(textCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
+    expect(textCtx.onError).toHaveBeenCalledWith(
+      4003,
+      'Decryption failed before authentication',
+      'decrypt'
+    )
     expect(textCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
 
     const binaryCtx = setup('direct')
     startV2(binaryCtx, 'direct')
     binaryCtx.channel.handleRawMessage(new Uint8Array([1, 2, 3, 4]))
-    expect(binaryCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
+    expect(binaryCtx.onError).toHaveBeenCalledWith(
+      4003,
+      'Decryption failed before authentication',
+      'decrypt'
+    )
     expect(binaryCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
   })
 
@@ -229,7 +241,7 @@ describe('E2EEChannel v2', () => {
         0n
       )
     )
-    expect(v2BadCred.onError).toHaveBeenCalledWith(4001, 'Unauthorized')
+    expect(v2BadCred.onError).toHaveBeenCalledWith(4001, 'Unauthorized', 'unauthorized')
 
     const legacy = setup('direct')
     legacy.channel.handleRawMessage(
@@ -239,7 +251,7 @@ describe('E2EEChannel v2', () => {
       })
     )
     legacy.channel.handleRawMessage('corrupt-legacy-auth-frame')
-    expect(legacy.onError).toHaveBeenCalledWith(4001, 'Unauthorized')
+    expect(legacy.onError).toHaveBeenCalledWith(4001, 'Unauthorized', 'decrypt')
   })
 
   it('preserves one queued counter order across text and binary replies', () => {

@@ -51,6 +51,7 @@ export const PAIRED_DESKTOP_METHODS = [
   // The Mac republishes host changes it already observes.
   'runtime.clientEvents.subscribe',
   'runtime.clientEvents.unsubscribe',
+  'runtime.clientEvents.reportMobileOutcome',
   // Its shell has no network: the host that served the page fetches a Markdown file's remote images.
   'linkPreview.image',
   'diagnostics.memory',

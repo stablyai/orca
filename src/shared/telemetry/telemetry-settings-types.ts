@@ -1,4 +1,5 @@
 import type { BrowserExtensionsBannerAssignment } from '../browser/extensions/browser-extensions-banner'
+import type { MobileOutcomeCounterKey } from '../rpc-contract/client-ui/client-events-params'
 import type { AgentDashboardSurface } from './schemas/telemetry-agent-dashboard-event-schemas'
 import type { MilestoneInstallCohort } from './schemas/telemetry-protected-milestone-schemas'
 import type { AgentKind } from './schemas/telemetry-property-schemas'
@@ -63,6 +64,12 @@ export type TelemetrySettings = {
   pickerAccepts?: {
     day: number
     counts: [agentKind: AgentKind, itemKind: 'command' | 'skill', count: number][]
+  }
+  /** Sampled paired-mobile outcomes counted for one UTC day, emitted once that day ends. */
+  mobileOutcomes?: {
+    usageDay?: string
+    counts?: Partial<Record<MobileOutcomeCounterKey, number>>
+    lastEmittedDay?: string
   }
   /** UTC-day cursors written only after the SDK accepted the milestone capture; at most two writes a day. */
   protectedMilestones?: {

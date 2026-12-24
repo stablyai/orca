@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { mobileOutcomesDailySchema } from '../../rpc-contract/client-ui/client-events-params'
 import { FEATURE_WALL_MAX_DWELL_MS } from '../../feature-education/explore/feature-wall-telemetry'
 import { nthRepoAddedSchema } from './telemetry-app-event-schemas'
 import {
@@ -46,6 +47,10 @@ export const mobileSessionOpenedSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+export const mobileEventSchemas = {
+  mobile_session_opened: mobileSessionOpenedSchema,
+  mobile_outcomes_daily: mobileOutcomesDailySchema
+} as const
 export const nativeChatPickerItemAcceptedSchema = lazyZodSchema(() =>
   z.object({ agent_kind: agentKindSchema, item_kind: z.enum(['command', 'skill']) }).strict()
 )

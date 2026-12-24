@@ -91,7 +91,7 @@ import {
   featureWallOpenedSchema,
   featureWallTileClickedSchema,
   featureWallTileFocusedSchema,
-  mobileSessionOpenedSchema,
+  mobileEventSchemas,
   nativeChatMessageSentSchema,
   nativeChatPickerItemAcceptedSchema,
   nativeChatPickerAcceptsDailySchema,
@@ -232,7 +232,7 @@ export const eventSchemas = {
   native_chat_prompt_submitted: nativeChatMessageSentSchema,
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
-  mobile_session_opened: mobileSessionOpenedSchema,
+  ...mobileEventSchemas,
 
   telemetry_opted_in: telemetryOptedInSchema,
   telemetry_opted_out: telemetryOptedOutSchema,

@@ -104,6 +104,28 @@ export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): Con
   return { effective: 'pending_banner' }
 }
 
+function hasPendingMobileOutcomes(telemetry: GlobalSettings['telemetry'] | undefined): boolean {
+  const saved = telemetry?.mobileOutcomes
+  return (
+    saved !== undefined &&
+    (saved.usageDay !== undefined ||
+      (saved.counts !== undefined && Object.keys(saved.counts).length > 0))
+  )
+}
+
+function clearPendingMobileOutcomes(
+  telemetry: NonNullable<GlobalSettings['telemetry']>
+): NonNullable<GlobalSettings['telemetry']> {
+  if (!hasPendingMobileOutcomes(telemetry)) {
+    return telemetry
+  }
+  const lastEmittedDay = telemetry.mobileOutcomes?.lastEmittedDay
+  return {
+    ...telemetry,
+    mobileOutcomes: lastEmittedDay !== undefined ? { lastEmittedDay } : undefined
+  }
+}
+
 /** Opt-in update that keeps install identity and stamps the day sharing turns on from off or pending. */
 export function telemetryWithOptIn(
   settings: GlobalSettings,
@@ -111,16 +133,16 @@ export function telemetryWithOptIn(
   now = new Date()
 ): NonNullable<GlobalSettings['telemetry']> {
   const turnsOn = optedIn && resolveConsent(settings).effective !== 'enabled'
-  return {
+  const envOverridden = isConsentEnvOverridden()
+  const next: NonNullable<GlobalSettings['telemetry']> = {
     // Only broken migration can omit telemetry; updateSettings deep-merges fallback state.
     ...(settings.telemetry ?? { installId: '', existedBeforeTelemetryRelease: true }),
     optedIn,
     // An env override keeps sharing off, so the day it is lifted still needs stamping.
-    ...(turnsOn
-      ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }
-      : {}),
+    ...(turnsOn ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: envOverridden } : {}),
     ...(optedIn ? {} : { sharingWasOff: true })
   }
+  return !optedIn || envOverridden ? clearPendingMobileOutcomes(next) : next
 }
 
 /** Env overrides can turn sharing off and on between launches, so each launch records the change. */
@@ -133,13 +155,18 @@ export function telemetryAtLaunch(
     return null
   }
   const on = resolveConsent(settings).effective === 'enabled'
+  const needsPendingClear = !on && hasPendingMobileOutcomes(telemetry)
   // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
-  if (telemetry.sharingWasOff !== undefined && on === !telemetry.sharingWasOff) {
+  if (
+    telemetry.sharingWasOff !== undefined &&
+    on === !telemetry.sharingWasOff &&
+    !needsPendingClear
+  ) {
     return null
   }
   return on
     ? { ...telemetry, sharingWasOff: false, sharingResumedDay: formatLocalDay(now) }
-    : { ...telemetry, sharingWasOff: true }
+    : clearPendingMobileOutcomes({ ...telemetry, sharingWasOff: true })
 }
 
 export function recordSharingAtLaunch(store: Store): void {

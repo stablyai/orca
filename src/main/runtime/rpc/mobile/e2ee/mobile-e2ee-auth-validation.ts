@@ -1,3 +1,4 @@
+import type { MobileOutcomeFailureReason } from '../../../../../shared/rpc-contract/client-ui/client-events-params'
 import { hostReadsTokenCapabilities } from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import { publicKeyFromBase64 } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
@@ -239,15 +240,23 @@ function mayViewTeammates(
   )
 }
 
+export type E2EEHandshakeFailureKind = MobileOutcomeFailureReason<'relay_connect'>
+
 // Seal revocation so only the pinned host can make clients delete keys; storage failures must not become Unauthorized re-pair prompts.
 export function describeMobileE2EEAuthFailure(failure: {
   code: MobileE2EEAuthFailureCode
   deviceId?: string
-}): { sealedError: unknown; closeReason: string } {
-  const closeReason =
+}): { sealedError: unknown; closeReason: string; handshakeFailure: E2EEHandshakeFailureKind } {
+  const handshakeFailure: E2EEHandshakeFailureKind =
     failure.code === 'unauthorized' || failure.code === 'device_revoked'
-      ? 'Unauthorized'
+      ? 'unauthorized'
       : failure.code === 'registry_unavailable'
+        ? 'registry_unavailable'
+        : 'handshake_invalid'
+  const closeReason =
+    handshakeFailure === 'unauthorized'
+      ? 'Unauthorized'
+      : handshakeFailure === 'registry_unavailable'
         ? 'Device registry unavailable'
         : 'Invalid e2ee_auth'
   return {
@@ -255,7 +264,8 @@ export function describeMobileE2EEAuthFailure(failure: {
       type: 'e2ee_error',
       error: { code: failure.code, ...(failure.deviceId ? { deviceId: failure.deviceId } : {}) }
     },
-    closeReason
+    closeReason,
+    handshakeFailure
   }
 }
 

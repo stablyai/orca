@@ -31,6 +31,7 @@ import {
 } from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
+import * as mobileOutcomeRollup from './mobile-outcome-rollup'
 import {
   resolveTrackedDashboardActive,
   saveDashboardActiveDay,
@@ -88,6 +89,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   appOpenedTrackedThisSession = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
+  mobileOutcomeRollup.bindSession(store, track, isTelemetryEnabled)
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -337,6 +339,7 @@ export function trackAppOpenedOnce(): void {
       // Repo count zero identifies the pre-repo cohort.
       appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
       flushPickerAccepts(Date.now(), storeRef, track)
+      mobileOutcomeRollup.flush(Date.now())
     }
   })
 }
