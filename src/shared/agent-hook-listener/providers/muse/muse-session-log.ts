@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { readJsonlCursor } from '../codex/codex-rollout-jsonl-cursor'
 import { type JsonlCursor, type JsonRecord, record } from '../codex/codex-rollout-jsonl-format'
+import { noteMuseEffortRecord, type MuseLiveEffort } from './muse-live-effort'
 
 // Muse stores local-date shards under <XDG_DATA_HOME>/muse/sessions (default ~/.local/share/muse/sessions): YYYY/MM/DD/<uuid>/session.jsonl. No upstream override exists.
 export function resolveMuseSessionsDir(override?: string): string {
@@ -65,12 +66,14 @@ export type MuseSessionLogState = {
   sessionId: string
   cursor: JsonlCursor
   pending: Map<string, MusePendingUserInput>
+  effort: MuseLiveEffort
 }
 
-const USER_INPUT_PROMPT_MARKER = '"user_input_prompt_'
+// Frame children hold their records as escaped JSON.
+const READ_EVENT_KIND = /"(?:user_input_prompt_|\/effort\\?"|reasoning_effort_reconfigure\\?")/
 
 export function createMuseSessionLogState(sessionId: string): MuseSessionLogState {
-  return { sessionId, cursor: { offset: 0, carry: '' }, pending: new Map() }
+  return { sessionId, cursor: { offset: 0, carry: '' }, pending: new Map(), effort: {} }
 }
 
 /** Muse batches some records into a `retained_frame` whose `children[].record_json` hold them as strings. */
@@ -124,11 +127,12 @@ export function readMusePendingUserInput(
   sessionsDir?: string
 ): MusePendingUserInput | undefined {
   log.cursor.filePath ??= findMuseSessionLogPath(log.sessionId, sessionsDir)
-  // Why: most log lines are large model/tool records; parse only the two event kinds we read.
-  const lines = readJsonlCursor(log.cursor, (line) => line.includes(USER_INPUT_PROMPT_MARKER))
+  // Why: most log lines are large model/tool records; parse only the event kinds we read.
+  const lines = readJsonlCursor(log.cursor, (line) => READ_EVENT_KIND.test(line))
   for (const line of lines ?? []) {
     for (const entry of unwrapMuseLogRecords(line)) {
       applyUserInputRecord(log, entry)
+      noteMuseEffortRecord(log.effort, entry)
     }
   }
   // Why: a question left open by a crash or interrupt stays in the log; only the live turn's can block.

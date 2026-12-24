@@ -93,23 +93,31 @@ export function formatListingHostScope(scope: ListingHostScopeWithSelectors | un
   if (scope.omittedHostIds.length === 0) {
     return `scope: ${covered}`
   }
-  const selectorByHostId = new Map(
-    (scope.omittedHostSelectors ?? []).map((entry) => [entry.hostId, entry.selector])
-  )
-  const omitted = scope.omittedHostIds.map((hostId) => {
-    if (!selectorByHostId.has(hostId)) {
-      return hostId
-    }
-    const selector = selectorByHostId.get(hostId)
-    if (selector) {
-      return `${hostId} (${selector})`
-    }
-    const kind = parseExecutionHostId(hostId)?.kind
-    return kind === 'local' || kind === 'ssh'
-      ? `${hostId} (reached through this runtime; no flag selects it)`
-      : `${hostId} (not selectable from this machine)`
-  })
-  return `scope: ${covered} — not covered: ${omitted.join(', ')}`
+  const omitted = formatOmittedHosts(scope.omittedHostIds, scope.omittedHostSelectors)
+  return `scope: ${covered} — not covered: ${omitted}`
+}
+
+/** Each omitted host with the flag that reaches it, comma-separated. */
+export function formatOmittedHosts(
+  omittedHostIds: readonly ExecutionHostId[],
+  selectors: readonly OmittedHostScopeSelector[] = []
+): string {
+  const selectorByHostId = new Map(selectors.map((entry) => [entry.hostId, entry.selector]))
+  return omittedHostIds
+    .map((hostId) => {
+      if (!selectorByHostId.has(hostId)) {
+        return hostId
+      }
+      const selector = selectorByHostId.get(hostId)
+      if (selector) {
+        return `${hostId} (${selector})`
+      }
+      const kind = parseExecutionHostId(hostId)?.kind
+      return kind === 'local' || kind === 'ssh'
+        ? `${hostId} (reached through this runtime; no flag selects it)`
+        : `${hostId} (not selectable from this machine)`
+    })
+    .join(', ')
 }
 
 export async function annotateOmittedHostScope(
