@@ -12,11 +12,12 @@ const proxy = new LocalhostWorktreeLabelProxy()
 const upstreams: http.Server[] = []
 const upgraded: Duplex[] = []
 
-// Regression for #59551: the proxy passed the bracketed `[::1]` to http.request and net.connect.
-async function startIpv6Upstream(): Promise<{ labelled: URL; port: number; seenHosts: string[] }> {
+async function startUpstream(host: '127.0.0.1' | '::1') {
   const seenHosts: string[] = []
+  const seenPaths: string[] = []
   const server = http.createServer((request, response) => {
     seenHosts.push(request.headers.host ?? '')
+    seenPaths.push(request.url ?? '')
     response.end('upstream ok')
   })
   server.on('upgrade', (request, socket) => {
@@ -29,7 +30,7 @@ async function startIpv6Upstream(): Promise<{ labelled: URL; port: number; seenH
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(0, '::1', resolve)
+    server.listen(0, host, resolve)
   })
   upstreams.push(server)
   const address = server.address()
@@ -37,20 +38,20 @@ async function startIpv6Upstream(): Promise<{ labelled: URL; port: number; seenH
     throw new Error('upstream has no port')
   }
   const route = await proxy.registerRoute({
-    targetUrl: `http://[::1]:${address.port}/`,
+    targetUrl: `http://${host === '::1' ? '[::1]' : host}:${address.port}/`,
     projectName: 'demo',
     worktreeName: 'feature',
     worktreeId: 'wt-1',
     repoId: 'repo-1'
   })
-  return { labelled: new URL(route.url), port: address.port, seenHosts }
+  return { labelled: new URL(route.url), port: address.port, seenHosts, seenPaths }
 }
 
 function request(labelled: URL, headers: http.OutgoingHttpHeaders = {}): http.ClientRequest {
   return http.request({
     host: '127.0.0.1',
     port: Number(labelled.port),
-    path: '/',
+    path: labelled.pathname + labelled.search,
     headers: { host: labelled.host, ...headers }
   })
 }
@@ -68,9 +69,24 @@ afterEach(async () => {
   )
 })
 
+it('forwards a double slash after the label without losing the first path segment', async () => {
+  const { labelled, seenPaths } = await startUpstream('127.0.0.1')
+  const asset = new URL(`${labelled.href}/assets/app.js?source=a%2Fb&v=2`)
+
+  await new Promise<void>((resolve, reject) => {
+    request(asset)
+      .on('response', (response) => response.on('end', resolve).resume())
+      .on('error', reject)
+      .end()
+  })
+
+  expect(seenPaths).toEqual(['//assets/app.js?source=a%2Fb&v=2'])
+})
+
+// Regression for #59551: the proxy passed the bracketed `[::1]` to http.request and net.connect.
 describe.skipIf(!hasIpv6Loopback)('LocalhostWorktreeLabelProxy IPv6 loopback targets', () => {
   it('proxies a request', async () => {
-    const { labelled, port, seenHosts } = await startIpv6Upstream()
+    const { labelled, port, seenHosts } = await startUpstream('::1')
 
     const body = await new Promise<string>((resolve, reject) => {
       request(labelled)
@@ -88,7 +104,7 @@ describe.skipIf(!hasIpv6Loopback)('LocalhostWorktreeLabelProxy IPv6 loopback tar
   })
 
   it('proxies a websocket upgrade', async () => {
-    const { labelled, port, seenHosts } = await startIpv6Upstream()
+    const { labelled, port, seenHosts } = await startUpstream('::1')
 
     const echoed = await new Promise<string>((resolve, reject) => {
       request(labelled, { connection: 'Upgrade', upgrade: 'websocket' })

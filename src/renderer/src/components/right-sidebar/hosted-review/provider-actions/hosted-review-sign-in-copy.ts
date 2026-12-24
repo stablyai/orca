@@ -36,6 +36,12 @@ export function authRequiredDetail(
       'Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations (or ORCA_GITEA_API_BASE_URL) in this environment.'
     )
   }
+  if (provider === 'azure-devops') {
+    return t(
+      'sourceControl.createReviewFailure.authRequiredAzureDevOps',
+      'Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).'
+    )
+  }
   return t(
     'sourceControl.createReviewFailure.authRequiredVariable',
     '{{providerName}} is not authenticated. Next step: set {{variable}} in this environment.',
@@ -66,6 +72,12 @@ export function hostedReviewSignInHint(
     return t(
       'sourceControl.createReviewFailure.signInHintGitea',
       'Set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations'
+    )
+  }
+  if (supported === 'azure-devops') {
+    return t(
+      'sourceControl.createReviewFailure.signInHintAzureDevOps',
+      'Set ORCA_AZURE_DEVOPS_TOKEN (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers)'
     )
   }
   return t(

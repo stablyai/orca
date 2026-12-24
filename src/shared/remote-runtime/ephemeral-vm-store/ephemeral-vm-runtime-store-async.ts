@@ -62,6 +62,15 @@ async function readRuntimesAsync(
   }
 }
 
+/** Capture owners before a destructive request. Another process may have changed the store. */
+export async function listWorkspaceVmRuntimes(
+  userDataPath: string,
+  workspaceId: string
+): Promise<EphemeralVmRuntimeRecord[]> {
+  const { runtimes } = await readRuntimesAsync(userDataPath)
+  return runtimes.filter((runtime) => runtime.workspaceId === workspaceId)
+}
+
 type CacheEntry = {
   version: number
   runtimes?: readonly EphemeralVmRuntimeRecord[]

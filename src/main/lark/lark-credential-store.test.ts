@@ -640,4 +640,37 @@ describe('LarkCredentialStore', () => {
       service.stop()
     }
   })
+
+  it('mints a fresh installationId in saveApp when the supplied id no longer matches the stored record', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-save-inst-'))
+    dirs.push(dir)
+    const store = new LarkCredentialStore(join(dir, 'apps.enc'))
+    const base = {
+      appId: 'cli_overlap_disc_01',
+      appSecret: 'sec_1',
+      region: 'lark' as const,
+      botId: 'bot-a'
+    }
+
+    const first = await store.saveApp(base)
+    expect(first.installationId).toBeTruthy()
+
+    // Same-installation save preserves the matching installationId.
+    const rotated = await store.saveApp({
+      ...base,
+      appSecret: 'sec_2',
+      installationId: first.installationId
+    })
+    expect(rotated.installationId).toBe(first.installationId)
+
+    // After a concurrent disconnect deletes the record, supplying the old id mints a fresh one.
+    await store.deleteApp(base.appId)
+    const reconnected = await store.saveApp({
+      ...base,
+      appSecret: 'sec_3',
+      installationId: first.installationId
+    })
+    expect(reconnected.installationId).toBeTruthy()
+    expect(reconnected.installationId).not.toBe(first.installationId)
+  })
 })
