@@ -45,8 +45,6 @@ export function subscribeHostBots(l: (changedKey?: string) => void, key?: string
   return once(() => (botsListeners.delete(l), void (key && bumpKey(key, -1))))
 }
 
-export const getHostBotsVersion = (): number => botsVersion
-
 const subscribeToNothing = () => () => {}
 const keyWatchers = new Map<string, number>()
 const pendingEvict = new Set<string>()

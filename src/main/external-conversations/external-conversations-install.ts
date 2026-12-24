@@ -91,7 +91,7 @@ export function installExternalConversations(
   current(): ExternalConversationSeam | null
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; lives with the seam. */
   slackMirror(): SlackMirror | null
-  /** A bot thread in this chat is no longer new, on every client; a teammate's read leaves it (rule 6). */
+  /** A bot thread in this chat is no longer new, on every client; a teammate's read leaves it (teammate-rules.ts, rule 6). */
   threadSeen(sessionId: string, reader: RpcCallerScope | undefined): void
 } {
   if (!store) {
@@ -220,7 +220,7 @@ export function installExternalConversations(
   }
 }
 
-/** The reply outbox's fill, boot recovery and watch (design item 125), for one enabled seam. */
+/** The reply outbox's fill, boot recovery and watch, for one enabled seam. */
 function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
   runtime: {
