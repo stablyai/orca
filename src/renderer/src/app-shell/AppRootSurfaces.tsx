@@ -38,7 +38,7 @@ import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
-import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
+import { WorktreeJumpPaletteLoading } from './root-surfaces/WorktreeJumpPaletteLoading'
 import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
@@ -241,7 +241,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           boundaryId="modal.worktree-palette"
           resetKey={activeModal === 'worktree-palette'}
         >
-          <Suspense fallback={<WorkspaceDialogLoading modal="worktree-palette" />}>
+          <Suspense fallback={<WorktreeJumpPaletteLoading />}>
             <WorktreeJumpPalette />
           </Suspense>
         </ModalBoundary>
