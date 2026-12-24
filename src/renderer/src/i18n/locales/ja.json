@@ -17976,7 +17976,7 @@
         },
         "phoneRemoval": {
           "title": "{{deviceName}} を削除しますか？",
-          "description": "Orca からサインアウトされ、もうコンピュータを開けなくなります。",
+          "description": "Orca からサインアウトされ、コンピュータを開けなくなります。",
           "remove": "削除",
           "removedHere": "このコンピューターから削除しました",
           "stillSignedIn": "スマートフォンをまだサインアウトできていないため、ほかのコンピュータを引き続き開けます。Orca は再試行を続けます。",
