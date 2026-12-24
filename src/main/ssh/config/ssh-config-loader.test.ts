@@ -149,6 +149,15 @@ Host 'quoted-key' team#1 # comment
     expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one', 'linked'])
   })
 
+  it('reads ** below a link to a parent folder', () => {
+    const home = makeHome()
+    writeFile(home, '.ssh/config', 'Include conf.d/loop/**\n')
+    writeFile(home, '.ssh/conf.d/one.conf', 'Host one\n')
+    symlinkSync(join(home, '.ssh/conf.d'), join(home, '.ssh/conf.d/loop'), 'junction')
+
+    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one'])
+  })
+
   it('supports relative includes, ${VAR}, and local % tokens', () => {
     const home = makeHome()
     process.env.ORCA_SSH_INCLUDE = 'from-env.conf'
