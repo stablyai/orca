@@ -11,15 +11,16 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
-import { constants } from 'node:fs'
+import { constants, type Stats } from 'node:fs'
 import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { rm } from '../asar-transparent-fs'
+import { lstat, rm } from '../asar-transparent-fs'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { isSameIdentity } from './filesystem-path-containment'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
@@ -147,7 +148,7 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
 }
 
 /** Creates the whole file or none, with `mode` past the umask; false when the path exists. */
-async function createTextFile(filePath: string, content: string, mode?: number): Promise<boolean> {
+async function createTextFile(filePath: string, bytes: Buffer, mode?: number): Promise<boolean> {
   let handle: FileHandle
   try {
     // From its first byte the file is no wider than `mode`.
@@ -158,8 +159,10 @@ async function createTextFile(filePath: string, content: string, mode?: number):
     }
     throw error
   }
+  let created: Stats | undefined
   try {
-    await handle.writeFile(content, 'utf-8')
+    created = await handle.stat()
+    await handle.writeFile(bytes)
     if (mode !== undefined) {
       // A filesystem without modes still keeps the restored text.
       await handle.chmod(mode).catch(() => {})
@@ -168,7 +171,11 @@ async function createTextFile(filePath: string, content: string, mode?: number):
   } catch (error) {
     await handle.close().catch(() => {})
     // A partial file would refuse the next save as changed on disk.
-    await rm(filePath, { force: true }).catch(() => {})
+    const current = await lstat(filePath).catch(() => null)
+    // Another program may have put its own file here meanwhile.
+    if (created && current && isSameIdentity(created, current)) {
+      await rm(filePath, { force: true }).catch(() => {})
+    }
     throw error
   }
   return true
@@ -199,7 +206,7 @@ const NO_IN_PLACE_WRITES = new Set([
 ])
 
 /** Keeps links, owner and mode. False when the file is missing or needs a plain write. */
-async function replaceTextInPlace(filePath: string, content: string): Promise<boolean> {
+async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<boolean> {
   let handle: FileHandle
   try {
     handle = await open(filePath, constants.O_WRONLY)
@@ -207,31 +214,32 @@ async function replaceTextInPlace(filePath: string, content: string): Promise<bo
     return false
   }
   try {
-    const bytes = Buffer.from(content, 'utf-8')
     const { size } = await handle.stat()
-    // Windows may refuse to shorten a file another program has mapped; a plain write does it first.
-    if (process.platform === 'win32' && size > bytes.length) {
-      return false
-    }
     const overlap = Math.min(size, bytes.length)
     let added = overlap
     let replaced = 0
+    let shortened = false
     try {
-      // The added length goes first: a full disk refuses it before any old text is touched.
+      // Anything a full disk can refuse goes before the old text is touched; APFS refuses to shorten.
+      if (size > bytes.length) {
+        await handle.truncate(bytes.length)
+        shortened = true
+      }
       while (added < bytes.length) {
         added += await writeSomeAt(handle, bytes, added, bytes.length)
       }
       while (replaced < overlap) {
         replaced += await writeSomeAt(handle, bytes, replaced, overlap)
       }
-      await handle.truncate(bytes.length)
       return true
     } catch (error) {
       // A copy-on-write disk can fill up midway; only a plain write can still save the text then.
-      if (replaced > 0 || NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
+      if (shortened || replaced > 0 || NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
         return false
       }
-      await handle.truncate(size).catch(() => {})
+      if (added > overlap) {
+        await handle.truncate(size).catch(() => {})
+      }
       throw error
     }
   } finally {
@@ -244,11 +252,12 @@ async function writeTextFile(
   content: string,
   createMode?: number
 ): Promise<void> {
+  const bytes = Buffer.from(content, 'utf-8')
   if (
-    !(await replaceTextInPlace(filePath, content)) &&
-    !(await createTextFile(filePath, content, createMode))
+    !(await replaceTextInPlace(filePath, bytes)) &&
+    !(await createTextFile(filePath, bytes, createMode))
   ) {
-    await writeFile(filePath, content, 'utf-8')
+    await writeFile(filePath, bytes)
   }
 }
 
