@@ -25,6 +25,7 @@ import {
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
 import { localCompanionSetupApprovals, type WorktreeCreateRequest } from './worktree-create-payload'
@@ -232,7 +233,7 @@ export function createCreateWorktree(
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = errorMessage(error)
           const shouldRetry =
             request.branchIntent !== 'open-existing-v2' &&
             request.branchIntent !== 'create-exact' &&

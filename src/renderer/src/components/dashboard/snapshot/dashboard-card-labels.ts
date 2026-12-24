@@ -8,7 +8,7 @@ import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structur
 import { projectedStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AppState } from '@/store/types'
 
 export function rowTask(row: DashboardAgentRow): string {

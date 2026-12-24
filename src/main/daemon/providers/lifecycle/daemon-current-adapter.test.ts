@@ -181,7 +181,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
         windowMs: 60_000,
         now: () => nowMs
       }),
-      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, replaceReason) => {
+      launcher: async ({ replaceReason }) => {
         observedReasons.push(replaceReason)
         if (mode === 'uninstall-error') {
           throw new Error('Daemon startup canceled during uninstall')
@@ -406,7 +406,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       let rStep = 0
       const spawner2 = new DaemonSpawner({
         runtimeDir: restartDir,
-        launcher: async (socketPath, tokenPath, _pidPath, launchNonce) => {
+        launcher: async ({ socketPath, tokenPath, launchNonce }) => {
           rStep++
           if (rStep === 1) {
             return {
@@ -461,7 +461,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       let lateStep = 0
       const spawner3 = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           lateStep++
           if (lateStep === 1) {
             watchLaunchedDaemonExit(childLateA, idLateA)
@@ -557,7 +557,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
         let eStep = 0
         const sEarly = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          launcher: async ({ onIncumbentReplaced }) => {
             eStep++
             if (eStep === 1) {
               watchLaunchedDaemonExit(childEarly, idEarlyA)
@@ -614,7 +614,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       let aStep = 0
       const sAdopt = new DaemonSpawner({
         runtimeDir: adoptDir,
-        launcher: async (socketPath, tokenPath, _pidPath, launchNonce) => {
+        launcher: async ({ socketPath, tokenPath, launchNonce }) => {
           aStep++
           if (aStep === 1) {
             return {
@@ -664,7 +664,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       let sSucc!: DaemonSpawner
       sSucc = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           succStep++
           if (succStep === 1) {
             return {
@@ -702,7 +702,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
         let sResc!: DaemonSpawner
         sResc = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          launcher: async ({ onIncumbentReplaced }) => {
             rescStep++
             if (rescStep === 1) {
               return {

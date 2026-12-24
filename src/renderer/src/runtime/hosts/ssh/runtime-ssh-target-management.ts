@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
@@ -27,7 +28,7 @@ export function runtimeSupportsSshTargetManagement(environmentId: string): Promi
 // Check every call; old-server refusal never permits local fallback because client SSH hosts are another machine’s.
 async function callSshTargetManagement<T>(
   environmentId: string,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   timeoutMs?: number
 ): Promise<T> {

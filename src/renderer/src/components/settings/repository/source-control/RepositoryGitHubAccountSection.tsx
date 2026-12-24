@@ -7,11 +7,13 @@ import { Button } from '../../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import {
@@ -74,7 +76,7 @@ export function RepositoryGitHubAccountSection({
         if (generation !== loadGenerationRef.current) {
           return
         }
-        setError(err instanceof Error ? err.message : String(err))
+        setError(readIpcErrorDetail(err) ?? errorMessage(err))
         setInventory(null)
       } finally {
         if (generation === loadGenerationRef.current) {
@@ -163,7 +165,7 @@ export function RepositoryGitHubAccountSection({
         setNotEnforced(true)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(readIpcErrorDetail(err) ?? errorMessage(err))
     } finally {
       setSaving(false)
     }
