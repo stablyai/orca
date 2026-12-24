@@ -22,7 +22,7 @@ describe('Rust bare `use module::Item` imports', () => {
 
   it('reads a crate-root module import that omits the `crate::` prefix', () => {
     const match = findRustLocalSymbolImport(
-      'use pty_session::{DataCallback, HostEvent};\n',
+      'mod pty_session;\nuse pty_session::{DataCallback, HostEvent};\n',
       'native/host/src/main.rs',
       'DataCallback'
     )
@@ -30,12 +30,24 @@ describe('Rust bare `use module::Item` imports', () => {
     expect(match?.candidates).toContain('native/host/src/pty_session.rs')
 
     const moduleMatch = findRustLocalSymbolImport(
-      'use pty_session;\n',
+      'mod pty_session;\nuse pty_session as pty;\n',
       'native/host/src/main.rs',
-      'pty_session'
+      'pty'
     )
     expect(moduleMatch?.isModuleTarget).toBe(true)
-    expect(moduleMatch?.candidates).toContain('native/host/src/pty_session.rs')
+    expect(moduleMatch?.candidates[0]).toBe('native/host/src/pty_session.rs')
+  })
+
+  it.each([
+    ['use serde::Serialize;', 'Serialize'],
+    ['use std::collections::HashMap;', 'HashMap'],
+    ['use serde::{Deserialize, Serialize};', 'Serialize'],
+    ['use serde::{self};', 'serde'],
+    ['use serde as codec;', 'codec']
+  ])('gives no local candidates for the undeclared root in %s', (statement, symbolName) => {
+    expect(
+      findRustLocalSymbolImport(`mod other;\n${statement}\n`, 'src/main.rs', symbolName)
+    ).toBeNull()
   })
 
   it('resolves Go to Definition and Hover through a bare module import', async () => {
