@@ -92,6 +92,15 @@ export function useRuntimeHostStatusViewSelector<T>(
   return useAppViewExternalStore(subscribe, read, read)
 }
 
+/** A stable value from every host's status, for a retained-view surface. */
+export function useRuntimeStatusesViewSelector<T>(
+  select: (statuses: ReturnType<typeof readStatuses>) => T
+): T {
+  const store = useAppStateView()
+  const read = useCallback(() => select(readRuntimeStatusesForView(store)), [store, select])
+  return useAppViewExternalStore(runtimeStatusSubscriptions.subscribeStatuses, read, read)
+}
+
 export function usePairedRuntimeParkingEnvironmentIds() {
   return useSyncExternalStore(
     runtimeStatusSubscriptions.subscribeParking,
