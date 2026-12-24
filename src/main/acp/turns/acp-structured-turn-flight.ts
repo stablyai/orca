@@ -84,18 +84,18 @@ export class AcpTurnFlight {
   }
 
   startCompact(send: AcpTurnSend, promptId: string, answered?: AcpEarlierPromptAnswer): void {
-    const entry = this.begin(send)
+    const entry = this.begin(send, promptId)
     this.send(entry, promptId, answered)
     this.advanceActive(entry)
   }
 
-  private begin(send: AcpTurnSend): AcpInFlightTurn {
+  private begin(send: AcpTurnSend, commandTurnId?: string): AcpInFlightTurn {
     this.ctx.clearStop()
     this.queueBoundary.clear()
     this.cancelPromoted = null
     this.joined = []
     this.readPoint.promptStarted()
-    this.active = { send, sent: false }
+    this.active = { send, sent: false, commandTurnId }
     return this.active
   }
 
@@ -105,10 +105,10 @@ export class AcpTurnFlight {
 
   adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening): void {
     this.queueBoundary.clear()
-    const at = this.ctx.deps.now()
     const entry: AcpInFlightTurn = {
-      send: { clientMessageId: id, prompt: [], requestedAt: at, adopted: true },
-      sent: true
+      send: { clientMessageId: id, prompt: [], requestedAt: this.ctx.deps.now(), adopted: true },
+      sent: true,
+      commandTurnId: opening[0]
     }
     if (this.active !== null) {
       this.waiting.add(entry)
@@ -116,7 +116,7 @@ export class AcpTurnFlight {
       return
     }
     this.active = entry
-    this.send(entry, openAdoptedAcpPrompt(this.ctx, id, at, opening), answered)
+    this.send(entry, openAdoptedAcpPrompt(this.ctx, id, entry.send.requestedAt, opening), answered)
     this.advanceActive(entry)
   }
 
@@ -138,8 +138,8 @@ export class AcpTurnFlight {
     this.cancelForSteer(reason)
   }
 
-  cancelForSteer(reason: AcpPromptCancel = 'steer'): void {
-    requestAcpSteerCancel(this.ctx, this, reason)
+  cancelForSteer(reason: AcpPromptCancel = 'steer', retry = false): void {
+    requestAcpSteerCancel(this.ctx, this, reason, retry)
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: AcpEarlierPromptAnswer): void {

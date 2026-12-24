@@ -16,6 +16,7 @@ import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-co
 
 export type AcpInFlightTurn = {
   send: AcpTurnSend
+  commandTurnId?: string
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while

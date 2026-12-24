@@ -1,3 +1,9 @@
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
+import {
+  acpPromptRequestedRenameTitle,
+  type AcpRequestedRename
+} from '../timeline/acp-session-title'
+import type { AcpTurnFlight } from './acp-structured-turn-flight'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
@@ -139,7 +145,8 @@ export function finishEndedAcpFlight(
 export function requestAcpSteerCancel(
   ctx: AcpTurnFlightContext,
   flight: Pick<AcpFlightSteers, 'active'>,
-  reason: AcpPromptCancel
+  reason: AcpPromptCancel,
+  retry: boolean
 ): void {
   const send = flight.active?.send
   if (!send) {
@@ -149,6 +156,40 @@ export function requestAcpSteerCancel(
   ctx.steerCancel.request(
     send,
     reason,
-    () => !ctx.isEnded() && flight.active?.send === send && ctx.holdsSteers()
+    () => !ctx.isEnded() && flight.active?.send === send && ctx.holdsSteers(),
+    retry
   )
+}
+
+/** Newest first, with the steers released into the active turn until that turn ends. Runs per
+ *  update, so it walks the lists in place. */
+export function acpRequestedRename(
+  { steering, joined, active }: Pick<AcpTurnFlight, 'steering' | 'joined' | 'active'>,
+  availableCommands?: readonly { name: string }[]
+): AcpRequestedRename | null {
+  for (let index = steering.length + joined.length - 1; index >= -1; index -= 1) {
+    const flight =
+      index >= joined.length ? steering[index - joined.length] : index >= 0 ? joined[index] : active
+    if (!flight) {
+      continue
+    }
+    const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
+    if (title !== null) {
+      return { requestId: flight.send.clientMessageId, title }
+    }
+  }
+  return null
+}
+
+export function acpActivePromptTurnId(
+  active: AcpInFlightTurn | null,
+  providerSessionId: string
+): string | null {
+  return active
+    ? (active.commandTurnId ??
+        spellProviderTimelineKey(providerSessionId, {
+          source: 'provider',
+          value: acpPromptTurnId(active.send.clientMessageId)
+        }))
+    : null
 }
