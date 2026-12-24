@@ -5324,6 +5324,7 @@
         "keptMany": "保留了其他聊天覆寫的 {{count}} 行",
         "keptOne": "保留了另一個聊天覆寫的一行",
         "owner": "你，在設定中",
+        "cli": "來自 Orca CLI",
         "secret": "{{author}} · 無法復原：其中包含機密",
         "tidied_other": "已整理 {{count}} 行",
         "tidied_one": "已整理 {{count}} 行",

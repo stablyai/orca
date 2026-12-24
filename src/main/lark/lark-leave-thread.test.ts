@@ -265,8 +265,10 @@ describe('LarkHostService leave-thread end-to-end', () => {
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        input: { target: { botId: string }; prompt: string }
+        input: { target: { botId: string }; prompt: string },
+        prepare?: () => Promise<unknown>
       ) => {
+        await prepare?.()
         linked.add(key.externalId)
         starts.push({ externalId: key.externalId, botId: input.target.botId, prompt: input.prompt })
         return { conversation: key, initial: { outcome: 'accepted' as const } }
@@ -275,12 +277,14 @@ describe('LarkHostService leave-thread end-to-end', () => {
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        msg: { text: string; asker?: { context?: ConnectorContextItem[] } }
+        msg: { text: string },
+        prepare?: () => Promise<{ context: ConnectorContextItem[] }>
       ) => {
+        const asker = await prepare?.()
         sends.push({
           externalId: key.externalId,
           text: msg.text,
-          context: msg.asker?.context ?? []
+          context: asker?.context ?? []
         })
         return { outcome: 'accepted' as const }
       },
