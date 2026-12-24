@@ -1,7 +1,7 @@
 import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
 import { BookOpen, Home, Power, RotateCw, Smartphone, Tablet } from 'lucide-react'
 import { EmulatorDevicePicker } from './emulator-device-picker'
-import type { DuoHinge } from '../session/use-emulator-pane-controls'
+import type { DuoHinge } from '../session/use-duo-fold'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -23,7 +23,7 @@ type EmulatorPaneToolbarProps = {
   onRotate: () => void
   onFold: (hinge: DuoHinge) => void
   hingeDegrees?: number
-  poseDisabled: boolean
+  folding: boolean
 }
 
 export function EmulatorPaneToolbar({
@@ -40,7 +40,7 @@ export function EmulatorPaneToolbar({
   onRotate,
   onFold,
   hingeDegrees,
-  poseDisabled
+  folding
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
   // Show preview/control connection state rather than CoreSimulator boot state.
@@ -84,7 +84,7 @@ export function EmulatorPaneToolbar({
               size="sm"
               className="h-7 gap-1 px-2 text-xs"
               onClick={onRotate}
-              disabled={!isLive || loading || poseDisabled}
+              disabled={!isLive || loading || folding}
               aria-label={t(
                 'auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a',
                 'Rotate'
@@ -168,7 +168,7 @@ export function EmulatorPaneToolbar({
       {hingeDegrees !== undefined && (
         <DuoFoldControls
           hingeDegrees={hingeDegrees}
-          disabled={loading || poseDisabled}
+          disabled={loading || folding}
           onFold={onFold}
         />
       )}

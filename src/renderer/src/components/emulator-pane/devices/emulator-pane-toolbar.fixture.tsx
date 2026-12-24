@@ -41,7 +41,7 @@ function toolbarFixture(width: number, isLive: boolean, hingeDegrees?: number) {
           onRotate={() => {}}
           onFold={() => {}}
           hingeDegrees={hingeDegrees}
-          poseDisabled={false}
+          folding={false}
         />
       </div>
     )

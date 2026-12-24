@@ -7,7 +7,7 @@ import {
   encodeServeSimTouchFrame,
   type ServeSimTouchFrame
 } from '../../../../../shared/emulator/emulator-touch-frame'
-import { decodeServeSimConfig, type ServeSimConfig } from './serve-sim-config'
+import { decodeServeSimConfig, type DuoState, type ServeSimConfig } from './serve-sim-config'
 
 const RECONNECT_DELAY_MS = 750
 export const KEYBOARD_FRAME_DELAY_MS = 4
@@ -51,7 +51,8 @@ export type EmulatorControlStream = {
 export function useEmulatorControlStream(
   wsUrl: string | undefined,
   enabled: boolean,
-  scrcpyDeviceId: string | null = null
+  scrcpyDeviceId: string | null,
+  onDuoChange: (state: DuoState | null) => void
 ): EmulatorControlStream {
   const wsRef = useRef<WebSocket | null>(null)
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
@@ -149,6 +150,8 @@ export function useEmulatorControlStream(
         const config = decodeServeSimConfig(event.data)
         if (config && !disposed && wsRef.current === ws) {
           setReportedConfig({ wsUrl, config })
+          const { hingeDegrees } = config
+          onDuoChange(hingeDegrees === undefined ? null : { ...config, hingeDegrees, wsUrl })
         }
       }
 
@@ -164,6 +167,7 @@ export function useEmulatorControlStream(
         wsRef.current = null
         lastTouchRef.current = null
         clearKeyboardTimers()
+        onDuoChange(null)
         setConnected(false)
         if (!disposed) {
           reconnectTimerId = window.setTimeout(connect, RECONNECT_DELAY_MS)
@@ -175,6 +179,7 @@ export function useEmulatorControlStream(
 
     return () => {
       disposed = true
+      onDuoChange(null)
       clearReconnectTimer()
       // Interrupted HID input can stay pressed after disconnect, so release keys and touches first.
       cancelKeyboardFrames()
@@ -192,7 +197,14 @@ export function useEmulatorControlStream(
       }
       setConnected(false)
     }
-  }, [cancelKeyboardFrames, clearKeyboardTimers, enabled, releasePressedKeyboardUsages, wsUrl])
+  }, [
+    cancelKeyboardFrames,
+    clearKeyboardTimers,
+    enabled,
+    onDuoChange,
+    releasePressedKeyboardUsages,
+    wsUrl
+  ])
 
   const sendTouch = useCallback(
     (touch: ServeSimTouchFrame): boolean => {

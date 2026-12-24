@@ -1,20 +1,12 @@
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { useCallback, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
-import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
-import type {
-  EmulatorDeviceVisualOrientation,
-  EmulatorStreamOrientation
-} from '../frame/emulator-device-frame-layout'
+import type { EmulatorDeviceVisualOrientation } from '../frame/emulator-device-frame-layout'
 import type { EmulatorGesturePoint } from '../input/emulator-screen-gesture'
 
-export type DuoHinge = 0 | 130 | 180
-
 export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
-  const deviceEpochRef = useRef(0)
-  const [changingPose, setChangingPose] = useState(false)
+  const nextRotateOrientationRef = useRef<'landscape_left' | 'portrait'>('landscape_left')
+  const visualOrientationEpochRef = useRef(0)
   const [visualOrientation, setVisualOrientation] =
     useState<EmulatorDeviceVisualOrientation>('portrait')
 
@@ -49,63 +41,29 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     [worktreeId]
   )
 
-  const changePose = useCallback(
-    async (command: { hinge: DuoHinge } | { view?: EmulatorStreamOrientation }) => {
-      const epoch = deviceEpochRef.current
-      setChangingPose(true)
-      try {
-        const target = emulatorRuntimeTarget(worktreeId)
-        if ('hinge' in command) {
-          await callRuntimeRpc(target, 'emulator.exec', {
-            command: `fold ${command.hinge}`,
-            worktree: worktreeId
-          })
-        } else {
-          const { view } = command
-          const landscape = view
-            ? view === 'landscape_left' || view === 'landscape_right'
-            : visualOrientation === 'landscape'
-          const orientation = landscape ? 'portrait' : 'landscape_left'
-          await callRuntimeRpc(target, 'emulator.rotate', { orientation, worktree: worktreeId })
-          if (!view && deviceEpochRef.current === epoch) {
-            setVisualOrientation(orientation === 'landscape_left' ? 'landscape' : 'portrait')
-            onRotateSettled?.()
-          }
-        }
-      } catch (error) {
-        if (deviceEpochRef.current === epoch) {
-          toast.error(
-            emulatorErrorText(
-              error,
-              translate('emulator.pane.poseFailed', 'Could not change device position.')
-            )
-          )
-        }
-      }
-      if (deviceEpochRef.current === epoch) {
-        setChangingPose(false)
-      }
-    },
-    [onRotateSettled, visualOrientation, worktreeId]
-  )
-
-  const sendRotate = (view?: EmulatorStreamOrientation) => changePose({ view })
-  const sendFold = (hinge: DuoHinge) => changePose({ hinge })
+  const sendRotate = useCallback(async () => {
+    const orientation = nextRotateOrientationRef.current
+    const epoch = visualOrientationEpochRef.current
+    await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
+      orientation,
+      worktree: worktreeId
+    })
+    if (visualOrientationEpochRef.current !== epoch) {
+      return null
+    }
+    const nextVisualOrientation = orientation === 'landscape_left' ? 'landscape' : 'portrait'
+    setVisualOrientation(nextVisualOrientation)
+    nextRotateOrientationRef.current =
+      orientation === 'landscape_left' ? 'portrait' : 'landscape_left'
+    onRotateSettled?.()
+    return nextVisualOrientation
+  }, [onRotateSettled, worktreeId])
 
   const resetVisualOrientation = useCallback(() => {
-    deviceEpochRef.current += 1
-    setChangingPose(false)
+    visualOrientationEpochRef.current += 1
+    nextRotateOrientationRef.current = 'landscape_left'
     setVisualOrientation('portrait')
   }, [])
 
-  return {
-    sendTap,
-    sendButton,
-    sendGesture,
-    sendRotate,
-    sendFold,
-    changingPose,
-    visualOrientation,
-    resetVisualOrientation
-  }
+  return { sendTap, sendButton, sendGesture, sendRotate, visualOrientation, resetVisualOrientation }
 }

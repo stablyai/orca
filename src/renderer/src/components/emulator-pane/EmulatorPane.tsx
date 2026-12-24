@@ -3,13 +3,14 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
+import { useDuoFold } from './session/use-duo-fold'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
-import { useEmulatorControlStream } from './streaming/use-emulator-control-stream'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { DuoState } from './streaming/serve-sim-config'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -37,8 +38,6 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     sendButton,
     sendGesture,
     sendRotate,
-    sendFold,
-    changingPose,
     displayName,
     deviceId,
     previewUrl,
@@ -51,20 +50,15 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     tabId: tab?.id,
     autoAttachOnMount: isActive
   })
-  const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(
-    scrcpyDeviceId ? undefined : wsUrl,
-    isLive && !loading,
-    scrcpyDeviceId
-  )
-  const duo =
-    isLive && controlStream.config?.hingeDegrees !== undefined ? controlStream.config : null
   const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
+  const [reportedDuo, setReportedDuo] = useState<DuoState | null>(null)
+  const duo = isLive && reportedDuo && reportedDuo.wsUrl === wsUrl ? reportedDuo : null
   const visibleError = error ?? inputError
+  const { sendFold, folding } = useDuoFold(worktreeId, duo?.wsUrl)
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
@@ -89,6 +83,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        onFold={sendFold}
+        hingeDegrees={duo?.hingeDegrees}
+        folding={folding}
         onSelectDevice={(udid) => {
           setSelectedUdid(udid)
           void attach(udid)
@@ -96,10 +93,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate(duo?.duoViewOrientation)}
-        onFold={(hinge) => void sendFold(hinge)}
-        hingeDegrees={duo?.hingeDegrees}
-        poseDisabled={changingPose || (duo !== null && !controlStream.connected)}
+        onRotate={() => void sendRotate()}
       />
 
       {selectionRequired && (
@@ -134,7 +128,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             deviceId={deviceId}
             previewUrl={previewUrl}
             wsUrl={wsUrl}
-            controlStream={controlStream}
+            onDuoChange={setReportedDuo}
             streamKey={streamKey}
             deviceName={displayName}
             loading={loading}
@@ -143,7 +137,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
-            onStreamLost={scrcpyDeviceId ? markStreamLost : undefined}
+            onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>
