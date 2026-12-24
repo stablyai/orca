@@ -1,6 +1,5 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   applyWorkspaceCleanupRepoOverride,
   buildFolderMembership,
@@ -13,6 +12,7 @@ import {
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
+import { createWorkspaceCleanupListing } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
 import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -47,13 +47,13 @@ import type { WorkspaceCleanupCatalogCheck } from '../../ipc/workspace-cleanup/w
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
-  dirtyEditorWorktreeIds,
   findBotCleanupPRBackfillIds,
   isOwnedCleanupSummary,
   listWorkspaceCleanupOwnedRepos,
   needsCleanupGitEvidence,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { readCleanupSessions } from './workspace-cleanup-session-evidence'
 import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
@@ -181,12 +181,15 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       }
       const membership = buildFolderMembership(store, ps.worktrees, runtime)
       const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
-      const summaries = selectOwnedCleanupSummaries({
+      const selected = selectOwnedCleanupSummaries({
         owned,
         membership,
         ...args,
         repoOverrideId: repoOverride?.repoId
       })
+      // The Git scan below decides how fresh its own listings are, so this filter forces no check.
+      const listing = createWorkspaceCleanupListing(store, signal, () => 'reuse')
+      const summaries = await listing.withoutCompanionCheckouts(selected)
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
@@ -272,7 +275,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       preGit
     })
 
-    const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
+    const sessionOf = readCleanupSessions(store, runtime)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
     return summaries.map((summary, index) => {
@@ -285,11 +288,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         : scanned.has(summary.worktreeId)
           ? { ...cleanupInputWithoutGit(summary), blockers: ['git-status-error'] }
           : cleanupInputWithoutGit(summary)
-      const hostInput = withCleanupHostBlockers(
-        baseInput,
-        summary,
-        dirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
-      )
+      const session = sessionOf(summary.worktreeId)
+      const hostInput = withCleanupHostBlockers(baseInput, summary, session)
       const folderSiblings = membership.siblingsOf(summary)
       const localFolderKey = membership.localFolderKeyOf(summary)
       const input = applyBotWorkspaceEvidence({
@@ -300,7 +300,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         now: reviewAt,
         hostInput,
         botCtx,
-        isSharedFolderMember: localFolderKey !== null || folderSiblings.length > 0
+        isSharedFolderMember: localFolderKey !== null || folderSiblings.length > 0,
+        hasSavedAgent: session.savedAgentTurnAt !== undefined
       })
       return {
         ref: {

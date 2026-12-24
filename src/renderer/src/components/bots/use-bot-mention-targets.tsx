@@ -24,7 +24,7 @@ export function useBotMentionTargets(
   hostId: ExecutionHostId | null
 ): (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined {
   const enabled = useBotsEnabled() && hostId !== null
-  const bots = useBots(enabled)
+  const bots = useBots(enabled, 'roster')
   // The hosts that have answered their bot list, so a bot missing from one is gone.
   const listed = useSyncExternalStore(subscribeToBotChanges, listedHosts, listedHosts)
   const clientHosts = usePairedServerClientHosts(hostId)

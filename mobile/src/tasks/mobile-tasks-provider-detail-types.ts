@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
 import type { ProviderCheckSummary } from '../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../src/shared/github/repositories/repository-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -14,6 +15,7 @@ export type RepoSummary = {
   executionHostId?: ExecutionHostId | null
   issueSourcePreference?: IssueSourcePreference
   upstream?: { owner: string; repo: string; host?: string } | null
+  gitRemoteIdentity?: GitRemoteIdentity | null
   hiddenAt?: number
 }
 
@@ -75,6 +77,7 @@ export type GitHubPRReviewerRow = {
 export type GitHubRepoSources = {
   issues: GitHubOwnerRepo | null
   prs: GitHubOwnerRepo | null
+  originCandidate?: GitHubOwnerRepo | null
   upstreamCandidate: GitHubOwnerRepo | null
 }
 

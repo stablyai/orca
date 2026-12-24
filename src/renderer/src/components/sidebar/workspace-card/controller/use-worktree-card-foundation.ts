@@ -8,7 +8,9 @@ import {
   workspacePortTargetForWorktree
 } from '@/lib/workspace-ports/workspace-port-groups'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   EMPTY_WORKSPACE_PORTS,
   shouldBeginWorktreeRename,
@@ -20,6 +22,21 @@ import { useWorktreeCardHostStatus } from './use-worktree-card-host-status'
 
 // Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
+function selectWorktreeCardSettings(settings: GlobalSettings | null) {
+  if (!settings) {
+    return null
+  }
+  return {
+    hostSettingOverrides: settings.hostSettingOverrides,
+    compactWorktreeCards: settings.compactWorktreeCards,
+    worktreeCardDetailsRow: settings.worktreeCardDetailsRow,
+    worktreeCardProjectBadge: settings.worktreeCardProjectBadge,
+    worktreeCardProjectName: settings.worktreeCardProjectName,
+    botsEnabled: settings.botsEnabled,
+    promptCacheTtlMs: settings.promptCacheTtlMs
+  }
+}
 
 export function useWorktreeCardFoundation({
   worktree,
@@ -45,13 +62,15 @@ export function useWorktreeCardFoundation({
   const shouldBeginRename = useAppStoreKey('renamingWorktreeId', (id) =>
     shouldBeginWorktreeRename(id, worktree.id, renameRowKey)
   )
-  const settings = useAppStoreKey('settings')
+  const settings = useAppStoreKey('settings', useShallow(selectWorktreeCardSettings))
   const cardProps = useAppStoreKey('worktreeCardProperties')
   const agentActivityDisplayMode =
     useAppStoreKey('agentActivityDisplayMode') ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE
   const hasProjectGroups = useAppStoreKey('projectGroups', (groups) => groups.length > 0)
-  const worktreeCardsIntroChoice = useAppStoreKey('worktreeCardsIntroChoice')
-  const drawnCardStyle = selectDrawnWorktreeCardStyle({ settings, worktreeCardsIntroChoice })
+  const drawnCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawnWorktreeCardStyle
+  )
   // A one-line card is always the Minimal card, whichever style the workspace list draws.
   const newCardStyle = compactLine || drawnCardStyle !== 'classic'
   const newCardStyleV2 = compactLine || drawnCardStyle === 'v2'
