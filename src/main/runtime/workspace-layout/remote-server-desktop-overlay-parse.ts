@@ -2,7 +2,10 @@
 
 import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { PureClientDesktopBrowserTabMeta } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type {
+  PureClientDesktopBrowserTabMeta,
+  PureClientTabSelection
+} from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type {
   PersistedBrowserPage,
   PersistedOpenFile
@@ -21,6 +24,8 @@ export type WindowOverlayBucket = {
 export type PersistedServerOverlay = {
   draftsInitialized: boolean
   byWindow: Record<string, WindowOverlayBucket>
+  /** Shared by windows: only the one drawing a workspace reports it, so the latest report wins. */
+  tabSelection: Record<string, PureClientTabSelection>
 }
 
 export function emptyOverlayBucket(): WindowOverlayBucket {
@@ -32,6 +37,14 @@ export function isOverlayBucketEmpty(bucket: WindowOverlayBucket): boolean {
     Object.keys(bucket.browserPages).length === 0 &&
     Object.keys(bucket.browserTabMeta).length === 0 &&
     Object.keys(bucket.drafts).length === 0
+  )
+}
+
+export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
+  return (
+    !entry.draftsInitialized &&
+    Object.keys(entry.byWindow).length === 0 &&
+    Object.keys(entry.tabSelection).length === 0
   )
 }
 
@@ -79,6 +92,26 @@ function parseBucket(raw: unknown): WindowOverlayBucket | null {
   return isOverlayBucketEmpty(bucket) ? null : bucket
 }
 
+function parseTabSelection(raw: unknown): PureClientTabSelection | null {
+  if (!isPlainRecord(raw) || !isPlainRecord(raw.groups)) {
+    return null
+  }
+  const groups: Record<string, { activeTabId: string; recentTabIds: string[] }> = {}
+  for (const [groupId, group] of Object.entries(raw.groups)) {
+    if (isPlainRecord(group) && typeof group.activeTabId === 'string') {
+      const recent = Array.isArray(group.recentTabIds) ? group.recentTabIds : []
+      groups[groupId] = {
+        activeTabId: group.activeTabId,
+        recentTabIds: recent.filter((id): id is string => typeof id === 'string')
+      }
+    }
+  }
+  return {
+    ...(typeof raw.activeGroupId === 'string' ? { activeGroupId: raw.activeGroupId } : {}),
+    groups
+  }
+}
+
 export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedServerOverlay> {
   const out = new Map<string, PersistedServerOverlay>()
   if (!isPlainRecord(raw) || raw.version !== OVERLAY_VERSION || !isPlainRecord(raw.servers)) {
@@ -98,8 +131,18 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
       }
     }
     const draftsInitialized = serverRaw.draftsInitialized === true
-    if (draftsInitialized || Object.keys(byWindow).length > 0) {
-      out.set(envId, { draftsInitialized, byWindow })
+    const tabSelection: Record<string, PureClientTabSelection> = {}
+    if (isPlainRecord(serverRaw.tabSelection)) {
+      for (const [worktreeId, selectionRaw] of Object.entries(serverRaw.tabSelection)) {
+        const parsed = parseTabSelection(selectionRaw)
+        if (parsed) {
+          tabSelection[worktreeId] = parsed
+        }
+      }
+    }
+    const entry = { draftsInitialized, byWindow, tabSelection }
+    if (!isOverlayEntryEmpty(entry)) {
+      out.set(envId, entry)
     }
   }
   return out
