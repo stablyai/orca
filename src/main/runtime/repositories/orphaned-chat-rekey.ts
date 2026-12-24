@@ -45,11 +45,8 @@ export function planOrphanedChatRekeys(
     if (!worktreePath) {
       continue
     }
-    const removedRoot = normalizeRuntimePathForComparison(removed.path)
-    if (
-      normalizeRuntimePathForComparison(worktreePath) === wanted ||
-      normalizeRuntimePathForComparison(worktreePath) === removedRoot
-    ) {
+    const chatPath = normalizeRuntimePathForComparison(worktreePath)
+    if (chatPath === wanted || chatPath === normalizeRuntimePathForComparison(removed.path)) {
       moves.push([workspaceId, rootId])
     } else if (!isFolderRepo(repo) && !isFolderWorkspaceInstanceId(workspaceId)) {
       moves.push([workspaceId, composeWorktreeId(repo.id, worktreePath)])

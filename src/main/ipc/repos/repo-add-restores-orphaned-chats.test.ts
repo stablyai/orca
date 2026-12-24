@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -31,6 +32,7 @@ vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-regi
 vi.mock('./repos-changed-notification', () => ({ notifyReposChanged: () => undefined }))
 vi.mock('./repo-added-telemetry', () => ({ emitRepoAdded: () => undefined }))
 vi.mock('../../workspaces/catalog/repo-git-remote-identity', () => ({
+  detectGitRemoteIdentity: async () => null,
   readCurrentGitRemoteIdentity: async (repo: Repo) => repo
 }))
 // Keep the real rollback so a failed link still has to clean up the registration.
@@ -136,26 +138,27 @@ describe('desktop re-add of a removed project (#40409)', () => {
     ])
   })
 
-  it('a renamed folder re-added at its new path gets the old chats back (#79529)', async () => {
+  it('a Git project renamed behind a symlink and re-added gets its own chats back (#79529)', async () => {
     sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-readd-')))
     const oldDir = join(sandbox, 'old-name')
-    await mkdir(oldDir)
+    execFileSync('git', ['init', '-q', oldDir], { stdio: 'ignore' })
+    const newDir = join(sandbox, 'new-name')
+    await rename(oldDir, newDir)
+    await symlink(newDir, oldDir, 'junction')
     const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
     const chats = savedChatStore(`${OLD}::${oldDir}`)
     const shown = new Promise<string[]>((resolve) => {
       chatHost.current = { deps: { store: chats }, tabs: { rekeyWorkspaceLocations: resolve } }
     })
-    beginProjectRemoval({ id: OLD, path: oldDir, kind: 'folder' })()
-    const newDir = join(sandbox, 'new-name')
-    await rename(oldDir, newDir)
+    beginProjectRemoval({ id: OLD, path: oldDir, kind: 'git' })()
     registerHandlers(store)
 
-    await ipcHandlers.get('repos:add')?.(null, { path: newDir, kind: 'folder' })
+    await ipcHandlers.get('repos:add')?.(null, { path: newDir, kind: 'git' })
     const [repo] = store.getRepos()
     expect(await shown).toEqual(['chat-1'])
-    expect(repo.id).not.toBe(OLD)
+    expect(basename(repo.path)).toBe('new-name')
     expect(chats.locations()).toEqual([
-      { workspaceId: `${repo.id}::${newDir}`, workspaceKind: 'git-worktree' }
+      { workspaceId: `${repo.id}::${repo.path}`, workspaceKind: 'git-worktree' }
     ])
   })
 })

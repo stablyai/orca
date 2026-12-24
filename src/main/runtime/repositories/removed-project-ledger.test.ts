@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   beginProjectRemoval,
+  isRemovedCopyOfProject,
   isRemovedProjectAtRepoLocation,
   readProjectIdentity,
   settledRemovedProjects
@@ -70,18 +71,53 @@ describe('removed-project ledger', () => {
     expect(await settledRemovedProjects(project(NEW, path, remote))).toEqual([])
   })
 
-  it('matches a renamed folder by filesystem identity (#79529)', async () => {
+  it('hands over a renamed project by its identity, after its teardown has finished (#79529)', async () => {
     const oldPath = await checkout('e')
-    const finish = beginProjectRemoval(project('old-e', oldPath))
     const newPath = join(sandbox, 'e-renamed')
+    beginProjectRemoval(project('old-e', oldPath))()
+    // Recorded before the rename; the second removal's teardown is the one still running.
+    await settledRemovedProjects(project(NEW, oldPath))
+    const finishTeardown = beginProjectRemoval(project('old-e', oldPath))
     await rename(oldPath, newPath)
-    finish()
     const identity = await readProjectIdentity(project(NEW, newPath))
-    const tombstones = await settledRemovedProjects(project(NEW, newPath), identity)
-    expect(tombstones.map((tombstone) => tombstone.repoId)).toEqual(['old-e'])
-    // Without an identity, or when the on-disk folder is a different one, a renamed path matches nothing.
+    const order: string[] = []
+    const settled = settledRemovedProjects(project(NEW, newPath), identity).then((tombstones) => {
+      order.push('settled')
+      return tombstones
+    })
+    await drainMicrotasks()
+    order.push('teardown finished')
+    finishTeardown()
+    expect((await settled).map((tombstone) => tombstone.repoId)).toEqual(['old-e'])
+    expect(order).toEqual(['teardown finished', 'settled'])
     expect(await settledRemovedProjects(project(NEW, newPath), null)).toEqual([])
-    expect(await settledRemovedProjects(project(NEW, newPath), `${identity}z`)).toEqual([])
+  })
+})
+
+describe('isRemovedCopyOfProject', () => {
+  const removed = {
+    repoId: 'old',
+    path: '/work/old-name',
+    kind: 'git' as const,
+    executionHostId: 'local',
+    identity: '1:10:1700'
+  }
+  const renamed = project(NEW, '/work/new-name')
+
+  it('claims a renamed project only for the same host, kind and identity', () => {
+    expect(isRemovedCopyOfProject(removed, renamed, '1:10:1700')).toBe(true)
+    expect(isRemovedCopyOfProject(removed, renamed, '1:10:1800')).toBe(false)
+    expect(isRemovedCopyOfProject(removed, renamed, null)).toBe(false)
+    expect(isRemovedCopyOfProject(removed, { ...renamed, kind: 'folder' }, '1:10:1700')).toBe(false)
+    expect(
+      isRemovedCopyOfProject(removed, { ...renamed, executionHostId: 'ssh:box' }, '1:10:1700')
+    ).toBe(false)
+  })
+
+  it('needs the same path where the filesystem reports no birth time: the inode may be reused', () => {
+    const inodeOnly = { ...removed, identity: '1:10' }
+    expect(isRemovedCopyOfProject(inodeOnly, renamed, '1:10')).toBe(false)
+    expect(isRemovedCopyOfProject(inodeOnly, project(NEW, '/work/old-name'), '1:10')).toBe(true)
   })
 })
 
