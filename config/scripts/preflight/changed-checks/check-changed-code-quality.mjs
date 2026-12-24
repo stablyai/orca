@@ -1,11 +1,15 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { runProcessSync } from '@orca/process-host'
 import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
-import { resolvePullRequestDiffBase } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
+import {
+  listChangedFiles,
+  readChangedSources,
+  resolveComparisonBase,
+  runGit
+} from '../../git/pr-diff-base/changed-sources.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanFunctionGrowth } from './function-length-growth.mjs'
@@ -115,41 +119,8 @@ export function overlapsAddedLines(startLine, endLine, ranges) {
   return ranges.some((range) => startLine <= range.end && endLine >= range.start)
 }
 
-function runGit(root, args, options = {}) {
-  return execFileSync('git', args, {
-    cwd: root,
-    encoding: options.encoding ?? 'utf8',
-    maxBuffer: 64 * 1024 * 1024
-  })
-}
-
-function splitNullDelimited(output) {
-  return output.split('\0').filter(Boolean)
-}
-
 export function isRootCodeQualityPath(file) {
   return !ROOT_CODE_QUALITY_IGNORED_PREFIXES.some((prefix) => file.startsWith(prefix))
-}
-
-function resolveBase(root, requestedBase) {
-  for (const candidate of [
-    requestedBase,
-    process.env.ORCA_CODE_QUALITY_BASE,
-    'origin/main',
-    'main'
-  ]) {
-    if (!candidate) {
-      continue
-    }
-    const result = spawnSync('git', ['rev-parse', '--verify', `${candidate}^{commit}`], {
-      cwd: root,
-      stdio: 'ignore'
-    })
-    if (result.status === 0) {
-      return candidate
-    }
-  }
-  throw new Error('Pass the pull request base SHA or make origin/main available locally.')
 }
 
 export function collectAddedLineRanges(
@@ -157,40 +128,19 @@ export function collectAddedLineRanges(
   requestedBase,
   { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
 ) {
-  // PR checkout HEAD is the merge commit: first parent identifies base without shallow-clone missing payload ancestry.
-  // Local branch tips still need merge-base to isolate their changes.
-  const comparisonBase =
-    resolvePullRequestDiffBase(root, null) ??
-    runGit(root, ['merge-base', resolveBase(root, requestedBase), 'HEAD']).trim()
-  const changedEntries = splitNullDelimited(
-    runGit(root, ['diff', '--name-status', '--find-renames', '-z', comparisonBase, '--'])
-  )
-  const changedFiles = []
-  const renamedSources = new Map()
-  for (let index = 0; index < changedEntries.length;) {
-    const status = changedEntries[index++]
-    const source = changedEntries[index++]
-    if (status.startsWith('R') || status.startsWith('C')) {
-      const destination = changedEntries[index++]
-      changedFiles.push(destination)
-      if (status.startsWith('R') && includePath(source)) {
-        renamedSources.set(destination, source)
-      }
-    } else if (status !== 'D') {
-      changedFiles.push(source)
-    }
-  }
-  const untrackedFiles = splitNullDelimited(
-    runGit(root, ['ls-files', '--others', '--exclude-standard', '-z'])
-  )
+  const comparisonBase = resolveComparisonBase(root, requestedBase)
   const rangesByFile = new Map()
 
-  for (const file of changedFiles) {
-    if (!includePath(file) || !existsSync(path.join(root, file))) {
+  for (const { file, basePath, untracked } of listChangedFiles(root, comparisonBase)) {
+    if (!file || !includePath(file) || !existsSync(path.join(root, file))) {
       continue
     }
-    const source = renamedSources.get(file)
-    const paths = source ? [source, file] : [file]
+    if (untracked) {
+      const lineCount = readFileSync(path.join(root, file), 'utf8').split(/\r?\n/).length
+      rangesByFile.set(file, [{ start: 1, end: lineCount }])
+      continue
+    }
+    const paths = basePath && includePath(basePath) ? new Set([basePath, file]) : [file]
     const diff = runGit(root, [
       '--literal-pathspecs',
       'diff',
@@ -205,15 +155,6 @@ export function collectAddedLineRanges(
     if (ranges.length > 0) {
       rangesByFile.set(file, ranges)
     }
-  }
-
-  for (const file of untrackedFiles) {
-    const absolutePath = path.join(root, file)
-    if (!includePath(file) || !existsSync(absolutePath)) {
-      continue
-    }
-    const lineCount = readFileSync(absolutePath, 'utf8').split(/\r?\n/).length
-    rangesByFile.set(file, [{ start: 1, end: lineCount }])
   }
   return { comparisonBase, rangesByFile }
 }
@@ -249,100 +190,6 @@ function diagnosticLineRange(root, filename, span) {
 // Split files mark moved code added; exempt diagnostic blocks already verbatim/contiguous in touched base files to avoid demanding unrelated edits.
 function normalizeSourceLine(line) {
   return line.replace(/\s+/g, ' ').trim()
-}
-
-function readBaseSourceBatch(root, comparisonBase, files) {
-  // Git 2.25 supports --batch; its newline protocol cannot represent newline paths.
-  if (files.some((file) => /[\r\n]/.test(`${comparisonBase}:${file}`))) {
-    return null
-  }
-  try {
-    const result = runProcessSync({
-      program: 'git',
-      args: ['cat-file', '--batch'],
-      cwd: root,
-      input: files.map((file) => `${comparisonBase}:${file}\n`).join(''),
-      captureStdoutAsBytes: true,
-      maxOutputBytes: 64 * 1024 * 1024,
-      timeoutMs: null
-    })
-    if (result.code !== 0 || !result.stdoutBytes) {
-      return null
-    }
-    const output = result.stdoutBytes
-    const sources = []
-    let offset = 0
-    for (const file of files) {
-      const end = output.indexOf(10, offset)
-      if (end === -1) {
-        return null
-      }
-      const header = output.subarray(offset, end).toString('utf8')
-      offset = end + 1
-      if (header === `${comparisonBase}:${file} missing`) {
-        continue
-      }
-      const match = /^[0-9a-f]{40}(?:[0-9a-f]{24})? blob (\d+)$/.exec(header)
-      if (!match) {
-        return null
-      }
-      const size = Number(match[1])
-      if (!Number.isSafeInteger(size) || output[offset + size] !== 10) {
-        return null
-      }
-      sources.push({ file, source: output.subarray(offset, offset + size).toString('utf8') })
-      offset += size + 1
-    }
-    return offset === output.length ? sources : null
-  } catch {
-    // Preserve per-file reads when a batch exceeds the output limit or cannot run.
-    return null
-  }
-}
-
-/** Every tracked source path the change touches, including deletions and both sides of a rename. */
-function listTouchedSources(root, comparisonBase) {
-  return splitNullDelimited(
-    runGit(root, ['diff', '--name-only', '--no-renames', '-z', comparisonBase, '--'])
-  ).filter((file) => SOURCE_FILE_PATTERN.test(file))
-}
-
-function collectBaseSources(root, comparisonBase, files = null) {
-  // Split code may no longer exist under current paths.
-  const paths = files ?? listTouchedSources(root, comparisonBase)
-  const records = []
-  for (let start = 0; start < paths.length; start += 32) {
-    const batch = paths.slice(start, start + 32)
-    let sources = readBaseSourceBatch(root, comparisonBase, batch)
-    if (sources === null) {
-      sources = []
-      for (const file of batch) {
-        try {
-          const result = runProcessSync({
-            program: 'git',
-            args: ['show', `${comparisonBase}:${file}`],
-            cwd: root,
-            maxOutputBytes: 64 * 1024 * 1024,
-            timeoutMs: null
-          })
-          if (result.code === 0) {
-            sources.push({ file, source: result.stdout })
-          }
-        } catch {
-          // Failed source reads were already skipped by the per-file implementation.
-          continue
-        }
-      }
-    }
-    records.push(...sources)
-  }
-  return records
-}
-
-export function collectBaseLineBlocks(root, comparisonBase, files = null) {
-  return collectBaseSources(root, comparisonBase, files).map(({ source }) =>
-    source.split(/\r?\n/).map(normalizeSourceLine).filter(Boolean)
-  )
 }
 
 export function isMovedCode(highlightedLines, baseBlocks) {
@@ -592,7 +439,11 @@ export function main(
     return 0
   }
 
-  const baseSources = collectBaseSources(root, comparisonBase)
+  const changes = readChangedSources(root, comparisonBase, (file) => SOURCE_FILE_PATTERN.test(file))
+  // Includes deletions and rename sources; split code may no longer exist under current paths.
+  const baseSources = changes.flatMap(({ basePath, baseSource }) =>
+    baseSource === null ? [] : [{ file: basePath, source: baseSource }]
+  )
   const baseBlocks = baseSources.map(({ source }) =>
     source.split(/\r?\n/).map(normalizeSourceLine).filter(Boolean)
   )
@@ -624,15 +475,14 @@ export function main(
     )
   }
 
-  // Pure renames and deletion-only edits add no lines, but still move or cut functions.
-  const touchedFiles = [...new Set([...files, ...listTouchedSources(root, comparisonBase)])]
   const otherFindings = {
     'ast-grep': runAstGrepScan(root, files).filter((diagnostic) =>
       diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
     ),
     'function length': scanFunctionGrowth({
       root,
-      files: touchedFiles.filter(isRootCodeQualityPath),
+      // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
+      files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
       baseSources,
       runOxlintScan
     }),
