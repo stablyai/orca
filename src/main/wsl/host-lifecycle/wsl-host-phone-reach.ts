@@ -143,11 +143,14 @@ export class WslHostPhoneGate {
       this.confirmedStops.delete(environmentId)
       return
     }
-    if (reachability === 'unreachable' && personAsked && wake !== 'never') {
-      if (await this.host.reconnectRequested?.(environmentId)) {
-        this.confirmedStops.delete(environmentId)
-        return
-      }
+    if (
+      reachability === 'unreachable' &&
+      personAsked &&
+      wake !== 'never' &&
+      (await this.host.reconnectRequested?.(environmentId))
+    ) {
+      this.confirmedStops.delete(environmentId)
+      return
     }
     const current = this.statusOf(environmentId)
     // Why: a read can be shared with one begun before a ready status, so it never outranks ready.

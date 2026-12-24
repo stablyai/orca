@@ -38,6 +38,7 @@ export function BotGroupMessageList({
   findActive,
   scrollRef,
   programmaticScrollMarks,
+  isFollowingEnd,
   readerAtEnd,
   leaveEnd,
   ownerRows,
@@ -60,6 +61,7 @@ export function BotGroupMessageList({
   findActive: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
   programmaticScrollMarks: ProgrammaticScrollMarks
+  isFollowingEnd: () => boolean
   readerAtEnd: () => boolean
   leaveEnd: () => void
   ownerRows: ReadonlyMap<string, NativeChatMessage>
@@ -126,6 +128,10 @@ export function BotGroupMessageList({
         String(item.key) === restoredAnchorKeyRef.current
       ) {
         restoredAnchorKeyRef.current = null
+        return false
+      }
+      // The follow policy pins the end; a correction from the virtualizer's older offset would undo that.
+      if (isFollowingEnd()) {
         return false
       }
       const offset = instance.scrollOffset ?? 0

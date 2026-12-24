@@ -51,6 +51,8 @@ export function createDesktopRelayServiceInstaller(
         return false
       }
       if (installed || suspended || options.isFenced()) {
+        // Construction already subscribed it to system wakes.
+        service.stop()
         return installed !== null
       }
       installed = service
