@@ -33654,7 +33654,8 @@
         "ask": "Pedir ao admin",
         "asked": "Seu admin do Slack foi notificado.",
         "check": "Verificar novamente",
-        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
+        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso.",
+        "noAnswer": "Seu admin do Slack ainda não respondeu."
       }
     },
     "groups": {
