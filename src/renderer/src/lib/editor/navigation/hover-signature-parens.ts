@@ -31,10 +31,15 @@ const NON_CODE: Record<LanguageFamilyId, RegExp> = {
   php: new RegExp(`${SLASH_COMMENT}|${HASH_COMMENT}|${DOUBLE_QUOTED}|${SINGLE_QUOTED}`, 'g')
 }
 
+/** Drops strings, comments and regex literals. */
+export function stripNonCode(text: string, family: LanguageFamilyId): string {
+  return text.replace(NON_CODE[family], '')
+}
+
 /** Counts parentheses still open after `signature`, ignoring those in strings, comments and regex literals. */
 export function countOpenParens(signature: string, family: LanguageFamilyId): number {
   let open = 0
-  for (const paren of signature.replace(NON_CODE[family], '').match(/[()]/g) ?? []) {
+  for (const paren of stripNonCode(signature, family).match(/[()]/g) ?? []) {
     open = paren === '(' ? open + 1 : Math.max(0, open - 1)
   }
   return open

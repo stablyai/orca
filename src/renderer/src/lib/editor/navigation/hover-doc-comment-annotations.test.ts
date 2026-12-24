@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import type { LanguageFamilyId } from './language-grammar-registry'
+import { extractDeclarationSnippet } from './symbol-hover-resolver'
+
+/** The doc comment hover shows for the declaration on the last line of `source`. */
+function docAboveLastLine(source: string, family: LanguageFamilyId): string | null | undefined {
+  return extractDeclarationSnippet(source, source.split('\n').length, family)?.docComment
+}
+
+const DOCUMENTED: readonly [string, LanguageFamilyId, string][] = [
+  [
+    'a multi-line Java annotation above a single-line one',
+    'java',
+    '/** Doc. */\n@Operation(\n    summary = "Find orders"\n)\n@GetMapping("/orders")\nList<Order> find();'
+  ],
+  [
+    'nested Java annotations',
+    'java',
+    '/** Doc. */\n@Entity\n@Table(name = "orders",\n    indexes = {\n        @Index(columnList = "id"),\n        @Index(columnList = "at") })\npublic class Order {'
+  ],
+  [
+    'a Java text block',
+    'java',
+    '/** Doc. */\n@Query("""\n    select count(o) from Order o\n    """)\nlong total();'
+  ],
+  [
+    'parens in annotation strings and comments',
+    'java',
+    '/** Doc. */\n@Pattern(\n    regexp = "\\\\(", // an opening (\n    message = ")"\n) // checked\nString code;'
+  ],
+  [
+    'two Java annotations on one line',
+    'java',
+    '/** Doc. */\n@Valid @Size(\n    max = 10\n)\nString name;'
+  ],
+  [
+    'a TypeScript decorator',
+    'ecmascript',
+    "/** Doc. */\n@Component({\n  selector: 'app-order'\n})\nexport class OrderComponent {"
+  ],
+  ['a Python decorator', 'python', '# Doc.\n@app.get(\n    "/orders"\n)\ndef find_orders():'],
+  ['a Rust attribute', 'rust', '/// Doc.\n#[derive(\n    Debug,\n)]\npub struct Order {'],
+  ['a PHP attribute', 'php', "/** Doc. */\n#[Table(\n    name: 'orders'\n)]\nclass Order {"],
+  ['a C# attribute', 'csharp', '/// Doc.\n[HttpGet("orders")]\npublic int Find() {'],
+  ['a multi-line C# attribute', 'csharp', '/// Doc.\n[Route(\n    "orders")]\npublic int Find() {']
+]
+
+const UNDOCUMENTED: readonly [string, LanguageFamilyId, string][] = [
+  ['a call', 'java', '/** Other. */\nregister(\n    first\n)\nvoid next() {'],
+  [
+    'an annotated member that ends in a call',
+    'ecmascript',
+    '/** Other. */\n@observable total = sum(\n  prices\n)\nnext() {'
+  ],
+  ['an array literal', 'ecmascript', '/** Other. */\n[\n  first\n]\nfunction next() {'],
+  ['an unclosed annotation', 'java', '/** Other. */\n@Operation(\n    first\nvoid next() {']
+]
+
+describe('hover doc comment above annotations', () => {
+  it.each(DOCUMENTED)('is found past %s', (_case, family, source) => {
+    expect(docAboveLastLine(source, family)).toBe('Doc.')
+  })
+
+  it.each(UNDOCUMENTED)(
+    'is not taken from another declaration past %s',
+    (_case, family, source) => {
+      expect(docAboveLastLine(source, family)).toBeNull()
+    }
+  )
+})
