@@ -34,7 +34,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (!session.isRendererPtyResizeAuthoritative()) {
       return
     }
-    // Suppress desktop resize under phone-fit or mobile-driver ownership, including transitions without an override (docs/mobile-presence-lock.md).
+    // Suppress desktop resize under phone-fit or mobile-driver ownership, including transitions without an override.
     if (session.shouldSuppressDesktopPtyResize()) {
       return
     }
