@@ -30434,7 +30434,8 @@
       "unreadable": "Orca no pudo leer estas carpetas de espacio de trabajo: {{paths}}. Comprueba que su unidad esté disponible y vuelve a intentarlo.",
       "otherRepo": "Estas carpetas de espacio de trabajo ahora pertenecen a otro repositorio: {{paths}}. Corrígelas o quítalas con git en una terminal de WSL y vuelve a intentarlo."
     },
-    "reviewWorktreeLinks": "Orca pausa las terminales de este proyecto, se reinicia y lo vuelve a abrir en {{drivePath}}. Las pestañas, las terminales con su historial, los chats y la configuración se conservan."
+    "reviewWorktreeLinks": "Orca pausa las terminales de este proyecto, se reinicia y lo vuelve a abrir en {{drivePath}}. Las pestañas, las terminales con su historial, los chats y la configuración se conservan.",
+    "reviewSiblings": "Los demás repositorios del proyecto también se vuelven a abrir en sus rutas de Windows: {{paths}}."
   },
   "localBuild": {
     "chooseTitle": "Elegir una compilación local de Orca",

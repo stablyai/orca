@@ -35713,7 +35713,8 @@
       "unreadable": "Orca bu çalışma alanı klasörlerini okuyamadı: {{paths}}. Sürücülerinin kullanılabilir olduğunu kontrol edin, sonra yeniden deneyin.",
       "otherRepo": "Bu çalışma alanı klasörleri artık başka bir depoya ait: {{paths}}. Bunları bir WSL terminalinde git ile düzeltin veya kaldırın, sonra yeniden deneyin."
     },
-    "reviewWorktreeLinks": "Orca bu projenin terminallerini duraklatır, yeniden başlar ve projeyi {{drivePath}} konumunda yeniden açar. Sekmeler, geçmişiyle terminaller, sohbetler ve ayarlar korunur."
+    "reviewWorktreeLinks": "Orca bu projenin terminallerini duraklatır, yeniden başlar ve projeyi {{drivePath}} konumunda yeniden açar. Sekmeler, geçmişiyle terminaller, sohbetler ve ayarlar korunur.",
+    "reviewSiblings": "Projenin diğer repository’leri de Windows yollarında yeniden açılır: {{paths}}."
   },
   "activityInbox": {
     "accessRequest": "{{name}} erişim istedi",

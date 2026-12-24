@@ -19,6 +19,8 @@ import {
   checkWslAuthoredWorktreeRecords,
   type WslDriveProjectRepairDeps
 } from './wsl-drive-project-worktree-repair'
+import { linuxPathIsWindowsDriveFolder } from './wsl-drive-unc-mounts'
+import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 
 // Git for Windows writes drive links with forward slashes.
 const gitPath = (path: string): string => path.replace(/\\/g, '/')
@@ -30,7 +32,9 @@ export async function planWslDriveUncWorktreeLinks(
   deps: Pick<WslDriveProjectRepairDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'> & {
     driveRootExists?: WorktreeLinkIo['driveRootExists']
   },
-  repoPath: string
+  repoPath: string,
+  /** The distro's mounts, when read: only on the drive's own mount does missing mean gone. */
+  mounts?: readonly WindowsDriveMount[]
 ): Promise<{ links: WslDriveUncWorktreeLink[]; blocked: WslWorktreeRepairBlockedRecord[] }> {
   const commonDir = win32.resolve(
     repoPath,
@@ -44,7 +48,8 @@ export async function planWslDriveUncWorktreeLinks(
   const { reachable } = checked
   const blocked = await withoutInertRecords(
     checked.blocked,
-    deps.driveRootExists ?? nodeWorktreeLinkIo.driveRootExists
+    deps.driveRootExists ?? nodeWorktreeLinkIo.driveRootExists,
+    mounts
   )
   const links: WslDriveUncWorktreeLink[] = []
   for (const { entry, link, drivePath, backlink } of reachable) {
@@ -73,7 +78,8 @@ export async function planWslDriveUncWorktreeLinks(
  */
 async function withoutInertRecords(
   blocked: WslWorktreeRepairBlockedRecord[],
-  driveRootExists: WorktreeLinkIo['driveRootExists']
+  driveRootExists: WorktreeLinkIo['driveRootExists'],
+  mounts: readonly WindowsDriveMount[] | undefined
 ): Promise<WslWorktreeRepairBlockedRecord[]> {
   const kept: WslWorktreeRepairBlockedRecord[] = []
   for (const record of blocked) {
@@ -82,6 +88,9 @@ async function withoutInertRecords(
       kept.push(record)
     } else if (!(await driveRootExists(drivePath))) {
       kept.push({ ...record, reason: 'unreadable' })
+    } else if (mounts && !linuxPathIsWindowsDriveFolder(record.path, drivePath, mounts)) {
+      // Windows can't see it: in the distro this path is another mount, where it may be live.
+      kept.push({ ...record, reason: 'out-of-reach' })
     }
   }
   return kept

@@ -30,7 +30,6 @@ export type BotSlackSetupStep =
       teamId: string
       update: boolean
       handOff?: boolean
-      sharedAccountId?: string
       /** Orca is allowed there, yet Slack wants this bot approved by itself. */
       ownApproval?: true
     }
@@ -130,19 +129,11 @@ export async function initialSlackSetupStep(
     return { kind: 'installed', teamId: slack.teamId }
   }
   const chooseWorkspace = async (): Promise<BotSlackSetupStep> => {
-    const { teamIds: known, sharedAccountId } = await setupTeams(bot, target, signal)
+    const { teamIds: known, sharedAccountId } = await setupTeams(bot, signal)
+    // These are guesses, even one alone: this bot may be meant for another workspace.
     const teamIds = slackSetupTeamIds(state, known)
-    if (choose || teamIds.length > 1) {
-      return { kind: 'pick', teamIds, sharedAccountId }
-    }
-    return teamIds[0]
-      ? (slackOrcaStart(state, teamIds[0]) ?? {
-          kind: 'prepare',
-          teamId: teamIds[0],
-          update: false,
-          handOff,
-          sharedAccountId
-        })
+    return teamIds.length > 0
+      ? { kind: 'pick', teamIds, sharedAccountId }
       : { kind: 'token', reconnect: false, error: null }
   }
   if (choose) {
@@ -172,7 +163,9 @@ export async function initialSlackSetupStep(
     case 'grant_expired':
       return { kind: 'token', reconnect: true, error: null, teamId: slack.teamId }
     case 'not_created':
-      return chooseWorkspace()
+      return target === undefined
+        ? chooseWorkspace()
+        : { kind: 'prepare', teamId: target, update: false, handOff }
   }
 }
 
