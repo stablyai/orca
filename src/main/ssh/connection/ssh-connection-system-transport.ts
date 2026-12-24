@@ -7,6 +7,7 @@ import {
 import { removeControlSocketPath } from '../system-transport/ssh-control-socket'
 import {
   isAuthError,
+  isClosedProxyProbeError,
   isPassphraseError,
   isDefiniteSystemSshHostFailure
 } from './reconnect/ssh-reconnect-error-classification'
@@ -99,6 +100,9 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         this.systemSshResolvedConfig = null
         this.systemSshPath = null
       }
+      if (interacted && err instanceof Error) {
+        Object.assign(err, { promptedUser: true })
+      }
       throw err
     }
   }
@@ -157,6 +161,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
       // A stuck master can cause the first timeout; give it one retry before doubling ladder backoff.
       if (
         isDefiniteSystemSshHostFailure(err) ||
+        isClosedProxyProbeError(err) ||
         (err instanceof Error && (isAuthError(err) || isPassphraseError(err)))
       ) {
         clearFailedAskpass()
