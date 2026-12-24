@@ -260,7 +260,7 @@ export class ChatTurns {
     const shared = linked.link.bot?.kind === 'bot-chat'
     if (news.kind === 'prompt') {
       // Its start is told first, so its end names a turn even when no working row comes between.
-      const open = !this.startedAt.has(paneKey) && this.asked(linked.link) && this.adopt(paneKey)
+      const open = !this.told.has(paneKey) && this.asked(linked.link) && this.adopt(paneKey)
       void (typeof open === 'number' && this.tell(paneKey, linked, open))
       const prompt = this.shownPrompt(linked, true)
       void (prompt && this.deps.emit({ kind: 'prompt', ...at, prompt }))

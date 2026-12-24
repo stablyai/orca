@@ -40,13 +40,21 @@ export class ReopenedPrompts {
     })
   }
 
+  /** Whether the prompt is still to be asked again: its agent is not back, or its hold runs. */
+  willAsk = (sessionId: string, promptId: string): boolean =>
+    this.chats.get(sessionId)?.open.includes(promptId) === true &&
+    (this.timers.has(sessionId) || !this.isReady(sessionId))
+
+  private readonly isReady = (sessionId: string): boolean =>
+    this.deps().sessions.get(sessionId)?.child?.phase === 'ready'
+
   /** The agent is back. As if raised now: with a hold of its own, however short the restart. */
   askAgain(sessionId: string): void {
     clearTimeout(this.timers.get(sessionId))
     const raisedAt = this.deps().now()
     const timer = setTimeout(() => {
       this.timers.delete(sessionId)
-      if (this.gate.isStopped() || this.deps().sessions.get(sessionId)?.child?.phase !== 'ready') {
+      if (this.gate.isStopped() || !this.isReady(sessionId)) {
         return
       }
       const known = this.chats.get(sessionId)

@@ -51,6 +51,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'conversation'
   > & {
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
+    willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
         getConversation(
