@@ -353,6 +353,7 @@
       "moveToWindow": "移至視窗",
       "showWindow": "顯示視窗",
       "mainWindow": "主視窗",
+      "andMore_other": "和另外 {{count}} 個",
       "moveBackToMainWindow": "移至主視窗",
       "moveAllBackToMainWindow": "將全部 {{count}} 個移至主視窗",
       "moveCountBackToMainWindow": "將 {{count}} 個移至主視窗",
@@ -2705,6 +2706,7 @@
         "restartIdle_one": "重新啟動 {{count}} 個閒置工作階段"
       },
       "fileAgent": {
+        "terminalsWait": "尚無法在 {{agent}} 終端機中使用，需允許 Orca 編輯其 MCP 檔案",
         "title": "要讓 Orca 編輯 {{agent}} 的 MCP 檔案嗎？",
         "line": "Orca 會在 {{agent}} 的設定（{{file}}）中管理其伺服器，並保留你的項目。",
         "allow": "允許"
@@ -30342,6 +30344,16 @@
       "exportIncompletePreview": "這些專案中的部分已儲存狀態目前還無法移動：",
       "tooLarge": "這些專案的已儲存狀態過多，無法一次移動。請每次移動較少的專案。",
       "pauseFailed": "Orca 無法暫停這些專案中的終端機，因此未移動任何內容。已暫停的終端機會在你開啟時重新啟動。請再試一次。",
+      "terminalsStillOpen": "未移動任何內容，因為這些終端機仍在專案資料夾中開啟：{{names}}。請關閉它們，然後再試一次。",
+      "unknownTerminalsNamed": "未移動任何內容，因為 Orca 無法判斷這些終端機位於哪個資料夾：{{names}}。請關閉它們，然後再試一次。",
+      "unknownTerminals": "未移動任何內容，因為 Orca 無法判斷某些已開啟的終端機位於哪個資料夾。請關閉所有浮動終端機、設定終端機和登入終端機，然後再試一次。",
+      "outsideTerminalsNamed": "未移動任何內容，因為 Orca 無法判斷這些終端機位於哪個資料夾：{{names}}。請關閉它們，或重新啟動 Orca 以關閉它們，然後再試一次。",
+      "outsideTerminals": "未移動任何內容，因為 Orca 無法判斷某些已開啟的終端機位於哪個資料夾。請重新啟動 Orca 以關閉它們，然後再試一次。",
+      "terminalServiceSilent": "未移動任何內容，因為 Orca 的終端機服務沒有回應。請於一分鐘後再試一次。如果持續發生，請重新啟動 Orca。",
+      "newerTerminalService": "未移動任何內容，因為較新版本 Orca 的終端機仍在執行。請從標明在較新版本中開啟的終端機重新開啟它們，或更新 Orca，然後再試一次。",
+      "newerTerminalServiceChats": "未移動任何內容，因為較新版本的 Orca 仍在執行終端機和聊天。請更新 Orca 或結束這些聊天，然後再試一次。",
+      "olderTerminalService": "未移動任何內容，因為較舊版本 Orca 的終端機仍在執行。請重新啟動 Orca 以重新連線，然後再試一次。",
+      "unknownTerminalService": "未移動任何內容，因為 Orca 無法判斷其終端機服務的另一個版本是否仍在執行。請於一分鐘後再試一次。如果持續發生，請重新啟動電腦。",
       "scopeChanged": "準備移動期間有專案發生變更，因此未移動任何內容。請檢查專案後再試一次。",
       "cancelled": "移動已取消。未移動任何內容。",
       "finishedEarlierMove": "Orca 先完成了先前一次移至 {{distro}} 的操作。請重新載入視窗，然後重新開始此次移動。",
@@ -34582,6 +34594,7 @@
       "notFound": "bot 已無法使用。",
       "failed": "無法在新視窗中開啟 bot。",
       "moveBackFailed": "無法將 bot 移回主視窗。",
+      "openItemsInNewWindow": "在新視窗中開啟 {{count}} 個",
       "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個 bot",
       "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個 bot"
     },
@@ -36008,6 +36021,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "由於磁碟機不同，Orca 無法為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案，或在專案所在的磁碟機上建立工作區。",
+    "looseFilesUnavailable": "Orca 無法在此工作區中為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案。",
     "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其檢出在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
   },
   "orchestration": {
