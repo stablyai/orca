@@ -1,9 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { OrcaRuntimeWithGetTerminalInteractiveWait } from '../../../../../../terminal/wait/terminal-interactive-wait'
+import type { WorkerStartInput } from '../worker-start-input'
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 
 const detectAgentsOnHost = vi.fn()
 const assertAgentDetectionHostRunning = vi.fn()
+
+vi.mock('electron', () => ({
+  BrowserWindow: { fromId: vi.fn(() => null) },
+  webContents: { fromId: vi.fn(() => null) },
+  ipcMain: { on: vi.fn(), removeListener: vi.fn() },
+  app: { getPath: vi.fn(() => '/tmp') }
+}))
 
 vi.mock('../../../../../../../preflight/workspace-agent-detection', () => ({
   HOST_DEFAULT_AGENT_DETECTION: { kind: 'local' },
@@ -12,24 +22,36 @@ vi.mock('../../../../../../../preflight/workspace-agent-detection', () => ({
   detectAgentsOnHost: (...args: unknown[]) => detectAgentsOnHost(...args)
 }))
 
-import { prepareLocalWorkerStart } from './worker-start-validation'
+import { prepareLocalWorkerStart, withDefaultWorkerAgent } from './worker-start-validation'
 
-function fakeRuntime(disabledTuiAgents: string[] = []): OrcaRuntimeService {
-  const stub = {
+function fakeRuntime(
+  defaultTuiAgent: TuiAgent | 'blank' | null,
+  disabledTuiAgents: TuiAgent[] = []
+): { runtime: OrcaRuntimeService } {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validation reads only agent-launch settings, the store, and the real launcher validator.
+  const runtime = {
+    store: { getSettings: () => ({ defaultTuiAgent, disabledTuiAgents }) },
+    requireStore: () => ({ getSettings: () => ({ agentCmdOverrides: undefined }) }),
+    getClientAgentLaunchSettings: () => ({ defaultTuiAgent, disabledTuiAgents }),
     getClientSettings: () => ({ disabledTuiAgents }),
-    requireStore: () => ({ getSettings: () => ({ agentCmdOverrides: undefined }) })
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: missing-agent validation only reads getClientSettings and requireStore on this test stub.
-  return stub as OrcaRuntimeService
+    validateOrchestrationAgentLauncher:
+      OrcaRuntimeWithGetTerminalInteractiveWait.prototype.validateOrchestrationAgentLauncher
+  } as unknown as OrcaRuntimeService
+  return { runtime }
 }
 
-describe('worker-start missing-agent hint', () => {
-  beforeEach(() => {
-    detectAgentsOnHost.mockReset()
-    assertAgentDetectionHostRunning.mockReset()
-    assertAgentDetectionHostRunning.mockResolvedValue(undefined)
-  })
+const baseParams: WorkerStartInput = { task: 'task_1', from: 'term_1', worktree: 'current' }
+const MISSING_AGENT =
+  'An enabled --agent (or an enabled default agent in Settings) is required when worker-start creates a terminal.'
 
+beforeEach(() => {
+  detectAgentsOnHost.mockReset()
+  detectAgentsOnHost.mockResolvedValue([])
+  assertAgentDetectionHostRunning.mockReset()
+  assertAgentDetectionHostRunning.mockResolvedValue(undefined)
+})
+
+describe('worker-start missing-agent hint', () => {
   it('lists only installed enabled agents when host detection succeeds', async () => {
     detectAgentsOnHost.mockResolvedValue(['codex', 'claude', 'goose'])
 
@@ -37,11 +59,9 @@ describe('worker-start missing-agent hint', () => {
       prepareLocalWorkerStart({
         params: { from: 'coordinator', spec: 'test' },
         createsWorktree: false,
-        runtime: fakeRuntime(['goose'])
+        runtime: fakeRuntime(null, ['goose']).runtime
       })
-    ).rejects.toThrow(
-      'A configured --agent is required when worker-start creates a terminal. Pass --agent with one of: claude, codex.'
-    )
+    ).rejects.toThrow(`${MISSING_AGENT} Pass --agent with one of: claude, codex.`)
     expect(detectAgentsOnHost).toHaveBeenCalledTimes(1)
   })
 
@@ -52,7 +72,7 @@ describe('worker-start missing-agent hint', () => {
       prepareLocalWorkerStart({
         params: { from: 'coordinator', spec: 'test' },
         createsWorktree: false,
-        runtime: fakeRuntime(['goose'])
+        runtime: fakeRuntime(null, ['goose']).runtime
       })
     ).rejects.toThrow(/Pass --agent with one of the enabled agents: claude, /)
   })
@@ -62,9 +82,9 @@ describe('worker-start missing-agent hint', () => {
       prepareLocalWorkerStart({
         params: { from: 'coordinator', spec: 'test' },
         createsWorktree: false,
-        runtime: fakeRuntime([...TUI_AGENT_AUTO_PICK_ORDER])
+        runtime: fakeRuntime(null, [...TUI_AGENT_AUTO_PICK_ORDER]).runtime
       })
-    ).rejects.toThrow('A configured --agent is required when worker-start creates a terminal.')
+    ).rejects.toThrow(MISSING_AGENT)
     expect(detectAgentsOnHost).not.toHaveBeenCalled()
   })
 
@@ -76,7 +96,7 @@ describe('worker-start missing-agent hint', () => {
           resolveDetect = resolve
         })
     )
-    const runtime = fakeRuntime([])
+    const { runtime } = fakeRuntime(null)
     const calls = Array.from({ length: 12 }, () =>
       prepareLocalWorkerStart({
         params: { from: 'coordinator', spec: 'test' },
@@ -91,6 +111,59 @@ describe('worker-start missing-agent hint', () => {
     expect(detectAgentsOnHost).toHaveBeenCalledTimes(1)
     for (const msg of messages) {
       expect(msg).toContain('Pass --agent with one of: claude, codex.')
+    }
+  })
+})
+
+describe('worker-start agent resolution', () => {
+  it('falls back to the Settings default agent when --agent is omitted', async () => {
+    const result = await prepareLocalWorkerStart({
+      params: baseParams,
+      createsWorktree: false,
+      runtime: fakeRuntime('claude').runtime
+    })
+    expect(result.agent).toBe('claude')
+    expect(result.launch.receipt.requested.agent).toBe('claude')
+  })
+
+  // Why: the start mode and the OpenCode model probe read params.agent before validation runs.
+  it('fills an omitted --agent up front, but never for an explicit agent or a reused terminal', () => {
+    const { runtime } = fakeRuntime('opencode')
+    expect(withDefaultWorkerAgent(runtime, baseParams).agent).toBe('opencode')
+    expect(withDefaultWorkerAgent(runtime, { ...baseParams, agent: 'codex' }).agent).toBe('codex')
+    expect(withDefaultWorkerAgent(runtime, { ...baseParams, terminal: 'term_2' }).agent).toBe(
+      undefined
+    )
+    expect(
+      withDefaultWorkerAgent(fakeRuntime('claude', ['claude']).runtime, baseParams).agent
+    ).toBe(undefined)
+  })
+
+  it('rejects a mistyped --agent instead of falling back to the default', async () => {
+    await expect(
+      prepareLocalWorkerStart({
+        params: { ...baseParams, agent: 'codx' },
+        createsWorktree: false,
+        runtime: fakeRuntime('claude').runtime
+      })
+    ).rejects.toMatchObject({
+      code: 'agent_unconfigured',
+      message: '--agent "codx" is not an agent id or a configured command alias.'
+    })
+  })
+
+  it('still fails when --agent is omitted and no usable default exists', async () => {
+    for (const { runtime } of [
+      fakeRuntime(null),
+      fakeRuntime('blank'),
+      fakeRuntime('claude', ['claude'])
+    ]) {
+      await expect(
+        prepareLocalWorkerStart({ params: baseParams, createsWorktree: false, runtime })
+      ).rejects.toMatchObject({
+        code: 'agent_unconfigured',
+        message: expect.stringContaining('--agent')
+      })
     }
   })
 })

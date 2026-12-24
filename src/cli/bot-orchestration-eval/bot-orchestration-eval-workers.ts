@@ -110,19 +110,15 @@ export function workerStart(
       'A worker started from a folder workspace needs --repo to create a worktree.'
     )
   }
-  if (!params.terminal && !params.agent) {
-    throw new RuntimeClientError(
-      'agent_unconfigured',
-      'A configured --agent is required when worker-start creates a terminal. Pass --agent with one of: claude, codex, grok, opencode, omp.'
-    )
-  }
+  // An omitted --agent launches the host's Settings default, which this host has.
+  const agent = params.agent ?? 'claude'
   const repo = creates ? resolveRepo(state, params.repo) : null
   const server = typeof params.on === 'string' ? params.on : undefined
   // A scenario's host that cannot start workers: the start fails after its Task exists.
   if (state.startFailure) {
     const failed = addWorker(state, {
       worktreeId: '',
-      agent: params.agent,
+      agent,
       spec: params.spec,
       state: 'failed',
       terminal: 'released',
@@ -180,12 +176,12 @@ export function workerStart(
       hasAttachedPty: true,
       unverifiableTerminalCount: 0,
       status: 'active',
-      agents: [{ state: 'working', agentType: params.agent ?? 'claude', prompt: params.spec }]
+      agents: [{ state: 'working', agentType: agent, prompt: params.spec }]
     })
   }
   const worker = addWorker(state, {
     worktreeId,
-    agent: params.agent,
+    agent,
     spec: params.spec,
     state: 'ready',
     terminal: 'active',

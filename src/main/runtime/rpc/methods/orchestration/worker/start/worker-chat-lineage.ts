@@ -8,6 +8,7 @@ import {
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
+import { withDefaultWorkerAgent } from './launch/worker-start-validation'
 import {
   decideWorkerStartMode,
   readWorkerStartModeSettings
@@ -40,7 +41,8 @@ export function startsInChatLineage(
 /** The start's mode: the host's settings, unless the caller's lineage starts its workers as chats. */
 export function decideStartMode(
   runtime: Parameters<typeof startsInChatLineage>[0] &
-    Parameters<typeof readWorkerStartModeSettings>[0],
+    Parameters<typeof readWorkerStartModeSettings>[0] &
+    Parameters<typeof withDefaultWorkerAgent>[0],
   db: OrchestrationDb,
   params: Parameters<typeof decideWorkerStartMode>[0]['params'] & {
     from?: string
@@ -52,7 +54,9 @@ export function decideStartMode(
 ): { mode: ReturnType<typeof decideWorkerStartMode>; chatLineage: boolean } {
   const chatLineage = startsInChatLineage(runtime, db, params, caller, followUp?.of)
   const settings = readWorkerStartModeSettings(runtime)
-  return { mode: decideWorkerStartMode({ params, settings, chatLineage }), chatLineage }
+  // Why: an omitted --agent launches the Settings default, so its chat preference decides the mode.
+  const decided = params.on ? params : withDefaultWorkerAgent(runtime, params)
+  return { mode: decideWorkerStartMode({ params: decided, settings, chatLineage }), chatLineage }
 }
 
 /** A configured alias resolves to its agent after the start's mode was decided: a lineage start
