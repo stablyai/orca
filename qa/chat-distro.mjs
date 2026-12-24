@@ -4,12 +4,13 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { select } from './spellings.mjs'
 const { step, log, js, guest } = q, root = (...a) => q.wsl('-d', 'qarun', '-u', 'root', '--', ...a)
+const wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
 const LOG = '/opt/qa-agent/claude-stand-in.jsonl.turns.log'
 export async function run({ tag = 'cd', w = 'w73', T = 'trees73' } = {}) {
   app(); q.hold('qarun'); q.buildAgent()
   const out = join(q.bin, 'claude-linux')
   log('build: ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-300))
-  log('install: ' + root('bash', '-c', `mkdir -p /opt/qa-agent && cp '${q.wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude; ls -l /opt/qa-agent /usr/local/bin`))
+  log('install: ' + root('bash', '-c', `mkdir -p /opt/qa-agent && cp '${wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude; ls -l /opt/qa-agent /usr/local/bin`))
   log('version in the distro: ' + q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-lc', 'command -v claude; claude --version')); log(guest('qarun', 'guest-811.sh', w, T, 'wt', ''))
   const lines = () => q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cat ${LOG} 2>/dev/null`).trim().split('\n').filter(Boolean), win = () => { try { return q.agentLogAll().length } catch { return 0 } }
   const U = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, L = `/home/u/${w}/cw`, C = `C:\\${T}\\wt`, M = `/mnt/c/${T}/wt`
