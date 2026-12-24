@@ -36,14 +36,15 @@ export function createSupervisorDirectReturnProbe(args: {
       args.logical.getActivePath() === 'relay',
     canAttempt: () =>
       args.isActive() && !args.isOperationInFlight() && args.logical.getActivePath() === 'relay',
-    adoptsAtOnce: () => args.logical.getState() !== 'connected',
+    adoptsAtOnce: () =>
+      !!args.dependencies.directFallback || args.logical.getState() !== 'connected',
     sampleRelayRoundTripMs: (signal) =>
       sampleRoundTripMs(args.logical, args.dependencies.now, signal),
     onProbeResult: (reachable) => args.directGrace().recordDirectProbe(reachable),
     beginOperation: args.onBeginOperation,
     migrate: (client, path, abort) => args.logical.migrateTo(client, path, undefined, abort),
-    onDirectMigrated: () => {
-      relayDiagnosticLog.logDirectAdopted(args.logRelay, args.dependencies.directPath)
+    onDirectMigrated: (path) => {
+      relayDiagnosticLog.logDirectAdopted(args.logRelay, path)
       return args.onDirectMigrated()
     },
     afterProbe: args.onEndOperation
@@ -57,6 +58,7 @@ export function createSupervisorNudgeRouter(args: {
   isForeground: () => boolean
   setForeground: (foreground: boolean, fromBackground?: boolean) => void
   hedgeNetworkChange: () => void
+  abortPendingRelay: () => void
   directProbe: () => DirectReturnProbe
   directGrace: () => MobileRelayDirectGraceTimer
   dependencies: Pick<MobileEndpointSupervisorDependencies, 'readLocalNetwork' | 'onNetworkMoved'>
@@ -71,7 +73,12 @@ export function createSupervisorNudgeRouter(args: {
     scheduleDirectProbe: () => args.directProbe().schedule(0),
     readLocalNetwork: args.dependencies.readLocalNetwork,
     onNetworkChange: () => void args.directGrace().refreshLastGoodPath(),
-    onNetworkMoved: args.dependencies.onNetworkMoved,
+    onNetworkMoved: () => {
+      args.dependencies.onNetworkMoved?.()
+      if (args.isForeground()) {
+        args.directGrace().onNetworkMoved(args.abortPendingRelay)
+      }
+    },
     onLocalNetworkArrival: () => args.directProbe().arrive()
   })
 }

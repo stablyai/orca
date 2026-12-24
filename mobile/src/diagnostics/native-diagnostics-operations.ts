@@ -1,7 +1,6 @@
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import type { HostProfile } from '../host-catalog/host-profile'
-import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'
 import { connectionLogStore } from './connection/persisted-connection-log-store'
 import {
   readConnectionDiagnosticsSnapshot,
@@ -43,10 +42,7 @@ function readRelayCredentialForReport(hostId: string): Promise<MobileRelayCreden
 
 export function createNativeDiagnosticsOperations(
   host: HostProfile | null,
-  context: Pick<
-    RpcClientContextValue,
-    'getState' | 'getReconnectAttempt' | 'getLastConnectedAt' | 'getActivePath' | 'getPendingPath'
-  >,
+  context: Parameters<typeof readConnectionDiagnosticsSnapshot>[0],
   liveDesktopAppVersion?: string | null
 ): DiagnosticsDeviceOperations {
   const versionConnectedAt =
@@ -69,7 +65,7 @@ export function createNativeDiagnosticsOperations(
       return {
         report: buildConnectionDiagnosticsReport({
           hostName: host.name,
-          endpoint: host.endpoint,
+          endpoint: snapshot.activeEndpoint ?? host.endpoint,
           state: snapshot.state,
           reconnectAttempts: snapshot.reconnectAttempts,
           lastConnectedAt: snapshot.lastConnectedAt,

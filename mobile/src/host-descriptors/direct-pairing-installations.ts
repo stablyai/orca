@@ -3,7 +3,7 @@
 // the pairing live, so the phone uses one route per server. A pairing the host refused stops counting, so
 // its relayed copy shows again.
 import { useSyncExternalStore } from 'react'
-import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { pairingReachesOffLan } from '../transport/hosts/host-direct-routes'
 import type { HostProfile } from '../host-catalog/host-profile'
 
 export type DirectPairing = {
@@ -83,7 +83,10 @@ function clearHostStale(hostId: string): boolean {
 }
 
 export function seedHostInstallations(
-  hosts: readonly Pick<HostProfile, 'id' | 'lastKnownInstallationId' | 'endpoint' | 'relay'>[]
+  hosts: readonly Pick<
+    HostProfile,
+    'id' | 'lastKnownInstallationId' | 'endpoint' | 'directEndpointOrigin' | 'relay'
+  >[]
 ): void {
   let dirty = false
   for (const host of hosts) {
@@ -91,10 +94,7 @@ export function seedHostInstallations(
       relayRoutedHosts.add(host.id)
       dirty = clearHostStale(host.id) || dirty
     }
-    if (
-      (host.relay !== undefined || isTailscaleEndpoint(host.endpoint)) &&
-      !offLanHosts.has(host.id)
-    ) {
+    if (!offLanHosts.has(host.id) && pairingReachesOffLan(host)) {
       offLanHosts.add(host.id)
       dirty = true
     }
@@ -196,7 +196,6 @@ export function setHostPairingRefused(hostId: string, refused: boolean): void {
   }
 }
 
-/** Whether the host's pairing reaches it off its own network: through Orca Relay or Tailscale. */
 export function setHostReachesOffLan(hostId: string, reaches: boolean): void {
   if (offLanHosts.has(hostId) !== reaches) {
     if (reaches) {

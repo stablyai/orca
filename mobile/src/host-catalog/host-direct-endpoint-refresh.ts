@@ -1,9 +1,23 @@
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isLocalNetworkEndpoint } from '../transport/hosts/host-direct-routes'
 import type { StoredHostProfile } from './host-profile'
 
 const NO_CANDIDATES: readonly string[] = []
 
 export type HostDirectEndpointFields = Pick<StoredHostProfile, 'endpoint' | 'directEndpointOrigin'>
+
+export function advertisedLanEndpoints(
+  endpoints: readonly string[],
+  previous: string | null
+): string[] {
+  const candidates = [...new Set(endpoints)].filter(isLocalNetworkEndpoint)
+  if (!previous) {
+    return candidates
+  }
+  return candidates.includes(previous)
+    ? [previous, ...candidates.filter((address) => address !== previous)]
+    : nearestFirst(previous, candidates)
+}
 
 /** A saved endpoint becomes the desktop's to move once the desktop lists it as one of its own addresses. */
 export function directEndpointListedByHost(

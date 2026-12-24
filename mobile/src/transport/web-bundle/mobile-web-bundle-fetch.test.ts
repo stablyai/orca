@@ -4,6 +4,8 @@ import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bund
 import { createFakeGenerationFileSystem } from '../../mobile-web-shell/generations/generation-file-system-fake'
 import { createGenerationStore } from '../../mobile-web-shell/generations/generation-store'
 import { deriveHostCacheKey } from '../../mobile-web-shell/generations/host-cache-key'
+import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
 
@@ -137,6 +139,31 @@ async function refusalOf(failed: Promise<unknown>): Promise<string | null> {
 }
 
 describe('fetchMobileWebBundle', () => {
+  it.each(['mobileWeb.bundle.manifest', 'mobileWeb.bundle.chunk'])(
+    'finishes the same verified download when a cutover interrupts %s',
+    async (interrupted) => {
+      const { client: lan } = bundleHost({ 'index.html': 'orca' })
+      const gateway: RpcClient = {
+        ...lan,
+        async sendRequest(method, params, options) {
+          if (method !== interrupted) {
+            return lan.sendRequest(method, params, options)
+          }
+          await logical.migrateTo(lan, 'lan')
+          throw markRpcDeliveryUnknown(new Error('Connection closed'))
+        }
+      }
+      const logical = createStableLogicalRpcClient(gateway, 'fallback')
+      try {
+        const fetched = await fetchMobileWebBundle({ client: logical })
+        expect(fetched.assets.get('index.html')).toEqual(bytesOf('orca'))
+        expect(fetched.totalBytes).toBe(4)
+      } finally {
+        logical.close()
+      }
+    }
+  )
+
   it('fails when a reassembled asset does not hash to the manifest entry', async () => {
     const host = bundleHost(
       { 'index.html': 'abcdef' },

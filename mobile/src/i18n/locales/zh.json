@@ -2513,6 +2513,8 @@
     },
     "connectionPathLabel": {
       "directLan": "直连 · LAN",
+      "directCustom": "直连 · 自建网关",
+      "directViaCustom": "通过自建网关直连",
       "directTailscale": "直连 · Tailscale",
       "directViaLan": "通过 LAN 直连",
       "directViaTailscale": "通过 Tailscale 直连"
@@ -2695,6 +2697,7 @@
       "livenessTimeout": "{{path}} 停止响应已认证的健康检查。",
       "livenessTimeoutNextStep": "Orca 已关闭失效会话并开始恢复。",
       "noActionNeeded": "无需操作。",
+      "pathGatewayDirect": "自建网关/直连",
       "pathLanDirect": "局域网/直连",
       "pathTailscaleDirect": "Tailscale/直连",
       "relayCredentialRefused": "Relay 拒绝了此设备的 Relay 凭据（关闭代码 {{code}}）。",

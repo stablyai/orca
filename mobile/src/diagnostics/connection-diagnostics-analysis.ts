@@ -116,8 +116,7 @@ function diagnoseFailure(
   if (/liveness-timeout|liveness timeout|connection health check failed/i.test(evidence)) {
     const relayLiveness = failure?.code === 'liveness-timeout' && failure.path === 'relay'
     const structuredDirectLiveness =
-      failure?.code === 'liveness-timeout' &&
-      (failure.path === 'lan' || failure.path === 'tailscale')
+      failure?.code === 'liveness-timeout' && failure.path !== undefined && failure.path !== 'relay'
     const path =
       relayLiveness || (!structuredDirectLiveness && args.activePath === 'relay')
         ? 'Relay'
@@ -302,6 +301,9 @@ function formatDelay(ms: number): string {
 function formatPath(path: MobileConnectionDiagnosticPath, t: Translate): string {
   if (path === 'relay') {
     return 'Relay'
+  }
+  if (path === 'fallback') {
+    return t('diagnostics.analysis.pathGatewayDirect', 'Gateway/direct')
   }
   return path === 'tailscale'
     ? t('diagnostics.analysis.pathTailscaleDirect', 'Tailscale/direct')

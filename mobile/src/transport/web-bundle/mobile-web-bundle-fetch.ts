@@ -1,6 +1,9 @@
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto'
 import { PrioritySemaphore } from '../../../../src/shared/concurrency/priority-semaphore'
-import { mobileWebBundleManifestRead } from './mobile-web-bundle-operations'
+import {
+  fetchMobileWebBundleManifest,
+  readBundleAcrossCutover
+} from './mobile-web-bundle-operations'
 import {
   shellDownloadedAssets,
   type MobileWebBundleAssetRead,
@@ -10,7 +13,6 @@ import {
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
-import { runRpcOperation } from '../rpc/rpc-operation'
 import {
   mobileWebBundleWindowReader,
   type MobileWebBundleWindowReader
@@ -88,8 +90,7 @@ export async function fetchMobileWebBundle(args: {
   const startedAt = Date.now()
   const stopped = new AbortController()
   throwIfCallerAborted(args.signal)
-  const opened =
-    args.opened ?? (await runRpcOperation(args.client, mobileWebBundleManifestRead, null))
+  const opened = args.opened ?? (await fetchMobileWebBundleManifest(args.client, args.signal))
   throwIfCallerAborted(args.signal)
   const manifest = opened.manifest
   const reader = mobileWebBundleWindowReader(args.client, opened)
@@ -152,9 +153,12 @@ export async function fetchMobileWebBundle(args: {
   const readWindow = async (asset: AssetReassembly, offset: number): Promise<void> => {
     // Reserve on the first admitted read so a burst of replies needn't allocate the whole file.
     asset.whole ??= new Uint8Array(asset.stream.byteLength)
-    const reply = await reader.read(
-      { buildId: manifest.buildId, path: asset.entry.path, offset },
-      { timeoutMs: WINDOW_READ_BACKSTOP_MS }
+    const window = { buildId: manifest.buildId, path: asset.entry.path, offset }
+    const reply = await readBundleAcrossCutover(
+      args.client,
+      () => reader.read(window, { timeoutMs: WINDOW_READ_BACKSTOP_MS }),
+      args.signal,
+      stopped.signal
     )
     // Any reply is connection activity, even one this fetch no longer wants; fetches waiting for its slot count on it.
     connection.lastWindowAt = Date.now()
