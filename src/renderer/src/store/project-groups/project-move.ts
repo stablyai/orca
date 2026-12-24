@@ -20,12 +20,7 @@ import {
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-
-function notifyProjectMoveFailed(error?: unknown): void {
-  toast.error(translate('auto.store.slices.repos.moveProjectFailed', 'Could not move project'), {
-    description: readIpcErrorMessage(error)
-  })
-}
+import { notifyProjectMoveFailed } from './project-move-failure-toast'
 
 export function createProjectMove(
   set: Parameters<StateCreator<AppState>>[0],
@@ -159,7 +154,7 @@ export function createProjectMove(
       return true
     } catch (err) {
       console.error('Failed to move repo to group:', err)
-      return fail(() => notifyProjectMoveFailed(err))
+      return fail(() => notifyProjectMoveFailed(readIpcErrorMessage(err)))
     }
   })
 }

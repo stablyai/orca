@@ -26,6 +26,7 @@ import {
 import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 type PRWorkItemReadOptions = { includeChecksSummary?: boolean; rejectOnFailure?: boolean }
 
@@ -268,7 +269,7 @@ export async function fetchPullRequestWorkItemFromCandidates(
         readOptions
       )
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       const classification = classifyGhError(message).type
       if (classification === 'permission_denied') {
         denied = err

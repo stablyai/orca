@@ -1887,12 +1887,7 @@
         "modifierOnly": "請按下一般按鍵，不要只按修飾鍵。",
         "invalidBindingValue": "請使用字串、字串陣列、null 或 false。",
         "stringArrayRequired": "請使用字串陣列。",
-        "fileNotObject": "鍵繫結檔案必須包含 JSON 物件。",
-        "digitIndex": "請選擇 1–9 的數字鍵搭配修飾鍵，例如 Cmd+1 或 Ctrl+1。",
-        "exampleChord": "請使用 Ctrl+Shift+P 或 Cmd+K 這類快速鍵。",
-        "modOrPlatform": "請使用 Mod 或特定平台的修飾鍵，不要同時使用兩者。",
-        "needModifier": "請至少包含一個修飾鍵。",
-        "needNonModifier": "請按下一般按鍵，不要只按修飾鍵。"
+        "fileNotObject": "鍵繫結檔案必須包含 JSON 物件。"
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} 必須是物件。",
@@ -1903,18 +1898,6 @@
         "conflictingOverrides": "已忽略有衝突的自訂快速鍵：{{actions}}。",
         "readFailed": "無法讀取鍵繫結檔案：{{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "新增 {{agent}} 分頁",
-          "newAgent": "新增代理程式分頁（預設代理程式）"
-        }
-      },
-      "filters": {
-        "all": "全部",
-        "modified": "已修改",
-        "conflicts": "衝突"
-      },
-      "conflict": "{{binding}} 與 {{titles}} 衝突。",
       "dashboardOff": "儀表板未啟用",
       "groups": {
         "agents": "代理程式",
@@ -2128,7 +2111,6 @@
         "notInstalled": "未安裝 Orca"
       },
       "noGitHubBots": "GitHub 上還沒有 bots",
-      "connectorPeopleCount": "{{count}} 人有權存取",
       "tidyUp": {
         "readChats_other": "讀取了 {{count}} 則聊天",
         "took": "耗時 {{value}} 分鐘",
@@ -2349,7 +2331,6 @@
       "addConnector": "新增連接器",
       "connectorRequests": "{{count}} 個請求",
       "connectorRequests_other": "{{count}} 個請求",
-      "connectorOnlyYou": "僅你自己",
       "memorySource": "來自 {{source}}",
       "memoryAlreadySaved": "這條已經在記憶裡了",
       "memoryNoFact": "請先輸入一些文字",
@@ -4055,20 +4036,6 @@
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI 在 PATH 上尚不可見",
-              "e99d7dc36f": "Orca CLI 註冊需要注意",
-              "2db0bd7515": "Orca CLI 註冊不可用",
-              "8d6eedf97e": "無法在 PATH 中註冊 Orca CLI。",
-              "0f116999f1": "設定前，請重新啟動 shell，或將 Orca CLI 目錄新增至 PATH。",
-              "15cbedc3e3": "在執行代理程式技能設定之前安裝 Orca CLI。",
-              "windowsPathUnknown": "Orca 無法檢查你的 Windows 使用者 PATH",
-              "refreshCliRegistration": "請重新整理 CLI 註冊狀態後重試。"
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -4162,9 +4129,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "檔案總管",
-              "8247848395": "檔案管理員",
-              "85cc2c844c": "在 {{name}} 中開啟",
-              "57b632c0bd": "開啟於 "
+              "8247848395": "檔案管理員"
             }
           }
         }
@@ -4824,10 +4789,6 @@
       "updateCheckClickOptions": {
         "releaseHint": "按住 {{rcKey}} 並點一下可檢查最新候選版本（RC），按住 {{perfKey}} 並點一下可檢查最新效能測試版。",
         "localMacBuildHint": "按住 ⌥ 並點一下可選擇本機的 macOS 版本。"
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "請核准系統提示，以便技能設定使用 Orca CLI 命令。",
-        "registrationToastTitle": "Orca 需要將 CLI 註冊至 PATH。"
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "網頁用戶端的浮動工作區無法使用受管理的瀏覽器分頁。",
@@ -5757,7 +5718,6 @@
         "activityMidReply": "中斷前正在回覆",
         "activitySubagentOne": "子代理程式執行中：{{value0}}",
         "activityMonitorOne": "正在監控：{{value0}}",
-        "workspaceSelectedCount": "{{value0}}/{{value1}}",
         "collapseNode": "收合 {{value0}}",
         "expandNode": "展開 {{value0}}",
         "activitySubagentCount_other": "{{count}} 個子代理程式正在執行",
@@ -10148,7 +10108,6 @@
           "runtimeHostProject": "{{hostName}} 上的專案"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "無法保持外部工作樹隱藏。請重試。",
           "b7e4d1a062": "無法匯入外部工作樹。請重試。",
           "c94f0b3a15": "無法永久隱藏外部工作樹。請重試。"
         },
@@ -10509,9 +10468,6 @@
           "inProgress": "進行中",
           "inReview": "審查中",
           "done": "已完成"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "在「{{status}}」中新增工作區"
         },
         "AddProjectMenu": {
           "changeProjectHost": "專案主機：{{host}}",
@@ -11941,11 +11897,6 @@
           "d2e00809e4": "切換",
           "05e0fc3ebf": "切換到",
           "b2290ed203": "Orca 會聚焦此主機並載入其專案。其他主機上的現有終端機和瀏覽器分頁會保持執行。",
-          "9a91c4a0eb": "相容",
-          "86ed75bec8": "更新伺服器",
-          "62ac182a27": "更新用戶端",
-          "c8791efc45": "狀態不可用",
-          "5120beaac6": "正在檢查…",
           "b07070ed3c": "未連線至任何伺服器",
           "99ac81fb43": "切換到 {{value0}}。",
           "b5b5114cb0": "已移除 {{value0}}。",
@@ -14587,10 +14538,7 @@
           "modeTitle": "保持電腦處於喚醒狀態",
           "modeDescriptionWindows": "代理程式模式會在代理程式工作時防止睡眠。合蓋時的行為由電源設定控制。",
           "modeDescriptionMac": "代理程式模式會在代理程式工作時防止閒置睡眠。請保持上蓋開啟。",
-          "modeDescriptionDefault": "代理程式模式會在代理程式工作時防止睡眠；若電源設定允許，合蓋時也會保持喚醒。",
-          "lidNoteWindows": "合蓋行為遵循該裝置的電源設定。",
-          "lidNoteMac": "合上蓋子仍會使此 Mac 進入睡眠。",
-          "lidNoteDefault": "若電源設定允許，Orca 會要求此裝置在合蓋時保持喚醒。"
+          "modeDescriptionDefault": "代理程式模式會在代理程式工作時防止睡眠；若電源設定允許，合蓋時也會保持喚醒。"
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "代理程式狀態鉤子",
@@ -17289,7 +17237,6 @@
             "286dbda4d6": "重試",
             "476b77745b": "變更基礎參考",
             "ed34038d0d": "重新整理分支比較",
-            "493f963029": "變更基準參照",
             "a9bf7c171a": "提交失敗",
             "011f9713fc": "提交被阻止",
             "cc199ccc5f": "更多提交和遠端操作",
@@ -17470,8 +17417,6 @@
             "compareBaseCommitsBehind_other": "落後 {{ref}} {{count}} 個提交",
             "branchFilesChangedVsBase_other": "與 {{ref}} 相比，{{count}} 個檔案已變更",
             "noteCount_other": "{{count}} 則筆記",
-            "comparingAgainstRef": "正在與 {{ref}} 比較",
-            "commitsAheadShort_other": "領先 {{count}} 個",
             "unresolvedConflictOfKind": "未解決的衝突（{{kind}}）",
             "unresolvedConflict": "未解決的衝突",
             "locallyResolvedConflictOfKind": "已在本機解決的衝突（{{kind}}）",
@@ -17547,7 +17492,6 @@
             "compareBaseCommitsBehind_one": "落後 {{ref}} {{count}} 個提交",
             "branchFilesChangedVsBase_one": "與 {{ref}} 相比，{{count}} 個檔案已變更",
             "noteCount_one": "{{count}} 則筆記",
-            "commitsAheadShort_one": "領先 {{count}} 個",
             "clearNotesFromWorkspace_one": "清除此工作區中的 {{count}} 則筆記？",
             "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
             "generateCommitFailed": "無法產生提交訊息",
@@ -18162,12 +18106,6 @@
                       "7a04c6f8b3": "自動產生"
                     }
                   }
-                }
-              },
-              "compare": {
-                "summary": {
-                  "commitsAhead_other": "領先 {{ref}} {{count}} 個提交",
-                  "commitsAhead_one": "領先 {{ref}} {{count}} 個提交"
                 }
               },
               "conflict": {
@@ -21430,7 +21368,7 @@
           "b11170a008": "無法儲存自動化。",
           "2a20596d6b": "自動化已儲存。",
           "244727e655": "自動化已更新。",
-          "moved": "自動化已移至 {host}。",
+          "moved": "自動化已移至 {{host}}。",
           "moveOriginalKept": "已在 {host} 上建立，但無法刪除原有自動化。請在原主機上刪除它。",
           "moveOriginalUnverified": "已在 {host} 上建立，但無法確認是否刪除了原有自動化。重試前請檢查原主機。",
           "32534e7c9c": "儲存前選擇一個可用的工作區。",
@@ -21697,8 +21635,8 @@
           "orphan": "沒有主機的自動化無法容納新的自動化。請選擇要在其上建立此自動化的主機。",
           "unavailable": "該主機尚無法容納新的自動化。請選擇另一台主機來建立它。",
           "projectUnavailable": "儲存前，請在此主機上選擇可用的專案。",
-          "stale": "此表單開啟時，{host} 已變更。儲存前再次選擇。",
-          "projectStale": "表單開啟期間，{host} 已變更。儲存前，請重新選擇專案。",
+          "stale": "此表單開啟時，{{host}} 已變更。儲存前再次選擇。",
+          "projectStale": "表單開啟期間，{{host}} 已變更。儲存前，請重新選擇專案。",
           "projectMismatch": "該專案不在 {host} 上。請選擇該主機上的專案，或選擇另一台主機。",
           "noProjects": "{host} 尚未設定專案。請在該主機新增專案，或選擇其他主機。",
           "updateRequired": "更新 {hosts} 上的 Orca 伺服器以在其中儲存自動化。",
@@ -22324,8 +22262,7 @@
         },
         "PluginListRow": {
           "official": "官方"
-        },
-        "PluginListGroup": {}
+        }
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -25734,6 +25671,8 @@
           "noWorkspaces": "未找到工作區。",
           "fallbackRepository": "一個存放庫",
           "gitListFailed": "Git 無法列出工作樹",
+          "sharedReasonWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
+          "sharedReasonWithMore_one": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsCount_other": "無法檢查 {{count}} 個存放庫（{{names}}）。部分工作區可能未顯示。請重新整理後再試一次。",
           "readyCount_other": "找到 {{count}} 個工作區。",
@@ -29257,7 +29196,7 @@
       "rateLimitedInMinutesSignedOut_other": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。",
       "teamUpdatePolicy": "你的團隊管理 Orca 更新。",
       "automaticInstallCheckpointFailed": "Orca 無法在重新啟動前儲存目前的視窗。請再次嘗試安裝更新。",
-      "automaticInstallTerminalBusy": "重新啟動會結束部分終端機工作階段。Orca 會在之後檢查更新時重試。",
+      "automaticInstallTerminalBusy": "現在重新啟動會中斷進行中的工作。Orca 會在之後檢查更新時重試。",
       "macStagingTimeout": "macOS 仍在準備更新。如果此狀態持續，請結束並重新開啟 Orca。",
       "rateLimitedInMinutes_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試。",
       "rateLimitedInMinutesSignedOut_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。",
@@ -30959,6 +30898,7 @@
       "noIosSimulators": "找不到 iOS 模擬器。請在 Xcode Settings > Platforms 中新增一個。",
       "simctlUnavailable": "無法使用 xcrun simctl。",
       "simulatorToolsUnavailable": "無法使用 Xcode Simulator 工具。請安裝完整版 Xcode，開啟一次，然後使用 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 選取它。",
+      "requiresMacos14": "iOS 模擬器需要 macOS 14 或更新版本。",
       "requiresMacosXcode": "iOS 模擬器需要已安裝 Xcode Command Line Tools 的 macOS。",
       "simulatorNotFound": "找不到模擬器 {{udid}}。請透過 Xcode > Window > Devices and Simulators 建立一個。",
       "serveSimUnavailable": "無法使用 serve-sim。",
@@ -30973,7 +30913,9 @@
       "avdBootTimeout": "AVD「{{avdName}}」未在時限內完成啟動。",
       "avdExitedBeforeBoot": "AVD「{{avdName}}」在完成啟動前已停止：{{detail}}",
       "scrcpyDownloadFailed": "無法下載 scrcpy 伺服器：{{detail}}",
-      "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。"
+      "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。",
+      "simulatorNotResponding": "模擬器已停止回應（simctl {{command}} 逾時）。請重新啟動模擬器，然後再試一次。",
+      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。"
     },
     "pane": {
       "listDevicesFailed": "無法列出模擬器裝置。",
@@ -31001,6 +30943,9 @@
       "missingOnServer": "已儲存的裝置不在 {{host}} 上了。請選擇其他裝置。",
       "firstUseOnServer": "請選擇你的第一個裝置。Orca 會記住你在 {{host}} 上成功選擇的裝置。"
     },
+    "menu": {
+      "chooseDevice": "選擇模擬器裝置…"
+    },
     "picker": {
       "choose": "選擇模擬器",
       "search": "搜尋裝置…",
@@ -31021,6 +30966,34 @@
       "keywordClipboard": "剪貼簿",
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "請更新 {{host}} 上的 Orca 以使用此功能。",
+      "updateOrca": "請重新啟動 Orca 以使用此功能。"
+    },
+    "actions": {
+      "more": "更多操作",
+      "shake": "搖動",
+      "screenshot": "擷取螢幕畫面",
+      "openUrl": "開啟 URL…",
+      "shakeFailed": "無法搖動裝置。",
+      "screenshotFailed": "無法擷取螢幕畫面。",
+      "openUrlFailed": "無法開啟連結。",
+      "failed": "裝置沒有回應，請再試一次。",
+      "back": "返回",
+      "recentApps": "最近使用的應用程式",
+      "rotateLeft": "向左旋轉",
+      "rotateRight": "向右旋轉",
+      "volumeUp": "調高音量",
+      "volumeDown": "調低音量",
+      "power": "電源鍵（鎖定或喚醒）"
+    },
+    "openUrl": {
+      "label": "網頁連結或深層連結",
+      "submit": "開啟",
+      "recent": "最近的連結",
+      "clearRecent": "清除",
+      "invalid": "請輸入不含空格的完整連結，例如 https://example.com 或 myapp://path。"
     }
   },
   "ephemeralVm": {

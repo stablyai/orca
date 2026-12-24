@@ -56,8 +56,7 @@ function stopApprovalKey(home: CodexHookHome, groupIndex = 0): string {
     sourcePath: home.keySourcePaths[0],
     eventLabel: 'stop',
     groupIndex,
-    handlerIndex: 0,
-    command: ''
+    handlerIndex: 0
   })
 }
 
