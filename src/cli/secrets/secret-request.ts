@@ -15,7 +15,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { toWslCallerPath } from '../hosts/wsl-caller-distro'
+import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { refuseForwardedShell } from '../slack/slack-action-files'
 import { prepareLaunch, runWithSecret } from './secret-request-launch'
 
@@ -133,6 +133,13 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
         "The command after -- runs here, but this reaches another machine's Orca, which saves the answer there. Run it in a terminal on that machine, or drop the command to only save the answer there."
       )
     }
+    if (command.length > 0 && getWslCallerDistro()) {
+      // This Windows CLI would resolve and run a Windows program, not the one the WSL shell names.
+      throw new RuntimeClientError(
+        'invalid_environment',
+        "The command after -- would run as a Windows program, not in your WSL shell. Drop the command to get the answer's file, or run it from a Windows terminal."
+      )
+    }
     if (command.length > 0) {
       refuseForwardedShell(
         "This shell forwards orca to another machine, so the command after -- can't run where you are. Run it from a shell on the machine that runs Orca."
@@ -169,8 +176,8 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     if (!launch) {
-      // As a WSL caller opens it, like Slack's file hand-off.
-      const file = toWslCallerPath(outcome.file)
+      // As a WSL caller opens it, like Slack's file hand-off; a remote host's path names its own disk.
+      const file = client.isRemote ? outcome.file : toWslCallerPath(outcome.file)
       if (json) {
         console.log(JSON.stringify({ name, state: 'provided', file }))
       } else {

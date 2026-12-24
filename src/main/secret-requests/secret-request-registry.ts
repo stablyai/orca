@@ -265,10 +265,12 @@ export class SecretRequestRegistry {
     return (this.wrongAnswers.get(name) ?? []).filter((at) => at > since)
   }
 
-  /** One open verify request per name, and none after too many wrong answers for it. */
+  /** One open verify request per name, and none after too many wrong answers for it. A cancelled
+   *  request still comparing counts as open, so its answer is counted before another is admitted. */
   private admitVerify(name: string): void {
     const open = [...this.entries.values()].some(
-      (entry) => entry.outcome === null && entry.card.verify && entry.card.name === name
+      (entry) =>
+        (entry.outcome === null || entry.answering) && entry.card.verify && entry.card.name === name
     )
     if (open) {
       throw new Error('secret_verify_open')

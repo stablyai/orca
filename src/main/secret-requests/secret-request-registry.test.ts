@@ -101,6 +101,8 @@ describe('SecretRequestRegistry', () => {
       const { requestId, claim } = ask()
       const checking = registry.respond(requestId, { decision: 'provide', value: 'guess' })
       registry.cancel(requestId, claim)
+      // Reopening while the cancelled comparison runs would admit answers past the limit.
+      expect(ask).toThrow('secret_verify_open')
       answer(false)
       await checking
     }
