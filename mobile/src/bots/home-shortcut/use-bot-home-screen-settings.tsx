@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { SettingsFeature } from '../MobileBotSettingsRoot'
@@ -11,16 +12,25 @@ export function useBotHomeScreenSettings(
   const t = useMobileTranslation()
   const { bot, hostKey } = props.routeBot
   const add = useAddBotToHomeScreen(hostKey)
+  const adding = useRef(false)
   if (!add) {
     return { rows: [], page: null }
   }
   const onPress = () => {
-    void add(bot.id).catch(() =>
-      props.showToast(
-        t('bots.settings.addToHomeScreenFailed', 'Couldn’t add to Home Screen. Try again.'),
-        1800
+    if (adding.current) {
+      return
+    }
+    adding.current = true
+    void add(bot.id)
+      .catch(() =>
+        props.showToast(
+          t('bots.settings.addToHomeScreenFailed', 'Couldn’t add to Home Screen. Try again.'),
+          1800
+        )
       )
-    )
+      .finally(() => {
+        adding.current = false
+      })
   }
   return {
     rows: [

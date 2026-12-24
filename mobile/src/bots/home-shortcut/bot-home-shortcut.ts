@@ -5,7 +5,7 @@ import {
   type HomeShortcutIcon,
   type HomeShortcutLayer
 } from '../../../modules/orca-home-shortcuts/src/index'
-import { isUploadAvatar } from '../../../../src/shared/bot-avatar'
+import { isUploadAvatar, parseBotAvatar } from '../../../../src/shared/bot-avatar'
 import { formatBotDeepLink } from '../../../../src/shared/bot-deep-link'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
@@ -16,10 +16,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { loadHostCatalog } from '../../host-catalog/host-store'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
+import { decodeHostStatusReply, readHostStatusReply } from '../../query/host-status-query'
 import { paletteForScheme } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import {
+  relaysToServers,
+  scopeRpcClientToExecutionHost
+} from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { hostBotsKey, readHostBots } from '../host-bots-read'
 import { botAvatarRead, type PhoneBot } from '../host-bots-operations'
@@ -33,8 +38,13 @@ import {
 
 const WHOLE_FACE = { left: 0, top: 0, width: 1, height: 1 }
 
+// A refresh that read its bot before the latest pin must not redraw over it.
+let pinRequests = 0
+
 function lookOf(bot: PhoneBot): string {
-  return JSON.stringify([bot.name, bot.avatar, bot.avatarColor ?? null, bot.avatarOutfit ?? null])
+  // A picture this app can't draw counts as none, so an app update that can draw it redraws the icon.
+  const avatar = parseBotAvatar(bot.avatar) ? bot.avatar : null
+  return JSON.stringify([bot.name, avatar, bot.avatarColor ?? null, bot.avatarOutfit ?? null])
 }
 
 function bundled(source: ImageSourcePropType, place = WHOLE_FACE): HomeShortcutLayer {
@@ -57,7 +67,7 @@ async function readUploadedPicture(client: RpcClient, botId: string): Promise<st
 }
 
 /** The bot's face as `MobileBotAvatar` draws it, in dark: a pinned icon can't follow the app's theme. */
-async function iconOf(client: RpcClient, bot: PhoneBot): Promise<HomeShortcutIcon> {
+function iconOf(bot: PhoneBot, png: string | null): HomeShortcutIcon {
   const colors = paletteForScheme('dark')
   const avatar = mobileBotAvatarSource(bot)
   if (avatar.kind === 'mascot') {
@@ -76,7 +86,6 @@ async function iconOf(client: RpcClient, bot: PhoneBot): Promise<HomeShortcutIco
     }
     return { background: color, layers }
   }
-  const png = isUploadAvatar(bot.avatar) ? await readUploadedPicture(client, bot.id) : null
   return png
     ? {
         background: colors.bgRaised,
@@ -95,10 +104,14 @@ export type BotShortcutHost = { pairedHostId: string; executionHost: ExecutionHo
 type HostBots = { client: RpcClient; bots: readonly PhoneBot[] }
 
 async function readBots(client: RpcClient, host: BotShortcutHost): Promise<HostBots | null> {
-  const scoped =
-    host.executionHost === LOCAL_EXECUTION_HOST_ID
-      ? client
-      : scopeRpcClientToExecutionHost(client, host.executionHost)
+  const local = host.executionHost === LOCAL_EXECUTION_HOST_ID
+  if (!local) {
+    const status = decodeHostStatusReply(await readHostStatusReply(client))?.status
+    if (!relaysToServers(client, status?.capabilities ?? [])) {
+      return null
+    }
+  }
+  const scoped = local ? client : scopeRpcClientToExecutionHost(client, host.executionHost)
   const read = await readHostBots(scoped, hostBotsKey(host.pairedHostId, host.executionHost))
   return read.kind === 'bots' ? { client: scoped, bots: read.bots } : null
 }
@@ -108,13 +121,16 @@ async function shortcutOf(
   host: BotShortcutHost,
   bot: PhoneBot
 ): Promise<HomeShortcut> {
+  const png = isUploadAvatar(bot.avatar) ? await readUploadedPicture(client, bot.id) : null
+  // An upload the computer couldn't read is drawn, and remembered, as none: the next refresh retries.
+  const drawn = isUploadAvatar(bot.avatar) && !png ? { ...bot, avatar: null } : bot
   return {
     ...host,
     id: bot.id,
-    look: lookOf(bot),
+    look: lookOf(drawn),
     label: bot.name,
     url: formatBotDeepLink({ botId: bot.id }),
-    icon: await iconOf(client, bot)
+    icon: iconOf(drawn, png)
   }
 }
 
@@ -137,30 +153,47 @@ export async function pinBotShortcut(
   if (!read || !bot) {
     throw new Error('the computer does not list this bot')
   }
-  return OrcaHomeShortcuts.requestPin(await shortcutOf(read.client, host, bot))
+  const shortcut = await shortcutOf(read.client, host, bot)
+  pinRequests++
+  return OrcaHomeShortcuts.requestPin(shortcut)
 }
+
+const warnNotUpdated = (error: unknown) =>
+  console.warn('[bot-home-shortcut] could not update a pinned bot', error)
 
 /** Redraws the bots pinned from this paired computer, or a server it relays, whose name or picture
  *  changed. Reads nothing without one, and leaves a deleted bot's icon: its link says it is gone. */
 export async function refreshBotShortcuts(client: RpcClient, pairedHostId: string): Promise<void> {
-  if (!OrcaHomeShortcuts) {
+  const allPinned = (await OrcaHomeShortcuts?.pinned()) ?? []
+  if (!OrcaHomeShortcuts || allPinned.length === 0) {
     return
   }
-  const pinned = (await OrcaHomeShortcuts.pinned()).filter(
-    (shortcut) => shortcut.pairedHostId === pairedHostId
+  // A computer removed and paired again has a new id, so a removed one's icons go to whichever lists the bot.
+  const paired = new Set((await loadHostCatalog()).map(({ id }) => id))
+  const pinned = allPinned.filter(
+    (shortcut) => shortcut.pairedHostId === pairedHostId || !paired.has(shortcut.pairedHostId)
   )
+  const pinsBefore = pinRequests
   for (const executionHost of new Set(pinned.map((shortcut) => shortcut.executionHost))) {
     const host = { pairedHostId, executionHost }
-    const read = await readBots(client, host)
+    const read = await readBots(client, host).catch(warnNotUpdated)
     for (const shortcut of pinned) {
       const bot = read?.bots.find(({ id }) => id === shortcut.id)
-      if (
-        read &&
-        bot &&
-        shortcut.executionHost === executionHost &&
-        shortcut.look !== lookOf(bot)
-      ) {
-        await OrcaHomeShortcuts.update(await shortcutOf(read.client, host, bot))
+      const isCurrent = (look: string) =>
+        look === shortcut.look && shortcut.pairedHostId === pairedHostId
+      if (!read || !bot || shortcut.executionHost !== executionHost || isCurrent(lookOf(bot))) {
+        continue
+      }
+      try {
+        const next = await shortcutOf(read.client, host, bot)
+        if (pinsBefore !== pinRequests) {
+          return
+        }
+        if (!isCurrent(next.look)) {
+          await OrcaHomeShortcuts.update(next)
+        }
+      } catch (error) {
+        warnNotUpdated(error)
       }
     }
   }
