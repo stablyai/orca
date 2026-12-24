@@ -10,6 +10,7 @@ import {
 } from '../providers/mobile-task-source-search-operations'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
+import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
@@ -37,6 +38,7 @@ export type TaskListReadInput = Pick<
   | 'fetchGitHubItemsPage'
   | 'jiraConnection'
   | 'linearOrderBy'
+  | 'linearTeams'
   | 'provider'
   | 'selectedLinearTeamIds'
   | 'selectedLinearWorkspaceId'
@@ -51,17 +53,28 @@ export type TaskListReadInput = Pick<
   wakeWslDistro?: TasksWslWake
 }
 
+/** Undefined without a narrowing the host can apply; the phone still drops other teams' rows. */
+function linearTeamIdsForHost(input: TaskListReadInput): string[] | undefined {
+  const { linearFilter, linearTeams, selectedLinearTeamIds: selected } = input
+  if (
+    linearFilter !== 'open' ||
+    selected.size === 0 ||
+    selected.size > LINEAR_ISSUE_LIST_MAX_TEAM_IDS
+  ) {
+    return undefined
+  }
+  const allTeams = linearTeams.length > 0 && linearTeams.every((team) => selected.has(team.id))
+  return allTeams ? undefined : [...selected]
+}
+
 async function readLinearIssueList(input: TaskListReadInput, signal: AbortSignal) {
-  const { client, linearFilter, selectedLinearTeamIds, selectedLinearWorkspaceId } = input
+  const { client, linearFilter, selectedLinearWorkspaceId } = input
   const params = {
     filter: linearFilter,
     limit: LINEAR_LIMIT,
     workspaceId: selectedLinearWorkspaceId ?? undefined
   }
-  const teamIds =
-    linearFilter === 'open' && selectedLinearTeamIds.size > 0
-      ? [...selectedLinearTeamIds]
-      : undefined
+  const teamIds = linearTeamIdsForHost(input)
   const reply = await linearAssignedIssueListRead.request(client, {
     ...params,
     ...(teamIds ? { teamIds } : {})
