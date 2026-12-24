@@ -1,12 +1,15 @@
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export const MOBILE_EMULATOR_SETTING_ANCHORS = {
   availability: 'mobile-emulator-availability',
   opening: 'mobile-emulator-opening',
   agentControl: 'mobile-emulator-agent-control',
-  androidClipboard: 'mobile-emulator-android-clipboard'
+  androidClipboard: 'mobile-emulator-android-clipboard',
+  iosClipboard: 'mobile-emulator-ios-clipboard'
 } as const
 
 export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
@@ -104,5 +107,26 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
       ['emulator.clipboard.keywordCopy', 'copy'],
       ['emulator.clipboard.keywordAndroid', 'android']
     ])
-  }
+  },
+  // Only the Mac app renders the row, so nothing else may offer it in search.
+  ...(getShortcutPlatform() === 'darwin' && !isWebClientLocation()
+    ? [
+        {
+          targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard,
+          title: translate(
+            'emulator.iosClipboard.label',
+            'Copy from iOS Simulator to this computer'
+          ),
+          description: translate(
+            'emulator.iosClipboard.searchDescription',
+            "Put text copied on an iOS simulator on this computer's clipboard."
+          ),
+          keywords: searchKeywords([
+            ['emulator.clipboard.keywordClipboard', 'clipboard'],
+            ['emulator.clipboard.keywordCopy', 'copy'],
+            ['emulator.iosClipboard.keywordIos', 'ios simulator']
+          ])
+        }
+      ]
+    : [])
 ])

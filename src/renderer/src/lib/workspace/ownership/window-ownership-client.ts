@@ -173,7 +173,7 @@ export function useCurrentWindowProjectScope(): ProjectWindowScope | undefined {
   return useMemo(() => currentWindowProjectScope(snapshot), [snapshot])
 }
 
-/** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
+/** True when main assigned a newly created workspace to a different window than this creator. */
 export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
   return (
     typeof ownerWindowKey === 'string' &&

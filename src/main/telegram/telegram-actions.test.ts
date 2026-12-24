@@ -582,7 +582,7 @@ describe('orca telegram actions via connector.act', () => {
       photo: [{ file_id: 'outsider_fid', file_unique_id: 'AQAD_101', width: 10, height: 10 }]
     })
     await route(102, SAM, 'Sam', {
-      caption: 'C'.repeat(1_200),
+      caption: 'C'.repeat(2_200),
       document: {
         file_id: 'big_fid',
         file_unique_id: 'AgAD_102',
@@ -599,7 +599,7 @@ describe('orca telegram actions via connector.act', () => {
     ).toEqual([
       `[image AQAD_100: photo-100.jpg, image/jpeg; \`orca telegram read ${ref100} --download AQAD_100\` saves it]`,
       '[image: photo-101.jpg, image/jpeg]',
-      `${'C'.repeat(999)}…\n\n[file: big.zip, application/octet-stream; over the 20 MB download limit]`
+      `${'C'.repeat(1_999)}…\n\n[file: big.zip, application/octet-stream; over the 20 MB download limit]`
     ])
     const dl = await act('read', ref100, { download: 'AQAD_100', stream: true })
     expect(dl).toMatchObject({
