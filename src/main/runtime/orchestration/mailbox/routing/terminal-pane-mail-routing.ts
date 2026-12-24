@@ -259,6 +259,13 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     this.orchestrationStructuredMailboxPointerDelivery.withdrawStale(mailboxes)
   }
 
+  /** Resolves once the cards a chat still held of mail moved to another mailbox are settled, so mail
+   *  they give back can be handed to its new owner. */
+  async settleMovedChatMail(mailboxes: readonly string[]): Promise<void> {
+    const delivery = this.orchestrationStructuredMailboxPointerDelivery
+    await Promise.all(mailboxes.map((mailbox) => delivery.deliverRestoredForHandle(mailbox)))
+  }
+
   /** Read current mailbox custody without settling a card or its reservation. */
   structuredChatMailOwed(
     sessionId: string,
