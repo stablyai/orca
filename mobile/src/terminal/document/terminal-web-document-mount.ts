@@ -1,3 +1,5 @@
+import { ImageAddon } from '@xterm/addon-image'
+import { buildInlineImageAddonOptions } from '../../../../src/renderer/src/lib/pane-manager/terminal-rendering/terminal-inline-image-options'
 import { Terminal } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -234,6 +236,8 @@ function startPageDocument(
         pageTextZoom(host.ownerDocument)
       )
     },
+    createImageAddon: () =>
+      new ImageAddon({ ...buildInlineImageAddonOptions(), sixelSupport: false }),
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>

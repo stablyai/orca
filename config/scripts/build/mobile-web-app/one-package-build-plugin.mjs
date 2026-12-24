@@ -121,8 +121,16 @@ export const packageBuildPlugin = {
     // An esbuild alias keeps one copy of Reanimated with the same module type in either import order.
     // Resolve up front so gesture-handler's try/catch can't hide a moved target on upgrade.
     const mobileRequire = createRequire(join(mobileDir, 'package.json'))
+    const formats = join(mobileDir, 'web-entry/terminal-image-formats.ts')
+    const decoder = join(mobileDir, 'web-entry/terminal-image-decoder.mjs')
+    build.onResolve({ filter: /^\.\/SixelHandler$/ }, () => ({ path: formats }))
     build.initialOptions.alias = {
       ...build.initialOptions.alias,
+      '@xterm/addon-image': '@xterm/addon-image/src/ImageAddon.ts',
+      common: join(mobileDir, 'node_modules/@xterm/xterm/src/common'),
+      'xterm-wasm-parts/lib/base64/Base64Decoder.wasm': decoder,
+      'xterm-wasm-parts/lib/qoi/QoiDecoder.wasm': formats,
+      'sixel/lib/Colors': formats,
       'react-native-reanimated/src/createAnimatedComponent/AnimatedComponent':
         mobileRequire.resolve(
           'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'

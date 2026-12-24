@@ -65,6 +65,9 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
       term.loadAddon(unicodeAddon)
       activateOrcaTerminalUnicodeProvider(term)
     }
+    if (scope.createImageAddon) {
+      term.loadAddon(scope.createImageAddon())
+    }
   } catch {}
   return term
 }

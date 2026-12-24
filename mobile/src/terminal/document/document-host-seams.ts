@@ -42,6 +42,7 @@ export type TerminalDocumentStart = {
 export type TerminalDocumentHostSeams = {
   postToHost: (message: Record<string, unknown>) => void
   createTerminal: (options: Record<string, unknown>) => TerminalDocumentTerminal
+  createImageAddon?: () => TerminalDocumentWebglAddon
   createUnicode11Addon: () => TerminalDocumentWebglAddon | null
   createWebglAddon: () => TerminalDocumentWebglAddon | null
   installErrorReporter: (report: TerminalDocumentErrorReporter) => () => void
