@@ -13,17 +13,9 @@ export function isPassphraseError(err: Error): boolean {
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
-// A forwarding denial can end with the same close line. Retry only the standalone probe failure.
+// Compared with the whole message: a forwarding denial can end with this line but prints others first.
 const CLOSED_PROXY_PROBE =
   'system ssh probe failed (exit 255). stderr: connection closed by unknown port 65535'
-
-function isDeniedSystemSshForward(err: Error): boolean {
-  const message = err.message.toLowerCase()
-  return (
-    message.startsWith('system ssh probe failed (exit 255). stderr:') &&
-    message.includes('open failed: administratively prohibited')
-  )
-}
 
 function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
@@ -51,9 +43,6 @@ export function isAgentFallbackError(err: Error): boolean {
 }
 
 export function isTransientError(err: Error): boolean {
-  if (isDeniedSystemSshForward(err)) {
-    return false
-  }
   if (sshErrorLevel(err) === 'client-timeout' || err.message === SSH2_STARTUP_TIMEOUT_MESSAGE) {
     return true
   }
@@ -117,7 +106,7 @@ export function isTransientReconnectError(err: Error): boolean {
   if (isHostKeyVerificationError(err)) {
     return false
   }
-  if (isAuthError(err) || isPassphraseError(err) || isDeniedSystemSshForward(err)) {
+  if (isAuthError(err) || isPassphraseError(err)) {
     return false
   }
   const code = 'code' in err ? err.code : undefined

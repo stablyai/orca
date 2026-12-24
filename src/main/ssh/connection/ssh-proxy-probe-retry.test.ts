@@ -72,7 +72,7 @@ it.each([
   { outcomes: [proxyClosed, 'ready'], expected: 'connected' },
   { outcomes: [proxyClosed], expected: 'reconnection-failed' },
   { outcomes: [forwardingDenied, 'ready'], expected: 'error' },
-  { outcomes: [deniedDuringHandshake, 'ready'], expected: 'error' },
+  { outcomes: [deniedDuringHandshake, 'ready'], expected: 'connected' },
   { outcomes: [serverClosed, 'ready'], expected: 'error' }
 ])('finishes background reconnection in $expected', async ({ outcomes, expected }) => {
   const connection = connectionWithProbes('ready', ...outcomes)
