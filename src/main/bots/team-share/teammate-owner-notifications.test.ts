@@ -20,10 +20,6 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
 import { ownerWindowShowsAgentPane } from '../../agent-hooks/window/owner-window-agent-status'
 import { SortStampsProducer } from '../../runtime/sidebar-inputs/temporal/sort-stamps-producer'
-import {
-  countNeedsYouForBadge,
-  WaitingPanesTracker
-} from '../../runtime/push/needs-you-badge-count'
 import { createStructuredAttentionMobileDelivery } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { TerminalAgentPhonePush } from '../../runtime/push/notifications/terminal-agent-phone-push'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -265,19 +261,6 @@ it('suppresses host isUnread and mobile Needs-you badge for teammate chats and w
     emitRow(statusRow(paneKey, 'done', HOME, NOW + 20))
     expect(folder.isUnread).toBe(false)
   }
-  emitRow(statusRow(chatPaneKey(TEAMMATE_CHAT), 'blocked', HOME, NOW + 30))
-  expect(
-    (
-      await countNeedsYouForBadge(
-        {
-          getAgentStatusSnapshotFn: () => [...rowsByPane.values()].flat(),
-          agentTransitions: detector
-        },
-        () => NOW + 30,
-        { waitingPanes: new WaitingPanesTracker() }
-      )
-    ).count
-  ).toBe(0)
 
   for (const [index, sessionId] of [OWNER_CHAT, LEGACY_CHAT, SLACK_GUEST_CHAT].entries()) {
     folder.isUnread = false
@@ -287,19 +270,6 @@ it('suppresses host isUnread and mobile Needs-you badge for teammate chats and w
     emitRow(statusRow(paneKey, 'done', HOME, t + 10))
     expect(folder.isUnread).toBe(true)
   }
-  emitRow(statusRow(chatPaneKey(SLACK_GUEST_CHAT), 'blocked', HOME, NOW + 300))
-  expect(
-    (
-      await countNeedsYouForBadge(
-        {
-          getAgentStatusSnapshotFn: () => [...rowsByPane.values()].flat(),
-          agentTransitions: detector
-        },
-        () => NOW + 300,
-        { waitingPanes: new WaitingPanesTracker() }
-      )
-    ).count
-  ).toBe(1)
 })
 
 it('does zero ownership DB reads when no agent has an account share and skips ownership re-checks on unchanged status renewals', () => {

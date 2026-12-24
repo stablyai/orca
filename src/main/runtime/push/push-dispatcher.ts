@@ -50,7 +50,6 @@ type PushDispatcherOptions = {
   /** Test seam: lets a suite drive the single retry without real time. */
   scheduleRetry?: (run: () => void, delayMs: number) => void
   coverage?: ExecutionHostPushCoverage
-  onRegistrationsDropped?: () => void
 }
 
 export type { PushCoverageRequest }
@@ -67,11 +66,9 @@ export class PushDispatcher {
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private readonly coverage: ExecutionHostPushCoverage | undefined
-  private readonly onRegistrationsDropped: (() => void) | undefined
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
-    this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
     this.deliveryMode = options.deliveryMode ?? 'full'
@@ -269,9 +266,7 @@ export class PushDispatcher {
             this.outcomes.record(entry.status)
           }
         }
-        if (dropDeadPushRegistrations(this.registry, targets, result.results)) {
-          this.onRegistrationsDropped?.()
-        }
+        dropDeadPushRegistrations(this.registry, targets, result.results)
         return queued
       }
       this.outcomes.record(result.reason)
