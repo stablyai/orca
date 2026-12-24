@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react'
+import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { MarkdownPreviewDocument } from '../document-worker/markdown-preview-document-types'
 import { listenMarkdownPreviewUserScroll } from './markdown-preview-scroll-input'
 
@@ -7,6 +8,7 @@ const MAX_INITIAL_ANCHOR_ATTEMPTS = 30
 /** Reveals the anchor a preview opened with, retrying while it renders until the user scrolls. */
 export function useMarkdownPreviewInitialAnchor({
   rootRef,
+  scrollMarks,
   lastAppliedInitialAnchorRef,
   initialAnchor,
   onInitialAnchorSettled,
@@ -16,6 +18,7 @@ export function useMarkdownPreviewInitialAnchor({
   scrollToAnchor
 }: {
   rootRef: RefObject<HTMLDivElement | null>
+  scrollMarks: ProgrammaticScrollMarks
   lastAppliedInitialAnchorRef: RefObject<string | null>
   initialAnchor: string | null
   onInitialAnchorSettled?: () => void
@@ -65,7 +68,7 @@ export function useMarkdownPreviewInitialAnchor({
     }
 
     if (rootRef.current) {
-      stopListening = listenMarkdownPreviewUserScroll(rootRef.current, () => {
+      stopListening = listenMarkdownPreviewUserScroll(rootRef.current, scrollMarks, () => {
         lastAppliedInitialAnchorRef.current = initialAnchor
         settle()
       })
@@ -80,6 +83,7 @@ export function useMarkdownPreviewInitialAnchor({
     onInitialAnchorSettled,
     revealAnchor,
     rootRef,
+    scrollMarks,
     scrollToAnchor
   ])
 }

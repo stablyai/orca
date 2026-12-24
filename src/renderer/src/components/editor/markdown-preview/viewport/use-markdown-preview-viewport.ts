@@ -45,6 +45,7 @@ export function useMarkdownPreviewViewport({
     bodyRef,
     inputRef,
     matchesRef,
+    scrollMarks,
     lastAppliedInitialAnchorRef,
     isSearchOpen,
     setIsSearchOpen,
@@ -188,6 +189,7 @@ export function useMarkdownPreviewViewport({
 
   useMarkdownPreviewInitialAnchor({
     rootRef,
+    scrollMarks,
     lastAppliedInitialAnchorRef,
     initialAnchor,
     onInitialAnchorSettled,

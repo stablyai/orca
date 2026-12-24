@@ -1,12 +1,13 @@
+import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 
 export function listenMarkdownPreviewScrollInput(
   container: HTMLDivElement,
-  cancel: () => void
+  cancel: (event: Event) => void
 ): () => void {
   const pointer = (event: PointerEvent): void => {
     if (!isEditableTarget(event.target)) {
-      cancel()
+      cancel(event)
     }
   }
   const keyboard = (event: KeyboardEvent): void => {
@@ -14,7 +15,7 @@ export function listenMarkdownPreviewScrollInput(
       !isEditableTarget(event.target) &&
       ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)
     ) {
-      cancel()
+      cancel(event)
     }
   }
   container.addEventListener('wheel', cancel, { passive: true })
@@ -29,23 +30,37 @@ export function listenMarkdownPreviewScrollInput(
   }
 }
 
-/** Calls back once the user moves the container; restoring a saved position is not the user. */
+/** Calls back once the user moves the container; restores and plain clicks do not count. */
 export function listenMarkdownPreviewUserScroll(
   container: HTMLDivElement,
+  marks: ProgrammaticScrollMarks,
   onUserScroll: () => void
 ): () => void {
   let hasInput = false
-  const onScroll = (): void => {
-    if (hasInput) {
+  let isPressed = false
+  const onInput = (event: Event): void => {
+    if (event.type === 'pointerdown') {
+      isPressed = true
+    } else {
+      hasInput = true
+    }
+  }
+  // A finished click moves nothing itself; a scrollbar drag has already scrolled by its release.
+  const onRelease = (): void => {
+    isPressed = false
+  }
+  const onScroll = (event: Event): void => {
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+    if (!marks.consume(event, container.scrollTop, maxScrollTop) && (hasInput || isPressed)) {
       onUserScroll()
     }
   }
-  const stopInput = listenMarkdownPreviewScrollInput(container, () => {
-    hasInput = true
-  })
+  const stopInput = listenMarkdownPreviewScrollInput(container, onInput)
+  container.addEventListener('pointerup', onRelease)
   container.addEventListener('scroll', onScroll, { passive: true })
   return () => {
     stopInput()
+    container.removeEventListener('pointerup', onRelease)
     container.removeEventListener('scroll', onScroll)
   }
 }

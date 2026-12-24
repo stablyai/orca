@@ -15,7 +15,7 @@ export function useMarkdownPreviewScrollViewport({
   restorePixels?: boolean
   scrollCacheKey: string
 }): void {
-  const { rootRef, bodyRef, readingPositionRef, renderedContent } = foundation
+  const { rootRef, bodyRef, readingPositionRef, renderedContent, scrollMarks } = foundation
 
   useLayoutEffect(() => {
     const container = rootRef.current
@@ -71,7 +71,11 @@ export function useMarkdownPreviewScrollViewport({
     const tryRestore = (): void => {
       const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
       const nextScrollTop = Math.min(targetScrollTop, maxScrollTop)
+      const previousScrollTop = container.scrollTop
       container.scrollTop = nextScrollTop
+      if (container.scrollTop !== previousScrollTop) {
+        scrollMarks.mark(container.scrollTop)
+      }
 
       if (Math.abs(container.scrollTop - targetScrollTop) <= 1 || maxScrollTop >= targetScrollTop) {
         return
@@ -85,5 +89,13 @@ export function useMarkdownPreviewScrollViewport({
 
     tryRestore()
     return () => window.cancelAnimationFrame(frameId)
-  }, [rootRef, bodyRef, readingPositionRef, scrollCacheKey, renderedContent, restorePixels])
+  }, [
+    rootRef,
+    bodyRef,
+    readingPositionRef,
+    scrollCacheKey,
+    renderedContent,
+    restorePixels,
+    scrollMarks
+  ])
 }
