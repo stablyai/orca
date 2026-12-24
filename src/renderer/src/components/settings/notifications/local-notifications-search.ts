@@ -185,6 +185,9 @@ const getDockBadgeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => 
     ),
     keywords: [
       ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.dock', 'dock'),
+      ...(getRendererAppPlatform() === 'linux'
+        ? translateSearchKeyword('settings.notifications.dockUnreadBadge.search.taskbar', 'taskbar')
+        : []),
       ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.badge', 'badge'),
       ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.unread', 'unread')
     ]

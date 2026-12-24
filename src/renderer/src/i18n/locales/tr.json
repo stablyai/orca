@@ -15104,7 +15104,7 @@
           "description": "Web bağlantılarını Orca'da açın. Oturum açma sayfaları ve {{shortcut}} sistem tarayıcınızı kullanır.",
           "descriptionBase": "Web bağlantılarını Orca'da açın. Oturum açma sayfaları sistem tarayıcınızı kullanmaya devam eder.",
           "shortcutMac": "⇧⌘-tıkla",
-          "shortcutOther": "Shift+Ctrl+tıkla"
+          "shortcutOther": "⇧+Ctrl+tıkla"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Web tarayıcınızda açmak için Shift tuşunu basılı tutun",
