@@ -9818,6 +9818,12 @@
         "continue": "Continuar no Slack",
         "adding": "Adicionando {{name}} ao Slack…",
         "ownApproval": "O Slack exige uma aprovação separada para {{name}}."
+      },
+      "admin": {
+        "ask": "Pedir ao admin",
+        "asked": "Seu admin do Slack foi notificado.",
+        "check": "Verificar novamente",
+        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
       }
     },
     "cloudSignIn": {
