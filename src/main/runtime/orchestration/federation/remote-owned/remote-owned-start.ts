@@ -165,7 +165,13 @@ export async function startRemoteOwnedWorker(
   })
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
-  const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
+  const {
+    retryOf: _retryOf,
+    model,
+    effort,
+    ultracode,
+    ...options
+  } = serverStartOptions(launch.params)
   // Read before the wait: the server cannot tell a bot's worker from a person's, and the
   // coordinator's own Dispatch may settle while the server starts this one.
   const keepOpenByDefault = coordinatorKeepOpenByDefault(
@@ -193,13 +199,13 @@ export async function startRemoteOwnedWorker(
     const called = await callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
       retryWorktree: params,
-      model: options.model,
-      effort: options.effort,
-      ultracode: options.ultracode,
-      send: (overrides) =>
+      model,
+      effort,
+      ultracode,
+      send: (choices) =>
         callRemoteOwnedServer(runtime, link, {
           method: 'orchestration.workerStart',
-          params: { ...baseParams, ...overrides },
+          params: { ...baseParams, ...choices },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
           whileLink: ['open']

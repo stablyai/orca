@@ -3,6 +3,7 @@ import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { AGENT_LAUNCH_ULTRACODE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
 import { startWorker } from '../../../rpc/methods/orchestration/worker/worker-start-method'
@@ -47,6 +48,8 @@ type PairedServer = {
   /** Stops the attempt on the server and imports what its queue sends home. */
   stopOnServer: (dispatchId: string) => void
   refuseNextStart: () => void
+  /** Refuses every start that asks for a model, as a server that cannot run it does. */
+  refuseModels: () => void
   /** Imports the server's queue in order, as the relay does, stopping before the first item
    *  `holdBack` names, as a page that ends there would. */
   deliver: (conversationId: string, holdBack?: (item: QueuedState) => boolean) => void
@@ -67,6 +70,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
     vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
     vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue(SERVER)
     let refuseNext = false
+    let refusesModels = false
     let answerHook: ((conversationId: string) => void) | undefined
     let forged: ((sent: { adoptTaskId: string }) => unknown) | undefined
     vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
@@ -76,13 +80,19 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
             runtimeId: 'rt_server',
             capabilities: [
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+              AGENT_LAUNCH_ULTRACODE_RUNTIME_CAPABILITY
             ]
           }
         }
         if (refuseNext) {
           refuseNext = false
           throw new OrchestrationError('invalid_argument', 'Refused.', { effectsApplied: false })
+        }
+        if (refusesModels && Object(payload).model) {
+          throw new OrchestrationError('capability_unsupported', 'No such model here.', {
+            effectsApplied: false
+          })
         }
         if (forged) {
           const answer = forged(Object(payload))
@@ -152,6 +162,9 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
       stopOnServer,
       refuseNextStart: () => {
         refuseNext = true
+      },
+      refuseModels: () => {
+        refusesModels = true
       },
       deliver,
       beforeAnswer: (hook) => {
@@ -227,6 +240,32 @@ it('retries a stopped attempt that ran here onto a server that owns its workers'
     expect(retried).toMatchObject({ state: 'ready', taskId: stopped.taskId })
     expect(retried).not.toHaveProperty('forQuestion')
     expect(home.db.getTask(stopped.taskId)?.status).toBe('dispatched')
+  })
+})
+
+it('retries here-only choices on a server that refuses their model without any of them', async () => {
+  await withPairedServer(async ({ home, startOnServer, refuseModels }) => {
+    const task = home.db.createTask({ spec: 'needs a model', runId: home.activeRunId }).id
+    const choices = { agent: 'claude', model: 'opus', effort: 'max', ultracode: true }
+    const here = await home.call('orchestration.workerStart', {
+      task,
+      from: 'term_coord',
+      ...choices
+    })
+    if (!isStartReceipt(here)) {
+      throw new Error('expected a start receipt here')
+    }
+    home.db.beginWorkerStop(here.dispatchId, 'epoch')
+    home.db.settleWorkerStop(here.dispatchId)
+    refuseModels()
+
+    const retried = await startOnServer({ task, retryOf: here.dispatchId }, 'req_other_model')
+    expect(retried).toMatchObject({
+      state: 'ready',
+      launch: { requested: { agent: 'claude', model: null, effort: null } },
+      warning: expect.stringContaining('No such model here.')
+    })
+    expect(retried).not.toHaveProperty('launch.requested.ultracode')
   })
 })
 
