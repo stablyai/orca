@@ -32,7 +32,7 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
 
 export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
 
-function parentsOf(message: BotGroupMessage, posted: ReadonlyMap<string, number>): string[] {
+function parentsOf(message: BotGroupMessage, posted: ReadonlySet<string>): string[] {
   if (message.parentOperationIds) {
     return message.parentOperationIds
   }
@@ -69,28 +69,33 @@ export function botGroupRoomTimeline(
         a.order.reply - b.order.reply ||
         (a.order.tie ?? 0) - (b.order.tie ?? 0)
     )
-  const detached = new Map(placed.map(({ turn }, index) => [turn.operationId, index]))
-  const rankOf = (operationId: string) => detached.get(operationId) ?? -1
-  // The posted reply each turn came from, through any turns between. Parents are stored first.
-  const sourceReply = new Map(placed.map(({ turn }) => [turn.operationId, turn.operationId]))
+  const detached = new Set(placed.map(({ turn }) => turn.operationId))
+  // The posted replies each turn came from, its own too, through any turns between. Parents are stored first.
+  const sources = new Map(placed.map(({ turn }, rank) => [turn.operationId, [rank]]))
+  const latestBefore = (ranks: readonly number[], time: number) =>
+    ranks.reduce(
+      (latest, rank) => (placed[rank].order.reply < time ? Math.max(latest, rank) : latest),
+      -1
+    )
   const replyBefore = new Map<string, string>()
   for (const message of messages) {
-    const reply = parentsOf(message, detached)
-      .flatMap((parent) => sourceReply.get(parent) ?? [])
-      .reduce<string | undefined>(
-        (latest, next) => (latest && rankOf(latest) > rankOf(next) ? latest : next),
-        undefined
-      )
-    if (!reply) {
+    const ranks = [
+      ...new Set(parentsOf(message, detached).flatMap((parent) => sources.get(parent) ?? []))
+    ]
+    if (!ranks.length) {
       continue
     }
-    replyBefore.set(message.id, reply)
+    const end = Math.max(...message.turns.map(({ endedAt }) => endedAt ?? Infinity))
+    // A turn that had ended when a reply was posted is not news below that reply.
+    const latest = latestBefore(ranks, end)
+    if (latest >= 0) {
+      replyBefore.set(message.id, placed[latest].turn.operationId)
+    }
+    // What this line starts ends after it, so of the replies before it only the newest can matter.
+    const newest = latestBefore(ranks, message.createdAt)
+    const passedOn = ranks.filter((rank) => rank >= newest)
     for (const { operationId } of message.turns) {
-      // An answer that ended before the reply that asked stays on its line, which follows that reply.
-      if (rankOf(operationId) < rankOf(reply)) {
-        detached.delete(operationId)
-        sourceReply.set(operationId, reply)
-      }
+      sources.set(operationId, [...passedOn, ...(sources.get(operationId) ?? [])])
     }
   }
   const followers = groupedBy(ordered, ({ id }) => replyBefore.get(id))
@@ -102,10 +107,7 @@ export function botGroupRoomTimeline(
     position = Math.max(position, positions.get(sequence) ?? -1)
     positions.set(sequence, position)
   }
-  const repliesAtPosition = groupedBy(
-    placed.filter(({ turn }) => detached.has(turn.operationId)),
-    ({ order }) => positions.get(order.after)
-  )
+  const repliesAtPosition = groupedBy(placed, ({ order }) => positions.get(order.after))
   const withoutPostedTurns = (message: BotGroupMessage) => {
     const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
     return turns.length === message.turns.length ? message : { ...message, turns }

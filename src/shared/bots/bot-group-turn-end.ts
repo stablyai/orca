@@ -22,7 +22,7 @@ export function botGroupTurnEndFields(
     AgentJournalTurnItem,
     'turnId' | 'state' | 'outcome' | 'durationMs' | 'startedAt' | 'completedAt'
   >
-): { outcome?: AgentTurnOutcome; durationMs?: number } {
+): Pick<BotGroupTurn, 'outcome' | 'durationMs' | 'endedAt'> {
   const outcome =
     agentTurnVerdict({ state: body.state, outcome: readAgentJournalTurnOutcome(body) }) ?? undefined
   const durationMs =
@@ -37,7 +37,8 @@ export function botGroupTurnEndFields(
         : undefined
   return {
     ...(outcome !== undefined ? { outcome } : {}),
-    ...(durationMs !== undefined ? { durationMs } : {})
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    ...(body.completedAt !== undefined ? { endedAt: body.completedAt } : {})
   }
 }
 

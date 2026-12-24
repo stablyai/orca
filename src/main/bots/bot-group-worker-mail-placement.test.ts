@@ -7,7 +7,7 @@ import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { reserveGroupMailTurn } from './bot-group-peer-requests'
 import { room, setup } from './bot-group-recovery.test-fixture'
-import { groupTurnSnapshot } from './bot-journal-submission.test-fixture'
+import { groupTurnSnapshot, journalSubmission } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 vi.mock('./bot-structured-host', async (load) => ({
@@ -136,13 +136,36 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     } as never)
     return store.operationMessage(operationId)!.id
   }
-  const finish = async (sessionId: string, operationId: string, text: string) => {
+  let clock = 20
+  /** Ends a member's turn, a tick after the one before it, with the operations that joined it. */
+  const finish = async (
+    sessionId: string,
+    operationId: string,
+    text: string,
+    ...joined: string[]
+  ) => {
+    const { items, submissions } = groupTurnSnapshot(operationId, 'success', {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text }]
+    })
+    clock += 1
+    const completedAt = clock
     journal.mockResolvedValueOnce({
-      snapshot: groupTurnSnapshot(operationId, 'success', {
-        kind: 'message',
-        role: 'assistant',
-        blocks: [{ type: 'text', text }]
-      })
+      snapshot: {
+        items: items.map((item) =>
+          item.body.kind === 'turn' ? { ...item, body: { ...item.body, completedAt } } : item
+        ),
+        submissions: [
+          ...submissions,
+          ...joined.map((clientMessageId) =>
+            journalSubmission({
+              clientMessageId,
+              answeredInTurn: { via: 'steer', turnItemId: operationId }
+            })
+          )
+        ]
+      }
     })
     await noteBotGroupMemberReply(groups.runtime, sessionId, operationId)
   }
@@ -207,5 +230,31 @@ it("posts the reply to another member's answer where it ends, below the reply th
     read,
     'newest-post',
     'reply:read'
+  ])
+})
+
+it('leaves the reply last when the answer it asked for came while that turn still ran', async () => {
+  const { store, post, workerMail, askWriter, answer, wake, finish, shown } = releaseRoom({
+    elsewhere: 'thread-notes'
+  })
+  const report = wake(SCOUT, 'report', workerMail('worker_done'))
+  const question = askWriter('report')
+  const asked = wake(WRITER, 'writer-turn', question)
+  await finish(WRITER, 'writer-turn', 'Ready')
+  const read = wake(SCOUT, 'read', answer(question))
+  post(undefined, 'newest-post')
+  await finish(SCOUT, 'report', 'Writer says ready. Released.', 'read')
+
+  expect(store.message(read)!.turns).toMatchObject([
+    { operationId: 'read', reply: null, openerKeepsTurn: true, endedAt: 22 }
+  ])
+  expect(await shown()).toEqual([
+    'post',
+    report,
+    asked,
+    read,
+    'later-post',
+    'newest-post',
+    'reply:report'
   ])
 })

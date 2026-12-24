@@ -6,7 +6,7 @@ const line = (
   id: string,
   sequence: number,
   parentOperationIds?: string[],
-  rootRequestId = 'post'
+  endedAt?: number
 ): BotGroupMessage => ({
   id,
   groupId: 'room',
@@ -14,8 +14,8 @@ const line = (
   createdAt: sequence,
   text: id,
   author: parentOperationIds ? { kind: 'bot', id: 'scout', name: 'Scout' } : { kind: 'owner' },
-  ...(parentOperationIds ? { rootRequestId, rootSequence: 1, parentOperationIds } : {}),
-  turns: parentOperationIds ? [turn(id)] : []
+  ...(parentOperationIds ? { rootRequestId: 'post', rootSequence: 1, parentOperationIds } : {}),
+  turns: parentOperationIds ? [{ ...turn(id), endedAt }] : []
 })
 const turn = (operationId: string) => ({
   operationId,
@@ -35,25 +35,63 @@ const shown = (messages: BotGroupMessage[], replies: BotGroupPostedReply[]) =>
     row.turns.length ? row.turns.map(({ operationId }) => operationId) : [row.id]
   )
 
-it('keeps an answer that ended first below the longer turn that asked for it', () => {
+it('keeps an answer that ended before the turn that asked for it above that reply', () => {
   const messages = [
     line('post', 1),
-    line('asks', 2, ['earlier']),
-    line('asked', 3, ['asks']),
-    line('answer', 4, ['asked', 'elsewhere']),
-    line('later-post', 5)
+    line('asks', 2, ['earlier'], 20),
+    line('early-answer', 3, ['asks'], 10),
+    line('early-posted', 4, ['asks'], 15),
+    line('late-answer', 5, ['asks'], 30),
+    line('later-post', 6)
   ]
-  const replies = [posted('answer', 4, 10), posted('asks', 5, 20)]
+  const replies = [posted('early-posted', 6, 15), posted('asks', 6, 20)]
   expect(shown(messages, replies)).toEqual([
     'post',
     'asks',
+    'early-answer',
+    'early-posted',
+    'later-post',
+    'early-posted',
+    'asks',
+    'late-answer'
+  ])
+})
+
+it('keeps what an early answer started below the reply that asked for it', () => {
+  const messages = [
+    line('post', 1),
+    line('asks', 2, ['earlier'], 20),
+    line('early-answer', 3, ['asks'], 10),
+    line('handed-on', 4, ['early-answer'], 30),
+    line('still-running', 5, ['early-answer']),
+    line('later-post', 6)
+  ]
+  expect(shown(messages, [posted('asks', 6, 20)])).toEqual([
+    'post',
+    'asks',
+    'early-answer',
     'later-post',
     'asks',
-    'asked',
-    'answer'
+    'handed-on',
+    'still-running'
   ])
-  // A page can start after the line of the turn that asked.
-  expect(shown(messages.slice(2, 4), [posted('asks', 4, 20)])).toEqual(['asks', 'asked', 'answer'])
+  // The answer to a turn that is itself the answer to a posted reply never rises above that reply.
+  const nested = [
+    line('post', 1),
+    line('report', 2, ['earlier'], 10),
+    line('later-post', 3),
+    line('read', 4, ['report'], 40),
+    line('answer', 5, ['read'], 30)
+  ]
+  expect(shown(nested, [posted('report', 3, 10), posted('read', 5, 40)])).toEqual([
+    'post',
+    'report',
+    'later-post',
+    'report',
+    'read',
+    'answer',
+    'read'
+  ])
 })
 
 it('keeps the order of hand-offs saved without a link to their turn', () => {

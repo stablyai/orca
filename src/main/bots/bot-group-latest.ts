@@ -279,7 +279,8 @@ async function settleReply(
       ...currentTurn,
       reply: nextReply,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
-      ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
+      ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {}),
+      ...(ended.endedAt !== undefined ? { endedAt: ended.endedAt } : {})
     }
     const updated = {
       ...source,
@@ -293,7 +294,8 @@ async function settleReply(
     if (
       currentTurn.reply !== nextTurn.reply ||
       currentTurn.outcome !== nextTurn.outcome ||
-      currentTurn.durationMs !== nextTurn.durationMs
+      currentTurn.durationMs !== nextTurn.durationMs ||
+      currentTurn.endedAt !== nextTurn.endedAt
     ) {
       groups.store.update(updated)
       changed = true

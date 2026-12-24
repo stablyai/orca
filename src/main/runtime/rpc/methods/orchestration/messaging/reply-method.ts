@@ -205,10 +205,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       params.body
     )
     const inGroup = botRequestRecord(db, original.thread_id ?? original.id)?.group !== undefined
-    const bindGroupMail = await prepareGroupMailBinding(
-      runtime,
-      inGroup ? orchestrationCaller : undefined
-    )
+    const bindGroupMail = answerTurn
+      ? (messageId: string) => runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn)
+      : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
     const senderDispatchId = db.getActiveDispatchForIdentity(
       replyFrom,
       runtime.getTerminalPaneKey(replyFrom) ?? undefined
