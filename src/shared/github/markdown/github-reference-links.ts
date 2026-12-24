@@ -17,6 +17,7 @@ type MarkdownNode = {
 }
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
+const RAW_ANCHOR_TAG_PATTERN = /<(\/?)a(?=[\s>])[^>]*>/gi
 const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
 const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
 const DIGIT_PATTERN = /[0-9]/
@@ -63,9 +64,15 @@ function isEmbeddedGitHubReference(value: string, index: number, end: number): b
   return false
 }
 
+function endsInsideRawAnchor(html: string, inside: boolean): boolean {
+  const last = Array.from(html.matchAll(RAW_ANCHOR_TAG_PATTERN)).at(-1)
+  return last ? last[1] === '' : inside
+}
+
 function splitGitHubReferenceText(
   value: string,
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  insideRawAnchor: boolean
 ): MarkdownNode[] {
   const parts: MarkdownNode[] = []
   let cursor = 0
@@ -92,6 +99,10 @@ function splitGitHubReferenceText(
       // A qualified ref names a repo on the project's own host, as on GitHub's own pages.
       url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
       title: null,
+      // Lets chat tell a `#123` it linked from one the author linked.
+      ...(match[1] === undefined && !insideRawAnchor
+        ? { data: { hProperties: { dataGithubRef: 'bare' } } }
+        : {}),
       children: [{ type: 'text', value: label }]
     })
     cursor = index + label.length
@@ -106,10 +117,12 @@ function splitGitHubReferenceText(
   return parts
 }
 
-/** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place. */
+/** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place; a null
+ *  `defaultRepo` leaves bare `#123` as text. */
 export function linkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  insideRawAnchor = false
 ): void {
   if (
     !node.children ||
@@ -121,15 +134,19 @@ export function linkGitHubReferences(
   }
 
   const nextChildren: MarkdownNode[] = []
+  let insideAnchor = insideRawAnchor
   for (const child of node.children) {
     // Text an earlier pass drew as something else, such as a mention chip, stays as drawn.
     if (child.type === 'text' && child.value !== undefined && child.data === undefined) {
       // Agent replies can contain thousands of issue refs; append iteratively to avoid V8’s argument limit.
-      for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
+      for (const part of splitGitHubReferenceText(child.value, defaultRepo, insideAnchor)) {
         nextChildren.push(part)
       }
     } else {
-      linkGitHubReferences(child, defaultRepo)
+      if (child.type === 'html' && child.value !== undefined) {
+        insideAnchor = endsInsideRawAnchor(child.value, insideAnchor)
+      }
+      linkGitHubReferences(child, defaultRepo, insideAnchor)
       nextChildren.push(child)
     }
   }
