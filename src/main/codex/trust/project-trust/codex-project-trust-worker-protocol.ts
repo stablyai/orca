@@ -16,6 +16,7 @@ export type CodexProjectTrustWorkerRequest =
   | {
       id: number
       kind: 'grant'
+      directoryId?: string
       configFiles: readonly string[]
       workspacePath: string
       ledgerPath: string

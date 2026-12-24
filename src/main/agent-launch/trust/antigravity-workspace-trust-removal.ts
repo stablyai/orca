@@ -53,7 +53,8 @@ export function removeOrcaCreatedAntigravityTrust(
           try {
             if (
               (!stillRemoved || stillRemoved()) &&
-              readFileSync(settingsPath, 'utf-8') === content
+              readFileSync(settingsPath, 'utf-8') === content &&
+              (!stillRemoved || stillRemoved())
             ) {
               return
             }

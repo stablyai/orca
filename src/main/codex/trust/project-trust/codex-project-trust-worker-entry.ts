@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs'
+import { trustDirectoryId } from '../../../agent-launch/trust/workspace-trust-directory'
 import { isAbsentTrustPath } from '../../../agent-launch/trust/agent-trust-path-absence'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../configuration/homes/codex-real-home-path'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
@@ -27,8 +29,7 @@ export function handleCodexProjectTrustRequest(
 ): CodexProjectTrustWorkerResponse | Promise<CodexProjectTrustWorkerResponse> {
   try {
     const checkout = 'absentCheckout' in request && request.absentCheckout
-    const current = () =>
-      !checkout || performance.timeOrigin + performance.now() < checkout.expiresAt
+    const current = () => !checkout || performance.now() < checkout.expiresAt
     if (!current()) {
       return { id: request.id, ok: true }
     }
@@ -52,9 +53,22 @@ export function handleCodexProjectTrustRequest(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),
           (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
         )
-      case 'grant':
-        grantCodexProjectTrust(request.configFiles, request.workspacePath, request.ledgerPath)
+      case 'grant': {
+        const sameDirectory = request.directoryId
+          ? () =>
+              request.directoryId ===
+              trustDirectoryId(statSync(request.workspacePath, { bigint: true }))
+          : undefined
+        if (!sameDirectory || sameDirectory()) {
+          grantCodexProjectTrust(
+            request.configFiles,
+            request.workspacePath,
+            request.ledgerPath,
+            sameDirectory
+          )
+        }
         return { id: request.id, ok: true }
+      }
       case 'listOwnedConfigs':
         return {
           id: request.id,

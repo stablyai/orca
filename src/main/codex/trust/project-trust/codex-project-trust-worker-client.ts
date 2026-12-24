@@ -134,11 +134,13 @@ export async function runCodexHookPassOnTrustWorker(
 /** Call with every config's mutation lock held, in hook-installer order. */
 export async function grantCodexProjectTrustOffMain(
   configFiles: readonly string[],
-  workspacePath: string
+  workspacePath: string,
+  directoryId?: string
 ): Promise<void> {
   await request((id, ledgerPath) => ({
     id,
     kind: 'grant',
+    directoryId,
     configFiles: [...configFiles],
     workspacePath,
     ledgerPath
@@ -186,7 +188,7 @@ async function removeIfCurrent(
   }
   const expiresAt =
     wslDistroForPath(path) || wslDistroForPath(guard.checkoutPath)
-      ? performance.timeOrigin + since + WSL_UNC_RUNNING_LEASE_MS
+      ? since + WSL_UNC_RUNNING_LEASE_MS
       : Infinity
   const absentCheckout = { path: guard.checkoutPath, expiresAt }
   await remove((id, ledgerPath) => {
@@ -195,7 +197,7 @@ async function removeIfCurrent(
       outsideWslUserAct(() => {
         check()
         guard.check()
-        return performance.timeOrigin + performance.now() < expiresAt && guard.sameOwner()
+        return performance.now() < expiresAt && guard.sameOwner()
       })
     )
     return removal
