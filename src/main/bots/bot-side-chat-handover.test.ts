@@ -395,6 +395,40 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     expect(notified).toHaveLength(2)
   })
 
+  it('names an eleventh open question that the unread notice did not list', async () => {
+    const { db: d, bot, baseRt } = await setupDeleteRig(SIDE, 'thread-home-eleven')
+    const runtime = asRuntime(baseRt)
+    const ask = (n: number) =>
+      d.admitBotRequest({
+        rootKey: `rk-${n}`,
+        fromBotId: bot.id,
+        toBotId: 'bot-peer',
+        purpose: 'question',
+        depth: 0,
+        record: '{}',
+        message: {
+          id: `msg_q_${n}`,
+          from: formatOrcaSessionAddress(SIDE),
+          to: formatOrcaSessionAddress(OTHER_CHAT),
+          subject: `Question ${n}`,
+          type: 'question',
+          priority: 'normal'
+        }
+      })
+    for (let n = 1; n <= 10; n++) {
+      ask(n)
+    }
+    await handOverReplacedBotChatRuns(runtime, bot, SIDE, HOME)
+    ask(11)
+    await handOverReplacedBotChatRuns(runtime, bot, SIDE, HOME)
+    await handOverReplacedBotChatRuns(runtime, bot, SIDE, HOME)
+
+    const notices = messagesFor(d, HOME)
+    expect(notices).toHaveLength(2)
+    expect(notices[1]!.body).toContain('"Question 11" (+1 more).')
+    expect(JSON.parse(notices[1]!.payload!).questionMessageIds).toHaveLength(11)
+  })
+
   it('stays silent when deleting a finished side chat, unbinds non-bot chats, and still retargets automations if notice posting throws', async () => {
     const {
       rig: r,

@@ -105,7 +105,7 @@ const OPEN_QUESTION_SQL = `SELECT br.message_id AS id, br.to_bot_id AS toBotId, 
   JOIN bot_requests br ON br.message_id = obr.message_id
   JOIN messages m ON m.id = obr.message_id
   WHERE obr.from_handle ${J}
-  ORDER BY m.sequence LIMIT ${LIMIT}`
+  ORDER BY m.sequence`
 
 /** Open peer questions/handoffs sent from the chat's own address; Run-sent ones follow the Run. */
 export function readSideChatOpenQuestions(
@@ -135,10 +135,15 @@ const fmtQuestion = (q: SideChatOpenQuestion) =>
   q.subject ? `to ${q.to} "${q.subject}"` : `to ${q.to}`
 
 /** Handover notice line; answers still go to the asking address, so a closed chat keeps its own. */
-export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) =>
-  questions.length
-    ? `Open peer questions/handoffs: ${questions.map(fmtQuestion).join(', ')}. Answers addressed to the old chat stay there; ask again from here if still needed.`
-    : ''
+export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) => {
+  if (!questions.length) {
+    return ''
+  }
+  // Newest, so a repeat notice names the question that caused it.
+  const shown = questions.slice(-LIMIT)
+  const extra = questions.length > shown.length ? ` (+${questions.length - shown.length} more)` : ''
+  return `Open peer questions/handoffs: ${shown.map(fmtQuestion).join(', ')}${extra}. Answers addressed to the old chat stay there; ask again from here if still needed.`
+}
 
 const UNCOVERED_WORK_SQL = `SELECT path, atom FROM json_tree(?1) WHERE atom IS NOT NULL
   EXCEPT
