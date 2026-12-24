@@ -111,7 +111,8 @@ function automaticReleaseAdmission(args: {
     })()
     const admitted = db.admitWorkerChatReleaseClose(
       resource.id,
-      () => !sameSubject || work.state !== 'idle'
+      () => !sameSubject || work.state !== 'idle',
+      !sameSubject || work.state === 'unknown'
     )
     return sameSubject && admitted
   }

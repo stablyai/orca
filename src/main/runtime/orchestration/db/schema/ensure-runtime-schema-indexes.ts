@@ -77,9 +77,13 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
       ON dispatch_contexts(creator_orca_session_id) WHERE status IN ('pending', 'dispatched');
     CREATE INDEX IF NOT EXISTS idx_runs_current_coordinator_handle ON runs(coordinator_handle);
     CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at, id);
-    -- Named by INDEXED BY in the auto-release deadline read, so it must exist however the file was made.
+    -- Both named by INDEXED BY in the auto-release deadline read, so they must exist however the file was made.
     CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_auto_release
       ON worker_terminal_resources(auto_release_at) WHERE auto_release_at IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_auto_release_suspended
+      ON worker_terminal_resources(updated_at)
+      WHERE auto_release_at IS NULL AND auto_release_dispatch_id IS NOT NULL
+        AND release_state = 'not_requested';
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_follow_up_mail
       ON dispatch_contexts(follow_up_mail_at) WHERE follow_up_mail_at IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_runs_current_pane_exact

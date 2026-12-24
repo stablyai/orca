@@ -31,8 +31,7 @@ export class WorkerAutoReleaseActivity {
 
   observeChat(summary: Pick<AgentSessionStatusSummary, 'sessionId' | 'status'>): void {
     const working = chatStatusInTurn(summary.status)
-    const wasWorking = this.chatWorking.get(summary.sessionId)
-    if (wasWorking === working) {
+    if (this.chatWorking.get(summary.sessionId) === working) {
       return
     }
     this.chatWorking.set(summary.sessionId, working)
@@ -42,11 +41,11 @@ export class WorkerAutoReleaseActivity {
     }
     const paneKey = resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
     if (paneKey) {
-      this.apply(paneKey, working, wasWorking === true)
+      this.apply(paneKey, working)
     }
   }
 
-  private apply(paneKey: string, working: boolean, resetRetry = false): void {
+  private apply(paneKey: string, working: boolean): void {
     try {
       const db = this.getDb()
       if (!db?.hasArmedWorkerTerminalAutoReleaseForPane(paneKey)) {
@@ -55,8 +54,7 @@ export class WorkerAutoReleaseActivity {
       if (working) {
         db.suspendWorkerTerminalAutoRelease(paneKey)
       } else {
-        // A reported rest gets the full grace period even when a retry was already scheduled.
-        db.restartWorkerTerminalAutoRelease(paneKey, Date.now(), resetRetry)
+        db.restartWorkerTerminalAutoRelease(paneKey)
       }
     } catch (error) {
       console.warn('[orchestration] worker auto-release activity update failed', error)

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { WorkerAutoReleaseActivity } from '../../terminal-authority/release/worker-auto-release-activity'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -37,8 +38,8 @@ function settledChat(db: OrchestrationDb) {
   return resource
 }
 
-it.each(['deadline', 'close'] as const)(
-  'retries a busy chat at %s without another status event',
+it.each(['turn', 'deadline', 'close'] as const)(
+  'closes a chat that worked again at its %s and never reported a rest',
   (phase) => {
     const db = new OrchestrationDb(':memory:')
     try {
@@ -53,18 +54,32 @@ it.each(['deadline', 'close'] as const)(
           archiveStatus: 'captured'
         })
       expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(1_120_000)
-      if (phase === 'deadline') {
+      if (phase === 'turn') {
+        new WorkerAutoReleaseActivity(() => db).observeChat({
+          sessionId: 'chat',
+          status: 'working'
+        })
+      } else if (phase === 'deadline') {
         expect(db.claimDueWorkerTerminalAutoReleases(1_120_000, () => true)).toBe(0)
       } else {
         expect(db.claimDueWorkerTerminalAutoReleases(1_120_000)).toBe(1)
         archive()
         expect(db.admitWorkerChatReleaseClose(row.id, () => true)).toBe(false)
       }
-      expect(db.getWorkerTerminalResource(row.id)?.release_state).toBe('not_requested')
-      const retry = db.nextWorkerTerminalAutoReleaseAtMs()
-      expect(retry).toBeGreaterThan(1_120_000)
-      expect(db.claimDueWorkerTerminalAutoReleases(retry!, () => true)).toBe(0)
-      expect(db.claimDueWorkerTerminalAutoReleases(retry! + 120_000, () => false)).toBe(1)
+      const closeState = () => db.getWorkerAutoCloseState(row.pane_key!)
+      const working = { kept: false, closesAt: null }
+      expect(closeState()).toEqual(working)
+
+      const recheck = db.nextWorkerTerminalAutoReleaseAtMs()!
+      expect(db.claimDueWorkerTerminalAutoReleases(recheck, () => true)).toBe(0)
+      expect(closeState()).toEqual(working)
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(recheck + 120_000)
+
+      // Found at rest: a full visible countdown, then the close.
+      expect(db.claimDueWorkerTerminalAutoReleases(recheck + 120_000, () => false)).toBe(0)
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(recheck + 240_000)
+      expect(closeState()).not.toEqual(working)
+      expect(db.claimDueWorkerTerminalAutoReleases(recheck + 240_000, () => false)).toBe(1)
       archive()
       expect(db.admitWorkerChatReleaseClose(row.id, () => false)).toBe(true)
       expect(db.settleWorkerTerminalRelease(row.id, row.owner_dispatch_id).release_state).toBe(
@@ -76,13 +91,14 @@ it.each(['deadline', 'close'] as const)(
   }
 )
 
-it('lets Keep open cancel a deferred chat release', () => {
+it('lets Keep open end the recheck of a working chat', () => {
   const db = new OrchestrationDb(':memory:')
   try {
     const row = settledChat(db)
     db.claimDueWorkerTerminalAutoReleases(1_120_000, () => true)
     expect(db.keepWorkerTerminalOpen(row.pane_key!)).toBe(1)
-    expect(db.claimDueWorkerTerminalAutoReleases(1_240_000)).toBe(0)
+    expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBeNull()
+    expect(db.claimDueWorkerTerminalAutoReleases(Date.now() + 600_000)).toBe(0)
     expect(db.getWorkerTerminalResource(row.id)?.retained_reason).toBe('user_kept')
   } finally {
     db.close()
