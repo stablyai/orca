@@ -489,7 +489,9 @@ describe('env-proxy-websocket-agent', () => {
       const proxy = await startConnectProxy({ hang: true })
       cleanups.push(proxy.close)
       setNetworkProxySettingsSource(() => ({ httpProxyUrl: `http://127.0.0.1:${proxy.port}` }))
-      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      setPairedRuntimeProxyResolver((target, environmentId) =>
+        lookupPairedRuntimeRoute(target, undefined, environmentId)
+      )
       // The tunnel's own deadline must not be what closes the proxy socket.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const controller = new AbortController()
@@ -517,7 +519,9 @@ describe('env-proxy-websocket-agent', () => {
       setNetworkProxySettingsSource(() => ({
         httpProxyUrl: `http://user:pw@127.0.0.1:${proxy.port}`
       }))
-      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      setPairedRuntimeProxyResolver((target, environmentId) =>
+        lookupPairedRuntimeRoute(target, undefined, environmentId)
+      )
       await openPairedSockets('ws://192.168.1.42:6768/rpc')
       expect(proxy.connects.map((c) => c.url)).toEqual(Array(3).fill('192.168.1.42:6768'))
       expect(proxy.connects.every((c) => c.proxyAuthorization === 'Basic dXNlcjpwdw==')).toBe(true)
@@ -541,7 +545,9 @@ describe('env-proxy-websocket-agent', () => {
         return `PROXY 127.0.0.1:${port}`
       }
       setDefaultProxySessionResolver(() => ({ resolveProxy, setProxy: async () => {} }))
-      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      setPairedRuntimeProxyResolver((target, environmentId) =>
+        lookupPairedRuntimeRoute(target, undefined, environmentId)
+      )
       const endpoint = 'wss://100.64.1.2:6768/rpc?private=value'
       const ws = createPairedRuntimeWebSocket(endpoint, { ca: server.cert })
       cleanups.push(async () => ws.terminate())
@@ -559,7 +565,9 @@ describe('env-proxy-websocket-agent', () => {
     })
 
     it('keeps paired loopback WebSockets direct even when the proxy requests loopback', async () => {
-      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      setPairedRuntimeProxyResolver((target, environmentId) =>
+        lookupPairedRuntimeRoute(target, undefined, environmentId)
+      )
       const wsServer = await startWsEchoServer()
       cleanups.push(wsServer.close)
       const proxy = await startConnectProxy({ rejectStatus: 403 })

@@ -73,7 +73,11 @@ export async function lookupPairedRuntimeRoute(
     return null
   }
   const settings = readNetworkProxySettings()
-  if (environmentId && settings?.pairedRuntimeDirectServerIds?.includes(environmentId)) {
+  if (
+    environmentId &&
+    Array.isArray(settings?.pairedRuntimeDirectServerIds) &&
+    settings.pairedRuntimeDirectServerIds.includes(environmentId)
+  ) {
     return null
   }
   if (settings?.httpProxyUrl?.trim()) {
