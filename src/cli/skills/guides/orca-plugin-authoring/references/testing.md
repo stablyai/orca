@@ -47,7 +47,7 @@
 - `columnsOf(target: Target, view?: { width?: number })`: Table: the column keys Orca shows at `width` px (wide when omitted), after `hideBelow`.
 - `rowsOf(target: Target)`: Table: row keys in the order Orca draws them.
 - `valueOf(target: Target)`: What Orca shows in a value control: text, a flag, a number, a tab, or selected keys.
-- `emit(event: E, payload: OrcaEvents[E])`: An Orca event: `theme`, or a workspace or agent event the panel subscribed to.
+- `emit(event: E, payload: OrcaEvents[E])`: An Orca event: `theme`, `locale`, or a workspace or agent event the panel subscribed to.
 - `post(event: K, payload: PluginPanelEvents[K])`: What the plugin's worker posts with `orca.panels.post`; `plugin.on` handlers hear it.
 - `post(event: Undeclared<N, PluginPanelEvents>, payload?: JsonValue)`
 - `setVisible(visible: boolean)`
@@ -87,6 +87,7 @@
 - `conflictNext(outside?: string | ArrayBuffer | Uint8Array)`: Refuses the next edit with `conflict`, after landing `outside` first when given.
 - `flush()`: As a save does: asks the editor for pending edits and waits for its answer (1 s); rejects, as Orca refuses to save, after an edit too large to apply.
 - `setTheme(colorScheme: 'light' | 'dark')`
+- `setLocale(locale: string)`
 - `dispose()`: Removes `globalThis.orca`.
 
 ## Options

@@ -1,5 +1,13 @@
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
+import { hostAtom, read, type OrcaAtom } from './declarative-atoms'
 import { describePluginError } from './declarative-error-location'
+import { readHostLocale, readHostMessage } from './declarative-host-messages'
+import type {
+  OrcaBridge,
+  OrcaColorScheme,
+  OrcaDisposable,
+  OrcaTheme
+} from './declarative-runtime-types'
 
 // Why: an update loop must not flood the host; ~one render per display frame is plenty.
 export const MIN_RENDER_INTERVAL_MS = 16
@@ -26,4 +34,40 @@ export function newDocumentId(now: number): string {
 
 export function isCallable(value: unknown): value is (...args: unknown[]) => unknown {
   return typeof value === 'function'
+}
+
+/** Reactive host atoms for `env.theme` and `env.locale`, kept current from bridge events. */
+export function createDeclarativeEnvAtoms(options: {
+  colorScheme?: OrcaColorScheme
+  locale?: string
+  bridge: OrcaBridge | null
+}): {
+  themeAtom: OrcaAtom<OrcaTheme>
+  localeAtom: OrcaAtom<string>
+  subscriptions: OrcaDisposable[]
+} {
+  const theme = hostAtom<OrcaTheme>({ colorScheme: options.colorScheme ?? 'dark' })
+  const locale = hostAtom<string>(
+    readHostLocale(options.locale) ?? readHostLocale(options.bridge?.locale) ?? 'en'
+  )
+  const subscriptions: OrcaDisposable[] = options.bridge?.on
+    ? [
+        options.bridge.on('theme', (payload) => {
+          const { colorScheme } = readHostMessage(payload)
+          if (
+            (colorScheme === 'light' || colorScheme === 'dark') &&
+            read(theme.atom).colorScheme !== colorScheme
+          ) {
+            theme.set({ colorScheme })
+          }
+        }),
+        options.bridge.on('locale', (payload) => {
+          const next = readHostLocale(readHostMessage(payload).locale)
+          if (next !== null && read(locale.atom) !== next) {
+            locale.set(next)
+          }
+        })
+      ]
+    : []
+  return { themeAtom: theme.atom, localeAtom: locale.atom, subscriptions }
 }

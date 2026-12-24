@@ -152,6 +152,17 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
     }
     return call(method, params)
   }
+  function normalizeLocale(value) {
+    if (typeof value !== 'string') return null
+    var next = value.trim().slice(0, 64)
+    return next.length > 0 ? next : null
+  }
+  function applyLocale(payload) {
+    var next = payload && normalizeLocale(payload.locale)
+    if (!next) return
+    locale = next
+    emit('locale', { locale: next })
+  }
   function applyTheme(theme) {
     if (!theme || (theme.colorScheme !== 'light' && theme.colorScheme !== 'dark')) return
     document.documentElement.classList.remove('light', 'dark')
@@ -170,12 +181,14 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
     } else if (m.kind === 'evt' && m.event === E.hello && m.payload) {
       if (m.payload.api) api = Object.freeze({ major: m.payload.api.major, minor: m.payload.api.minor })
       if (Array.isArray(m.payload.methods)) methods = m.payload.methods.slice()
-      if (typeof m.payload.locale === 'string') locale = m.payload.locale.slice(0, 64)
+      applyLocale(m.payload)
       applyTheme(m.payload.theme)
       helloSeen = true
       start()
     } else if (m.kind === 'evt' && m.event === E.theme) {
       applyTheme(m.payload)
+    } else if (m.kind === 'evt' && m.event === E.locale) {
+      applyLocale(m.payload)
     } else if (m.kind === 'evt' && m.event === E.push) {
       receivePush(m.payload)
     } else if (m.kind === 'evt' && m.event === E.editorDocument && C.surface === 'editor') {

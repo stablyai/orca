@@ -133,6 +133,7 @@ declare module 'orca/testing' {
      *  rejects, as Orca refuses to save, after an edit too large to apply. */
     flush(): Promise<void>
     setTheme(colorScheme: 'light' | 'dark'): void
+    setLocale(locale: string): void
     /** Removes `globalThis.orca`. */
     dispose(): void
   }
@@ -219,7 +220,7 @@ declare module 'orca/testing' {
     rowsOf(target: Target): string[]
     /** What Orca shows in a value control: text, a flag, a number, a tab, or selected keys. */
     valueOf(target: Target): unknown
-    /** An Orca event: `theme`, or a workspace or agent event the panel subscribed to. */
+    /** An Orca event: `theme`, `locale`, or a workspace or agent event the panel subscribed to. */
     emit<E extends keyof OrcaEvents>(event: E, payload: OrcaEvents[E]): Promise<void>
     /** What the plugin's worker posts with `orca.panels.post`; `plugin.on` handlers hear it. */
     post<K extends keyof PluginPanelEvents>(event: K, payload: PluginPanelEvents[K]): Promise<void>
