@@ -27,16 +27,13 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { readHostDirectory, type HostDirectory } from './host-directory-read'
 import { useBackClaim } from '../navigation/use-back-claim'
 import {
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../src/shared/quick-open/quick-open-path-search'
-import {
   hostChildPath,
   hostFolderName,
   hostHomeRelativePath,
   hostParentPath,
   isHostDriveList
 } from './host-folder-paths'
+import { searchHostFolders } from './host-folder-search'
 
 /** A folder picked on the computer: its path there, how it reads with `~`, and what's in it. */
 export type HostFolder = {
@@ -172,10 +169,7 @@ export function HostFolderBrowserPage(props: {
   const entries = current ? shownEntries(current) : []
   // Only folders can be picked; a folder full of files would cost a row each.
   const folders = entries.filter((entry) => entry.isDirectory)
-  const search = toComposedSearchQuery(query.trim())
-  const matches = folders.filter((entry) =>
-    includesComposedSearchText(entry.name.toLowerCase(), search)
-  )
+  const matches = searchHostFolders(folders, query)
   const parent = current ? hostParentPath(current) : null
   // Up to a folder already under this one is Back; above the first folder, it replaces the stack.
   const up = () => {
