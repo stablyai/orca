@@ -33,6 +33,7 @@ import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
 } from '../../../../../shared/updater/updater-renderer-events'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 // Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
@@ -167,7 +168,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     } catch (error) {
       // Settle failures must reject discard and release its hold rather than strand it.
       release?.()
-      detail.reject?.(error instanceof Error ? error.message : String(error))
+      detail.reject?.(errorMessage(error))
       return
     }
     if (release) {

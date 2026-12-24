@@ -46,7 +46,6 @@ export function AgentTerminalPreview({
   onRequestClose,
   linkSource,
   onBrowserForeground,
-  autoFocus = true,
   focusRequest = 0
 }: {
   ptyId: string
@@ -56,8 +55,6 @@ export function AgentTerminalPreview({
   onRequestClose?: () => void
   linkSource?: DashboardPreviewLinkSource
   onBrowserForeground?: () => void
-  /** Takes the keyboard on connect; an inline view waits for a click or `focusRequest` instead. */
-  autoFocus?: boolean
   /** Each new value hands the keyboard to the terminal. */
   focusRequest?: number
 }): React.JSX.Element {
@@ -77,7 +74,6 @@ export function AgentTerminalPreview({
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const terminalInputRef = useRef(terminalInput)
   const onRequestCloseRef = useRef(onRequestClose)
-  const autoFocusRef = useRef(autoFocus)
   // A focus request made before the terminal connected, honored once on connect.
   const pendingFocusRef = useRef(false)
   const { terminalTheme, terminalMode, terminalForcedColors } =
@@ -237,7 +233,7 @@ export function AgentTerminalPreview({
       })
       boxFit.schedule()
       gridClaim.schedule()
-      if (autoFocusRef.current || pendingFocusRef.current) {
+      if (pendingFocusRef.current) {
         pendingFocusRef.current = false
         terminal.focus()
       }
@@ -311,7 +307,7 @@ export function AgentTerminalPreview({
     <div
       data-agent-terminal-preview
       className={cn(
-        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5',
+        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
         className
       )}
       style={terminalTheme?.background ? { backgroundColor: terminalTheme.background } : undefined}

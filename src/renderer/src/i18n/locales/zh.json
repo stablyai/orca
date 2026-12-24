@@ -2000,6 +2000,9 @@
         "remoteHostUnsupported": "请更新此主机上的 Orca 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "如使用自托管的 Azure DevOps Server，还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL"
       }
     },
     "keepAwake": {
@@ -20281,7 +20284,7 @@
           "b11170a008": "无法保存自动化",
           "2a20596d6b": "自动化已保存",
           "244727e655": "自动化已更新",
-          "moved": "自动化已移动到 {host}",
+          "moved": "自动化已移动到 {{host}}",
           "moveOriginalKept": "已在 {host} 上创建，但无法删除原有自动化，请在原主机上删除它",
           "moveOriginalUnverified": "已在 {host} 上创建，但无法确认是否删除了原有自动化，重试前请检查原主机",
           "32534e7c9c": "保存前选择一个可用的工作区",
@@ -20454,8 +20457,8 @@
           "orphan": "没有主机的自动化无法容纳新的自动化，请选择要在其上创建此自动化的主机",
           "unavailable": "该主机尚无法容纳新的自动化，请选择另一台主机来创建它",
           "projectUnavailable": "保存前请在此主机上选择一个可用的项目",
-          "stale": "此表单打开期间 {host} 已更改，保存前请重新选择",
-          "projectStale": "此表单打开期间 {host} 已更改。保存前请重新选择项目",
+          "stale": "此表单打开期间 {{host}} 已更改，保存前请重新选择",
+          "projectStale": "此表单打开期间 {{host}} 已更改。保存前请重新选择项目",
           "projectMismatch": "该项目不在 {host} 上，请选择该主机上的项目，或选择另一台主机",
           "noProjects": "{host} 上未设置任何项目，请在该主机上添加一个，或选择另一台主机",
           "updateRequired": "更新 {hosts} 上的 Orca 服务器即可在其中存储自动化",
@@ -24443,6 +24446,8 @@
           "noWorkspaces": "未找到工作区",
           "fallbackRepository": "仓库",
           "gitListFailed": "Git 无法列出工作树",
+          "sharedReasonWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）：{{reason}}。部分工作区可能未显示。请刷新后重试",
+          "sharedReasonWithMore_one": "无法检查 {{count}} 个仓库（{{names}}，以及另外 {{moreCount}} 个）：{{reason}}。部分工作区可能未显示。请刷新重试。",
           "multipleErrorsWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）。部分工作区可能未显示。请刷新后重试",
           "multipleErrorsCount_other": "无法检查 {{count}} 个仓库（{{names}}）。部分工作区可能未显示。请刷新后重试",
           "readyCount_other": "找到 {{count}} 个工作区",
@@ -27514,7 +27519,9 @@
         "stackRegistrationFailed": "PR 已创建，但 GitHub 无法将其添加到堆栈。请重试以完成堆栈注册"
       },
       "baseHeadTitleRequired": "必须提供基础分支、源分支和标题",
-      "baseAndTitleRequired": "必须提供基础分支和标题。"
+      "baseAndTitleRequired": "必须提供基础分支和标题。",
+      "authRequiredAzureDevOps": "Azure DevOps 未通过身份验证。下一步：在此环境中设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）",
+      "signInHintAzureDevOps": "设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）"
     },
     "model": {
       "auto": "自动",
@@ -29244,7 +29251,7 @@
     "wslMoveInstallHeld": "项目正在移到其 WSL 主机。移动完成后再安装更新",
     "wslMoveUndoInstallHeld": "项目正在从其 WSL 主机移回。完成后再安装更新",
     "failure": {
-      "automaticInstallTerminalBusy": "重启会结束部分终端会话。Orca 会在之后检查更新时重试",
+      "automaticInstallTerminalBusy": "现在重启会中断正在进行的工作。Orca 会在之后检查更新时重试",
       "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Orca",
       "automaticInstallCheckpointFailed": "Orca 无法在重启前保存当前窗口。请重试安装更新",
       "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
@@ -30835,6 +30842,7 @@
       "noIosSimulators": "未找到 iOS 模拟器。请在 Xcode Settings > Platforms 中添加一个",
       "simctlUnavailable": "xcrun simctl 不可用",
       "simulatorToolsUnavailable": "Xcode Simulator 工具不可用。请安装完整版 Xcode，打开一次，然后使用 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 选择它",
+      "requiresMacos14": "iOS 模拟器需要 macOS 14 或更高版本",
       "requiresMacosXcode": "iOS 模拟器需要安装了 Xcode Command Line Tools 的 macOS",
       "simulatorNotFound": "未找到模拟器 {{udid}}。请通过 Xcode > Window > Devices and Simulators 创建一个",
       "serveSimUnavailable": "serve-sim 不可用",
@@ -30849,7 +30857,9 @@
       "avdBootTimeout": "AVD “{{avdName}}”未能及时完成启动",
       "avdExitedBeforeBoot": "AVD “{{avdName}}”在完成启动前已停止：{{detail}}",
       "scrcpyDownloadFailed": "无法下载 scrcpy 服务器：{{detail}}",
-      "scrcpyServerInvalid": "下载的 scrcpy 服务器无效或不完整"
+      "scrcpyServerInvalid": "下载的 scrcpy 服务器无效或不完整",
+      "simulatorNotResponding": "模拟器已停止响应（simctl {{command}} 超时）。请重新启动模拟器，然后重试",
+      "noAppForUrl": "此设备上没有可以打开该链接的应用"
     },
     "pane": {
       "listDevicesFailed": "无法列出模拟器设备",
@@ -30877,6 +30887,9 @@
       "missingOnServer": "已保存的设备已不在 {{host}} 上，请选择其他设备",
       "firstUseOnServer": "首次使用时，请选择一台设备。Orca 会记住你在 {{host}} 上成功连接的设备"
     },
+    "menu": {
+      "chooseDevice": "选择模拟器设备…"
+    },
     "picker": {
       "choose": "选择模拟器",
       "search": "搜索设备…",
@@ -30897,6 +30910,34 @@
       "keywordClipboard": "剪贴板",
       "keywordCopy": "复制",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "请更新 {{host}} 上的 Orca 以使用此功能",
+      "updateOrca": "请重启 Orca 以使用此功能"
+    },
+    "actions": {
+      "more": "更多操作",
+      "shake": "摇动",
+      "screenshot": "截图",
+      "openUrl": "打开 URL…",
+      "shakeFailed": "无法摇动设备",
+      "screenshotFailed": "无法截图",
+      "openUrlFailed": "无法打开链接",
+      "failed": "设备没有响应，请重试",
+      "back": "返回",
+      "recentApps": "最近使用的应用",
+      "rotateLeft": "向左旋转",
+      "rotateRight": "向右旋转",
+      "volumeUp": "调高音量",
+      "volumeDown": "调低音量",
+      "power": "电源键（锁屏或唤醒）"
+    },
+    "openUrl": {
+      "label": "网页链接或深层链接",
+      "submit": "打开",
+      "recent": "最近的链接",
+      "clearRecent": "清除",
+      "invalid": "请输入不含空格的完整链接，例如 https://example.com 或 myapp://path"
     }
   },
   "ephemeralVm": {
@@ -34406,7 +34447,8 @@
         "ask": "请求管理员批准",
         "asked": "已通知你的 Slack 管理员。",
         "check": "重新检查",
-        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。"
+        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。",
+        "noAnswer": "你的 Slack 管理员尚未答复。"
       }
     },
     "page": {
@@ -34920,6 +34962,7 @@
         "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。",
         "manualGeneric": "无法连接到 {{service}}。请重试。",
         "apiRefused": "{{service}} 拒绝了连接：{{reason}}",
+        "invalidEndpointSetting": "{{reason}} 请在 {{host}} 上更正或移除此环境变量，然后重启 Orca。",
         "platformPolicy": "{{service}} 已拦截此应用（平台策略）。",
         "botFeatureDisabled": "请在 {{service}} 开发者后台为此应用开启机器人功能。",
         "network": "无法连接到 {{service}}（网络或代理）。"

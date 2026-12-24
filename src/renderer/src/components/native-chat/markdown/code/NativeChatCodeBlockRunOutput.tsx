@@ -131,7 +131,6 @@ export function NativeChatCodeBlockRunOutput({
         <div ref={keysStayInside} data-native-chat-code-run-terminal>
           <AgentTerminalPreview
             ptyId={ptyId}
-            autoFocus={false}
             focusRequest={focusRequest}
             className="mb-1 h-56 rounded-md"
           />

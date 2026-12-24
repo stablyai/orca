@@ -14,9 +14,15 @@ import {
 
 export type SidebarProjectCatalogStore = Pick<
   RuntimeStore,
-  'getRepos' | 'getProjectGroups' | 'getFolderWorkspaces' | 'getSshTargets' | 'getProjectHostSetups'
+  | 'getRepos'
+  | 'getProjects'
+  | 'getProjectGroups'
+  | 'getProjectGroup'
+  | 'getFolderWorkspaces'
+  | 'getSshTargets'
+  | 'getProjectHostSetups'
 > &
-  Partial<Pick<RuntimeStore, 'getProjects' | 'onStateWritten' | 'onUIChanged'>> & {
+  Partial<Pick<RuntimeStore, 'onStateWritten' | 'onUIChanged'>> & {
     getUI?: () => Pick<PersistedUIState, 'manualRepoOrder' | 'projectOrderBy'>
   }
 
@@ -46,7 +52,7 @@ export function readSidebarProjectCatalog(
     {
       repos,
       projectGroups,
-      projects: store.getProjects?.() ?? [],
+      projects: store.getProjects(),
       setups
     },
     servers,

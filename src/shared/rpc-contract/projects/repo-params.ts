@@ -36,6 +36,10 @@ export const RepoCreate = lazyZodSchema(() =>
   })
 )
 
+export const RepoEnclosingGitRepo = lazyZodSchema(() =>
+  z.object({ parentPath: requiredString('Missing parent path') })
+)
+
 export const RepoCloneTarget = lazyZodSchema(() =>
   z.object({
     url: requiredString('Missing clone URL'),

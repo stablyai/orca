@@ -36,6 +36,7 @@ import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-inst
 import { failedCreateRefusal } from '../acquisition/structured-agent-session-failed-create-refusal'
 import { isLaunchAccountFenced } from '../providers/structured-agent-session-adapter-errors'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { startFailureDiagnosticOf } from './structured-agent-session-failure-text'
 import {
   joinClosingStructuredAgentSessionChild,
@@ -306,10 +307,7 @@ function settledResumeRefusal(
     return null
   }
   return failedCreateRefusal(
-    agentSessionRefusalFromReference(
-      reference,
-      outcome.message ?? (error instanceof Error ? error.message : String(error))
-    ),
+    agentSessionRefusalFromReference(reference, outcome.message ?? errorMessage(error)),
     outcome.status,
     context.deps.store.getRecord(sessionId)
   )
