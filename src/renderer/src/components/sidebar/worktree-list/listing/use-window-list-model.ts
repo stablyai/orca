@@ -37,7 +37,12 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     [filterState, projectWindowScope]
   )
   const sortedIds = useOrderHeldWhileEngaged(
-    useSidebarWorktreeSortOrder({ repoMap, sortBy }),
+    useSidebarWorktreeSortOrder({
+      repoMap,
+      sortBy,
+      groupBy: args.groupBy,
+      workspaceStatuses: args.workspaceStatuses
+    }),
     sortBy
   )
   const {

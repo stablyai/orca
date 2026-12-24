@@ -132,7 +132,11 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     ]
   )
   const liveIndex = useWindowSidebarFeedIndex(domains, repos)
-  const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
+  const { workspaceStatuses } = args
+  const ranked = useMemo(
+    () => rankSidebarFeedWorktrees(liveIndex, { groupBy, sortBy, workspaceStatuses }),
+    [liveIndex, groupBy, sortBy, workspaceStatuses]
+  )
   const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
 

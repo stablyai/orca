@@ -23,7 +23,8 @@ import {
   type SidebarFeedWorkspace
 } from './sidebar-feed-worktrees'
 import { sortWorktreesByStamps } from '../sorting/smart-sort'
-import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
+import { compareRecentStamps } from '../sorting/stamp-order'
+import { withDoneLaneByRecency, type StatusLaneView } from '../sorting/done-lane-recency'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
 import type { WorkspaceRow } from '../feed-facts/workspace-rows'
 import {
@@ -195,13 +196,14 @@ export function indexSidebarFeed(
 /** Host identities in the owning hosts' stamp order for the sort mode; reads no clock. */
 export function rankSidebarFeedWorktrees(
   index: SidebarFeedIndex,
-  sortBy: SortBy
+  view: StatusLaneView
 ): HostScopedWorktreeKey[] {
-  return sortWorktreesByStamps(
+  const sorted = sortWorktreesByStamps(
     index.worktrees.filter((worktree) => !worktree.isArchived),
-    sortBy,
+    view.sortBy,
     index.repoMap
-  ).map(getWorktreeHostIdentity)
+  )
+  return withDoneLaneByRecency(sorted, view, compareRecentStamps).map(getWorktreeHostIdentity)
 }
 
 /** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
