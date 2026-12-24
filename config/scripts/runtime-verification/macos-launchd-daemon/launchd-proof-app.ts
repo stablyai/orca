@@ -155,11 +155,11 @@ export async function launch(): Promise<{ session: Session; readyMs: number }> {
   const dir = getDaemonRuntimeDir()
   const launcher = createOutOfProcessLauncher(dir, { macosLoginSessionWatch: true })
   const startedAt = performance.now()
-  const handle = await launcher(
-    getDaemonSocketPath(dir),
-    getDaemonTokenPath(dir),
-    getDaemonPidPath(dir)
-  )
+  const handle = await launcher({
+    socketPath: getDaemonSocketPath(dir),
+    tokenPath: getDaemonTokenPath(dir),
+    pidPath: getDaemonPidPath(dir)
+  })
   const readyMs = Math.round(performance.now() - startedAt)
   const session = new Session(handle)
   await session.client.ensureConnected()
