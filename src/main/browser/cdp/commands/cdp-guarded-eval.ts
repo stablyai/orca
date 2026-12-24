@@ -71,6 +71,11 @@ function evaluationFunction(expression: string): string {
     const value = await (function() {
 ${body}
     })();
+    // CDP loses special numeric values inside an object serialized by value.
+    if (typeof value === 'bigint') return { __proto__: null, value: value + 'n' };
+    if (typeof value === 'number') {
+      return { __proto__: null, value: value === 0 && 1 / value < 0 ? '-0' : '' + value };
+    }
     return { __proto__: null, value };
   }`
 }
