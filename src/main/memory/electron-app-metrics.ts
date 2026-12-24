@@ -57,6 +57,7 @@ export function bucketElectronMetrics(
   // A Node host (orcad) has no Electron metrics, so its own process is the app's main one.
   const nodeHost = metrics.length === 0 ? processIndex.byPid.get(hostPid) : undefined
   if (nodeHost) {
+    electronPids.add(nodeHost.pid)
     main.cpu += nodeHost.cpu
     main.memory += nodeHost.memory
     main.privateMemory += clampMemoryMetric(nodeHost.privateMemory)
