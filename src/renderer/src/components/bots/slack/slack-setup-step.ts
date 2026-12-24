@@ -1,12 +1,14 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { readHostBots } from '@/lib/bot-catalog'
+import { readBotSlack } from '@/lib/bot-slack-state'
 import {
   slackOrcaLimit,
   slackOrcaStart,
   slackOrcaWorkspace,
   slackSetupTeamIds,
   type SlackAddingStep,
+  type SlackAdminStep,
   type SlackOrcaStep
 } from '../../../../../shared/bots/slack-orca-setup'
 import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
@@ -17,6 +19,7 @@ import {
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
 import { openedKey, openedSlackPages } from './slack-opened-pages'
+import { slackApprovalOutcome } from './slack-setup-shown-step'
 import { setupTeams, slackAppMadeIn } from './slack-setup-teams'
 
 export type BotSlackSetupStep =
@@ -50,6 +53,7 @@ export type BotSlackSetupStep =
   | { kind: 'setting-up'; handOff?: boolean }
   | SlackAddingStep
   | SlackOrcaStep
+  | SlackAdminStep
   /** A paired computer's bot: its app is made; Slack's page opens only on Approve in Slack. */
   | { kind: 'ready'; teamId: string; link: SlackInstallLink }
   /** `returnUrl`: where Slack's page sends the browser back, read at once on landing. */
@@ -81,6 +85,13 @@ export type BotSlackSetupStep =
       limit?: { teamId: string; sharedAccountId?: string }
     }
 
+/** One open of the dialog, compared by identity. */
+export type SetupMount = {
+  readonly openedAt: number
+  readonly admission: AbortController
+  started: boolean
+}
+
 /** How one setup is sent. */
 export type SlackSetUpOptions = {
   sharedAccountId?: string
@@ -88,6 +99,8 @@ export type SlackSetUpOptions = {
   unasked?: true
   /** The waiting step whose Continue in Slack was pressed: a paired computer's opens at once too. */
   orca?: SlackOrcaStep
+  /** Has Slack ask the admin. */
+  ask?: true
 }
 
 export async function initialSlackSetupStep(
@@ -170,6 +183,10 @@ export function refusedSlackSetupStep(
   only: true | undefined,
   result: Extract<BotSlackResult<unknown>, { ok: false }>
 ): BotSlackSetupStep {
+  // Finished on another device meanwhile.
+  if (slackApprovalOutcome(readBotSlack(bot), teamId).installed) {
+    return { kind: 'installed', teamId }
+  }
   if (result.error !== 'grant_expired') {
     return {
       kind: 'failed',

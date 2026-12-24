@@ -190,6 +190,8 @@ function ItemLinkSurface({
 const previousApiDescriptor = Object.getOwnPropertyDescriptor(window, 'api')
 let windowOpenSpy: { mockRestore: () => void } | null = null
 
+const openMailto = vi.fn(async (_url: string) => {})
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Orca' })
@@ -198,7 +200,8 @@ beforeEach(() => {
     configurable: true,
     writable: true,
     value: {
-      ui: { writeClipboardText: vi.fn(async () => {}) }
+      ui: { writeClipboardText: vi.fn(async () => {}) },
+      shell: { openMailto }
     }
   })
   useAppStore.setState({
@@ -413,7 +416,7 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
     expect(openRoutedHttpLink).toHaveBeenCalledTimes(1)
     expect(onOpenChange).toHaveBeenCalledWith(false)
 
-    // mailto: anchor defers close to a microtask so browser default navigation runs first.
+    // Plain mailto click in actions mode shows the chooser: nothing opens, popover stays.
     cleanup()
     vi.clearAllMocks()
     render(
@@ -425,7 +428,63 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
     await act(async () => {
       await Promise.resolve()
     })
+    expect(openMailto).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-link-action-popover]')).not.toBeNull()
+    fireEvent.click(document.querySelector('[data-link-action-popover] button:not([aria-label])')!)
+    expect(openMailto).toHaveBeenCalledWith('mailto:hi@example.com')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // Cmd-click in actions mode opens directly without the chooser.
+    cleanup()
+    vi.clearAllMocks()
+    render(
+      <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
+        <BotItemMarkdown text="Contact [email](mailto:hi@example.com)." />
+      </PopoverLinkHarness>
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'email' }), { metaKey: true })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(openMailto).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[data-link-action-popover]')).toBeNull()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // Plain click in none mode leaves the link to default handling: no handoff, no chooser.
+    cleanup()
+    vi.clearAllMocks()
+    setPlainLinkBehavior('none')
+    render(
+      <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
+        <BotItemMarkdown text="Contact [email](mailto:hi@example.com)." />
+      </PopoverLinkHarness>
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'email' }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(openMailto).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-link-action-popover]')).toBeNull()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    setPlainLinkBehavior('actions')
+
+    // Plain click in open mode hands off to the mail app and closes.
+    cleanup()
+    vi.clearAllMocks()
+    setPlainLinkBehavior('open')
+    render(
+      <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
+        <BotItemMarkdown text="Contact [email](mailto:hi@example.com)." />
+      </PopoverLinkHarness>
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'email' }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(openMailto).toHaveBeenCalledWith('mailto:hi@example.com')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    setPlainLinkBehavior('actions')
 
     // Fallback when fileContext is missing: plain web anchor still closes after default action.
     cleanup()

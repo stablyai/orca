@@ -24,6 +24,8 @@ export type BotLaunchedRules = {
   agent?: BotAgent
   /** The bot's name the launch prompt states. */
   name: string
+  /** The session's resolved Orca CLI command, kept across rules updates. */
+  cliCommand?: string
   /** Whether the launch gave the agent `block` (a fresh context, or one that rebuilds its prompt). */
   delivered: boolean
   /** The session's receipt: the key its context was confirmed to hold; null: unknown. */
@@ -37,6 +39,7 @@ export type BotTurnRules = {
   agent?: BotAgent
   /** The bot's name as of the latest turn, or the launch's. */
   name: string
+  cliCommand?: string
   /** The key the agent holds, as far as Orca knows; null: unknown, so the next turn sends it. */
   held: string | null
   /** The session's receipt as this host last knew it. */
@@ -45,11 +48,12 @@ export type BotTurnRules = {
 }
 
 export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {
-  const { block, agent, name, delivered, recorded, rebuilt } = launch
+  const { block, agent, name, cliCommand, delivered, recorded, rebuilt } = launch
   return {
     block,
     ...(agent ? { agent } : {}),
     name,
+    ...(cliCommand ? { cliCommand } : {}),
     held: delivered ? botRulesKey(launch) : recorded,
     recorded,
     rebuilt
@@ -68,11 +72,16 @@ export function resolvedBotTurnRules(
   bot: BotRulesOwner | null,
   currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
 ): BotTurnRules {
-  const { agent, block, name } = orcaRules
+  const { agent, block, name, cliCommand } = orcaRules
   const nextChatApps = currentBotChatApps && agent ? currentBotChatApps(botId, agent) : null
   const nextBlock =
     agent && (nextChatApps !== null || bot !== null)
-      ? botRulesBlock(agent, bot, nextChatApps ?? (bot ? botConnectedChatApps(bot) : undefined))
+      ? botRulesBlock(
+          agent,
+          bot,
+          nextChatApps ?? (bot ? botConnectedChatApps(bot) : undefined),
+          cliCommand
+        )
       : block
   return { ...orcaRules, block: nextBlock, name: bot?.name ?? name }
 }
