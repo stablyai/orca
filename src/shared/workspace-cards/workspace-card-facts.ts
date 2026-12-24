@@ -95,6 +95,8 @@ export type WorkspaceCardFacts = {
     showProjectName: boolean
     /** List-supplied eligibility: ungrouped list with 2+ projects. */
     showProjectNameBadge?: boolean
+    /** The project heading represented by this workspace. */
+    inlineProjectName?: string | null
     /** Read-only list of related workspaces (no rename, drag or menu). */
     affiliateList: boolean
     /** The delete modifier is held over a card that may be deleted. */

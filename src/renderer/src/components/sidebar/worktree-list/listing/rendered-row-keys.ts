@@ -13,7 +13,10 @@ export function hasRenderedSidebarRowKey(
         return true
       }
     } else if (row.type === 'item') {
-      if (row.rowKey === rowKey) {
+      if (
+        row.rowKey === rowKey ||
+        (row.inlineProjectName !== undefined && row.sectionKey === rowKey)
+      ) {
         return true
       }
     } else if (row.type === 'folder-workspace') {

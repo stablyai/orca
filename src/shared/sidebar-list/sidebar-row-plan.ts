@@ -69,6 +69,7 @@ export type SidebarRowPlanInputs = {
   sortBy: WorkspaceSortBy
   /** Visible worktrees in the frozen sort order. */
   worktrees: Worktree[]
+  allWorktrees?: readonly Worktree[]
   repoMap: Map<string, Repo>
   /** Every host's registration of every project (repo.list); repoMap keeps one per id. */
   repos: readonly Repo[]
@@ -115,9 +116,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     repoOrder,
     workspaceStatuses,
     projectOrderBy,
-    lineageById,
-    lineageParentIdentities,
-    worktreeMap,
     nestLineage,
     projectGroups,
     placeholderRepoIds,
@@ -147,10 +145,10 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const lineageChildren = nestLineage
     ? getSidebarLineageChildren(
         worktrees,
-        lineageById,
-        worktreeMap,
+        inputs.lineageById,
+        inputs.worktreeMap,
         filterRepoIds,
-        lineageParentIdentities,
+        inputs.lineageParentIdentities,
         folders.rows
       )
     : EMPTY_LINEAGE_CHILDREN
@@ -173,6 +171,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         sortBy,
         pinned,
         natural,
+        projectWorktrees: inputs.allWorktrees ?? worktrees,
         displayRootByIdentity,
         folders: naturalFolders,
         lineageChildren,
