@@ -77,6 +77,18 @@ describe('the notice of what an automatic move left on this computer', () => {
     })
   })
 
+  it('names a folder workspace it left for saved state it could not move', async () => {
+    startReturns(
+      movedLeaving([
+        { kind: 'folder-workspace', id: 'notes', reason: 'saved-state-blocked', details: ['x'] }
+      ])
+    )
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toMatchObject({
+      skipped: [{ id: 'notes', kind: 'folder', reason: 'saved-state-blocked' }]
+    })
+  })
+
   it('keeps at most 20 and counts the rest', async () => {
     const many = Array.from({ length: 23 }, (_, i) => ({
       kind: 'repo' as const,
@@ -376,6 +388,11 @@ describe('a skipped list in the sidecar', () => {
     return read.kind === 'readable' ? read.records.get(wslMoveJournalKey('Ubuntu')) : undefined
   }
   const roundTrip = (notice: unknown) => readBack(notice)?.notice
+
+  it('reads back a folder workspace left for its saved state', () => {
+    const skipped = [{ id: 'notes', kind: 'folder', reason: 'saved-state-blocked' }]
+    expect(roundTrip({ kind: 'left-behind', skipped })).toEqual({ kind: 'left-behind', skipped })
+  })
 
   it('reads back which skipped list the user last saw', () => {
     const toldSkipped = { ids: ['app', 'site'], more: 4 }

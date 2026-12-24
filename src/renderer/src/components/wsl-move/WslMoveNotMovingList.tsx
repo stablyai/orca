@@ -6,6 +6,8 @@ import { runWslWorktreeRepairClick } from './wsl-worktree-repair-feedback'
 export type WslMoveNotMovingLine = {
   name: string
   why: string
+  /** The saved state that can't move, one line each. */
+  details?: readonly string[]
   /** Set only for a refusal "Repair" can fix (wslMoveRefusalRepairable). */
   repairRepoId?: string
 }
@@ -44,6 +46,13 @@ export function WslMoveNotMovingList({
             <span className="text-foreground">{entry.name}</span>
             {' — '}
             {entry.why}
+            {entry.details ? (
+              <ul className="list-disc space-y-0.5 pl-5 wrap-anywhere">
+                {entry.details.map((detail) => (
+                  <li key={detail}>{detail}</li>
+                ))}
+              </ul>
+            ) : null}
             {entry.repairRepoId && onRepair && confirming !== entry.repairRepoId ? (
               <Button
                 type="button"

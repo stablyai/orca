@@ -1,0 +1,295 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Automation } from '../../../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { WslMoveRequest } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
+import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
+import { exportWslMoveManifest } from '../manifest-scope/wsl-move-manifest-export'
+import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
+import { exportPlannedWslMove } from './wsl-move-driver-plan-export'
+
+const root = (id: string) => `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`
+
+/** The real exporter over saved state holding these projects. */
+function setup(ids: string[], folderIds: string[] = []) {
+  const state: PersistedState = getDefaultPersistedState('/home/dev')
+  state.repos = ids.map((id) => ({
+    id,
+    path: root(id),
+    displayName: `${id} name`,
+    badgeColor: '#000',
+    addedAt: 0
+  }))
+  state.projectGroups = [
+    {
+      id: 'g1',
+      name: 'g1',
+      parentPath: null,
+      parentGroupId: null,
+      createdFrom: 'manual',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 0,
+      updatedAt: 0
+    }
+  ]
+  state.folderWorkspaces = folderIds.map((id) => ({
+    id,
+    projectGroupId: 'g1',
+    name: `${id} name`,
+    folderPath: root(id),
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0
+  }))
+  const exportManifest = vi.fn<WslMoveDriverDeps['exportManifest']>((request) =>
+    exportWslMoveManifest(
+      {
+        getRepos: () => state.repos,
+        getFolderWorkspaces: () => state.folderWorkspaces,
+        getProjectGroups: () => state.projectGroups,
+        inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId) =>
+          collectOrcadMigrationSourceDormantState(state, source, catalog, undefined, environmentId)
+      },
+      request
+    )
+  )
+  const plan: WslMovePlan = {
+    distro: 'Ubuntu',
+    journalKey: 'wsl:ubuntu',
+    generation: 1,
+    repoIds: ids,
+    folderWorkspaceIds: folderIds,
+    changed: [],
+    removed: [],
+    heldByHost: [],
+    refused: []
+  }
+  const run = (planned: Partial<WslMovePlan> = {}, request: Partial<WslMoveRequest> = {}) =>
+    exportPlannedWslMove(
+      {
+        exportManifest,
+        crossProjectRows: () => ({
+          automations: state.automations,
+          runs: state.automationRuns,
+          lineage: [{ child: `c::${root('c')}`, parent: `b::${root('b')}` }]
+        }),
+        readCatalog: () => state
+      },
+      {
+        plan: { ...plan, ...planned },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id.
+        host: { environmentId: 'wsl:Ubuntu' } as WslMoveHost,
+        migrationId: 'm1',
+        startedAt: new Date(0),
+        request: { distro: 'Ubuntu', ...request }
+      }
+    )
+  return { state, exportManifest, run }
+}
+
+/** `transferable: false` is one the host could never schedule, which blocks its project. */
+function automation(id: string, repoId: string, transferable = true): Automation {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a legacy saved automation.
+  return {
+    id,
+    name: id,
+    prompt: 'x',
+    precheck: null,
+    agentId: 'claude',
+    projectId: repoId,
+    executionTargetType: 'local',
+    executionTargetId: 'local',
+    schedulerOwner: transferable ? 'local_host_service' : 'ssh_bridge',
+    workspaceMode: 'existing',
+    workspaceId: `${repoId}::${root(repoId)}`,
+    baseBranch: null,
+    reuseSession: false,
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: 0,
+    enabled: false,
+    nextRunAt: 0,
+    missedRunPolicy: 'run_once_within_grace',
+    missedRunGraceMinutes: 1,
+    createdAt: 0,
+    updatedAt: 0
+  } as unknown as Automation
+}
+
+function runIn(automationId: string, repoId: string): AutomationRun {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a finished saved run.
+  return {
+    id: `${automationId}-run`,
+    automationId,
+    title: 'x',
+    scheduledFor: 0,
+    status: 'completed',
+    trigger: 'scheduled',
+    workspaceId: `${repoId}::${root(repoId)}`,
+    sessionKind: 'terminal',
+    chatSessionId: null,
+    terminalSessionId: null,
+    terminalPaneKey: null,
+    terminalPtyId: null,
+    outputSnapshot: null,
+    precheckResult: null,
+    usage: null,
+    error: null,
+    startedAt: 0,
+    dispatchedAt: 0,
+    createdAt: 0
+  } as AutomationRun
+}
+
+/** A saved tab without the fields every build writes. */
+function giveUnreadableTabs(state: PersistedState, id: string): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: broken on purpose.
+  const tabs = [{ id: 'tab-1' }] as PersistedState['workspaceSession']['tabsByWorktree'][string]
+  state.workspaceSession.tabsByWorktree[`${id}::${root(id)}`] = tabs
+}
+
+describe('a planned move whose saved state can not all be exported', () => {
+  beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}))
+  afterEach(() => vi.restoreAllMocks())
+
+  it('leaves out only the blocked projects, named with why, and signs exactly the rest', async () => {
+    const { state, run } = setup(['a', 'b', 'c', 'd'], ['notes', 'loose'])
+    state.folderWorkspaces[1].name = ''
+    state.automations = [automation('nightly', 'b', false)]
+    giveUnreadableTabs(state, 'd')
+    const result = await run()
+    expect(result).toMatchObject({
+      plan: {
+        repoIds: ['a', 'c'],
+        folderWorkspaceIds: ['notes'],
+        refused: [
+          {
+            kind: 'repo',
+            id: 'b',
+            reason: 'saved-state-blocked',
+            details: [
+              "1 automations can't move with this project yet.",
+              "The host won't show which of its workspaces are nested with those in c name"
+            ]
+          },
+          { kind: 'repo', id: 'd', reason: 'saved-state-blocked' },
+          { kind: 'folder-workspace', id: 'loose', reason: 'saved-state-blocked' }
+        ]
+      },
+      exported: {
+        blockers: [],
+        manifest: {
+          payload: { repositories: [{ id: 'a' }, { id: 'c' }] },
+          source: { scopeRepoIds: ['a', 'c'], scopeFolderWorkspaceIds: ['notes'] }
+        }
+      }
+    })
+  })
+
+  it('still moves two projects an automation ran in, beside a blocked one', async () => {
+    const { state, run } = setup(['a', 'bad', 'b'])
+    state.automations = [automation('nightly', 'a'), automation('broken', 'bad', false)]
+    state.automationRuns = [runIn('nightly', 'b')]
+    expect(await run()).toMatchObject({ plan: { repoIds: ['a', 'b'], refused: [{ id: 'bad' }] } })
+  })
+
+  it('leaves both when one of the two is blocked', async () => {
+    const { state, run } = setup(['a', 'b', 'c'])
+    state.automations = [automation('nightly', 'a'), automation('broken', 'b', false)]
+    state.automationRuns = [runIn('nightly', 'b')]
+    expect(await run()).toMatchObject({
+      plan: {
+        repoIds: ['c'],
+        refused: [
+          { id: 'a', reason: 'shared-automation-blocked' },
+          { id: 'b', reason: 'shared-automation-blocked' }
+        ]
+      }
+    })
+  })
+
+  it('moves one of two projects that only clash with each other', async () => {
+    const { exportManifest, run } = setup(['a', 'b', 'c'])
+    const real = exportManifest.getMockImplementation()!
+    exportManifest.mockImplementation((request) => {
+      if (request.repoIds.includes('a') && request.repoIds.includes('c')) {
+        throw new Error('orcad_migration_path_rewrite_key_collision')
+      }
+      return real(request)
+    })
+    expect(await run()).toMatchObject({
+      plan: { repoIds: ['a', 'b'], refused: [{ id: 'c', reason: 'saved-state-clash' }] }
+    })
+  })
+
+  it('leaves a workspace nested under another machine with what to do about it', async () => {
+    const { state, run } = setup(['a', 'b'])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only the child keys.
+    state.crossStoreLineageByChildKey = {
+      [`worktree:b::${root('b')}`]: {}
+    } as unknown as PersistedState['crossStoreLineageByChildKey']
+    expect(await run()).toMatchObject({
+      plan: {
+        repoIds: ['a'],
+        refused: [{ id: 'b', details: [expect.stringContaining('Remove its parent')] }]
+      }
+    })
+  })
+
+  it('blocks the first move as before when no project exports', async () => {
+    const { exportManifest, run } = setup(['a', 'b'])
+    exportManifest.mockImplementation(() => {
+      throw new Error('orcad_migration_dormant_ui_routing_invalid')
+    })
+    await expect(run()).rejects.toThrow('orcad_migration_dormant_ui_routing_invalid')
+  })
+
+  it('names what stays when only blocked projects are left after an earlier move', async () => {
+    const { state, run } = setup(['a'])
+    giveUnreadableTabs(state, 'a')
+    expect(await run({ supersedesMigrationId: 'm0' })).toMatchObject({
+      outcome: 'refused',
+      code: 'wsl_move_nothing_new',
+      refused: [{ kind: 'repo', id: 'a', reason: 'saved-state-blocked' }]
+    })
+  })
+
+  it('refuses a ticked project that is blocked by name, and moves none without it', async () => {
+    const { state, run } = setup(['a', 'b'])
+    state.automations = [automation('nightly', 'b', false)]
+    expect(await run({}, { repoIds: ['a', 'b'] })).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_export_incomplete',
+      reasons: ["b name: 1 automations can't move with this project yet."]
+    })
+  })
+
+  it('starts over when a project the preview showed moving is blocked at the start', async () => {
+    const { state, run } = setup(['a', 'b'])
+    giveUnreadableTabs(state, 'b')
+    const previewMoving = { repoIds: ['a', 'b'], folderWorkspaceIds: [] }
+    expect(await run({}, { previewMoving })).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed'
+    })
+  })
+
+  it('never splits a move that is only too large', async () => {
+    const { exportManifest, run } = setup(['a', 'b'])
+    exportManifest.mockImplementation(() => {
+      throw new Error('orcad_migration_manifest_too_large')
+    })
+    expect(await run()).toMatchObject({ outcome: 'refused', code: 'wsl_move_manifest_too_large' })
+    expect(exportManifest).toHaveBeenCalledTimes(1)
+  })
+})

@@ -101,7 +101,7 @@ export type WslMovePreview =
       /** On the host already with no move to show for it. */
       heldByHost: WslMoveRowRef[]
       /** Projects that touch the distro but cannot move, with the reason. */
-      refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
+      refused: WslMoveRefusedProject[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
       /** Set when the host's browser would start signed out; listed, never a blocker (R44). */
@@ -127,7 +127,7 @@ export type WslMoveRefusal = {
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
-  refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
+  refused?: WslMoveRefusedProject[]
 }
 
 export type WslMoveResult =
@@ -174,6 +174,8 @@ export type WslMoveRefusedProject = {
   kind: 'repo' | 'folder-workspace'
   id: string
   reason: string
+  /** User-facing: which saved state can't move. */
+  details?: string[]
 }
 
 /** The dialog's stepper; `phase` is the journal's, once the move has one. */
