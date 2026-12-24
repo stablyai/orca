@@ -92,6 +92,7 @@ it('orders Slack cards behind live work, ChatTurns settlement, outbox delivery, 
     workLinks: async () => [],
     promptsAudience: yes,
     turnOpener: nil,
+    asyncQuestionOpener: nil,
     keepAdoptedTurn: noop,
     turnStartedAt: nil,
     turnEndSettled: (id) => drain.onConversationSettled(id)

@@ -265,9 +265,9 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
   }
 
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps falls back to host marks. */
-  protected readonly agentList = new AgentListVerdictMirror(() =>
-    this.emitClientEvent({ type: 'agentListChanged' })
-  )
+  protected readonly agentList = new AgentListVerdictMirror((p) => this.emitAgentListChanged(p))
+
+  protected abstract emitAgentListChanged(paneKeys: ReadonlySet<string> | null): void
 
   readAgentListPublication(): AgentListPublication | null {
     return this.agentList.read()

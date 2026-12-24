@@ -172,7 +172,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         // The tab list its pane is in: a teammate's own workspace for theirs.
         addExactSurface(pty.worktreeId, recorded.tabId, parsedPaneKey.leafId)
       }
-      const exactSurfaces = [...exactSurfaceByKey.values()]
       advertisedUrlWatcher.unbindPty(ptyId)
       this.mobileSubscribers.delete(ptyId)
       this.terminalViewSubscribers.clearSubscribers(ptyId)
@@ -268,6 +267,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         pty.disconnectedAt = Date.now()
         pty.lastExitCode = exitCode
         pty.lastExitCause = exitCause
+        pty.lastExitUnasked = this.stoppedUnasked(intentionalStops, pty)
         // Same-id replacements must earn live idle evidence before delivery; retain status only for display.
         pty.lastAgentStatusObservedLive = false
         this.resolvePtyExitWaiters(pty, ptyId)
@@ -284,7 +284,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
           retirement = this.retireMobileSessionSurfacesForPty(
             ptyId,
             incarnationId,
-            exactSurfaces,
+            [...exactSurfaceByKey.values()],
             // Main decides an exited split pane's close.
             exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options),
             closedPane ?? undefined
@@ -318,8 +318,9 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       exitedSurfaces.push({ handle, paneKey: closedPane?.paneKey ?? this.paneOfPty(pty).paneKey })
     }
     const isLocalPty = pty?.connectionId == null
+    const cause = this.workerExitCause(pty, intentionalStops, exitCause, observedCause, exitCode)
     for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {
-      this.failActiveDispatchOnExit(surface.handle, surface.paneKey, exitCause, lastOutput, {
+      this.failActiveDispatchOnExit(surface.handle, surface.paneKey, cause, lastOutput, {
         paneRespawning: options.paneRespawning === true && isLocalPty,
         replacedWithResume: intentionalStops.includes('replaced-resume') && isLocalPty,
         processDeathCertified,

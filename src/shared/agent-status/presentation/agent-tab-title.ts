@@ -37,7 +37,7 @@ function truncateAtWordBoundary(value: string, maxLength: number): string {
   }
   const rawSlice = sliceAtCodeUnitLimit(value, maxLength)
   const sliced = rawSlice.trim()
-  if (sliced.length < rawSlice.length) {
+  if (sliced.length < rawSlice.length || value[rawSlice.length] === ' ') {
     return sliced
   }
   const lastSpace = sliced.lastIndexOf(' ')

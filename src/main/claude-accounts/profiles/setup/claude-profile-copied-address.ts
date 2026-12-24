@@ -81,12 +81,14 @@ export async function checkSavedAccounts(router: ClaudeProfileRouter) {
 }
 
 export async function checkCopiedAddress(
-  { home, accountId }: ClaudeProfileDescriptor,
+  profile: ClaudeProfileDescriptor,
   dataRoot: string,
   userHome: string,
-  shell: NodeJS.ProcessEnv,
+  shell: NodeJS.ProcessEnv | (() => Promise<NodeJS.ProcessEnv | null>),
   defaults: NodeJS.ProcessEnv = {}
-) {
+): Promise<string> {
+  const { home, accountId, target } = profile
+  const environment = typeof shell === 'function' ? {} : shell
   const file = join(home, 'settings.json')
   const stateFile = join(home, '.claude.json')
   const marker = join(dirname(home), 'address-checked.json')
@@ -96,7 +98,7 @@ export async function checkCopiedAddress(
     return 'done'
   }
   const env = overlayEnvironmentVariables(
-    shell,
+    environment,
     { ...defaults, CLAUDE_CODE_OAUTH_TOKEN: undefined },
     process.platform
   )
@@ -110,7 +112,7 @@ export async function checkCopiedAddress(
   for (const dir of [
     join(userHome, '.claude'),
     join(userHome, '.config', 'claude'),
-    readUserClaudeConfigDir(shell),
+    readUserClaudeConfigDir(environment),
     readUserClaudeConfigDir(defaults)
   ]) {
     if (dir && (await lstatIfPresent(dir)) && (await realpath(dir)) === actual) {
@@ -118,7 +120,14 @@ export async function checkCopiedAddress(
     }
   }
   const owner = parse((await read(join(dirname(home), 'profile.json'))).raw).value
-  if (owner.version !== 1 || owner.accountId !== accountId || owner.runtime !== 'host') {
+  if (
+    owner.version !== 1 ||
+    owner.accountId !== accountId ||
+    owner.runtime !== target.runtime ||
+    (target.runtime === 'wsl' &&
+      (typeof owner.distro !== 'string' ||
+        owner.distro.trim().toLowerCase() !== target.distro.trim().toLowerCase()))
+  ) {
     return 'done'
   }
   let settings: ReturnType<typeof parse> | undefined
@@ -146,6 +155,13 @@ export async function checkCopiedAddress(
         candidate = state?.paired ? undefined : (address ?? state?.address)
       }
       const custom = isCustomAnthropicBaseUrl(candidate)
+      if (custom && typeof shell === 'function') {
+        const captured = await shell().catch(() => null)
+        // Revalidate ownership, personal folders and settings after the login shell ran.
+        return captured
+          ? await checkCopiedAddress(profile, dataRoot, userHome, captured, defaults)
+          : 'retry'
+      }
       found ||= custom
       if (!(await unmarked())) {
         return 'done'

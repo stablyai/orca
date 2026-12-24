@@ -40,6 +40,7 @@ import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
 import {
+  setBotBaseChat,
   automationChatOrigin,
   automationOriginsWithoutRuns,
   recordedAutomationChatOrigins,
@@ -94,12 +95,7 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
       run.terminalPaneKey ?? null,
       inputs.automationById.get(run.automationId)?.name ?? null
     ]),
-    inputs.links.map((link) => [
-      link.sessionId,
-      link.source,
-      link.place ?? null,
-      link.title ?? null
-    ])
+    inputs.links.map((l) => [l.sessionId, l.source, l.place ?? null, l.title ?? null])
   ])
 }
 
@@ -129,6 +125,7 @@ export type BotChatBaseContext = { db: OrchestrationDb; backgroundRuns: BotBackg
 export type BotChatBaseBuild = {
   inputsKey: string
   chats: Map<string, BotChatBaseChat>
+  openRecordedChats: Map<string, BotChatBaseChat>
   /** The session ids the chats were read from, each the latest of its lineage. */
   sessionOfChat: Map<string, string>
   /** Chat pane key to session id, shared with placement's `chatOfPaneKey` lookup. */
@@ -167,14 +164,15 @@ export function botChatBaseChat(
   store: AgentSessionRecordReader,
   bot: Pick<Bot, 'folderWorkspaceId'>,
   record: AgentSessionConversationView,
-  build: BotChatBasePartial
+  build: BotChatBasePartial,
+  origins?: ReadonlyMap<string, BotChatOriginOf>
 ): BotChatBaseChat | null {
   const row = botChatBaseRow(ctx, bot, record, build)
   if (!row) {
     return null
   }
   const running = resolveLineageRunningSession(store, row.id)
-  const recorded = recordedAutomationChatOrigins(ctx.db, build, [row.id])
+  const recorded = origins ?? recordedAutomationChatOrigins(ctx.db, build, [row.id])
   return botChatBaseChatOfRow(ctx.db, store, record, row, running, build, recorded)
 }
 
@@ -260,6 +258,7 @@ export function buildBotChatBase(
     botOfHomeWorkspace([inputs.bot], record.location.workspaceId)
   )
   const chats = new Map<string, BotChatBaseChat>()
+  const openRecordedChats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
   const partial = { rootOf, homeRoots, originBySessionId, originByAutomationId }
   if (store) {
@@ -279,7 +278,7 @@ export function buildBotChatBase(
     const recorded = recordedAutomationChatOrigins(ctx.db, partial, chatIds)
     for (const { record, row, running } of rows) {
       const chat = botChatBaseChatOfRow(parties, store, record, row, running, partial, recorded)
-      chats.set(chat.chatId, chat)
+      setBotBaseChat({ chats, openRecordedChats, originBySessionId }, chat)
       sessionOfChat.set(chat.chatId, record.sessionId)
     }
   }
@@ -324,6 +323,7 @@ export function buildBotChatBase(
   return {
     inputsKey: botChatInputsKey(inputs),
     chats,
+    openRecordedChats,
     sessionOfChat,
     sessionByPaneKey,
     placement,
