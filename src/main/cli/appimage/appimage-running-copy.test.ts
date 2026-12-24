@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isPrivateGroup } from './appimage-group-write-risk'
-import { rememberRunningAppImageCopy, runningAppImageCopy } from './appimage-running-copy'
+import type * as RunningCopy from './appimage-running-copy'
 
 const NAMESPACE_KEY = 'a'.repeat(24)
 const GENERATION_KEY = 'b'.repeat(24)
@@ -24,6 +24,13 @@ describe('private group check', () => {
 
 describe.skipIf(process.platform !== 'linux')('running AppImage copy cache permissions', () => {
   const tempDirs: string[] = []
+  let copy: typeof RunningCopy
+
+  // Each case supplies its own accounts, so it must not reuse an answer accepted for another.
+  beforeEach(async () => {
+    vi.resetModules()
+    copy = await import('./appimage-running-copy')
+  })
 
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -54,7 +61,7 @@ describe.skipIf(process.platform !== 'linux')('running AppImage copy cache permi
   // The machine's own accounts decide the answer, so the test supplies them.
   function stubAccounts(base: string, options: { members?: string; acl?: string } = {}): void {
     const bin = join(base, 'bin')
-    mkdirSync(bin)
+    mkdirSync(bin, { recursive: true })
     const account = `dev:x:${process.getuid?.()}:${process.getgid?.()}::/:/bin/sh`
     const group = `dev:x:${process.getgid?.()}:${options.members ?? ''}`
     writeFileSync(
@@ -71,10 +78,19 @@ describe.skipIf(process.platform !== 'linux')('running AppImage copy cache permi
   it('reuses a private-group cache and changes only its own directory', async () => {
     const { base, root, cacheHome, cacheRoot } = createCopyTree(0o775)
     stubAccounts(base)
-    expect(await rememberRunningAppImageCopy(root)).toBe(root)
-    expect(await runningAppImageCopy()).toBe(root)
+    expect(await copy.rememberRunningAppImageCopy(root)).toBe(root)
+    expect(await copy.runningAppImageCopy()).toBe(root)
     expect(statSync(cacheRoot).mode & 0o777).toBe(0o700)
     expect(statSync(cacheHome).mode & 0o777).toBe(0o775)
+  })
+
+  it('stops reusing the cache once its parent gives another user access', async () => {
+    const { base, root, cacheHome } = createCopyTree(0o775)
+    stubAccounts(base)
+    expect(await copy.rememberRunningAppImageCopy(root)).toBe(root)
+    stubAccounts(base, { acl: 'user:bob:rwx' })
+    chmodSync(cacheHome, 0o775)
+    expect(await copy.runningAppImageCopy()).toBeUndefined()
   })
 
   it.each([
@@ -84,7 +100,7 @@ describe.skipIf(process.platform !== 'linux')('running AppImage copy cache permi
   ])('rejects %s without changing the cache', async (_case, mode, accounts) => {
     const { base, root, cacheRoot } = createCopyTree(mode)
     stubAccounts(base, accounts)
-    expect(await rememberRunningAppImageCopy(root)).toBeUndefined()
+    expect(await copy.rememberRunningAppImageCopy(root)).toBeUndefined()
     expect(statSync(cacheRoot).mode & 0o777).toBe(0o775)
   })
 })

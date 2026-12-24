@@ -43,8 +43,9 @@ async function requirePrivateRoot(root: string): Promise<string> {
     }
   }
   const risk =
-    (groupWritable.length > 0 ? await findGroupWriteRisk(groupWritable) : null) ??
-    (((await lstat(cache)).mode & 0o022) !== 0 ? await tightenGroupWritableCache(cache) : null)
+    ((await lstat(cache)).mode & 0o022) !== 0
+      ? await tightenGroupWritableCache(cache, groupWritable)
+      : await findGroupWriteRisk(groupWritable)
   if (risk) {
     throw new Error(risk)
   }
