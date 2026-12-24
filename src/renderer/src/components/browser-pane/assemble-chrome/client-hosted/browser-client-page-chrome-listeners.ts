@@ -13,7 +13,7 @@ import type { BrowserTabPageState } from '../../describe-page/browser-page-types
 // The retained guest outlives its pane, so remember which document each guest's icon came from.
 const faviconSourceByGuest = new WeakMap<
   Electron.WebviewTag,
-  { documentUrl: string; guestReadUrl?: string; guestIconShown?: boolean }
+  { documentUrl: string; guestReadUrl?: string }
 >()
 
 /** The favicon, address-bar dismissal and viewport preset a local page binds, for a desktop-hosted guest. */
@@ -46,8 +46,7 @@ export function bindBrowserClientPageChromeListeners(
   // The shown icon stays until the read settles; clearing it first would flicker here and on other clients.
   const showGuestReadFavicon = (documentUrl: string, guestReadUrl: string): void => {
     const requestId = ++faviconRequestId
-    const source = { documentUrl, guestReadUrl, guestIconShown: false }
-    faviconSourceByGuest.set(webview, source)
+    faviconSourceByGuest.set(webview, { documentUrl, guestReadUrl })
     void browserGuestFaviconReaderFor(webview)
       .read(guestReadUrl)
       .then((icon) => {
@@ -56,7 +55,6 @@ export function bindBrowserClientPageChromeListeners(
           requestId === faviconRequestId &&
           !browserNavigationLeavesFaviconOrigin(documentUrl, guestUrl())
         ) {
-          source.guestIconShown = icon !== null
           updatePageState(browserPageId, { faviconUrl: icon })
           publishFavicon(icon)
         }
@@ -111,12 +109,11 @@ export function bindBrowserClientPageChromeListeners(
       showExtensionPageFavicon()
     }
   }
-  // Electron never repeats an unchanged icon list, so a reload is the only sign a failed read can work now.
+  // Electron never repeats an unchanged icon list, so only a finished load tells that the icon may have changed.
   const onDidFinishLoad = (): void => {
     const source = faviconSourceByGuest.get(webview)
     if (
       source?.guestReadUrl &&
-      !source.guestIconShown &&
       !browserNavigationLeavesFaviconOrigin(source.documentUrl, guestUrl())
     ) {
       showGuestReadFavicon(source.documentUrl, source.guestReadUrl)

@@ -37,7 +37,7 @@ function guestFaviconReadScript(iconUrl: string): string {
 })`
 }
 
-/** Reads dropped same-origin icons inside the guest; each icon once, unless the read failed. */
+/** Reads dropped same-origin icons inside the guest; each icon once per document, unless the read failed. */
 export class BrowserGuestFaviconReader {
   private readonly icons = new BoundedMap<string, string>({ maxEntries: MAX_CACHED_GUEST_FAVICONS })
   private readonly unanswered = new Map<string, Promise<string | null>>()
@@ -76,8 +76,9 @@ export class BrowserGuestFaviconReader {
     return answer
   }
 
-  /** The document those reads ran in is gone, so they may never answer. */
-  forgetUnanswered(): void {
+  /** Its unanswered reads may never settle, and the next document may serve another icon at the same URL. */
+  forgetDocument(): void {
+    this.icons.clear()
     this.unanswered.clear()
   }
 }
@@ -93,7 +94,7 @@ export function browserGuestFaviconReaderFor(
     return existing
   }
   const reader = new BrowserGuestFaviconReader(async (script) => webview.executeJavaScript(script))
-  webview.addEventListener('did-navigate', () => reader.forgetUnanswered())
+  webview.addEventListener('did-navigate', () => reader.forgetDocument())
   readersByGuest.set(webview, reader)
   return reader
 }

@@ -50,7 +50,7 @@ describe('BrowserGuestFaviconReader', () => {
     const reader = new BrowserGuestFaviconReader(execute)
     const names = ['a', 'b', 'c', 'd', 'e']
     const forgotten = names.map((name) => reader.read(icon(name)))
-    reader.forgetUnanswered()
+    reader.forgetDocument()
     const current = names.map((name) => reader.read(icon(name)))
     expect(execute).toHaveBeenCalledTimes(10)
 
@@ -64,9 +64,11 @@ describe('BrowserGuestFaviconReader', () => {
 
     answers[5]?.(PNG_16)
     await expect(current[0]).resolves.toBe(PNG_16)
-    reader.forgetUnanswered()
     await expect(reader.read(icon('a'))).resolves.toBe(PNG_16)
     expect(execute).toHaveBeenCalledTimes(10)
+    reader.forgetDocument()
+    void reader.read(icon('a'))
+    expect(execute).toHaveBeenCalledTimes(11)
   })
 
   it('keeps at most 32 icons', async () => {

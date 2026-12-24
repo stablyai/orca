@@ -5,6 +5,8 @@ import { bindBrowserClientPageChromeListeners } from './browser-client-page-chro
 
 const PNG_16 =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGNQcEj4TwlmGDVg1IBRA4aLAQDSpr8QjSLELAAAAABJRU5ErkJggg=='
+const PNG_32 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAMElEQVR4nO3OIQEAAAgDMKIQhSj0LwExbibmVz17SSUgICAgICAgICAgICAgIJAOPKKj/FvygFBLAAAAAElFTkSuQmCC'
 const PAGE_URL = 'http://127.0.0.1:3773/app'
 let nextGuestId = 1
 
@@ -116,7 +118,7 @@ it('shows an icon whose pane closed during the read once a pane returns', async 
   reopened.unbind()
 })
 
-it('reads a failed icon again once a reload finishes, and never after it is shown', async () => {
+it('reads the icon again once per reloaded document, keeping the shown one until then', async () => {
   const guest = loopbackGuest()
   const pane = guest.bind()
   guest.emitIcon()
@@ -132,12 +134,18 @@ it('reads a failed icon again once a reload finishes, and never after it is show
   guest.answers[1]?.(PNG_16)
   await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16]))
 
+  guest.finishLoad()
+  await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16, PNG_16]))
+  expect(guest.answers).toHaveLength(2)
+
   guest.commitReload()
   guest.finishLoad()
   await new Promise((resolve) => setImmediate(resolve))
-  expect(guest.answers).toHaveLength(2)
-  expect(pane.shown).toEqual([null, PNG_16])
-  expect(pane.published).toEqual([null, PNG_16])
+  expect(guest.answers).toHaveLength(3)
+  expect(pane.shown).toEqual([null, PNG_16, PNG_16])
+  guest.answers[2]?.(PNG_32)
+  await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16, PNG_16, PNG_32]))
+  expect(pane.published).toEqual([null, PNG_16, PNG_16, PNG_32])
   pane.unbind()
 })
 
