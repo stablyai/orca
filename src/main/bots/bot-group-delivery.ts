@@ -68,8 +68,7 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    const room = input.indentedCode ? group : { ...group, legacyMentions: true }
-    const { audience, command } = botGroupPostReach(input.text, requestedImages.length, room, bots)
+    const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }

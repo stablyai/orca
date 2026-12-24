@@ -123,8 +123,8 @@ export function MobileBotGroupRoom({
     [bots]
   )
   const group = data?.group
-  const room = useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
-  const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } = room
+  const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
+    useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
   const dictation = useMobileBotGroupDictation({
     client,
     connected,
@@ -317,7 +317,6 @@ export function MobileBotGroupRoom({
                   revision: group.revision,
                   threadId: threads.threadId,
                   text,
-                  ...(room.indentedCode ? { indentedCode: true } : {}),
                   queueFollowUps: followUps,
                   images: sent.map((image) => image.path)
                 })

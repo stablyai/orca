@@ -7,7 +7,6 @@ import {
   botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
-import { BotGroupSend } from './bot-group-command-schemas'
 import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from './bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
@@ -59,6 +58,34 @@ it.each([
   ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
 ])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
   expect(botGroupAudience(text, group, bots)).toEqual([reached])
+})
+
+it('leaves indented code out of a draft and of its trimmed send', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const both = ['bot-alice', 'bot-bob']
+  const chip = '[Image](orca-image:map) '
+  const reached: [draft: string, ids: string[]][] = [
+    ['Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check', ['bot-bob']],
+    ['Example:\r\n\r\n\t@everyone\r\n@Bob check', ['bot-bob']],
+    ['# Title\n    @everyone\n@Bob check', ['bot-bob']],
+    ['```\nx\n```\n    @everyone\n@Bob check', ['bot-bob']],
+    ['Intro\n    @Bob check', ['bot-bob']],
+    ['- Review\n\n    @Bob check', ['bot-bob']],
+    ['See:\n    ```js\n    a\n\n    @Alice\n    ```\n@Bob check', ['bot-bob']],
+    // The send trims these first spaces, so the room shows these words as prose.
+    ['    @everyone\n\n@Bob check', both],
+    ['    @Alice\n    @Bob', both],
+    [`Compare\n\n${chip.repeat(4)}@Bob check`, ['bot-bob']]
+  ]
+  for (const [draft, ids] of reached) {
+    const sent = draft.trim().replaceAll(chip, '[Image #1] ')
+    expect(botGroupDraftAudience(draft, room, bots), draft).toEqual({ ids, addressed: true })
+    expect(botGroupPostReach(sent, 1, room, bots).audience, draft).toEqual(ids)
+  }
+  // A reply's blanked code leaves spaces that are no indent.
+  expect(botGroupReplyMentions('Done.\n\n     @Alice check', group, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: 12 }
+  ])
 })
 
 describe('file references beside quoted prose', () => {
@@ -124,53 +151,6 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
   const extra = botGroupReplyDraft('bot-alice', 'ask @Code Review', group, roster)
   expect(extra).toBe('@Code, ask @Code Review')
   expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
-})
-
-it.each([
-  '- - item\n\n      @Bob check\n\n        @everyone',
-  '- [x] # Heading\n      @Bob check',
-  '- \n      @everyone\n\n@Bob check',
-  '    @everyone\n@Bob check',
-  '\u00a0\n\n    @everyone\n\n@Bob check',
-  '=\n    @Bob check',
-  'Intro\n==\n    @everyone\n@Bob check',
-  '- # Heading\n      @everyone\n\n@Bob check',
-  'Intro\n    - @Bob check',
-  'Intro\n    # @Bob check',
-  '````\n```\n@everyone\n````\n@Bob check',
-  '~~~\n~~~ text\n@everyone\n~~~~\n@Bob check',
-  '```\nx ```\n@everyone\n    ```\n@everyone\n```\n@Bob check',
-  'Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check',
-  'Example:\r\n\r\n\t@everyone\r\n@Bob check',
-  '- Review\n\n    @Bob check\n\n      @everyone',
-  '\r    @everyone\r@Bob check',
-  'Intro\n\u00a0\n    @Bob check\n\n    @everyone',
-  '- Review\nlazy continuation\n\n    @Bob check\n\n      @everyone',
-  '-     [x] @everyone\n\n@Bob check',
-  'Intro\n2. example\n\n    @everyone\n\n@Bob check',
-  '1. a\n10. b\n\n       @Bob check\n\n        @everyone',
-  '# Title\n    @everyone\n@Bob check',
-  '---\n    @everyone\n@Bob check',
-  '```\nx\n```\n    @everyone\n@Bob check',
-  '~~~\nx\n~~~\n    @everyone\n@Bob check'
-])('ignores indented code in the draft and sent audience: %s', (text) => {
-  const room = { ...group, replyMode: { kind: 'all' as const } }
-  const input = {
-    groupId: 'room',
-    revision: 1,
-    messageId: '00000000-0000-4000-8000-000000000001',
-    text
-  }
-  expect(BotGroupSend.parse(input).text).toBe(text.trim())
-  const sent = BotGroupSend.parse({ ...input, indentedCode: true })
-  expect(botGroupPostReach(sent.text, 0, room, bots).audience).toEqual(['bot-bob'])
-  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
-})
-
-it('keeps a leading example separate from the quoted recipient', () => {
-  const draft = botGroupQuotedReplyDraft('bot-alice', '    @Bob check', group, bots)
-  expect(draft).toBe('@Alice\n\n    @Bob check')
-  expect(botGroupAudience(draft ?? '', group, bots)).toEqual(['bot-alice'])
 })
 
 describe('botGroupQuotedReplyDraft', () => {

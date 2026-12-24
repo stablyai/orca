@@ -1,14 +1,15 @@
 import type { Bot } from '../bot-types'
+import { INDENTED_CODE } from '../markdown/markdown-code-span-scanner'
+import { getMarkdownFenceRanges } from '../markdown/markdown-fence-scanner'
+import { createMarkdownIndentedCodeCursor } from '../markdown/markdown-indented-code-cursor'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
-import { blankCodeBlocks } from './bot-group-indented-code'
 import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
-  legacyMentions?: boolean
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
 }
 type Named = Pick<Bot, 'id' | 'name'>
@@ -49,7 +50,26 @@ const withFileReferences = (unaddressed: RegExp) =>
   new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
+const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
 const blank = (span: string) => ' '.repeat(span.length)
+
+/** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
+ *  end there. A send trims its text, so the first words are never code. Run it before image markers
+ *  go: the spaces they leave are no indent. */
+export function blankIndentedMentions(text: string): string {
+  const first = text.length - text.trimStart().length
+  let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
+  return text.replace(INDENTED_LINE, (line, offset: number) => {
+    if (offset <= first) {
+      return line
+    }
+    if (!inCode) {
+      const sent = text.slice(first)
+      inCode = createMarkdownIndentedCodeCursor(sent, getMarkdownFenceRanges(sent))
+    }
+    return inCode(offset - first) ? line.replaceAll('@', ' ') : line
+  })
+}
 
 // One reused list per `@`: a longer name resets it, a tie appends.
 function putCandidate(list: string[] | undefined, id: string, reset: boolean): string[] {
@@ -139,7 +159,7 @@ export function remoteMemberKey(member: Pick<BotGroupRemoteMember, 'environmentI
   return `remote:${member.environmentId}:${member.botId}`
 }
 
-type RoomRoster = Pick<Room, 'members' | 'remoteMembers' | 'legacyMentions'>
+type RoomRoster = Pick<Room, 'members' | 'remoteMembers'>
 
 /** The room's members as mentions name them: local bots by id, remote ones by their key. */
 function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
@@ -168,9 +188,7 @@ export function roomMentions(
   unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
   return botGroupMentions(
-    (unaddressed === UNADDRESSED_TEXT && !group.legacyMentions ? blankCodeBlocks(text) : text)
-      .replace(QUOTED_FILE_REFERENCES, blank)
-      .replace(unaddressed, blank),
+    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
@@ -284,11 +302,10 @@ export function botGroupDraftAudience(
   bots: readonly Named[],
   noCommand = false
 ): { ids: string[]; addressed: boolean } | 'invalid' {
-  const text = group.legacyMentions ? draft.trimStart() : draft
-  const prose = replaceImageReferences(text, () => '')
+  const typed = blankIndentedMentions(draft)
+  const prose = replaceImageReferences(typed, () => '')
   const all = roomMentions(prose, group, bots)
-  const compact =
-    noCommand || prose !== text ? null : botGroupCompactCommand(prose, all, group.legacyMentions)
+  const compact = noCommand || prose !== typed ? null : botGroupCompactCommand(prose, all)
   const mentions = all.filter(
     ({ match, start, end }) =>
       start < (compact?.at ?? Infinity) && !(match === 'none' && end === prose.length)
