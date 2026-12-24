@@ -57,6 +57,13 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
     void openBotLinkItem(outcome.botId, outcome.botItem)
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
+  } else if (outcome.kind === 'file-not-opened') {
+    toast.info(
+      translate(
+        'fileDeepLink.notOpened',
+        "That link doesn't point to a file in a workspace on this computer."
+      )
+    )
   } else if (outcome.kind === 'bot-share') {
     // Straight to the review: no model turn, nothing created until the owner's Create.
     openBotShareLink(outcome.shareId)

@@ -38,6 +38,8 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot-item'; botId: string; botItem: number }
+  // An `orca://file/…` link main refused; it opens the others itself.
+  | { kind: 'file-not-opened' }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 

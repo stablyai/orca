@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
@@ -23,15 +24,22 @@ import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
-import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  isDescendantOrEqualAsync,
+  isENOENT,
+  normalizeExistingPath
+} from '../../filesystem/local-file-io/filesystem-path-containment'
+import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
 import {
   requireRuntimeFileProvider,
   requireRuntimeReadFileProvider,
   resolveFileExplorerPath,
   resolveFileExplorerPaths,
-  runtimeFileRouteForTarget
+  runtimeFileRouteForTarget,
+  type ResolvedRuntimeFileTarget
 } from './file-target'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -40,7 +48,11 @@ import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-w
 
 type RuntimeFileAccessHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget' | 'openFile' | 'openDiff'
+  | 'requireStore'
+  | 'resolveRuntimeFileTarget'
+  | 'resolveKnownWorkspaceFileTarget'
+  | 'openFile'
+  | 'openDiff'
 >
 
 // Keep existing anchor-relative callers working while accepting member-qualified task paths.
@@ -68,7 +80,22 @@ export class RuntimeFileAccess {
     position?: RuntimeFileOpenPosition,
     allowTaskFolderMembers = false
   ): Promise<RuntimeFileOpenResult> {
-    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    return this.openFileInTarget(
+      await this.host.resolveRuntimeFileTarget(worktreeSelector),
+      relativePath,
+      navigation,
+      position,
+      allowTaskFolderMembers
+    )
+  }
+
+  private async openFileInTarget(
+    target: ResolvedRuntimeFileTarget,
+    relativePath: string,
+    navigation?: RuntimeNavigationTarget,
+    position?: RuntimeFileOpenPosition,
+    allowTaskFolderMembers = false
+  ): Promise<RuntimeFileOpenResult> {
     const { worktree } = target
     if (!isSafeMobileRelativePath(relativePath)) {
       throw new Error('invalid_relative_path')
@@ -93,6 +120,36 @@ export class RuntimeFileAccess {
       ...(position ? [position] : [])
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
+  }
+
+  /** Opens and focuses a file by absolute path, which a web page may have chosen. */
+  async openKnownWorkspaceFile(
+    absolutePath: string,
+    position?: RuntimeFileOpenPosition
+  ): Promise<RuntimeFileOpenResult> {
+    const target = await this.host.resolveKnownWorkspaceFileTarget?.(
+      absolutePath,
+      LOCAL_EXECUTION_HOST_ID
+    )
+    // Checked before any disk access: a `..` must not reach another folder or network share.
+    if (!target || !isSafeMobileRelativePath(target.relativePath)) {
+      throw new Error('file_outside_known_workspaces')
+    }
+    const { worktree, relativePath } = target
+    const [realRoot, realFile] = await Promise.all([
+      normalizeExistingPath(worktree.path),
+      normalizeExistingPath(joinWorktreeRelativePath(worktree.path, relativePath))
+    ])
+    // The shared authorization also allows links into other workspaces and Orca's own folders.
+    if (!(await isDescendantOrEqualAsync(realFile, realRoot))) {
+      throw new Error('file_outside_known_workspaces')
+    }
+    // The provider's stat calls a FIFO or socket a file.
+    if (!(await stat(realFile)).isFile()) {
+      throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
+    }
+    // Resolving the id again would lose the host: an SSH copy can share it.
+    return this.openFileInTarget(target, relativePath, 'all', position)
   }
 
   private async assertOpenTargetIsFile(
