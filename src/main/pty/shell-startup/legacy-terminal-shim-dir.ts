@@ -9,6 +9,7 @@ import {
   renderLegacyTerminalWindowsCmdTombstone,
   renderLegacyTerminalWindowsPowerShellTombstone
 } from './legacy-terminal-windows-tombstone'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const LEGACY_TERMINAL_ATTRIBUTION_ENABLE_ENV_KEY = 'ORCA_ENABLE_GIT_ATTRIBUTION'
 const LEGACY_TERMINAL_ATTRIBUTION_BYPASS_ENV_KEY = 'ORCA_ATTRIBUTION_BYPASS'
@@ -55,7 +56,7 @@ export function neutralizeLegacyTerminalShimDir(userDataPath: string): void {
     // Running .cmd files may remain locked briefly on Windows.
     console.warn(
       `[legacy-terminal-shim] neutralization attempt ${neutralizationRetryAttempt + 1} failed:`,
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     scheduleNeutralizationRetry(userDataPath)
   }

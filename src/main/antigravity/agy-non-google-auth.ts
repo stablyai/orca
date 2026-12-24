@@ -15,6 +15,7 @@ import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 type AuthFileSummary = {
   nonGoogleSettings: boolean
@@ -44,9 +45,6 @@ const readField = (record: Record<string, unknown>, key: string): unknown =>
     : Object.entries(record).find(
         ([candidate]) => candidate.toLowerCase() === key.toLowerCase()
       )?.[1]
-
-const isMissingCode = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 
 const statIdentity = (s: { size: bigint; mtimeNs: bigint; ctimeNs: bigint; ino: bigint }): string =>
   `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`
@@ -86,7 +84,7 @@ function parseAuthSummaryBuffer(bytes: Buffer): AuthFileSummary {
 
 async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile> {
   const opened = await openLocalRegularFile(filePath).catch((error: unknown) =>
-    isMissingCode(error) ? ('missing' as const) : ('io-error' as const)
+    isDefinitiveAbsence(error) ? ('missing' as const) : ('io-error' as const)
   )
   if (opened === 'missing') {
     return { statKey: 'missing', summary: EMPTY_SUMMARY }
@@ -128,7 +126,7 @@ function cacheAuthFile(filePath: string, entry: CachedAuthFile): void {
 
 async function readCachedAuthFile(filePath: string): Promise<CachedAuthFile> {
   const stats = await stat(filePath, { bigint: true }).catch((error: unknown) =>
-    isMissingCode(error) ? ('missing' as const) : ('io-error' as const)
+    isDefinitiveAbsence(error) ? ('missing' as const) : ('io-error' as const)
   )
   if (stats === 'missing' || stats === 'io-error' || !stats.isFile()) {
     parsedConfigCache.delete(filePath)
