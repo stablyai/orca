@@ -26,7 +26,13 @@ export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it w
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
-  | { kind: 'guarded'; signature: string; allowMissing: boolean; requireLosslessUtf8?: boolean }
+  | {
+      kind: 'guarded'
+      signature: string
+      allowMissing: boolean
+      requireLosslessUtf8?: boolean
+      expectedFileIdentity?: string
+    }
   | { kind: 'explicit-overwrite' }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
@@ -46,7 +52,8 @@ export function editorModelDraftHolder(state: AppState, file: OpenFile): OpenFil
 export function setEditorDiskBaseline(
   state: AppState,
   fileId: string,
-  signature: string | undefined
+  signature: string | undefined,
+  loadedFileIdentity?: string | null
 ): OpenFile[] {
   const file = state.openFiles.find((openFile) => openFile.id === fileId)
   if (!file) {
@@ -55,7 +62,7 @@ export function setEditorDiskBaseline(
   const moved = editorModelSiblingTabs(state, file).filter(
     (tab) => tab.id !== fileId && tab.lastKnownDiskSignature !== signature
   )
-  state.setLastKnownDiskSignature(fileId, signature)
+  state.setLastKnownDiskSignature(fileId, signature, loadedFileIdentity)
   return moved
 }
 
@@ -75,6 +82,9 @@ export function editorSavePrecondition(
   return {
     kind: 'guarded',
     signature: baseline,
+    ...(file.guardAliasWrites && file.loadedFileIdentity
+      ? { expectedFileIdentity: file.loadedFileIdentity }
+      : {}),
     allowMissing: trigger !== 'autosave',
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
@@ -142,6 +152,9 @@ export function writeEditorSave(
     write.kind === 'guarded'
       ? {
           expectedSignature: write.signature,
+          ...(write.expectedFileIdentity && context.target.kind === 'local' && !context.connectionId
+            ? { expectedFileIdentity: write.expectedFileIdentity }
+            : {}),
           allowMissing: write.allowMissing,
           ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {})
         }

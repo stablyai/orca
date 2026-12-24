@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 2,
+  "id": "workspace-context",
+  "name": "Workspace Context",
+  "version": "0.1.0",
+  "description": "Inspect instruction files and skills for the selected local workspace and edit their source.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "context",
+        "title": "Context",
+        "icon": "layers",
+        "entry": "panel.html"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

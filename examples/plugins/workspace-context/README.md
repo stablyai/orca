@@ -1,0 +1,46 @@
+# Workspace Context
+
+Open **Context** in Orca’s right sidebar. It follows the selected local workspace. Choose an **Agent**, then **Instructions** or **Skills**. Click a filename to open its source in Orca’s Markdown editor. It uses the same Markdown modes, tabs and save shortcut as the Files browser. Clicking the same source again selects its existing tab in the owning workspace. For symbolic links the editor checks both the file it loaded and where the link points now. A normal save from a reused tab checks the identity again on the file it writes. If Orca cannot verify an alias within one second, it opens the requested path normally.
+
+**This workspace** marks a project entry. **All workspaces** marks a user-level entry shared across workspaces. Hover over a filename to see its entry path. Context follows symbolic links to the original Markdown file. If the source lives in another registered workspace, Orca shows its tab there. If several workspaces contain the source, Context prefers the current one, then the most specific one.
+
+## Run the demo
+
+Use this opt-in example in the Orca desktop app. Enable plugins in Orca, then run these commands from this directory in a terminal connected to Orca. Each user approves their own copy.
+
+```sh
+orca plugin dev load .
+orca plugin open local.workspace-context --panel context
+```
+
+The first command prints the development-folder grant and the approval command when consent is needed. Workspace Context runs a Node worker under your account. Workspace read access locates local sources. Workspace write access opens their editor tabs and shows the owning workspace.
+
+## What the demo inspects
+
+Context reads the signed-in operating system user’s home directory and the selected workspace. It checks standard Markdown locations for Claude Code, Codex CLI, Codex in Orca, Gemini CLI, Grok Build and Hermes. A workspace with no matching files shows an empty list. Rows identify files found on disk. Runtime installation, skill enablement, trust, plugin catalogs, host-injected prompts, conditional rules and session reads require separate evidence. Agent versions and settings can change which files load. For example, current Claude Code defaults to project AGENTS.md as a fallback for CLAUDE.md files. The example checks that fallback within the selected folder. [Claude Code project instruction rules](https://code.claude.com/docs/en/memory#when-claude-code-reads-agentsmd).
+
+Context follows project links only to registered local workspaces or known user sources. It reads nested Markdown rules under `.claude/rules`, follows linked project directories inside registered local workspaces, and skips directory cycles. Linked user rule directories must stay within the user rules root. Gemini’s user settings choose the personal instruction filenames. Projects inherit those names unless their own `context.fileName` overrides them for that project. A project cannot choose which files are trusted in the user’s Gemini directory.
+
+The two Codex choices use the same filesystem lookup. Hermes uses the default local profile. Remote and container filesystems, custom profile homes, nested skill catalogs, imported instructions and ancestors above the selected workspace are outside this demo.
+
+## Editing a shared file outside Orca workspaces
+
+The panel previews UTF-8 Markdown up to 128 KiB. Inline edits preserve symbolic links and check for conflicting changes before saving. The worker rejects null characters and malformed Unicode. If you add the source folder to Orca while a draft is open, reopen the row to open the native tab. Copy your draft there before discarding it in the panel. If the source disappears, the panel keeps an unsaved row so you can copy the draft. Drafts last only while the panel stays loaded.
+
+If the workspace list is incomplete, Context opens known workspace files in their tabs and limits other files to a preview. If a source becomes part of a workspace during a save, the worker tries to restore the previous file without replacing newer edits.
+
+Inline saving requires a file you own with one link and ordinary Unix permissions. It uses an isolated system Python 3 process for one atomic file exchange. Readers can still open the source throughout the save. The worker checks owner, group, mode and access control lists before publishing.
+
+- On macOS, the example uses Python from the Command Line Tools or Xcode, `/bin/ls -ldne` and a volume that supports `RENAME_SWAP`.
+- On Linux, it uses `/usr/bin/python3`, `/usr/bin/getfacl` and `renameat2` with `RENAME_EXCHANGE`.
+- On Windows, for files with additional access rules or when a prerequisite is missing, add the source folder to Orca and edit the file in its Markdown tab.
+
+**Recovery.** Each successful inline save keeps the previous file in a new private `.orca-context-*/alternate` beside the source. An app that already had the file open can still write to that copy. After an interruption or rollback either file may contain the draft. Check both files before retrying. The panel shows the latest recovery path for that source during the current session. Once other editors have closed the file, check for edits you want to keep and remove the recovery directories you no longer need. The worker keeps these copies until you remove them.
+
+## Check the example
+
+```sh
+orca plugin validate . --json
+orca plugin test . --json
+orca plugin check . --json
+```

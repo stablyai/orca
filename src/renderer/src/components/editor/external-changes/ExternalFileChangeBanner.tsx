@@ -73,7 +73,12 @@ export function reloadTabContentFromDisk(
           )
           if (discardedDiskSignature !== undefined) {
             // Restore the old disk signature so restart scans preserve the conflict alongside the recovered draft.
-            setEditorDiskBaseline(current, file.id, discardedDiskSignature)
+            setEditorDiskBaseline(
+              current,
+              file.id,
+              discardedDiskSignature,
+              liveTab?.loadedFileIdentity ?? null
+            )
           }
           for (const tab of liveSiblings) {
             current.setEditorDraft(tab.id, discardedDraft)

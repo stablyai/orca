@@ -18,6 +18,20 @@ const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
 const NON_UNIT_TEST_RUNNERS = [
   {
+    name: 'Orca example plugin tests (orca plugin test <dir>)',
+    regularFilesOnly: true,
+    manual: true,
+    include: ['examples/plugins/*/**/*.test.{ts,tsx,mts,js,jsx,mjs}'],
+    exclude: ['examples/plugins/*/**/{node_modules,dist,out,coverage}/**'],
+    sources: ['src/cli/plugins/authoring/plugin-test-runner.ts'],
+    mirrors: [
+      'PLUGIN_TEST_FILE.test(entry.name)',
+      'entry.isFile()',
+      "['node_modules', '.orca', '.git', 'dist', 'out', 'coverage']",
+      "!entry.name.startsWith('.')"
+    ]
+  },
+  {
     name: 'Playwright e2e',
     include: ['tests/e2e/**/*.spec.ts'],
     sources: ['tests/playwright.config.ts'],
@@ -145,7 +159,10 @@ export function findRunnerDrift(runners, readSource) {
   return problems
 }
 
-function collects({ include, within = include, exclude = [] }, file) {
+function collects({ include, within = include, exclude = [], regularFilesOnly }, file, symlinks) {
+  if (regularFilesOnly && symlinks.has(file)) {
+    return false
+  }
   const matches = (glob) => path.matchesGlob(file, glob)
   return include.some(matches) && within.some(matches) && !exclude.some(matches)
 }
@@ -204,10 +221,10 @@ function runtimeImportsOf(file, source, files) {
 }
 
 // A suite module (e.g. `Foo.case.spec.tsx`) is collected when a selected entry file imports it.
-export function findUncollectedTestFiles(sources, runners) {
+export function findUncollectedTestFiles(sources, runners, symlinks = new Set()) {
   const files = new Set(sources.keys())
   const selected = new Set(
-    [...files].filter((file) => runners.some((runner) => collects(runner, file)))
+    [...files].filter((file) => runners.some((runner) => collects(runner, file, symlinks)))
   )
   const candidates = [...files].filter(
     (file) => !selected.has(file) && isTestLike(file, sources.get(file))
@@ -238,17 +255,27 @@ export function findUncollectedTestFiles(sources, runners) {
 
 function trackedCodeSources(root) {
   // Why git: worktrees and build output nest under the checkout, and only committed files matter.
-  const stdout = execFileSync('git', ['ls-files', '-z'], {
+  const stdout = execFileSync('git', ['ls-files', '--stage', '-z'], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024
   })
-  return new Map(
-    stdout
-      .split('\0')
-      .filter((file) => CODE_FILE.test(file) && !file.split('/').includes('node_modules'))
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-  )
+  const sources = new Map()
+  const symlinks = new Set()
+  for (const record of stdout.split('\0')) {
+    const file = record.slice(record.indexOf('\t') + 1)
+    if (!CODE_FILE.test(file) || file.split('/').includes('node_modules')) {
+      continue
+    }
+    // The Git mode survives checkouts that materialize symlinks as plain text.
+    if (record.startsWith('120000 ')) {
+      symlinks.add(file)
+      sources.set(file, '')
+    } else {
+      sources.set(file, readFileSync(path.join(root, file), 'utf8'))
+    }
+  }
+  return { sources, symlinks }
 }
 
 function main(root) {
@@ -259,8 +286,8 @@ function main(root) {
       return null
     }
   })
-  const sources = trackedCodeSources(root)
-  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS)
+  const { sources, symlinks } = trackedCodeSources(root)
+  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS, symlinks)
   for (const problem of drift) {
     console.error(`Runner list is out of date: ${problem}`)
   }
@@ -274,7 +301,7 @@ function main(root) {
     return 1
   }
   for (const runner of TEST_RUNNERS.filter(({ manual }) => manual)) {
-    const files = [...sources.keys()].filter((file) => collects(runner, file))
+    const files = [...sources.keys()].filter((file) => collects(runner, file, symlinks))
     console.log(`Manual only, no CI job: ${runner.name}: ${files.join(', ')}`)
   }
   console.log('Every checked-in test file is collected by a test runner.')

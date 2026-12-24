@@ -81,6 +81,7 @@ export type FilesystemApi = {
       filePath: string
       connectionId?: string
       includeLocalLogMetadata?: boolean
+      includeFileIdentity?: boolean
       access?: LocalFileAccess
       /** A user act (open, expand, Retry); may start a stopped WSL distro. */
       wakeWslDistro?: boolean

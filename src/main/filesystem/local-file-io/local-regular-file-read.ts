@@ -25,6 +25,10 @@ export function fileTooLargeError(size: number, limit: number): Error {
   )
 }
 
+export function localFileIdentity(stats: { dev: number | bigint; ino: number | bigint }) {
+  return stats.ino ? `${stats.dev}:${stats.ino}` : undefined
+}
+
 export async function openLocalRegularFile(
   filePath: string
 ): Promise<{ handle: FileHandle; stats: Stats }> {
@@ -105,7 +109,7 @@ export async function readImageFileSignature(
   return detectImageFileSignature(await readLocalFilePrefix(handle, IMAGE_SIGNATURE_BYTES))
 }
 
-export async function assertLocalWriteTargetIsRegularFile(filePath: string): Promise<void> {
+export async function openLocalWriteTarget(filePath: string): Promise<FileHandle | undefined> {
   let handle: FileHandle
   try {
     handle = await open(windowsFsPath(filePath), LOCAL_WRITE_PROBE_FLAGS)
@@ -119,7 +123,14 @@ export async function assertLocalWriteTargetIsRegularFile(filePath: string): Pro
     if (!(await handle.stat()).isFile()) {
       throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
     }
-  } finally {
+    return handle
+  } catch (error) {
     await handle.close()
+    throw error
   }
+}
+
+export async function assertLocalWriteTargetIsRegularFile(filePath: string): Promise<void> {
+  const handle = await openLocalWriteTarget(filePath)
+  await handle?.close()
 }

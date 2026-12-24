@@ -28,6 +28,8 @@ export function hostEnforcesPrecondition(
 /** Refuse the write unless disk still holds the content this signature was taken over. */
 export type FileWriteDiskPrecondition = {
   expectedSignature: string
+  /** A local editor reused a differently named tab. The link must still reach that file at write time. */
+  expectedFileIdentity?: string
   /** A missing file is written (recreated) instead of refused. */
   allowMissing?: boolean
   /** Refuse a file that isn't valid UTF-8 rather than convert it unasked. */
