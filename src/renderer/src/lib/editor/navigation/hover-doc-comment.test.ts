@@ -121,4 +121,20 @@ describe('extractPrecedingDocComment', () => {
 
     expect(extractPrecedingDocComment(['/**/', 'export function add() {}'], 1, false)).toBeNull()
   })
+
+  it('never shows code or a fragment when the closing line does not end a short block above', () => {
+    const trailing = [
+      '/* File header */',
+      'const a = 1',
+      'const b = 2 /* note */',
+      'function f() {}'
+    ]
+    expect(extractPrecedingDocComment(trailing, 3, false)).toBeNull()
+
+    const long = ['/*', ...Array.from({ length: 12 }, () => '  text'), '  // example */', 'f() {}']
+    expect(extractPrecedingDocComment(long, 14, false)).toBeNull()
+
+    const nested = ['/*', ' * Adds.', ' * Skips /* nested */ text.', ' */', 'fn add() {}']
+    expect(extractPrecedingDocComment(nested, 4, false)).toBe('Adds.\nSkips /* nested */ text.')
+  })
 })

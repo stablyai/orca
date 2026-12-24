@@ -23,15 +23,17 @@ export function extractPrecedingDocComment(
     return null
   }
 
+  if (last.endsWith('*/')) {
+    const start = blockCommentStart(lines, end)
+    if (start !== null) {
+      const block = lines.slice(start, end + 1).map((line) => line.trim())
+      return block.length <= MAX_DOC_COMMENT_LINES ? cleanBlockDocComment(block) : null
+    }
+  }
+
+  // Contiguous line comments (`///`, `//`, and `#` where the language uses it).
   const lineComment = hashComments ? /^(?:\/\/|#)/ : /^\/\//
   if (lineComment.test(last)) {
-    // A `// ... */` or `# ... */` line can still close an unclosed multi-line `/*` block above it.
-    if (last.endsWith('*/')) {
-      const enclosingBlock = collectEnclosingBlockComment(lines, end)
-      if (enclosingBlock) {
-        return cleanBlockDocComment(enclosingBlock)
-      }
-    }
     const block: string[] = []
     for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
       const text = lines[i].trim()
@@ -43,33 +45,25 @@ export function extractPrecedingDocComment(
     return cleanLineDocComment(block)
   }
 
-  // Block doc comment (`/** ... */` or `/* ... */`).
-  if (last.endsWith('*/')) {
-    const block: string[] = []
-    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-      const text = lines[i].trim()
-      block.unshift(text)
-      if (text.startsWith('/*') && (i < end || text.length >= 4)) {
-        return cleanBlockDocComment(block)
-      }
-    }
-    return null
-  }
-
   return null
 }
 
-function collectEnclosingBlockComment(lines: readonly string[], end: number): string[] | null {
-  const block: string[] = [lines[end].trim()]
-  for (let i = end - 1; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-    const text = lines[i].trim()
-    // Stop at any prior closer so an earlier closed `/* ... */` block cannot leak code in between.
-    if (text.includes('*/')) {
+/** The line that opens the block comment closed on `end`; null when `end` closes no block that starts a line. */
+function blockCommentStart(lines: readonly string[], end: number): number | null {
+  if (/^\/\*.*\*\/$/.test(lines[end].trim())) {
+    return end
+  }
+  for (let i = end - 1; i >= 0; i -= 1) {
+    const text = lines[i].trimStart()
+    const opener = text.indexOf('/*')
+    const closer = text.indexOf('*/')
+    if (closer === -1) {
+      if (opener === 0) {
+        return i
+      }
+    } else if (opener <= 0 || opener > closer) {
+      // An earlier comment ended here; only a nested or trailing `x /* y */` line can be passed.
       return null
-    }
-    block.unshift(text)
-    if (text.startsWith('/*')) {
-      return block
     }
   }
   return null
