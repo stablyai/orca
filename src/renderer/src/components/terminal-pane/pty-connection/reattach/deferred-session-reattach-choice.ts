@@ -7,6 +7,7 @@ import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from '../spawn
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
 import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
 
 import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
@@ -44,7 +45,7 @@ export function attachExistingLivePanePty(
       session.registerPaneSerializerFor(attachedPtyId)
     }
   } catch (err) {
-    session.reportError(err instanceof Error ? err.message : String(err))
+    session.reportError(errorMessage(err))
     session.deps.clearTabPtyId(session.deps.tabId, attachPtyId)
     session.startFreshSpawn()
   }
@@ -204,7 +205,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
           })
         })
         .catch((err) => {
-          session.reportError(err instanceof Error ? err.message : String(err))
+          session.reportError(errorMessage(err))
         })
     } else if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
       recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)

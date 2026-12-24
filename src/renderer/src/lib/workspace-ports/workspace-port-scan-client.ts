@@ -137,7 +137,8 @@ export async function runWorkspacePortScanForTarget(
         platform: 'unknown',
         scannedAt: Date.now(),
         ports: [],
-        unavailableReason: 'The connected runtime does not support workspace port management yet.'
+        unavailableReason: 'The connected runtime does not support workspace port management yet.',
+        requestFailed: true
       }
     }
     throw error

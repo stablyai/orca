@@ -4,7 +4,7 @@ import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-sett
 /** `-gpu` values to launch with, in order; undefined keeps the AVD's renderer. Each later one runs
  *  only if the launch before it exits before the AVD boots. */
 export function androidGpuLaunches(
-  mode: AndroidGpuMode = 'auto',
+  mode: AndroidGpuMode = 'avd',
   hostPlatform: NodeJS.Platform = platform()
 ): readonly [string | undefined, ...(string | undefined)[]] {
   if (mode === 'host') {

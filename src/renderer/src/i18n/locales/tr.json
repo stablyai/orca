@@ -25616,6 +25616,8 @@
           "noWorkspaces": "Çalışma alanı bulunamadı.",
           "fallbackRepository": "bir repository",
           "gitListFailed": "Git worktree'leri listeleyemedi",
+          "sharedReasonWithMore_other": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi: {{reason}}. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
+          "sharedReasonWithMore_one": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi: {{reason}}. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "multipleErrorsWithMore_other": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "multipleErrorsWithMore_one": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "multipleErrorsCount_other": "{{count}} repository ({{names}}) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
@@ -29100,7 +29102,7 @@
     "wslMoveInstallHeld": "Bir proje WSL ana makinesine taşınıyor. Taşıma bittiğinde güncellemeyi yükleyin.",
     "wslMoveUndoInstallHeld": "Bir proje WSL ana makinesinden geri getiriliyor. Bu bittiğinde güncellemeyi yükleyin.",
     "failure": {
-      "automaticInstallTerminalBusy": "Yeniden başlatma bazı terminalleri kapatır. Orca daha sonraki bir güncelleme denetiminde yeniden dener.",
+      "automaticInstallTerminalBusy": "Şimdi yeniden başlatmak devam eden işleri kesintiye uğratır. Orca daha sonraki bir güncelleme denetiminde yeniden dener.",
       "macStagingTimeout": "macOS hâlâ güncellemeyi hazırlıyor. Bu durum sürerse Orca’dan çıkıp uygulamayı yeniden açın.",
       "automaticInstallCheckpointFailed": "Orca, yeniden başlamadan önce geçerli pencereyi kaydedemedi. Güncellemeyi yeniden yüklemeyi deneyin.",
       "releaseNotReady": "Bu cihaz için daha yeni bir sürüm henüz kullanıma sunulmadı. Daha sonra tekrar kontrol edin.",
@@ -30778,6 +30780,9 @@
       "missingOnServer": "Kayıtlı cihaz artık {{host}} üzerinde değil. Başka bir cihaz seçin.",
       "firstUseOnServer": "İlk cihazınızı seçin. Orca {{host}} üzerinde seçip başarıyla bağlandığınız cihazları hatırlar."
     },
+    "menu": {
+      "chooseDevice": "Emülatör cihazı seç…"
+    },
     "picker": {
       "starting": "Başlatılıyor",
       "stopped": "Durduruldu",
@@ -30801,7 +30806,7 @@
     },
     "boot": {
       "androidGpu": "Android grafikleri",
-      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. Otomatik, macOS'ta ana makine GPU'sunu, Windows ve Linux'ta AVD'nin kendi ayarını kullanır.",
+      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. “AVD ayarı” her cihazın yapılandırmasındaki işleyiciyi kullanır. “Otomatik”, macOS'ta ana makine GPU'sunu, Windows ve Linux'ta cihazın yapılandırmasını kullanır.",
       "gpuAuto": "Otomatik",
       "gpuHost": "Ana makine GPU'su",
       "gpuAvd": "AVD ayarı",

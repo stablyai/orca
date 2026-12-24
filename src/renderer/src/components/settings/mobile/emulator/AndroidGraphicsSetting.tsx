@@ -27,11 +27,11 @@ export function AndroidGraphicsSetting({
       label={t('emulator.boot.androidGpu', 'Android graphics')}
       description={t(
         'emulator.boot.androidGpuDescription',
-        'Renderer for Android virtual devices Orca starts. Automatic uses the host GPU on macOS, and the AVD’s own setting on Windows and Linux.'
+        'Renderer for Android virtual devices Orca starts. AVD setting uses the one in each device’s config. Automatic uses the host GPU on macOS and the device’s config on Windows and Linux.'
       )}
       control={
         <Select
-          value={settings.mobileEmulatorAndroidGpu ?? 'auto'}
+          value={settings.mobileEmulatorAndroidGpu ?? 'avd'}
           disabled={!enabled}
           onValueChange={(value) => {
             if (isAndroidGpuMode(value)) {
@@ -47,9 +47,9 @@ export function AndroidGraphicsSetting({
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="end">
+            <SelectItem value="avd">{t('emulator.boot.gpuAvd', 'AVD setting')}</SelectItem>
             <SelectItem value="auto">{t('emulator.boot.gpuAuto', 'Automatic')}</SelectItem>
             <SelectItem value="host">{t('emulator.boot.gpuHost', 'Host GPU')}</SelectItem>
-            <SelectItem value="avd">{t('emulator.boot.gpuAvd', 'AVD setting')}</SelectItem>
           </SelectContent>
         </Select>
       }

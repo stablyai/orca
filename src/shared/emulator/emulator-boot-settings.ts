@@ -1,9 +1,9 @@
-export const ANDROID_GPU_MODES = ['auto', 'host', 'avd'] as const
-/** `auto`: the host GPU on macOS, else the AVD's own renderer. `avd`: always the AVD's own. */
+export const ANDROID_GPU_MODES = ['avd', 'auto', 'host'] as const
+/** `avd`: the renderer in the AVD's config. `auto`: the host GPU on macOS, else as `avd`. */
 export type AndroidGpuMode = (typeof ANDROID_GPU_MODES)[number]
 
 export type EmulatorBootSettings = {
-  /** Renderer for AVDs Orca boots on this computer; absent means `auto`. */
+  /** Renderer for AVDs Orca boots on this computer; absent means `avd`. */
   mobileEmulatorAndroidGpu?: AndroidGpuMode
 }
 

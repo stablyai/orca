@@ -24430,6 +24430,8 @@
           "noWorkspaces": "未找到工作区",
           "fallbackRepository": "仓库",
           "gitListFailed": "Git 无法列出工作树",
+          "sharedReasonWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）：{{reason}}。部分工作区可能未显示。请刷新后重试",
+          "sharedReasonWithMore_one": "无法检查 {{count}} 个仓库（{{names}}，以及另外 {{moreCount}} 个）：{{reason}}。部分工作区可能未显示。请刷新重试。",
           "multipleErrorsWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）。部分工作区可能未显示。请刷新后重试",
           "multipleErrorsCount_other": "无法检查 {{count}} 个仓库（{{names}}）。部分工作区可能未显示。请刷新后重试",
           "readyCount_other": "找到 {{count}} 个工作区",
@@ -29233,7 +29235,7 @@
     "wslMoveInstallHeld": "项目正在移到其 WSL 主机。移动完成后再安装更新",
     "wslMoveUndoInstallHeld": "项目正在从其 WSL 主机移回。完成后再安装更新",
     "failure": {
-      "automaticInstallTerminalBusy": "重启会结束部分终端会话。Orca 会在之后检查更新时重试",
+      "automaticInstallTerminalBusy": "现在重启会中断正在进行的工作。Orca 会在之后检查更新时重试",
       "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Orca",
       "automaticInstallCheckpointFailed": "Orca 无法在重启前保存当前窗口。请重试安装更新",
       "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查",
@@ -30869,6 +30871,9 @@
       "missingOnServer": "已保存的设备已不在 {{host}} 上，请选择其他设备",
       "firstUseOnServer": "首次使用时，请选择一台设备。Orca 会记住你在 {{host}} 上成功连接的设备"
     },
+    "menu": {
+      "chooseDevice": "选择模拟器设备…"
+    },
     "picker": {
       "choose": "选择模拟器",
       "search": "搜索设备…",
@@ -30892,7 +30897,7 @@
     },
     "boot": {
       "androidGpu": "Android 图形",
-      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“自动”在 macOS 上使用主机 GPU，在 Windows 和 Linux 上使用 AVD 自身的设置。",
+      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“AVD 设置”使用各设备配置中指定的渲染器。“自动”在 macOS 上使用主机 GPU，在 Windows 和 Linux 上使用设备配置中的设置。",
       "gpuAuto": "自动",
       "gpuHost": "主机 GPU",
       "gpuAvd": "AVD 设置",

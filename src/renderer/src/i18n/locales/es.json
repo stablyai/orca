@@ -24819,6 +24819,9 @@
           "singleError": "No se pudo comprobar {{value0}}: {{value1}}. Puede que falten espacios de trabajo. Actualiza para reintentar.",
           "fallbackRepository": "un repositorio",
           "gitListFailed": "Git no pudo listar los árboles de trabajo",
+          "sharedReasonWithMore_one": "No se pudo comprobar {{count}} repositorio ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
+          "sharedReasonWithMore_other": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
+          "sharedReasonWithMore_many": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "multipleErrorsWithMore_one": "No se pudo comprobar {{count}} repositorio ({{names}}, +{{moreCount}} más). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "multipleErrorsWithMore_other": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "multipleErrorsWithMore_many": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
@@ -29778,7 +29781,7 @@
     "wslMoveInstallHeld": "Un proyecto se está moviendo a su host WSL. Instala la actualización cuando termine el movimiento.",
     "wslMoveUndoInstallHeld": "Un proyecto está volviendo desde su host WSL. Instala la actualización cuando termine.",
     "failure": {
-      "automaticInstallTerminalBusy": "Algunos terminales se cerrarían al reiniciar. Orca lo volverá a intentar en una comprobación posterior.",
+      "automaticInstallTerminalBusy": "Reiniciar ahora interrumpiría el trabajo en curso. Orca volverá a intentarlo la próxima vez que busque actualizaciones.",
       "macStagingTimeout": "macOS sigue preparando la actualización. Si el problema continúa, cierra Orca y vuelve a abrirlo.",
       "automaticInstallCheckpointFailed": "Orca no pudo guardar la ventana actual antes de reiniciarse. Intenta instalar la actualización de nuevo.",
       "releaseNotReady": "Aún no hay una versión más reciente disponible para este dispositivo. Vuelve a comprobarlo más tarde.",
@@ -31511,6 +31514,9 @@
       "missingOnServer": "El dispositivo guardado ya no está en {{host}}. Elige otro dispositivo.",
       "firstUseOnServer": "Elige tu primer dispositivo. Orca recordará las selecciones correctas en {{host}}."
     },
+    "menu": {
+      "chooseDevice": "Elegir dispositivo del emulador…"
+    },
     "picker": {
       "choose": "Elegir emulador",
       "search": "Buscar dispositivos…",
@@ -31534,7 +31540,7 @@
     },
     "boot": {
       "androidGpu": "Gráficos de Android",
-      "androidGpuDescription": "Renderizador de los dispositivos virtuales Android que inicia Orca. Automático usa la GPU del host en macOS y la configuración del propio AVD en Windows y Linux.",
+      "androidGpuDescription": "Renderizador de los dispositivos virtuales Android que inicia Orca. «Configuración del AVD» usa el indicado en la configuración de cada dispositivo. «Automático» usa la GPU del host en macOS y la configuración del dispositivo en Windows y Linux.",
       "gpuAuto": "Automático",
       "gpuHost": "GPU del host",
       "gpuAvd": "Configuración del AVD",
