@@ -28574,6 +28574,7 @@
   "fileSearch": {
     "failed": "検索失敗。もう一度お試しください",
     "filters": {
+      "textOnlyNote": "フィルターと一致条件は「テキスト」の結果にのみ適用され、「ファイル」には適用されません。",
       "toggle": "検索の詳細を切り替える",
       "active": "{{count}} 件が有効",
       "includeSummary": "含める: {{patterns}}",

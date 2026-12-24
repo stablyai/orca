@@ -28644,6 +28644,7 @@
   "fileSearch": {
     "failed": "Suche fehlgeschlagen. Erneut versuchen.",
     "filters": {
+      "textOnlyNote": "Filter und Suchoptionen gelten nur für „Text“, nicht für „Dateien“.",
       "toggle": "Suchdetails ein-/ausblenden",
       "active": "{{count}} aktiv",
       "includeSummary": "Einschließen: {{patterns}}",
