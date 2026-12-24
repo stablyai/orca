@@ -11,7 +11,7 @@ import { jsonBytes } from '../agent-session-wire/publication/history/json-string
 
 const CUT_COUNTS_BYTES = 64
 const MAX_CUT_LINE_CHARS = 2_000
-const MAX_UNCUT_IMPORT_ROWS = 400
+const MAX_UNCUT_PHONE_ROWS = 400
 
 /** Resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
 export function claudeEditPatch(
@@ -98,33 +98,46 @@ export function claudeJournalEditPatch(
 ): NativeChatEditPatch | null {
   const toolUseResult = message.tool_use_result ?? message.toolUseResult
   const patch = claudeEditPatch(toolUseResult, MAX_PRESERVED_EDIT_INPUT_BYTES)
-  if (!patch || !snippetsHoldEdit(input)) {
-    return patch
-  }
-  // Without the file its tabs cannot be restored; the call's own rows still have them.
-  const fileMissing = typeof asRecord(toolUseResult)?.originalFile !== 'string'
-  if (fileMissing && JSON.stringify(input).includes('\\t')) {
-    return null
-  }
-  // The card then draws the call's own rows, which are whole, with the patch's counts.
-  return patch.cut ? { ...patch, hunks: [] } : patch
+  // Without its rows the card draws the call's own text, with the patch's counts.
+  return patch && callShowsMore(patch, input, toolUseResult)
+    ? { ...patch, hunks: [], cut: patch.cut ?? countRows(patch) }
+    : patch
 }
 
-/** Whether the call's snippets hold every changed row; a replace_all call names only one place. */
-function snippetsHoldEdit(input: unknown): boolean {
+/** Whether the call's snippets show the change better: a cut lost some of it, or its tabs are gone. */
+function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult: unknown) {
   const call = asRecord(input)
-  const edits = Array.isArray(call?.edits) ? call.edits : [call]
-  return edits.every((entry) => {
-    const edit = asRecord(entry)
-    return typeof edit?.old_string === 'string' && edit.replace_all !== true
-  })
+  const multiple = Array.isArray(call?.edits)
+  const edits = Array.isArray(call?.edits) ? call.edits.map(asRecord) : [call]
+  if (edits.some((edit) => typeof edit?.old_string !== 'string')) {
+    return false
+  }
+  const fileKnown = !multiple && typeof asRecord(toolUseResult)?.originalFile === 'string'
+  if (!fileKnown && JSON.stringify(input).includes('\\t')) {
+    return true
+  }
+  // A replace_all call names one place of many, so its cut patch still shows more unless a line was clipped.
+  return (
+    patch.cut !== undefined &&
+    (edits.every((edit) => edit?.replace_all !== true) ||
+      patch.hunks.some((hunk) => hunk.lines.some((line) => line.length > MAX_CUT_LINE_CHARS)))
+  )
 }
 
-/** The patch an imported result keeps. A phone row can shorten long lines but not drop rows, so only
- *  a patch of many rows is cut. */
-export function claudeImportedEditPatch(patch: NativeChatEditPatch): NativeChatEditPatch {
+/** The patch for a row a phone must fit. Its long lines can still be shortened but no row dropped, so
+ *  only a patch of many rows is cut. */
+export function claudePhoneEditPatch(patch: NativeChatEditPatch): NativeChatEditPatch {
   const rows = patch.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
-  return rows > MAX_UNCUT_IMPORT_ROWS ? capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES) : patch
+  return rows > MAX_UNCUT_PHONE_ROWS ? capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES) : patch
+}
+
+function countRows(patch: NativeChatEditPatch): { added: number; removed: number } {
+  const counts = { added: 0, removed: 0 }
+  for (const line of patch.hunks.flatMap((hunk) => hunk.lines)) {
+    counts.added += Number(line.startsWith('+'))
+    counts.removed += Number(line.startsWith('-'))
+  }
+  return counts
 }
 
 /** Keeps the first rows a card can draw, within `maxBytes` of JSON; past that a huge line is clipped,
@@ -138,8 +151,6 @@ function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChat
       : maxBytes - jsonBytes({ ...patch, hunks: [] }) - CUT_COUNTS_BYTES
   // One row over the card's own cap, so a client that ignores `cut` still marks it.
   let rowsLeft = MAX_EDIT_LINES + 1
-  let added = 0
-  let removed = 0
   let cut = false
   for (const hunk of patch.hunks) {
     const lines: string[] = []
@@ -147,11 +158,9 @@ function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChat
     rowsLeft -= Number(hunks.length > 0)
     bytesLeft -= jsonBytes({ ...hunk, lines }) + 1
     for (const line of hunk.lines) {
-      added += Number(line.startsWith('+'))
-      removed += Number(line.startsWith('-'))
       if (rowsLeft <= 0 || bytesLeft <= 0) {
         cut = true
-        continue
+        break
       }
       const clipped = line.length > lineLimit
       const row = clipped ? `${sliceAtCodeUnitLimit(line, lineLimit)}…` : line
@@ -168,7 +177,7 @@ function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChat
       hunks.push({ ...hunk, lines })
     }
   }
-  return cut || rowsLeft <= 0 ? { ...patch, hunks, cut: patch.cut ?? { added, removed } } : patch
+  return cut || rowsLeft <= 0 ? { ...patch, hunks, cut: patch.cut ?? countRows(patch) } : patch
 }
 
 function exceedsBytes(patch: NativeChatEditPatch, maxBytes: number | undefined): boolean {
