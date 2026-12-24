@@ -17,6 +17,7 @@ import {
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
+import type { NativeChatClaudePin } from '../claude-account/use-native-chat-claude-account'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -35,7 +36,8 @@ import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-sess
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   activeManagedSignInAccountId,
-  activeSignInAccountLabel
+  activeSignInAccountLabel,
+  claudePinWithholdsSignIn
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
@@ -111,6 +113,7 @@ export type NativeChatHostSetup = {
     failureRows: number
     /** Signs in Claude's own login while `signIn` targets a saved account; null where no terminal can. */
     systemSignIn?: NativeChatSignIn | null
+    pinned?: boolean
   }
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
@@ -131,6 +134,7 @@ type NativeChatHostSetupInput = {
   worktreeId: string | null
   groupId?: string
   account: AgentSessionAccountKind | undefined
+  claudePin?: NativeChatClaudePin
   /** True only when a sign-in notice can render; skips switch-note scans during normal turns. */
   hasSignInNotice?: boolean
   failure: unknown
@@ -200,6 +204,9 @@ function useNativeChatSignIn(
   const command = agentSessionSignInCommand(input.agent, signInOptions)
   const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
+  if (!accountId && claudePinWithholdsSignIn(input)) {
+    return { signIn: null }
+  }
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
   return accountId
     ? { signIn: managed, ...(input.agent === 'claude' ? { systemSignIn: viaTerminal } : {}) }

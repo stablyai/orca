@@ -7,6 +7,7 @@ import {
   readLocalFailureLaunchedAccount,
   type FailureLaunchedAccount
 } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
+import type { NativeChatClaudePin } from '../claude-account/use-native-chat-claude-account'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
@@ -22,18 +23,25 @@ const LOCAL = { kind: 'local' } as const
 
 /** What a failed turn's row needs to sign in its own account; undefined off this computer. */
 export function useSavedAccountChat(
-  input: { agent: string; sessionId: string; target: RuntimeClientTarget; failure: unknown },
+  input: {
+    agent: string
+    sessionId: string
+    target: RuntimeClientTarget
+    failure: unknown
+    claudePin?: NativeChatClaudePin
+  },
   failureRows: number,
   systemSignIn: NativeChatSignIn | null | undefined
 ): NativeChatHostSetup['savedAccountChat'] {
   const { agent, sessionId, failure } = input
   const local = input.target.kind === 'local'
+  const pinned = input.claudePin === 'unknown' ? undefined : input.claudePin !== undefined
   return useMemo(
     () =>
       local && (agent === 'claude' || agent === 'codex')
-        ? { agent, sessionId, failure, failureRows, systemSignIn }
+        ? { agent, sessionId, failure, failureRows, systemSignIn, pinned }
         : undefined,
-    [local, agent, sessionId, failure, failureRows, systemSignIn]
+    [local, agent, sessionId, failure, failureRows, systemSignIn, pinned]
   )
 }
 

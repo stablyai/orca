@@ -9,7 +9,10 @@ import {
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeAccountPinFor } from '../../../../../claude-accounts/profiles/routing/claude-account-pins'
 import { getSelectedClaudeAccountIdForTarget } from '../../../../../claude-accounts/selection/runtime-selection'
-import { readClaudeChatAccount } from '../../../../../claude-accounts/chat-account/claude-chat-account'
+import {
+  claudeChatPinAnswer,
+  readClaudeChatAccount
+} from '../../../../../claude-accounts/chat-account/claude-chat-account'
 import {
   keptAgentHome,
   keptClaudeAgentAccountRecipe
@@ -34,9 +37,17 @@ export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [
       }
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const record = host.deps.store.getRecord(sessionId)
-      const router = getClaudeProfileRouter()
-      if (!record || !router || !supportsSessionClaudeAccount(record)) {
+      if (!record) {
+        return { status: 'none', recordMissing: true }
+      }
+      if (!supportsSessionClaudeAccount(record)) {
         return { status: 'none' }
+      }
+      const settings = ctx.runtime.requireStore().getSettings()
+      const pin = claudeAccountPinFor(record.location, sessionId)
+      const router = getClaudeProfileRouter()
+      if (!router) {
+        return { status: 'none', ...claudeChatPinAnswer(settings, pin) }
       }
       const recordHome = (
         keptAgentHome(keptClaudeAgentAccountRecipe(record)) ??
@@ -47,8 +58,6 @@ export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [
         agentSessionAccountHomePath(
           (await host.deps.launchAccountHome?.(record, 'identity').catch(() => null)) ?? null
         ) ?? recordHome
-      const settings = ctx.runtime.requireStore().getSettings()
-      const pin = claudeAccountPinFor(record.location, sessionId)
       return readClaudeChatAccount({
         record,
         router,
