@@ -24726,7 +24726,7 @@
         "workedFor": "Работал {{value0}}",
         "interruptedAfter": "Прервано через {{value0}}",
         "failedAfter": "Ошибка через {{value0}}",
-        "sessionTokens": "{{session}} токенов за сеанс",
+        "sessionTokens": "Токены за сеанс: {{session}}",
         "turnTokens": "Токенов за этот ход — {{turn}} · за сеанс — {{session}}",
         "toggleDetails": "Показать или скрыть подробности ответа",
         "compacting": "Сжатие контекста…",
