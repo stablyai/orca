@@ -578,7 +578,7 @@ describe('Lark prompt lifecycle', () => {
       paneKey: 'pane:dm'
     }
 
-    // M1: double tap on an approval settles once; tap 2 gets toast only (no card rewrite).
+    // Double tap on an approval settles once; tap 2 gets toast only (no card rewrite).
     const approval: ConnectorPrompt = {
       promptId: 'prompt_dbl_1',
       kind: 'approval',
@@ -613,7 +613,7 @@ describe('Lark prompt lifecycle', () => {
       toast: { type: 'info', content: 'This prompt is no longer pending.' }
     })
 
-    // M2: pre-restart tap on an open async question removes buttons, keeps question text, instructs reply.
+    // Pre-restart tap on an open async question removes buttons, keeps question text, instructs reply.
     fake.setOpenAsync({ itemId: 'ask_pre_1', header: 'Color', text: 'Pick a color?' })
     const preTap = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_owner_ada' },

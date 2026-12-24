@@ -262,14 +262,14 @@ describe('layout-only write-behind persistence', () => {
         { onApplied: () => true }
       )
     )
-    // closePane ends a pane's terminal right after reply, so it must stay save-first (M1).
+    // closePane ends a pane's terminal right after reply, so it must stay save-first.
     await assertSaveFirst(() =>
       harness.store.applyLayoutCommand(
         { type: 'closePane', workspace: LOCAL_WS, tabId: tab.tabId, leafId: ownedLeaf },
         [LOCAL_HOST]
       )
     )
-    // Paired-server ownership commits pass durable: true on layout.apply, forcing save-first (M2).
+    // Paired-server ownership commits pass durable: true on layout.apply, forcing save-first.
     const localGroupId =
       harness.store.getWorkspaceSession(LOCAL_HOST).tabGroups?.[LOCAL_WS]?.[0]?.id
     expect(localGroupId).toBeTruthy()
