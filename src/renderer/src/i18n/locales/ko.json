@@ -2725,6 +2725,8 @@
             "gitStatusUnavailableOlderPeer": "Orca가 이 Git 상태 확인 실패를 호스트와 연결할 수 없습니다. 연결된 구버전 피어를 업데이트하거나 호스트별 사이드바 또는 프로젝트 목록에서 워크스페이스를 삭제하세요.",
             "forceNeedsApproval": "강제로 삭제하기 전에 이 워크스페이스를 검토하고 확인하세요.",
             "agentStartedSinceConfirmation": "이 워크스페이스에서 에이전트가 실행 중입니다. 에이전트 중지 여부를 확인하려면 다시 삭제하세요.",
+            "hostCollisionUpdateNamedServer": "여러 호스트의 같은 경로에 이 워크스페이스가 있습니다. 안전하게 제거하려면 {{server}}에서 Orca를 업데이트하세요.",
+            "hostCollisionUpdateServer": "여러 호스트의 같은 경로에 이 워크스페이스가 있습니다. 안전하게 제거하려면 페어링된 서버에서 Orca를 업데이트하세요.",
             "hostCollision": "오류: 이 워크스페이스는 동일한 경로의 여러 호스트에 존재합니다.",
             "hostUnresolved": "Orca는 어느 호스트가 이 워크스페이스를 소유하고 있는지 알 수 없습니다. 프로젝트를 새로고침하고 다시 검토하세요."
           }
@@ -22871,6 +22873,8 @@
       "notices": {
         "contextCleared": "컨텍스트 지워짐",
         "compaction": "컨텍스트가 압축됨",
+        "configurationWarning": "{{agent}} 설정 경고. 세부 정보 보기.",
+        "deprecationNotice": "{{agent}}에서 보낸 사용 중단 권고 알림. 세부 정보 보기.",
         "details": "세부 정보",
         "plan": "계획",
         "historyRepaired": "이 채팅 기록의 일부를 불러올 수 없습니다.",
@@ -35836,6 +35840,7 @@
           "nestedWorkspaceFailed": "중첩된 워크스페이스를 제거할 수 없음",
           "workspaceMissing": "워크스페이스가 더 이상 존재하지 않음",
           "forceNeedsApproval": "강제 삭제 전 확인 필요",
+          "pairedServerUpdateRequired": "페어링된 서버 업데이트 필요",
           "hostOwnerUnclear": "호스트 소유자가 불명확함",
           "removalFailed": "제거 실패"
         }

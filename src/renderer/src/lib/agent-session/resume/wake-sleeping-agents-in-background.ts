@@ -7,6 +7,7 @@ import {
   isWorkspaceSleepRecord
 } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
+import { sweepTreatsAsFinished } from './swept-sleep-record-settlement'
 import { getSleepingRecordTabId } from './sleeping-agent-wake-requests'
 import { resolveActivationPtyListScope } from '../../workspace/activation/worktree-activation-pty-inventory'
 import { gateWorktreeAgentActivation } from '../../workspace/activation/worktree-agent-activation-gate'
@@ -185,7 +186,11 @@ export function wakeSleepingAgentsForWorktreeInBackground(
   }
   // Inactive panes look unowned locally even with live host PTYs; require host inventory to prove exit (STA-3859). Paired runtimes instead retain per-pane mirror parking.
   if (resolveActivationPtyListScope(state, worktreeId)) {
-    return gateWorktreeAgentActivation(worktreeId, resumeOptions)
+    // Desktop recovery can also find tabs that became stranded after the phone opened the workspace.
+    return gateWorktreeAgentActivation(worktreeId, {
+      ...resumeOptions,
+      requestedRecords: worktreeRecords.filter((record) => !sweepTreatsAsFinished(record))
+    })
   }
   resumeSleepingAgentSessionsForWorktree(worktreeId, resumeOptions)
 }
