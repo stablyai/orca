@@ -6,11 +6,13 @@ import type * as journalTypes from '../../../../shared/agent-session/journal/age
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import {
+  journalQueueLostConversationBoundary,
   journalQueueReopenBoundary,
   journalUserStopInForce,
   type JournalQueuePauseMarks,
   type JournalReopenFloor
 } from './queued-message-pause-marks'
+import { queuedByPersonInOrca } from './queued-message-table'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
@@ -21,6 +23,8 @@ export type DerivedQueuePause = {
   messageIds?: readonly string[]
   /** Other agents' mail runs as the next turn: no usage-limited request waits on automatic continue. */
   mailRuns?: true
+  /** A restart lost the conversation: only what a person typed in Orca waits for them. */
+  lostConversation?: true
   /** The failed turn itself stopped at a usage limit. */
   usageLimit?: true
   /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
@@ -28,7 +32,7 @@ export type DerivedQueuePause = {
   room?: 'waits' | 'goes-on'
 }
 
-type QueueCard = {
+export type QueueCard = {
   recovers?: string
   messageId?: string
   state: string
@@ -84,6 +88,7 @@ export type QueuePauseFacts = {
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   mailHeldSequence?: number
+  lostHeld?: AgentJournalCursor
   failedAt?: number
   /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
@@ -142,6 +147,10 @@ export function createQueuePauseContext(
       ...roomPause(input, sequence > closed)
     })
   }
+  const lost = journalQueueLostConversationBoundary(epoch, input.lostHeld, input.reopenFloor)
+  if (lost > 0) {
+    pauses.push({ reason: 'restarted', since: { epoch, sequence: lost }, lostConversation: true })
+  }
   return { ...input, pauses, clearMembers }
 }
 
@@ -165,14 +174,10 @@ function contextPauseHolds(
     return false
   }
   if (pause.reason === 'cleared') {
-    return (
-      context.clearMembers.has(card.messageId ?? '') &&
-      heldSince(pause.since!.sequence, card, context)
-    )
+    return context.clearMembers.has(card.messageId ?? '') && heldSince(pause, card, context)
   }
   return (
-    queuedBefore(pause, card) &&
-    (pause.reason !== 'restarted' || heldSince(pause.since!.sequence, card, context))
+    queuedBefore(pause, card) && (pause.reason !== 'restarted' || heldSince(pause, card, context))
   )
 }
 
@@ -204,18 +209,21 @@ export function deriveQueuePauses(
   })
 }
 
-function heldSince(sequence: number, card: QueueCard, input: QueuePauseFacts): boolean {
+function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseFacts): boolean {
   const accepted =
-    card.unattended === false || card.body?.origin === 'automation-run'
+    pause.lostConversation || card.unattended === false || card.body?.origin === 'automation-run'
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
       : input.latestAcceptedTurnSequence
-  return sequence > Math.max(accepted, input.marks.resumedSequence)
+  return pause.since!.sequence > Math.max(accepted, input.marks.resumedSequence)
 }
 
 const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
 
-function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
+export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   if ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) {
+    return false
+  }
+  if (pause.lostConversation && !queuedByPersonInOrca(card)) {
     return false
   }
   // A command no person's composer holds, as a group room's /compact, has nobody to press Resume.
@@ -265,73 +273,6 @@ export function queuePauseHolding(
     return undefined
   }
   return pauses.find((pause) => queuedBefore(pause, card))
-}
-
-/** Automatic claims skip held rows; a live edit lease is a barrier. */
-export function nextSendableQueuedCard<T extends QueueCard & { messageId: string }>(
-  pauses: readonly DerivedQueuePause[],
-  cards: readonly T[],
-  editHeld: ReadonlySet<string> = new Set()
-): T | null {
-  for (const card of cards) {
-    if (editHeld.has(card.messageId)) {
-      return null
-    }
-    if (card.state === 'waiting' && card.holdReason === null && !queuePauseHolding(pauses, card)) {
-      return card
-    }
-  }
-  return null
-}
-
-/** Resume applies when any waiting row is held by a queue pause. */
-export function resumableQueuePause(
-  pauses: readonly DerivedQueuePause[],
-  cards: readonly QueueCard[]
-): DerivedQueuePause | null {
-  for (const card of cards) {
-    const holding = queuePauseHolding(pauses, card)
-    if (holding) {
-      return holding
-    }
-  }
-  return null
-}
-
-/** A clear hides the queue-wide pause banner. A newer reopen outranks Stop and failure, and shows
- *  for held personal messages or automation runs. Held mail alone waits silently. */
-export function visibleResumableQueuePause(
-  pauses: readonly DerivedQueuePause[],
-  cards: readonly QueueCard[]
-): DerivedQueuePause | null {
-  if (pauses.some((pause) => pause.reason === 'cleared')) {
-    return null
-  }
-  const visible = Math.max(
-    0,
-    ...pauses
-      .filter((pause) => pause.reason === 'stopped' || pause.reason === 'failed')
-      .map((pause) => pause.since?.sequence ?? 0)
-  )
-  const reopened = pauses.find(
-    (pause) =>
-      pause.reason === 'restarted' && (!visible || !pause.since || visible < pause.since.sequence)
-  )
-  const pause = reopened ?? resumableQueuePause(pauses, cards)
-  if (pause?.reason !== 'restarted') {
-    return pause
-  }
-  return cards.some((card) => queuePauseHoldsVisibleCard(pause, card)) ? pause : null
-}
-
-function queuePauseHoldsVisibleCard(pause: DerivedQueuePause, card: QueueCard): boolean {
-  return (
-    card.state === 'waiting' &&
-    card.holdReason === null &&
-    (card.unattended !== true || card.body?.origin === 'automation-run') &&
-    card.body?.from === undefined &&
-    queuedBefore(pause, card)
-  )
 }
 
 /** A turn sent after `pause` began that the agent has not answered yet and whose acceptance lifts

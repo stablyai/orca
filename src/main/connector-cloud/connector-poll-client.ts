@@ -234,9 +234,11 @@ export class ConnectorPollClient {
       contract.ConnectorPollResponse,
       { timeoutMs: contract.CONNECTOR_CLIENT_LIMITS.pollTimeoutMs, signal, background: true }
     )
-    // A stopped client admits nothing, even from an answer that arrived anyway.
-    if (signal.aborted) {
-      return null
+    // A final refusal stops now, whatever hello is in flight. A stopped client admits nothing, even
+    // from an answer that arrived anyway (and `halt` ignores its reason).
+    const stop = polled.ok ? null : connectorStop(polled)
+    if (signal.aborted || stop) {
+      return stop
     }
     if (!polled.ok) {
       // A hello in flight (sayChanged) may already replace this one: let it land before deciding.
@@ -254,7 +256,7 @@ export class ConnectorPollClient {
       }
       // A failed poll on the wake channel goes again after the backoff, not at the safety poll.
       this.wake.requestPoll()
-      return polled.status === 409 ? null : (connectorStop(polled) ?? this.backoff(polled))
+      return polled.status === 409 ? null : this.backoff(polled)
     }
     const answeredAt = performance.now()
     // After a long sleep or outage, a fresh snapshot restates workers the cloud may have forgotten.
@@ -302,6 +304,7 @@ export class ConnectorPollClient {
       this.warnedTrimmed = true
       console.warn('[connector] the hello left out bots or triggers to fit what the cloud takes')
     }
+    await (!this.hadHello ? this.seam.warmCloudPrompts?.(this.host) : null)
     if (this.stopped.signal.aborted) {
       return null
     }

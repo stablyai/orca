@@ -104,6 +104,8 @@ export async function startHostOverRelay(
     dialedHosts: string[]
     /** The host is away: the cell answers 4404 (host offline) for any credential. */
     hostOffline: boolean
+    /** The host has as many connections as it takes: the cell refuses any more. */
+    hostFull: boolean
     /** When each dial left, for gaps between them. */
     dialedAt: number[]
   } = {
@@ -113,6 +115,7 @@ export async function startHostOverRelay(
     hostCell: 'cell.test',
     dialedHosts: [],
     hostOffline: false,
+    hostFull: false,
     dialedAt: []
   }
   server.setMobileRelayPairingProvider({
@@ -169,6 +172,9 @@ export async function startHostOverRelay(
       }
       if (cellState.hostOffline) {
         return { closeCode: MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE }
+      }
+      if (cellState.hostFull) {
+        return { closeCode: MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
       }
       const kind =
         credential === RELAY_TEST_INVITE && !cellState.inviteSpent
@@ -254,18 +260,20 @@ export async function startHostOverRelay(
     binaryChannels: true,
     appHeartbeat: {},
     ...options.control,
-    openChannel: options.mainOpener
-      ? controlLinkOptions('relay-link-test', connection, platform).openChannel!
-      : (clientCapabilities) =>
-          relayRuntimeChannelOpener(connection, {
-            platform,
-            store: { entry: () => entry, save: (next) => void (entry = next) },
-            clientCapabilities,
-            randomBytes: (length) => new Uint8Array(randomBytes(length)),
-            newId: randomUUID,
-            memory,
-            resolveRelay: options.resolveRelay
-          })
+    ...(options.mainOpener
+      ? controlLinkOptions('relay-link-test', connection, platform)
+      : {
+          openChannel: (clientCapabilities: readonly string[]) =>
+            relayRuntimeChannelOpener(connection, {
+              platform,
+              store: { entry: () => entry, save: (next) => void (entry = next) },
+              clientCapabilities,
+              randomBytes: (length) => new Uint8Array(randomBytes(length)),
+              newId: randomUUID,
+              memory,
+              resolveRelay: options.resolveRelay
+            })
+        })
   })
   setRemoteRuntimeOneLink('relay-link-test', connection, () => link)
   cleanups.push(() => {

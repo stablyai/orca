@@ -1,4 +1,4 @@
-import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -31,7 +31,6 @@ import type {
   PhysicalModifierToken
 } from '../../../../shared/keybindings/types'
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
-import '../../hooks/app-commands/use-app-shortcut-actions'
 import type { useAppShortcutActions } from '../../hooks/app-commands/use-app-shortcut-actions'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
@@ -39,6 +38,7 @@ type AppStoreState = ReturnType<typeof useAppStore.getState>
 // Share dispatch between KeyboardEvent and synthetic double-tap input.
 export type ShortcutDispatchInput = {
   isComposing?: boolean
+  keyCode?: number
   altGraph?: boolean
   key?: string
   code?: string

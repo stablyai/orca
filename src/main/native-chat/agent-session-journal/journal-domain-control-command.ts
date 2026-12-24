@@ -29,7 +29,7 @@ import { applyJournalDomainInputRecovery } from './journal-domain-input-recovery
 import { withdrawStopTakenBackReplies } from './connector-replies/journal-connector-stop-withdrawal'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { observeJournalDomainInputStop } from './journal-domain-input-ends'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import {
   journalDomainQueueAwaitsReopen,
   readJournalDomainQueuePauses
@@ -185,13 +185,13 @@ function acceptStop(
       covers: operation.coversConnectorFollowUps === true
     })
     cards.push(...queueWaitingPersonalSteers(db, target))
-    const ids = cards.map((card) => card.messageId)
+    const ids = new Set(cards.map((card) => card.messageId))
     // A card the Stop's own withdrawal returned is published once, as the Stop left it.
-    result.cards = [...result.cards.filter((card) => !ids.includes(card.messageId)), ...cards]
-    if (retireJournalDomainEditHolds(db, target, ids)) {
+    result.cards = [...result.cards.filter((card) => !ids.has(card.messageId)), ...cards]
+    if (retireJournalDomainEditHolds(db, target, [...ids])) {
       result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
     }
-    return ids
+    return [...ids]
   })
   result.value = { mark, withdrawn, turnId }
   return result

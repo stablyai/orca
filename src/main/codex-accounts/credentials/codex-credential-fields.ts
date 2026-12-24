@@ -1,9 +1,11 @@
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+
 export function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
 
 export function hasChatGptCredential(tokens: unknown): boolean {
-  if (!isRecord(tokens)) {
+  if (!isPlainRecord(tokens)) {
     return false
   }
   return (
@@ -11,8 +13,4 @@ export function hasChatGptCredential(tokens: unknown): boolean {
     isNonEmptyString(tokens.id_token) &&
     isNonEmptyString(tokens.refresh_token)
   )
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }

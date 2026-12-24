@@ -55,6 +55,7 @@ export async function removeFolderWorkspace(
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,
       anchorCheckoutPath: '',
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force
     })
   }
@@ -107,6 +108,7 @@ export async function removeFolderWorkspace(
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        discardSubmoduleWork: args.allowUnverifiedPtyStop,
         force: args.force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,
         onRemainingMembers: (taskFolderMembers) => {

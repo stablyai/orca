@@ -25,12 +25,12 @@ vi.mock('../i18n/use-mobile-translation', () => ({
     fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? ''))
 }))
 vi.mock('../theme/use-mobile-color-scheme', () => ({ useMobileColors: () => ({}) }))
-vi.mock('./MobileBotAvatar', () => ({ MobileBotAvatar: 'MobileBotAvatar' }))
+vi.mock('./avatars/MobileBotAvatar', () => ({ MobileBotAvatar: 'MobileBotAvatar' }))
 vi.mock('./host-bot-row-facts', () => ({
   mobileBotAvatarSource: () => undefined,
   mobileBotGroupFaces: () => []
 }))
-vi.mock('./use-bot-draft-images', () => ({ useBotDraftImages: () => photos }))
+vi.mock('./core/use-bot-draft-images', () => ({ useBotDraftImages: () => photos }))
 
 function read(text: string, group: ReturnType<typeof compactRoom>) {
   let read: ReturnType<typeof useMobileBotGroupComposer> | undefined

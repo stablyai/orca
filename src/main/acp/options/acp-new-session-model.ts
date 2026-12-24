@@ -179,7 +179,7 @@ export async function applyAcpConfiguredModel(
     launch.allowUserOverrides === false ||
     launch.toolFree ||
     options.picked.has('model') ||
-    (pickedModel && pickedEffort)
+    (pickedModel && (pickedEffort || !spec.configuredModelNamesEffort))
   ) {
     return undefined
   }
