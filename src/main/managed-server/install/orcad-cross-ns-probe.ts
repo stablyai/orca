@@ -10,6 +10,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_READINESS_FILENAME, ORCAD_READINESS_MAX_BYTES } from './orcad-remote-host-support'
+import { LOOPBACK_OWNER_GONE_SCRIPT } from './orcad-loopback-owner-gone-script'
 import { posixSlotLaunchGuardCommands } from './orcad-remote-pid-marker'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
 
@@ -44,21 +45,26 @@ export function compactPosixGuardShell(parts: readonly string[]): string {
 const CROSS_NS_HELLO =
   '{"type":"e2ee_hello","v":2,"clientPublicKeyB64":"CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","clientNonceB64":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","capabilities":{"framing":[2],"payloadKinds":["text","binary"]},"context":{"protocol":"orca-mobile-e2ee","initiator":"mobile","responder":"desktop","transport":"direct"}}'
 
-const CROSS_NS_NODE_SOCKET_PROBE =
+export const CROSS_NS_NODE_SOCKET_PROBE =
   '(()=>{const fs=require("node:fs"),net=require("node:net"),pt=require("node:path"),[m,l,rf]=process.argv.slice(-3),' +
   'E=(v)=>{console.log(v);process.exit(0)},X=(p)=>fs.existsSync(p);' +
-  'let s="",w="",kp="";try{if(fs.statSync(m).size<=65536){const d=JSON.parse(fs.readFileSync(m,"utf8"));' +
+  'let s="",w="",kp="",src=m;try{if(fs.statSync(m).size<=65536){const d=JSON.parse(fs.readFileSync(m,"utf8"));' +
   'const ts=Array.isArray(d.transports)?d.transports:(d.transport?[d.transport]:[]);' +
   'const u=ts.find((t)=>t&&t.kind==="unix"&&typeof t.endpoint==="string");s=u?u.endpoint:"";' +
   'const wt=ts.find((t)=>t&&t.kind==="websocket"&&typeof t.endpoint==="string");w=wt?wt.endpoint:"";}}catch{}' +
   `try{const kf=pt.join(pt.dirname(m),${JSON.stringify(E2EE_KEYPAIR_FILENAME)});if(fs.statSync(kf).size<=65536){const k=JSON.parse(fs.readFileSync(kf,"utf8"));if(typeof k.publicKeyB64==="string")kp=k.publicKeyB64;}}catch{}` +
-  `if(!s&&!w&&!X(l)&&rf){try{const st=fs.statSync(rf);if(st.size>0&&st.size<=${ORCAD_READINESS_MAX_BYTES}){for(const ln of fs.readFileSync(rf,"utf8").split(/\\r?\\n/)){if(ln.includes("orca_server_ready")){const j=JSON.parse(ln);if(typeof j.boundEndpoint==="string"){w=j.boundEndpoint;break;}}}}}catch{}}` +
+  `if(!s&&!w&&!X(l)&&rf){try{const st=fs.statSync(rf);if(st.size>0&&st.size<=${ORCAD_READINESS_MAX_BYTES}){for(const ln of fs.readFileSync(rf,"utf8").split(/\\r?\\n/)){if(ln.includes("orca_server_ready")){const j=JSON.parse(ln);if(typeof j.boundEndpoint==="string"){w=j.boundEndpoint;src=rf;break;}}}}}catch{}}` +
   `const hp=Buffer.from(${JSON.stringify(CROSS_NS_HELLO)}),wf=Buffer.concat([Buffer.from([0x81,0xfe,hp.length>>8,hp.length&255,0,0,0,0]),hp]);` +
+  `${LOOPBACK_OWNER_GONE_SCRIPT}` +
+  // The guard still wants the lock's holder proven dead, and leftover metadata on a local disk.
+  'const free=(er)=>er!=="CLEAN"?er:X(l)?"MISSING_SOCK":X(m)?"REFUSED":er,' +
+  'loop=(h)=>net.isIPv4(h)?h.startsWith("127.")||h==="0.0.0.0":/^(::1?|::ffff:(0:0|7f[\\da-f]{2}:[\\da-f]{1,4}))$/i.test(h);' +
   'function tcp(er){try{const u=new URL(w);if(u.protocol!=="ws:")return false;' +
-  'const h=u.hostname.replace(/^\\[|\\]$/g,""),p=Number(u.port||80);let buf=Buffer.alloc(0),sent=false,fin=false;' +
+  'const h=u.hostname.replace(/^\\[|\\]$/g,""),p=Number(u.port||80);let buf=Buffer.alloc(0),sent=false,fin=false,up=false;' +
   'const done=(v)=>{if(!fin){fin=true;clearTimeout(tm);t.destroy();E(v);}};' +
-  'const t=net.createConnection({host:h,port:p});const tm=setTimeout(()=>done("UNKNOWN"),1000);t.setTimeout(1000);' +
-  't.on("connect",()=>{t.write(`GET / HTTP/1.1\\r\\nHost: ${u.host}\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n`);});' +
+  'const late=()=>done(!up&&loop(h)&&gone(p,src)?free(er):"UNKNOWN");' +
+  'const t=net.createConnection({host:h,port:p});const tm=setTimeout(late,1000);t.setTimeout(1000);' +
+  't.on("connect",()=>{up=true;t.write(`GET / HTTP/1.1\\r\\nHost: ${u.host}\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n`);});' +
   't.on("data",(ch)=>{buf=Buffer.concat([buf,ch]);if(buf.length>8192)return done("UNKNOWN");' +
   'if(buf.length>=5&&!buf.subarray(0,5).toString("latin1").startsWith("HTTP/"))return done(er);' +
   'const i=buf.indexOf("\\r\\n\\r\\n");if(i<0)return;' +
@@ -69,8 +75,8 @@ const CROSS_NS_NODE_SOCKET_PROBE =
   'if(b.length<o+ln)return;const f=b.subarray(o,o+ln).toString("utf8");' +
   'if((b[0]&15)===8)return done(f.includes("Invalid e2ee_hello")?"BUSY":"UNKNOWN");' +
   'try{const j=JSON.parse(f);done(j&&j.type==="e2ee_ready"?(!kp||j.desktopPublicKeyB64===kp?"BUSY":typeof j.desktopPublicKeyB64==="string"?er:"UNKNOWN"):"UNKNOWN");}catch{done("UNKNOWN");}});' +
-  't.on("end",()=>done("UNKNOWN"));t.on("close",()=>done("UNKNOWN"));t.on("timeout",()=>done("UNKNOWN"));' +
-  't.on("error",(te)=>done(te&&te.code==="ECONNREFUSED"?er:"UNKNOWN"));return true;}catch{return false;}}' +
+  't.on("end",()=>done("UNKNOWN"));t.on("close",()=>done("UNKNOWN"));t.on("timeout",late);' +
+  't.on("error",(te)=>te&&te.code==="ETIMEDOUT"?late():done(te&&te.code==="ECONNREFUSED"?er:"UNKNOWN"));return true;}catch{return false;}}' +
   'if(!s){if(w&&tcp(X(l)?"MISSING_SOCK":"CLEAN"))return;E(X(l)||X(m)?"BAD_META":"CLEAN");}' +
   'const c=net.createConnection(s);c.setTimeout(1000);' +
   'c.on("connect",()=>{c.destroy();E("BUSY");});c.on("timeout",()=>{c.destroy();E("UNKNOWN");});' +
@@ -99,7 +105,9 @@ export function posixCrossNamespaceDeadProbeCommand(
   const slotProbe =
     `{ unset BUN_OPTIONS BUN_BE_BUN; ${selectRt} && ` +
     'if [ -f "$(dirname "$orcad_runtime")/.aot" ] && [ "$(cat "$(dirname "$orcad_runtime")/.aot" 2>/dev/null)" = "1" ]; then ' +
-    '"$orcad_runtime" --orca-internal-child cross-ns-socket-probe "$orcad_np_m" "$orcad_np_l" "$orcad_np_r" || ' +
+    // The compiled probe can't tell a dropped connect from a live server; the script can. The "(" is for old bash inside $().
+    'orcad_np_a=$("$orcad_runtime" --orca-internal-child cross-ns-socket-probe "$orcad_np_m" "$orcad_np_l" "$orcad_np_r") && ' +
+    'case "$orcad_np_a" in ("" | *UNKNOWN*) false ;; (*) printf "%s\\n" "$orcad_np_a" ;; esac || ' +
     '{ orcad_np_f="${orcad_llock:-$(dirname "$orcad_np_m")/.orcad-probe}.p.$$.cjs"; trap \'rm -f "$orcad_np_f" 2>/dev/null\' EXIT; printf "%s" "$orcad_np_js" > "$orcad_np_f" 2>/dev/null && ' +
     '"$orcad_runtime" --orca-internal-child run-script "$orcad_np_f" "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"; }; ' +
     'else BUN_BE_BUN=1 "$orcad_runtime" -e "$orcad_np_js" "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"; fi; }'

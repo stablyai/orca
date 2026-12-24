@@ -1,0 +1,234 @@
+// Mirrored WSL networking can drop a connect to a closed loopback port (#80537): the guard's probe
+// then needs the kernel's own tables, and any doubt must stay UNKNOWN or two servers share data.
+import { spawnSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import * as nodeFs from 'node:fs'
+import * as net from 'node:net'
+import { tmpdir } from 'node:os'
+import * as path from 'node:path'
+import { runInNewContext } from 'node:vm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import {
+  CROSS_NS_NODE_SOCKET_PROBE,
+  posixCrossNamespaceDeadProbeCommand
+} from './orcad-cross-ns-probe'
+
+const HEADER = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid\n'
+const row = (local: string, state: string): string =>
+  `   0: ${local} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000  1000        0 1 1\n`
+const V6_ANY = '0'.repeat(32)
+// ::ffff:127.0.0.1 as the kernel prints it.
+const V6_MAPPED = '0000000000000000FFFF00000100007F'
+
+const META = '/home/u/.orca/orca-runtime.json'
+const LOCK = '/home/u/.orca/orcad.lock'
+const READINESS = '/home/u/.orca-remote/orcad-1/.orcad-readiness'
+const leftoverMetadata = JSON.stringify({
+  pid: 4242,
+  transports: [
+    { kind: 'unix', endpoint: '/home/u/.orca/gone.sock' },
+    // 6800 is 0x1A90.
+    { kind: 'websocket', endpoint: 'ws://127.0.0.1:6800' }
+  ]
+})
+
+type Host = {
+  files: Record<string, string>
+  links: Record<string, string>
+  uids: Record<string, number>
+  otherDisk: string[]
+  env: Record<string, string>
+  connects: boolean
+}
+
+function errno(code: string): Error {
+  return Object.assign(new Error(code), { code })
+}
+
+/** A mirrored-mode distro whose last server is gone, leaving only its metadata. */
+function stoppedServer(): Host {
+  return {
+    files: {
+      [META]: leftoverMetadata,
+      '/proc/self/status': 'Name:\tnode\nNSpid:\t77\n',
+      '/proc/net/tcp': `${HEADER}${row('0100007F:1A91', '0A')}${row('0100007F:1A90', '06')}`,
+      '/proc/net/tcp6': HEADER,
+      '/proc/1/cmdline': '/sbin/init',
+      '/proc/50/cmdline': '/home/u/.orca-remote/orcad-1/orcad\0terminal-daemon'
+    },
+    links: { '/proc/self/ns/net': 'net:[1]', '/proc/50/ns/net': 'net:[1]' },
+    uids: { '/proc/1': 0, '/proc/50': 1000 },
+    otherDisk: [],
+    env: { WSL_DISTRO_NAME: 'Ubuntu' },
+    connects: false
+  }
+}
+
+async function probe(host: Host): Promise<string> {
+  const known = (file: string): boolean =>
+    Object.keys(host.files).some((name) => name === file || name.startsWith(`${file}/`))
+  const read = (table: Record<string, string>, file: string): string => {
+    if (table[file] === undefined) {
+      throw errno(known(file) ? 'EACCES' : 'ENOENT')
+    }
+    return table[file]
+  }
+  const fs = {
+    existsSync: known,
+    readFileSync: (file: string) => read(host.files, file),
+    readlinkSync: (file: string) => read(host.links, file),
+    readdirSync: () => ['self', 'net', ...Object.keys(host.uids).map((dir) => dir.slice(6))],
+    statSync: (file: string) => {
+      if (file !== '/' && !known(file)) {
+        throw errno('ENOENT')
+      }
+      return {
+        size: host.files[file]?.length ?? 0,
+        dev: host.otherDisk.includes(file) ? 2 : 1,
+        uid: host.uids[file]
+      }
+    }
+  }
+  const createConnection = (target: unknown): EventEmitter => {
+    const socket = Object.assign(new EventEmitter(), {
+      setTimeout: () => {},
+      destroy: () => {},
+      write: () => {}
+    })
+    if (typeof target === 'string') {
+      queueMicrotask(() => socket.emit('error', errno('ENOENT')))
+    } else if (host.connects) {
+      queueMicrotask(() => socket.emit('connect'))
+    }
+    return socket
+  }
+  const answers: string[] = []
+  const modules: Record<string, unknown> = {
+    'node:fs': fs,
+    'node:net': { ...net, createConnection },
+    'node:path': path.posix
+  }
+  runInNewContext(CROSS_NS_NODE_SOCKET_PROBE, {
+    require: (name: string) => modules[name],
+    process: { argv: [META, LOCK, READINESS], env: host.env, getuid: () => 1000, exit: () => {} },
+    console: { log: (answer: string) => answers.push(answer) },
+    Buffer,
+    URL,
+    setTimeout,
+    clearTimeout
+  })
+  await vi.advanceTimersByTimeAsync(1000)
+  return answers[0] ?? 'no answer'
+}
+
+describe('a dropped loopback connect to an earlier server', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('counts as refused once nothing holds the port', async () => {
+    expect(await probe(stoppedServer())).toBe('REFUSED')
+  })
+
+  it('is clean when only the readiness file is left', async () => {
+    const host = stoppedServer()
+    delete host.files[META]
+    host.files['/home/u/.orca/devices.json'] = '{}'
+    host.files[READINESS] = '{"type":"orca_server_ready","boundEndpoint":"ws://127.0.0.1:6800"}\n'
+    expect(await probe(host)).toBe('CLEAN')
+  })
+
+  it('still sends an orcad.lock to the holder check', async () => {
+    const host = stoppedServer()
+    host.files[LOCK] = '{}'
+    expect(await probe(host)).toBe('MISSING_SOCK')
+  })
+
+  it('accepts a host with IPv6 off', async () => {
+    const host = stoppedServer()
+    delete host.files['/proc/net/tcp6']
+    expect(await probe(host)).toBe('REFUSED')
+  })
+
+  const doubts: [string, (host: Host) => void][] = [
+    [
+      'a listener on 0.0.0.0',
+      (host) => (host.files['/proc/net/tcp'] = HEADER + row('00000000:1A90', '0A'))
+    ],
+    [
+      'a listener on ::',
+      (host) => (host.files['/proc/net/tcp6'] = HEADER + row(`${V6_ANY}:1A90`, '0A'))
+    ],
+    [
+      'a listener on an IPv4-mapped address',
+      (host) => (host.files['/proc/net/tcp6'] = HEADER + row(`${V6_MAPPED}:1A90`, '0A'))
+    ],
+    [
+      'an open connection without a listener',
+      (host) => (host.files['/proc/net/tcp'] = HEADER + row('0100007F:1A90', '01'))
+    ],
+    [
+      'a row it cannot parse',
+      (host) => (host.files['/proc/net/tcp'] = `${HEADER}   0: 0100007F\n`)
+    ],
+    ['an empty table', (host) => (host.files['/proc/net/tcp'] = '')],
+    ['no IPv4 table', (host) => delete host.files['/proc/net/tcp']],
+    [
+      'an Orca process in another network namespace',
+      (host) => (host.links['/proc/50/ns/net'] = 'net:[2]')
+    ],
+    [
+      'an Orca process whose network namespace is unreadable',
+      (host) => delete host.links['/proc/50/ns/net']
+    ],
+    ['hidden processes', (host) => delete host.uids['/proc/1']],
+    [
+      'a nested PID namespace',
+      (host) => (host.files['/proc/self/status'] = 'Name:\tnode\nNSpid:\t77\t5\n')
+    ],
+    ['a data folder on another disk', (host) => host.otherDisk.push('/home/u/.orca')],
+    ['a host that is not WSL', (host) => (host.env = {})],
+    ['a server that accepts and never answers', (host) => (host.connects = true)]
+  ]
+  it.each(doubts)('stays unknown with %s', async (_label, change) => {
+    const host = stoppedServer()
+    change(host)
+    expect(await probe(host)).toBe('UNKNOWN')
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('a compiled server that answers UNKNOWN', () => {
+  const dirs: string[] = []
+  afterEach(async () => await removeTempDirs(dirs.splice(0)))
+
+  it('is asked again with the script', () => {
+    const dir = nodeFs.mkdtempSync(path.join(tmpdir(), 'orcad-aot-probe-'))
+    dirs.push(dir)
+    nodeFs.writeFileSync(path.join(dir, '.aot'), '1')
+    nodeFs.writeFileSync(path.join(dir, 'orca-runtime.json'), '{}')
+    const runtime = path.join(dir, 'orcad')
+    nodeFs.writeFileSync(
+      runtime,
+      '#!/bin/sh\ncase "$2" in cross-ns-socket-probe) echo UNKNOWN;; run-script) echo REFUSED;; esac\n',
+      { mode: 0o755 }
+    )
+    const command = posixCrossNamespaceDeadProbeCommand(
+      getRemoteHostPlatform('linux-x64'),
+      dir,
+      dir,
+      '',
+      { useSlotRuntimeFn: 'pick' }
+    )
+    const { stdout } = spawnSync(
+      '/bin/sh',
+      ['-c', `pick() { orcad_runtime='${runtime}'; }; ${command}`],
+      { encoding: 'utf8' }
+    )
+    expect(stdout).toBe('REFUSED\n')
+  })
+})
