@@ -4,10 +4,6 @@ export { rovoSessionCwd, rovoRoleFromKind } from './session-scanner-rovo-metadat
 import { foldOmpTranscriptTitle, type OmpTranscriptTitle } from './omp/session-scanner-omp-title'
 import { isOmpWrittenRecord } from './omp/session-scanner-omp-written-record'
 import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../transcripts/remote-session-content-lines'
-import {
   openTranscriptReadStream,
   wslGatedReadFile
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
@@ -182,23 +178,6 @@ export async function parseMessageGraphSessionFile(
     lines.close()
     input.destroy()
   }
-}
-
-export async function parseMessageGraphSessionContent(
-  agent: MessageGraphAgent,
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  return parseMessageGraphSessionLines({
-    agent,
-    file,
-    lines: remoteSessionContentLines(content, signal),
-    platform,
-    options
-  })
 }
 
 type MessageGraphParseState = {

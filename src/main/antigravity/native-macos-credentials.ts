@@ -278,11 +278,6 @@ export async function readAntigravityMacOSCredentialPresence(
   return (await readAntigravityMacOSCredentialPresenceDetail(target, options)).presence
 }
 
-/** Whether agy's keychain item exists, read from its attributes so macOS asks for no access. */
-export async function hasAntigravityMacOSCredential(target = nativeTarget): Promise<boolean> {
-  return (await readAntigravityMacOSCredentialRevision(target)) !== null
-}
-
 export async function readAntigravityMacOSCredential(
   target = nativeTarget
 ): Promise<AntigravityNativeCredential | null> {

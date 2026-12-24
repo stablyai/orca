@@ -120,17 +120,6 @@ export async function claimStructuredAgentSessionAgent(
   }
 }
 
-export async function startStructuredAgentSessionAgent(
-  context: StructuredAgentSessionAttachContext,
-  sessionId: string,
-  startedFor?: string
-): Promise<StructuredAgentSessionResumeOutcome> {
-  const claim = await context.serialize(sessionId, async () =>
-    claimStructuredAgentSessionAgent(context, sessionId, startedFor)
-  )
-  return claim.outcome
-}
-
 export function startStructuredAgentSessionAgentForOperation(
   context: StructuredAgentSessionAttachContext,
   sessionId: string
