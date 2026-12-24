@@ -79,7 +79,7 @@ const savedLinks = () =>
     db
       .prepare('SELECT session_id, native_id FROM agent_session_past_conversations ORDER BY rowid')
       .all()
-      .map((row) => `${row.session_id}:${row.native_id}`)
+      .map((row) => `${String(row.session_id)}:${String(row.native_id)}`)
   )
 
 function switchCommand(
