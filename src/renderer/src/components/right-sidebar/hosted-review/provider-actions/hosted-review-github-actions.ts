@@ -119,6 +119,36 @@ export async function updateGitHubHostedReviewState(args: {
   })
 }
 
+export async function updateGitHubHostedReviewTitle(args: {
+  repo: Repo
+  prNumber: number
+  title: string
+  prRepo?: GitHubPRRepo | null
+}): Promise<boolean> {
+  const target = getGitHubActionTarget(args.repo)
+  if (target.kind === 'environment') {
+    return callRuntimeRpc<boolean>(
+      target,
+      'github.updatePRTitle',
+      {
+        repo: args.repo.id,
+        prNumber: args.prNumber,
+        title: args.title,
+        prRepo: args.prRepo ?? null
+      },
+      { timeoutMs: 30_000 }
+    )
+  }
+  return window.api.gh.updatePRTitle({
+    repoPath: args.repo.path,
+    repoId: args.repo.id,
+    repoOwnerExecutionHostId: getRepoExecutionHostId(args.repo),
+    prNumber: args.prNumber,
+    title: args.title,
+    prRepo: args.prRepo ?? null
+  })
+}
+
 export async function markGitHubHostedReviewReadyForReview(args: {
   repo: Repo
   prNumber: number
