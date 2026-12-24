@@ -172,7 +172,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         'activeClaudeManagedAccountId' in updates ||
         'activeClaudeManagedAccountIdsByRuntime' in updates
       ) {
-        this.claudeSelectionEpoch += 1
+        this.claudePaneMoves.selectionEpoch += 1
       }
       if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
         paneMover.clearHolderSnapshots()
@@ -197,10 +197,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,
-        restartedClaudePanes: this.restartedClaudePanes,
-        getClaudeSelectionEpoch: () => this.claudeSelectionEpoch,
-        agyTerminalNotes: this.agyTerminalNotes,
-        agyPanePlans: () => this.agyPanePlans,
+        restartedClaudePanes: this.claudePaneMoves.restartedPanes,
+        getClaudeSelectionEpoch: () => this.claudePaneMoves.selectionEpoch,
+        agyTerminalNotes: this.antigravityPaneMoves.terminalNotes,
+        agyPanePlans: () => this.antigravityPaneMoves.plans,
         handleByPtyId: this.handleByPtyId,
         claudeAgentTeams: this.claudeAgentTeams,
         accounts: this.accounts,
@@ -208,9 +208,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         isReattachedPty: (pty) => this.reattachedProviderSequenceByPtyId.has(pty.ptyId),
         getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey) ?? undefined,
         paneOfPty: (pty) => this.paneOfPty(pty),
-        listClaudePanes: () => this.listClaudePanes(),
-        snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
-        claudePaneOf: (pty) => this.claudePaneOf(pty),
+        listClaudePanes: () => this.claudePaneMoves.listPanes(),
+        snapshotAgyHostPtys: () => Array.from(this.ptysById.values()),
+        claudePaneOf: (pty) => this.claudePaneMoves.paneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
         codexLaunchHome: () => {
           try {
@@ -236,9 +236,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
         getAgentStatusRowsForSessionId: (sessionId) =>
           agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),
-        agyTerminalOf: (pty) => this.agyTerminalOf(pty),
-        agyInFront: (ptyId) => this.agyInFront(ptyId),
-        forgetAgyInvocation: (ptyId) => this.forgetAgyInvocation(ptyId)
+        agyTerminalOf: (pty) => this.antigravityPaneMoves.terminalOf(pty),
+        agyInFront: (ptyId) => this.antigravityPaneMoves.isInFront(ptyId),
+        forgetAgyInvocation: (ptyId) => this.antigravityPaneMoves.forget(ptyId)
       }
     })
     return {

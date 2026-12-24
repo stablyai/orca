@@ -75,7 +75,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
         )
         // The window draws the title from main's frame; a headless phone still reads its snapshot.
         if (ok && !this.hasAuthoritativeWindow()) {
-          this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
+          this.publishedHeadlessTabs.setProps(worktreeId, tabId, {
             title,
             customTitle: title.trim() || null
           })
@@ -92,7 +92,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
           })
         )
         if (ok && !this.hasAuthoritativeWindow()) {
-          this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, { color })
+          this.publishedHeadlessTabs.setProps(worktreeId, tabId, { color })
         }
       },
       getSetupTerminalTitle: () => this.getSetupTerminalTitle(),
