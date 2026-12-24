@@ -47,10 +47,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
     if (opts.startupAgent && selector === undefined) {
       throw new Error(`startupAgent ${opts.startupAgent} requires a workspace selector.`)
     }
-    const launcherSpawnArgs = admitPairedCreateColors(
-      opts.terminalColorQueryReplies,
-      opts.terminalViewAttributes
-    )
+    const launcherSpawnArgs = admitPairedCreateColors(opts)
     const presentation = resolveTerminalPresentation(opts)
     // Why: this process starts every terminal it can place, so a slow window only delays showing
     // it; a window-made create that timed out here still ran later, and a retry duplicated it.

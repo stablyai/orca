@@ -2,7 +2,10 @@ import {
   terminalOscColorQueryReplies,
   type TerminalOscColorQueryReplyColors
 } from '../../protocol/queries/terminal-osc-color-reply'
-import { normalizeColorQueryReplyColors } from './pty-owner-color-query-colors'
+import {
+  MAX_LAUNCHER_KEY_CHARS,
+  normalizeColorQueryReplyColors
+} from './pty-owner-color-query-colors'
 import {
   validateTerminalViewAttributes,
   type TerminalViewAttributes
@@ -15,6 +18,9 @@ export type PtyStartupIngressIntent = {
   launcherColors?: TerminalOscColorQueryReplyColors
   /** That client's palette and cursor for OSC 4/12; absent from older clients, which leaves those queries silent. */
   launcherAttributes?: TerminalViewAttributes
+  /** The launching client's key in the owner's launcher themes: the pin follows that client's later pushes, and
+   *  falls back to the host-wide theme once it leaves. Older owners drop it and keep the launch-time pin. */
+  launcherKey?: string
   kittyKeyboardProtocol?: boolean
   suppressColorQueryReplies?: boolean
   deadlineMs: number
@@ -53,6 +59,7 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
         'launcherAttributes' in value ? value.launcherAttributes : undefined
       )
     : null
+  const launcherKey = launcherColors && 'launcherKey' in value ? value.launcherKey : undefined
   const deadlineMs = 'deadlineMs' in value ? value.deadlineMs : undefined
   if (
     (!kittyKeyboardProtocol &&
@@ -69,6 +76,9 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
     colors: normalizedColors,
     ...(launcherColors ? { launcherColors } : {}),
     ...(launcherAttributes ? { launcherAttributes } : {}),
+    ...(typeof launcherKey === 'string' && launcherKey.length <= MAX_LAUNCHER_KEY_CHARS
+      ? { launcherKey }
+      : {}),
     ...(kittyKeyboardProtocol ? { kittyKeyboardProtocol: true } : {}),
     ...(suppressColorQueryReplies ? { suppressColorQueryReplies: true } : {}),
     deadlineMs

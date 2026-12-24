@@ -1,6 +1,8 @@
 import {
   getPtyOwnerHostColors,
-  resolvePtyOwnerColorQueryColors
+  getPtyOwnerLauncherTheme,
+  resolvePtyOwnerColorQueryColors,
+  type PtyOwnerLauncherTheme
 } from './pty-owner-color-query-colors'
 import type { PtyStartupIngressIntent } from './pty-startup-ingress-intent'
 import { COLOR_SCHEME_QUERY, type PtyStartupQuery } from './pty-startup-query'
@@ -119,7 +121,7 @@ export class PtyOwnerColorQueryReplies {
   /** Left to right, as xterm runs them: a SET earlier in the sequence shows in a later query's reply. Each slot
    *  replies under its own OSC number; palette and cursor stay silent without the launcher's palette. */
   private appearanceReplies(entries: readonly TerminalOscAppearanceEntry[]): readonly string[] {
-    const attributes = this.intent?.launcherAttributes
+    const attributes = this.launcherTheme()?.attributes
     return entries.flatMap((entry) => {
       if (entry.spec !== '?') {
         const target =
@@ -149,8 +151,19 @@ export class PtyOwnerColorQueryReplies {
     return resolvePtyOwnerColorQueryColors(
       this.resolveHostColors(),
       this.intent?.colors,
-      this.intent?.launcherColors
+      this.launcherTheme()?.colors
     )
+  }
+
+  /** A keyed pin follows its client's latest push and lapses to the host-wide theme once that client is gone. */
+  private launcherTheme(): PtyOwnerLauncherTheme | undefined {
+    const intent = this.intent
+    if (intent?.launcherKey !== undefined) {
+      return getPtyOwnerLauncherTheme(intent.launcherKey)
+    }
+    return intent?.launcherColors
+      ? { colors: intent.launcherColors, attributes: intent.launcherAttributes }
+      : undefined
   }
 }
 

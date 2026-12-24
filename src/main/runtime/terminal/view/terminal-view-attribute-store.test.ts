@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   _resetTerminalViewAttributesForTest,
   admitPairedCreateColors,
+  forgetPairedClientTheme,
+  getPairedClientThemes,
   getTerminalViewAttributes,
   getTerminalViewerColors,
   registerTerminalViewAttributesApplier,
+  setPairedClientTheme,
+  setPairedClientThemesListener,
   setPairedViewAttributes,
   setPairedViewerColors
 } from './terminal-view-attribute-store'
@@ -58,13 +62,22 @@ describe('admitPairedCreateColors', () => {
 
     // Alternating launches between client B (light) and client A (dark).
     for (let i = 0; i < 10; i++) {
-      const lightSpawn = admitPairedCreateColors(lightColors, light)
+      const lightSpawn = admitPairedCreateColors({
+        terminalColorQueryReplies: lightColors,
+        terminalViewAttributes: light,
+        colorClientKey: 'client-b'
+      })
       expect(lightSpawn).toEqual({
         launcherColorQueryReplies: lightColors,
-        launcherViewAttributes: light
+        launcherViewAttributes: light,
+        launcherColorKey: 'client-b'
       })
 
-      const darkSpawn = admitPairedCreateColors(darkColors, dark)
+      const darkSpawn = admitPairedCreateColors({
+        terminalColorQueryReplies: darkColors,
+        terminalViewAttributes: dark,
+        colorClientKey: 'client-a'
+      })
       expect(darkSpawn).toEqual({})
     }
 
@@ -72,7 +85,7 @@ describe('admitPairedCreateColors', () => {
     expect(getTerminalViewerColors()).toEqual(darkColors)
     expect(getTerminalViewAttributes()).toEqual(dark)
   })
-  it('seeds a cold headless host once, pins later differing themes, and never applies host-wide appearance', () => {
+  it('seeds a cold headless host once without pinning the creator whose first push has not landed', () => {
     const dark = makeAttributes([230, 230, 230], [20, 20, 20], 'dark')
     const light = makeAttributes([20, 20, 20], [245, 245, 245], 'light')
     const darkColors = terminalViewColorQueryReplyColors(dark)
@@ -83,22 +96,71 @@ describe('admitPairedCreateColors', () => {
       globalApplyCount += 1
     })
 
-    // First create on a cold host seeds colours, but has no host-wide palette to match.
-    expect(admitPairedCreateColors(darkColors, dark)).toEqual({
-      launcherColorQueryReplies: darkColors,
-      launcherViewAttributes: dark
-    })
+    // The first create races its client's first push: colours match the seed, the palette is not there yet.
+    expect(
+      admitPairedCreateColors({
+        terminalColorQueryReplies: darkColors,
+        terminalViewAttributes: dark,
+        colorClientKey: 'client-a'
+      })
+    ).toEqual({})
     expect(getTerminalViewerColors()).toEqual(darkColors)
     expect(getTerminalViewAttributes()).toBeNull()
+    expect(getPairedClientThemes()).toEqual({})
 
-    // An older colours-only creator with the seeded theme follows host-wide colours.
-    expect(admitPairedCreateColors(darkColors)).toEqual({})
-
-    // A differing creator is pinned and does not replace the seed.
-    expect(admitPairedCreateColors(lightColors)).toEqual({
-      launcherColorQueryReplies: lightColors
+    // A differing creator is pinned to itself and does not replace the seed.
+    expect(
+      admitPairedCreateColors({
+        terminalColorQueryReplies: lightColors,
+        colorClientKey: 'client-b'
+      })
+    ).toEqual({
+      launcherColorQueryReplies: lightColors,
+      launcherColorKey: 'client-b'
     })
     expect(getTerminalViewerColors()).toEqual(darkColors)
+    // One that cannot be followed is not frozen on its launch theme.
+    expect(admitPairedCreateColors({ terminalColorQueryReplies: lightColors })).toEqual({})
     expect(globalApplyCount).toBe(0)
+  })
+
+  it("follows only the pinning client's own pushes and drops its theme when it leaves", () => {
+    const dark = makeAttributes([230, 230, 230], [20, 20, 20], 'dark')
+    const light = makeAttributes([20, 20, 20], [245, 245, 245], 'light')
+    const darkColors = terminalViewColorQueryReplyColors(dark)
+    const lightColors = terminalViewColorQueryReplyColors(light)
+    const published: unknown[] = []
+    setPairedClientThemesListener((themes) => published.push(themes))
+
+    setPairedViewerColors(darkColors)
+    setPairedViewAttributes(dark)
+    expect(
+      admitPairedCreateColors({
+        terminalColorQueryReplies: lightColors,
+        terminalViewAttributes: light,
+        colorClientKey: 'client-a'
+      })
+    ).toMatchObject({
+      launcherColorKey: 'client-a'
+    })
+    expect(getPairedClientThemes()).toEqual({
+      'client-a': { colors: lightColors, attributes: light }
+    })
+
+    // Client B's push leaves client A's pin alone.
+    setPairedClientTheme('client-b', darkColors, dark)
+    expect(getPairedClientThemes()['client-a']).toEqual({ colors: lightColors, attributes: light })
+    // Client A switches to dark: its pin follows, and a colours-only push drops a contradicting palette.
+    setPairedClientTheme('client-a', darkColors, light)
+    expect(getPairedClientThemes()).toEqual({
+      'client-a': { colors: darkColors },
+      'client-b': { colors: darkColors, attributes: dark }
+    })
+
+    forgetPairedClientTheme('client-a')
+    expect(getPairedClientThemes()).toEqual({
+      'client-b': { colors: darkColors, attributes: dark }
+    })
+    expect(published.at(-1)).toEqual(getPairedClientThemes())
   })
 })

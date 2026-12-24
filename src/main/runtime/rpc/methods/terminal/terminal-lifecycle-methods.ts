@@ -121,7 +121,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(params.terminalColorQueryReplies
               ? {
                   terminalColorQueryReplies: params.terminalColorQueryReplies,
-                  terminalViewAttributes: params.terminalViewAttributes
+                  terminalViewAttributes: params.terminalViewAttributes,
+                  colorClientKey: pairedDeviceId ?? clientId
                 }
               : {}),
             // As terminal rename: the name is stored trimmed, a blank one means the automatic title.

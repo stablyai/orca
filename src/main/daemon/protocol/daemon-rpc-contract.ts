@@ -293,6 +293,7 @@ export type DaemonRequest =
   | TakePendingOutputRequest
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest
   | PtyOwnerQueryProtocol.SetColorQueryReplyColorsRequest
+  | PtyOwnerQueryProtocol.SetLauncherColorQueryThemesRequest
   | SetLaunchNoteRequest
   | DaemonHandoverRequest
 

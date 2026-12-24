@@ -231,6 +231,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,
       terminalColorQueryReplies: request.terminalColorQueryReplies,
       terminalViewAttributes: request.terminalViewAttributes,
+      colorClientKey: _caller.clientId,
       presentation: request.presentation ?? 'background',
       tabId: request.placement?.tabId,
       leafId: request.placement?.leafId,

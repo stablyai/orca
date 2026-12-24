@@ -1,6 +1,7 @@
 import { defineMethod } from '../../core'
 import { normalizeColorQueryReplyColors } from '../../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
+  setPairedClientTheme,
   setPairedViewAttributes,
   setPairedViewerColors
 } from '../../../terminal/view/terminal-view-attribute-store'
@@ -14,11 +15,16 @@ export const TERMINAL_VIEWER_COLORS_METHODS = [
     share: 'not-shared',
     params: TerminalSetViewerColors,
     // The host-wide default for PTYs no paired client launched: headless hosts take the last pusher's, windowed hosts keep their own.
-    handler: async (params) => {
+    // The PTYs this client pinned follow its own theme whichever client pushed last.
+    handler: async (params, { pairedDeviceId, clientId }) => {
       const colors = normalizeColorQueryReplyColors(params.colors)
       const attributes = colors ? validateTerminalViewAttributes(params.attributes) : null
+      const clientKey = pairedDeviceId ?? clientId
       if (colors) {
         setPairedViewerColors(colors)
+        if (clientKey) {
+          setPairedClientTheme(clientKey, colors, attributes)
+        }
       }
       if (attributes) {
         setPairedViewAttributes(attributes)

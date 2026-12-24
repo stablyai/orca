@@ -183,9 +183,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   prepareInput = (id: string): Promise<void> | void => this.providerFor(id).prepareInput?.(id)
 
-  async requestRepaint(id: string): Promise<void> {
-    await this.providerFor(id).requestRepaint?.(id)
-  }
+  requestRepaint = async (id: string): Promise<void> => this.providerFor(id).requestRepaint?.(id)
 
   async closeStartupQueryAuthority(id: string): Promise<number> {
     return (await this.providerFor(id).closeStartupQueryAuthority?.(id)) ?? 0
@@ -193,6 +191,9 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   setColorQueryReplyColors: IPtyProvider['setColorQueryReplyColors'] = (colors) =>
     this.allProviders().forEach((provider) => provider.setColorQueryReplyColors?.(colors))
+
+  setLauncherColorQueryThemes: IPtyProvider['setLauncherColorQueryThemes'] = (themes) =>
+    this.allProviders().forEach((provider) => provider.setLauncherColorQueryThemes?.(themes))
 
   acknowledgeDataEvent(id: string, charCount: number): void {
     this.providerFor(id).acknowledgeDataEvent(id, charCount)

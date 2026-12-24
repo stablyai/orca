@@ -7,7 +7,10 @@ import {
 } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { ptyOwnership } from './ownership-state'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import { colorQueryReplyColorsEqual } from '../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import {
+  colorQueryReplyColorsEqual,
+  type PtyOwnerLauncherThemes
+} from '../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
@@ -18,6 +21,7 @@ import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/t
 
 export let localProvider: IPtyProvider = new LocalPtyProvider()
 let colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
+let launcherColorQueryThemes: PtyOwnerLauncherThemes | null = null
 
 // Push theme updates to every PTY owner before its next OSC query; never erase a surviving daemon's theme with unknown.
 function pushColorQueryReplyColors(provider: IPtyProvider): void {
@@ -38,6 +42,25 @@ export function publishColorQueryReplyColors(colors: TerminalOscColorQueryReplyC
   colorQueryReplyColors = colors
   for (const { provider } of registeredPtyProviders()) {
     pushColorQueryReplyColors(provider)
+  }
+}
+
+function pushLauncherColorQueryThemes(provider: IPtyProvider): void {
+  if (!launcherColorQueryThemes) {
+    return
+  }
+  try {
+    provider.setLauncherColorQueryThemes?.(launcherColorQueryThemes)
+  } catch {
+    /* Best-effort; a pinned PTY keeps its client's last theme until the next push. */
+  }
+}
+
+/** Each paired client's theme, so the PTYs it pinned follow it and fall back to the host-wide theme once it leaves. */
+export function publishLauncherColorQueryThemes(themes: PtyOwnerLauncherThemes): void {
+  launcherColorQueryThemes = themes
+  for (const { provider } of registeredPtyProviders()) {
+    pushLauncherColorQueryThemes(provider)
   }
 }
 
@@ -156,4 +179,5 @@ export function getLocalPtyProvider(): IPtyProvider {
 export function setLocalPtyProvider(provider: IPtyProvider): void {
   localProvider = provider
   pushColorQueryReplyColors(provider)
+  pushLauncherColorQueryThemes(provider)
 }

@@ -211,11 +211,10 @@ export class DaemonPtyRouter implements IPtyProvider {
   requestRepaint = async (id: string): Promise<void> => this.adapterFor(id).requestRepaint?.(id)
   closeStartupQueryAuthority = async (id: string): Promise<number> =>
     (await this.adapterFor(id).closeStartupQueryAuthority?.(id)) ?? 0
-  setColorQueryReplyColors = (colors: TerminalOscColorQueryReplyColors): void => {
-    for (const adapter of this.allAdapters()) {
-      adapter.setColorQueryReplyColors(colors)
-    }
-  }
+  setColorQueryReplyColors = (colors: TerminalOscColorQueryReplyColors): void =>
+    this.allAdapters().forEach((adapter) => adapter.setColorQueryReplyColors(colors))
+  setLauncherColorQueryThemes: IPtyProvider['setLauncherColorQueryThemes'] = (themes) =>
+    this.allAdapters().forEach((adapter) => adapter.setLauncherColorQueryThemes(themes))
   acknowledgeDataEvent = (id: string, charCount: number): void =>
     this.adapterFor(id).acknowledgeDataEvent(id, charCount)
   hasChildProcesses = (id: string): Promise<boolean> => this.adapterFor(id).hasChildProcesses(id)

@@ -20,15 +20,26 @@ import {
   parseDaemonPidFile,
   type ParsedDaemonPid
 } from '../../endpoint/identity/daemon-pid-file-parse'
-import { supportsColorQueryReplyColors } from '../../protocol/daemon-protocol-version'
+import {
+  supportsColorQueryReplyColors,
+  supportsLauncherColorQueryThemes
+} from '../../protocol/daemon-protocol-version'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { PtyOwnerLauncherThemes } from '../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 
 export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscriptions {
   private colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
+  // Empty until told otherwise: a daemon that outlived its app must not keep pins for clients this app never saw.
+  private launcherColorQueryThemes: PtyOwnerLauncherThemes = {}
 
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
     this.colorQueryReplyColors = colors
     this.syncColorQueryReplyColors()
+  }
+
+  setLauncherColorQueryThemes(themes: PtyOwnerLauncherThemes): void {
+    this.launcherColorQueryThemes = themes
+    this.syncLauncherColorQueryThemes()
   }
 
   protected async ensureConnected(deadlineMs?: number): Promise<void> {
@@ -51,12 +62,19 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
       this.resyncBackgroundedSessions()
       // Replacement daemons lack colors; pushes sent while disconnected were dropped.
       this.syncColorQueryReplyColors()
+      this.syncLauncherColorQueryThemes()
     }
   }
 
   private syncColorQueryReplyColors(): void {
     if (this.colorQueryReplyColors && supportsColorQueryReplyColors(this.protocolVersion)) {
       this.client.notify('setColorQueryReplyColors', { colors: this.colorQueryReplyColors })
+    }
+  }
+
+  private syncLauncherColorQueryThemes(): void {
+    if (supportsLauncherColorQueryThemes(this.protocolVersion)) {
+      this.client.notify('setLauncherColorQueryThemes', { themes: this.launcherColorQueryThemes })
     }
   }
 

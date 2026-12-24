@@ -50,6 +50,7 @@ export function getStartupTerminalIngressIntent(args: {
   terminalColorQueryReplies?: unknown
   launcherColorQueryReplies?: unknown
   launcherViewAttributes?: unknown
+  launcherColorKey?: string
   terminalKittyKeyboardProtocol?: boolean
 }) {
   const skipColors = agentSkipsStartupOscColorQueryReplies(args)
@@ -64,7 +65,13 @@ export function getStartupTerminalIngressIntent(args: {
     kittyKeyboardProtocol: args.terminalKittyKeyboardProtocol === true && isAgentLaunch(args),
     ...(skipColors ? { suppressColorQueryReplies: true } : {}),
     colors,
-    ...(launcherColors ? { launcherColors, launcherAttributes: args.launcherViewAttributes } : {}),
+    ...(launcherColors
+      ? {
+          launcherColors,
+          launcherAttributes: args.launcherViewAttributes,
+          launcherKey: args.launcherColorKey
+        }
+      : {}),
     deadlineMs: 5_000
   })
 }
