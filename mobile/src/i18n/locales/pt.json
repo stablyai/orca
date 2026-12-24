@@ -1747,6 +1747,18 @@
       "waitingOnTasks_many": "Aguardando a conclusão de {{count}} tarefas em segundo plano"
     },
     "question": {
+      "fromChat": "Do chat “{{chat}}”",
+      "saved": "Pergunta salva em Itens",
+      "answer": "Responder",
+      "notSent": "Não foi possível enviar sua resposta. Tente novamente.",
+      "movedOn": "Esta pergunta já foi respondida.",
+      "typeAnswer": "Digite sua resposta",
+      "answering": "Respondendo a “{{question}}”",
+      "stopAnswering": "Parar de responder",
+      "ownWords": "Responda com suas palavras",
+      "readMore": "Toque para ler mais",
+      "wordsOnly": "Só é possível responder com texto. Feche esta barra para enviar arquivos no chat.",
+      "noLongerOpen": "Não é mais preciso responder. Feche esta barra para voltar ao chat.",
       "openInItems": "Abrir em Itens"
     }
   },
@@ -2277,7 +2289,23 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Hoje",
+        "yesterday": "Ontem",
+        "didNotFinish": "Não concluída",
+        "finished": "Concluída",
+        "runs": "Execuções",
+        "since": "{{count}} execuções desde {{time}}",
+        "all": "Todas",
+        "count_one": "{{count}} execução",
+        "count_many": "{{count}} execuções",
+        "count_other": "{{count}} execuções"
+      },
       "botFold": {
+        "ranTimes": "{{count}} execuções",
+        "didNotFinish": "Não concluídas: {{count}}",
+        "messages": "{{count}} mensagens",
+        "since": "desde {{time}}",
         "count": "{{count}} atualizações",
         "memoryUpdated": "Memória atualizada",
         "toolAdded": "Ferramenta adicionada",
