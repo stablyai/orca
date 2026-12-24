@@ -218,6 +218,7 @@ export function BotSidebarChats({
     <BotSidebarChat
       key={chatView.chat.chatId}
       bot={bot}
+      workspaces={allWorkspaces}
       // Listed under "Hide older", a chat is its row alone: its workspace cards (and their reads) stay
       // unmounted until it is opened or lifts back up.
       view={folded ? olderRowView(chatView) : chatView}
@@ -290,6 +291,7 @@ function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatVie
 function BotSidebarChat({
   bot,
   view,
+  workspaces,
   folded,
   active,
   onOlderFocus,
@@ -300,6 +302,7 @@ function BotSidebarChat({
 }: {
   bot: Bot
   view: BotSidebarChatView<Worktree>
+  workspaces: readonly Worktree[]
   /** Listed under "Hide older". */
   folded: boolean
   /** The chat's tab is the one in front of the bot's home. */
@@ -341,7 +344,12 @@ function BotSidebarChat({
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
-      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
+      <BotChatContextMenu
+        bot={bot}
+        chat={chat}
+        onOpen={() => pressRow({ detail: 1 })}
+        workspaces={workspaces}
+      >
         {/* Its label names the slot's kind and state. */}
         <div
           role="button"
@@ -374,6 +382,7 @@ function BotSidebarChat({
                   bot={bot}
                   chat={chat}
                   onOpen={() => pressRow({ detail: 1 })}
+                  workspaces={workspaces}
                   // The line shows it, with the chevron.
                   className={cn('opacity-100', !foldable && '-mr-1.25')}
                 />

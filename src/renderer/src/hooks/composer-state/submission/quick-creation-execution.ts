@@ -193,6 +193,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       }
       const request = buildQuickCreationRequest({
         repoId,
+        ...options,
         ephemeralVmRecipe,
         indeterminateProgress:
           Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',
@@ -217,8 +218,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pushTarget: submitPushTarget,
         agent,
         ...launch,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
         creationStartup: quickStartup.creationStartup,
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,

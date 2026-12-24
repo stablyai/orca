@@ -149,6 +149,7 @@ export function useComposerSubmitOrchestration(
     name: target.sourceContextState.name,
     onCreated: target.composerTargetStore.onCreated,
     parsedLinkedIssueNumber: target.derivedComposerState.parsedLinkedIssueNumber,
+    parentWorktreeId: target.workspaceIdentityState.parentWorktreeId,
     repoId: target.initialTargetState.repoId,
     requiresExplicitSetupChoice: target.derivedComposerState.requiresExplicitSetupChoice,
     resolvePendingSmartGitHubSubmit:

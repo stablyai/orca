@@ -1,3 +1,4 @@
+import { BOT_CHATS_PLACE_METHOD } from './bots-chat-placement'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
@@ -145,6 +146,7 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_CLOSE_METHOD,
+  BOT_CHATS_PLACE_METHOD,
   BOT_CHATS_OPEN_METHOD
 ]
 

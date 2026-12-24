@@ -33,6 +33,7 @@ type QuickSubmitActionInput = Pick<
   | 'name'
   | 'onCreated'
   | 'parsedLinkedIssueNumber'
+  | 'parentWorktreeId'
   | 'repoId'
   | 'requiresExplicitSetupChoice'
   | 'resolvePendingSmartGitHubSubmit'
@@ -64,6 +65,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     name,
     onCreated,
     parsedLinkedIssueNumber,
+    parentWorktreeId,
     repoId,
     requiresExplicitSetupChoice,
     resolvePendingSmartGitHubSubmit,
@@ -214,7 +216,9 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
             ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
             linkedWorkItem,
             taskSourceContext,
-            telemetrySource
+            telemetrySource,
+            ...(options?.botChat ? { botChat: options.botChat } : {}),
+            ...(parentWorktreeId ? { initialParentWorktreeId: parentWorktreeId } : {})
           })
         }
       })
@@ -262,6 +266,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       name,
       onCreated,
       parsedLinkedIssueNumber,
+      parentWorktreeId,
       repoId,
       requiresExplicitSetupChoice,
       resolvePendingSmartGitHubSubmit,

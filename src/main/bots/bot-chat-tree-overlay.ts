@@ -16,10 +16,14 @@ export function overlayBotChats(
     /** Each chat's tab title, by chat. */
     tabTitles: ReadonlyMap<string, string>
     tabbed: ReadonlySet<string>
+    /** Owner-placed empty chats survive only for that placement-aware projection. */
+    preserveEmpty: ReadonlySet<string>
     unseen: ReadonlySet<string>
   }
 ): BotChatHostFacts[] {
-  const shown = chats.filter((chat) => !chat.empty || live.tabbed.has(chat.chatId))
+  const shown = chats.filter(
+    (chat) => !chat.empty || live.tabbed.has(chat.chatId) || live.preserveEmpty.has(chat.chatId)
+  )
   return [
     ...shown.map((chat): BotChatHostFacts => {
       const status = live.rowByPaneKey.get(chat.paneKey)

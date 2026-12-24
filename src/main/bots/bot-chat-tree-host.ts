@@ -24,9 +24,12 @@ import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { withFoldableRuns } from './bot-chat-foldable-runs'
 import { overlayBotChats } from './bot-chat-tree-overlay'
+import {
+  preservedWorkspaceChats,
+  type WorkspaceChatPlacementSelection
+} from './bot-workspace-chat-placement'
 import { botChatUnreadForTree, type BotChatUnread } from './bot-chat-tree-rows'
 import { workerStatusEvidence, type BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
-import { createSharedBotBuilds } from './shared-bot-builds'
 import {
   botStatusRowsByPaneKey,
   readBotHandedAgents,
@@ -120,6 +123,7 @@ export async function readBotChatTree(
 /** The tree with what it was built from: every Dispatch placed under its chat, each worker chat
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
 export type BotChatTreeParts = {
+  handedWorkspaces: ReadonlySet<string>
   tree: BotChatHostTree
   unreadWorkerIds?: ReadonlySet<string>
   placed: ReturnType<typeof placeBotChatDispatches>
@@ -129,7 +133,8 @@ export type BotChatTreeParts = {
 
 export async function readBotChatTreeParts(
   host: BotChatTreeHost,
-  params: BotChatTreeParams
+  params: BotChatTreeParams,
+  placement?: WorkspaceChatPlacementSelection
 ): Promise<BotChatTreeParts> {
   const bots = host.bots()
   host.workerCache?.keepBots(bots.map((entry) => entry.id))
@@ -154,6 +159,7 @@ export async function readBotChatTreeParts(
       tabs.flatMap((tab) => (tab.title ? [[rootOf(tab.sessionId), tab.title] as const] : []))
     ),
     tabbed: new Set(tabs.map((tab) => rootOf(tab.sessionId))),
+    preserveEmpty: preservedWorkspaceChats(placement, handedWorkspaces),
     unseen: new Set(
       inputs.links.flatMap((link) =>
         link.bot?.kind === 'bot' && link.seenAt === null ? [rootOf(link.sessionId)] : []
@@ -252,6 +258,7 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
+    handedWorkspaces,
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: page
       ? tree
@@ -265,19 +272,6 @@ export async function readBotChatTreeParts(
     rootOf,
     unreadWorkerIds
   }
-}
-
-const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()
-
-/** A full read is shared by every caller asking at once; a page read is one caller's own. */
-export function readSharedBotChatTreeParts(
-  runtime: OrcaRuntimeService,
-  params: BotChatTreeParams
-): Promise<BotChatTreeParts> {
-  const host = runtimeBotChatTreeHost(runtime)
-  return params.chatId === undefined
-    ? sharedTreeBuilds(runtime, params.botId, () => readBotChatTreeParts(host, params))
-    : readBotChatTreeParts(host, params)
 }
 
 export function runtimeBotChatTreeHost(

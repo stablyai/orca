@@ -1,4 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { BotSchema } from '../../shared/bot-types'
+import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
+import {
+  applyWorkspaceChatPlacements,
+  editWorkspaceChatPlacement,
+  preservedWorkspaceChats
+} from './bot-workspace-chat-placement'
+import { overlayBotChats } from './bot-chat-tree-overlay'
 import type { BotChatTreeRead } from '../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -13,6 +21,7 @@ import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './bot-chat-tree-view
 import { searchBotChats } from './bot-chat-search-host'
 import { makeTestBot } from './bot.test-fixture'
 import {
+  createWorkspaceOriginChatResolver,
   botSidebarListedChats,
   withViewerChatTabs
 } from '../../shared/bots/bot-sidebar-chat-groups'
@@ -284,7 +293,13 @@ describe('a teammate’s search of the work under their Home not made yet', () =
     const found = await searchBotChats(
       {
         bots: () => [makeTestBot({ id: 'bot-1', ...bot })],
-        treeParts: async () => ({ tree, placed, workerChats: [], rootOf: (id) => id }),
+        treeParts: async () => ({
+          tree,
+          handedWorkspaces: new Set(),
+          placed,
+          workerChats: [],
+          rootOf: (id) => id
+        }),
         contentMatches: async () => [],
         dispatchWorkers: async () => []
       },
@@ -303,7 +318,13 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
     placed: [],
     workers: new Map()
   })
-  const parts = { tree, placed: [], workerChats: [], rootOf: (id: string) => id }
+  const parts = {
+    tree,
+    handedWorkspaces: new Set<string>(),
+    placed: [],
+    workerChats: [],
+    rootOf: (id: string) => id
+  }
   const host = {
     bots: () => [makeTestBot({ id: 'bot-1' })],
     treeParts: async () => parts,
@@ -316,4 +337,105 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
   expect(mine.chats[0]).toMatchObject({ unread: true, tab: true })
   expect(shared.chats[0]?.unread).toBe(false)
   expect(shared.chats[0]?.tab).toBeUndefined()
+})
+
+describe('owner workspace placement', () => {
+  it('preserves only the empty tabless chat targeted by an owned worktree', () => {
+    const chats = ['project', 'other'].map((chatId) => ({
+      ...chat(chatId),
+      home: false,
+      paneKey: chatId,
+      empty: true
+    }))
+    const preserveEmpty = preservedWorkspaceChats(
+      { placements: { instance: 'project' }, instanceOf: () => 'instance' },
+      new Set(['wt'])
+    )
+    const shown = overlayBotChats(
+      chats,
+      {
+        bot: makeTestBot(),
+        workspaceId: 'workspace',
+        links: [],
+        automationById: new Map(),
+        runs: []
+      },
+      {
+        rowByPaneKey: new Map(),
+        isUnread: undefined,
+        tabTitles: new Map(),
+        tabbed: new Set(),
+        preserveEmpty,
+        unseen: new Set()
+      }
+    )
+    expect(shown.map((entry) => entry.chatId)).toEqual(['project'])
+  })
+
+  function fixture(closed = false, deleted = false) {
+    const chats = [
+      chat('home', { origin: 'home', whoseHome: 'owner' }),
+      ...(deleted ? [] : [chat('project', { tab: false, closed })]),
+      chat('other')
+    ]
+    const placed = placeBotChatDispatches(chats, [
+      { ...dispatch('initial', 'project', 'wt'), at: 1 },
+      dispatch('latest', 'home', 'wt'),
+      { ...dispatch('remote', 'other', 'wt'), serverEnvironmentId: 'second', at: 2 }
+    ])
+    const host = buildBotChatTree({ chats, placed, workers: new Map() })
+    const original = makeTestBot()
+    const edit = editWorkspaceChatPlacement(original, 'instance', 'project')
+    const saved = BotSchema.parse(
+      JSON.parse(
+        JSON.stringify({ ...original, workspaceChatPlacements: edit!.workspaceChatPlacements })
+      )
+    )
+    function read(bot = saved, instance = 'instance', ids = ['wt']) {
+      const view = botChatTreeForViewer(host, owner, { page: false })
+      applyWorkspaceChatPlacements(
+        view,
+        bot.workspaceChatPlacements ?? {},
+        new Set(ids),
+        () => instance
+      )
+      return BotChatTreeReadSchema.parse(view)
+    }
+    return { read, host, saved }
+  }
+
+  it('keeps a tabless project listed on a paired desktop after Home dispatches, without moving work or its twin', () => {
+    const { read, host } = fixture()
+    const view = read()
+    const local = { id: 'wt', hostId: 'runtime:first' }
+    const twin = { id: 'wt', hostId: 'runtime:second' }
+    const resolve = createWorkspaceOriginChatResolver(
+      view.chats,
+      [local, twin],
+      view.workspaceChats,
+      view.workspaceChatsByHost,
+      'runtime:first'
+    )
+    expect(resolve(local)).toBe('project')
+    expect(resolve(twin)).toBe('other')
+    expect(botSidebarListedChats(view.chats).find((row) => row.chatId === 'project')?.tab).toBe(
+      false
+    )
+    expect(view.chats.find((row) => row.chatId === 'home')?.runningTotal).toBe(1)
+    expect(host.workspaceChats.wt).toBe('home')
+    expect(host.chats.find((row) => row.chatId === 'project')?.hasPlacedWorkspace).toBeUndefined()
+  })
+
+  it('restores automatic grouping on reset, a closed chat, a replaced worktree or a changed parent', () => {
+    const { read, saved } = fixture()
+    expect(read().workspaceChats.wt).toBe('project')
+    const reset = editWorkspaceChatPlacement(saved, 'instance', null)
+    expect(
+      read({ ...saved, workspaceChatPlacements: reset!.workspaceChatPlacements }).workspaceChats.wt
+    ).toBe('home')
+    expect(read(saved, 'replacement').workspaceChats.wt).toBe('home')
+    expect(read(saved, 'instance', []).workspaceChats.wt).toBe('home')
+    expect(fixture(true).read().workspaceChats.wt).toBe('home')
+    expect(fixture(false, true).read().workspaceChats.wt).toBe('home')
+  })
 })

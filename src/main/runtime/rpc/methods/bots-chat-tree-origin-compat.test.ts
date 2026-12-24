@@ -12,7 +12,7 @@ import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runti
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type * as ChatSearchHost from '../../../bots/bot-chat-search-host'
 import { buildBotChatBase } from '../../../bots/bot-chat-tree-base'
-import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import type * as ChatTreeShared from '../../../bots/bot-chat-tree-shared'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import type { AgentSessionRecordReader } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -31,7 +31,7 @@ const SOURCES: readonly ConnectorSource[] = [
   'imessage'
 ]
 
-function buildParts(): ChatTreeHost.BotChatTreeParts {
+function buildParts(): ChatTreeShared.BotChatTreeParts {
   const workspaceId = folderWorkspaceKey(BOT.folderWorkspaceId)
   const links: ExternalConversationLink[] = SOURCES.map((source, index) => ({
     source,
@@ -87,18 +87,18 @@ function buildParts(): ChatTreeHost.BotChatTreeParts {
       })),
       workspaceChats: {}
     }
-    return { tree, placed: [], workerChats: [], rootOf: base.rootOf }
+    return { tree, handedWorkspaces: new Set(), placed: [], workerChats: [], rootOf: base.rootOf }
   } finally {
     db.close()
   }
 }
 
-const PARTS = vi.hoisted((): { current: ChatTreeHost.BotChatTreeParts | null } => ({
+const PARTS = vi.hoisted((): { current: ChatTreeShared.BotChatTreeParts | null } => ({
   current: null
 }))
 
-vi.mock('../../../bots/bot-chat-tree-host', async (actual) => ({
-  ...(await actual<typeof ChatTreeHost>()),
+vi.mock('../../../bots/bot-chat-tree-shared', async (actual) => ({
+  ...(await actual<typeof ChatTreeShared>()),
   readSharedBotChatTreeParts: async () => PARTS.current!
 }))
 
