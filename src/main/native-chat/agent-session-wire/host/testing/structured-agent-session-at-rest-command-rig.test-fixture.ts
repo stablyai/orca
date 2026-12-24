@@ -137,6 +137,7 @@ export async function openHost(
   deliveryAdapter = new StructuredAgentSessionAdapterRouter(agents, async () => {})
   host = new StructuredAgentSessionHost({
     agents,
+    checkpointFolder: (_location, folder) => folder,
     store,
     adapter: deliveryAdapter,
     journalDatabase: await openTestAgentSessionDatabase(directory),
