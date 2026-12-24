@@ -145,7 +145,7 @@ export async function createRuntimeLocalGitWorktree(
   }
   const added = await addLocalWorktreeCheckout({
     ...checkout,
-    store: store as LocalWorktreeCheckoutArgs['store'],
+    store,
     branchIntent: request.branchIntent,
     baseBranch: base.baseBranch,
     remoteTrackingBase: base.remoteTrackingBase,
