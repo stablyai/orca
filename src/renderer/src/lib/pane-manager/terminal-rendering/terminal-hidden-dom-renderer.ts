@@ -1,4 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
+import { guardParserHandler } from '@/components/terminal-pane/emulation/terminal-parser-handler-guard'
 
 type InternalRendererControl = {
   hasRenderer: () => boolean
@@ -60,7 +61,7 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
     first = Math.min(first, start)
     last = Math.max(last, end)
   }
-  const resume = (): void => {
+  const resume = (beforeSync = false): void => {
     const current = getAttachedTerminalRenderer(terminal)
     if (current?.renderRows !== defer) {
       return
@@ -68,19 +69,24 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
     delete current.renderRows
     if (first <= last) {
       try {
-        refresh.call(service, first, last, true)
+        // Earlier edits in this same write are still pending in the parser's dirty range.
+        refresh.call(service, beforeSync ? 0 : first, beforeSync ? terminal.rows - 1 : last, true)
       } catch {
         terminal.refresh(0, terminal.rows - 1)
       }
     }
   }
   // A reveal mid-frame must show the last complete frame, so hand back before DECSET 2026.
-  const sync = terminal.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (params) => {
-    if (params.includes(2026)) {
-      resume()
-    }
-    return false
-  })
+  const sync = terminal.parser.registerCsiHandler(
+    { prefix: '?', final: 'h' },
+    guardParserHandler('chat-cover-decset', (params: (number | number[])[]) => {
+      if (params.includes(2026)) {
+        sync.dispose()
+        resume(true)
+      }
+      return false
+    })
+  )
   if (!Reflect.set(renderer, 'renderRows', defer)) {
     sync.dispose()
     return
