@@ -9,7 +9,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export function getEndOfLineSearchEntry(t: Translate = translate) {
   return {
@@ -18,14 +18,16 @@ export function getEndOfLineSearchEntry(t: Translate = translate) {
       'settings.editorEndOfLine.description',
       'Auto uses the workspace host’s default (LF on Linux, macOS and WSL, CRLF on Windows). Existing line endings stay unchanged.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'settings.editorEndOfLine.keywordLineEnding',
-        'line ending',
-        { aliases: ['eol', 'lf', 'crlf', 'newline'] },
-        t
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        [
+          'settings.editorEndOfLine.keywordLineEnding',
+          'line ending',
+          { aliases: ['eol', 'lf', 'crlf', 'newline'] }
+        ]
+      ],
+      t
+    )
   }
 }
 

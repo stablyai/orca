@@ -62,3 +62,19 @@ const rawCiResultLinesRead = bindDeferredRpcOperation(
   })
 )
 export const nativeChatCiResultLinesRead = connectionHostSettingsRead(rawCiResultLinesRead)
+
+const rawBareGitHubReferencesRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'settings.native-chat-bare-github-references-or-skip',
+    method: 'settings.get',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: reportedBooleanSettingReader(
+      'nativeChatLinkBareGitHubReferences',
+      'bare-github-references'
+    )
+  })
+)
+export const nativeChatBareGitHubReferencesRead = connectionHostSettingsRead(
+  rawBareGitHubReferencesRead
+)

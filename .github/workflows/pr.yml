@@ -52,6 +52,7 @@ jobs:
       windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
       mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
+      main_bundle: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.main_bundle }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
       xterm_patch_sync: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_patch_sync }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
@@ -84,6 +85,10 @@ jobs:
             /package.json
             /README.md
             /docs/readme/
+            /docs/ARCHITECTURE.md
+            /mobile/README.md
+            /src/shared/settings/README.md
+            /.github/CONTRIBUTING.md
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
             /.github/scripts/check-pull-request-job-timeouts.mjs
@@ -112,7 +117,7 @@ jobs:
           node .github/scripts/check-root-directory-entries.mjs "$DIFF_BASE" HEAD
 
       # The full Git index retains link targets outside the sparse working tree.
-      - name: Check README local links
+      - name: Check README links and paths named in code guides
         run: node config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
 
       - name: Set up Bun for required workflow validation
@@ -496,6 +501,11 @@ jobs:
         run: node config/scripts/static-analysis/react-doctor/check-react-doctor-changed.mjs "${{ github.event.pull_request.base.sha }}"
 
       - wait: changed-code-quality
+
+      # package and e2e skip ordinary PRs, so nothing else builds the Electron main bundle.
+      - name: Build Electron main and preload bundles
+        if: "!cancelled() && needs.code_paths.outputs.main_bundle != 'false'"
+        run: node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main,preload
 
   typecheck:
     name: typecheck

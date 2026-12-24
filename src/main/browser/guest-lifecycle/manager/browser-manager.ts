@@ -4,13 +4,32 @@ import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
-import { BrowserManagerEventForwarding } from './browser-manager-event-forwarding'
+import { BrowserPageInputListeners } from './browser-page-input-listeners'
+import { BrowserManagerGrab } from './grab/browser-manager-grab'
 import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
 import { mintBrowserPageInitialReferrer } from '../browser-page-initial-referrer'
 
 type OpenLinkInTab = (url: string, activate: boolean, httpReferrer?: Electron.Referrer) => void
 
-export class BrowserManager extends BrowserManagerEventForwarding {
+export class BrowserManager extends BrowserManagerGrab {
+  protected readonly pageInputListeners = new BrowserPageInputListeners({
+    rendererIdByPageId: this.rendererWebContentsIdByTabId,
+    worktreeIdByPageId: this.worktreeIdByTabId,
+    workspaceIdByPageId: this.workspaceIdByPageId,
+    settings: () => this.settingsResolver?.(),
+    floatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
+    shouldForwardDictationShortcut: () => this.shouldForwardDictationShortcut?.() ?? false,
+    rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId),
+    authorizedGuest: (browserPageId, rendererWebContentsId) =>
+      this.getAuthorizedGuest(browserPageId, rendererWebContentsId),
+    hasActiveGrabOp: (browserPageId) => this.hasActiveGrabOp(browserPageId),
+    isViewportPresetActive: (browserPageId, guestWebContentsId) =>
+      this.isViewportPresetActive(browserPageId, guestWebContentsId),
+    canViewportScroll: (browserPageId, mouse) => this.canViewportScroll(browserPageId, mouse),
+    recordViewportScrollDelta: (browserPageId, deltaX, deltaY) =>
+      this.recordViewportScrollDelta(browserPageId, deltaX, deltaY)
+  })
+
   /** A server page's popup, or one a paired viewer's click opened, streams to viewers and stays hidden here. */
   protected isPopupShownToViewers(guestId: number, browserTabId: string | null): boolean {
     return (

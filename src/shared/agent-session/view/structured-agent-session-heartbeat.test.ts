@@ -86,6 +86,31 @@ it('hides complete Codex automation cards in replies but keeps literal examples 
   ])
 })
 
+it('keeps cards anywhere in an indented code block, but not in indented prose', () => {
+  const shown = (text: string) =>
+    projectStructuredItemsToNativeChat([message(codexKey(), text)]).map((row) => row.blocks)
+  for (const text of [
+    `    const x = ${card}`,
+    `Example:\n\n    const x = ${card}\n    use(x)\n\nDone.`,
+    `Example:\r\n\r\n\tconst x = ${card}`,
+    `- Item\n\nExample:\n\n    const x = ${card}`
+  ]) {
+    expect(shown(text)).toEqual([[{ type: 'text', text }]])
+  }
+  for (const prose of [
+    'Done:\n    see ',
+    '1. Task\n\n    see ',
+    '1. Task\n\n   ~~~sh\n   a\n\n\tb\n   ~~~\n\n    see ',
+    '- Task\n    - see ',
+    '[^1]: Note\n\n    see '
+  ]) {
+    expect(shown(prose + card)).toEqual([[{ type: 'text', text: prose }]])
+  }
+  expect(shown(`Example:\n\n    const x = ${card}\n\nDone.\n${card}`)).toEqual([
+    [{ type: 'text', text: `Example:\n\n    const x = ${card}\n\nDone.` }]
+  ])
+})
+
 it('drops cards from every text block of a reply and from its preview prose', () => {
   const reply: AgentJournalRenderItem = {
     ...message(codexKey(), ''),
@@ -113,6 +138,7 @@ it('holds a card at every length while it streams, but not literal code or other
   }
   for (const text of [
     `~~~text\n${card.slice(0, -1)}`,
+    `Example:\n\n    const x = ${card.slice(0, -1)}`,
     '\uE200genui\uE202{"chart":',
     `${card.slice(0, -1)}\nMore words`,
     `${card} More words`

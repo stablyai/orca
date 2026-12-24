@@ -17,12 +17,14 @@ function readConfigRules(configPath) {
   )
 }
 
-// The root scan loads neither tsgolint nor the import plugin, so these rules' suppressions belong to their own scans.
+// The root scan loads neither tsgolint, the import plugin nor the function-length rule, so these rules' suppressions belong to their own scans.
 const rootRuleNames = new Set(readConfigRules('.oxlintrc.json'))
 const secondaryOnlyRuleNames = [
   ...new Set([
     ...readConfigRules('config/oxlint-code-quality-type-aware.json'),
-    ...readConfigRules('config/oxlint-code-quality-native-plugins.json')
+    ...readConfigRules('config/oxlint-code-quality-native-plugins.json'),
+    ...readConfigRules('config/oxlint-function-length.json'),
+    ...readConfigRules('config/oxlint-side-effect-imports.json')
   ])
 ].filter((rule) => !rootRuleNames.has(rule))
 

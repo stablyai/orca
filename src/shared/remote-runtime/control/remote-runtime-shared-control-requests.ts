@@ -87,7 +87,7 @@ export class SharedControlRequests {
      *  `idlePassive`: background traffic; neither its opening nor its cleanup is use of an idle host. */
     stream?: Pick<
       SharedControlTypes.SharedControlLogicalSubscription<unknown>,
-      'channelCapabilities' | 'idlePassive' | 'executionHost'
+      'channelCapabilities' | 'idlePassive' | 'personAsked' | 'executionHost'
     > & { binaryChannel?: true }
   ): Promise<SharedControlTypes.RemoteRuntimeSharedSubscription> {
     const binaryChannels = stream?.binaryChannel ? this.host.binaryChannels() : null
@@ -113,6 +113,7 @@ export class SharedControlRequests {
       closeSubscription: (requestId) => this.host.closeSubscription(requestId),
       executionHost: stream?.executionHost,
       idlePassive: stream?.idlePassive,
+      personAsked: stream?.personAsked,
       binaryChannel: binaryChannels
         ? {
             assign: (subscription) => binaryChannels.assign(subscription, stream!),
