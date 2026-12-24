@@ -50,28 +50,6 @@ export function getAgentAwakeDescription(
   )
 }
 
-export function getAgentAwakeLidNote(
-  userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent,
-  t: Translate = translate
-): string {
-  if (userAgent.includes('Windows')) {
-    return t(
-      'auto.components.settings.agent-awake-copy.lidNoteWindows',
-      "Lid-close behavior follows this device's power settings."
-    )
-  }
-  if (userAgent.includes('Mac')) {
-    return t(
-      'auto.components.settings.agent-awake-copy.lidNoteMac',
-      'Closing the lid still puts this Mac to sleep.'
-    )
-  }
-  return t(
-    'auto.components.settings.agent-awake-copy.lidNoteDefault',
-    'Orca requests that this device stay awake with the lid closed if power settings allow.'
-  )
-}
-
 export function getAgentAwakeSearchKeywords(
   userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent,
   t?: Translate

@@ -117,7 +117,7 @@ export function resolveAttention(panes: PaneInput[], now: number): WorktreeAtten
           const observedAt = agentStatusEvidenceObservedAt(entry)
           if (
             Number.isFinite(observedAt) &&
-            (4 < bestCls || (bestCls === 4 && observedAt > bestTs))
+            (bestCls > 4 || (bestCls === 4 && observedAt > bestTs))
           ) {
             bestCls = 4
             bestTs = observedAt
@@ -158,18 +158,16 @@ export function resolveAttention(panes: PaneInput[], now: number): WorktreeAtten
           ts = prior
         }
       }
-    } else {
+    } else if (pane.status === 'permission') {
       // Title-heuristic fallback: only fires for panes with no fresh hook entry.
-      if (pane.status === 'permission') {
-        cls = 1
-        // Why now: title detector exposes no stateStartedAt; `now` pins it to the top of Class 1 until a hook event.
-        ts = now
-      } else if (pane.status === 'working') {
-        cls = 3
-        ts = pane.worktreeLastActivityAt
-      } else {
-        continue
-      }
+      cls = 1
+      // Why now: title detector exposes no stateStartedAt; `now` pins it to the top of Class 1 until a hook event.
+      ts = now
+    } else if (pane.status === 'working') {
+      cls = 3
+      ts = pane.worktreeLastActivityAt
+    } else {
+      continue
     }
 
     // Min class wins (higher priority); tie-break on max timestamp so the freshest attention event wins.
