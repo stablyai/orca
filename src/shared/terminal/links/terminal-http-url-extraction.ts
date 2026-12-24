@@ -1,5 +1,6 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
 import {
+  findProseUrlEnd,
   HTTP_URL_EXCLUDED_CHARS,
   IPV6_HTTP_HOST_SOURCE,
   isProseUrlTerminator,
@@ -64,10 +65,18 @@ function* iterateTerminalHttpUrlCandidates(
     ) {
       continue
     }
-    const endIndex = trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
+    let endIndex = trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
+    // Why: CJK prose has no spaces, so glued text after a url (e.g. /dashboard页面, or a
+    // second url after 和) is part of the sentence, not the url; the chat rule cuts it off.
+    const proseEnd = findProseUrlEnd(lineText.slice(startIndex, rawEndIndex))
+    if (proseEnd !== -1) {
+      endIndex = Math.min(endIndex, startIndex + proseEnd)
+    }
     if (endIndex <= startIndex || endIndex - startIndex > TERMINAL_HTTP_URL_MAX_LENGTH) {
       continue
     }
+    // Why: a second url glued after CJK prose starts before rawEndIndex; rescan from the cut.
+    searchStart = Math.max(endIndex, startIndex + 1)
 
     yield {
       url: lineText.slice(startIndex, endIndex),
