@@ -124,6 +124,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   ...BROWSER_HANDLER_GROUPS,
   {
+    name: 'orchestration-eval',
+    keys: ['orchestration eval'],
+    load: async () => (await import('../orchestration/eval/eval-handler.js')).EVAL_HANDLERS
+  },
+  {
     name: 'orchestration',
     keys: [
       'orchestration run-create',

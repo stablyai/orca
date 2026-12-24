@@ -10,6 +10,7 @@ export function ignoresRemoteSelection(
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||
+    commandPath.join(' ') === 'orchestration eval' ||
     // Google sign-ins belong to this machine's Orca; the handler refuses explicit remote flags.
     commandPath[0] === 'google' ||
     // Paired servers come from the local store; routing SSH lookup would mix two machines in one list.

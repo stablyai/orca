@@ -204,6 +204,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration dispatch-show': {
     from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
   },
+  'orchestration eval': {
+    suite: '--suite <file>         JSON cases with id, input, expected and optional heldOut',
+    observations:
+      '--observations <file>  One Dispatch capture or an array of captures with distinct Dispatch IDs',
+    run: '--run <id>             Match the Run of the selected capture',
+    'task-id': '--task-id <id>         Match the Task of the selected capture',
+    'dispatch-id': '--dispatch-id <id>     Match the Dispatch of the selected capture',
+    'allow-cross-task': '--allow-cross-task     Allow a baseline from another Task or Run',
+    baseline: '--baseline <file>      Another observations file to score against the same suite',
+    full: '--full                 Include each case input and pretty-print JSON'
+  },
   'orchestration worker-start': {
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',
     'retry-of':
