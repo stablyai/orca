@@ -5,6 +5,7 @@ import {
   automaticAccountSwitchingSettingChangedSchema
 } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
+import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
 import {
@@ -28,6 +29,7 @@ import {
   agentErrorSchema,
   agentPromptSentSchema,
   agentStartedSchema,
+  activityBarPositionChangedSchema,
   appOpenedSchema,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
@@ -56,6 +58,7 @@ import {
 } from './schemas/telemetry-daemon-event-schemas'
 import {
   codexServerLaunchedSchema,
+  codexServerStartedSchema,
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
@@ -153,13 +156,11 @@ import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
   sshHostServerDeployFailedSchema,
-  sshHostServerMoveSchema,
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
 import {
   wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
-  wslMoveUndoSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
 
@@ -169,6 +170,7 @@ export const eventSchemas = {
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
   app_opened: appOpenedSchema,
+  activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
   feature_interaction_usage_bucket_reached: featureInteractionUsageBucketReachedSchema,
@@ -215,6 +217,7 @@ export const eventSchemas = {
 
   codex_trust_grant: codexTrustGrantSchema,
   codex_server_launched: codexServerLaunchedSchema,
+  codex_server_started: codexServerStartedSchema,
   codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
@@ -292,12 +295,10 @@ export const eventSchemas = {
   ssh_host_server_conversion: sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
   agent_share_failed: agentShareFailedSchema,
-  ssh_host_server_move: sshHostServerMoveSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
 
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
-  wsl_move_undo: wslMoveUndoSchema,
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,
@@ -310,6 +311,7 @@ export const eventSchemas = {
   plugin_installed: pluginInstalledSchema,
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
+  settings_file_status: settingsFileStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
   automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,

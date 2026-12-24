@@ -17,7 +17,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {

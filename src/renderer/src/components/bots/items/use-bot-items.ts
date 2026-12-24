@@ -26,7 +26,7 @@ import {
   type BotHostRead,
   type BotHostReadState
 } from '../use-bot-host-read'
-import { useBotHostReadState } from '../use-bot-host-read-state'
+import { useBotHostReadPending, useBotHostReadState } from '../use-bot-host-read-state'
 import {
   acquireActiveScopedBotItemsRead,
   compactBotItemsForKeep,
@@ -112,22 +112,8 @@ export function useBotItems(
   retry: () => void
 } {
   const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
-  return { read, ...useBotHostReadState(itemsRead, bot) }
-}
-
-/**
- * Whether `read` is the bot's list as of now, without subscribing: it is the one held, a read landed since its
- * surfaces opened, the latest read didn't fail, and none is due, running or deferred. A surface's report of it can
- * lag a frame behind the store; this can't.
- */
-export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean {
-  const key = botRefKey(bot)
-  return (
-    itemsRead.snapshot(key) === read &&
-    itemsRead.landed(key) &&
-    !itemsRead.pending(key) &&
-    !itemsRead.refreshFailed(key)
-  )
+  const pending = useBotHostReadPending(itemsRead, bot)
+  return { read, ...useBotHostReadState(itemsRead, bot), pending }
 }
 
 /** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
@@ -140,6 +126,11 @@ export function botItemLastRead(bot: BotRef, uid: string): BotItem | null {
   return itemsRead.snapshot(botRefKey(bot))?.items.find((item) => item.uid === uid) ?? null
 }
 
+/** Whether an open Items tab has landed a full items read for this bot, without subscribing. */
+export function isBotItemsReadLanded(bot: BotRef): boolean {
+  return itemsRead.landed(botRefKey(bot))
+}
+
 /** The read's chat scope: one chat as `chatId`, which every host takes; several as `chatIds`, which a host
  *  before it ignores. Only a group's panel names several, and groups live on this computer's host. */
 function chatScope(chatIds: readonly string[] | null): { chatId?: string; chatIds?: string[] } {
@@ -147,7 +138,7 @@ function chatScope(chatIds: readonly string[] | null): { chatId?: string; chatId
 }
 
 /** The filter's chats, kept as long as they are the same chats: a new array of them reads nothing again. */
-export function useStableBotItemChats(chatIds: readonly string[] | null): readonly string[] | null {
+function useStableBotItemChats(chatIds: readonly string[] | null): readonly string[] | null {
   // Session ids hold no line breaks.
   const key = chatIds ? chatIds.join('\n') : null
   return useMemo(() => (key === null ? null : key === '' ? [] : key.split('\n')), [key])

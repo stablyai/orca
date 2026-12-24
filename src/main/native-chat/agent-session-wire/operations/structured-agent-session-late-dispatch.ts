@@ -9,6 +9,8 @@ import type { StructuredAgentSessionMutationContext } from './structured-agent-s
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
+import { structuredAgentSessionUnrunContext } from './structured-agent-session-unrun-context'
 import { whileStructuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 
 /** Never resend unknown outcomes. Explicit unrun proof requeues cards; direct sends retain refusal. */
@@ -64,6 +66,10 @@ export async function settleStructuredAgentSessionLateDispatch(
             ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
             fence
           }
+  const takeBackContext =
+    settlement.state === 'rejected' && settlement.unrun
+      ? structuredAgentSessionUnrunContext(context, input.sessionId)
+      : undefined
   try {
     // Use the journal queue: it drains before close, while host serialization may run after teardown.
     await whileStructuredAgentSessionHandingOver(
@@ -73,6 +79,21 @@ export async function settleStructuredAgentSessionLateDispatch(
         // Earlier provider facts take their writer position before this receipt.
         context.sealEventSink(input.sessionId)
         const handover = await session.journal.settleLateDispatch(settlement)
+        if (takeBackContext) {
+          const send = await session.journal.reads.submission(input.clientMessageId)
+          // A send withdrawn inside admission hasn't been handed over and still holds the lane.
+          if (send?.dispatchState !== 'rejected' || send.handedOverAt === undefined) {
+            return
+          }
+          await takeBackContext([input.clientMessageId])
+        }
+        // An unrun card goes back to its queue and keeps its check for the next delivery.
+        if (
+          settlement.state === 'accepted' ||
+          (settlement.state === 'rejected' && !settlement.unrun)
+        ) {
+          settleRestartSelection(session, input.clientMessageId)
+        }
         const record = context.deps.store.getRecord(input.sessionId)
         const switchFence = record?.providerSwitchedAtFence
         if (

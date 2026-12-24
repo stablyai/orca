@@ -1,7 +1,7 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
-import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
+import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
@@ -44,7 +44,7 @@ export {
 export const MAX_REVEAL_RETRIES = 8
 
 export type PendingSidebarRevealArgs = {
-  occurrencePlan: WorktreeOccurrencePlan<Worktree>
+  occurrencePlan: SidebarOccurrencePlan
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null
   clearPendingRevealWorktreeId: (expected?: PendingSidebarWorktreeReveal | null) => void
@@ -88,6 +88,7 @@ export function expandGroupsForWorktreeReveal(
     args.projectGroups,
     {
       groupBy: args.groupBy,
+      pinnedDisplayPolicy: args.pinnedDisplayPolicy,
       workspaceStatuses: args.workspaceStatuses,
       defaultHostId: args.defaultHostId,
       hostScopedGroups,

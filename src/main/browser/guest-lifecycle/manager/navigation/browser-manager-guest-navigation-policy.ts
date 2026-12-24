@@ -6,7 +6,8 @@ import {
 import {
   isChromiumInternalErrorUrl,
   isStartedByOwnPage,
-  isStartedByTopDocument
+  isStartedByTopDocument,
+  recordGuestHttpStatus
 } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
 import { getLastDesktopUserInputStartedAt } from '../../input/browser-guest-input-gesture'
@@ -132,6 +133,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
           toSecureCertificateEndpoint(certificateFailure.origin)
       ) {
         // Preserve the certificate warning instead of replacing it with ERR_ABORTED.
+        this.httpStatusByGuestId.delete(guest.id)
         return
       }
       if (errorCode === -3) {
@@ -140,11 +142,12 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         if (clearedError !== undefined) {
           this.clearedLoadErrorsByGuestId.delete(guest.id)
           this.loadErrorsByGuestId.set(guest.id, clearedError)
-          this.forwardOrQueueGuestLoadFailure(guest.id, clearedError)
+          this.guestEvents.reportLoadFailure(guest.id, clearedError)
           this.notifyBrowserGuestStateChanged(guest.id)
         }
         return
       }
+      this.httpStatusByGuestId.delete(guest.id)
       this.clearedLoadErrorsByGuestId.delete(guest.id)
       const loadError = this.buildLoadError(
         errorCode,
@@ -152,7 +155,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         validatedURL || guest.getURL() || 'about:blank'
       )
       this.loadErrorsByGuestId.set(guest.id, loadError)
-      this.forwardOrQueueGuestLoadFailure(guest.id, loadError)
+      this.guestEvents.reportLoadFailure(guest.id, loadError)
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
@@ -183,7 +186,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.
-      this.pendingLoadFailuresByGuestId.delete(guest.id)
+      this.guestEvents.dropPendingLoadFailure(guest.id)
       const activeError = this.loadErrorsByGuestId.get(guest.id)
       if (activeError === undefined) {
         // Discard stale errors so a later abort cannot resurrect them.
@@ -202,7 +205,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       return `${history.canGoBack}|${history.canGoForward}`
     }
 
-    const didNavigateHandler = (_event: Electron.Event, url: string): void => {
+    const didNavigateHandler = (
+      _event: Electron.Event,
+      url: string,
+      httpResponseCode?: number
+    ): void => {
       // Why not page-started loads: a page reloading itself must not earn another unasked launch.
       if (browserStartedLoad) {
         browserStartedLoad = false
@@ -219,6 +226,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.settleUserAgentDemand(guest)
       // Committing makes the hidden error obsolete; a later abort must not restore it.
       this.clearedLoadErrorsByGuestId.delete(guest.id)
+      recordGuestHttpStatus(this.httpStatusByGuestId, guest, url, httpResponseCode)
       this.siteDisplayController?.onMainFrameNavigationCommitted(guest.id)
       // Offscreen pages have no renderer to publish their committed URL.
       this.notifyBrowserGuestStateChanged(guest.id)
@@ -267,15 +275,6 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
     }
 
-    guest.on('will-navigate', willNavigateHandler)
-    guest.on('will-redirect', willRedirectHandler)
-    guest.on('did-start-navigation', didStartNavigationHandler)
-    guest.on('did-navigate', didNavigateHandler)
-    guest.on('did-navigate-in-page', didNavigateInPageHandler)
-    guest.on('page-favicon-updated', faviconUpdatedHandler)
-    guest.on('page-title-updated', offscreenStateChangedHandler)
-    guest.on('did-start-loading', offscreenStateChangedHandler)
-    guest.on('did-stop-loading', offscreenStateChangedHandler)
     // Subframe commits and failures (an error page is a failure, not a commit) settle that frame.
     const subframeSettled = (...args: unknown[]): void => {
       const [isMainFrame, processId, routingId] = args.slice(-3)
@@ -283,15 +282,30 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         settleBrowserGuestSubframe(guest, processId, routingId)
       }
     }
-    guest.on('did-frame-navigate', subframeSettled)
-    guest.on('did-fail-provisional-load', subframeSettled)
     const subframeUnloaded = (event: Electron.IpcMainEvent, channel: string): void => {
       if (channel === BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL && event.sender === guest) {
         noteBrowserGuestSubframeUnloaded(guest, event.senderFrame)
       }
     }
-    guest.on('ipc-message', subframeUnloaded)
-    guest.on('did-fail-load', didFailLoadHandler)
+    const unbindListeners: (() => void)[] = []
+    const bind: Electron.WebContents['on'] = (eventName: never, handler: never) => {
+      guest.on(eventName, handler)
+      unbindListeners.push(() => guest.off(eventName, handler))
+      return guest
+    }
+    bind('will-navigate', willNavigateHandler)
+    bind('will-redirect', willRedirectHandler)
+    bind('did-start-navigation', didStartNavigationHandler)
+    bind('did-navigate', didNavigateHandler)
+    bind('did-navigate-in-page', didNavigateInPageHandler)
+    bind('page-favicon-updated', faviconUpdatedHandler)
+    bind('page-title-updated', offscreenStateChangedHandler)
+    bind('did-start-loading', offscreenStateChangedHandler)
+    bind('did-stop-loading', offscreenStateChangedHandler)
+    bind('did-frame-navigate', subframeSettled)
+    bind('did-fail-provisional-load', subframeSettled)
+    bind('ipc-message', subframeUnloaded)
+    bind('did-fail-load', didFailLoadHandler)
     // Why emit: an extension-blocked guest main frame commits no error page, so Electron reports
     // nothing; every did-fail-load reader (this policy, the pane, webNavigation) needs the failure.
     const stopWatchingBlockedMainFrames = watchDecisionBlockedMainFrames(guest.id, (url) => {
@@ -318,19 +332,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         // guest may already be destroyed
       }
       if (!guest.isDestroyed()) {
-        guest.off('will-navigate', willNavigateHandler)
-        guest.off('will-redirect', willRedirectHandler)
-        guest.off('did-start-navigation', didStartNavigationHandler)
-        guest.off('did-navigate', didNavigateHandler)
-        guest.off('did-navigate-in-page', didNavigateInPageHandler)
-        guest.off('page-favicon-updated', faviconUpdatedHandler)
-        guest.off('page-title-updated', offscreenStateChangedHandler)
-        guest.off('did-start-loading', offscreenStateChangedHandler)
-        guest.off('did-stop-loading', offscreenStateChangedHandler)
-        guest.off('did-frame-navigate', subframeSettled)
-        guest.off('did-fail-provisional-load', subframeSettled)
-        guest.off('ipc-message', subframeUnloaded)
-        guest.off('did-fail-load', didFailLoadHandler)
+        for (const unbind of unbindListeners) {
+          unbind()
+        }
         disposeUnloadPolicy()
       }
     }

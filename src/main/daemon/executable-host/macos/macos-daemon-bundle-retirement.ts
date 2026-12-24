@@ -2,7 +2,9 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { macDaemonJitCopiesToKeep } from './macos-daemon-jit-copy'
+import { isMacDaemonCopyClaimed, MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
 
 const LSREGISTER =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
@@ -24,7 +26,7 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
       result.code === 1 &&
       !result.timedOut &&
       !result.outputTruncated
-    if (!unused) {
+    if (!unused || isMacDaemonCopyClaimed(directory)) {
       return
     }
     // Old copies retain their original bundle name when the helper is renamed.
@@ -41,6 +43,9 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
         maxOutputBytes: 8192
       }).catch(() => {})
     }
+    if (isMacDaemonCopyClaimed(directory)) {
+      return
+    }
     await rm(directory, { recursive: true, force: true })
   } catch {
     // Retain code when its use cannot be verified.
@@ -54,6 +59,7 @@ async function collect(
   protectedDirs?: ReadonlySet<string>
 ): Promise<void> {
   const names = await readdir(root).catch(() => [])
+  const fetchedAhead = await macDaemonJitCopiesToKeep(root, getAppEnvironment().getVersion())
   for (const name of names) {
     if (prefix && !name.startsWith(prefix)) {
       continue
@@ -63,39 +69,13 @@ async function collect(
     if (
       directory !== current &&
       !protectedDirs?.has(directory) &&
+      !fetchedAhead.has(directory) &&
       !name.includes(`.staging-${process.pid}-`) &&
       !name.endsWith('.lock')
     ) {
       await retireUnusedMacDaemonCopy(directory)
     }
   }
-}
-
-export type MacBundleRetirementOptions = {
-  /** Skip background macOS bundle retirement when live origin copies could not be inspected. */
-  skipMacBundleRetirement?: boolean
-  /** macOS bundle copy directories still referenced by handed-over PTYs for TCC attribution. */
-  protectedMacBundleDirs?: ReadonlySet<string>
-}
-
-/** Query a live daemon for handed-over origin bundle dirs so TCC-active copies are never retired. */
-export async function resolveMacBundleRetirementOptions(
-  client: {
-    request: <T>(type: string, payload?: unknown, timeoutMs?: number) => Promise<T>
-  } | null
-): Promise<MacBundleRetirementOptions | undefined> {
-  if (process.platform !== 'darwin' || !client) {
-    return undefined
-  }
-  const listRes = await client
-    .request<{ originCopyDirs?: string[] }>('listSessions', undefined, 2_000)
-    .catch(() => null)
-  if (listRes === null) {
-    return { skipMacBundleRetirement: true }
-  }
-  return Array.isArray(listRes.originCopyDirs) && listRes.originCopyDirs.length > 0
-    ? { protectedMacBundleDirs: new Set(listRes.originCopyDirs) }
-    : undefined
 }
 
 /** Coalesce background collection across simultaneous terminal launches, scoped by copy prefix. */

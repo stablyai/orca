@@ -8,6 +8,14 @@ import {
   type RefCallback
 } from 'react'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
+import { cn } from '@/lib/class-names'
+import {
+  getLiftableRowKey,
+  isLiftedRowKey,
+  NO_LIFTED_ROWS,
+  useLiftedRowsScroll
+} from '@/lib/list-interaction/lifted-virtual-rows'
+import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { useLoadingPlaceholder } from '@/components/sidebar/SidebarLoadingStatus'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
@@ -19,6 +27,7 @@ import {
   botSidebarVirtualScrollers,
   getBotSidebarVirtualIndexes
 } from './bot-sidebar-virtual-scroll'
+import type { BotListDrag } from './use-bot-multi-drag'
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
@@ -42,10 +51,66 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
     }
   })
 
-export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
+function usePreviewMount(
+  rowsRef: React.RefObject<HTMLDivElement | null>,
+  revealPreview: (node: HTMLDivElement | null) => void,
+  virtualRows: readonly unknown[]
+): (node: HTMLDivElement | null) => void {
+  // Child refs attach before layout. Only a later lazy mount needs its own reveal.
+  const layoutReady = useRef(false)
+  useLayoutEffect(() => {
+    revealPreview(rowsRef.current)
+    layoutReady.current = true
+    return () => {
+      layoutReady.current = false
+    }
+  }, [rowsRef, revealPreview, virtualRows])
+  return useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node && layoutReady.current) {
+        revealPreview(node)
+      }
+    },
+    [revealPreview]
+  )
+}
+
+type RenderEntry<Entry> = (
+  entry: Entry,
+  index: number,
+  fallback: ReactNode,
+  previewRef?: RefCallback<HTMLDivElement>
+) => ReactNode
+
+// Keep the entry's handlers and menus when only the virtual window moves.
+function VirtualEntry<Entry>({
+  entry,
+  index,
+  renderEntry,
+  placeholderRef,
+  previewRef
+}: {
+  entry: Entry
+  index: number
+  renderEntry: RenderEntry<Entry>
+  placeholderRef: RefCallback<HTMLDivElement>
+  previewRef?: RefCallback<HTMLDivElement>
+}) {
+  return renderEntry(
+    entry,
+    index,
+    <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
+    previewRef
+  )
+}
+
+export function BotSidebarVirtualRows<
+  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' }
+>({
   entries,
   getPendingEntry,
   draggingId,
+  drag,
   revealId,
   previewId,
   renderEntry
@@ -53,14 +118,11 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   entries: readonly Entry[]
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
+  /** Set while several rows are dragged. */
+  drag?: BotListDrag
   revealId: string | undefined
   previewId?: string
-  renderEntry: (
-    entry: Entry,
-    index: number,
-    fallback: ReactNode,
-    previewRef?: RefCallback<HTMLDivElement>
-  ) => ReactNode
+  renderEntry: RenderEntry<Entry>
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -74,18 +136,29 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
       getBotSidebarVirtualIndexes(range, indexById, { draggingId, revealId, focusedId, previewId }),
     [indexById, draggingId, revealId, focusedId, previewId]
   )
-  const getItemKey = useCallback((index: number) => entries[index]!.id, [entries])
+  const lifted = drag?.lifted ?? NO_LIFTED_ROWS
+  const getItemKey = useCallback(
+    (index: number) => getLiftableRowKey(entries[index]!.id, lifted),
+    [entries, lifted]
+  )
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
-    estimateSize: () => ESTIMATED_ENTRY_HEIGHT,
+    estimateSize: (index) => lifted.get(entries[index]!.id) ?? ESTIMATED_ENTRY_HEIGHT,
     initialRect: { width: 0, height: ESTIMATED_ENTRY_HEIGHT },
     overscan: 6,
     rangeExtractor,
     observeElementRect: observeListRect,
     observeElementOffset: observeListOffset,
     measureElement: measureVirtualRowRetainingHiddenSize
+  })
+  useLiftedRowsScroll({
+    lifted,
+    virtualizer,
+    getContent: () => rowsRef.current,
+    getRowKey: (index) => entries[index]!.id,
+    estimateSize: () => ESTIMATED_ENTRY_HEIGHT
   })
   useLayoutEffect(() => {
     const list = getList()
@@ -133,25 +206,49 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
     },
     [previewId]
   )
-  useLayoutEffect(() => revealPreview(rowsRef.current), [revealPreview, virtualRows])
+  const revealOnMount = usePreviewMount(rowsRef, revealPreview, virtualRows)
 
   // Rendered entries sit in normal flow, with spacers standing in for the rows not rendered. A
   // bot's entry grows after its first measure (its chats load, it unfolds); placed at a measured
   // offset, a stale measure drew the next entry over those lines. In flow, the next entry always
   // starts below it, and a stale measure can only misjudge the spacers.
   const { gaps, tail } = flowSpacers(virtualRows, totalSize)
+  const gap =
+    drag && draggingId !== null ? findDropGap(virtualizer, indexById, draggingId, drag) : null
   return (
-    <div ref={rowsRef} className="shrink-0">
+    <div ref={rowsRef} data-bot-rows="" className={cn('shrink-0', drag && 'relative')}>
+      {gap ? (
+        <WorktreeSidebarDropIndicator
+          y={gap.top + 2}
+          className={drag?.indented ? 'left-6' : undefined}
+        />
+      ) : null}
       {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!
-        const gap = gaps[position]!
+        const spacer = gaps[position]!
+        const inHand = isLiftedRowKey(key)
+        if (inHand && entry.id !== draggingId) {
+          return spacer > 0 ? (
+            <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} />
+          ) : null
+        }
+        const shift = gap?.shiftOf(index) ?? 0
         return [
-          gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
+          spacer > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} /> : null,
           <div
-            key={key}
+            key={entry.id}
             ref={virtualizer.measureElement}
             data-index={index}
+            data-bot-row={entry.id}
+            className={
+              cn(
+                // The grabbed row stays mounted: it holds the pointer capture.
+                inHand && 'h-0 overflow-hidden',
+                drag && 'transition-transform duration-150 ease-out'
+              ) || undefined
+            }
+            style={shift ? { transform: `translateY(${shift}px)` } : undefined}
             onFocus={(event) => {
               if (event.currentTarget.contains(event.target)) {
                 setFocusedId(entry.id)
@@ -163,18 +260,46 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
               }
             }}
           >
-            {renderEntry(
-              entry,
-              index,
-              <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-              entry.id === previewId ? revealPreview : undefined
-            )}
+            <VirtualEntry
+              entry={entry}
+              index={index}
+              renderEntry={renderEntry}
+              placeholderRef={placeholderRef}
+              previewRef={entry.id === previewId ? revealOnMount : undefined}
+            />
           </div>
         ]
       })}
       {tail > 0 ? <div aria-hidden style={{ height: tail }} /> : null}
     </div>
   )
+}
+
+/** The grabbed row's slot, moved to where the group lands: its top, and how far each row slides for it. */
+function findDropGap(
+  {
+    measurementsCache: rows
+  }: { measurementsCache: readonly { start: number; end: number; size: number }[] },
+  indexById: ReadonlyMap<string, number>,
+  draggingId: string,
+  { slot }: BotListDrag
+): { top: number; shiftOf: (index: number) => number } | null {
+  const from = indexById.get(draggingId)
+  const source = from === undefined ? undefined : rows[from]
+  if (slot === null || from === undefined || !source) {
+    return null
+  }
+  const { size } = source
+  const down = slot > from
+  return {
+    top: (rows[slot]?.start ?? rows.at(-1)!.end) - (down ? size : 0),
+    shiftOf: (index) =>
+      down && index > from && index < slot
+        ? -size
+        : !down && index >= slot && index < from
+          ? size
+          : 0
+  }
 }
 
 /** Before each rendered row, the height of the rows skipped since the previous one; then the rest. */

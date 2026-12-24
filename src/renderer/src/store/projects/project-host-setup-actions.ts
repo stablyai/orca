@@ -1,7 +1,6 @@
 import { deleteProjectChatDrafts } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type {
   ProjectHostSetupCreateResult,
   ProjectHostSetupDeleteResult,
@@ -26,7 +25,7 @@ import {
   prepareProjectHostSetupMutation,
   upsertProjectHostSetup
 } from './project-host-routing'
-import { prepareFolderProjectPin } from './folder-project-link'
+import { pinFolderProjectSource } from './folder-project-link'
 import { toastProjectAddFailure } from './project-add-failure-toast'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { applyInheritedProjectGroups } from '../../../../shared/project/groups/project-group-inheritance'
@@ -42,8 +41,8 @@ function upsertSetupRepo(repos: readonly Repo[], repo: Repo): Repo[] {
 }
 
 export function createProjectHostSetupActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   RepoSlice,
   | 'setupProjectExistingFolder'
@@ -59,7 +58,9 @@ export function createProjectHostSetupActions(
         const target = getProjectSetupRuntimeTarget(args.hostId)
         const folderLink = args.kind === 'folder' && isRepoKeyedProjectId(args.projectId)
         await assertProjectHostSetupMutationRuntimeCapabilities(target, folderLink)
-        const pinSource = folderLink ? await prepareFolderProjectPin(get(), args) : undefined
+        if (folderLink) {
+          await pinFolderProjectSource(get(), args)
+        }
         const projectProviderIdentity =
           args.projectProviderIdentity ??
           get().projects.find((project) => project.id === args.projectId)?.providerIdentity
@@ -76,7 +77,6 @@ export function createProjectHostSetupActions(
                   { timeoutMs: 15_000 }
                 )
               ).result
-        await pinSource?.(result)
         const adoptedRepo = adoptFromEndpoint(target, {
           kind: 'repo',
           row: result.repo
@@ -268,7 +268,8 @@ export function createProjectHostSetupActions(
             ? await window.api.repos.clone({
                 url: args.url,
                 destination: args.destination,
-                folderName: args.folderName
+                folderName: args.folderName,
+                displayName: args.displayName
               })
             : (
                 await callRuntimeRpc<{ repo: Repo }>(
@@ -277,7 +278,8 @@ export function createProjectHostSetupActions(
                   {
                     url: args.url,
                     destination: args.destination,
-                    folderName: args.folderName
+                    folderName: args.folderName,
+                    displayName: args.displayName
                   },
                   // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
                   { timeoutMs: 10 * 60_000, wake: true }

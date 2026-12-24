@@ -5,6 +5,10 @@ import { Input } from '@/components/ui/input'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/useWorkspaceEmojiShortcodeInput'
 import { cn } from '@/lib/class-names'
+import {
+  isAwaitingWorkspaceEmojiShortcodes,
+  resolveAwaitedWorkspaceEmojiShortcodes
+} from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
 import { translate } from '@/i18n/i18n'
@@ -18,6 +22,7 @@ export type WorktreeTitleInlineRenameEditorProps = {
   className?: string
   editingClassName?: string
   inputClassName?: string
+  maxLength?: number
   onRename: (displayName: string) => Promise<void> | void
   // restoreFocus: Enter and Escape unmount the focused field, so focus goes back to where editing began.
   onClose: (restoreFocus: boolean) => void
@@ -30,6 +35,7 @@ export function WorktreeTitleInlineRenameEditor({
   className,
   editingClassName,
   inputClassName,
+  maxLength,
   onRename,
   onClose
 }: WorktreeTitleInlineRenameEditorProps): React.JSX.Element {
@@ -43,6 +49,7 @@ export function WorktreeTitleInlineRenameEditor({
   const emojiInput = useWorkspaceEmojiShortcodeInput({
     disabled: saving,
     inputRef: inputElementRef,
+    maxLength,
     onValueChange: setValue,
     value
   })
@@ -88,7 +95,13 @@ export function WorktreeTitleInlineRenameEditor({
         return
       }
 
-      const commit = getWorktreeTitleRenameCommit(displayName, value)
+      let commit = getWorktreeTitleRenameCommit(displayName, value)
+      if (commit.kind === 'save' && isAwaitingWorkspaceEmojiShortcodes(value)) {
+        savingRef.current = true
+        setSaving(true)
+        const resolved = await resolveAwaitedWorkspaceEmojiShortcodes(value, maxLength)
+        commit = getWorktreeTitleRenameCommit(displayName, resolved)
+      }
       if (commit.kind === 'cancel') {
         cancelRename(restoreFocus)
         return
@@ -118,7 +131,7 @@ export function WorktreeTitleInlineRenameEditor({
         setSaving(false)
       }
     },
-    [cancelRename, displayName, onClose, onRename, value]
+    [cancelRename, displayName, maxLength, onClose, onRename, value]
   )
   useBlurSaveOnUnmount(() => activeRef.current, commitRename)
 
@@ -164,6 +177,7 @@ export function WorktreeTitleInlineRenameEditor({
         <Input
           ref={handleInputRef}
           value={value}
+          maxLength={maxLength}
           style={{ font: 'inherit' }}
           disabled={saving}
           spellCheck={false}

@@ -1,12 +1,16 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
 import { randomUUID } from 'node:crypto'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import {
+  structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureLine
+} from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
 import {
   readAgentJournalTurn,
@@ -18,6 +22,7 @@ import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
 /** Why a run has no result of its own (result_unavailable). */
@@ -38,6 +43,8 @@ export type BotTurnEnd =
       outcome: AgentJournalTurnOutcome
       message: string
       error?: string
+      /** The provider's redacted words behind a failed turn. */
+      providerDetail?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
       refusal?: AgentJournalSubmission['rejection']
       /** True when the send was rejected before opening any turn. */
@@ -58,7 +65,7 @@ export type BotRunSend = {
 }
 
 export type BotTurnWatch = {
-  /** The end of the turn this send started; the watch ends with it. */
+  /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
   next(send: BotRunSend): Promise<BotTurnEnd>
   dispose(): void
 }
@@ -84,7 +91,10 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | 'waiting-background' | null> {
+): Promise<BotTurnEnd | { waitingSince: AgentJournalCursor | undefined } | null> {
+  const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
+  // Work that ends during the journal read may open a follow-up turn that read missed.
+  const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null
@@ -139,19 +149,17 @@ async function readRunTurn(
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
-    return resolveRunBackgroundWork(
-      observed.journal,
-      sent,
-      host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false,
-      capExpired
-    )
+    return resolveRunBackgroundWork(observed.journal, sent, [liveBefore, liveWork()], capExpired)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
-      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
+      ? {
+          error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
+          providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
+        }
       : {})
   }
 }
@@ -198,17 +206,20 @@ function batchChangesTurnEvidence(
   )
 }
 
+type WatchOptions = {
+  waitForBackgroundWork?: boolean
+  power?: Pick<BackgroundRunPower, 'awakeNow'>
+  backgroundWaitLimitMs?: number
+}
+
 /** Started before the prompt is sent, so a turn that ends before its session id is known still
  *  counts. The run re-reads its turn at each turn end and journal change in its session: in a busy
  *  Chat other turns end first, and a turn end is announced only once no queued send is owed. */
-export function watchBotTurnEnds(
-  host: BotTurnHost,
-  options?: {
-    waitForBackgroundWork?: boolean
-    power?: Pick<BackgroundRunPower, 'awakeNow'>
-    backgroundWaitLimitMs?: number
-  }
-): BotTurnWatch {
+export function watchBotTurnEnds(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
+  return followCarriedSend(host, () => watchSession(host, options))
+}
+
+function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
   const turnEnds = new Map<string, number>()
@@ -250,7 +261,6 @@ export function watchBotTurnEnds(
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
-      let waitingBackground = false
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
@@ -259,7 +269,7 @@ export function watchBotTurnEnds(
         enabled: waitForBackground,
         limitMs: bgLimitMs,
         power: options?.power,
-        onClear: () => !ended && ((changes += 1), waitingBackground && wake()),
+        onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
@@ -308,9 +318,8 @@ export function watchBotTurnEnds(
             waitForBackground,
             bgWait.expired()
           ).catch(() => unavailable('unread'))
-          waitingBackground = end === 'waiting-background'
-          if (end === 'waiting-background') {
-            bgWait.arm()
+          if (end && 'waitingSince' in end) {
+            bgWait.arm(end.waitingSince)
           } else if (end && !ended) {
             return end
           }

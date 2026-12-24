@@ -16,7 +16,9 @@ export type IgnoredPathResult = {
   worktreePath: string
 }
 
-const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>()
+const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>(
+  (result) => result.paths.length
+)
 
 function getEffectiveFileExplorerIgnoredPaths({
   activeWorktreeId,
@@ -62,8 +64,11 @@ export function useFileExplorerIgnoredPaths({
       return
     }
 
-    let canceled = false
+    const controller = new AbortController()
     const show = (paths: string[]): void => {
+      if (controller.signal.aborted) {
+        return
+      }
       const result = { activeWorktreeId, paths, worktreePath }
       lastIgnoredPathResults.keep(
         fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath),
@@ -84,33 +89,23 @@ export function useFileExplorerIgnoredPaths({
           worktreePath,
           connectionId
         },
-        [...relativePaths]
+        [...relativePaths],
+        controller.signal
       )
-        .then((paths) => {
-          if (!canceled) {
-            show(paths)
-          }
-        })
-        .catch(() => {
-          if (!canceled) {
-            show([])
-          }
-        })
+        .then(show)
+        .catch(() => show([]))
     }
 
-    // Debounce filter changes before launching uncancellable Git query chains; visible name filtering stays immediate.
-    const timer = shouldDebounceIgnoredQuery
-      ? window.setTimeout(refresh, FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS)
-      : null
-    if (timer === null) {
+    // Keep name filtering immediate. Once Git starts a batch it runs to completion.
+    if (!shouldDebounceIgnoredQuery) {
       refresh()
+      return () => controller.abort()
     }
 
+    const timer = window.setTimeout(refresh, FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS)
     return () => {
-      canceled = true
-      if (timer !== null) {
-        window.clearTimeout(timer)
-      }
+      window.clearTimeout(timer)
+      controller.abort()
     }
   }, [
     activeWorktreeId,

@@ -1,5 +1,5 @@
 import { getIndexedCatalogWorktreeIds } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
-import { OrcaRuntimeWithReadKittyFile } from '../../files/paths/orca-runtime-read-kitty-file'
+import { RuntimeWorkspaceSelectors } from '../workspace-selectors'
 import type { RuntimeWorkspaceRepoScanRefresh } from './workspace-repo-scan-refresh'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
@@ -66,7 +66,7 @@ import {
 } from '../process-listing/agent-workspace-set'
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
 
-export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFile {
+export abstract class RuntimeWorkspaceCatalog extends RuntimeWorkspaceSelectors {
   private readonly worktreeRowMemo = new WorktreeRowProjectionMemo<RepoWorktreeRow>()
 
   protected abstract readRepoWorktreeCatalog(
@@ -200,10 +200,23 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     retireObsoleteWorktreeCatalogs()
   }
 
-  private peekRepoWorktreeObservation(repo: Repo) {
+  protected peekRepoWorktreeObservation(repo: Repo) {
     return this.store
       ? peekWorktreeCatalog(repo, ScanCache.resolveWorktreeScanRuntime(this.store, repo).runtimeKey)
       : null
+  }
+
+  protected getCachedSuccessfulScan(repo: Repo, purpose: 'listing' | 'notification') {
+    const known = this.peekRepoWorktreeObservation(repo)
+    if (
+      !known?.current ||
+      (purpose === 'notification' && !ScanCache.isFreshForNotification(repo, known))
+    ) {
+      return undefined
+    }
+    const result = runtimeResultForObservation(known.observation)
+    const listing = runtimeWorktreeListingFor(result) ?? result
+    return listing.ok ? listing : undefined
   }
 
   /** The listing a client last saw for this repo, current or not, for path spelling. */
@@ -235,15 +248,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       store,
       scanRepo: (repo, projectRuntimeByRepoId) =>
         this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
-      getCachedSuccessfulScan: (repo) => {
-        const known = this.peekRepoWorktreeObservation(repo)
-        if (!known?.current) {
-          return undefined
-        }
-        const result = runtimeResultForObservation(known.observation)
-        const listing = runtimeWorktreeListingFor(result) ?? result
-        return listing.ok ? listing : undefined
-      },
+      getCachedSuccessfulScan: (repo) => this.getCachedSuccessfulScan(repo, 'listing'),
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
         listRuntimeFolderWorkspaces(store, repo, repoOwnerCount),

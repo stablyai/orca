@@ -19,6 +19,7 @@ import type { PRCheckDetail } from '../../../../../shared/github/checks/check-ty
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
@@ -96,7 +97,9 @@ export async function refreshGitHubChecksTab(
             prNumber: ctx.itemNumber,
             headSha: observation.owner?.headSha ?? ctx.headSha,
             prRepo: ctx.prRepo,
-            noCache: true
+            noCache: true,
+            // Refresh and rerun are user acts on the owning host too; older hosts drop it.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, ...observation.rpcOptions }
         )
@@ -275,7 +278,7 @@ export async function fixBrokenGitHubChecks({
       )
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     console.error('Failed to start fix checks agent', err)
     toast.error(
       translate(

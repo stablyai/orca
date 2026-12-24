@@ -3,6 +3,7 @@ import {
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
@@ -37,17 +38,24 @@ type AcpResumeCursorSession = Pick<
 export function assertAcpOpenModelList(
   spec: Pick<AcpStructuredLaunch['spec'], 'agent' | 'dialect'>,
   kept: boolean,
-  options: Pick<AcpStructuredOptions, 'read'>
+  options: Pick<AcpStructuredOptions, 'read'>,
+  sessionId?: string
 ): void {
   if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
+    // A fresh agy usually lists them (#79101), and a group room keeps no message ready to resend.
+    const replayOnce =
+      spec.agent === 'antigravity' && isBotGroupMemberSession(sessionId)
+        ? 'acp-empty-model-list'
+        : undefined
     throw new AgentSessionStartFailure(
       new Error(`${spec.agent} listed no models`),
-      'never',
+      replayOnce ? 'safe' : 'never',
       agentSessionFailureFact('startFailed', {
         detail: spec.dialect.emptyModelListMessage
           ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
           : undefined
-      })
+      }),
+      replayOnce
     )
   }
 }
@@ -57,7 +65,11 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number; options?: Readonly<Record<string, string>> }
+    acquire: {
+      fence: number
+      identity?: { sessionId: string }
+      options?: Readonly<Record<string, string>>
+    }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
@@ -74,7 +86,7 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  assertAcpOpenModelList(spec, kept, options)
+  assertAcpOpenModelList(spec, kept, options, acquire.identity?.sessionId)
   const bound = {
     agent: spec.agent,
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
@@ -82,16 +94,20 @@ export async function completeAcpHandshakeLink(
   }
   const write = (key: 'model' | 'effort', value: string) =>
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
-  const restoredModel = !kept
+  const offered = !kept
     ? started.kind === 'new'
       ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
         (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined
-  if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
-    await write('model', restoredModel)
-    if (options.concreteModelId() !== restoredModel) {
-      throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+  let restoredModel = offered
+  if (started.kind !== 'new' && offered) {
+    if (!options.runningModelId(offered)) {
+      await write('model', offered)
+    }
+    restoredModel = options.runningModelId(offered)
+    if (!restoredModel) {
+      throw new Error(`${spec.agent} did not restore the saved model ${offered}`)
     }
   }
   return buildAcpHandshakeLink({

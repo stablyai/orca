@@ -1,11 +1,12 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   dismissAutomaticAccountSwitchCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { startSpan } from '../../observability/tracer'
 
 type FloorSettings = Pick<
   AutomaticAccountSwitchSettings,
@@ -50,6 +51,13 @@ export function hostSelectionId(
         null)
 }
 
+/** Settles once usage-limited agents were offered the picked account; undefined when none are. */
+type Picked = (
+  provider: OrderedAccountProvider | 'antigravity',
+  accountId: string | null
+) => Promise<unknown> | undefined
+export const manualHostSelections = new WeakMap<object, Picked>()
+
 const KEY = 'accounts'
 
 /** Serializes one provider's account changes and keeps a person's apart from the automatic switch's. */
@@ -70,19 +78,26 @@ export class HostAccountMutationQueue {
 
   /** A person's change (pick, add, sign in again, remove). When it leaves the host on another
    *  account, quota stops up to then no longer switch it: only a later stop may override it. */
-  person<T>(change: () => Promise<T>): Promise<T> {
+  person<T>(change: () => Promise<T>, kind?: 'select'): Promise<T> {
     return runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
+      let committed = false
       try {
-        return await change()
+        const result = await change()
+        committed = true
+        return result
       } finally {
         const settings = this.store.getSettings()
         const picked = hostSelectionId(this.provider, settings)
         if (picked !== before) {
+          this.trace(before, picked, 'person')
           this.store.updateSettings({
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
             ...this.pickedAccountMarkCleared(settings, picked)
           })
+          if (committed && kind === 'select') {
+            void manualHostSelections.get(this.store)?.(this.provider, picked)
+          }
         }
       }
     })
@@ -94,17 +109,14 @@ export class HostAccountMutationQueue {
     picked: string | null
   ): Pick<FloorSettings, 'accountCooldowns' | 'accountFallbackCooldowns'> | null {
     try {
-      const key =
-        picked === null || this.coveredBySystemDefault(picked)
-          ? HOST_SYSTEM_DEFAULT_USAGE_IDS[this.provider]
-          : picked
+      const covered = picked !== null && this.coveredBySystemDefault(picked)
+      const payers = [
+        codec.hostCooldownPayer(this.provider, picked, covered),
+        covered && picked ? { kind: 'managed' as const, id: picked } : undefined
+      ]
       const drop = (m: FloorSettings['accountCooldowns']) => {
-        const e = m?.[this.provider]
-        if (!e || !Object.hasOwn(e, key)) {
-          return undefined
-        }
-        const { [key]: _, ...rest } = e
-        return { ...m, [this.provider]: rest }
+        const rest = codec.prunePayerCooldowns(this.provider, m?.[this.provider], payers)
+        return rest ? { ...m, [this.provider]: rest } : undefined
       }
       const [cd, fb] = [drop(settings.accountCooldowns), drop(settings.accountFallbackCooldowns)]
       if (!cd && !fb) {
@@ -126,10 +138,23 @@ export class HostAccountMutationQueue {
     if (!this.idle()) {
       return Promise.resolve(undefined)
     }
-    const selected = runKeyedSerializedOperation(this.queue, KEY, () =>
-      select(() => this.queue.get(KEY) === tail)
-    )
+    const selected = runKeyedSerializedOperation(this.queue, KEY, async () => {
+      const before = hostSelectionId(this.provider, this.store.getSettings())
+      try {
+        return await select(() => this.queue.get(KEY) === tail)
+      } finally {
+        const after = hostSelectionId(this.provider, this.store.getSettings())
+        if (after !== before) {
+          this.trace(before, after, 'automatic')
+        }
+      }
+    })
     const tail = this.queue.get(KEY)
     return selected
+  }
+
+  /** Persists each host account change so a later unexpected switch can be traced to its cause. */
+  private trace(from: string | null, to: string | null, cause: 'person' | 'automatic'): void {
+    startSpan('accounts.select', { attributes: { provider: this.provider, from, to, cause } }).end()
   }
 }

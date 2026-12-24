@@ -79,7 +79,7 @@ const tree: BotChatTree = {
   state: 'ready',
   refreshFailed: false,
   landed: true,
-  changeUnread: false,
+  changes: null,
   retry: () => {}
 }
 

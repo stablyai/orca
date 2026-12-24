@@ -11,6 +11,7 @@ import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/orcad-man
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import type { readWslOrcadIncumbent } from './wsl-orcad-incumbent'
+import type { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
 
 export type WslOrcadLaunch =
   | {
@@ -35,7 +36,12 @@ export type WslOrcadLaunch =
       /** Set when `fullVersion` is the incumbent because the update must wait. */
       deferredUpdate?: WslHostDeferredUpdate
     }
-  | ({ outcome: 'deferred'; distro: string } & WslHostDeferredUpdate)
+  | ({
+      outcome: 'deferred'
+      distro: string
+      /** The incumbent could not start because the slot guard refused it; the deferral follows from that. */
+      launchBlocked?: OrcadLaunchBlockedError
+    } & WslHostDeferredUpdate)
 
 export type WslOrcadDeployOptions = {
   /** The WSL environment's id; keys host-scoped state (wake dedupe). Defaults per distro. */
@@ -53,11 +59,11 @@ export type WslOrcadDeployOptions = {
   readIncumbent?: typeof readWslOrcadIncumbent
   /** This desktop's enrolled pairing, which the incumbent's terminal count authenticates with. */
   pairedOffer?: PairingOffer | null
-  /** The orcad template to deploy from; defaults to the packaged one (the C10 lane swaps it). */
+  /** The orcad template to deploy from; defaults to the packaged one. */
   templateDir?: string
   /** Refuse (quietly) rather than install a server the distro lacks: the launch connect. */
   requireInstalled?: boolean
-  /** A no-boot connect's running check (E9), re-read before any further wake. */
+  /** A no-boot connect's running check, re-read before any further wake. */
   requireRunning?: () => Promise<boolean>
   onInstallLockWait?: (wait: InstallLockWait | null) => void
   /** Each step of the launch as it starts, for an Add's progress. */

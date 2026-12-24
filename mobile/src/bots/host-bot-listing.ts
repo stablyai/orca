@@ -16,7 +16,7 @@ import {
   serverHostHealthLabel
 } from '../worktree/execution-hosts/server-host-health'
 import { getHostHealthBadgeLabel } from '../worktree/execution-hosts/worktree-host-health'
-import type { ListedBot } from './host-bots-operations'
+import type { ListedBot } from './core/host-bots-operations'
 import type { Translate } from '../i18n/mobile-i18n'
 
 /** Why a host takes no new bot from this phone: its Bots switch, its build, or the paired desktop's. */
@@ -126,7 +126,7 @@ export function mergeHostBotListing(
 export function serverHostDownWord(host: MobileRelayHost, t: Translate): string | undefined {
   const health = serverHostHealth(host)
   const word =
-    serverHostHealthLabel(host) ??
+    serverHostHealthLabel(host, t) ??
     (health === 'disconnected' ? undefined : getHostHealthBadgeLabel(health))
   return (
     word ?? (host.relay === 'ready' && health !== 'disconnected' ? undefined : botsOfflineWord(t))

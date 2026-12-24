@@ -4,7 +4,7 @@ import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
-import { bootCompletedArgs, isBootCompleted } from './adb-devices'
+import { adbConnectionKey, bootCompletedArgs, isBootCompleted } from './adb-devices'
 import { bootAvdArgs } from './avd-manager'
 import {
   findRunningAvdSerial,
@@ -12,17 +12,25 @@ import {
   listConfirmedAdbDevices,
   listRunningAdbDevices
 } from './android-device-inventory'
+import type {
+  AndroidBootOwnership,
+  AvdProcessState,
+  RecordedAvdLaunch
+} from './android-boot-ownership'
 import { emulatorProbeError } from '../emulator-probe'
 
 export type AndroidBootOptions = {
   bootTimeoutMs: number
   pollIntervalMs: number
   sleep: (ms: number) => Promise<void>
+  /** Every emulator process started here, even one that later fails or outlasts the boot timeout. */
+  ownership: Pick<AndroidBootOwnership, 'record'>
 }
 
 type AvdLaunch = {
   // Non-null once the launch failed (spawn error, non-zero exit or signal): its last output lines.
   failureDetail: () => string | null
+  state: () => AvdProcessState
   closeOutput: () => void
 }
 
@@ -54,8 +62,9 @@ export async function bootAndroidDevice(
       emulatorFailureText('unknownDeviceOrAvd', { device: deviceOrName })
     )
   }
-  const known = new Set(running.map((device) => device.serial))
-  const launch = launchAvd(sdk.emulator, deviceOrName)
+  const known = new Set(running.map(adbConnectionKey))
+  const started = launchAvd(sdk.emulator, deviceOrName)
+  const launch = { ...started, ...options.ownership.record(deviceOrName, started.state) }
   try {
     return await waitForNewBootedSerial(runner, sdk, deviceOrName, known, launch, options)
   } finally {
@@ -72,6 +81,7 @@ function launchAvd(emulatorPath: string, avdName: string): AvdLaunch {
   })
   const output = createOutputSink(OUTPUT_TAIL_BYTES, 'tail')
   let endReason: string | null = null
+  let exited = false
   child.stdout?.on('data', output.write)
   child.stderr?.on('data', output.write)
   // Handle spawn errors here so the boot poll reports failure instead of crashing main.
@@ -81,6 +91,7 @@ function launchAvd(emulatorPath: string, avdName: string): AvdLaunch {
   })
   // A clean exit may be a launcher handing off to qemu, so only a failed exit ends the wait early.
   child.on('exit', (code, signal) => {
+    exited = true
     if (signal || code !== 0) {
       endReason ??= signal ? `signal ${signal}` : `exit code ${code}`
     }
@@ -89,6 +100,7 @@ function launchAvd(emulatorPath: string, avdName: string): AvdLaunch {
   return {
     failureDetail: () =>
       endReason === null ? null : emulatorExitDetail(output.text()) || endReason,
+    state: () => (endReason !== null ? 'failed' : exited ? 'exited' : 'running'),
     closeOutput: () => {
       child.stdout?.destroy()
       child.stderr?.destroy()
@@ -101,7 +113,7 @@ async function waitForNewBootedSerial(
   sdk: AndroidSdkPaths,
   avdName: string,
   known: Set<string>,
-  launch: AvdLaunch,
+  launch: AvdLaunch & RecordedAvdLaunch,
   options: AndroidBootOptions
 ): Promise<string> {
   // Wall clock, so adb call time counts toward the timeout the CLI's attach timeout outlasts.
@@ -110,9 +122,13 @@ async function waitForNewBootedSerial(
     // Read before polling so an instance that appeared as our launch ended is still seen.
     const failureDetail = launch.failureDetail()
     const devices = await listConfirmedAdbDevices(runner, sdk)
-    const fresh = (devices ?? []).filter((device) => device.isEmulator && !known.has(device.serial))
+    const fresh = (devices ?? []).filter(
+      (device) => device.isEmulator && !known.has(adbConnectionKey(device))
+    )
     const serial = await findRunningAvdSerial(runner, sdk, avdName, fresh)
-    if (serial) {
+    const instance = fresh.find((device) => device.serial === serial)
+    if (serial && instance) {
+      launch.connectedAs(instance)
       const booted = await runner(sdk.adb, bootCompletedArgs(serial))
       if (isBootCompleted(booted.stdout)) {
         return serial

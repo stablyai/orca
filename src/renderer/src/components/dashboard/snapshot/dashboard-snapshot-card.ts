@@ -1,3 +1,4 @@
+import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
@@ -6,8 +7,8 @@ import type {
   DashboardCard,
   DashboardCardSubagent
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
-import { dashboardCardParentPaneKey } from '../rows/agent-row-lineage'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
 import { lastEnteredDoneAt } from '../rows/agent-finished-timestamp'
 import { dashboardRowBucketProjection, readAgentRowTurnRecords } from '../rows/dashboard-row-bucket'
 import { resolveDashboardCardTerminalInput } from './dashboard-card-terminal-input'
@@ -121,13 +122,14 @@ export function buildDashboardSnapshotCard(args: {
     workspaceStatusColor: context?.workspaceStatus.color,
     hasReview: context ? context.hasReview || context.review !== undefined : undefined,
     review: context?.review,
-    subagents: subagents,
+    subagents,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
     lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
     startedAt: row.startedAt,
     finishedAt,
     stateChangedAt: row.entry.stateStartedAt || row.startedAt,
     statusUpdatedAt: row.entry.updatedAt,
+    statusDecaysAt: agentRowStateDecaysAfter(row.entry),
     unseen,
     askSummary:
       bucket === 'attention'
