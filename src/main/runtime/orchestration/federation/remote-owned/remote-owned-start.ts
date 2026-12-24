@@ -11,6 +11,7 @@ import {
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
+import { withCheckedWorkerOrigin } from '../../../rpc/methods/bots-items-worker-origin'
 import { prepareCodeWorkTip } from '../../../rpc/methods/orchestration/worker/start/worker-code-work-tip'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
@@ -25,15 +26,8 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import {
-  recordRemoteStart,
-  releaseRemotePlacement,
-  reserveRemotePlacement
-} from '../../db/remote-owned/remote-placements'
-import {
-  markRemotePlacementNeverSent,
-  refuseTaskOfClosedPairing
-} from '../../db/remote-owned/remote-placement-hold'
+import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
+import { refuseTaskOfClosedPairing } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { serverSupports } from './remote-owned-capabilities'
@@ -43,13 +37,15 @@ import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   answeredWorktreeId,
-  errorData,
-  failedBeforeSending,
   failedStartOutcome,
   inServerTerms,
-  serverNeverAnswered,
   StartedOnServer
 } from './remote-owned-answers'
+import {
+  noteRemoteItemTerminalFallback,
+  resolveRemoteItemOrigin,
+  settleUnansweredStart
+} from './remote-owned-item-origin'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -90,6 +86,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     task: _task,
     deps: _deps,
     parent: _parent,
+    origin: _origin,
     chatLineage: _chatLineage,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
@@ -103,12 +100,40 @@ function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }
 
+/** Validates item origin before checking remote-owned capability so closed/invalid items fail locally. */
+export async function startRemoteOwnedWorkerIfSupported(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer,
+  startParams: StartParams,
+  ctx: StartContext,
+  callerRequestId: string | undefined,
+  beforeStart: () => void
+): Promise<{ handled: true; result: unknown } | { handled: false }> {
+  const db = runtime.getOrchestrationDb()
+  const itemOrigin = await resolveRemoteItemOrigin(
+    runtime,
+    db,
+    startParams,
+    ctx.orchestrationCaller,
+    attemptHereRetriedOnServer(db, startParams.retryOf)
+  )
+  if (!(await serverOwnsPlacedWorkers(runtime, server))) {
+    return { handled: false }
+  }
+  beforeStart()
+  return {
+    handled: true,
+    result: await startRemoteOwnedWorker(runtime, startParams, ctx, callerRequestId, itemOrigin)
+  }
+}
+
 /** Reserve the Task locally before launching on the server, then record the attempt on reply. */
 export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
   startParams: StartParams,
   ctx: StartContext,
-  callerRequestId: string | undefined
+  callerRequestId: string | undefined,
+  precheckedItemOrigin?: Awaited<ReturnType<typeof resolveRemoteItemOrigin>>
 ): Promise<unknown> {
   if (startParams.terminal) {
     throw new OrchestrationError(
@@ -119,8 +144,12 @@ export async function startRemoteOwnedWorker(
   }
   const db = runtime.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
+  const itemOrigin =
+    precheckedItemOrigin ??
+    (await resolveRemoteItemOrigin(runtime, db, startParams, ctx.orchestrationCaller, attemptHere))
+  const { checked, originRef } = itemOrigin
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    await prepareWorkerStart(startParams, ctx)
+    await prepareWorkerStart(withCheckedWorkerOrigin(startParams, checked), ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
@@ -152,6 +181,7 @@ export async function startRemoteOwnedWorker(
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+    originRef,
     create: existingTask
       ? undefined
       : {
@@ -252,6 +282,7 @@ export async function startRemoteOwnedWorker(
       task: task.spec
     })
   }
+  noteRemoteItemTerminalFallback(runtime, itemOrigin, lineage.chatLineage, params.terminal, receipt)
   const answer = withRemoteStartWarning(
     inServerTerms(receipt, { server: server.name, forward }),
     retryWarning
@@ -265,35 +296,10 @@ export async function startRemoteOwnedWorker(
           runId: run.id,
           runCreated: bindRun().created,
           keepOpenByDefault,
-          ...(started.data?.run ? { serverRunId: started.data.run.id } : {})
+          ...(started.data?.run ? { serverRunId: started.data.run.id } : {}),
+          ...(checked ? { linkedItem: checked.linkedItem } : {})
         }
       : answer
   )
   return withCodeWorkTip(withQuestionLeftHere(attemptHere, params.forQuestion, placed))
-}
-
-/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
-function settleUnansweredStart(
-  runtime: OrcaRuntimeService,
-  conversationId: string,
-  taskId: string,
-  key: string,
-  error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
-  sendAttempt: number
-): void {
-  const db = runtime.getOrchestrationDb()
-  const data = errorData(error)
-  const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
-  const outcomeUnknown =
-    (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
-    (serverNeverAnswered(error) && data?.effectsApplied !== false)
-  if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
-  } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
-  }
 }

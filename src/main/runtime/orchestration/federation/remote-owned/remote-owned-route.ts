@@ -41,7 +41,7 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
-import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
+import { startRemoteOwnedWorkerIfSupported } from './remote-owned-start'
 import {
   unlinkedOnPairedComputer,
   withQuestionLink
@@ -150,35 +150,25 @@ async function routeServerCall(
   ctx: RpcContext,
   on: string
 ): Promise<Routed> {
-  // A chat named by its session ID, or a bot item's start, is refused by the ordinary start before any server is asked.
-  if (
-    !SERVER_CALLS.has(request.method) ||
-    isSessionAddress(values.terminal) ||
-    stringField(values, 'origin') !== undefined
-  ) {
+  // A chat named by its session ID is refused by the ordinary start before any server is asked.
+  if (!SERVER_CALLS.has(request.method) || isSessionAddress(values.terminal)) {
     return LOCAL
   }
   checkDeclaredOrchestrationAccess(access, values, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(on)
   const db = runtime.getOrchestrationDb()
   if (request.method === 'orchestration.workerStart') {
-    if (
-      holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
-      !(await serverOwnsPlacedWorkers(runtime, server))
-    ) {
-      // An older server: today's remote attachment, the one legacy branch for new work.
+    if (holdsLocalReceipt(db, ctx, request.orchestrationRequestId)) {
       return LOCAL
     }
-    refuseReplayOnly(request)
-    return {
-      handled: true,
-      result: await startRemoteOwnedWorker(
-        runtime,
-        WorkerStartParams.parse(values),
-        ctx,
-        request.orchestrationRequestId
-      )
-    }
+    return await startRemoteOwnedWorkerIfSupported(
+      runtime,
+      server,
+      WorkerStartParams.parse(values),
+      ctx,
+      request.orchestrationRequestId,
+      () => refuseReplayOnly(request)
+    )
   }
   if (request.method === 'orchestration.workerList') {
     const runId = stringField(values, 'run')
@@ -312,7 +302,11 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
     const isNew = open !== undefined && !getRemoteDispatch(db, dispatchId)
     if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
+      adoptRemoteAttempt(db, open, {
+        ...seen,
+        earlierDispatchId: subject.dispatchId,
+        followUpOfDispatchId: stringField(named, 'followUpOf') ?? undefined
+      })
     }
     return isNew
   })
