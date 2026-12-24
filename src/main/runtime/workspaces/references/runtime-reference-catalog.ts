@@ -7,7 +7,11 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import {
+  isFolderWorkspaceInstanceId,
+  splitWorktreeIdForFilesystem,
+  worktreeIdsEqual
+} from '../../../../shared/worktree/id'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
@@ -227,10 +231,12 @@ export function selectReferenceWorkspace(
         (row.branch && branchSelectorMatches(row.branch, selector))
     )
   }
-  // Deduplicate same-host path registrations; identical paths on different hosts remain distinct.
+  // Deduplicate same-host path registrations; identical paths on different hosts, and folder
+  // workspaces sharing one path, remain distinct.
   if (
     (selector === 'current' || selector.startsWith('path:')) &&
     matches.length > 1 &&
+    !matches.some((row) => row.kind === 'folder' || isFolderWorkspaceInstanceId(row.id)) &&
     new Set(matches.map((row) => row.hostId)).size === 1
   ) {
     return matches[0]
