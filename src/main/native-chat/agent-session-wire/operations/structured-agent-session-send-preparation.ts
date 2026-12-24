@@ -1,4 +1,9 @@
 import { forgetNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
+import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import {
+  beginChatSwitch,
+  noteChatSwitchNotAdmitted
+} from '../../../telemetry/native-chat-switch-outcome'
 import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
@@ -217,6 +222,7 @@ export function forgetUnadmittedSend(
   id: string
 ): void {
   forgetNativeChatPrompt(ctx.journal, id)
+  noteChatSwitchNotAdmitted(id)
   settleRestartSelection(context.sessions.get(ctx.sessionId), id)
 }
 
@@ -227,9 +233,12 @@ export async function beforeSend(
     continuation?: true
     restartAccount?: RestartAccountCheck
     envelope: AgentSessionMutationEnvelope
+    body?: { command?: unknown }
+    userSend?: true
+    targetSelection?: { agent: string }
     beforeRun?: () => void | Promise<void>
   },
-  caller: string
+  caller: StructuredAgentSessionCaller
 ) {
   const blocked = structuredAgentSessionSendBlock(record)
   if (blocked) {
@@ -237,7 +246,7 @@ export async function beforeSend(
   }
   const session =
     params.continuation &&
-    caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER &&
+    caller.callerKey === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER &&
     record?.provider === 'antigravity'
       ? context.sessions.get(record.sessionId)
       : undefined
@@ -253,6 +262,10 @@ export async function beforeSend(
   await params.beforeRun?.()
   if (session && current) {
     session.restartSelection = { messageId: params.envelope.clientOperationId, current }
+  }
+  if (params.userSend && !params.body?.command) {
+    const { clientOperationId } = params.envelope
+    beginChatSwitch(record, caller, clientOperationId, params.targetSelection?.agent)
   }
   return null
 }

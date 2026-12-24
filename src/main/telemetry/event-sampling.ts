@@ -14,7 +14,7 @@ export function isProtectedMilestoneEvent(name: string): boolean {
 
 // First chat send per client each UTC day stays exact for adoption and active-day counts.
 export type ChatClient = 'desktop' | 'mobile'
-const chatMessageSentDay = new Map<ChatClient, number>()
+const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -97,10 +97,10 @@ export function noteTelemetryEventQueued(
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return
   }
-  if (name !== 'native_chat_message_sent') {
+  if (name !== 'native_chat_message_sent' && name !== 'native_chat_switch_outcome') {
     return
   }
-  const client = chatClient(props)
+  const client = name === 'native_chat_switch_outcome' ? 'switch' : chatClient(props)
   const day = utcDayNumber(now)
   if (chatMessageSentDay.get(client) === day) {
     return
