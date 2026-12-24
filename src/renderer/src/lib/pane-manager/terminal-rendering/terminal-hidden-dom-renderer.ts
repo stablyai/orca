@@ -39,14 +39,23 @@ export function getAttachedTerminalRenderer(terminal: Terminal): AttachedTermina
   return isRecord(renderer._store) && renderer._store._isDisposed === true ? null : renderer
 }
 
+export function getActiveDomRenderer(terminal: Terminal): AttachedTerminalRenderer | null {
+  const service = getLiveCore(terminal)?._renderService
+  if (!isRecord(service) || service._isPaused !== false || service._needsFullRefresh === true) {
+    return null
+  }
+  const renderer = getAttachedTerminalRenderer(terminal)
+  return renderer?._gl === undefined && renderer?._rowContainer?.classList?.contains('xterm-rows')
+    ? renderer
+    : null
+}
+
 /** Defer DOM assembly under native chat while xterm keeps parsing, resizing and publishing render events. */
 export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefined {
-  const renderer = getAttachedTerminalRenderer(terminal)
+  const renderer = getActiveDomRenderer(terminal)
   const service = getLiveCore(terminal)?._renderService
   if (
     !renderer ||
-    renderer._gl !== undefined ||
-    !renderer._rowContainer?.classList?.contains('xterm-rows') ||
     Object.hasOwn(renderer, 'renderRows') ||
     !isRecord(service) ||
     typeof service.refreshRows !== 'function' ||

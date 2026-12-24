@@ -7,8 +7,10 @@ import {
 } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import {
   enforceTerminalCurrentScrollIntent,
+  getTerminalScrollIntentKind,
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
+import { getActiveDomRenderer } from '@/lib/pane-manager/terminal-rendering/terminal-hidden-dom-renderer'
 import {
   isTerminalLinkifierHoverActive,
   resetTerminalLinkifierHoverState
@@ -30,6 +32,7 @@ type ResumeTerminalVisibilityArgs = {
   manager: PaneManager
   isActive: boolean
   isChatViewMode: boolean
+  chatViewChanged: boolean
   wasVisible: boolean
   shouldUseLightTabResume: boolean
   captureViewportPositions: (useRememberedSnapshots: boolean) => Map<number, ScrollState>
@@ -60,6 +63,7 @@ export function resumeTerminalVisibility({
   manager,
   isActive,
   isChatViewMode,
+  chatViewChanged,
   wasVisible,
   shouldUseLightTabResume,
   captureViewportPositions,
@@ -95,6 +99,22 @@ export function resumeTerminalVisibility({
       }
       if (isActive && !isChatViewMode) {
         focusActivePane(manager)
+      }
+      // A chat toggle leaves these panes visible. A zero-distance scroll and a settled reveal each repaint every row.
+      if (
+        wasVisible &&
+        chatViewChanged &&
+        !cellMetricsChanged &&
+        manager.getPanes().every(({ terminal }) => {
+          const buffer = terminal.buffer.active
+          return (
+            getActiveDomRenderer(terminal) !== null &&
+            buffer.viewportY === buffer.baseY &&
+            getTerminalScrollIntentKind(terminal) === 'followOutput'
+          )
+        })
+      ) {
+        return
       }
     } else {
       // Flush after WebGL attachment to avoid a redundant suspended-DOM refresh while preserving first paint.
