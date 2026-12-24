@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'vite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   auditBuiltCliOutMainEntries,
   auditBuiltOutMainEntries
@@ -20,6 +20,7 @@ import { WORKER_THREAD_ENTRY_NAMES } from '../../../build-plugins/worker-thread-
 const tempDirs = []
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop(), { recursive: true, force: true })
   }
@@ -306,48 +307,33 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ).rejects.toThrow(/CLI_ENV_MUTATED second ORCA_PANE_KEY/)
   })
 
-  async function closeOneCliBundle(electronViteMode) {
+  it('skips the CLI environment smoke only for electron-vite dev builds', async () => {
     const dir = makeTempOutMain()
     const name = 'filesystem/macos-tree-clone'
-    mkdirSync(join(dir, 'filesystem'), { recursive: true })
-    // Import-time mutation is exactly what the production smoke must reject.
-    writeFileSync(join(dir, `${name}.js`), 'delete process.env.ORCA_PANE_KEY\n')
-    const previous = process.env.NODE_ENV_ELECTRON_VITE
-    process.env.NODE_ENV_ELECTRON_VITE = electronViteMode
-    try {
+    const fileName = `${name}.js`
+    const code = 'delete process.env.ORCA_PANE_KEY'
+    mkdirSync(join(dir, 'filesystem'))
+    writeFileSync(join(dir, fileName), code)
+    const closeBundle = async (electronViteMode) => {
+      vi.stubEnv('NODE_ENV_ELECTRON_VITE', electronViteMode)
       const plugin = createPlainNodeEntryGuardPlugin({ timeoutMs: 10_000, killGraceMs: 1_000 })
-      plugin.writeBundle.call(
-        { meta: { watchMode: false } },
-        { dir },
-        {
-          [`${name}.js`]: {
-            type: 'chunk',
-            fileName: `${name}.js`,
-            name,
-            isEntry: true,
-            moduleIds: [],
-            imports: [],
-            dynamicImports: [],
-            code: 'exports.ok = true\n'
-          }
-        }
-      )
-      await plugin.closeBundle.call({ meta: { watchMode: false } })
-    } finally {
-      if (previous === undefined) {
-        delete process.env.NODE_ENV_ELECTRON_VITE
-      } else {
-        process.env.NODE_ENV_ELECTRON_VITE = previous
+      const chunk = {
+        type: 'chunk',
+        fileName,
+        name,
+        isEntry: true,
+        moduleIds: [],
+        imports: [],
+        dynamicImports: [],
+        code
       }
+      plugin.writeBundle.call({ meta: { watchMode: false } }, { dir }, { [fileName]: chunk })
+      await plugin.closeBundle()
     }
-  }
 
-  it('skips the CLI environment smoke on an electron-vite dev build that is not watching', async () => {
-    await closeOneCliBundle('development')
-  })
-
-  it('keeps the CLI environment smoke on an electron-vite production build', async () => {
-    await expect(closeOneCliBundle('production')).rejects.toThrow(/CLI environment probes failed/)
+    await closeBundle('development')
+    await expect(closeBundle('production')).rejects.toThrow(/CLI_ENV_MUTATED/)
+    await expect(closeBundle(undefined)).rejects.toThrow(/CLI_ENV_MUTATED/)
   })
 
   it('verifies every guarded entry in built out/main when present on disk', () => {
