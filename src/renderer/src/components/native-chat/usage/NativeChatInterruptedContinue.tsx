@@ -230,6 +230,7 @@ export function useNativeChatInterruptedContinuation(input: {
       onUsageLimitHandOffStarted:
         usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined,
       usageLimitContinueDisabled: usageCapability === 'unknown',
+      usageLimitContinueWithoutReset: agent === 'grok' && usageCapability === 'supported',
       continueUsageLimit
     }),
     [
@@ -248,6 +249,7 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
       usageLimitLimitedAccount,
+      agent,
       usageCapability,
       continueUsageLimit
     ]

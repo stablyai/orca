@@ -32,9 +32,8 @@ import {
 
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
-  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
-    maxEntries: 128
-  })
+  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({ maxEntries: 128 })
+  quotaRequest?: { turn: string; stopped: boolean; lookup: () => void }
   readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -51,6 +50,16 @@ export class AcpTurnFailures {
 
   has(turn: string): boolean {
     return this.rows.has(turn)
+  }
+
+  /** An unanswered prompt is no longer work once its turn has ended at the usage limit. */
+  get endedAtUsageLimit(): boolean {
+    const request = this.quotaRequest
+    if (!request || request.stopped || this.activeTurn()) {
+      return false
+    }
+    const row = this.rows.peek(request.turn)
+    return row?.usageLimited === true && row.usageLimit !== undefined
   }
 
   /** The agent's notice, once, that it dropped the session although its prompt then ended. */
@@ -166,6 +175,14 @@ export class AcpTurnFailures {
 
   /** A failure reported mid-turn still fails a turn the agent closes with end_turn. */
   ending(turn: string, reported: AcpTurnEnding): AcpTurnEnding {
+    if (
+      this.quotaRequest?.turn === turn &&
+      this.quotaRequest.stopped &&
+      !reported.hookBlock &&
+      (acpStopReasonFailed(reported.stopReason) || this.rows.has(turn))
+    ) {
+      return { ...reported, stopReason: 'cancelled', cancel: 'stop' }
+    }
     return reported.stopReason === 'end_turn' && this.rows.has(turn)
       ? { ...reported, stopReason: 'error' }
       : reported
@@ -176,8 +193,47 @@ export class AcpTurnFailures {
   }
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
-    const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
-    return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    const previous = this.rows.peek(turn)
+    const request = this.quotaRequest?.turn === turn ? this.quotaRequest : undefined
+    // A late reply may complete a known quota stop, never turn an ordinary failure into a retry.
+    const canFillReset =
+      request && previous?.usageLimited && previous.usageLimit?.resetsAt === undefined
+    if (
+      this.dialect.usageLimitReset &&
+      report.stopReason === 'rate_limit' &&
+      (request?.stopped || (!canFillReset && this.activeTurn() !== turn))
+    ) {
+      report = { ...report, stopReason: 'error', usageLimit: undefined }
+    }
+    const evidence = mergeAcpTurnFailureEvidence(previous, report)
+    // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
+    if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
+      evidence.usageLimit = previous.usageLimit
+    }
+    const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    if (
+      request &&
+      !request.stopped &&
+      !previous?.usageLimit &&
+      evidence.usageLimited &&
+      evidence.usageLimit &&
+      evidence.usageLimit.resetsAt === undefined
+    ) {
+      request.lookup()
+    }
+    return events
+  }
+
+  /** Billing may fill a time only for a limit already identified by the agent. */
+  confirmReset(
+    turn: string,
+    usageLimit: NonNullable<AcpTurnEnding['usageLimit']>
+  ): ProviderTimelineEvent[] {
+    const row = this.rows.peek(turn)
+    if (!row?.usageLimited || !row.usageLimit || row.usageLimit.resetsAt !== undefined) {
+      return []
+    }
+    return this.write(turn, { ...row, usageLimit }, { thread: this.sessionId, turn }, 'rate_limit')
   }
 
   /** Render already merged evidence; a host command passes its thread-only join. */
@@ -197,6 +253,8 @@ export class AcpTurnFailures {
       written.notSignedIn === authenticationRequired &&
       written.modelNotSelected === evidence.modelNotSelected &&
       written.usageLimited === usageLimited &&
+      // A confirmed balance stop without a reset can still be enriched from billing.
+      Boolean(written.usageLimit) === Boolean(limit) &&
       written.usageLimit?.resetsAt === limit?.resetsAt &&
       written.usageLimit?.window === limit?.window &&
       written.predictionPermissionDenied === evidence.predictionPermissionDenied

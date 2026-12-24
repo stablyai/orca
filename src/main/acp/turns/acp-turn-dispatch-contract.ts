@@ -38,7 +38,7 @@ export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 export type AcpStructuredTurnsDeps = {
   connection: Pick<
     AcpStructuredConnection,
-    'prompt' | 'cancel' | 'requestExtension' | 'steerSession'
+    'prompt' | 'cancel' | 'requestExtension' | 'steerSession' | 'kept'
   >
   steering?: { sessionId: string; protocol: AcpSessionSteering }
   withdrawRequests: () => void

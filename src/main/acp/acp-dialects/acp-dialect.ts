@@ -22,6 +22,7 @@ import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpUsageLimitReset } from './provider-usage-limit-ending'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -360,6 +361,8 @@ export type AcpDialect = AcpDialectBase & {
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
   promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
+  /** A bounded read on this same connection when a limit omits its reset. */
+  usageLimitReset?: AcpUsageLimitReset
   authenticationRequired?(error: AcpAgentError): boolean
   /** The configured MCP server this start rejection names as why the session could not start. */
   startupMcpServerFailure?(error: AcpAgentError): string | undefined

@@ -127,14 +127,16 @@ export function usageLimitCutContinuable(
 
 type Cancel = { turnItemId: string; resetsAt: number } | undefined
 
-/** A person's cancel of this very cut. A switch's or room's time is not kept, so a cut whose
- *  reset they stand in for, or would once seen, matches by turn. */
+/** Stop records zero for an unknown reset. A later billing read must still respect that turn's Stop. */
 export const cancelsCut = (
   cancel: Cancel,
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
 ) =>
   cancel?.turnItemId === cut.turnItemId &&
-  (cut.resetFromSwitch === true || cut.resetsAt === undefined || cancel.resetsAt === cut.resetsAt)
+  (cancel.resetsAt === 0 ||
+    cut.resetFromSwitch === true ||
+    cut.resetsAt === undefined ||
+    cancel.resetsAt === cut.resetsAt)
 
 /** Pending through a temporary hold (asleep workspace, moving attribution, an unread reset);
  *  ambiguous after a send that threw unconfirmed; ended once no continue will come for this cut:

@@ -98,6 +98,7 @@ export class AcpTimelineTranslator {
   }
 
   dispose(): void {
+    this.failures.quotaRequest = undefined
     this.failures.provisional.dispose()
     this.ownership.dispose()
     this.children.dispose()

@@ -185,7 +185,10 @@ export function NativeChatUsageLimitCard({
   const moreRef = useRef<HTMLButtonElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
   const pendingFocus = useRef<UsageLimitPendingFocus>(null)
-  const slotKey = phase === 'ready' ? 'continue' : 'tools'
+  const slotKey =
+    phase === 'ready' || (phase === 'unknown' && !scheduled && view.usageLimitContinueWithoutReset)
+      ? 'continue'
+      : 'tools'
   useLayoutEffect(() => {
     const pending = pendingFocus.current
     pendingFocus.current = null

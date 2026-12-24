@@ -77,7 +77,7 @@ export class AcpStructuredLane {
   private failed = false
   private ended = false
   private disposed = false
-  private readonly logger: StructuredAgentSessionLogger
+  readonly logger: StructuredAgentSessionLogger
 
   constructor(private readonly deps: AcpStructuredLaneDeps) {
     this.logger = neverThrowingStructuredAgentSessionLogger(deps.logger)

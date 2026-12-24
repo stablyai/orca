@@ -1,4 +1,10 @@
 import type { AcpTurnEnding } from './acp-dialect'
+import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+
+export type AcpUsageLimitReset = (
+  connection: Pick<AcpStructuredConnection, 'requestExtension'>,
+  at: number
+) => Promise<AcpTurnEnding['usageLimit']>
 
 /** A usage-limit ending naming only the window and reset the provider's words gave. */
 export function providerUsageLimitEnding(
