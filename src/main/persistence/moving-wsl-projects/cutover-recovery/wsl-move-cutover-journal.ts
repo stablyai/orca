@@ -149,7 +149,8 @@ function assertWslMoveUpdate(
     next.supersedesMigrationId !== existing.supersedesMigrationId ||
     // Recovery maps the moved paths with these, so they never change after `prepared`.
     JSON.stringify(next.mappedDrives) !== JSON.stringify(existing.mappedDrives) ||
-    JSON.stringify(next.driveFolders) !== JSON.stringify(existing.driveFolders)
+    JSON.stringify(next.driveFolders) !== JSON.stringify(existing.driveFolders) ||
+    JSON.stringify(next.unmovedWorktreePaths) !== JSON.stringify(existing.unmovedWorktreePaths)
   ) {
     throw new Error('wsl_move_binding_changed')
   }

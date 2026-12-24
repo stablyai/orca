@@ -19,7 +19,11 @@ import { agentSessionPinnedLaunchDirectory } from '../../agent-session/records/a
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
 import * as driveKinds from '../../../wsl/filesystem/drive-letter-kinds'
 import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
+import {
+  wslMovedChatFolder,
+  wslMovedChatLaunchFolder,
+  wslMovedChatPinnedFolder
+} from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { loadWslMoveFence } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { repo } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
@@ -191,6 +195,28 @@ describe.each([
     expect(folder()).toBe(UBUNTU_FOLDER)
   })
 })
+
+// The distro only mounts C:, so the chat's folder must stay the Windows one, off the distro's share.
+it.each(['kept', 'gone'])(
+  'keeps a chat in its own folder on a Windows drive (row %s)',
+  async (row) => {
+    const folder = 'C:\\trees\\wt'
+    const workspaceId = `repo-1::${folder}`
+    const seeded = await seedRecordedWslMove(MOVED_REPO, {
+      driveFolders: [{ letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c', folder }]
+    })
+    cleanups.push(seeded.cleanup)
+    windowsSays(null)
+    const rows = { getRepos: () => (row === 'kept' ? [repo('repo-1', MOVED_REPO_PATH)] : []) }
+    const moved = wslMovedChatFolder(rows, workspaceId)
+    expect(moved).toBe(row === 'gone' ? folder : null)
+    await expect(wslMovedChatLaunchFolder(workspaceId, `${folder}\\app`)).resolves.toBeNull()
+    expect(wslMovedChatPinnedFolder(workspaceId, folder)).toBe(folder)
+    expect(wslMovedChatCheckpointFolder({ executionHostId: 'local', workspaceId }, folder)).toBe(
+      folder
+    )
+  }
+)
 
 it('refuses to resume a chat moved through a drive letter when the move journal is unreadable', async () => {
   const { resume, userDataPath, workspaceId } = await movedThroughDrive('folder workspace', 'kept')

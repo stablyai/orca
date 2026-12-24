@@ -7,6 +7,7 @@ import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-conc
 import { toWindowsWslPath, toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   wslMappedDriveOf,
@@ -145,6 +146,13 @@ export async function readWslMoveDriveWorkspaces(
       affected,
       REPOS_AT_ONCE,
       async ({ repo, linuxPath, paths, onDrive }) => {
+        // A plain folder lists no worktrees, so nobody can open these any more.
+        if (isFolderRepo(repo)) {
+          return [
+            repo.id,
+            { driveFolders: [], unmovedPaths: onDrive, settledPaths: onDrive }
+          ] as const
+        }
         const letters = [...new Set(onDrive.map((path) => path[0].toUpperCase()))].sort()
         const guest = await ports.guestWorktrees(distro, linuxPath, letters).catch(() => null)
         const settled: WslMoveProjectDriveWorkspaces = guest
