@@ -73,10 +73,15 @@ function sameMovedProjects(
         project.id === other.id &&
         project.displayName === other.displayName &&
         project.path === other.path &&
-        project.distro === other.distro
+        project.distro === other.distro &&
+        sameChatIds(project.localChatIds, other.localChatIds)
       )
     })
   )
+}
+
+function sameChatIds(left: readonly string[] = [], right: readonly string[] = []): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
 }
 
 /** The moved project a session key names by id alone, before the catalog says whose it is. */
