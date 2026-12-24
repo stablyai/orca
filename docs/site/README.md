@@ -45,17 +45,18 @@ pnpm start
 
 `pnpm start` serves the production build on port 3004. Paths:
 
-| Path                | Purpose                                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `/`                 | Redirects to `/docs`                                                                                     |
-| `/robots.txt`       | Blocks crawling on standalone `*.vercel.app` origins (`orca.dev/robots.txt` stays on the marketing zone) |
-| `/docs`             | Docs index                                                                                               |
-| `/docs/...`         | Nested doc pages from `content/docs`                                                                     |
-| `/docs/api/search`  | CDN-cached Fumadocs search index                                                                         |
-| `/docs/og/...`      | Per-page Open Graph PNG image route (1200×630)                                                           |
-| `/docs/sitemap.xml` | XML sitemap with per-page `lastModified` timestamps                                                      |
-| `/docs/llms.txt`    | Structured AI/LLM documentation index                                                                    |
-| `/docs/raw/...`     | Clean raw Markdown per page (`X-Robots-Tag: noindex, follow`)                                            |
+| Path                      | Purpose                                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/`                       | Redirects to `/docs`                                                                                     |
+| `/robots.txt`             | Blocks crawling on standalone `*.vercel.app` origins (`orca.dev/robots.txt` stays on the marketing zone) |
+| `/docs`                   | Docs index                                                                                               |
+| `/docs/...`               | Nested doc pages from `content/docs`                                                                     |
+| `/docs/search-index.json` | Static index for the in-browser docs search                                                              |
+| `/docs/og/...`            | Per-page Open Graph PNG image route (1200×630)                                                           |
+| `/docs/sitemap.xml`       | XML sitemap with per-page `lastModified` timestamps                                                      |
+| `/docs/llms.txt`          | Structured AI/LLM documentation index                                                                    |
+| `/docs/<page>.md`         | Clean Markdown per page (`X-Robots-Tag: noindex, follow`); the docs home is `/docs/index.md`             |
+| `/docs/raw/...`           | Backing route for the `.md` URLs                                                                         |
 
 ## Layout
 

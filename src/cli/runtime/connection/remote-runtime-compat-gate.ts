@@ -22,7 +22,7 @@ import { prepareRecipeVmEnvironmentCall } from '../pairing/recipe-vm-wake-gate'
 import { sendReconnectingWslHost } from '../pairing/wsl-host-reconnect-gate'
 import { resolveRemoteConnection } from '../pairing/runtime-remote-pairing'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
-import { runtimeRestartedSincePreflightError } from './runtime-restarting-error'
+import { assertPinnedRuntime } from './runtime-restarting-error'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { assertMachineRelays, relayedRefusalForCli } from './relayed-wsl-route'
 import type { RelayedWslRoute } from './relayed-wsl-route-id'
@@ -187,6 +187,12 @@ export class RemoteRuntimeCompatGate {
   ): Promise<RuntimeRpcResponse<TResult>> {
     const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
     const selection = args.requestSelection
+    // The host's status and the call ride different sockets here, so neither vouches for the other.
+    if (selection?.separateSocketRefusal) {
+      throw new RuntimeClientError('invalid_argument', selection.separateSocketRefusal, {
+        requestSent: false
+      })
+    }
     const statusOnly = args.method === 'status.get' && !selection
     const call = { method: args.method, params: args.params, envelope: args.envelope }
     // A pinned call re-reads the host's status instead of trusting the cached one.
@@ -319,12 +325,6 @@ function relayedProbeRefusal<TResult>(
   }
   const message = `${machineName} can’t reach this WSL host right now: it is idle or stopped. A command that names it wakes an idle host; start a stopped one in Orca on ${machineName}.`
   return { ...response, error: { ...response.error, message } }
-}
-
-function assertPinnedRuntime(pinnedRuntimeId: string | null | undefined, runtimeId: string): void {
-  if (pinnedRuntimeId && runtimeId !== pinnedRuntimeId) {
-    throw runtimeRestartedSincePreflightError()
-  }
 }
 
 function assertRuntimeCompatible(status: RuntimeStatus): void {
