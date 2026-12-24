@@ -107,10 +107,14 @@ export async function ensureWslHostForRuntimeCall(
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
   const nothingOpen = !port.isVisible()
-  if (reachability === 'unreachable' && nothingOpen && port.personAsked && !port.background) {
-    if (await port.reconnectRequested?.()) {
-      return
-    }
+  if (
+    reachability === 'unreachable' &&
+    nothingOpen &&
+    port.personAsked &&
+    !port.background &&
+    (await port.reconnectRequested?.())
+  ) {
+    return
   }
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
@@ -166,10 +170,12 @@ async function refuseFirstConnect(
   port: WslHostRuntimeCallPort
 ): Promise<never> {
   const { environmentId, distro } = record
-  if (!port.parked.has(environmentId) && takeWslHostSwitchOffStateRead(environmentId)) {
-    if ((await port.connector?.reachability(distro, environmentId)) === 'stopped') {
-      parkStopped(record, port)
-    }
+  if (
+    !port.parked.has(environmentId) &&
+    takeWslHostSwitchOffStateRead(environmentId) &&
+    (await port.connector?.reachability(distro, environmentId)) === 'stopped'
+  ) {
+    parkStopped(record, port)
   }
   throw port.parked.has(environmentId)
     ? wslHostRuntimeCallGuard(wslHostStoppedMessage(distro), 'parked')
