@@ -1,6 +1,9 @@
-import { chmod, lstat, realpath } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { findGroupWriteRisk, tightenGroupWritableCache } from './appimage-group-write-risk'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-lease'
 
@@ -8,58 +11,69 @@ export const APPIMAGE_COPY_DAEMON_WAIT_MS = 8_000
 
 let registration: { ready: Promise<string | undefined>; deadline: number } | undefined
 
-async function privateRoot(root: string): Promise<string | undefined> {
+let loggedRejection = false
+
+function untrustedDirectory(path: string, entry: Stats): Error {
+  const mode = (entry.mode & 0o7777).toString(8)
+  return new Error(`${path} is not a private directory (mode ${mode}, owner ${entry.uid})`)
+}
+
+async function requirePrivateRoot(root: string): Promise<string> {
   const cache = await realpath(dirname(dirname(root)))
   const namespace = join(cache, basename(dirname(root)))
   const dir = join(namespace, basename(root))
   const uid = process.getuid?.()
-  if (uid !== undefined) {
-    const cacheEntry = await lstat(cache)
-    // Tighten a pre-existing umask-0002 cache root before trusting its owner-only contents.
-    if (cacheEntry.isDirectory() && cacheEntry.uid === uid && (cacheEntry.mode & 0o077) !== 0) {
-      await chmod(cache, 0o700).catch(() => {})
-    }
-  }
-  const dirs = await Promise.all([cache, namespace, dir].map((path) => lstat(path)))
-  const cacheParents = new Set([dirname(cache), dirname(dirname(cache))])
+  const groupWritable: string[] = []
   // A shared parent can replace the cache even if its own permissions are private.
   for (let parent = dirname(cache); ; parent = dirname(parent)) {
-    let entry = await lstat(parent)
-    if (!entry.isDirectory() || (entry.uid !== 0 && entry.uid !== uid)) {
-      return undefined
+    const entry = await lstat(parent)
+    const sticky = (entry.mode & 0o1000) !== 0
+    if (
+      !entry.isDirectory() ||
+      (entry.uid !== 0 && entry.uid !== uid) ||
+      ((entry.mode & 0o002) !== 0 && !sticky)
+    ) {
+      throw untrustedDirectory(parent, entry)
     }
-    if ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0) {
-      const ownedCacheParent =
-        entry.uid === uid && (entry.mode & 0o002) === 0 && cacheParents.has(parent)
-      if (!ownedCacheParent) {
-        return undefined
-      }
-      await chmod(parent, entry.mode & 0o7777 & ~0o020).catch(() => {})
-      entry = await lstat(parent)
-      if (
-        !entry.isDirectory() ||
-        entry.uid !== uid ||
-        ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0)
-      ) {
-        return undefined
-      }
+    if ((entry.mode & 0o020) !== 0 && !sticky) {
+      groupWritable.push(parent)
     }
     if (parent === dirname(parent)) {
       break
     }
   }
+  const risk =
+    (groupWritable.length > 0 ? await findGroupWriteRisk(groupWritable) : null) ??
+    (((await lstat(cache)).mode & 0o022) !== 0 ? await tightenGroupWritableCache(cache) : null)
+  if (risk) {
+    throw new Error(risk)
+  }
+  const paths = [cache, namespace, dir]
+  const dirs = await Promise.all(paths.map((path) => lstat(path)))
   // With umask 0002, subdirectories inside our private cache can be group-writable.
   const privateCache = (dirs[0].mode & 0o077) === 0
-  for (const entry of dirs) {
+  for (const [index, entry] of dirs.entries()) {
     if (
       !entry.isDirectory() ||
       entry.uid !== uid ||
       (entry.mode & (privateCache ? 0o002 : 0o022)) !== 0
     ) {
-      return undefined
+      throw untrustedDirectory(paths[index], entry)
     }
   }
   return dir
+}
+
+async function privateRoot(root: string): Promise<string | undefined> {
+  try {
+    return await requirePrivateRoot(root)
+  } catch (error) {
+    if (!loggedRejection) {
+      loggedRejection = true
+      console.warn(`[appimage-copy] Not reusing the extracted copy: ${errorMessage(error)}`)
+    }
+    return undefined
+  }
 }
 
 async function register(root: string, extraction?: Promise<boolean>): Promise<string | undefined> {

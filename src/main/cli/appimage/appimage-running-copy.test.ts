@@ -1,52 +1,90 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isPrivateGroup } from './appimage-group-write-risk'
 import { rememberRunningAppImageCopy, runningAppImageCopy } from './appimage-running-copy'
 
-const isLinux = process.platform === 'linux'
 const NAMESPACE_KEY = 'a'.repeat(24)
 const GENERATION_KEY = 'b'.repeat(24)
 
-describe.skipIf(!isLinux)('running AppImage copy cache permissions', () => {
+describe('private group check', () => {
+  const passwd = 'root:x:0:0::/root:/bin/sh\ndev:x:1000:1000::/home/dev:/bin/sh\n'
+
+  it.each([
+    ['no listed members', passwd, 'dev:x:1000:\n', true],
+    ['only the user as member', passwd, 'dev:x:1000:dev\n', true],
+    ['another member', passwd, 'dev:x:1000:dev,bob\n', false],
+    ['a second group entry with the same gid', passwd, 'dev:x:1000:\nteam:x:1000:bob\n', false],
+    ['another primary user', `${passwd}bob:x:1001:1000::/:/bin/sh\n`, 'dev:x:1000:\n', false],
+    ['an unlisted own account', 'root:x:0:0::/root:/bin/sh\n', 'dev:x:1000:\n', false]
+  ])('%s', (_case, accounts, groups, expected) => {
+    expect(isPrivateGroup(1000, 1000, accounts, groups)).toBe(expected)
+  })
+})
+
+describe.skipIf(process.platform !== 'linux')('running AppImage copy cache permissions', () => {
   const tempDirs: string[] = []
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
   })
 
-  function createCopyTree(cacheParentMode: number): {
+  function createCopyTree(cacheHomeMode: number): {
+    base: string
     root: string
     cacheHome: string
     cacheRoot: string
   } {
     const base = mkdtempSync('/tmp/orca-running-copy-')
     tempDirs.push(base)
-    const home = join(base, 'home')
-    const cacheHome = join(home, '.cache')
+    const cacheHome = join(base, '.cache')
     const cacheRoot = join(cacheHome, 'orca', 'appimage')
     const root = join(cacheRoot, NAMESPACE_KEY, GENERATION_KEY)
-    mkdirSync(join(root, 'resources', 'bin'), { recursive: true })
-    chmodSync(home, 0o750)
-    chmodSync(cacheHome, cacheParentMode)
-    chmodSync(join(cacheHome, 'orca'), cacheParentMode)
-    chmodSync(cacheRoot, 0o775)
-    chmodSync(join(cacheRoot, NAMESPACE_KEY), 0o775)
-    chmodSync(root, 0o775)
-    return { root, cacheHome, cacheRoot }
+    mkdirSync(root, { recursive: true })
+    chmodSync(cacheHome, cacheHomeMode)
+    for (const dir of [join(cacheHome, 'orca'), cacheRoot, join(cacheRoot, NAMESPACE_KEY), root]) {
+      chmodSync(dir, 0o775)
+    }
+    return { base, root, cacheHome, cacheRoot }
   }
 
-  it('reuses a user-owned cache created under umask 0002', async () => {
-    const { root, cacheHome, cacheRoot } = createCopyTree(0o775)
+  // The machine's own accounts decide the answer, so the test supplies them.
+  function stubAccounts(base: string, options: { members?: string; acl?: string } = {}): void {
+    const bin = join(base, 'bin')
+    mkdirSync(bin)
+    const account = `dev:x:${process.getuid?.()}:${process.getgid?.()}::/:/bin/sh`
+    const group = `dev:x:${process.getgid?.()}:${options.members ?? ''}`
+    writeFileSync(
+      join(bin, 'getent'),
+      `#!/bin/sh\n[ "$1" = passwd ] && echo '${account}' || echo '${group}'\n`,
+      { mode: 0o755 }
+    )
+    writeFileSync(join(bin, 'getfacl'), `#!/bin/sh\necho '${options.acl ?? ''}'\n`, {
+      mode: 0o755
+    })
+    vi.stubEnv('PATH', `${bin}:${process.env.PATH}`)
+  }
+
+  it('reuses a private-group cache and changes only its own directory', async () => {
+    const { base, root, cacheHome, cacheRoot } = createCopyTree(0o775)
+    stubAccounts(base)
     expect(await rememberRunningAppImageCopy(root)).toBe(root)
     expect(await runningAppImageCopy()).toBe(root)
     expect(statSync(cacheRoot).mode & 0o777).toBe(0o700)
-    expect(statSync(cacheHome).mode & 0o022).toBe(0)
+    expect(statSync(cacheHome).mode & 0o777).toBe(0o775)
   })
 
-  it('still rejects a world-writable non-sticky cache parent', async () => {
-    const { root } = createCopyTree(0o777)
+  it.each([
+    ['a shared group', 0o775, { members: 'bob' }],
+    ['an ACL for another user', 0o775, { acl: 'user:bob:rwx' }],
+    ['a world-writable parent', 0o777, {}]
+  ])('rejects %s without changing the cache', async (_case, mode, accounts) => {
+    const { base, root, cacheRoot } = createCopyTree(mode)
+    stubAccounts(base, accounts)
     expect(await rememberRunningAppImageCopy(root)).toBeUndefined()
+    expect(statSync(cacheRoot).mode & 0o777).toBe(0o775)
   })
 })
