@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -69,11 +69,7 @@ export function LocalWorkspacePortsPanel({
   const refreshing = useAppStoreKey('workspacePortScanRefreshing')
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
-  const activeManualRefreshesRef = useRef(0)
-  const [detailsState, setDetailsState] = useState<{
-    scopeKey: string
-    port: WorkspacePort
-  } | null>(null)
+  const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const [forwardDialog, setForwardDialog] = useState<PortForwardDialogState>({ mode: 'closed' })
   const forwardOwner = useMemo<PortForwardOwner | null>(
     () =>
@@ -117,18 +113,17 @@ export function LocalWorkspacePortsPanel({
   )
   const scanKey = runtimeTarget && !sharedHost ? workspacePortScanKeyForTarget(runtimeTarget) : null
   const detailsScopeKey = `${activeWorktree?.id ?? ''}:${scanKey ?? ''}`
-  const detailsPort = detailsState?.scopeKey === detailsScopeKey ? detailsState.port : null
-  const showDetails = useCallback(
-    (port: WorkspacePort) => setDetailsState({ scopeKey: detailsScopeKey, port }),
-    [detailsScopeKey]
-  )
-  const closeDetails = useCallback(() => setDetailsState(null), [])
+  const [detailsScope, setDetailsScope] = useState(detailsScopeKey)
+  // Reset during render so returning to a workspace cannot reopen its old details.
+  if (detailsScope !== detailsScopeKey) {
+    setDetailsScope(detailsScopeKey)
+    setDetailsPort(null)
+  }
 
   const refresh = useCallback(() => {
     if (!activeRepoId || !runtimeTarget || !scanKey) {
       return
     }
-    activeManualRefreshesRef.current += 1
     setWorkspacePortScanRefreshing(true)
     void refreshWorkspacePortScanForTarget({
       runtimeTarget,
@@ -145,10 +140,7 @@ export function LocalWorkspacePortsPanel({
         )
       }
     }).finally(() => {
-      activeManualRefreshesRef.current = Math.max(0, activeManualRefreshesRef.current - 1)
-      if (activeManualRefreshesRef.current === 0) {
-        setWorkspacePortScanRefreshing(false)
-      }
+      setWorkspacePortScanRefreshing(false)
     })
   }, [
     activeRepoId,
@@ -343,7 +335,7 @@ export function LocalWorkspacePortsPanel({
             collapsed={collapsedSections.active ?? false}
             onToggle={() => toggleSection('active')}
             onStopPort={(port) => void handleStopPort(port)}
-            onShowDetails={showDetails}
+            onShowDetails={setDetailsPort}
             onOpenInBrowser={handleOpenPortInBrowser}
             onForwardPort={onForwardPort}
             isPortForwarded={isPortForwarded}
@@ -355,7 +347,7 @@ export function LocalWorkspacePortsPanel({
             collapsed={collapsedSections.other ?? false}
             onToggle={() => toggleSection('other')}
             onStopPort={(port) => void handleStopPort(port)}
-            onShowDetails={showDetails}
+            onShowDetails={setDetailsPort}
             onOpenInBrowser={handleOpenPortInBrowser}
             onForwardPort={onForwardPort}
             isPortForwarded={isPortForwarded}
@@ -367,7 +359,7 @@ export function LocalWorkspacePortsPanel({
             collapsed={collapsedSections.external ?? false}
             onToggle={() => toggleSection('external')}
             onStopPort={(port) => void handleStopPort(port)}
-            onShowDetails={showDetails}
+            onShowDetails={setDetailsPort}
             onOpenInBrowser={handleOpenPortInBrowser}
             onForwardPort={onForwardPort}
             isPortForwarded={isPortForwarded}
@@ -388,7 +380,7 @@ export function LocalWorkspacePortsPanel({
           </div>
         )}
 
-      <LocalPortDetailsDialog port={detailsPort} onClose={closeDetails} />
+      <LocalPortDetailsDialog port={detailsPort} onClose={() => setDetailsPort(null)} />
       {/* Stays mounted across workspace switches; the open dialog keeps its pinned target. */}
       <SshPortForwardDialog
         state={forwardDialog}
