@@ -6399,6 +6399,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira에 연결하지 못했습니다",
       "connectLinearFailed": "Linear에 연결하지 못했습니다",
+      "createIssueUnconfirmed": "확인되지 않았습니다. 다시 만들기 전에 이슈를 확인하세요.",
       "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
       "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
       "createTaskFailed": "작업을 만들지 못했습니다",
