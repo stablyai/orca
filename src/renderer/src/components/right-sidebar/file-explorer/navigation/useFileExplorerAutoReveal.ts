@@ -26,20 +26,24 @@ function showsWorktreeFile(file: OpenFile, statusEntries: readonly GitStatusEntr
   }
   return (
     (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
-    !isDeletedFromWorktree(file.relativePath, statusEntries)
+    !isMissingFromWorktree(file.relativePath, statusEntries)
   )
 }
 
-// A deletion, staged or not, leaves no tree row unless the working tree has the path again.
-function isDeletedFromWorktree(
+// A deletion or rename away, staged or not, leaves no tree row unless the working tree has the path again.
+function isMissingFromWorktree(
   relativePath: string,
   statusEntries: readonly GitStatusEntry[]
 ): boolean {
-  const pathEntries = statusEntries.filter((entry) => entry.path === relativePath)
-  return (
-    pathEntries.some((entry) => entry.status === 'deleted') &&
-    !pathEntries.some((entry) => entry.area !== 'staged' && entry.status !== 'deleted')
+  const pathLeft = statusEntries.some(
+    (entry) =>
+      (entry.path === relativePath && entry.status === 'deleted') ||
+      (entry.oldPath === relativePath && entry.status === 'renamed')
   )
+  const pathBackInWorktree = statusEntries.some(
+    (entry) => entry.path === relativePath && entry.area !== 'staged' && entry.status !== 'deleted'
+  )
+  return pathLeft && !pathBackInWorktree
 }
 
 /** Follow active editor files without flashing; expand collapsed ancestors through the reveal machinery. */
