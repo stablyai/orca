@@ -73,6 +73,44 @@ describe('Enterprise web links', () => {
     )
   })
 
+  it('uses one auth snapshot across private remotes and refreshes it for new hosts next time', async () => {
+    git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
+    git('remote', 'add', 'origin', 'https://github.example.com/Org/Repo.git')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    const sha = git('rev-parse', 'HEAD').trim()
+    ghExecFileAsyncMock
+      .mockRejectedValueOnce({
+        stderr:
+          'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)'
+      })
+      .mockResolvedValue({
+        stdout: 'new.example.com\n  ✓ Logged in to new.example.com account developer (keyring)',
+        stderr: ''
+      })
+
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
+      `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
+    )
+    git('remote', 'set-url', 'origin', 'https://new.example.com/Org/Repo.git')
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
+      `https://new.example.com/Org/Repo/blob/${sha}/file.ts#L1`
+    )
+  })
+
+  it('retries an unreadable inventory on the next file request', async () => {
+    git('remote', 'add', 'origin', 'https://github.example.com/Org/Repo.git')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    const sha = git('rev-parse', 'HEAD').trim()
+    ghExecFileAsyncMock.mockRejectedValueOnce(new Error('gh unavailable'))
+
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBeNull()
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
+      `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
+    )
+  })
+
   it('preserves the authenticated web port instead of the SSH transport port', async () => {
     ghExecFileAsyncMock.mockResolvedValue({
       stdout:

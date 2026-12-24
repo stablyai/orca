@@ -82,14 +82,16 @@ function pruneHostAuthCache(now: number): void {
   }
 }
 
+export type GitHubHostAuthBatch = Map<string, ReturnType<typeof readGitHubHostAuthInventory>>
+
 function createGitHubHostAuthLookup(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  batch: GitHubHostAuthBatch = new Map()
 ) {
   const execOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   const scope = `${runtimeCacheKey(repoPath, connectionId, localGitOptions.wslDistro)}\0${githubReadExecutionScope(execOptions)}`
-  let inventory: ReturnType<typeof readGitHubHostAuthInventory> | undefined
   return async (host: string): Promise<HostAuthCacheEntry | undefined> => {
     const normalizedHost = normalizeGitHubHost(host)?.authority ?? host.trim().toLowerCase()
     const cacheKey = `${scope}\0${normalizedHost}`
@@ -104,7 +106,12 @@ function createGitHubHostAuthLookup(
       return inFlight
     }
     const probe = (async () => {
-      const result = await (inventory ??= readGitHubHostAuthInventory(execOptions))
+      let inventory = batch.get(scope)
+      if (!inventory) {
+        inventory = readGitHubHostAuthInventory(execOptions)
+        batch.set(scope, inventory)
+      }
+      const result = await inventory
       if (!result) {
         return undefined
       }
@@ -133,13 +140,19 @@ async function resolveAuthenticatedGitHubHost(
   host: string,
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  batch?: GitHubHostAuthBatch
 ): Promise<string | null | undefined> {
   const owner = getPublicForgeProviderForHost(host)
   if (owner && owner !== 'github') {
     return null
   }
-  const result = await createGitHubHostAuthLookup(repoPath, connectionId, localGitOptions)(host)
+  const result = await createGitHubHostAuthLookup(
+    repoPath,
+    connectionId,
+    localGitOptions,
+    batch
+  )(host)
   return result?.authenticatedHost
 }
 
@@ -227,7 +240,8 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
   remoteUrl: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  probeOptions: GitHubRemoteIdentityProbeOptions = {}
+  probeOptions: GitHubRemoteIdentityProbeOptions = {},
+  batch?: GitHubHostAuthBatch
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
   const identity = parseGitHubRemoteIdentity(remoteUrl)
@@ -246,7 +260,8 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
         identity.host,
         repoPath,
         connectionId,
-        localGitOptions
+        localGitOptions,
+        batch
       )
       return authenticatedLiteralHost
         ? { owner: identity.owner, repo: identity.repo, host: authenticatedLiteralHost }
@@ -261,7 +276,8 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
     effectiveHost,
     repoPath,
     connectionId,
-    localGitOptions
+    localGitOptions,
+    batch
   )
   if (authenticatedHost === undefined) {
     return undefined
