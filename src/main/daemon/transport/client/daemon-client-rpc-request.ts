@@ -71,6 +71,13 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     let cancellationStarted = false
     let settled = false
     let cancelUnmatchedGrace: (() => void) | null = null
+    let cancelSentAtMs = 0
+    // Both waits after a cancel share one budget, so a late cancel answer never extends it.
+    const remainingGraceMs = (): number =>
+      Math.min(
+        opts.unmatchedCancelGraceMs,
+        cancelSentAtMs + 2 * opts.unmatchedCancelGraceMs - performance.now()
+      )
     // Preserve the caller's cancellation error over a racing daemon reply; real disconnects still win.
     let cancellationError: Error | null = null
     const removeAbortListener = (): void => opts.signal?.removeEventListener('abort', onAbort)
@@ -111,7 +118,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         return
       }
       cancelUnmatchedGrace = startResponsiveDeadline(
-        opts.unmatchedCancelGraceMs,
+        remainingGraceMs(),
         () => rejectAndDrop(error),
         { unref: true }
       )
@@ -127,10 +134,12 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         rejectAndDrop(error)
         return
       }
+      cancelSentAtMs = performance.now()
       void opts
         .settleCreateCancellation(createSessionId, opts.id)
         .then((result) => {
-          if (result.canceled) {
+          // After a stall an attach's own reply can still follow its cancel's, so a late answer keeps waiting.
+          if (result.canceled && remainingGraceMs() === opts.unmatchedCancelGraceMs) {
             rejectAndDrop(error)
             return
           }
