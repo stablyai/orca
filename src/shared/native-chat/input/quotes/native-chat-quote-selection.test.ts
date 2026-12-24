@@ -471,7 +471,7 @@ describe('readNativeChatQuotableSelection', () => {
     overshootList.setEnd(nextUserText, 4)
     setDocumentSelection(overshootList, 'First item\nSecond item\nДальше: выбери вариант 1\nNext')
     const listResult = readNativeChatQuotableSelection(scroller)
-    expect(listResult?.text).toBe('First item\nSecond item\nДальше: выбери вариант 1')
+    expect(listResult?.text).toBe('- First item\n- Second item\nДальше: выбери вариант 1')
 
     // Drag past the bottom of the scroller root into the composer outside root.
     const overshootRoot = document.createRange()
@@ -573,5 +573,40 @@ describe('readNativeChatQuotableSelection', () => {
     onlySecret.setEnd(metaText, 5)
     setDocumentSelection(onlySecret, 'sk-live-secret-123\n20:20')
     expect(readNativeChatQuotableSelection(scroller)).toBeNull()
+  })
+
+  it('writes back the markers of list items a quote crosses, and none inside one item', () => {
+    const quote = (html: string, from: string, to: string) => {
+      document.body.innerHTML = `<div id="root"><div data-native-chat-quote-source="">${html}</div></div>`
+      const root = document.getElementById('root')!
+      const start = root.querySelector(from)!.firstChild!
+      const end = root.querySelector(to)!.firstChild!
+      const range = document.createRange()
+      range.setStart(start, 0)
+      range.setEnd(end, end.textContent!.length)
+      document.getSelection()?.removeAllRanges()
+      document.getSelection()?.addRange(range)
+      return readNativeChatQuotableSelection(root)?.text
+    }
+
+    const nested =
+      '<ul><li id="a">Open</li><li id="b">Merged<ul><li id="c">Nested</li></ul></li></ul>' +
+      '<ol start="3"><li>Third</li><li id="d">Fourth</li></ol>'
+    expect(quote(nested, '#a', '#d')).toBe('- Open\n- Merged\n  - Nested\n3. Third\n4. Fourth')
+    expect(quote(nested, '#b', '#c')).toBe('- Merged\n  - Nested')
+    expect(quote(nested, '#b', '#b')).toBe('Merged')
+
+    const typedNumbers =
+      '<ol start="3"><li value="3">A</li><li id="a" value="8">B</li><li>C</li><li id="b" value="20">D</li></ol>'
+    expect(quote(typedNumbers, '#a', '#b')).toBe('8. B\n9. C\n20. D')
+
+    const laterLines =
+      '<ol><li><p id="a">One</p><p>Two<br>Three</p><pre>x\n\ny\n</pre></li><li><p id="b">Next</p></li></ol>'
+    expect(quote(laterLines, '#a', '#b')).toBe(
+      '1. One\n\n   Two\n   Three\n\n   x\n\n   y\n2. Next'
+    )
+
+    const nestedFirst = '<ul><li><ul><li id="a">X</li></ul><p id="b">Tail</p></li></ul>'
+    expect(quote(nestedFirst, '#a', '#b')).toBe('- - X\n  Tail')
   })
 })

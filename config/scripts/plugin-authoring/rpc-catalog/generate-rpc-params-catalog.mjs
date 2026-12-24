@@ -14,6 +14,7 @@ import path from 'node:path'
 import process from 'node:process'
 import * as esbuild from 'esbuild'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..', '..')
 const SHARED_DIR = path.join(REPO_ROOT, 'src', 'shared')
@@ -54,8 +55,9 @@ function indexableModules() {
       continue
     }
     const source = readFileSync(path.join(RPC_DIR, file), 'utf8')
-    for (const [, specifier] of source.matchAll(/from\s+'(\.[^']+)'/g)) {
-      const resolved = `${path.resolve(path.dirname(path.join(RPC_DIR, file)), specifier)}.ts`
+    for (const [, specifier] of source.matchAll(/from\s+'([.#][^']+)'/g)) {
+      const imported = sourceImportPath(repoPath(path.join(RPC_DIR, file)), specifier)
+      const resolved = path.join(REPO_ROOT, `${imported}.ts`)
       // Exclude generator output even when params import its types; stale catalog bundling would break regeneration precisely when needed.
       if (
         resolved !== OUTPUT_PATH &&
