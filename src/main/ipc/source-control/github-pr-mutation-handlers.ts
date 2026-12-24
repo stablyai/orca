@@ -42,7 +42,11 @@ export function registerGitHubPRMutationHandlers(
   registerIpcHandlers(ipc, {
     'gh:updatePRTitle': async (
       event,
-      args: { repoPath: string; prNumber: number; title: string; prRepo?: GitHubOwnerRepo | null }
+      args: GitHubRepoScopedArgs & {
+        prNumber: number
+        title: string
+        prRepo?: GitHubOwnerRepo | null
+      }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const ok = await updatePRTitle(

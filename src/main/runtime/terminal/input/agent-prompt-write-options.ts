@@ -30,7 +30,8 @@ export type RuntimeAgentPromptWriteOptions = Omit<
   withholdSubmitOnDialog?: boolean
   /** Refuse before the paste when the agent's composer holds text, which the prompt would join. */
   refuseComposerDraft?: boolean
-  manualContinuation?: () => void
+  assertContinuation?: () => void
+  skipSubmitRetry?: boolean
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
   /** Receives the held-prompt retry an OpenCode or OMP send, or a dsh brief, leaves running after it
