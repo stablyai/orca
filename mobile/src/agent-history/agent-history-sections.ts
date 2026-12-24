@@ -9,10 +9,15 @@ import type {
   AiVaultSort
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
+export type MobileAgentHistoryRow = AiVaultSession & {
+  matchSnippet?: string
+  searchResultReadOnly?: boolean
+}
+
 export type MobileAgentHistorySection = {
   key: string
   label: string
-  data: AiVaultSession[]
+  data: MobileAgentHistoryRow[]
 }
 
 // Host scopePaths only widen discovery, so narrow Workspace/Project by cwd prefix client-side (desktop's scope paths); All stays unfiltered.

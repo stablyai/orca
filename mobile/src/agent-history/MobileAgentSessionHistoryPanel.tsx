@@ -10,6 +10,9 @@ import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
+import { useMobileAgentHistorySearch } from './use-mobile-agent-history-search'
+import { buildMobileAgentHistorySearchSections } from './agent-history-search-sections'
+import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
 import { buildMobileAgentHistorySections } from './agent-history-sections'
@@ -109,10 +112,27 @@ function MobileAgentSessionHistoryPanelContent({
     setSheetSessions(sessions)
   }
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
+  const { state: search, retry: retrySearch } = useMobileAgentHistorySearch({
+    client,
+    enabled: screenState.kind === 'ready' && connState === 'connected',
+    query,
+    scope,
+    scopeFilterPaths,
+    agents
+  })
+  const hits = search.kind === 'results' ? search.hits : null
   const sections = useMemo(
     () =>
-      buildMobileAgentHistorySections(sessions, { query, agents, sort, scope, scopeFilterPaths }),
-    [sessions, query, agents, sort, scope, scopeFilterPaths]
+      hits?.length
+        ? buildMobileAgentHistorySearchSections(hits, sessions, sort)
+        : buildMobileAgentHistorySections(sessions, {
+            query,
+            agents,
+            sort,
+            scope,
+            scopeFilterPaths
+          }),
+    [hits, sessions, query, agents, sort, scope, scopeFilterPaths]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -156,7 +176,11 @@ function MobileAgentSessionHistoryPanelContent({
               icon={RefreshCw}
               onPress={() => {
                 triggerSelection()
-                void onRefresh()
+                if (query.trim()) {
+                  retrySearch()
+                } else {
+                  void onRefresh()
+                }
               }}
               disabled={refreshing || connState !== 'connected'}
               accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent sessions')}
@@ -205,7 +229,34 @@ function MobileAgentSessionHistoryPanelContent({
               )}
             </>
           )}
-          {sections.length === 0 ? (
+          {search.kind === 'fallback' ? (
+            <HostRouteNoticeBanner
+              message={t(
+                'agentHistory.panel.previewSearchOnly',
+                'Searching recent session titles and previews. Full transcript search is unavailable.'
+              )}
+            />
+          ) : search.kind === 'results' && search.hasMore ? (
+            <HostRouteNoticeBanner
+              message={t(
+                'agentHistory.panel.refineTranscriptSearch',
+                'There are more matches. Refine your search to narrow the results.'
+              )}
+            />
+          ) : null}
+          {search.kind === 'loading' ? (
+            <MobileStateView
+              loading
+              title={t('agentHistory.panel.searchingTranscripts', 'Searching transcripts…')}
+              bottomInset={searchBarHeight}
+            />
+          ) : search.kind === 'error' ? (
+            <MobileLoadErrorState
+              error={t('agentHistory.panel.transcriptSearchFailed', 'Unable to search transcripts')}
+              onRetry={retrySearch}
+              bottomInset={searchBarHeight}
+            />
+          ) : sections.length === 0 ? (
             query ? (
               <MobileNoMatchState
                 message={t('agentHistory.panel.noSearchResults', 'No sessions match your search.')}
@@ -235,7 +286,7 @@ function MobileAgentSessionHistoryPanelContent({
               onResume={pickingHandoff ? handoff.open : onResumeSession}
               primaryAction={pickingHandoff ? 'handoff' : 'resume'}
               onLongPress={pickingHandoff ? undefined : setActionSession}
-              onRefresh={onRefresh}
+              onRefresh={query.trim() ? async () => retrySearch() : onRefresh}
               bottomPadding={searchBarHeight}
             />
           )}

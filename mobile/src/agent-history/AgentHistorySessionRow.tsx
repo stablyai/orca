@@ -10,12 +10,13 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { isAntigravityReferenceSession } from '../../../src/shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { useTimeAgo } from '../hooks/use-time-ago'
+import type { MobileAgentHistoryRow } from './agent-history-sections'
 import { buildMobileAgentHistoryCard } from './agent-history-session-card'
 import { stylesSheet } from './agent-history-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 
 type Props = {
-  session: AiVaultSession
+  session: MobileAgentHistoryRow
   activeWorktreePath: string | null
   showCurrentWorktreeBadge: boolean
   resumingSessionId: string | null
@@ -49,7 +50,9 @@ function SessionRow({
         ? t('agentHistory.sessionHistoryList.messages_one', '{{count}} message', { count })
         : t('agentHistory.sessionHistoryList.messages_other', '{{count}} messages', { count })
   const detail =
-    card.lastMessage || (messages ? `${card.agentLabel} · ${messages}` : card.agentLabel)
+    session.matchSnippet ||
+    card.lastMessage ||
+    (messages ? `${card.agentLabel} · ${messages}` : card.agentLabel)
   const here = showCurrentWorktreeBadge && card.isCurrentWorktree
   const busy = resumingSessionId === session.id
   const disabled = resumingSessionId !== null || !onResume
@@ -80,7 +83,7 @@ function SessionRow({
       accessibilityRole="button"
       accessibilityState={{ disabled, busy }}
       accessibilityLabel={card.forked ? mobileForkAccessibleName(card.title, t) : card.title}
-      accessibilityHint={action}
+      accessibilityHint={onResume ? action : undefined}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       <View style={styles.leading}>
@@ -97,7 +100,7 @@ function SessionRow({
             <SessionAge at={card.updatedAtMs} style={styles.timeAgo} t={t} />
           ) : null}
         </View>
-        <Text style={styles.detail} numberOfLines={1}>
+        <Text style={styles.detail} numberOfLines={session.matchSnippet ? 2 : 1}>
           {here ? (
             <Text style={styles.here}>
               {t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')}
