@@ -151,10 +151,10 @@ export class WebhookHostService {
     return this.deps.cloud()?.cloudFeatures()?.has(CLOUD_WEBHOOKS_FEATURE) ?? true
   }
 
-  /** A hello was answered: say which calls are over, and drop hooks deleted while this host was away. */
+  /** A hello was answered: drop hooks deleted while this host was away, and say which calls are over. */
   helloAnswered(answer: { webhookTombstones?: string[] }, endsTo: WebhookEndReporter): void {
-    this.ends.reportTo(endsTo)
     this.hooks.dropTombstoned(answer.webhookTombstones ?? [])
+    this.ends.reportTo(endsTo)
     if (this.advertised()) {
       void this.hooks.retryNow()
     }

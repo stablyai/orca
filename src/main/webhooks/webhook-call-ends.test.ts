@@ -101,4 +101,10 @@ it('says it again after a restart until the cloud has taken it', async () => {
   after.hello()
   await Promise.resolve()
   expect(after.sent).toEqual([said('nobody', 'refused')])
+
+  // Taken and saved, with no other call since: the next start owes nothing.
+  const later = launch()
+  later.hello()
+  await Promise.resolve()
+  expect(later.sent).toEqual([])
 })
