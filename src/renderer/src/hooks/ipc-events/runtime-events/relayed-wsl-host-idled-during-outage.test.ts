@@ -1,4 +1,4 @@
-// E9 on reconnect: a host stops idle while this window is away from its machine. When the machine
+// On reconnect: a host stops idle while this window is away from its machine. When the machine
 // answers a fresh list saying so, no pass, not even a transient one, may stream the host with the
 // list from before the outage: a stream queues a project refresh whose untagged read wakes it.
 import { afterEach, expect, it } from 'vitest'

@@ -73,7 +73,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
             title
           })
         )
-        // The window draws the title from main's frame; a headless phone still reads its snapshot (L238).
+        // The window draws the title from main's frame; a headless phone still reads its snapshot.
         if (ok && !this.hasAuthoritativeWindow()) {
           this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
             title,
@@ -104,6 +104,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
         })
         return applied(reply) && reply.ok ? (reply.result.createdTabs ?? []) : null
       },
+      expectAgentTab: (worktreeId) => this.workspacesAwaitingAgentTab.add(worktreeId),
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
         this.setupCompletionTokenByPtyId.set(ptyId, token)
@@ -153,7 +154,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       import('../../../workspaces/execution-host/project-runtime-git-options')
     ])
     const gitOptions = getWorktreeCreatePrefetchGitOptions(store, repo)
-    // Speculative: a client's composer opening is no act on the repo's WSL distro (E9).
+    // Speculative: a client's composer opening is no act on the repo's WSL distro.
     if (await blockedWslDistroForPath(repo.path, gitOptions.wslDistro)) {
       return
     }

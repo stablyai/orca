@@ -174,6 +174,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   stopText: { color: colors.statusRed },
   progress: {
     ...type.meta,
+    flexShrink: 1,
+    textAlign: 'center',
     color: colors.textSecondary
   },
   // A failed answer, quiet in the bar rather than a banner over the card.

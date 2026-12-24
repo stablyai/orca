@@ -13,6 +13,7 @@ export type TextNeedle = {
 
 export type GluedPendingPiece = {
   readonly index: number
+  readonly rejected: boolean
   readonly text: string
   readonly literal: string
   readonly lines: readonly string[]
@@ -32,6 +33,7 @@ export type MatchStep = {
   readonly signature: string
   readonly hash: number
   readonly count: number
+  readonly rejected: number
   readonly continued: boolean
   readonly prev: MatchStep | null
 }
@@ -94,7 +96,10 @@ export function mergeMatchState(
   if (existing.ambiguous || incoming.ambiguous || !sameSignature(existing.step, incoming.step)) {
     return { step: existing.step, ambiguous: true }
   }
-  // Identical pending sends share one canonical signature; retire the earliest occurrence.
+  // A prompt can reject a write just as it lands. Prefer a live duplicate, then the earliest.
+  if (existing.step && incoming.step && existing.step.rejected !== incoming.step.rejected) {
+    return existing.step.rejected < incoming.step.rejected ? existing : incoming
+  }
   const left = collectMatchStepIndices(existing.step)
   const right = collectMatchStepIndices(incoming.step)
   for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
@@ -122,6 +127,7 @@ export function extendMatchState(
       signature,
       hash,
       count: (prev?.count ?? 0) + 1,
+      rejected: (prev?.rejected ?? 0) + Number(piece.rejected),
       continued: Boolean(prev?.continued || consumedContinuation),
       prev
     },
@@ -277,7 +283,8 @@ export function pieceEndsRowLines(piece: GluedPendingPiece, lastLine: string): b
 export function prepareGluedPendingPiece(
   index: number,
   rawText: string,
-  pathPrefixes: readonly string[]
+  pathPrefixes: readonly string[],
+  rejected = false
 ): GluedPendingPiece {
   const continuation = nativeChatContinuationSendText(rawText)
   const literal = normalizeNativeChatUserText(rawText)
@@ -291,6 +298,7 @@ export function prepareGluedPendingPiece(
   const lineSignature = `${(isContinuation ? literalLines : lines).join('\n')}\x1f${prefixKey}`
   return {
     index,
+    rejected,
     text,
     literal,
     lines,

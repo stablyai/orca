@@ -12,6 +12,13 @@ import {
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import {
+  answerAsyncQuestion,
+  isAsyncQuestionPrompt,
+  pendingAsyncQuestionPrompt,
+  restoredAsyncQuestion
+} from './external-conversation-async-questions'
+export { isAsyncQuestionPrompt }
 import { refusalOf } from './external-conversation-chain'
 import {
   callerFor,
@@ -92,7 +99,7 @@ export function pendingChatPrompt(
 ): PendingPrompt | null {
   const item = pendingItem(chat, link)
   if (!item) {
-    return null
+    return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
   const { body } = item
   const promptId = item.itemId
@@ -174,14 +181,18 @@ export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
   answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
-  taking?: (promptId: string) => void
+  taking?: (promptId: string) => void,
+  deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
   const item = work
     ?.actionablePrompts()
     .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)
-  if (!chat || !item) {
+  if (!chat) {
     return refused('prompt_not_pending')
+  }
+  if (!item) {
+    return answerAsyncQuestion(chat, link, answer, taking, deliverMessage)
   }
   taking?.(item.itemId)
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
@@ -221,13 +232,20 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
     pendingPrompt: (link: ExternalConversationLink) => pendingChatPrompt(currentChat(chats), link),
     pendingPrompts: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.actionablePrompts ?? [],
+    openAsyncQuestionId: (sessionId: string) =>
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.awaitsQuestion?.itemId ??
+      restoredAsyncQuestion(currentChat(chats), sessionId)?.itemId ??
+      null,
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    asyncQuestionOpener: (sessionId: string) =>
+      currentChat(chats)?.publishedWork(sessionId)?.asyncQuestionOpener ?? null,
     turnStartedAt: (sessionId: string) => {
       const item = currentChat(chats)?.publishedWork(sessionId)?.activeTurn?.item
       return item ? (readAgentJournalTurn(item.body)?.startedAt ?? item.observedAt) : null
     },
     turnCommand: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.toolCommand,
+    planWrite: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.planWrite,
     turnPlan: async (sessionId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       return (await reads?.latestTaskList()) ?? null

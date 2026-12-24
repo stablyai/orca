@@ -3,7 +3,6 @@ import type {
   OrchestrationFleetWorker
 } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import {
-  ORCHESTRATION_SESSION_WORKERS_LIMIT,
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorker,
   type OrchestrationSessionWorkersResult
@@ -12,6 +11,7 @@ import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orch
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
+import type { DispatchWorkerSelector } from '../../../../orchestration/db/dispatch-context/dispatch-worker-reads'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import {
   prefetchedSessionParties,
@@ -87,19 +87,9 @@ export async function readSessionWorkers(
   session: string,
   options: { connectorOnly?: boolean } & DispatchWorkersReadOptions = {}
 ): Promise<OrchestrationSessionWorker[]> {
-  const db = runtime.getOrchestrationDb()
-  // Every open Dispatch plus the newest history limit; readDispatchWorkers orders them newest first.
-  const ids = db
-    .listDispatchesCreatedByAny(
-      { orcaSessionIds: [session], paneKeys: [] },
-      ORCHESTRATION_SESSION_WORKERS_LIMIT
-    )
-    .map((dispatch) => dispatch.id)
-  return readDispatchWorkers(
+  return readSelectedWorkers(
     runtime,
-    options.connectorOnly
-      ? ids.filter((id) => db.getDispatchContextById(id)?.creator_turn_source === 'connector')
-      : ids,
+    { session, connectorOnly: options.connectorOnly === true },
     options
   )
 }
@@ -113,6 +103,14 @@ export async function readDispatchWorkers(
   if (dispatchIds.length === 0) {
     return []
   }
+  return readSelectedWorkers(runtime, { dispatchIds }, options)
+}
+
+async function readSelectedWorkers(
+  runtime: SessionWorkersRuntime,
+  selector: DispatchWorkerSelector,
+  options: DispatchWorkersReadOptions
+): Promise<OrchestrationSessionWorker[]> {
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
@@ -120,7 +118,7 @@ export async function readDispatchWorkers(
   const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
     db,
     'dispatchWorkerListing',
-    { dispatchIds, now }
+    { ...selector, now }
   )
   if (rows.length === 0) {
     return []
