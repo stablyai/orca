@@ -163,10 +163,8 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
                   'Failed to add folder on this host'
                 )
           )
-        } finally {
-          folderHandoff?.onPendingChange(false)
         }
-      })()
+      })().finally(() => folderHandoff?.onPendingChange(false))
     } else {
       // Reported before closeModal, whose eviction would otherwise settle the waiting add as none.
       const added = addNonGitFolder(folderPath, {
