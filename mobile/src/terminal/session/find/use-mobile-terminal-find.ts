@@ -33,6 +33,12 @@ export function useMobileTerminalFind({
   const searchRef = useRef(0)
   const target = open && available ? activeHandle : null
   const searchKey = target && query ? JSON.stringify([target, query]) : ''
+  // Leaving a search drops its results, so coming back to the same pane and query waits for a fresh count.
+  const [reportedFor, setReportedFor] = useState(searchKey)
+  if (reportedFor !== searchKey) {
+    setReportedFor(searchKey)
+    setReported({ key: '', results: NO_RESULTS })
+  }
 
   useEffect(() => {
     const previous = searchedHandleRef.current
