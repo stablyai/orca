@@ -155,6 +155,26 @@ describe('soft keyboard overlap with the app window', () => {
     expect(reports).toEqual([335, 'hidden'])
   })
 
+  // #75913: the page follows a dragged keyboard natively, so heights wait for the drag to end.
+  it('holds heights during an interactive drag, then gives the last one, and a hide drops it', async () => {
+    const { keyboard, reports } = await observe('ios')
+    emit('keyboardWillShow', frame(289))
+    keyboard.setInteractiveKeyboardDragActive(true)
+    emit('keyboardWillChangeFrame', frame(500))
+    emitNativeInset(124)
+    emit('keyboardWillChangeFrame', frame(289))
+    expect(reports).toEqual([335])
+    keyboard.setInteractiveKeyboardDragActive(false)
+    expect(reports).toEqual([335, 335])
+
+    keyboard.setInteractiveKeyboardDragActive(true)
+    emit('keyboardWillChangeFrame', frame(500))
+    emitNativeInset(0)
+    emit('keyboardWillHide', frame(624))
+    keyboard.setInteractiveKeyboardDragActive(false)
+    expect(reports).toEqual([335, 335, 'hidden'])
+  })
+
   it('keeps the reported Android height', async () => {
     const { keyboard, reports } = await observe('android')
     native.state.shown = frame(645)

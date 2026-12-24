@@ -66,7 +66,7 @@ export function loadTerminalTab(
   }
 }
 
-/** In layout-owner builds, fold duplicate editor tabs within a group into the first tab in strip order, matching dedupeEditorTabsWithinGroups. */
+/** Fold duplicate editor tabs within a group into the first tab in strip order, matching dedupeEditorTabsWithinGroups. */
 export function duplicateEditorTabAliases(entries: readonly Tab[]): Map<string, string> {
   const aliases = new Map<string, string>()
   const kept = new Map<string, string>()

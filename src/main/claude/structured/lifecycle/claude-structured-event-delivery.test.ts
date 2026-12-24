@@ -20,6 +20,7 @@ it('settles a follow-up cancelled by the automatic dead-login Stop as not run', 
       journalPrompts: { markTurnStopped: () => () => {} }
     },
     childWork: { observe: () => {} },
+    schedules: { observe: () => {} },
     backgroundTasks: { observe: () => {} },
     commands: { observe: () => false },
     dispatchSequence: 0,
@@ -66,6 +67,7 @@ it('publishes a mid-chat commands_changed skill straight into the slash menu pic
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: event delivery reads only these fields for command updates.
   const session = {
     childWork: { observe: () => {} },
+    schedules: { observe: () => {} },
     backgroundTasks: { observe: () => {} },
     commands: catalog,
     events: { publish }

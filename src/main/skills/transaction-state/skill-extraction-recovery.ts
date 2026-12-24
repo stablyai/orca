@@ -100,7 +100,13 @@ export async function beginSkillExtractionRecovery(
     ...(wslDistro ? { wslDistro } : {})
   }
   liveOwnerTokens.add(ownerToken)
-  await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
+  try {
+    await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
+  } catch (error) {
+    // The caller gets no journal to finish.
+    liveOwnerTokens.delete(ownerToken)
+    throw error
+  }
   return journal
 }
 

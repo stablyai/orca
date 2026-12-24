@@ -12,16 +12,22 @@ import {
   getTaskRepoProjectKey,
   type TaskRepo
 } from '../../../../src/shared/work-items/task-repo-selection'
-import type { GitHubRepoSources, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
+import type {
+  GitHubRepoSources,
+  GitHubWorkItem,
+  IssueSourcePreference
+} from '../mobile-tasks-provider-detail-types'
 import {
   hostedReposSignature,
   listTaskSourceRepos,
   reconcileRepoSelection
 } from '../repositories/hosted-repo-selection'
 
+type TaskListRepo = TaskRepo & { issueSourcePreference?: IssueSourcePreference }
+
 export type TaskListRepoScope = {
   savedRepoKey: string
-  repos?: readonly TaskRepo[]
+  repos?: readonly TaskListRepo[]
   githubRepoSources?: Readonly<Record<string, GitHubRepoSources>>
 }
 
@@ -30,9 +36,9 @@ function parseSavedRepoIds(savedRepoKey: string): string[] {
 }
 
 function activeGitHubSourceRepos(
-  knownRepos: readonly TaskRepo[],
+  knownRepos: readonly TaskListRepo[],
   savedRepoKey: string
-): TaskRepo[] {
+): TaskListRepo[] {
   const resolvedIds = reconcileRepoSelection(knownRepos, parseSavedRepoIds(savedRepoKey))
   return listTaskSourceRepos(knownRepos, resolvedIds)
 }
@@ -48,37 +54,83 @@ export function activeGitHubListRepoKey(
 }
 
 function repoMatchesGitHubTarget(
-  repo: TaskRepo,
+  repo: TaskListRepo,
   item: GitHubWorkItem,
   itemTargetKey: string | null,
-  mutatedRepo: TaskRepo | undefined,
+  mutatedRepo: TaskListRepo | undefined,
   githubRepoSources: Readonly<Record<string, GitHubRepoSources>> | undefined
 ): boolean {
-  if (repo.id === item.repoId) {
-    return true
-  }
   const sources = githubRepoSources?.[repo.id]
   const activeSource = item.type === 'pr' ? sources?.prs : sources?.issues
   if (activeSource) {
-    return itemTargetKey !== null && githubRepoIdentityKey(activeSource) === itemTargetKey
+    return itemTargetKey !== null
+      ? githubRepoIdentityKey(activeSource) === itemTargetKey
+      : repo.id === item.repoId
   }
   if (itemTargetKey !== null) {
+    const allowUpstream = item.type === 'pr' || repo.issueSourcePreference !== 'origin'
+    const remoteIsUpstream = repo.gitRemoteIdentity?.remoteName === 'upstream'
     const originIdentity = getGitRemoteProviderIdentity(repo)
     if (originIdentity) {
       const originKey = githubRepoIdentityKey(originIdentity)
-      return (
-        originKey === itemTargetKey || repoUpstreamIdentityKey(repo, originKey) === itemTargetKey
-      )
+      if (remoteIsUpstream) {
+        if (
+          originKey === itemTargetKey ||
+          repoUpstreamIdentityKey(repo, originKey) === itemTargetKey
+        ) {
+          return allowUpstream
+        }
+        if (allowUpstream) {
+          return false
+        }
+      } else {
+        return (
+          originKey === itemTargetKey ||
+          (allowUpstream && repoUpstreamIdentityKey(repo, originKey) === itemTargetKey)
+        )
+      }
     }
-    if (
-      repo.upstream?.host &&
-      repo.upstream.owner &&
-      repo.upstream.repo &&
-      githubRepoIdentityKey(repo.upstream) === itemTargetKey
-    ) {
-      return true
+    const canonicalKey = repo.gitRemoteIdentity?.canonicalKey?.trim().toLowerCase()
+    if (canonicalKey && !originIdentity) {
+      const matchesUpstream =
+        Boolean(repo.upstream?.owner && repo.upstream.repo) &&
+        githubRepoIdentityKey({
+          ...repo.upstream!,
+          host: repo.upstream!.host ?? githubHostFromIdentityKey(canonicalKey)
+        }) === itemTargetKey
+      if (remoteIsUpstream) {
+        if (canonicalKey === itemTargetKey || matchesUpstream) {
+          return allowUpstream
+        }
+        if (allowUpstream) {
+          return false
+        }
+      } else {
+        if (canonicalKey === itemTargetKey) {
+          return true
+        }
+        if (matchesUpstream) {
+          return allowUpstream
+        }
+        if (mutatedRepo?.gitRemoteIdentity?.canonicalKey?.trim().toLowerCase() !== canonicalKey) {
+          return false
+        }
+        const canonicalHost = githubHostFromIdentityKey(canonicalKey)
+        const targetHost = githubHostFromIdentityKey(itemTargetKey)
+        if (canonicalHost && targetHost && canonicalHost === targetHost) {
+          return false
+        }
+      }
     }
     if (!repo.gitRemoteIdentity) {
+      if (
+        !allowUpstream &&
+        repo.upstream?.owner &&
+        repo.upstream.repo &&
+        githubRepoIdentityKey(repo.upstream) === itemTargetKey
+      ) {
+        return false
+      }
       const providerIdentity = getProjectProviderIdentity(repo)
       if (providerIdentity) {
         if (githubRepoIdentityKey(providerIdentity) === itemTargetKey) {
@@ -90,6 +142,9 @@ function repoMatchesGitHubTarget(
         }
       }
     }
+  }
+  if (repo.id === item.repoId) {
+    return true
   }
   // Custom-hostname GHES twins without GitHub provider metadata still share a canonical remote identity.
   if (repo.gitRemoteIdentity?.canonicalKey && mutatedRepo?.gitRemoteIdentity?.canonicalKey) {
