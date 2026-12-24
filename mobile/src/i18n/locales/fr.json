@@ -2368,7 +2368,7 @@
       },
       "botFold": {
         "ranTimes": "{{count}} exécutions",
-        "didNotFinish": "Exécutions inachevées : {{count}}",
+        "didNotFinish": "Inachevées : {{count}}",
         "since": "depuis {{time}}",
         "count": "{{count}} mises à jour",
         "memoryUpdated": "Mémoire mise à jour",
