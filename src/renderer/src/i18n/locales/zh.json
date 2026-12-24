@@ -18033,6 +18033,7 @@
           "description": "它将退出 Orca 登录，并且无法再打开你的电脑。",
           "remove": "移除",
           "removedHere": "已从此电脑移除",
+          "signOutUnsaved": "Orca 暂时无法让该手机退出登录，因此它仍可打开你的其他电脑。Orca 会继续尝试，但你退出 Orca 后就会停止。",
           "stillSignedIn": "Orca 暂时无法让该手机退出登录，因此它仍可打开你的其他电脑。Orca 会继续尝试。",
           "pairedDescription": "重新配对之前，它无法连接。",
           "removed": "手机已移除",
@@ -30976,6 +30977,13 @@
       "recent": "最近的链接",
       "clearRecent": "清除",
       "invalid": "请输入不含空格的完整链接，例如 https://example.com 或 myapp://path"
+    },
+    "frame": {
+      "label": "设备边框",
+      "match": "匹配设备",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "无边框"
     }
   },
   "ephemeralVm": {
