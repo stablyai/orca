@@ -103,12 +103,14 @@ const isLarkMessageRecalled = (error: unknown): boolean =>
 
 const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
 
+// 230022 sensitive content; 230025 too long; 230028 failed the company's data-loss audit.
+const REFUSED_WORDS_CODES = new Set([230022, 230025, 230028])
+
 /** Lark's gateway refuses some words (such as `sleep 70` as inline code) with an empty 403; a proxy's has a page. */
 export const isLarkTextRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError &&
-  error.httpStatus === 403 &&
-  error.apiMessage === '' &&
-  CONTENT_PATH.test(error.path)
+  (REFUSED_WORDS_CODES.has(error.code ?? 0) ||
+    (error.httpStatus === 403 && error.apiMessage === '' && CONTENT_PATH.test(error.path)))
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
