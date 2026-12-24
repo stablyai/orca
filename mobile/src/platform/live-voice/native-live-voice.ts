@@ -217,16 +217,16 @@ export function createNativeLiveVoiceServer(active: boolean, dictationBusy: () =
             translate('chat.liveVoice.frame.capture', 'Capture'),
             translate('chat.liveVoice.frame.mic', 'Microphone live · nothing is sent yet')
           )
-          if (owner === call && hasLiveAudio(call.result.state)) {
-            if (
-              capture === 'denied' ||
+          if (
+            owner === call &&
+            hasLiveAudio(call.result.state) &&
+            (capture === 'denied' ||
               capture === 'timeout' ||
               capture === 'cancel' ||
               capture === 'error' ||
-              capture.startsWith('/9j/')
-            ) {
-              return { ...call.result, capture }
-            }
+              capture.startsWith('/9j/'))
+          ) {
+            return { ...call.result, capture }
           }
         } else if (
           params.action === 'cameraSettings' &&
