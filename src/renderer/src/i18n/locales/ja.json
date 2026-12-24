@@ -22796,6 +22796,7 @@
           "deniedUnnamed": "<tool>{{tool}}</tool> が拒否されました"
         },
         "allowForSession": "このセッションで許可",
+        "alwaysAllow": "常に許可",
         "stop": "停止",
         "yes": "はい",
         "no": "いいえ",

@@ -22796,6 +22796,7 @@
           "deniedUnnamed": "<tool>{{tool}}</tool> 거부됨"
         },
         "allowForSession": "이 세션에서 허용",
+        "alwaysAllow": "항상 허용",
         "stop": "중지",
         "yes": "예",
         "no": "아니요",

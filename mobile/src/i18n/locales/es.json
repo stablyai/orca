@@ -1626,6 +1626,7 @@
       "allow": "Permitir",
       "deny": "Denegar",
       "allowForSession": "Permitir en esta sesión",
+      "alwaysAllow": "Permitir siempre",
       "stop": "Detener",
       "yes": "Sí",
       "no": "No",
