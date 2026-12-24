@@ -172,6 +172,38 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
     expect(stopEscalations()).toEqual([])
   })
 
+  it('stays quiet when a clean turn ends on an unanswered question after its notice', () => {
+    const reporter = createReporter()
+    observeChatWorkerWorking(WORKER_SESSION, {
+      getDb: () => db,
+      isWaitingForMail: () => false,
+      notify: () => {}
+    })
+    const { message } = db.createQuestion({
+      runId,
+      dispatchId,
+      askerHandle: WORKER_ADDRESS,
+      question: 'Which branch?'
+    })
+    const notice = db.insertMessage({
+      from: `run:${runId}`,
+      to: `dispatch:${dispatchId}`,
+      subject: 'Re: Question',
+      body: 'Your coordinator stopped without answering your question and has no worker running for it.',
+      type: 'status',
+      threadId: message.id,
+      replyTo: message.id,
+      runId
+    })
+    db.markAsRead([notice.id], { kind: 'session', sessionId: WORKER_SESSION })
+    db.db
+      .prepare('UPDATE question_threads SET told = ? WHERE message_id = ?')
+      .run('unanswered', message.id)
+
+    completeTurn(reporter, 'turn-open-question')
+    expect(stopEscalations()).toEqual([])
+  })
+
   it('still escalates when an open chat worker consumes coordinator mail and finishes without sending an outbound reply', () => {
     const reporter = createReporter()
     sendCoordinatorMail('silent turn')
