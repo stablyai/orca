@@ -4,8 +4,10 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import { readKeptBotHostList, type KeptBotHome, type KeptBotHostList } from './bot-host-kept-lists'
 import type { Bot } from '../../../shared/bot-types'
+import { indexBotHomes, isBotHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import { groupedBy } from '../../../shared/collections/grouped-by'
+import { readKeptBotHostList, type KeptBotHome, type KeptBotHostList } from './bot-host-kept-lists'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function keptHome(workspace: FolderWorkspace): KeptBotHome {
@@ -58,28 +60,53 @@ export function withKeptBotHomes(
   hostIds: readonly ExecutionHostId[],
   bots: readonly Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>[]
 ): readonly FolderWorkspace[] {
-  const held = (id: string, hostId: ExecutionHostId, homes: readonly { id: string }[]): boolean =>
-    homes.some((home) => home.id === id) ||
-    folderWorkspaces.some(
-      (workspace) => workspace.id === id && getRepoExecutionHostId(workspace) === hostId
-    )
-  const missing = hostIds.flatMap((hostId) => {
-    const kept = (readKeptBotHostList(hostId)?.homes ?? []).filter(
-      (home) => !held(home.id, hostId, [])
-    )
-    const shared = sharedBotHostOf(hostId)
-      ? bots
-          .filter((bot) => bot.hostId === hostId && !held(bot.folderWorkspaceId, hostId, kept))
-          .map((bot) => ({
+  const candidates: (BotHomeOwner & { home: KeptBotHome })[] = []
+  let botsByHost: Map<ExecutionHostId, (typeof bots)[number][]> | undefined
+  for (const hostId of hostIds) {
+    const kept = readKeptBotHostList(hostId)?.homes ?? []
+    for (const home of kept) {
+      candidates.push({ hostId, folderWorkspaceId: home.id, home })
+    }
+    if (!sharedBotHostOf(hostId)) {
+      continue
+    }
+
+    botsByHost ??= groupedBy(bots, (bot) => bot.hostId)
+    const known = kept.length ? new Set(kept.map((home) => home.id)) : undefined
+    for (const bot of botsByHost.get(hostId) ?? []) {
+      if (!known?.has(bot.folderWorkspaceId)) {
+        candidates.push({
+          hostId,
+          folderWorkspaceId: bot.folderWorkspaceId,
+          home: {
             id: bot.folderWorkspaceId,
             name: bot.name,
             folderPath: '',
             executionHostId: hostId,
             projectGroupId: '',
             sortOrder: 0
-          }))
-      : []
-    return [...kept, ...shared].map(restoredHome)
-  })
+          }
+        })
+      }
+    }
+  }
+  if (!candidates.length) {
+    return folderWorkspaces
+  }
+
+  // Short lists cost less to scan than to index.
+  const loaded =
+    candidates.length >= 4 && folderWorkspaces.length >= 16
+      ? indexBotHomes(candidates, folderWorkspaces)
+      : undefined
+  const missing: FolderWorkspace[] = []
+  for (const candidate of candidates) {
+    const existing = loaded
+      ? loaded.get(candidate.folderWorkspaceId)?.get(candidate.hostId)
+      : folderWorkspaces.find((workspace) => isBotHome(workspace, candidate))
+    if (!existing) {
+      missing.push(restoredHome(candidate.home))
+    }
+  }
   return missing.length === 0 ? folderWorkspaces : [...folderWorkspaces, ...missing]
 }
