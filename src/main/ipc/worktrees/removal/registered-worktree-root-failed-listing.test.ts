@@ -13,6 +13,7 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
   ...(await importOriginal<typeof WorktreeListReader>()),
   readTranslatedWorktreeGraph: mocks.readGraph
 }))
+import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import {
   invalidateAuthorizedRootsCache,
   rebuildAuthorizedRootsCache,
@@ -88,6 +89,32 @@ describe('authorized worktree roots when the Git listing fails', () => {
     ])
     await expect(resolveRegisteredWorktreePath(laterWorktreePath, store)).resolves.toBe(
       laterWorktreePath
+    )
+  })
+
+  it('keeps the last roots of a project its WSL host took over, and lists it again if it comes back', async () => {
+    const store = fixture()
+    mocks.readGraph.mockResolvedValue([row(repo.path, true), row(worktreePath, false)])
+    await expect(resolveRegisteredWorktreePath(worktreePath, store)).resolves.toBe(worktreePath)
+
+    mocks.readGraph.mockResolvedValue([row(repo.path, true)])
+    const move = await seedRecordedWslMove({
+      kind: 'repo',
+      id: repo.id,
+      displayName: repo.displayName,
+      path: repo.path,
+      distro: 'Ubuntu'
+    })
+    try {
+      await rebuildAuthorizedRootsCache(store)
+      await expect(resolveRegisteredWorktreePath(worktreePath, store)).resolves.toBe(worktreePath)
+    } finally {
+      move.cleanup()
+    }
+
+    await rebuildAuthorizedRootsCache(store)
+    await expect(resolveRegisteredWorktreePath(worktreePath, store)).rejects.toThrow(
+      'Access denied: unknown repository or worktree path'
     )
   })
 

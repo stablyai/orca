@@ -20,6 +20,7 @@ import {
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import { isWslMoveRepoHostOwned } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
 
 type LocalRepoWorktreeListOptions = {
@@ -84,6 +85,15 @@ function assertLocalGitRoute(repo: Repo): void {
   }
 }
 
+// The kept local row of a moved project: its WSL host runs its Git, so reading here only loads wsl.exe.
+function assertNotWslHostOwned(repo: Repo): void {
+  if (isWslMoveRepoHostOwned(repo)) {
+    throw new WorktreeCatalogUnavailableError(
+      `Worktree catalog unavailable for ${repo.path}: the project moved to its WSL host.`
+    )
+  }
+}
+
 async function listRoutedRepoWorktrees(
   repo: Repo,
   options: LocalRepoWorktreeListOptions | undefined,
@@ -96,6 +106,7 @@ async function listRoutedRepoWorktrees(
     return [createFolderWorktree(repo)]
   }
   assertLocalGitRoute(repo)
+  assertNotWslHostOwned(repo)
   const worktrees = hasLocalRepoWorktreeListOptions(options)
     ? await listLocal(repo.path, options)
     : await listLocal(repo.path)

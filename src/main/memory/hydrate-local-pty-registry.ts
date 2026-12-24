@@ -30,6 +30,7 @@ import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-wor
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
+import { isWslMoveRepoHostOwned } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 type HydrationStore = Store
 
@@ -101,7 +102,7 @@ async function hydrateLocalPtyRegistry(
 
   const repoCatalog = getLocalRepoCatalog(store.getRepos())
   const reposById = repoCatalog.byId
-  const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
+  const recordedWorktreeIds = getRecordedWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
   let inventory = await collectSessionInfos(provider, signal)
@@ -119,7 +120,7 @@ async function hydrateLocalPtyRegistry(
         continue
       }
       const repo = reposById.get(parsed.repoId)
-      if (!repo || isFolderRepo(repo)) {
+      if (!repo || isFolderRepo(repo) || isWslMoveRepoHostOwned(repo)) {
         resolvedRepoIds.add(parsed.repoId)
         continue
       }
@@ -211,7 +212,7 @@ async function hydrateLocalPtyRegistry(
       const home = homeOfPersonWorkspace(worktreeId)
       return home !== null && verifiedLocalFolderKeys.has(home)
     }
-    if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
+    if (verifiedLocalFolderKeys.has(worktreeId) || recordedWorktreeIds.has(worktreeId)) {
       return true
     }
     return typeof liveGitWorktreeIdsByKey.get(worktreeIdentityKey(worktreeId)) === 'string'
@@ -239,10 +240,8 @@ function getLocalRepoCatalog(repos: Repo[]): LocalRepoCatalog {
   return { byId, ownerCountById }
 }
 
-function getVerifiedFolderWorktreeIds(
-  store: HydrationStore,
-  repoCatalog: LocalRepoCatalog
-): Set<string> {
+/** Worktrees known from saved metadata: folders have no Git, and a moved project's Git is its WSL host's. */
+function getRecordedWorktreeIds(store: HydrationStore, repoCatalog: LocalRepoCatalog): Set<string> {
   const verified = new Set<string>()
   const metadata = readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID)
   for (const [worktreeId, meta] of Object.entries(metadata)) {
@@ -253,9 +252,10 @@ function getVerifiedFolderWorktreeIds(
       (meta.hostId === undefined && repoCatalog.ownerCountById.get(parsed?.repoId ?? '') === 1)
     if (
       repo &&
-      isFolderRepo(repo) &&
       hasLocalAuthority &&
-      isFolderWorkspaceIdForRepo(repo, worktreeId)
+      (isFolderRepo(repo)
+        ? isFolderWorkspaceIdForRepo(repo, worktreeId)
+        : isWslMoveRepoHostOwned(repo))
     ) {
       verified.add(worktreeId)
     }
