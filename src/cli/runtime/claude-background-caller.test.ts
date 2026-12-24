@@ -1,7 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { resolveOrchestrationTerminalHandle } from '../orchestration/identity/terminal-identity'
 import { dropBorrowedPaneIdentity } from './claude-background-caller'
 import type { RuntimeClient } from './client'
+import { RuntimeClientError } from './connection/types'
+
+afterEach(() => vi.unstubAllEnvs())
 
 const PANE_IDENTITY = {
   ORCA_TERMINAL_HANDLE: 'term_a',
@@ -31,6 +34,14 @@ async function identityAfter(
   return { identity, asked }
 }
 
+function resolveCaller(): Promise<string | undefined> {
+  // The folder's only terminal may be another agent's, so it must not be guessed.
+  const onlyTerminal = { call: async () => ({ result: { handle: 'term_other' } }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: caller resolution uses only call().
+  const client = onlyTerminal as unknown as RuntimeClient
+  return resolveOrchestrationTerminalHandle(new Map(), '/repo', client, 'terminal')
+}
+
 const JOB = { CLAUDE_JOB_DIR: '/home/u/.claude/jobs/1', CLAUDE_CODE_SESSION_ID: 'session-b' }
 
 it('keeps the pane identity unless a Claude background session runs outside that pane', async () => {
@@ -51,12 +62,14 @@ it.each([
 ])('drops the whole inherited identity when %s', async (_case, reply) => {
   vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
   expect((await identityAfter(JOB, reply)).identity).toEqual({})
-  // The folder's only terminal may be another agent's, so it must not be guessed.
-  const onlyTerminal = { call: async () => ({ result: { handle: 'term_other' } }) }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: caller resolution uses only call().
-  const client = onlyTerminal as unknown as RuntimeClient
-  await expect(
-    resolveOrchestrationTerminalHandle(new Map(), '/repo', client, 'terminal')
-  ).rejects.toThrow(/Claude background session/)
-  vi.unstubAllEnvs()
+  await expect(resolveCaller()).rejects.toThrow(/Claude background session/)
+})
+
+it('reports the outage, not a missing identity, when Orca never answered', async () => {
+  vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
+  const outage = new RuntimeClientError('runtime_unavailable', 'Orca is restarting.', {
+    restarting: true
+  })
+  expect((await identityAfter(JOB, () => Promise.reject(outage))).identity).toEqual({})
+  await expect(resolveCaller()).rejects.toBe(outage)
 })

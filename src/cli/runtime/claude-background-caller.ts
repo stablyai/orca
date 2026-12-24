@@ -1,6 +1,7 @@
 import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from './client'
+import { isPaneRemintUnavailableError } from './connection/client-error-code'
 
 const PANE_IDENTITY_ENV = [
   'ORCA_TERMINAL_HANDLE',
@@ -12,10 +13,18 @@ const PANE_IDENTITY_ENV = [
 ] as const
 
 let borrowedPaneIdentityDropped = false
+let unansweredPaneCheck: { error: unknown } | null = null
 
 /** True once this run dropped another pane's identity, so errors can say why the caller is unknown. */
 export function wasBorrowedPaneIdentityDropped(): boolean {
   return borrowedPaneIdentityDropped
+}
+
+/** Rethrows why Orca never said whose pane this is, so an outage does not read as a missing identity. */
+export function throwUnansweredPaneCheck(): void {
+  if (unansweredPaneCheck) {
+    throw unansweredPaneCheck.error
+  }
 }
 
 /** Claude Code's daemon gives every background session the env of the pane that started the daemon
@@ -24,6 +33,7 @@ export async function dropBorrowedPaneIdentity(
   env: NodeJS.ProcessEnv,
   loadLocalClient: () => Promise<Pick<RuntimeClient, 'call'>>
 ): Promise<void> {
+  unansweredPaneCheck = null
   if (!env.CLAUDE_JOB_DIR || readInjectedAgentSessionId(env)) {
     return
   }
@@ -55,8 +65,10 @@ async function isCallersOwnPane(
     )
     // Older hosts ignore the question.
     return result.conversationCameFromPane === true
-  } catch {
-    // Unproven is not own; a command that needs Orca reports the failure itself.
+  } catch (error) {
+    if (!isPaneRemintUnavailableError(error)) {
+      unansweredPaneCheck = { error }
+    }
     return false
   }
 }

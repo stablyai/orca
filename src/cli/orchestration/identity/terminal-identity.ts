@@ -3,7 +3,14 @@ import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { getTerminalHandle } from '../../terminals/terminal-selector'
 import { wasForeignTerminalHandleDropped } from '../../runtime/connection/runtime-source-fence'
-import { wasBorrowedPaneIdentityDropped } from '../../runtime/claude-background-caller'
+import {
+  throwUnansweredPaneCheck,
+  wasBorrowedPaneIdentityDropped
+} from '../../runtime/claude-background-caller'
+import {
+  getClientErrorCode,
+  isPaneRemintUnavailableError
+} from '../../runtime/connection/client-error-code'
 import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
@@ -91,14 +98,6 @@ async function showResolvesTerminalHandle(handle: string, client: RuntimeClient)
   }
 }
 
-function getClientErrorCode(err: unknown): string | undefined {
-  if (!err || typeof err !== 'object') {
-    return undefined
-  }
-  const code = (err as { code?: unknown }).code
-  return typeof code === 'string' ? code : undefined
-}
-
 function isStaleTerminalIdentityError(err: unknown): boolean {
   const code = getClientErrorCode(err)
   return code === 'terminal_handle_stale' || code === 'terminal_gone'
@@ -133,32 +132,8 @@ async function resolveOrchestrationPaneTerminalHandle(
   }
 }
 
-function isPaneRemintUnavailableError(err: unknown): boolean {
-  const code = getClientErrorCode(err)
-  const message = getClientErrorMessage(err)
-  return (
-    code === 'terminal_not_found' ||
-    code === 'terminal_handle_stale' ||
-    code === 'terminal_gone' ||
-    message === 'terminal_not_found' ||
-    message === 'terminal_handle_stale' ||
-    message === 'terminal_gone'
-  )
-}
-
 function isOptionalPaneRemintUnavailableError(err: unknown): boolean {
   return getClientErrorCode(err) === 'runtime_unavailable'
-}
-
-function getClientErrorMessage(err: unknown): string | undefined {
-  if (err instanceof Error) {
-    return err.message
-  }
-  if (!err || typeof err !== 'object') {
-    return undefined
-  }
-  const message = (err as { message?: unknown }).message
-  return typeof message === 'string' ? message : undefined
 }
 
 export function orchestrationCallerLabel(handle: string | undefined): string {
@@ -214,6 +189,7 @@ function structuredSessionRefusal(flagName: 'from' | 'terminal'): RuntimeClientE
 }
 
 export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'from'): never {
+  throwUnansweredPaneCheck()
   // A dropped foreign handle is not an env filter's doing; say which Orca the terminal belongs to.
   if (wasForeignTerminalHandleDropped()) {
     throw new RuntimeClientError(
@@ -229,7 +205,8 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
       'no_active_sender_terminal',
       'This command runs in a Claude background session. Claude Code gives those the Orca variables ' +
         'of the terminal that started its background service, and Orca could not confirm that this ' +
-        `session came from that terminal, so it ignored them. Pass --${flagName} with your own ` +
+        'session came from that terminal, so it ignored them. Orca can confirm this only when ' +
+        `agent status hooks are on. Pass --${flagName} with your own ` +
         "terminal's handle — another pane's handle would act on its mailbox — or run the command " +
         'from a Claude session in an Orca terminal that was not sent to the background.'
     )
