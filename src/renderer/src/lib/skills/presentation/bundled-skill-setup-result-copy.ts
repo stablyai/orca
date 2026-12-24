@@ -8,11 +8,7 @@ import {
   type BundledSkillOutcomeText
 } from '../../../../../shared/skills/bundled/bundled-skill-summary'
 import { collapseHomePath } from '../../../../../shared/skills/bundled/bundled-skill-locations'
-import {
-  leaveReasonText,
-  locationPlaceLabel,
-  skillOutcomeText
-} from '../freshness/skill-plan-op-copy'
+import { leaveReasonText, locationPlaceLabel, skillOutcomeText } from './skill-plan-op-copy'
 import {
   bundledSkillSetupResultHeadline,
   type BundledSkillSetupChanges

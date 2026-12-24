@@ -1,10 +1,10 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { normalizeTerminalLayoutSnapshot } from '../terminal-layout-normalization'
-import { resolveTerminalLayoutActiveLeafId } from '../ownership/terminal-layout-active-leaf'
+} from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { normalizeTerminalLayoutSnapshot } from './terminal-layout-normalization'
+import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf'
 
 export type DetachedTerminalLayoutLeaf = {
   sourceLayout: TerminalLayoutSnapshot
