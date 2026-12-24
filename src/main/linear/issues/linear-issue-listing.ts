@@ -10,6 +10,7 @@ import {
   clampLinearIssueListLimit
 } from '../../../shared/linear/issue-read-limits'
 import { isEmptyLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
+import { chromiumNetError } from '../../network/chromium-net-error'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import {
@@ -63,7 +64,8 @@ function linearWorkspaceError(
     ? 'auth'
     : lower.includes('rate limit') || lower.includes('429')
       ? 'rate_limited'
-      : lower.includes('network') ||
+      : chromiumNetError(error) !== null ||
+          lower.includes('network') ||
           lower.includes('timeout') ||
           lower.includes('fetch failed') ||
           lower.includes('econnreset') ||
@@ -126,7 +128,7 @@ async function readListIssuesPageForState(
     state.canPage = false
     state.error = linearWorkspaceError(state.entry, error)
     if (isAuthError(error)) {
-      clearToken(state.entry.workspace.id)
+      await clearToken(state.entry.workspace.id)
       if (shouldThrowAuthError(workspaceId)) {
         throw new Error(LINEAR_AUTHENTICATION_ERROR)
       }
@@ -251,7 +253,7 @@ export async function listIssues(
       'Linear attribute filters require a concrete workspace; "all" workspaces is not supported.'
     )
   }
-  const entries = getClients(workspaceId, options?.signal)
+  const entries = await getClients(workspaceId, options?.signal)
   if (entries.length === 0) {
     return { items: [] }
   }

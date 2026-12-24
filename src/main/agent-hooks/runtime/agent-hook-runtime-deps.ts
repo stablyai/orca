@@ -1,3 +1,4 @@
+import { agentHookHostSettings } from '../installation/agent-hook-host-settings'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AgentStatusObservedPaneIdentities } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
 import type { AgentHookServer } from '../server/agent-hook-server'
@@ -16,8 +17,19 @@ export function agentHookRuntimeDeps(
     onTerminalProgramStatusFacet: (event) => server.ingestProgramStatusFacet(event),
     onClaudeTerminalEvidence: (paneKey, evidence) =>
       server.observeClaudeTerminalEvidence(paneKey, evidence),
+    getPaneAgentIdentity: (paneKey, savedRecord) => server.paneAgentIdentity(paneKey, savedRecord),
     getAgentStatusSnapshot: () =>
-      server.getStatusSnapshot().filter((entry) => entry.providerSessionOnly !== true),
+      server.getStatusSnapshot().flatMap((row) => {
+        if (row.structuredHost) {
+          return [row]
+        }
+        // Resume-only rows carry identity for recovery, never status.
+        if (row.providerSessionOnly) {
+          return []
+        }
+        const identity = server.paneAgentIdentity(row.paneKey)
+        return identity && !identity.ended ? [identity.status] : []
+      }),
     getAgentStatusSnapshotForPane: (paneKey) => server.getStatusSnapshotForPane(paneKey),
     getPublicAgentStatusSnapshotForPane: (paneKey: string, terminalHandle?: string | null) =>
       server.getPublicStatusSnapshotForPane(paneKey, terminalHandle),
@@ -65,17 +77,27 @@ export function agentHookRuntimeDeps(
       withSavedStatusGroup: (visit) => server.withSavedStructuredStatusGroup(visit),
       publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
       forget: (subject) => server.dropStructuredStatus(subject),
-      publishChildWork: (subject, evidence, provider) =>
-        server.ingestStructuredChildWork(subject, evidence, provider),
+      publishChildWork: (subject, evidence, provider, authority) =>
+        server.ingestStructuredChildWork(subject, evidence, provider, authority),
       readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
       readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-      readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject)
+      readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+      readCommandDetail: (subject, childWorkId) =>
+        server.getStructuredCommandDetail(subject, childWorkId)
     },
     readHookCliWriterObservation: (row) => server.readCliWriterObservation(row),
-    checkHookAgentPresence: (paneKey, exitedSince) =>
-      exitedSince === undefined
-        ? server.checkAgentPresence(paneKey)
-        : server.checkAgentPresenceSince(paneKey, exitedSince),
+    // A command mark retires the pane's launch and proves an agent's exit, on every host.
+    retireAgentHookCompatibilityAuthority: (paneKey, options) =>
+      options?.userEnded !== undefined
+        ? server.noteUserEndedAgent(paneKey, options.userEnded)
+        : server.retireProcessAuthority(paneKey, options),
+    retireUserClosedPaneResume: (paneKey) => server.retireUserClosedPaneResume(paneKey),
+    checkHookAgentPresence: (paneKey, exitedSince, options) =>
+      options?.settleForSleep
+        ? server.settleExitProofForSleep(paneKey)
+        : exitedSince === undefined
+          ? server.checkAgentPresence(paneKey)
+          : server.checkAgentPresenceSince(paneKey, exitedSince),
     reconcileAgentStatusForEndedProcess: (paneKeys, sleep) => {
       const keys = [...paneKeys]
       if (sleep) {
@@ -93,6 +115,8 @@ export function agentHookRuntimeDeps(
     dropAgentStatusForRemovedWorktree: (worktreeId, host) =>
       server.dropStatusEntriesForRemovedWorktree(worktreeId, host),
     buildAgentHookPtyEnv: () =>
-      isAgentStatusHooksEnabled(getSettings()) ? server.buildPtyEnv() : {}
+      isAgentStatusHooksEnabled(agentHookHostSettings(getSettings(), false))
+        ? server.buildPtyEnv()
+        : {}
   } satisfies RuntimeDeps
 }

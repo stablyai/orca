@@ -11,6 +11,11 @@ import {
   buildHostToLocalTabIdMap,
   updateHostSessionTabIdMappings
 } from '../placement/layout-groups'
+import {
+  buildMergedBrowserUnifiedTabMap,
+  resolveMergedActiveBrowserWorkspaceId,
+  resolveMergedVisibleUnifiedTabId
+} from '../tab-projection/mirrored-browser-tab-dedupe'
 
 export function prepareWebSessionTabsSnapshotUnified(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotBrowser>
@@ -27,6 +32,8 @@ export function prepareWebSessionTabsSnapshotUnified(
     mirroredTerminalTabEntries,
     nextTerminalTabs,
     mirroredBrowserTabs,
+    mergedBrowserWorkspaceToMirrored,
+    currentUnifiedTabs,
     mirroredEditorTabs,
     mirroredAgentTabs,
     readyBrowserTabs,
@@ -36,7 +43,10 @@ export function prepareWebSessionTabsSnapshotUnified(
     retainedUnifiedTabs,
     existingViewModeByTabId,
     hostGroupIdByTabId,
-    targetGroupId
+    targetGroupId,
+    mayAdoptInitialHostGroups,
+    directlyOpened,
+    framePublishesDirectChat
   } = base
   const mirroredTerminalUnifiedTabs = mirroredTerminalTabs.map((entry) =>
     buildTerminalUnifiedTab(
@@ -55,6 +65,10 @@ export function prepareWebSessionTabsSnapshotUnified(
     ...mirroredEditorUnifiedTabs,
     ...mirroredAgentUnifiedTabs
   ]
+  // A chat retained from a newer list is not evidence that this frame could have placed any tab.
+  const adoptsInitialHostGroups =
+    mayAdoptInitialHostGroups &&
+    (framePublishesDirectChat || mirroredUnifiedTabs.length > (directlyOpened?.size ?? 0))
   const nextUnifiedTabs =
     retainedUnifiedTabs.length + mirroredUnifiedTabs.length > 0
       ? [...retainedUnifiedTabs, ...mirroredUnifiedTabs]
@@ -138,11 +152,15 @@ export function prepareWebSessionTabsSnapshotUnified(
     // Another runtime's terminals can outlive this frame's own (#31983).
     nextTerminalTabs?.[0]?.id ??
     null
-  const currentActiveBrowserStillExists =
-    state.activeBrowserTabIdByWorktree[worktreeId] &&
-    (nextBrowserTabs ?? []).some((tab) => tab.id === state.activeBrowserTabIdByWorktree[worktreeId])
-      ? state.activeBrowserTabIdByWorktree[worktreeId]
-      : null
+  const mergedBrowserUnifiedTabIds = buildMergedBrowserUnifiedTabMap(
+    currentUnifiedTabs,
+    mergedBrowserWorkspaceToMirrored
+  )
+  const currentActiveBrowserStillExists = resolveMergedActiveBrowserWorkspaceId(
+    state.activeBrowserTabIdByWorktree[worktreeId],
+    mergedBrowserWorkspaceToMirrored,
+    nextBrowserTabs
+  )
   const intentBrowserWorkspaceId =
     honorSnapshotActiveFocus && navigationIntentTab?.type === 'browser'
       ? (intentMirroredBrowser?.workspace.id ?? null)
@@ -169,10 +187,11 @@ export function prepareWebSessionTabsSnapshotUnified(
       ? (activeMirroredEditorFileId ?? mirroredEditorTabs[0]?.file.id)
       : mirroredEditorTabs[0]?.file.id) ??
     null
-  const currentVisibleUnifiedTabId = resolveWebSessionVisibleTabId(
-    state,
-    worktreeId,
-    nextUnifiedTabs ?? []
+  const currentVisibleUnifiedTabId = resolveMergedVisibleUnifiedTabId(
+    resolveWebSessionVisibleTabId(state, worktreeId, nextUnifiedTabs ?? []),
+    () => resolveWebSessionVisibleTabId(state, worktreeId),
+    mergedBrowserUnifiedTabIds,
+    validUnifiedTabIds
   )
   const currentVisibleStructuredTabId =
     currentVisibleUnifiedTabId &&
@@ -239,6 +258,7 @@ export function prepareWebSessionTabsSnapshotUnified(
 
   return {
     ...base,
+    adoptsInitialHostGroups,
     mirroredTerminalUnifiedTabs,
     mirroredBrowserUnifiedTabs,
     mirroredEditorUnifiedTabs,
@@ -277,6 +297,7 @@ export function prepareWebSessionTabsSnapshotUnified(
     intentUnifiedTabId,
     nextActiveUnifiedTabId,
     mirroredUnifiedIds,
+    mergedBrowserUnifiedTabIds,
     hostToLocalTabId
   }
 }

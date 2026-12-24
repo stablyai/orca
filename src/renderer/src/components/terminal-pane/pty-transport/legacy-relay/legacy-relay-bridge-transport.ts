@@ -236,14 +236,14 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
     retryRecovery: () => (bridged() ? false : (inner.retryRecovery?.() ?? false)),
     reopenAfterHostReturned: () => !bridged() && (inner.reopenAfterHostReturned?.() ?? false),
-    setOutputPaused: (paused) => {
+    setOutputPaused: (paused, replayNeeded) => {
       if (!bridged()) {
         return inner.setOutputPaused?.(paused) ?? false
       }
       if (!api) {
         return false
       }
-      api.setOutputPaused({ ptyId, paused })
+      api.setOutputPaused({ ptyId, paused, ...(replayNeeded ? { replayNeeded } : {}) })
       return true
     },
     connect: (options) => {
@@ -272,7 +272,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     },
     sendInput: (data, inputKind) =>
       bridged() ? writeBridged(data) : inner.sendInput(data, inputKind),
-    sendInputImmediate: (data) => (bridged() ? writeBridged(data) : inner.sendInputImmediate(data)),
+    sendInputImmediate: (data, options) =>
+      bridged() ? writeBridged(data) : inner.sendInputImmediate(data, options),
     sendInputAccepted: async (data, inputKind, options) => {
       if (bridged()) {
         return writeBridged(data)

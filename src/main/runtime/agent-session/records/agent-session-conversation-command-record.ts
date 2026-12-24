@@ -3,6 +3,7 @@ import { agentSessionRefusalError } from '../../../../shared/agent-session/failu
 import { createHash } from 'node:crypto'
 import { agentSessionOperationKey } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import type { AgentSessionStoreState } from './agent-session-store-state'
+import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 import type { AgentSessionConversationCommandRecord } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 
 export type AgentSessionConversationClear = {
@@ -16,11 +17,14 @@ export type AgentSessionConversationClear = {
   now: number
 }
 
+/** The provider context id a /clear commits, the same for its replay. */
+export function contextIdForClear(callerKey: string, operationId: string): string {
+  return createHash('sha256').update(agentSessionOperationKey(callerKey, operationId)).digest('hex')
+}
+
 export function providerContextBoundaryForClear(clear: AgentSessionConversationClear) {
   return {
-    operationId: createHash('sha256')
-      .update(agentSessionOperationKey(clear.command.callerKey, clear.command.operationId))
-      .digest('hex'),
+    operationId: contextIdForClear(clear.command.callerKey, clear.command.operationId),
     afterFence: clear.fence,
     clearedAt: clear.now
   }
@@ -38,10 +42,16 @@ export function commitConversationClearRecord(
   if (source.lease.ownerProcess !== null || source.lease.claimStatus !== 'released') {
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
+  const {
+    providerHandoff: _providerHandoff,
+    providerSwitchDivider: _clearedDivider,
+    providerConversationTitle: _clearedProviderTitle,
+    ...kept
+  } = withoutAgentSessionInstructionsKey(source)
   state.records.set(clear.sessionId, {
-    ...(source.conversationNameSource === 'user'
-      ? source
-      : setAgentSessionRecordConversationName(source, null, clear.now)),
+    ...(kept.conversationNameSource === 'user'
+      ? kept
+      : setAgentSessionRecordConversationName(kept, null, clear.now)),
     providerHandleChain: [],
     lease: { ...source.lease, provenHandleLinkId: null },
     conversationCommand: clear.command,

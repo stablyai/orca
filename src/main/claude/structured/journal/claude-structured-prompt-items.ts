@@ -53,12 +53,15 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     kind: 'approval',
     title: prompt.title ?? (planSubject ? 'Review proposed plan' : `Allow ${prompt.toolName}?`),
     ...(prompt.displayName ? { displayName: prompt.displayName } : {}),
+    ...(planSubject || !prompt.toolName ? {} : { toolName: prompt.toolName }),
     ...(prompt.description ? { description: prompt.description } : {}),
     ...(prompt.decisionReason ? { decisionReason: prompt.decisionReason } : {}),
     ...(prompt.blockedPath ? { blockedPath: prompt.blockedPath } : {}),
     ...(prompt.matchedAskRule ? { matchedAskRule: prompt.matchedAskRule } : {}),
     ...(prompt.subject ? { subject: prompt.subject } : {}),
     ...(prompt.personOnly ? { personOnly: true } : {}),
+    // Claude's deny carries a message, so the person's words reach the asking agent as its reason.
+    declineFeedback: true,
     detail: detail || null,
     options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
       ...option
@@ -117,7 +120,9 @@ export function claudeQuestionItems(input: {
             ...(header ? { header } : {}),
             options: questionOptions(question, questionAddress),
             multiSelect: question.multiSelect === true,
-            freeTextQuestionId: questionAddress
+            freeTextQuestionId: questionAddress,
+            // Claude takes answers that leave a question out, as its own question card sends.
+            skippable: true
           }
         ]
       : []
@@ -135,9 +140,7 @@ export function claudeQuestionItems(input: {
       }),
       body: boundJournalPromptBody({
         kind: 'question',
-        question: legacyCompatible
-          ? first.question
-          : `${questions.length} grouped question${questions.length === 1 ? '' : 's'} from Claude`,
+        question: first.question,
         options: legacyCompatible ? first.options : [],
         ...(legacyCompatible ? { freeTextQuestionId: first.freeTextQuestionId } : {}),
         questions,

@@ -3,9 +3,32 @@ import {
   type SharedClientEventsClient
 } from '../../transport/connection/shared-client-events'
 import type { HostSidebarFeedTriggers } from '../../host-screen/sidebar-feed/host-sidebar-feed-connection'
+import {
+  botChangeConcerns,
+  readBotChangeScope,
+  type BotChangeInterest
+} from '../../../../src/shared/bots/bot-change-scope'
+
+// The kinds of change that can move a bot's new-thread count or its threads' links.
+const THREAD_KINDS: BotChangeInterest = { kinds: ['chats', 'threads'] }
+// A worker's change can move whose work its workspace is (`bots.chats.own`), not its threads.
+const WORKER_KINDS: BotChangeInterest = { kinds: ['workers'] }
+
+/** What a host's own botsChanged makes the Bots section re-read. */
+export function botsChangeScopeOf(event: unknown): 'host' | 'host-threads' | 'host-own-work' {
+  const scope = readBotChangeScope(event)
+  return botChangeConcerns(scope, THREAD_KINDS)
+    ? 'host-threads'
+    : botChangeConcerns(scope, WORKER_KINDS)
+      ? 'host-own-work'
+      : 'host'
+}
+
+/** The poll for hosts whose change events cannot be relied on. */
+export const HOST_REFRESH_FALLBACK_MS = 3000
 
 // Keep lifecycle callers independent of RN types.
-type HostAppState = {
+export type HostAppState = {
   currentState: string | null | undefined
   addEventListener: (type: 'change', listener: (state: string) => void) => { remove: () => void }
 }

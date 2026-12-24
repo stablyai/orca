@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   KeyboardLayoutKeyCharacters,
@@ -10,19 +10,23 @@ const HELPER_EXECUTABLE = 'orca-keyboard-layout'
 const HELPER_TIMEOUT_MS = 1000
 const MAX_HELPER_OUTPUT_BYTES = 64 * 1024
 
-let cachedHelperPath: string | null | undefined
+let cachedHelperPath: Promise<string | null> | undefined
+let cached: { snapshot: KeyboardLayoutSnapshot; keyboardType: number } | null = null
+let snapshotEpoch = 0
+let readKeyboardType: (() => number | null) | null = null
 let readInFlight: Promise<KeyboardLayoutSnapshot | null> | null = null
 
-function resolveHelperPath(): string | null {
-  if (cachedHelperPath !== undefined) {
-    return cachedHelperPath
+function resolveHelperPath(): Promise<string | null> {
+  if (cachedHelperPath === undefined) {
+    const candidate = join(dirname(process.execPath), HELPER_EXECUTABLE)
+    cachedHelperPath =
+      process.platform === 'darwin'
+        ? access(candidate).then(
+            () => candidate,
+            () => null
+          )
+        : Promise.resolve(null)
   }
-  if (process.platform !== 'darwin') {
-    cachedHelperPath = null
-    return cachedHelperPath
-  }
-  const candidate = join(dirname(process.execPath), HELPER_EXECUTABLE)
-  cachedHelperPath = existsSync(candidate) ? candidate : null
   return cachedHelperPath
 }
 
@@ -62,17 +66,43 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
   }
 }
 
+export function invalidateMacKeyboardLayoutSnapshot(): void {
+  cached = null
+  snapshotEpoch += 1
+}
+
+/** Allows caching while input-source changes are observed; the characters also depend on the physical keyboard, which has no notification. */
+export function setMacKeyboardLayoutSnapshotCaching(reader: (() => number | null) | null): void {
+  readKeyboardType = reader
+  invalidateMacKeyboardLayoutSnapshot()
+}
+
 export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
-  const helperPath = resolveHelperPath()
-  if (!helperPath) {
-    return Promise.resolve(null)
+  const keyboardType = readKeyboardType?.() ?? null
+  if (cached && cached.keyboardType === keyboardType) {
+    return Promise.resolve(cached.snapshot)
   }
   if (readInFlight) {
     return readInFlight
   }
-  readInFlight = runHelper(helperPath).finally(() => {
-    readInFlight = null
-  })
+  const epoch = snapshotEpoch
+  readInFlight = resolveHelperPath()
+    .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
+    .then((snapshot) => {
+      // A read spanning an input-source or keyboard change may carry the other layout; never cache it.
+      if (
+        snapshot !== null &&
+        keyboardType !== null &&
+        epoch === snapshotEpoch &&
+        readKeyboardType?.() === keyboardType
+      ) {
+        cached = { snapshot, keyboardType }
+      }
+      return snapshot
+    })
+    .finally(() => {
+      readInFlight = null
+    })
   return readInFlight
 }
 

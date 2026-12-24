@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import type { SearchAddon } from '@xterm/addon-search'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import TerminalSearch from './TerminalSearch'
 
 vi.mock('@/i18n/i18n', () => ({
@@ -27,12 +28,14 @@ function createSearchAddon(): { addon: SearchAddon } {
 
 function renderSearch(searchAddon: SearchAddon, query = ''): ReturnType<typeof render> {
   const view = render(
-    <TerminalSearch
-      isOpen
-      onClose={vi.fn()}
-      searchAddon={searchAddon}
-      searchStateRef={{ current: { query: '', caseSensitive: false, regex: false } }}
-    />
+    <TooltipProvider>
+      <TerminalSearch
+        isOpen
+        onClose={vi.fn()}
+        searchAddon={searchAddon}
+        searchStateRef={{ current: { query: '', caseSensitive: false, regex: false } }}
+      />
+    </TooltipProvider>
   )
   if (query) {
     fireEvent.change(view.getByPlaceholderText('Search...'), { target: { value: query } })
@@ -45,18 +48,20 @@ describe('TerminalSearch whole-word matching', () => {
     const { addon } = createSearchAddon()
     const searchStateRef = { current: { query: '', caseSensitive: false, regex: false } }
     const view = render(
-      <TerminalSearch
-        isOpen
-        onClose={vi.fn()}
-        searchAddon={addon}
-        searchStateRef={searchStateRef}
-      />
+      <TooltipProvider>
+        <TerminalSearch
+          isOpen
+          onClose={vi.fn()}
+          searchAddon={addon}
+          searchStateRef={searchStateRef}
+        />
+      </TooltipProvider>
     )
     fireEvent.change(view.getByPlaceholderText('Search...'), { target: { value: 'foo' } })
     await waitFor(() => expect(addon.findNext).toHaveBeenCalled())
     vi.mocked(addon.findNext).mockClear()
 
-    const toggle = view.getByTitle('Match Whole Word')
+    const toggle = view.getByRole('button', { name: 'Match Whole Word' })
     expect(toggle.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(toggle)
 
@@ -82,7 +87,7 @@ describe('TerminalSearch whole-word matching', () => {
     vi.mocked(addon.clearDecorations).mockClear()
     vi.mocked(addon.findNext).mockClear()
 
-    fireEvent.click(view.getByTitle('Match Whole Word'))
+    fireEvent.click(view.getByRole('button', { name: 'Match Whole Word' }))
 
     await waitFor(() => expect(addon.findNext).toHaveBeenCalledTimes(1))
     expect(addon.clearDecorations).toHaveBeenCalledWith()
@@ -98,7 +103,7 @@ describe('TerminalSearch whole-word matching', () => {
     vi.mocked(addon.findNext).mockClear()
     vi.mocked(addon.findPrevious).mockClear()
 
-    const toggle = view.getByTitle('Match Whole Word')
+    const toggle = view.getByRole('button', { name: 'Match Whole Word' })
     fireEvent.keyDown(toggle, { key: 'Enter' })
     fireEvent.keyDown(toggle, { key: 'Enter', shiftKey: true })
     expect(addon.findNext).not.toHaveBeenCalled()

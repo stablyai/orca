@@ -1,5 +1,5 @@
 import { Platform } from 'react-native'
-import { z } from 'zod'
+import * as z from 'zod'
 import type { DeviceCredentialInstalled } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { MobileRelayPairingJournal } from '../pairing/mobile-relay-pairing-journal'
 import {
@@ -8,6 +8,25 @@ import {
   writePairingKeychainItem
 } from './pairing-keychain'
 import { markHostCredentialWrite } from './host-credential-write-revision'
+
+// Serialize bundle writes/deletes/scrubs per host so post-auth token scrubbing cannot overwrite a concurrent resume rotation.
+const bundleMutationQueues = new Map<string, Promise<void>>()
+
+function enqueueBundleMutation<T>(hostId: string, action: () => Promise<T>): Promise<T> {
+  const previous = bundleMutationQueues.get(hostId) ?? Promise.resolve()
+  const run = previous.catch(() => undefined).then(action)
+  const tail = run.then(
+    () => undefined,
+    () => undefined
+  )
+  bundleMutationQueues.set(hostId, tail)
+  void tail.finally(() => {
+    if (bundleMutationQueues.get(hostId) === tail) {
+      bundleMutationQueues.delete(hostId)
+    }
+  })
+  return run
+}
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 const ResumeCredentialSchema = z
@@ -72,10 +91,11 @@ export function promotePairingJournalCredential(args: {
 }
 
 export async function readMobileRelayCredentialBundle(
-  hostId: string
+  hostId: string,
+  signal?: AbortSignal
 ): Promise<MobileRelayCredentialBundle | null> {
   requireNativeSecretStore()
-  const raw = await readPairingKeychainItem(credentialKey(hostId))
+  const raw = await readPairingKeychainItem(credentialKey(hostId), signal)
   if (raw === null) {
     return null
   }
@@ -92,15 +112,39 @@ export async function writeMobileRelayCredentialBundle(
 ): Promise<void> {
   requireNativeSecretStore()
   const validated = MobileRelayCredentialBundleSchema.parse(bundle)
-  markHostCredentialWrite(validated.hostId)
-  await writePairingKeychainItem(credentialKey(validated.hostId), JSON.stringify(validated))
+  await enqueueBundleMutation(validated.hostId, async () => {
+    markHostCredentialWrite(validated.hostId)
+    await writePairingKeychainItem(credentialKey(validated.hostId), JSON.stringify(validated))
+  })
+}
+
+/** Updates only deviceToken against the latest persisted bundle so concurrent resume rotations are never rolled back. */
+export async function scrubMobileRelayBundleDeviceToken(
+  hostId: string,
+  sentinel: string,
+  shouldReplace: (currentToken: string) => boolean
+): Promise<void> {
+  if (Platform.OS === 'web') {
+    return
+  }
+  await enqueueBundleMutation(hostId, async () => {
+    const latest = await readMobileRelayCredentialBundle(hostId)
+    if (!latest || !shouldReplace(latest.deviceToken)) {
+      return
+    }
+    const updated = MobileRelayCredentialBundleSchema.parse({ ...latest, deviceToken: sentinel })
+    markHostCredentialWrite(hostId)
+    await writePairingKeychainItem(credentialKey(hostId), JSON.stringify(updated))
+  })
 }
 
 export async function deleteMobileRelayCredentialBundle(hostId: string): Promise<void> {
   if (Platform.OS === 'web') {
     return
   }
-  await deletePairingKeychainItem(credentialKey(hostId))
+  await enqueueBundleMutation(hostId, async () => {
+    await deletePairingKeychainItem(credentialKey(hostId))
+  })
 }
 
 function requireNativeSecretStore(): void {

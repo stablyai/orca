@@ -1,6 +1,10 @@
 import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import {
+  IdlePtyTeardownRefusal,
+  type PosixIdlePtyGuard
+} from '../../pty/process-retirement/idle-pty-teardown-refusal'
+import {
   IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS,
   SESSION_FORCE_KILL_RETRY_MS
 } from './immediate-kill-reply-budget'
@@ -12,11 +16,13 @@ export type SessionTerminationControllerDeps = {
   sessionId: string
   subprocess: Pick<SubprocessHandle, 'kill' | 'forceKill' | 'signal' | 'dispose'>
   isExited(): boolean
-  releaseProducerPause(opts: { resume: boolean }): void
+  releaseProducerPause(opts: { resume: boolean; reason: 'released' | 'terminating' }): void
 }
 
 export class SessionTerminationController {
   private _isTerminating = false
+  // Termination gave up on a live child: it still reserves the id, but its producer may be paused again.
+  private gaveUp = false
   private killTimer: ReturnType<typeof setTimeout> | null = null
   private forceKillRequest: Promise<void> | null = null
   private subprocessDisposed = false
@@ -32,6 +38,18 @@ export class SessionTerminationController {
     return this._isTerminating
   }
 
+  /** How a stream pause request is answered: terminating blocks it unless termination gave up; no viewer declines it. */
+  streamPauseAnswer(hasViewer: boolean): true | 'terminating' | 'detached' {
+    if (this.blocksProducerPause) {
+      return 'terminating'
+    }
+    return hasViewer || 'detached'
+  }
+
+  private get blocksProducerPause(): boolean {
+    return this._isTerminating && !this.gaveUp
+  }
+
   markPhysicalExit(): void {
     this.physicalExit.markExited()
   }
@@ -40,14 +58,26 @@ export class SessionTerminationController {
     this._isTerminating = false
   }
 
+  /** A refused guarded teardown keeps the child: drop the claim and let its stream owner pause it again. */
+  cancelTermination(): void {
+    if (!this._isTerminating || this.deps.isExited()) {
+      return
+    }
+    const released = this.gaveUp
+    this._isTerminating = false
+    this.gaveUp = false
+    this.cancelForceKillFallback()
+    if (!released) {
+      this.deps.releaseProducerPause({ resume: false, reason: 'released' })
+    }
+  }
+
   /** Claim synchronously before async teardown; false means exited or already claimed. */
   beginTermination(): boolean {
     if (this.deps.isExited() || this._isTerminating) {
       return false
     }
-    this._isTerminating = true
-    // Resume a child blocked on write before snapshotting so it can process termination.
-    this.deps.releaseProducerPause({ resume: true })
+    this.claimProducer()
     return true
   }
 
@@ -80,17 +110,20 @@ export class SessionTerminationController {
   }
 
   async forceKillAndWaitForExit(
-    timeoutMs = IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS
+    timeoutMs = IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS,
+    idleGuard?: PosixIdlePtyGuard
   ): Promise<void> {
     if (this.deps.isExited()) {
       return
     }
-    if (!this._isTerminating) {
-      this._isTerminating = true
-      this.deps.releaseProducerPause({ resume: true })
+    if (!this.blocksProducerPause) {
+      this.claimProducer()
     }
     // Escalate now rather than spend the physical-exit budget waiting for graceful shutdown.
-    await this.requestForceKillWithRetry()
+    await this.requestForceKillWithRetry(idleGuard).catch((error: unknown) => {
+      this.giveUpProducer()
+      throw error
+    })
     try {
       await this.waitForPhysicalExit(timeoutMs)
     } catch (error) {
@@ -125,9 +158,26 @@ export class SessionTerminationController {
     }
   }
 
+  private claimProducer(): void {
+    this._isTerminating = true
+    this.gaveUp = false
+    // Resume a child blocked on write before snapshotting so it can process termination.
+    this.deps.releaseProducerPause({ resume: true, reason: 'terminating' })
+  }
+
+  /** Every force-kill attempt was refused; the child lives on, so its stream owner may pause it again. */
+  private giveUpProducer(): void {
+    if (!this.gaveUp && this._isTerminating && !this.deps.isExited()) {
+      this.gaveUp = true
+      this.deps.releaseProducerPause({ resume: false, reason: 'released' })
+    }
+  }
+
   private resetTerminationAfterSignalFailure(): void {
     this._isTerminating = false
     this.cancelForceKillFallback()
+    // The producer lives on; let its stream owner pause it again.
+    this.deps.releaseProducerPause({ resume: false, reason: 'released' })
   }
 
   private armForceKillFallback(delayMs: number, attemptsRemaining: number): void {
@@ -139,6 +189,8 @@ export class SessionTerminationController {
           // A transient force-kill rejection must not consume the only fallback attempt.
           if (attemptsRemaining > 1) {
             this.armForceKillFallback(SESSION_FORCE_KILL_RETRY_MS, attemptsRemaining - 1)
+          } else {
+            this.giveUpProducer()
           }
         })
       }
@@ -146,12 +198,12 @@ export class SessionTerminationController {
   }
 
   /** Joiners await the in-flight request so their exit budget starts after signals are sent. */
-  private requestForceKill(): Promise<void> {
+  private requestForceKill(idleGuard?: PosixIdlePtyGuard): Promise<void> {
     if (this.deps.isExited()) {
       return Promise.resolve()
     }
     if (!this.forceKillRequest) {
-      const request = this.sendForceKill()
+      const request = this.sendForceKill(idleGuard)
       this.forceKillRequest = request
       // A refused signal releases the claim so a retry can send again.
       request.catch(() => {
@@ -163,17 +215,20 @@ export class SessionTerminationController {
     return this.forceKillRequest
   }
 
-  private async sendForceKill(): Promise<void> {
-    await this.deps.subprocess.forceKill()
+  private async sendForceKill(idleGuard?: PosixIdlePtyGuard): Promise<void> {
+    await (idleGuard ? this.deps.subprocess.forceKill(idleGuard) : this.deps.subprocess.forceKill())
   }
 
-  private async requestForceKillWithRetry(): Promise<void> {
+  private async requestForceKillWithRetry(idleGuard?: PosixIdlePtyGuard): Promise<void> {
     let lastError: unknown
     for (let attempt = 0; attempt < SESSION_FORCE_KILL_MAX_ATTEMPTS; attempt++) {
       try {
-        await this.requestForceKill()
+        await this.requestForceKill(idleGuard)
         return
       } catch (error) {
+        if (error instanceof IdlePtyTeardownRefusal) {
+          throw error
+        }
         lastError = error
       }
       if (attempt + 1 < SESSION_FORCE_KILL_MAX_ATTEMPTS) {

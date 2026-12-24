@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { readNodeFileSyncWithinLimit } from '../../file-content/node-bounded-file-reader'
 import { writeSecureJsonFileWithinLimit } from '../../secure-storage/bounded-secure-json-file'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
@@ -11,16 +12,18 @@ import {
 
 // Older builds never read this file, so result-less write-ahead records cannot break their store parse.
 const EPHEMERAL_VM_WRITE_AHEAD_RUNTIMES_FILE = 'orca-ephemeral-vm-runtimes-write-ahead.json'
-const MAX_WRITE_AHEAD_STORE_FILE_BYTES = 1024 * 1024
+export const MAX_WRITE_AHEAD_STORE_FILE_BYTES = 1024 * 1024
 
 export function getEphemeralVmWriteAheadRuntimeStorePath(userDataPath: string): string {
   return join(userDataPath, EPHEMERAL_VM_WRITE_AHEAD_RUNTIMES_FILE)
 }
 
-const WriteAheadRuntimeStoreSchema = z.object({
-  version: z.literal(1),
-  runtimes: z.array(EphemeralVmRuntimeRecordSchema)
-})
+const WriteAheadRuntimeStoreSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    runtimes: z.array(EphemeralVmRuntimeRecordSchema)
+  })
+)
 
 /** The main file wins: a crash between flipping to running and pruning the sidecar leaves both copies. */
 export function withWriteAheadRuntimes(
@@ -39,6 +42,12 @@ function readWriteAheadRuntimes(userDataPath: string): EphemeralVmRuntimeRecord[
 }
 
 type WriteAheadFileState = 'missing' | 'readable' | 'unreadable'
+
+export function parseWriteAheadRuntimesJson(text: string): EphemeralVmRuntimeRecord[] {
+  return WriteAheadRuntimeStoreSchema.parse(JSON.parse(text)).runtimes.filter(
+    (entry) => !hasEphemeralVmRecipeResult(entry)
+  )
+}
 
 function readWriteAheadFile(path: string): {
   runtimes: EphemeralVmRuntimeRecord[]

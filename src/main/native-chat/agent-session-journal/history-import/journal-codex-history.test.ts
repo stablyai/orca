@@ -23,6 +23,16 @@ import {
 const PARENT = '01a17c7f-6f58-7a73-b87a-a8702ff2da17'
 const CHILD = '01a17c81-30d1-72f0-b84e-002ddfe6fd47'
 const MIDDLE = '01a17c80-30d1-72f0-b84e-002ddfe6fd47'
+const SAMPLE_PATH =
+  '/Users/brennanbenson/orca/workspaces/orca/qa-codex-exec-import-qg/codex-exec-import/run/workspace/codex-exec-import-sample.txt'
+// A standalone Codex add becomes a whole-file hunk so it gets an edit card.
+const SAMPLE_ADD_PATCH = [
+  `diff --git a/${SAMPLE_PATH} b/${SAMPLE_PATH}`,
+  '--- /dev/null',
+  `+++ b/${SAMPLE_PATH}`,
+  '@@ -0,0 +1,1 @@',
+  '+before'
+].join('\n')
 let root: string
 beforeEach(async () => {
   const account = await mkdtemp(join(tmpdir(), 'orca-codex-lineage-'))
@@ -84,6 +94,47 @@ it.each(['active', 'archive', 'compressed'] as const)(
     ])
   }
 )
+
+it('imports a compressed ancestor with a large Codex compaction record', async () => {
+  const parent = await writeCodexHistoryFixture(root, PARENT, ['before'])
+  // Codex writes this key order; the payload exceeds the 16 MiB record limit.
+  const compaction = `${JSON.stringify({
+    timestamp: '2026-10-27T00:00:00.000Z',
+    ordinal: parent.position.end_ordinal_exclusive,
+    type: 'compacted',
+    payload: {
+      message: 'summary',
+      replacement_history: [
+        {
+          type: 'message',
+          role: 'user',
+          content: [{ type: 'input_text', text: 'a'.repeat(16 * 1024 * 1024) }]
+        }
+      ]
+    }
+  })}\n`
+  await appendFile(parent.filePath, compaction)
+  const archived = join(dirname(root), 'archived_sessions', `${basename(parent.filePath)}.zst`)
+  await writeFile(archived, zstdCompressSync(await readFile(parent.filePath)))
+  await rm(parent.filePath)
+
+  const child = await writeCodexHistoryFixture(root, CHILD, ['after'], {
+    ...parent.position,
+    end_ordinal_exclusive: parent.position.end_ordinal_exclusive + 1,
+    end_byte_offset: parent.position.end_byte_offset + Buffer.byteLength(compaction)
+  })
+
+  const result = await prepareLegacyTranscriptImport(request(child.filePath))
+  expect(result).toMatchObject({
+    ok: true,
+    items: [
+      { body: { blocks: [{ text: 'before' }] } },
+      { body: { blocks: [{ text: 'before answer' }] } },
+      { body: { blocks: [{ text: 'after' }] } },
+      { body: { blocks: [{ text: 'after answer' }] } }
+    ]
+  })
+})
 
 it('revises an inherited turn without inheriting segment proof (source-derived contract)', async () => {
   const source = await recordedCodexRollout('b')
@@ -289,14 +340,14 @@ it('imports recorded patch revisions and parsed read through canonical bodies', 
   }
   const patches = result.items.filter((row) => row.body.kind === 'diff')
   expect(patches.map((row) => row.body.kind === 'diff' && row.body.patch.head)).toEqual([
-    'before\n',
+    SAMPLE_ADD_PATCH,
     '@@ -1 +1 @@\n-before\n+after\n'
   ])
   expect(result.items.find((row) => row.body.kind === 'tool-call')?.body).toMatchObject({
     name: 'read',
     state: 'completed',
     input: {
-      path: '/Users/brennanbenson/orca/workspaces/orca/qa-codex-exec-import-qg/codex-exec-import/run/workspace/codex-exec-import-sample.txt'
+      path: SAMPLE_PATH
     },
     output: { head: 'after\n' }
   })
@@ -618,7 +669,7 @@ it('does not regain first-terminal proof after eviction, replay or a new task st
     }
   }
   expect(collect([patchStart, patch, patchStart]).map((row) => row.body)).toMatchObject([
-    { kind: 'diff', patch: { head: 'before\n' } }
+    { kind: 'diff', patch: { head: SAMPLE_ADD_PATCH } }
   ])
   const missingTime = { ...closure, payload: { ...closure.payload, started_at_ms: undefined } }
   expect(project([...source.slice(0, -1), missingTime])).toMatchObject({

@@ -1,26 +1,32 @@
-import { deleteBranchOfUnregisteredWorktree } from '../../git/worktrees/removal/worktree-removal'
 import {
+  CheckoutIdentityRefusal,
   isRecordedCheckout,
-  registeredRemovalCheckout,
-  isUnregisteredRemovalLeftover
+  isUnregisteredRemovalLeftover,
+  registeredRemovalCheckout
 } from './worktree-removal-leftover'
+import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
 import type { WorktreeRemovalFailure, WorktreeRemovalRecord } from './worktree-removal-records'
 import { worktreeCheckoutExists } from './worktree-removal-table'
 
-/** Retain failures for the same checkout without cleaning up its live Git ownership. */
+/** Keep retryable state for moved-aside trash, already-gone folders, still-registered checkouts, and unregistered leftovers left by Git. */
 export async function failureLeftByGit(
   record: WorktreeRemovalRecord,
-  error: unknown,
-  cleanupPushTargetRemote: (() => Promise<void>) | undefined
+  error: unknown
 ): Promise<WorktreeRemovalFailure | undefined> {
   const message = error instanceof Error ? error.message : String(error)
   const failure = {
     message: message.replace(
-      / Close (?:that program|any program using it) and delete again\.$/,
+      /(?:, then| and) delete again\.$/,
       () =>
-        ` Close any program using it, then retry deletion. If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
+        `, then retry deletion. If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
     ),
     failedAt: Date.now()
+  }
+  if (record.trashPath) {
+    return failure
+  }
+  if (error instanceof CheckoutIdentityRefusal) {
+    return undefined
   }
   if (!(await worktreeCheckoutExists(record.worktreePath))) {
     return failure
@@ -30,35 +36,31 @@ export async function failureLeftByGit(
     if (registered) {
       return isRecordedCheckout(registered, record) ? { ...failure, message } : undefined
     }
-    if (!(await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))) {
+    const root = await readCheckoutRootState(record.worktreePath)
+    if (root.kind === 'absent') {
+      return failure
+    }
+    if (root.kind !== 'directory') {
       return undefined
     }
-  } catch (error) {
-    console.warn(`[worktrees] could not inspect failed removal of ${record.worktreePath}`, error)
-    return failure
-  }
-  await finishGitSideOfFailedRemoval(record, cleanupPushTargetRemote)
-  return failure
-}
-
-/** Finish branch/remote cleanup; the failed record retains the folder for the user to remove. */
-async function finishGitSideOfFailedRemoval(
-  record: WorktreeRemovalRecord,
-  cleanupPushTargetRemote: (() => Promise<void>) | undefined
-): Promise<void> {
-  try {
-    // Repo-wide prune could unregister unrelated checkouts on temporarily unmounted drives.
-    await deleteBranchOfUnregisteredWorktree(
-      record.repoPath,
-      record.worktreePath,
-      record.deleteBranch && record.branch ? { name: record.branch, head: record.head } : null
+    const marker = await readCheckoutMarkerState(record.worktreePath)
+    if (marker.kind === 'absent') {
+      return failure
+    }
+    if (
+      marker.kind === 'file' &&
+      Boolean(record.gitdir) &&
+      marker.identity === record.gitdir &&
+      (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))
+    ) {
+      return failure
+    }
+    return undefined
+  } catch (inspectError) {
+    console.warn(
+      `[worktrees] could not inspect failed removal of ${record.worktreePath}`,
+      inspectError
     )
-  } catch (error) {
-    console.warn(`[worktrees] could not delete the branch of ${record.worktreePath}`, error)
-  }
-  try {
-    await cleanupPushTargetRemote?.()
-  } catch (error) {
-    console.warn(`[worktrees] could not clean up the push target of ${record.worktreePath}`, error)
+    return undefined
   }
 }

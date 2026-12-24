@@ -22,6 +22,8 @@ export const getTerminalDarkThemeSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    // The divider row follows the Theme mode target, so a light-target editor shows only the light one.
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate('auto.components.settings.terminal.search.88f3d1cec0', 'Dark divider color'),
     description: translate(
       'auto.components.settings.terminal.search.9c32726f47',
@@ -174,7 +176,7 @@ export const getClaudeCodeThemeSyncSearchEntry = createLocalizedCatalog(() => [
     ),
     description: translate(
       'components.settings.terminal.claudeCodeThemeSync.description',
-      'Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.'
+      'Sync Claude Code colors across this computer, even outside Orca. Turn off to restore the previous theme. Choosing a theme in Claude Code stops syncing.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme'),

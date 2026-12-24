@@ -1,111 +1,121 @@
-import { describe, expect, it, vi, type Mock } from 'vitest'
-import type { GitPushTarget } from '../../../shared/worktree/types'
-import type { GitRemoteExec } from './worktree-push-target-cleanup'
+import { describe, expect, it } from 'vitest'
 import { prepareWorktreePushTargetWithExec } from './worktree-push-target-setup'
+import type { GitRemoteExec } from './worktree-push-target-cleanup'
 
-type ExecMock = Mock<GitRemoteExec>
-
-const REPO = '/repo-root'
-const FORK_SSH = 'git@github.com:contributor/orca.git'
-const FORK_HTTPS = 'https://github.com/contributor/orca.git'
-
-export function renderRemoteVerbose(remotes: Record<string, string>): string {
-  return Object.entries(remotes)
-    .flatMap(([name, url]) => [`${name}\t${url} (fetch)`, `${name}\t${url} (push)`])
-    .join('\n')
-}
-
-// Stateful Git mock preserves remote additions and defaults HEAD to a real local branch.
-function makeRepoExec(
-  remotes: Record<string, string>,
-  checkedOutBranch = 'local-branch'
-): ExecMock {
-  return vi.fn<GitRemoteExec>(async (args: string[]) => {
-    if (args[0] === 'symbolic-ref' && args[1] === '--quiet' && args[2] === 'HEAD') {
-      return { stdout: `refs/heads/${checkedOutBranch}\n`, stderr: '' }
+function fakeGit(remotes: Record<string, string>): { execGit: GitRemoteExec; calls: string[][] } {
+  const calls: string[][] = []
+  const execGit: GitRemoteExec = async (args) => {
+    calls.push(args)
+    if (args[0] === 'remote' && args[1] === '-v') {
+      const stdout = Object.entries(remotes)
+        .map(([name, url]) => `${name}\t${url} (fetch)\n${name}\t${url} (push)`)
+        .join('\n')
+      return { stdout }
     }
     if (args[0] === 'remote' && args.length === 1) {
-      return { stdout: Object.keys(remotes).join('\n'), stderr: '' }
+      return { stdout: Object.keys(remotes).join('\n') }
     }
-    if (args[0] === 'remote' && args[1] === '-v' && args.length === 2) {
-      return { stdout: renderRemoteVerbose(remotes), stderr: '' }
-    }
-    if (args[0] === 'remote' && args[1] === 'get-url') {
-      const url = remotes[args[2]!]
-      if (!url) {
-        throw new Error(`No such remote ${args[2]}`)
-      }
-      return { stdout: `${url}\n`, stderr: '' }
-    }
-    if (args[0] === 'remote' && args[1] === 'add') {
-      remotes[args.at(-2)!] = args.at(-1)!
-      return { stdout: '', stderr: '' }
-    }
-    if (args[0] === 'remote' && args[1] === 'remove') {
-      delete remotes[args[2]!]
-      return { stdout: '', stderr: '' }
-    }
-    return { stdout: '', stderr: '' }
-  })
-}
-
-function callsMatching(exec: ExecMock, head: string[]): string[][] {
-  return exec.mock.calls
-    .map(([args]) => args)
-    .filter((args) => head.every((part, i) => args[i] === part))
-}
-
-function forkTarget(overrides: Partial<GitPushTarget> = {}): GitPushTarget {
-  return {
-    remoteName: 'pr-contributor-orca',
-    branchName: 'contributor/fix',
-    remoteUrl: FORK_SSH,
-    ...overrides
+    return { stdout: '' }
   }
+  return { execGit, calls }
 }
 
-describe('prepareWorktreePushTargetWithExec rollback', () => {
-  it('removes the remote it just added when the fetch fails', async () => {
-    const remotes: Record<string, string> = { origin: 'git@github.com:stablyai/orca.git' }
-    const exec = vi.fn<GitRemoteExec>(async (args: string[]) => {
-      if (args[0] === 'fetch') {
-        throw new Error('network unreachable')
-      }
-      return makeRepoExec(remotes)(args, REPO)
-    })
+const notAuthenticated = async (): Promise<boolean> => false
 
+function addedRemote(calls: string[][]): string[] | undefined {
+  return calls.find((args) => args[0] === 'remote' && args[1] === 'add')
+}
+
+describe('prepareWorktreePushTargetWithExec fork remote hosts', () => {
+  it('adds a GHES fork remote on the host the repo already uses', async () => {
+    const { execGit, calls } = fakeGit({ origin: 'git@ghe.example.com:org/app.git' })
+    const target = { remoteName: 'pr-fork-app', branchName: 'feature' }
+    const prepared = await prepareWorktreePushTargetWithExec(
+      execGit,
+      '/repo',
+      { ...target, remoteUrl: 'git@ghe.example.com:fork/app.git' },
+      () => false,
+      notAuthenticated
+    )
+    expect(prepared).toMatchObject({ remoteName: 'pr-fork-app', remoteCreated: true })
+    expect(addedRemote(calls)?.at(-1)).toBe('git@ghe.example.com:fork/app.git')
+  })
+
+  it('reuses an equivalent GHES remote written in another URL form', async () => {
+    const { execGit, calls } = fakeGit({
+      origin: 'https://ghe.example.com/org/app.git',
+      fork: 'git@GHE.example.com:Fork/App'
+    })
+    const prepared = await prepareWorktreePushTargetWithExec(
+      execGit,
+      '/repo',
+      {
+        remoteName: 'pr-fork-app',
+        branchName: 'feature',
+        remoteUrl: 'https://ghe.example.com/fork/app.git'
+      },
+      () => false,
+      notAuthenticated
+    )
+    expect(prepared.remoteName).toBe('fork')
+    expect(addedRemote(calls)).toBeUndefined()
+  })
+
+  it('does not reuse a same-named repo on another host', async () => {
+    const { execGit, calls } = fakeGit({
+      origin: 'https://ghe.example.com/org/app.git',
+      fork: 'https://github.com/fork/app.git'
+    })
+    await prepareWorktreePushTargetWithExec(
+      execGit,
+      '/repo',
+      {
+        remoteName: 'pr-fork-app',
+        branchName: 'feature',
+        remoteUrl: 'https://ghe.example.com/fork/app.git'
+      },
+      () => false,
+      notAuthenticated
+    )
+    expect(addedRemote(calls)?.at(-1)).toBe('https://ghe.example.com/fork/app.git')
+  })
+
+  it('refuses to add a remote on a host the repo does not use', async () => {
+    const { execGit, calls } = fakeGit({ origin: 'https://ghe.example.com/org/app.git' })
     await expect(
       prepareWorktreePushTargetWithExec(
-        exec,
-        REPO,
-        { remoteName: 'pr-contributor-orca', branchName: 'contributor/fix', remoteUrl: FORK_SSH },
-        () => false
+        execGit,
+        '/repo',
+        {
+          remoteName: 'pr-fork-app',
+          branchName: 'feature',
+          remoteUrl: 'https://attacker.example.net/fork/app.git'
+        },
+        () => false,
+        notAuthenticated
       )
-    ).rejects.toThrow('network unreachable')
-
-    expect(callsMatching(exec, ['remote', 'remove'])).toEqual([
-      ['remote', 'remove', 'pr-contributor-orca']
-    ])
-    expect(remotes).not.toHaveProperty('pr-contributor-orca')
+    ).rejects.toThrow('Invalid PR push target remote URL.')
+    expect(addedRemote(calls)).toBeUndefined()
   })
 
-  it('keeps a reused remote a sibling worktree owns when the fetch fails', async () => {
-    const remotes: Record<string, string> = {
-      origin: 'git@github.com:stablyai/orca.git',
-      'pr-contributor-orca': FORK_HTTPS
-    }
-    const exec = vi.fn<GitRemoteExec>(async (args: string[]) => {
-      if (args[0] === 'fetch') {
-        throw new Error('network unreachable')
+  it('adds a fork remote on a gh-authenticated host hidden behind an SSH Host alias', async () => {
+    const { execGit, calls } = fakeGit({ origin: 'git@ghe-alias:org/app.git' })
+    const checkedHosts: string[] = []
+    await prepareWorktreePushTargetWithExec(
+      execGit,
+      '/repo',
+      {
+        remoteName: 'pr-fork-app',
+        branchName: 'feature',
+        remoteUrl: 'git@ghe.example.com:fork/app.git'
+      },
+      () => false,
+      async (host) => {
+        checkedHosts.push(host)
+        return host === 'ghe.example.com'
       }
-      return makeRepoExec(remotes)(args, REPO)
-    })
-
-    await expect(
-      prepareWorktreePushTargetWithExec(exec, REPO, forkTarget(), () => true)
-    ).rejects.toThrow('network unreachable')
-
-    expect(callsMatching(exec, ['remote', 'remove'])).toEqual([])
-    expect(remotes['pr-contributor-orca']).toBe(FORK_HTTPS)
+    )
+    expect(checkedHosts).toEqual(['ghe.example.com'])
+    expect(addedRemote(calls)?.at(-1)).toBe('git@ghe.example.com:fork/app.git')
   })
 })

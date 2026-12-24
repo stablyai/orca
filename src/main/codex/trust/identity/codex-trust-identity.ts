@@ -34,6 +34,7 @@ function matcherPatternForEvent(
     case 'pre_compact':
     case 'post_compact':
     case 'session_start':
+    case 'session_end':
     case 'subagent_start':
     case 'subagent_stop':
       return matcher
@@ -45,7 +46,7 @@ export function normalizeCodexHookTimeoutSec(
   eventLabel: CodexEventLabel,
   timeoutSec: number | undefined
 ): number {
-  if (eventLabel === 'interrupt') {
+  if (eventLabel === 'interrupt' || eventLabel === 'session_end') {
     return Math.min(3, Math.max(1, timeoutSec ?? 1))
   }
   return Math.max(1, timeoutSec ?? 600)
@@ -78,21 +79,28 @@ export function computeCodexTrustKey(entry: CodexTrustEntry): string {
 }
 
 export function getExplicitHomeCodexHookSourcePath(sourcePath: string): string {
-  if (process.platform !== 'win32' && isUnambiguousWindowsPath(sourcePath)) {
-    return observeResolvedFilePath(
-      'trust-source',
-      sourcePath,
-      normalizeCodexTrustSourcePath(sourcePath)
-    )
-  }
   // Match discovery: resolve the home while keeping the hooks.json leaf logical.
   return observeResolvedFilePath(
     'trust-source',
     sourcePath,
-    normalizeCodexTrustSourcePath(
-      join(resolveThroughExistingAncestor(dirname(sourcePath)), basename(sourcePath))
+    getResolvedHomeCodexHookSourcePath(sourcePath, () =>
+      resolveThroughExistingAncestor(dirname(sourcePath))
     )
   )
+}
+
+/** A home directory as spelled and with symlinks resolved, read once before a pure merge. */
+export type ResolvedCodexHome = { path: string; realPath: string }
+
+/** The hook-trust source path Codex records for a file directly inside a home. */
+export function getResolvedHomeCodexHookSourcePath(
+  sourcePath: string,
+  getRealHomePath: () => string
+): string {
+  if (process.platform !== 'win32' && isUnambiguousWindowsPath(sourcePath)) {
+    return normalizeCodexTrustSourcePath(sourcePath)
+  }
+  return normalizeCodexTrustSourcePath(join(getRealHomePath(), basename(sourcePath)))
 }
 
 // Resolve ancestor symlinks even when the home does not exist yet.
@@ -237,6 +245,7 @@ function isCodexEventLabel(value: string): value is CodexEventLabel {
     value === 'pre_compact' ||
     value === 'post_compact' ||
     value === 'session_start' ||
+    value === 'session_end' ||
     value === 'user_prompt_submit' ||
     value === 'subagent_start' ||
     value === 'subagent_stop' ||

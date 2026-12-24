@@ -21,6 +21,7 @@ import { isDetectedWorktreeListResult } from './detected-worktree-provider-reque
 import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-removal-memory'
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 export function appendMissingWorktreesForHost<
   T extends { id: string; hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
@@ -154,7 +155,7 @@ export async function runKnownSshWorktreeFetch(
     return {
       ...(worktreesChanged
         ? {
-            worktreesByRepo: { ...state.worktreesByRepo, [repoId]: worktrees },
+            worktreesByRepo: replaceRecordEntries(state.worktreesByRepo, [[repoId, worktrees]]),
             sortEpoch: state.sortEpoch + 1
           }
         : {}),

@@ -4,7 +4,10 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { randomUUID } from 'node:crypto'
-import { narrowStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import {
+  narrowStructuredLaunchSeedOptions,
+  structuredLaunchModelSeedOptions
+} from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -13,16 +16,23 @@ import {
 } from '../../../../agent-launch/agent-launch-surface-factories'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { RpcContext } from '../../core'
+import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
+import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
+import type { HostLaunchContext } from './agent-launch-host-context'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
-import { structuredAgentRuntimeMetadata } from '../../../agent-session/installation/structured-agent-runtime-metadata'
+import { expectCreatorToReadPromptSuggestions } from '../structured-sessions/creation/structured-agent-session-creator-reads'
+import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
@@ -37,7 +47,7 @@ import {
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
-  context: RpcContext,
+  context: HostLaunchContext,
   attachOperationId?: string,
   operationCallerKey?: string,
   // True when the launch shows its surface to the paired caller itself rather than to everyone.
@@ -48,6 +58,7 @@ export function agentLaunchSurfaceFactory(
 ): AgentLaunchSurfaceFactory {
   const movesHostWindow = agentLaunchMovesHostWindow(context)
   const { early: earlyTab, presentation } = view
+  const assertActive = context.agentLaunchPolicy?.assertActive
   return {
     createStructuredSession: async ({
       worktreeId,
@@ -61,13 +72,24 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
-      const definition = structuredAgentRuntimeMetadata(agent)?.definition
-      const supported = Object.fromEntries(
-        Object.entries(narrowStructuredLaunchSeedOptions(options) ?? {}).filter(([key]) =>
-          definition?.restingOptions.acceptsKey(key)
-        )
+      const supported = supportedStructuredSeedOptions(
+        agent,
+        narrowStructuredLaunchSeedOptions(options)
       )
-      const seeded = chatOptions ?? (Object.keys(supported).length > 0 ? supported : undefined)
+      const seeded =
+        chatOptions ??
+        (supported.model
+          ? supportedStructuredSeedOptions(
+              agent,
+              structuredLaunchModelSeedOptions(
+                context.runtime.requireStore().getSettings(),
+                agent,
+                { ...supported, model: supported.model }
+              )
+            )
+          : Object.keys(supported).length > 0
+            ? supported
+            : undefined)
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||
@@ -78,7 +100,12 @@ export function agentLaunchSurfaceFactory(
         runtime: context.runtime,
         ensureHost: async () => {
           await context.runtime.ensureStructuredAgentSessionHost()
-          return requireInstalledHost()
+          const host = requireInstalledHost()
+          // An older client's create starts the agent itself, with no step between admission and launch.
+          if (!atRest && isPersonRpcCaller(context)) {
+            expectCreatorToReadPromptSuggestions(host, { sessionId, agent })
+          }
+          return host
         },
         caller: operationCallerKey
           ? { callerKey: operationCallerKey }
@@ -93,11 +120,20 @@ export function agentLaunchSurfaceFactory(
         },
         worktree: `id:${worktreeId}`,
         agent,
-        ...(chatOptions?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+        person: callerTabPerson(context.callerScope),
+        stampsActsFor: true,
+        author: chatAuthorOf(context.callerScope),
+        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
+        ...(firstMessage && isPersonRpcCaller(context)
+          ? {
+              beforeFirstMessage: () =>
+                expectCreatorToReadPromptSuggestions(requireInstalledHost(), { sessionId, agent })
+            }
+          : {}),
         ...(signal ? { signal } : {}),
         activate:
           !callerPresentsSurface &&
@@ -125,32 +161,43 @@ export function agentLaunchSurfaceFactory(
       worktreeId,
       agent,
       startupPrompt,
+      startupDraft,
       agentArgs,
       cwd,
       launchSource,
       paneKey,
       options,
       viewMode,
-      accountEnv
+      accountEnv,
+      signal
     }) => {
+      assertActive?.()
       const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const sessionOptions = toTerminalSessionOptionValues(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
+      // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
+      const commandPrompt = context.agentLaunchPolicy?.deliverTerminalPromptAfterStart
+        ? undefined
+        : startupPrompt
       let promptRodeLaunchCommand = false
       const hasEarlyTab = earlyTab !== null
       if (earlyTab?.closedByUser()) {
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
+      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
+        ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,
+        ...(signal ? { signal } : {}),
         // Let the runtime build the configured launcher: agent ids are not commands (cursor uses cursor-agent).
         startupAgent: agent,
         terminalImageViewerSupported: terminalImageViewerSupported(context),
         // The runtime reports typed-line prompt carry; paste only when the command did not carry it.
-        ...(startupPrompt
+        ...(commandPrompt
           ? {
-              startupPrompt,
+              startupPrompt: commandPrompt,
               onStartupPromptCarry: (carried: boolean) => {
                 promptRodeLaunchCommand = carried
               }
@@ -160,6 +207,7 @@ export function agentLaunchSurfaceFactory(
         ...(cwd ? { cwd } : {}),
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
+        ...(sessionOptions ? { sessionOptions } : {}),
         // A live reserved pane would be attached, not launched into, so the runtime refuses it.
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),
@@ -185,6 +233,9 @@ export function agentLaunchSurfaceFactory(
         await context.runtime.closeTerminal(terminal.handle).catch(() => {})
         throw new AgentLaunchTabClosedError()
       }
+      if (startupDraft && typeof context.runtime.deliverStartupDraft === 'function') {
+        context.runtime.deliverStartupDraft(terminal.handle, { agent, content: startupDraft })
+      }
       return {
         handle: terminal.handle,
         terminalCreation: terminal,
@@ -207,12 +258,19 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const { runtime } = context
+      assertActive?.()
+      const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (freshLaunch && typeof runtime.deliverStartupFollowup === 'function') {
+      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
         return runtime.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },
-          { agentLaunch: true, terminalCreation, ...(signal ? { signal } : {}) }
+          {
+            agentLaunch: true,
+            terminalCreation,
+            ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),
+            ...(signal ? { signal } : {})
+          }
         )
       }
       return deliverTerminalAgentLaunchPrompt({
@@ -222,6 +280,7 @@ export function agentLaunchSurfaceFactory(
         freshLaunch,
         terminalCreation,
         text: prompt.text,
+        ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),
         ...(signal ? { signal } : {})
       })
     }

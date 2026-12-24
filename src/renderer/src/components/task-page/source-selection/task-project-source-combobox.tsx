@@ -10,7 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '../../host-picker/project-host-count-label'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TaskProjectPickerGroup } from '../task-page-default-repo-selection'
+import type { TaskProjectPickerGroup } from '../../../../../shared/work-items/task-repo-selection'
 import {
   getSelectedTaskProjectSource,
   hasMultipleTaskProjectHosts,
@@ -62,7 +62,7 @@ function renderTriggerLabel(
         <RepoBadgeLabel
           name={first.repo.displayName}
           color={first.repo.badgeColor}
-          badgeClassName="size-1.5"
+          repo={first.repo}
         />
       ) : null}
       {second ? <span className="text-muted-foreground">, {second.repo.displayName}</span> : null}
@@ -101,6 +101,11 @@ export default function TaskProjectSourceCombobox({
   triggerClassName
 }: TaskProjectSourceComboboxProps): React.JSX.Element {
   const t = useTranslate()
+  const projectsLabel = t('auto.components.TaskPage.727069bee5', 'Projects')
+  const searchLabel = t(
+    'auto.components.task.project.source.combobox.searchProjects',
+    'Search projects...'
+  )
   const [open, setOpen] = useState(false)
   const [sourceMenuProjectKey, setSourceMenuProjectKey] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -224,6 +229,7 @@ export default function TaskProjectSourceCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={projectsLabel}
           className={cn('h-8 w-full justify-between px-3 text-xs font-normal', triggerClassName)}
         >
           {renderTriggerLabel(groups, selected, t)}
@@ -237,10 +243,7 @@ export default function TaskProjectSourceCombobox({
         <Command shouldFilter={false} value={commandValue} onValueChange={setCommandValue}>
           <CommandInput
             autoFocus
-            placeholder={t(
-              'auto.components.task.project.source.combobox.searchProjects',
-              'Search projects...'
-            )}
+            placeholder={searchLabel}
             value={query}
             onValueChange={setQuery}
             className="text-xs"
@@ -318,6 +321,7 @@ export default function TaskProjectSourceCombobox({
                         <RepoBadgeLabel
                           name={group.repo.displayName}
                           color={group.repo.badgeColor}
+                          repo={group.repo}
                           className="max-w-full"
                         />
                       </span>

@@ -1,10 +1,17 @@
 import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isDeepStrictEqual } from 'node:util'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
-import { AgentSessionTabTable } from './agent-session-tab-table'
-import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import { agentSessionTabTableFromStored } from './agent-session-tab-table'
+import {
+  applyAgentSessionStoreCommand,
+  type AgentSessionStoreCommand
+} from './agent-session-store-command'
+import { attributeAgentSessionRuntime } from './agent-session-runtime-attribution'
+import {
+  agentSessionStoreRowChanges,
+  type AgentSessionStoreRowWrites
+} from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import type { AgentSessionStoreState } from './agent-session-store-state'
-import { agentSessionStoreRowChanges } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import { changesAgentSenderIdentity } from './agent-session-sender-identity-revision'
 import {
   isReadableAgentSessionStoreOperation,
@@ -40,11 +47,28 @@ export function applyAgentSessionStoreCacheRows(
     draft.retiredClaimKeys = writes.retiredClaimKeys
   }
   if (writes.sessionTabs !== null) {
-    draft.sessionTabs = writes.sessionTabs.recorded
-      ? new AgentSessionTabTable(
-          writes.sessionTabs.tabs.map(({ tabId, sessionId }) => [tabId, sessionId])
-        )
-      : null
+    const prior = draft.sessionTabs
+    if (writes.sessionTabs.recorded) {
+      const backgroundIds = new Set(prior?.backgroundSessionIds() ?? [])
+      if (writes.sessionTabs.background) {
+        for (const id of writes.sessionTabs.background.remove) {
+          backgroundIds.delete(id)
+        }
+        for (const id of writes.sessionTabs.background.add) {
+          backgroundIds.add(id)
+        }
+      }
+      draft.sessionTabs = agentSessionTabTableFromStored(
+        writes.sessionTabs.tabs.map(({ tabId, sessionId }) => [tabId, sessionId]),
+        {
+          ids: [...backgroundIds],
+          backfilled:
+            writes.sessionTabs.backgroundBackfilled || (prior?.backgroundBackfilled ?? false)
+        }
+      )
+    } else {
+      draft.sessionTabs = null
+    }
   }
 }
 
@@ -140,6 +164,10 @@ export function notifyAgentSessionStoreCacheChanges(
   after: AgentSessionStoreState,
   writes: AgentSessionStoreRowWrites
 ): void {
+  // Nobody to tell: build no scope.
+  if (!sessionCrewChanges.hasListeners()) {
+    return
+  }
   const topologyChanged =
     writes.sessionTabs !== null ||
     writes.records.remove.length > 0 ||
@@ -167,10 +195,41 @@ export function notifyAgentSessionStoreCacheChanges(
     })
     .map(([id]) => id)
   if (topologyChanged) {
-    sessionCrewChanges.notify(new Set(['records']))
+    const affected = new Set([...writes.records.remove, ...writes.records.upsert.map(([id]) => id)])
+    if (writes.sessionTabs) {
+      for (const id of [
+        ...(before.sessionTabs?.sessionIds() ?? []),
+        ...(after.sessionTabs?.sessionIds() ?? [])
+      ]) {
+        if (before.sessionTabs?.tabIdFor(id) !== after.sessionTabs?.tabIdFor(id)) {
+          affected.add(id)
+        }
+      }
+    }
+    sessionCrewChanges.notify(
+      Object.assign(new Set(['records'] as const), {
+        recordIds: [...affected],
+        trafficAddresses: new Set([...affected].map((id) => `orca_session_id:${id}`))
+      })
+    )
   } else if (renamed.length) {
     sessionCrewChanges.notify(Object.assign(new Set(['names'] as const), { recordIds: renamed }))
   }
+}
+
+export function applyReadOnlyRestartStoreCommand(
+  published: AgentSessionStoreState,
+  command: Extract<AgentSessionStoreCommand, { kind: 'restart' }>
+) {
+  const next = copyAgentSessionStoreCache(published)
+  const result = applyAgentSessionStoreCommand(next, command)
+  attributeAgentSessionRuntime(published, next)
+  if (result instanceof Map) {
+    for (const id of result.keys()) {
+      result.set(id, next.records.get(id))
+    }
+  }
+  return { next, result, writes: agentSessionStoreRowChanges(published, next) }
 }
 
 export function agentSessionStoreCacheChanges(

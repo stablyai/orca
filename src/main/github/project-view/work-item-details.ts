@@ -1,9 +1,18 @@
-import { githubBodyImageUrls, removeFailedGitHubBodyHtml } from '../attachments/body-image-urls'
+import { githubBodyImageUrls } from '../attachments/body-image-urls'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
+import {
+  readRemainingWorkItemComments,
+  tolerateBodyHtmlErrors,
+  WORK_ITEM_COMMENTS_CONNECTION,
+  type WorkItemCommentConnection
+} from './work-item-comment-pages'
+import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import { issueStateReasonFieldFromUnknown } from '../client/map/work-item-field-coercion'
 import type { PRComment } from '../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
+import { extractGitHubLabelData } from '../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
 import type { ProjectWorkItemDetailsBySlugResult } from '../../../shared/github/projects/project-result-types'
 import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/projects/project-request-types'
@@ -11,6 +20,7 @@ import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/pr
 type RawUser = { login?: string; name?: string | null; avatarUrl?: string | null }
 type RawLabel = { name?: string; color?: string }
 type RawComment = {
+  id: string
   databaseId?: number
   author?: { login?: string; avatarUrl?: string; __typename?: string } | null
   body?: string
@@ -31,11 +41,12 @@ type RawWorkItemContent = {
   bodyHTML?: unknown
   headRefName?: string
   baseRefName?: string
+  headRefOid?: string
   author?: { login?: string } | null
   labels?: { nodes?: RawLabel[] }
   assignees?: { nodes?: RawUser[] }
   participants?: { nodes?: RawUser[] }
-  comments?: { nodes?: (RawComment | null)[] }
+  comments?: WorkItemCommentConnection<RawComment | null>
 }
 
 type RawWorkItemDetailsResponse = {
@@ -63,33 +74,20 @@ export async function getWorkItemDetailsBySlug(
     }
   }
   const contentFragment = args.type === 'issue' ? ISSUE_FRAGMENT : PULL_REQUEST_FRAGMENT
+  const exec = projectGhExecOptions(args.host)
   const result = await runGraphql<RawWorkItemDetailsResponse>(
     `query($owner:String!, $repo:String!, $num:Int!) {
        repository(owner:$owner, name:$repo) { ${contentFragment} }
      }`,
     { owner: args.owner, repo: args.repo, num: args.number },
-    projectGhExecOptions(args.host)
+    exec
   )
-  let data: RawWorkItemDetailsResponse | undefined
-  if (result.ok) {
-    data = result.data
-  } else {
-    try {
-      const response: { data?: RawWorkItemDetailsResponse; errors?: unknown[] } = JSON.parse(
-        result.raw.stdout
-      )
-      if (
-        !response.errors?.length ||
-        removeFailedGitHubBodyHtml(response.data, response.errors)?.length
-      ) {
-        return { ok: false, error: result.error }
-      }
-      data = response.data
-    } catch {
-      return { ok: false, error: result.error }
-    }
+  const read = tolerateBodyHtmlErrors(result)
+  if (!read.ok) {
+    return read
   }
-  const raw = args.type === 'issue' ? data?.repository?.issue : data?.repository?.pullRequest
+  const repository = read.data?.repository
+  const raw = args.type === 'issue' ? repository?.issue : repository?.pullRequest
   if (!result.ok && typeof raw?.body !== 'string') {
     return { ok: false, error: result.error }
   }
@@ -99,37 +97,36 @@ export async function getWorkItemDetailsBySlug(
       error: { type: 'not_found', message: 'Item not found.', reason: 'item_not_found' }
     }
   }
-  const details = mapWorkItemDetails(raw, args)
+  const commentsError = await readRemainingWorkItemComments(args, raw.comments, exec)
+  if (commentsError) {
+    return { ok: false, error: commentsError }
+  }
+  const details = await mapWorkItemDetails(raw, args)
   return { ok: true, details }
 }
 
 const ISSUE_FRAGMENT = `issue(number:$num) {
   id number title url state stateReason updatedAt body bodyHTML author { login }
-  labels(first:50) { nodes { name } }
+  labels(first:50) { nodes { name color } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
-  comments(first:100) {
-    nodes { databaseId author { login avatarUrl __typename } body bodyHTML createdAt url }
-  }
+  ${WORK_ITEM_COMMENTS_CONNECTION}
 }`
 
 const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
-  id number title url state isDraft updatedAt headRefName baseRefName body bodyHTML author { login }
-  labels(first:50) { nodes { name } }
+  id number title url state isDraft updatedAt headRefName baseRefName headRefOid body bodyHTML
+  author { login }
+  labels(first:50) { nodes { name color } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
-  comments(first:100) {
-    nodes { databaseId author { login avatarUrl __typename } body bodyHTML createdAt url }
-  }
+  ${WORK_ITEM_COMMENTS_CONNECTION}
 }`
 
-function mapWorkItemDetails(
+async function mapWorkItemDetails(
   raw: RawWorkItemContent,
   args: ProjectWorkItemDetailsBySlugArgs
-): GitHubWorkItemDetails {
-  const labels = (raw.labels?.nodes ?? [])
-    .map((label) => label?.name)
-    .filter((name): name is string => typeof name === 'string')
+): Promise<GitHubWorkItemDetails> {
+  const labelData = extractGitHubLabelData(raw.labels?.nodes)
   const assignees = (raw.assignees?.nodes ?? [])
     .map((assignee) => assignee?.login)
     .filter((login): login is string => typeof login === 'string')
@@ -143,7 +140,7 @@ function mapWorkItemDetails(
       author: comment.author?.login ?? '',
       authorAvatarUrl: comment.author?.avatarUrl ?? '',
       body: comment.body,
-      bodyImageUrls: githubBodyImageUrls(comment.body, comment.bodyHTML),
+      bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
       createdAt: typeof comment.createdAt === 'string' ? comment.createdAt : '',
       url: typeof comment.url === 'string' ? comment.url : '',
       isBot: comment.author?.__typename === 'Bot'
@@ -159,6 +156,7 @@ function mapWorkItemDetails(
       })
     }
   }
+  const headSha = args.type === 'pr' ? normalizePRCheckHeadSha(raw.headRefOid) : undefined
   const state: 'open' | 'closed' | 'merged' | 'draft' =
     args.type === 'pr'
       ? raw.isDraft
@@ -178,8 +176,9 @@ function mapWorkItemDetails(
       number: typeof raw.number === 'number' ? raw.number : args.number,
       title: typeof raw.title === 'string' ? raw.title : '',
       state,
+      ...(args.type === 'issue' ? issueStateReasonFieldFromUnknown(raw.stateReason) : {}),
       url: typeof raw.url === 'string' ? raw.url : '',
-      labels,
+      ...labelData,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
       author: typeof raw.author?.login === 'string' ? raw.author.login : null,
       branchName:
@@ -188,9 +187,10 @@ function mapWorkItemDetails(
         args.type === 'pr' && typeof raw.baseRefName === 'string' ? raw.baseRefName : undefined
     },
     body: typeof raw.body === 'string' ? raw.body : '',
-    bodyImageUrls: githubBodyImageUrls(raw.body, raw.bodyHTML),
+    bodyImageUrls: await githubBodyImageUrls(raw.body, raw.bodyHTML),
     comments,
     participants,
-    assignees
+    assignees,
+    ...(headSha ? { headSha } : {})
   }
 }

@@ -3,10 +3,15 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import {
-  openDesktopStructuredSession,
-  structuredSessionOpenFeedbackText
+  activateAiVaultStructuredSession,
+  openDesktopStructuredSession
 } from './activate-ai-vault-structured-session'
+import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { showChatOpenUnavailable } from './chat-open-failure-toast'
+import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 import { useAppStore } from '@/store/index'
 import {
@@ -15,7 +20,6 @@ import {
   showLookupFailure
 } from './open-located-agent-message-sender'
 import type { LookupFailure } from './open-located-agent-message-sender'
-import { unnamedSenderLabel } from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-label'
 import {
   agentMessageSenderOpens,
   agentMessageSenderReplacedOnHandle,
@@ -32,6 +36,10 @@ import {
 import type { OrchestrationCrewRow } from '../../../../../shared/orchestration/orchestration-crew'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
+import { agentMessageShownName } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+
+export { terminalEnvironmentId }
 
 type Sender = AgentMessageSource['senders'][number]
 const opensInFlight = new Map<string, Promise<void>>()
@@ -43,29 +51,21 @@ export function openAgentMessageSender(
   chatWorktreeId: string,
   target?: RuntimeClientTarget,
   dispatchId?: string,
-  name?: string
+  name?: string | null
 ): Promise<void> {
   const state = useAppStore.getState()
   // Read at click time, so a stale render cannot open what the host has since rejected.
-  const resolved = resolveAgentMessageSenderTarget(
-    state,
-    sender,
-    chatWorktreeId,
-    target,
-    dispatchId
-  )
-  const label = name ?? sender.name ?? unnamedSenderLabel()
+  const resolve = (snapshot: typeof state) =>
+    resolveAgentMessageSenderTarget(snapshot, sender, chatWorktreeId, target, dispatchId)
+  const resolved = resolve(state)
+  // A blank snapshot name falls back to what the sender's address calls it.
+  const label = name ?? agentMessageShownName(sender) ?? undefined
+  const reopen = () =>
+    openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)
   if (resolved.kind === 'located') {
     return openLocatedAgentMessageSender(resolved.location, label, {
-      current: () =>
-        resolveAgentMessageSenderTarget(
-          useAppStore.getState(),
-          sender,
-          chatWorktreeId,
-          target,
-          dispatchId
-        ),
-      reopen: () => openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)
+      current: () => resolve(useAppStore.getState()),
+      reopen
     })
   }
   // Only a publishing host's answer can say nothing opens; an older host keeps its own lookup.
@@ -93,7 +93,7 @@ export function openAgentMessageSender(
   if (inFlight) {
     return inFlight
   }
-  const opening = openSender(source, sender, host, label)
+  const opening = openSender(source, sender, host, label, reopen)
     .catch((error: unknown) => {
       // Every answer above shows its own words; one that threw showed none.
       console.warn('[agent-message-sender] opening the sender failed', error)
@@ -108,10 +108,10 @@ async function openSender(
   source: AgentMessageSource,
   sender: Sender,
   host: RuntimeClientTarget,
-  name: string
+  name: string | undefined,
+  retry: () => Promise<void>
 ): Promise<void> {
   const { party } = sender
-  const environmentId = host.kind === 'environment' ? host.environmentId : null
   // Mail identifies senders beyond old terminal handles; tasks carry no mail and resolve coordinators by address.
   const mail = source.orchestration?.message === 'mail-notice' ? source.orchestration.messages : []
   const messageIds = mail
@@ -135,24 +135,28 @@ async function openSender(
       kind: 'sender',
       party,
       messageIds,
-      displayName: name ?? undefined,
+      displayName: name,
       ...(known ? { fallback: known } : {})
     },
-    host
+    { target: host, retry }
   )
   if (result.kind === 'terminal') {
+    const targetEnvId = terminalEnvironmentId(host, result)
+    const terminalTarget: RuntimeClientTarget = targetEnvId
+      ? { kind: 'environment', environmentId: targetEnvId }
+      : { kind: 'local' }
     if (
       agentMessageSenderReplacedOnHandle(
         useAppStore.getState(),
         sender,
-        executionHostIdForStructuredTarget(host),
+        executionHostIdForStructuredTarget(terminalTarget),
         result.handle
       )
     ) {
       toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
       return
     }
-    await focusTerminal(result.handle, environmentId, {
+    await focusTerminal(result.handle, targetEnvId, {
       lookupFailure: (failure) => showLookupFailure(failure, name)
     })
   }
@@ -165,8 +169,10 @@ export async function openOrchestrationDispatch(
   address: string,
   label: string,
   host: RuntimeClientTarget,
-  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback }
-): Promise<void> {
+  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
+  pairedServer?: string,
+  signal?: AbortSignal
+): Promise<boolean> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
   }
@@ -178,31 +184,47 @@ export async function openOrchestrationDispatch(
         messageIds: [],
         displayName: label
       },
-      host,
-      undefined,
-      undefined,
-      feedback?.open
+      {
+        target: host,
+        pairedServer,
+        deps: sessionOpenDeps(signal),
+        feedback: feedback?.open,
+        retry: () => openOrchestrationDispatch(address, label, host, feedback, pairedServer)
+      }
     )
+    if (signal?.aborted) {
+      return false
+    }
     if (result.kind === 'terminal') {
-      await focusTerminal(
+      // An agent known to have ended says how it ended, wherever its exited terminal ran.
+      const ended = feedback?.open?.ended
+      const onServer = ended
+        ? { ...terminal, gone: () => ended(label) }
+        : pairedServerTerminalFeedback(terminal, host, result, label)
+      return await focusTerminal(
         result.handle,
-        host.kind === 'environment' ? host.environmentId : null,
-        terminal
+        terminalEnvironmentId(host, result),
+        onServer,
+        signal
       )
     }
+    return result.kind === 'opened'
   } catch (error) {
     showLookupFailure(
       isRuntimeCompatBlockError(error) ? 'update' : 'unreachable',
       label,
       feedback?.open
     )
+    return false
   }
 }
 
-/** Crew opens share the sender's host-aware navigation; mailbox identity is never a terminal handle. */
+/** Crew opens share the sender's host-aware navigation; mailbox identity is never a terminal handle.
+ *  `ended`: what to say, for an agent the caller knows has ended, when its host has nothing to open. */
 export async function openOrchestrationCrewAgent(
   row: OrchestrationCrewRow,
-  host: RuntimeClientTarget
+  host: RuntimeClientTarget,
+  options?: { ended?: () => void }
 ): Promise<void> {
   const unavailable = (detail: string) =>
     toast.error(
@@ -216,29 +238,28 @@ export async function openOrchestrationCrewAgent(
       translate('components.orchestrationCrew.terminalExited', 'This terminal has exited.')
     )
   const target = row.openTarget
+  const ended = options?.ended ? { ended: options.ended } : {}
   // Lookups give the sender open's remedies, named for the row the user clicked.
   const feedback: StructuredSessionOpenFeedback =
     target?.kind === 'chat'
       ? {
-          unavailable: () =>
-            unavailable(
-              translate(
-                'components.orchestrationCrew.chatUnavailable',
-                'This host cannot open the chat. Try again.'
-              )
-            ),
+          unavailable: (_agent, context) => showChatOpenUnavailable(context, row.label),
           gone: () => unavailable(structuredSessionOpenFeedbackText.gone()),
-          hostCannotOpen: () => unavailable(structuredSessionOpenFeedbackText.hostCannotOpen())
+          hostCannotOpen: () => unavailable(structuredSessionOpenFeedbackText.hostCannotOpen()),
+          notLocated: () => unavailable(structuredSessionOpenFeedbackText.notLocated()),
+          ...ended
         }
       : {
-          unavailable: () => unavailable(structuredSessionOpenFeedbackText.unavailable()),
+          unavailable: (_agent, context) => showChatOpenUnavailable(context, row.label),
           hostCannotOpen: () => unavailable(structuredSessionOpenFeedbackText.hostCannotOpen()),
           gone: () => unavailable(structuredSessionOpenFeedbackText.gone()),
-          terminalGone: terminalExited
+          notLocated: () => unavailable(structuredSessionOpenFeedbackText.notLocated()),
+          terminalGone: terminalExited,
+          ...ended
         }
   const environmentId = host.kind === 'environment' ? host.environmentId : null
   const terminalFeedback = {
-    gone: terminalExited,
+    gone: options?.ended ?? terminalExited,
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, row.label, feedback)
   }
   if (target?.kind === 'dispatch') {
@@ -266,24 +287,33 @@ export async function openOrchestrationCrewAgent(
       )
       return
     }
+    const session = { workspaceId: target.worktreeId, sessionId: target.sessionId }
+    const retry = () => openOrchestrationCrewAgent(row, host, options)
+    if (isBotGroupMemberSession(target.sessionId)) {
+      await activateAiVaultStructuredSession(
+        { structuredSession: session, agent: row.label },
+        { feedback, retry },
+        host
+      )
+      return
+    }
     const result = await openDesktopStructuredSession(
-      {
-        kind: 'history',
-        structuredSession: { workspaceId: target.worktreeId, sessionId: target.sessionId }
-      },
-      host,
-      undefined,
-      undefined,
-      feedback
+      { kind: 'history', structuredSession: session },
+      { target: host, feedback, retry }
     )
     if (result.kind === 'terminal') {
-      await focusTerminal(result.handle, environmentId, terminalFeedback)
+      await focusTerminal(result.handle, terminalEnvironmentId(host, result), terminalFeedback)
     }
   } catch (error) {
-    showLookupFailure(
-      isRuntimeCompatBlockError(error) ? 'update' : 'unreachable',
-      row.label,
-      feedback
-    )
+    if (isRuntimeCompatBlockError(error)) {
+      feedback.hostCannotOpen(row.label)
+    } else if (target?.kind === 'chat') {
+      feedback.unavailable(row.label, {
+        detail: unreachableOpenFailure(error).detail,
+        retry: () => void openOrchestrationCrewAgent(row, host, options)
+      })
+    } else {
+      showLookupFailure('unreachable', row.label, feedback)
+    }
   }
 }

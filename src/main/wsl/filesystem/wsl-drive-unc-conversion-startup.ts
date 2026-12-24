@@ -24,12 +24,16 @@ import {
   type WslDriveUncConversionStore
 } from './wsl-drive-unc-conversion-stores'
 import { wslHostsGateOpen } from '../host-lifecycle/wsl-host-gate'
-import { isWslDriveUncConversionComplete } from './wsl-drive-unc-conversion-renderer'
+import {
+  isWslDriveUncConversionComplete,
+  WSL_DRIVE_UNC_WORKTREE_LINKS_STEP
+} from './wsl-drive-unc-conversion-renderer'
 import { getHistoryRoot, listWslHistoryRoots } from '../../pty/history/terminal-history-paths'
 import { orchestrationDbFile } from '../../runtime/orchestration/db/orchestration-db-file'
-import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-domain-database'
+import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { rewriteWslDriveUncState } from './wsl-drive-unc-state-rewrite'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
+import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
 
 export type WslDriveUncConversionStartupDeps = {
   /** Where the journal lives. */
@@ -39,7 +43,13 @@ export type WslDriveUncConversionStartupDeps = {
   profileId: string
   stores: readonly WslDriveUncConversionStore[]
   now?: () => Date
+  /** Before each step that may take a while: a supervised backend core reports it is not stuck. */
+  onProgress?: () => void
+  worktreeLinkIo?: WorktreeLinkIo
 }
+
+// A drive still missing after a week isn't coming back for this conversion.
+const WORKTREE_LINKS_PENDING_LIMIT_MS = 7 * 24 * 60 * 60 * 1000
 
 export type WslDriveUncConversionOutcome =
   | { migrationId: string; outcome: 'converted'; repoIds: string[]; folderWorkspaceIds: string[] }
@@ -66,6 +76,7 @@ async function runOne(
   const { migrationId } = initial
   let record = initial
   if (record.phase === 'prepared') {
+    deps.onProgress?.()
     try {
       record = rewriteProfile(deps, record)
     } catch (error) {
@@ -80,11 +91,42 @@ async function runOne(
       return { migrationId, outcome: 'resuming', store: 'journal', detail: describe(error) }
     }
   }
+  // Past the commit Orca's Git for Windows owns the project, so it must follow its worktrees. A
+  // failed link is retried at the next startup and never holds back the stores.
+  if (
+    record.worktreeLinks?.length &&
+    !record.rewrittenStores.includes(WSL_DRIVE_UNC_WORKTREE_LINKS_STEP)
+  ) {
+    deps.onProgress?.()
+    const pending = await applyWslDriveUncWorktreeLinks(record.worktreeLinks, deps.worktreeLinkIo)
+    const now = deps.now?.() ?? new Date()
+    const since = record.worktreeLinksPendingSince
+    const sinceMs = since === undefined ? now.getTime() : Date.parse(since)
+    // An unreadable start time counts as long past.
+    const expired =
+      pending.length > 0 &&
+      (!Number.isFinite(sinceMs) || now.getTime() - sinceMs > WORKTREE_LINKS_PENDING_LIMIT_MS)
+    if (expired) {
+      console.warn('[wsl-drive-unc] Dropped worktree links pending since', since)
+    }
+    // Settled pairs leave the journal, so a later startup never reads them again.
+    record = update(
+      deps,
+      record,
+      pending.length === 0 || expired
+        ? {
+            worktreeLinks: pending,
+            rewrittenStores: [...record.rewrittenStores, WSL_DRIVE_UNC_WORKTREE_LINKS_STEP]
+          }
+        : { worktreeLinks: pending, worktreeLinksPendingSince: since ?? now.toISOString() }
+    )
+  }
   const worktreeIds = new Map(record.worktreeIds)
   for (const store of deps.stores) {
     if (record.rewrittenStores.includes(store.id)) {
       continue
     }
+    deps.onProgress?.()
     try {
       await store.run(worktreeIds)
     } catch (error) {
@@ -154,7 +196,12 @@ function isStateKey<T extends object>(field: string, state: T): field is Extract
 function update(
   deps: WslDriveUncConversionStartupDeps,
   record: WslDriveUncConversion,
-  changes: Partial<Pick<WslDriveUncConversion, 'phase' | 'worktreeIds' | 'rewrittenStores'>>
+  changes: Partial<
+    Pick<
+      WslDriveUncConversion,
+      'phase' | 'worktreeIds' | 'rewrittenStores' | 'worktreeLinks' | 'worktreeLinksPendingSince'
+    >
+  >
 ): WslDriveUncConversion {
   const next = { ...record, ...changes, updatedAt: (deps.now?.() ?? new Date()).toISOString() }
   writeWslDriveUncConversion(deps.userDataPath, next)
@@ -163,13 +210,6 @@ function update(
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-let lastOutcomes: WslDriveUncConversionOutcome[] = []
-
-/** What this run's startup did, for the window to report. */
-export function lastWslDriveUncConversionOutcomes(): WslDriveUncConversionOutcome[] {
-  return [...lastOutcomes]
 }
 
 /**
@@ -181,15 +221,17 @@ export async function runPendingWslDriveUncConversions(paths: {
   userDataPath: string
   profileUserDataPath: string
   profileId: string
+  onProgress?: () => void
 }): Promise<void> {
   if (!wslHostsGateOpen()) {
     return
   }
+  let outcomes: WslDriveUncConversionOutcome[] = []
   try {
     if (listWslDriveUncConversionsForProfile(paths.userDataPath, paths.profileId).length === 0) {
       return
     }
-    lastOutcomes = await runWslDriveUncConversionsAtStartup({
+    outcomes = await runWslDriveUncConversionsAtStartup({
       ...paths,
       stores: wslDriveUncConversionStores({
         daemonHistoryDir: getHistoryRoot(),
@@ -201,7 +243,7 @@ export async function runPendingWslDriveUncConversions(paths: {
   } catch (error) {
     console.warn('[wsl-drive-unc] Could not run a pending conversion:', describe(error))
   }
-  for (const outcome of lastOutcomes) {
+  for (const outcome of outcomes) {
     if (outcome.outcome !== 'converted') {
       console.warn('[wsl-drive-unc] Conversion did not finish:', outcome)
     }

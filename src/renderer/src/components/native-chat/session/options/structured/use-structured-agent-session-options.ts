@@ -1,8 +1,14 @@
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  structuredAgentSteerInterrupts,
+  useHostStructuredAgent
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { StructuredAgentSessionOptionsArgs } from './structured-agent-session-options-contract'
 import { toast } from 'sonner'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useAppStore } from '@/store/index'
+import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -15,6 +21,10 @@ import {
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { useHostModelCatalogUpgrade } from '../catalog/use-host-model-catalog-upgrade'
+import {
+  sessionOptionsCliUpdateFromView,
+  useNativeChatCliUpdate
+} from '../../../host-access/native-chat-cli-update'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
 import {
@@ -26,10 +36,13 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const { agent, fence, launch, providerVisible, sessionId, transportEnabled, turnId } = args
   const environmentId = args.target.kind === 'environment' ? args.target.environmentId : null
   const target = useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])
+  const hostAgent = useHostStructuredAgent(target, agent)
   const capturePresentation = args.capturePresentation
   const providerStarting = args.providerStarting ?? false
-  const newLaunch = launch?.kind === 'new'
-  const launchSeedOptions = launch?.seedOptions
+  const matchingLaunch =
+    args.launch && (!args.launch.agent || args.launch.agent === agent) ? args.launch : undefined
+  const newLaunch = matchingLaunch?.kind === 'new'
+  const launchSeedOptions = matchingLaunch?.seedOptions
   const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(agent), [agent])
   const {
     optionView,
@@ -159,20 +172,41 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     },
     [launch?.explicitOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
   )
+  const { demandModelCatalog } = hostCatalog
+  // The updated CLI lists the models it was too old for.
+  const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
+  // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.
+  const checkCliUpdate = useCallback(() => {
+    if (isAgentCliUpdateAgent(agent)) {
+      void useAppStore
+        .getState()
+        .checkAgentCliUpdatesOnOpen(target, { agents: [agent], refreshModelList: true })
+    }
+  }, [agent, target])
+  const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
-      demandModelCatalog: hostCatalog.demandModelCatalog,
+      demandModelCatalog,
+      checkCliUpdate,
+      ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
       admits: writer.admits,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, hostCatalog.demandModelCatalog, writer]
+    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
   )
 
+  const steerInterrupts =
+    transportEnabled &&
+    structuredAgentSteerInterrupts(
+      hostAgent,
+      support?.fence === fence ? support.steering : undefined
+    )
+  const fullSessionSupport = { ...sessionSupport, steerInterrupts }
   return {
-    conversationCommands: support?.commands ?? [],
+    conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
     /** Absent unless this host and session can change the goal. */
     accountUsage: support?.accountUsage,
@@ -182,8 +216,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     /** Absent from a host that predates it or a session that writes no context facts. */
     contextUsage: support?.contextUsage,
     /** Absent from a host that predates it, and until the options read answers. */
-    ...sessionSupport,
-    sessionSupport,
+    ...fullSessionSupport,
+    sessionSupport: fullSessionSupport,
     /** Undefined until this fence's options read answers. */
     rewind: support?.fence === fence ? support.rewind : undefined,
     /** Undefined until this fence's options read answers, or from a host that predates forks. */

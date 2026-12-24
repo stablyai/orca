@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { getTerminalQuickCommandScope } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import {
-  createTerminalQuickCommandDraft,
-  TerminalQuickCommandDialog
-} from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
-import { searchTerminalQuickCommands } from '@/lib/terminal/quick-commands/terminal-quick-command-search'
+import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
+import { TerminalQuickCommandDialog } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
+import { searchTerminalQuickCommands } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-search'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import { Button } from '../../ui/button'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -27,6 +28,7 @@ import {
   getTerminalQuickCommandHostOptions,
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
+import { appStoreActions } from '@/store/actions'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
@@ -90,12 +92,12 @@ export function QuickCommandsPane({
   addCommandIntentSignal
 }: QuickCommandsPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeStatuses = useAppStore((s) => s.runtimeStatusByEnvironmentId)
-  const runtimeCommands = useAppStore((s) => s.runtimeTerminalQuickCommands)
-  const loadRuntimeCommands = useAppStore((s) => s.loadRuntimeTerminalQuickCommands)
+  const repos = useUserManagedRepos()
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeStatuses = useRuntimeStatusByEnvironmentId()
+  const runtimeCommands = useAppStoreKey('runtimeTerminalQuickCommands')
+  const loadRuntimeCommands = appStoreActions.loadRuntimeTerminalQuickCommands
   const ownership = getSettingOwnershipSummary('terminalQuickCommands', t)
   const confirm = useConfirmationDialog()
   const [selectedHostId, setSelectedHostId] = useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)
@@ -254,7 +256,7 @@ export function QuickCommandsPane({
     const confirmed = await confirm({
       title: t('common.delete', 'Delete'),
       description: [
-        command.label || 'Untitled',
+        command.label || t('auto.components.settings.QuickCommandsPane.untitled', 'Untitled'),
         t(
           'auto.components.settings.QuickCommandsPane.3d9dc558e8',
           'This quick command will be removed from your saved list.'
@@ -388,10 +390,11 @@ export function QuickCommandsPane({
           open
           mode={editor.mode}
           command={editor.command}
+          hostId={editor.hostId}
           repos={hostRepos}
           defaultAdvancedOpen
           agentPromptMaxLength={getTerminalQuickCommandHostPromptMaxLength(
-            { runtimeStatusByEnvironmentId: runtimeStatuses },
+            runtimeStatuses,
             editor.hostId
           )}
           onOpenChange={(open) => !open && setEditor(null)}

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { gateWorktreeAgentActivation } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { createWorkspaceTerminalHostAuthoritySelector } from '@/lib/workspace/ownership/workspace-terminal-host-authority'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
+import { isBotPage } from '../../bots/bot-workspace'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
 
@@ -37,9 +38,10 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     [activeWorktreeId]
   )
   const activeWorktreeHostAuthority = useAppStore(hostAuthoritySelector)
-  const activeWorktreeCreationPending = useAppStore(
-    (state) =>
-      findPendingWorktreeCreationId(state.pendingWorktreeCreations, activeWorktreeId) !== null
+  const activeWorktreeCreationPending = useAppStoreKey(
+    'pendingWorktreeCreations',
+    (pendingWorktreeCreations) =>
+      findPendingWorktreeCreationId(pendingWorktreeCreations, activeWorktreeId) !== null
   )
 
   useEffect(() => {
@@ -76,8 +78,8 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       if (outcome !== 'empty') {
         return
       }
-      // A pending or unanswered chat create owns the surface even before its tab is published.
-      if (hasStructuredAgentLaunchInWorktree(activeWorktreeId)) {
+      // A pending or unanswered chat create, or a bot's Chat, owns the surface before its tab is published.
+      if (hasStructuredAgentLaunchInWorktree(activeWorktreeId) || isBotPage(activeWorktreeId)) {
         return
       }
       // Why: the activation gate reconciles durable/live agent state first; only an actually empty, never-visited workspace receives a default shell.
@@ -89,7 +91,6 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       )
       if (shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)) {
         if (
-          ORCA_LAYOUT_OWNER_IS_MAIN &&
           createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
             createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
           )

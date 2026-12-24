@@ -1,6 +1,7 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { useInvertedSurface } from './inverted-surface-context'
 
 function KeyCap({
   label,
@@ -27,6 +28,10 @@ type ShortcutKeyComboProps = {
   separatorClassName?: string
   // Override cap colors when chips sit on a non-default surface (e.g. a filled primary card).
   keyCapClassName?: string
+  /** `compact`: a small flat cap that sits inside a line of text or a button label. */
+  size?: 'default' | 'compact'
+  /** A faint tint of the surface's own text color instead of a secondary cap. Defaults to on in inverted surfaces. */
+  onFill?: boolean
   renderKey?: (key: string) => React.ReactNode
   // Double taps use repeated labels/glyphs with a space instead of +.
   doubleTap?: boolean
@@ -37,11 +42,15 @@ export function ShortcutKeyCombo({
   className,
   separatorClassName,
   keyCapClassName,
+  size = 'default',
+  onFill,
   renderKey,
   doubleTap = false
 }: ShortcutKeyComboProps): React.JSX.Element {
   const t = useTranslate()
   const isMac = navigator.userAgent.includes('Mac')
+  const invertedSurface = useInvertedSurface()
+  const filled = onFill ?? invertedSurface
 
   return (
     <span
@@ -56,10 +65,24 @@ export function ShortcutKeyCombo({
     >
       {keys.map((key, index) => (
         <React.Fragment key={`${key}-${index}`}>
-          <KeyCap label={renderKey ? renderKey(key) : key} className={keyCapClassName} />
+          <KeyCap
+            label={renderKey ? renderKey(key) : key}
+            className={cn(
+              size === 'compact' && 'min-w-0 px-1 py-0 text-2xs shadow-none',
+              filled && 'border-0 bg-current/15 text-current shadow-none',
+              keyCapClassName
+            )}
+          />
           {/* Mac uses adjacent glyphs; Windows/Linux use +. Double taps use a space. */}
           {!isMac && !doubleTap && index < keys.length - 1 ? (
-            <span className={separatorClassName ?? 'mx-0.5 text-xs text-muted-foreground'}>+</span>
+            <span
+              className={
+                separatorClassName ??
+                cn('mx-0.5 text-xs', filled ? 'text-current/70' : 'text-muted-foreground')
+              }
+            >
+              +
+            </span>
           ) : null}
         </React.Fragment>
       ))}

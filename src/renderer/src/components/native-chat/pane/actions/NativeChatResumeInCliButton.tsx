@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { SquareTerminal } from 'lucide-react'
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -65,6 +66,7 @@ export function NativeChatResumeInCliButton({
   nativeChat: NativeChatTabSession
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const confirm = useContext(ConfirmationDialogContext)
   const tab = { id: tabId, worktreeId }
   const { sessionId, agent: nativeAgent } = nativeChat
   const selectExecutionHost = useMemo(
@@ -75,11 +77,10 @@ export function NativeChatResumeInCliButton({
   const pending = useNativeChatCliForkPending(
     executionHostScope ? { executionHostScope, sessionId: nativeChat.sessionId } : null
   )
-  const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
   const agent = AI_VAULT_AGENTS.find((candidate) => candidate === nativeChat.agent)
   const label = t(
     'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-    'Continue with Terminal Agent'
+    'Continue in terminal'
   )
   if (!executionHostScope || !agent) {
     return null
@@ -101,7 +102,7 @@ export function NativeChatResumeInCliButton({
               nativeChat
             })
             if (subject?.kind === 'chat') {
-              void runNativeChatCliFork({ subject, tab, agent, commandOverrides })
+              void runNativeChatCliFork({ subject, tab, agent, confirm })
             }
           }}
         >

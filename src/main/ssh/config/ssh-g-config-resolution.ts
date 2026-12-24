@@ -1,6 +1,6 @@
+import type { StdioOptions } from 'node:child_process'
 import { runProcess } from '@orca/process-host'
-import { existsSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { homedir, userInfo } from 'node:os'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
@@ -14,6 +14,8 @@ export type SshResolvedConfig = {
   identityAgent?: string
   identitiesOnly: boolean
   forwardAgent: boolean
+  /** Explicit OpenSSH ForwardAgent socket path or $ENV_VAR (non-yes/non-no); honored by system ssh, never mapped to ssh2's default agent. */
+  forwardAgentSocket?: string
   /** Includes system GSSAPI defaults except HOME-divergent -F resolution, which skips site config. */
   gssapiAuthentication?: boolean
   proxyCommand?: string
@@ -33,6 +35,10 @@ export type SshResolvedConfig = {
 
 const SSH_G_TIMEOUT_MS = 5000
 
+/** Win32-OpenSSH can stall after writing to a synchronous stderr pipe, seen when Orca runs under an sshd session (#61551); POSIX keeps 'pipe' for the worker launcher. */
+export const SSH_G_STDIO: StdioOptions =
+  process.platform === 'win32' ? ['pipe', 'pipe', 'overlapped'] : 'pipe'
+
 function passwdHomeSshConfigPath(): string {
   try {
     return join(userInfo().homedir, '.ssh', 'config')
@@ -41,10 +47,16 @@ function passwdHomeSshConfigPath(): string {
   }
 }
 
-export function sshGArgsForHost(host: string): string[] {
+export async function sshGArgsForHost(host: string): Promise<string[]> {
   // OpenSSH uses passwd home, Node uses HOME. Pin an existing divergent picker config with -F; matching homes retain system config. Missing files cannot use -F (exit255).
   const homeConfigPath = join(homedir(), '.ssh', 'config')
-  if (existsSync(homeConfigPath) && homeConfigPath !== passwdHomeSshConfigPath()) {
+  if (
+    homeConfigPath !== passwdHomeSshConfigPath() &&
+    (await access(homeConfigPath).then(
+      () => true,
+      () => false
+    ))
+  ) {
     return ['-F', homeConfigPath, '-G', '--', host]
   }
   return ['-G', '--', host]
@@ -169,8 +181,9 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
       continue
     }
     // Only the trailing `dir/*` form OpenSSH ships by default is expanded; anything fancier is doubt.
+    // win32 join() rewrites `/` as `\`, so check both separators.
     const dir = dirname(absolute.slice(0, star + 1))
-    if (absolute.slice(star + 1).includes('/')) {
+    if (/[\\/]/.test(absolute.slice(star + 1))) {
       return null
     }
     try {
@@ -187,7 +200,7 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
 export async function resolveWithSshG(host: string): Promise<SshResolvedConfig | null> {
-  return runSshG(sshGArgsForHost(host))
+  return runSshG(await sshGArgsForHost(host))
 }
 
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */
@@ -195,8 +208,10 @@ export async function runSshG(args: string[]): Promise<SshResolvedConfig | null>
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
     const result = await runProcess({
-      program: 'ssh',
+      // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
+      program: process.env.ORCA_SYSTEM_SSH_PATH || 'ssh',
       args,
+      stdio: SSH_G_STDIO,
       timeoutMs: SSH_G_TIMEOUT_MS
     })
     if (result.code !== 0 || result.timedOut) {
@@ -288,6 +303,14 @@ function buildSshResolvedConfig(
       ? resolveSshConfigHomePath(rawControlPath)
       : undefined
 
+  const rawForwardAgent = map.get('forwardagent')?.trim()
+  const lowerForwardAgent = rawForwardAgent?.toLowerCase()
+  const forwardAgent = lowerForwardAgent === 'yes'
+  const forwardAgentSocket =
+    rawForwardAgent && lowerForwardAgent !== 'yes' && lowerForwardAgent !== 'no'
+      ? rawForwardAgent
+      : undefined
+
   return {
     hostname: map.get('hostname') ?? '',
     user: map.get('user') || undefined,
@@ -295,7 +318,8 @@ function buildSshResolvedConfig(
     identityFile: identityFiles,
     identityAgent,
     identitiesOnly: map.get('identitiesonly') === 'yes',
-    forwardAgent: map.get('forwardagent') === 'yes',
+    forwardAgent,
+    forwardAgentSocket,
     gssapiAuthentication: map.get('gssapiauthentication') === 'yes',
     proxyCommand,
     proxyUseFdpass: map.get('proxyusefdpass') === 'yes',

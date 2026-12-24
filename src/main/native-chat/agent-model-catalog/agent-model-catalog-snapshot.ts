@@ -224,13 +224,23 @@ export function projectAgentModelCatalogSnapshot(
         !independent || verified
       )
     : null
+  const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable
+  // A running agent reports sign-in via its own start refusal and turn rows, not a folder probe.
+  const unavailable =
+    heldUnavailable && !(params.records?.live && heldUnavailable.reason === 'notSignedIn')
+      ? heldUnavailable
+      : undefined
   return {
     ...(result ?? { origin: 'unknown' }),
     ...(result?.listingNamesConfiguredModel &&
     deps.agentReadsProjectModelConfig?.(params.agent) === false
       ? { defaultHoldsInEveryWorkspace: true as const }
       : {}),
-    ...(result && ((independent && !params.legacy) || bound.folder !== undefined || bound.exact)
+    ...(result &&
+    ((independent && !params.legacy) ||
+      deps.listsInChatFolder?.has(params.agent) ||
+      bound.folder !== undefined ||
+      bound.exact)
       ? { modelsDifferByWorkspace: true as const }
       : {}),
     ...(!params.savedOnly &&
@@ -243,9 +253,7 @@ export function projectAgentModelCatalogSnapshot(
           deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
       ? { listingInProgress: true as const }
       : {}),
-    ...(deps.store.failure(bound.fingerprint)?.unavailable
-      ? { unavailable: deps.store.failure(bound.fingerprint)?.unavailable }
-      : {})
+    ...(unavailable ? { unavailable } : {})
   }
 }
 

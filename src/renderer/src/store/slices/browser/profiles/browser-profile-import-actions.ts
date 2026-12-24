@@ -11,6 +11,12 @@ import {
   retainCookieImportExecutionHost
 } from '../hosts/browser-host-state'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
+import { importSshPageCookies } from './browser-ssh-page-cookie-import'
+import {
+  clientHostCookieImportTarget,
+  pageCookieImportHostId
+} from './browser-page-cookie-import-route'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 function remoteCookieImportUnavailable(): BrowserCookieImportResult {
   return {
@@ -25,16 +31,20 @@ function remoteCookieImportUnavailable(): BrowserCookieImportResult {
 export function createBrowserProfileImportActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
-): Pick<
-  BrowserSlice,
-  'importCookiesToProfile' | 'clearBrowserSessionImportState' | 'fetchDetectedBrowsers'
-> {
+): Pick<BrowserSlice, 'importCookiesToProfile' | 'fetchDetectedBrowsers'> {
   return {
-    importCookiesToProfile: async (profileId) => {
+    importCookiesToProfile: async (profileId, pageRoute?) => {
+      if (pageRoute?.kind === 'ssh') {
+        return importSshPageCookies(get, pageRoute, () =>
+          window.api.browser.sessionImportCookies({ profileId, sshTargetId: pageRoute.sshTargetId })
+        )
+      }
       const initialState = get()
-      const hostId = getBrowserSettingsHostId(initialState)
+      const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(initialState)
       const executionHostLabel = selectExecutionHostDisplayLabel(initialState, hostId)
-      const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(initialState)
+      const parsedHostId = parseExecutionHostId(hostId)
+      const runtimeEnvironmentId =
+        parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       set((state) =>
         browserImportStateForHostUpdate(state, hostId, {
           profileId,
@@ -46,11 +56,13 @@ export function createBrowserProfileImportActions(
       try {
         // Under a remote runtime, only pages this desktop hosts can take a local cookie file.
         const result: BrowserCookieImportResult = runtimeEnvironmentId
-          ? ((await window.api.browser.sessionImportCookiesForClientHost({
-              environmentId: runtimeEnvironmentId,
-              profileId
-            })) ?? remoteCookieImportUnavailable())
-          : await window.api.browser.sessionImportCookies({ profileId })
+          ? ((await window.api.browser.sessionImportCookiesForClientHost(
+              clientHostCookieImportTarget(initialState, runtimeEnvironmentId, profileId, pageRoute)
+            )) ?? remoteCookieImportUnavailable())
+          : await window.api.browser.sessionImportCookies({
+              profileId,
+              ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {})
+            })
         if (result.ok) {
           get().recordFeatureInteraction?.('cookie-import')
           set((state) =>
@@ -61,11 +73,9 @@ export function createBrowserProfileImportActions(
               error: null
             })
           )
-          if (getBrowserSettingsHostId(get()) === hostId) {
-            await get()
-              .fetchBrowserSessionProfiles()
-              .catch(() => {})
-          }
+          await get()
+            .fetchBrowserSessionProfiles(hostId)
+            .catch(() => {})
         } else {
           set((state) =>
             browserImportStateForHostUpdate(state, hostId, {
@@ -94,10 +104,6 @@ export function createBrowserProfileImportActions(
           'client'
         )
       }
-    },
-
-    clearBrowserSessionImportState: () => {
-      set({ browserSessionImportState: null })
     },
 
     fetchDetectedBrowsers: async () => {
@@ -143,12 +149,7 @@ export function createBrowserProfileImportActions(
         return
       }
       try {
-        const browsers = (await window.api.browser.sessionDetectBrowsers()) as {
-          family: string
-          label: string
-          profiles: { name: string; directory: string }[]
-          selectedProfile: string
-        }[]
+        const browsers = await window.api.browser.sessionDetectBrowsers()
         set((s) =>
           getBrowserSettingsHostId(s) === hostId
             ? {

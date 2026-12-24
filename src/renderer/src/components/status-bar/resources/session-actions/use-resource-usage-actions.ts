@@ -1,6 +1,8 @@
 import { selectWorktreesByRepo } from '../../../../store/workspaces/catalog/workspace-record-fields'
 import {
   useCallback,
+  useEffect,
+  useRef,
   useState,
   type Dispatch,
   type MutableRefObject,
@@ -15,9 +17,10 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import type { AppState } from '../../../../store/types'
 import { getIndexedAllWorktrees } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
-import { runWorktreeDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
+import { deleteResourceManagerWorktree } from './resource-manager-worktree-delete'
 import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { UNATTRIBUTED_REPO_ID } from '../workspace-attribution/merge-snapshot-and-sessions'
 import type { UnifiedSessionRow } from '../workspace-attribution/resource-usage-merge-types'
 import type { PtyListedSession as DaemonSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
@@ -26,14 +29,20 @@ import {
   type ResourceSessionBindingInputs,
   selectUnboundDaemonSessions
 } from '../workspace-attribution/resource-session-bindings'
-import { navigateResourceSessionToTab } from './resource-session-navigation'
+import { navigateResourceSessionToTab, openResourceChat } from './resource-session-navigation'
+import { settleChatOpenFocus } from './resource-chat-open-focus'
 import { requiresKillConfirmation } from './resource-session-kill-confirmation'
 import { resolveResourceManagerWorktreeTarget } from './resource-manager-worktree-target'
+
+const killFailedMessage = (): string =>
+  translate(
+    'resourceManager.killFailed',
+    'The terminal could not be ended. Last-observed sessions are retained.'
+  )
 
 export function useResourceUsageActions({
   setCollapsedRepos,
   setCollapsedWorktrees,
-  tabsByWorktree,
   setOpen,
   setActiveView,
   openModal,
@@ -44,6 +53,7 @@ export function useResourceUsageActions({
   sessions,
   resourceSessionBindings,
   workspaceSessionReady,
+  sessionsRereading,
   killConfirm,
   setKillConfirm,
   setKilling,
@@ -54,7 +64,6 @@ export function useResourceUsageActions({
 }: {
   setCollapsedRepos: Dispatch<SetStateAction<Set<string>>>
   setCollapsedWorktrees: Dispatch<SetStateAction<Set<string>>>
-  tabsByWorktree: AppState['tabsByWorktree']
   setOpen: Dispatch<SetStateAction<boolean>>
   setActiveView: AppState['setActiveView']
   openModal: AppState['openModal']
@@ -65,6 +74,8 @@ export function useResourceUsageActions({
   sessions: readonly DaemonSession[]
   resourceSessionBindings: ResourceSessionBindingInputs
   workspaceSessionReady: boolean
+  /** The terminal list is being read again because it was outdated; its ownership evidence can't skip a confirm. */
+  sessionsRereading: boolean
   killConfirm: UnifiedSessionRow | null
   setKillConfirm: Dispatch<SetStateAction<UnifiedSessionRow | null>>
   setKilling: Dispatch<SetStateAction<boolean>>
@@ -74,6 +85,8 @@ export function useResourceUsageActions({
   popoverBodyFocusFrameRef: MutableRefObject<number | null>
 }) {
   const [actionError, setActionError] = useState<string | null>(null)
+  const [endingOrphans, setEndingOrphans] = useState(false)
+  const endingOrphansRef = useRef(false)
   const toggleRepo = useCallback(
     (repoId: string): void => {
       setCollapsedRepos((prev) => {
@@ -110,8 +123,8 @@ export function useResourceUsageActions({
       return
     }
     // Folder activation owns host/path gating; git-worktree target resolution cannot handle folder keys.
-    if (parseWorkspaceKey(worktreeId)?.type === 'folder') {
-      activateAndRevealWorkspace(worktreeId)
+    if (parseWorkspaceKey(physicalWorkspaceOf(worktreeId))?.type === 'folder') {
+      activateAndRevealWorkspace(physicalWorkspaceOf(worktreeId))
       return
     }
     const target = resolveResourceManagerWorktreeTarget(
@@ -127,14 +140,39 @@ export function useResourceUsageActions({
   const navigateToTab = useCallback(
     (tabId: string, paneKey: string | null) => {
       navigateResourceSessionToTab(tabId, paneKey, {
-        tabsByWorktree,
+        // Read at click time, so a tab title change doesn't replace this callback and redraw every row.
+        tabsByWorktree: useAppStore.getState().tabsByWorktree,
+        terminalLayoutsByTabId: useAppStore.getState().terminalLayoutsByTabId,
         setActiveView,
         activateAndRevealWorktree: navigateToWorktree,
         activateTabAndFocusPane
       })
     },
-    [tabsByWorktree, setActiveView, navigateToWorktree]
+    [setActiveView, navigateToWorktree]
   )
+
+  // Set while a chat row closes the panel, so the close leaves focus with the chat instead of the trigger.
+  const chatOpenedRef = useRef(false)
+  // The opener activates whatever it opens (a group member opens its room), so nothing is activated first.
+  const openChat = useCallback(
+    (worktreeId: string, agentSessionId: string, runtimeHostId?: string): void => {
+      // Close first: an open panel keeps focus, so the chat's composer couldn't take it.
+      chatOpenedRef.current = true
+      setOpen(false)
+      void openResourceChat(worktreeId, agentSessionId, runtimeHostId).then((settled) => {
+        if (settled) {
+          settleChatOpenFocus(worktreeId, agentSessionId)
+        }
+      })
+    },
+    [setOpen]
+  )
+  /** True once after a chat row closed the panel. */
+  const takeChatOpenedClose = useCallback((): boolean => {
+    const opened = chatOpenedRef.current
+    chatOpenedRef.current = false
+    return opened
+  }, [])
 
   const deleteWorktree = useCallback(
     (worktreeId: string): void => {
@@ -146,7 +184,7 @@ export function useResourceUsageActions({
         return
       }
       setOpen(false)
-      runWorktreeDelete(worktreeId, { expectedHostId: target.hostId })
+      deleteResourceManagerWorktree(worktreeId, target.hostId)
     },
     [setOpen]
   )
@@ -156,9 +194,18 @@ export function useResourceUsageActions({
     queueMicrotask(() => openModal('workspace-cleanup'))
   }, [openModal, setOpen])
 
+  // Read when an end is asked for, so a reread starting or ending keeps these callbacks and their rows unchanged.
+  const sessionsRereadingRef = useRef(sessionsRereading)
+  useEffect(() => {
+    sessionsRereadingRef.current = sessionsRereading
+  }, [sessionsRereading])
   const handleKillSession = useCallback(
     (session: UnifiedSessionRow): void => {
       if (session.readOnly) {
+        return
+      }
+      // A list being read again can't name which terminal holds this id, so it ends nothing.
+      if (sessionsRereadingRef.current) {
         return
       }
       if (!requiresKillConfirmation(session)) {
@@ -169,12 +216,7 @@ export function useResourceUsageActions({
             await window.api.pty.kill(session.sessionId)
             removeSession(session.sessionId, session.incarnationId)
           } catch {
-            setActionError(
-              translate(
-                'resourceManager.killFailed',
-                'The terminal could not be ended. Last-observed sessions are retained.'
-              )
-            )
+            setActionError(killFailedMessage())
           }
           await refreshSessions()
         })()
@@ -186,7 +228,7 @@ export function useResourceUsageActions({
   )
 
   const handleKillOrphans = useCallback(async () => {
-    if (!workspaceSessionReady) {
+    if (!workspaceSessionReady || sessionsRereadingRef.current || endingOrphansRef.current) {
       return
     }
     // Use the badge’s exact orphan selector so bulk cleanup cannot destroy sessions excluded from its count.
@@ -194,19 +236,31 @@ export function useResourceUsageActions({
     if (orphans.length === 0) {
       return
     }
+    endingOrphansRef.current = true
+    setEndingOrphans(true)
     setActionError(null)
-    const results = await Promise.allSettled(orphans.map((s) => window.api.pty.kill(s.id)))
-    removeSessions(orphans.filter((_session, index) => results[index]?.status === 'fulfilled'))
-    if (results.some((result) => result.status === 'rejected')) {
-      setActionError(
-        translate(
-          'resourceManager.killFailed',
-          'The terminal could not be ended. Last-observed sessions are retained.'
-        )
-      )
-    }
-    void refreshSessions()
-  }, [sessions, resourceSessionBindings, workspaceSessionReady, refreshSessions, removeSessions])
+    await Promise.allSettled(orphans.map((s) => window.api.pty.kill(s.id)))
+      .then((results) => {
+        removeSessions(orphans.filter((_session, index) => results[index]?.status === 'fulfilled'))
+        if (mountedRef.current && results.some((result) => result.status === 'rejected')) {
+          setActionError(killFailedMessage())
+        }
+        void refreshSessions()
+      })
+      .finally(() => {
+        endingOrphansRef.current = false
+        if (mountedRef.current) {
+          setEndingOrphans(false)
+        }
+      })
+  }, [
+    mountedRef,
+    sessions,
+    resourceSessionBindings,
+    workspaceSessionReady,
+    refreshSessions,
+    removeSessions
+  ])
 
   const runKillConfirmed = useCallback(async () => {
     if (!killConfirm) {
@@ -219,26 +273,20 @@ export function useResourceUsageActions({
       await window.api.pty.kill(target.sessionId)
       removeSession(target.sessionId, target.incarnationId)
     } catch {
-      setActionError(
-        translate(
-          'resourceManager.killFailed',
-          'The terminal could not be ended. Last-observed sessions are retained.'
-        )
-      )
-    } finally {
-      if (mountedRef.current) {
-        setKilling(false)
-        setKillConfirm(null)
-        // Why: killed row unmounts and focus would drop to <body>; park it on the popover body so keyboard users stay in the list.
-        cancelPopoverBodyFocusFrame()
-        if (popoverBodyRef.current) {
-          popoverBodyFocusFrameRef.current = requestAnimationFrame(() => {
-            popoverBodyFocusFrameRef.current = null
-            popoverBodyRef.current?.focus()
-          })
-        }
-        void refreshSessions()
+      setActionError(killFailedMessage())
+    }
+    if (mountedRef.current) {
+      setKilling(false)
+      setKillConfirm(null)
+      // Why: killed row unmounts and focus would drop to <body>; park it on the popover body so keyboard users stay in the list.
+      cancelPopoverBodyFocusFrame()
+      if (popoverBodyRef.current) {
+        popoverBodyFocusFrameRef.current = requestAnimationFrame(() => {
+          popoverBodyFocusFrameRef.current = null
+          popoverBodyRef.current?.focus()
+        })
       }
+      void refreshSessions()
     }
   }, [
     cancelPopoverBodyFocusFrame,
@@ -259,10 +307,13 @@ export function useResourceUsageActions({
 
   return {
     actionError,
+    endingOrphans,
     toggleRepo,
     toggleWorktree,
     navigateToWorktree,
     navigateToTab,
+    openChat,
+    takeChatOpenedClose,
     deleteWorktree,
     handleOpenWorkspaceCleanup,
     handleKillSession,

@@ -21,26 +21,17 @@ import {
 } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getLinearAgentSkillUpdateTarget } from '@/lib/skills/installation/linear-agent-skill-update-target'
 import { cn } from '@/lib/class-names'
-import { getLinearAgentSkillSetupInlineRuntimeCopy } from './linear-agent-skill-setup-copy'
-import type { LinearAgentSkillPromptSettings } from './linear-agent-skill-runtime'
 import { useIntegrationSubordinateRowClass } from '../../integrations/presentation/integration-card-presentation'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
+import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
 import { recheckSurfacesAfterAgentSkillInstall } from './agent-skill-recheck-surface-sync'
 import { useTranslate } from '@/i18n/use-translate'
 
-type LinearAgentSkillInstallCtaProps = {
-  settings: LinearAgentSkillPromptSettings | null | undefined
-}
-
 // Bridge provider setup to its separately installed skill so connected agents can read/edit Linear tasks.
-function BundledLinearAgentSkillInstallCta({
-  settings
-}: LinearAgentSkillInstallCtaProps): React.JSX.Element {
+function BundledLinearAgentSkillInstallCta(): React.JSX.Element {
   const t = useTranslate()
   // Match sidebar runtime resolution so both surfaces scan/install on the same host or WSL distro.
-  const remote = Boolean(settings?.activeRuntimeEnvironmentId?.trim())
   const activeRuntime = useActiveProjectSkillRuntime()
-  const agentRuntime = activeRuntime.agentRuntime ?? { runtime: 'host', label: '' }
   const skill = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
     discoveryTarget: activeRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
@@ -116,75 +107,71 @@ function BundledLinearAgentSkillInstallCta({
           {t('auto.components.settings.linear.agent.skill.install.cta.recheck', 'Re-check')}
         </Button>
       </div>
-      {skill.error ? <p className="text-xs text-destructive">{skill.error}</p> : null}
+      {skill.error ? <p className="text-xs text-destructive wrap-anywhere">{skill.error}</p> : null}
       {(!skill.loading || unsupported) && (
         <>
-          {skill.installed ? null : (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'auto.components.settings.linear.agent.skill.install.cta.description',
-                'Let agents read and edit Linear tasks. Full guided setup (connect + skill + visibility) is under Settings → Task Sources.'
-              )}
-            </p>
-          )}
           {!showInstall ||
           state.kind === 'unsupported' ||
           bundledSkillInstallNeedsAttention(state) ? null : (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              className="w-fit"
-              onClick={() => void install([skillName], replacePaths)}
-              disabled={installing || !ready || action.kind === 'loading'}
+            <BundledSkillReplaceHint
+              action={action}
+              replacing={!installing && Boolean(replacePaths)}
             >
-              {installing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Download className="size-3" />
-              )}
-              {installing
-                ? t('auto.components.settings.AgentSkillSetupPanel.installing', 'Installing...')
-                : replacePaths
-                  ? t(
-                      'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
-                      "Replace with Orca's copy"
-                    )
-                  : action.kind === 'run' && action.changes
-                    ? bundledSkillSetupActionLabel(action.changes, t)
-                    : skill.installed
-                      ? t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
-                      : t('auto.components.skills.SkillInstallDialog.39acb9e8f4', 'Install skill')}
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="w-fit"
+                onClick={() => void install([skillName], replacePaths)}
+                disabled={installing || !ready || action.kind === 'loading'}
+              >
+                {installing ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Download className="size-3" />
+                )}
+                {installing
+                  ? t('auto.components.settings.AgentSkillSetupPanel.installing', 'Installing...')
+                  : replacePaths
+                    ? t(
+                        'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
+                        'Replace with Orca’s'
+                      )
+                    : action.kind === 'run' && action.changes
+                      ? bundledSkillSetupActionLabel(action.changes, t)
+                      : skill.installed
+                        ? t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
+                        : t(
+                            'auto.components.skills.SkillInstallDialog.39acb9e8f4',
+                            'Install skill'
+                          )}
+              </Button>
+            </BundledSkillReplaceHint>
           )}
           <BundledSkillInstallStatus
             install={skillInstall}
             unsupported={unsupported}
             attention={
               needsAttention
-                ? { retry: () => void install([skillName]), message: action.attentionMessage }
+                ? {
+                    retry: () => void install([skillName]),
+                    message: action.attentionMessage
+                  }
                 : undefined
             }
             buttonSize="xs"
           />
-          {remote || agentRuntime.runtime === 'wsl' ? (
-            <p className="text-[11px] text-muted-foreground/70">
-              {getLinearAgentSkillSetupInlineRuntimeCopy(remote, agentRuntime, t)}
-            </p>
-          ) : null}
         </>
       )}
     </div>
   )
 }
 
-export function LinearAgentSkillInstallCta(
-  props: LinearAgentSkillInstallCtaProps
-): React.JSX.Element {
+export function LinearAgentSkillInstallCta(): React.JSX.Element {
   const activeRuntime = useActiveProjectSkillRuntime()
   // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
   if (activeRuntime.agentRuntime?.runtime === 'wsl') {
-    return <WslLinearAgentSkillInstallCta {...props} runtime={activeRuntime.agentRuntime} />
+    return <WslLinearAgentSkillInstallCta runtime={activeRuntime.agentRuntime} />
   }
-  return <BundledLinearAgentSkillInstallCta {...props} />
+  return <BundledLinearAgentSkillInstallCta />
 }

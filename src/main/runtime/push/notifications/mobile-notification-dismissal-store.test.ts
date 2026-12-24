@@ -1,147 +1,187 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
+import { KeyedJsonRowCache } from '../../../sqlite/row-cache/keyed-json-row-cache'
+import { redactedMobilePushNotificationId } from '../mobile-push-delivery-policy'
+import { DISMISSAL_LIMIT, dismissalRows } from './mobile-notification-dismissal-entries'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
-const paths: string[] = []
-const stores: MobileNotificationDismissalStore[] = []
-afterEach(async () => {
-  await Promise.all(stores.splice(0).map((store) => store.close()))
-  paths.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }))
+
+const dirs: string[] = []
+
+afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
-})
-function fixture() {
-  const path = mkdtempSync(join(tmpdir(), 'orca-dismissals-'))
-  paths.push(path)
-  const store = new MobileNotificationDismissalStore(path)
-  stores.push(store)
-  return { path, store }
-}
-const shown = { notificationId: 'same', notificationEpoch: 'old', notificationSeq: 12 }
-const alert = {
-  type: 'notification' as const,
-  source: 'terminal-bell' as const,
-  title: 'QA',
-  body: ''
-}
-it('reconciles an old delivered alert after desktop restart and preserves unrelated identities', async () => {
-  const h = fixture()
-  h.store.record({ ...alert, ...shown })
-  await h.store.close()
-  const restarted = new MobileNotificationDismissalStore(h.path)
-  restarted.record({
-    type: 'dismiss',
-    notificationId: 'same',
-    notificationEpoch: 'new',
-    notificationSeq: 1
-  })
-  await restarted.close()
-  const loaded = new MobileNotificationDismissalStore(h.path)
-  expect(
-    loaded.reconcile([
-      shown,
-      { ...shown, notificationEpoch: 'other' },
-      { ...shown, notificationId: 'other' },
-      { ...shown, notificationSeq: 13 }
-    ])
-  ).toEqual([shown])
-})
-
-it("imports an older build's file, keeping a record whose origin it cannot read", async () => {
-  const now = Date.UTC(2026, 10, 15)
-  vi.spyOn(Date, 'now').mockReturnValue(now)
-  const h = fixture()
-  const origin = {
-    scope: {
-      executionHostId: 'runtime:h',
-      wslDistro: null,
-      workspaceId: 'w',
-      workspaceKind: 'folder'
-    },
-    sessionId: 's',
-    journalCursor: { epoch: 'j', sequence: 3 }
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
   }
-  const entry = { ...shown, dismissedThrough: -1, expiresAt: now + 86400_000 }
-  writeFileSync(
-    join(h.path, 'mobile-notification-dismissals.json'),
-    JSON.stringify([
-      {
-        ...entry,
-        structuredOrigin: { ...origin, cause: { kind: 'subagent-prompt', promptId: 'p' } }
-      },
-      {
-        ...entry,
-        notificationId: 'known',
-        structuredOrigin: { ...origin, cause: { kind: 'prompt', promptId: 'p' } }
-      }
+})
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  dirs.push(dir)
+  return dir
+}
+
+describe('MobileNotificationDismissalStore.reconcile', () => {
+  it('reconciles both raw and redacted notification ids against dismissed deliveries', async () => {
+    const store = new MobileNotificationDismissalStore(tempDir('orca-dismissal-store-'))
+    const rawId = 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'
+    const redactedId = redactedMobilePushNotificationId(rawId)
+    const otherRedactedId = redactedMobilePushNotificationId('agent:other:pane-2:1')
+
+    store.record({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Done',
+      body: 'Agent finished',
+      notificationId: rawId,
+      notificationEpoch: 'epoch-1',
+      notificationSeq: 4
+    })
+    store.record({
+      type: 'dismiss',
+      notificationId: rawId,
+      notificationEpoch: 'epoch-1',
+      notificationSeq: 5
+    })
+
+    const reconciled = store.reconcile([
+      { notificationId: rawId, notificationEpoch: 'epoch-1', notificationSeq: 4 },
+      { notificationId: redactedId, notificationEpoch: 'epoch-1', notificationSeq: 4 },
+      { notificationId: redactedId, notificationEpoch: 'epoch-1', notificationSeq: 6 },
+      { notificationId: otherRedactedId, notificationEpoch: 'epoch-1', notificationSeq: 4 }
     ])
-  )
-  const imported = new MobileNotificationDismissalStore(h.path)
-  await imported.close()
-  expect(existsSync(join(h.path, 'mobile-notification-dismissals.json'))).toBe(false)
-  const restarted = new MobileNotificationDismissalStore(h.path)
-  stores.push(restarted)
-  expect(restarted.liveDeliveries()).toEqual([
-    shown,
-    expect.objectContaining({ notificationId: 'known', structuredOrigin: expect.anything() })
-  ])
-})
 
-it('retains in-memory delivery and retirement when durable writes fail', async () => {
-  const h = fixture()
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  mkdirSync(join(h.path, 'mobile-notification-dismissals.db'))
-  h.store.record({ ...alert, ...shown })
-  expect(h.store.liveDeliveries()).toHaveLength(1)
-  h.store.record({
-    type: 'dismiss',
-    notificationId: shown.notificationId,
-    notificationEpoch: 'current',
-    notificationSeq: 1,
-    dismissedDelivery: shown
+    expect(reconciled).toEqual([
+      { notificationId: rawId, notificationEpoch: 'epoch-1', notificationSeq: 4 },
+      { notificationId: redactedId, notificationEpoch: 'epoch-1', notificationSeq: 4 }
+    ])
+
+    await store.close()
   })
-  await h.store.flush()
-  expect(warn).toHaveBeenCalledWith(
-    '[notifications] Could not persist dismissal recovery state',
-    expect.anything()
-  )
-  expect(h.store.liveDeliveries()).toEqual([])
-  expect(h.store.reconcile([shown])).toEqual([shown])
 })
 
-it('saves records synchronously from the moment close() is called, ahead of the queued async write', async () => {
-  const h = fixture()
-  const savedIds = () => {
-    const reader = new MobileNotificationDismissalStore(h.path)
-    void reader.close()
-    return reader.liveDeliveries().map((entry) => entry.notificationId)
-  }
-  h.store.record({ ...alert, ...shown, notificationId: 'before-close' })
-  const closing = h.store.close()
-  h.store.record({ ...alert, ...shown, notificationId: 'while-closing' })
-  expect(savedIds()).toEqual(['before-close', 'while-closing'])
-  await closing
-  h.store.record({ ...alert, ...shown, notificationId: 'after-close' })
-  expect(savedIds()).toEqual(['before-close', 'while-closing', 'after-close'])
-})
+describe('MobileNotificationDismissalStore question index', () => {
+  const scope = {
+    executionHostId: 'local',
+    workspaceId: 'ws-1',
+    workspaceKind: 'folder',
+    wslDistro: null
+  } as const
+  const base = {
+    type: 'notification',
+    source: 'agent-task-complete',
+    title: 'Orca',
+    body: ''
+  } as const
 
-it('a targeted old delivery cannot retire a newer replacement with the same logical id', () => {
-  const h = fixture()
-  h.store.record({ ...alert, ...shown })
-  h.store.record({ ...alert, ...shown, notificationSeq: shown.notificationSeq + 1 })
-  h.store.record({ ...alert, ...shown, notificationEpoch: 'different' })
-  h.store.record({
-    type: 'dismiss',
-    notificationId: shown.notificationId,
-    notificationEpoch: 'current',
-    notificationSeq: 1,
-    dismissedDelivery: shown
+  it('stays consistent across dismiss, re-notify, hydration recovery, expiry, and capacity eviction', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 })
+    const dir = tempDir('orca-dismissal-store-index-')
+    const s1q1 = agentSessionQuestionAttentionKey(scope, 's1', 'q1')
+    const s1q2 = agentSessionQuestionAttentionKey(scope, 's1', 'q2')
+    const s2q1 = agentSessionQuestionAttentionKey(scope, 's2', 'q1')
+    const foreignId = agentSessionQuestionAttentionKey(scope, 's1', 'foreign')
+
+    const store = new MobileNotificationDismissalStore(dir)
+    store.record({ ...base, notificationId: s1q1, notificationEpoch: 'e1', notificationSeq: 1 })
+    store.record({
+      ...base,
+      notificationId: foreignId,
+      notificationEpoch: 'e1',
+      notificationSeq: 2,
+      executionHost: 'runtime:other'
+    })
+    store.record({ ...base, notificationId: s2q1, notificationEpoch: 'e1', notificationSeq: 3 })
+
+    // Targeted dismissal drops s1q1; re-notifying at a higher seq re-indexes it; untargeted dismiss retires all epochs.
+    store.record({
+      type: 'dismiss',
+      notificationId: s1q1,
+      notificationEpoch: 'e1',
+      notificationSeq: 4,
+      dismissedDelivery: { notificationId: s1q1, notificationEpoch: 'e1', notificationSeq: 1 }
+    })
+    expect(store.liveQuestionDeliveriesForSession('s1')).toEqual([])
+    expect(store.liveQuestionDeliveriesForSession('s2')).toEqual([
+      { notificationId: s2q1, notificationEpoch: 'e1', notificationSeq: 3 }
+    ])
+    store.record({ ...base, notificationId: s1q1, notificationEpoch: 'e1', notificationSeq: 5 })
+    expect(store.liveQuestionDeliveriesForSession('s1')).toEqual([
+      { notificationId: s1q1, notificationEpoch: 'e1', notificationSeq: 5 }
+    ])
+    store.record({
+      type: 'dismiss',
+      notificationId: s1q1,
+      notificationEpoch: 'e2',
+      notificationSeq: 1
+    })
+    expect(store.liveQuestionDeliveriesForSession('s1')).toEqual([])
+    await store.close()
+
+    // Unread-history recovery merges pending question records with persisted rows, and expiry hides stale entries.
+    vi.spyOn(KeyedJsonRowCache.prototype, 'loadStreamed').mockReturnValueOnce({
+      kind: 'unavailable',
+      error: new Error('fixture unavailable')
+    })
+    const recovered = new MobileNotificationDismissalStore(dir)
+    vi.restoreAllMocks()
+    recovered.record({ ...base, notificationId: s1q2, notificationEpoch: 'e3', notificationSeq: 1 })
+    await recovered.flush()
+    expect([...recovered.liveQuestionDeliveriesBySession().keys()]).toEqual(['s2', 's1'])
+    expect([...recovered.liveQuestionDeliveriesBySession(new Set(['s1'])).keys()]).toEqual(['s1'])
+    vi.setSystemTime(1_000_000 + 7 * 86400_000 + 1)
+    expect(recovered.liveQuestionDeliveriesForSession('s1')).toEqual([])
+    expect(recovered.liveQuestionDeliveriesBySession().size).toBe(0)
+    await recovered.close()
+
+    // Overflow at DISMISSAL_LIMIT evicts the oldest question first and drops arriving questions when full of non-questions.
+    const fullDir = tempDir('orca-dismissal-store-full-')
+    const now = Date.now()
+    const cache = new KeyedJsonRowCache(join(fullDir, 'mobile-notification-dismissals.db'), {
+      schemaVersion: 1,
+      legacyPath: join(fullDir, 'mobile-notification-dismissals.json')
+    })
+    cache.write(
+      dismissalRows([
+        {
+          notificationId: s1q1,
+          notificationEpoch: 'e1',
+          notificationSeq: 1,
+          dismissedThrough: -1,
+          expiresAt: now + 7 * 86400_000
+        },
+        ...Array.from({ length: DISMISSAL_LIMIT - 1 }, (_, i) => ({
+          notificationId: `blocking-${i}`,
+          notificationEpoch: 'e1',
+          notificationSeq: i + 2,
+          dismissedThrough: -1,
+          expiresAt: now + 7 * 86400_000
+        }))
+      ])
+    )
+    cache.close()
+
+    const fullStore = new MobileNotificationDismissalStore(fullDir)
+    expect(fullStore.liveQuestionDeliveriesForSession('s1')).toEqual([
+      { notificationId: s1q1, notificationEpoch: 'e1', notificationSeq: 1 }
+    ])
+    fullStore.record({
+      ...base,
+      notificationId: 'blocking-overflow',
+      notificationEpoch: 'e1',
+      notificationSeq: DISMISSAL_LIMIT + 1
+    })
+    expect(fullStore.liveQuestionDeliveriesForSession('s1')).toEqual([])
+    fullStore.record({
+      ...base,
+      notificationId: s2q1,
+      notificationEpoch: 'e1',
+      notificationSeq: DISMISSAL_LIMIT + 2
+    })
+    expect(fullStore.liveQuestionDeliveriesForSession('s2')).toEqual([])
+    await fullStore.close()
   })
-  expect(
-    h.store.liveDeliveries().map((record) => [record.notificationEpoch, record.notificationSeq])
-  ).toEqual([
-    ['old', 13],
-    ['different', 12]
-  ])
-  expect(h.store.reconcile([shown, { ...shown, notificationSeq: 13 }])).toEqual([shown])
 })

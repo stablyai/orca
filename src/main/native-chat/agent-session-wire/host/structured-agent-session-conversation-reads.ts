@@ -1,3 +1,5 @@
+import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
 import {
@@ -5,7 +7,10 @@ import {
   structuredAgentSessionCatalogScopeOwned
 } from '../options/structured-agent-session-catalog-reads'
 import { revealStructuredAgentSession } from './structured-agent-session-reveal'
+import { scheduleOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
+import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
+import type { AgentSessionSubscribeInput } from '../publication/subscribers/agent-session-subscribe-input'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
@@ -23,17 +28,33 @@ import {
   queuedSendAnswer,
   structuredSendAnswer
 } from '../delivery/structured-agent-session-queued-send-answer'
+import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import {
+  quitKeepsStartingStructuredAgent,
+  quitKeepsStructuredAgent
+} from '../termination/structured-agent-session-quit-keeps-agent'
+import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
+import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 
 type ReadContext = {
   deps: StructuredAgentSessionHostDeps
-  sessions: Map<string, StructuredAgentSessionHostSession>
+  sessions: Map<string, StructuredAgentSessionHostSession> &
+    Pick<StructuredAgentSessionConversations, 'observeConversationPublications'>
   serialize: <T>(id: string, task: () => Promise<T>) => Promise<T>
   seal: (id: string) => void
-  readCommands: StructuredAgentSessionClientDelivery['readCommandsSettled']
+  clientDelivery: Pick<
+    StructuredAgentSessionClientDelivery,
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork' | 'childWorkOpen'
+  >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
+  retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
+  runtimeState: Pick<
+    StructuredAgentSessionHostRuntimeState,
+    'startFlights' | 'currentEventSink' | 'hasDeliveryWork' | 'acquireAborts' | 'hasPendingIngress'
+  >
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
@@ -67,6 +88,13 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       )
     }
   }))
+  // Opening returns the saved journal; external history catches up afterward.
+  const atRestHistory = scheduleOpenStructuredAgentSessionAtRestHistory(context)
+  const openForReveal = async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
+    const opened = await context().conversation(sessionId)
+    atRestHistory.request(sessionId)
+    return opened
+  }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
     currentWorkAtRest: async (sessionId: string) => {
@@ -83,7 +111,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */
     agentReadPage: async (sessionId: string, limit: number): Promise<AgentReadJournalPage> => {
       const journal = await journalOf(sessionId)
-      const { deps, sessions } = context()
+      const { deps, sessions, runtimeState } = context()
       const work = await hostStructuredAgentSessionCurrentWork(
         { store: deps.store, sessions },
         sessionId
@@ -92,7 +120,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const page = await readAgentJournalPage(
         journal,
         { sessionId, limit },
-        (itemId) => actionable?.has(itemId) ?? true
+        (itemId) => actionable?.has(itemId) ?? true,
+        (readers) => runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? []
       )
       const record = deps.store.getRecord(sessionId)
       const session = sessions.get(sessionId)
@@ -183,24 +212,94 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         messageId
       ),
     readCommands: (id: string, commandsOnRequest = false) =>
-      context().readCommands(id, commandsOnRequest),
+      context().clientDelivery.readCommandsSettled(id, commandsOnRequest),
     supportsCreate: (location: AgentSessionExecutionLocation, agent: string) =>
       providerSupport.adapterSupportsCreate(context().deps.adapter, location, agent),
     knownAgentIds: () => providerSupport.knownAgentIds(context().deps),
-    revealSession: (id: string) => {
-      const { deps, conversation } = context()
-      return revealStructuredAgentSession(deps, id, conversation)
-    },
+    subscribe: (
+      input: AgentSessionSubscribeInput,
+      background: { subscribe: (input: AgentSessionSubscribeInput) => Promise<() => void> }
+    ): Promise<() => void> =>
+      atRestHistory.subscribe(input, (wrapped) => background.subscribe(wrapped)),
+    revealSession: (id: string) => revealStructuredAgentSession(context().deps, id, openForReveal),
     sessionAgent: (id: string) => context().deps.store.getConversation(id)?.provider ?? null,
-    childAccountHome: (id: string) => context().sessions.get(id)?.child?.accountHome,
+    /** After an out-of-turn options write, so an open tab re-reads the chat's options. */
+    publishStatus: (id: string) => context().publishStatus(id),
+    /** The home a running child launched under. ACP adapters report none, so `orPinned` falls
+     *  back to the record's pinned home while a child runs. */
+    childAccountHome: (id: string, orPinned = false) => {
+      const { sessions, deps } = context()
+      const child = sessions.get(id)?.child
+      return child && orPinned
+        ? (child.accountHome ?? deps.store.getConversation(id)?.accountHome)
+        : child?.accountHome
+    },
+    childLaunchPermissionMode: (id: string) => context().sessions.get(id)?.child?.permissionMode,
+    /** The saved account a running child launched on, when its agent names one. */
+    childAccountKey: (id: string): string | undefined =>
+      context().sessions.get(id)?.child?.accountKey,
     holdsSessions: () => context().deps.store.holdsRecords(),
-    onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
-    prospectiveAccountHome: (id: string) => {
-      const { deps, serialize } = context()
-      return serialize(
-        id,
-        async () => (await deps.launchAccountHome?.(deps.store.requireWritableRecord(id))) ?? null
+    openConversationCount: () => context().sessions.size,
+    /** Its agent is still starting: acquiring its process, or attached but not yet answering. */
+    agentStarting: (id: string): boolean => {
+      const { runtimeState, sessions } = context()
+      return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
+    },
+    hasRunningAgent: (agent: string): boolean => {
+      const { runtimeState, sessions, deps } = context()
+      const matches = (id: string) => {
+        const provider = deps.store.getConversation(id)?.provider
+        return !provider || optionCatalogAgent(provider) === optionCatalogAgent(agent)
+      }
+      for (const [id, session] of sessions) {
+        if (session.child && matches(id)) {
+          return true
+        }
+      }
+      return runtimeState.startFlights.startingSessionIds().some(matches)
+    },
+    /** Its agent is attached, or a start is under way. */
+    agentRunning: (id: string): boolean => {
+      const { runtimeState, sessions } = context()
+      return runtimeState.startFlights.has(id) || sessions.get(id)?.child != null
+    },
+    /** Chats whose running agent an app quit would stop rather than hand to the terminal daemon. */
+    agentsStoppedByQuit: (): RemoteServerUpdateStoppedChat[] => {
+      const { sessions, deps, runtimeState } = context()
+      const running = [...sessions].flatMap(([sessionId, { child }]) =>
+        child && !quitKeepsStructuredAgent(sessionId, child) ? [sessionId] : []
       )
-    }
+      // Quit aborts every start still acquiring its agent (abort-acquires), so those stop too.
+      const starting = runtimeState.startFlights
+        .startingSessionIds()
+        .filter(
+          (sessionId) =>
+            !sessions.get(sessionId)?.child && !quitKeepsStartingStructuredAgent(sessionId)
+        )
+      return [...running, ...starting].map((sessionId) => {
+        const record = deps.store.getConversation(sessionId)
+        return {
+          sessionId,
+          agent: record?.provider ?? null,
+          worktreeId: record?.location.workspaceId ?? null,
+          title: record ? agentSessionRecordShownName(deps.store, record) : null
+        }
+      })
+    },
+    /** A decided start's acquire is still out, and no later start's child is attached. */
+    startWindingDown: (id: string): boolean => {
+      const { runtimeState, sessions } = context()
+      return !sessions.get(id)?.child && runtimeState.startFlights.attempting(id)
+    },
+    /** A cancelled start's provider work, including releasing what it acquired, has ended. */
+    startAttemptsEnded: (id: string) => context().runtimeState.startFlights.attemptsEnded(id),
+    onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
+    subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
+    readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
+    readBackgroundWork: (id: string) => context().clientDelivery.backgroundWork.read(id),
+    subscribeBackgroundWork: (
+      fn: Parameters<StructuredAgentSessionClientDelivery['backgroundWork']['subscribe']>[0],
+      id?: string
+    ) => context().clientDelivery.backgroundWork.subscribe(fn, id)
   }
 }

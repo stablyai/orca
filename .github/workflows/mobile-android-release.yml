@@ -18,9 +18,19 @@ on:
         default: true
         type: boolean
 
+permissions:
+  contents: read
+
+# Why queue max: the default single pending slot lets a third request cancel a waiting publish.
+concurrency:
+  group: mobile-android-release-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   android-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
 
@@ -37,6 +47,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            .github/scripts
+            config
+            mobile
+            src/packages
+            src/shared
 
       # Play only accepts bundles signed with the upload key, and re-signs them with Google's app signing key.
       - name: Check upload key configuration
@@ -62,7 +79,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          check-latest: true
+          package-manager-cache: false
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -88,6 +105,31 @@ jobs:
       - name: Expo prebuild
         run: npx expo prebuild --platform android --no-install
 
+      # React Native detects ccache in CMake. Only recurring main builds share one bounded entry.
+      - name: Enable native compiler caching
+        id: ccache
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if ! command -v ccache; then
+            bash ../.github/scripts/prepare-ubuntu-apt.sh
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ccache
+          fi
+          ccache --version
+          echo "CCACHE_DIR=$RUNNER_TEMP/android-native" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=96Mi" >> "$GITHUB_ENV"
+
+      - uses: actions/cache/restore@v5
+        id: native-cache
+        if: steps.ccache.outcome == 'success'
+        continue-on-error: true
+        with: &android-native-cache
+          path: ${{ runner.temp }}/android-native
+          key: android-native-v1-${{ runner.os }}-${{ runner.arch }}
+
       - name: Decode upload keystore
         env:
           ORCA_ANDROID_KEYSTORE_BASE64: ${{ secrets.ORCA_ANDROID_KEYSTORE_BASE64 }}
@@ -103,17 +145,67 @@ jobs:
           ORCA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORCA_ANDROID_KEYSTORE_PASSWORD }}
           ORCA_ANDROID_KEY_ALIAS: ${{ secrets.ORCA_ANDROID_KEY_ALIAS }}
           ORCA_ANDROID_KEY_PASSWORD: ${{ secrets.ORCA_ANDROID_KEY_PASSWORD }}
-        run: cd android && ./gradlew bundleRelease
+        # Expo's default 512 MiB metaspace was exhausted during native compilation.
+        run: |
+          if [ "${{ steps.native-cache.outputs.cache-hit }}" = true ]; then
+            export CCACHE_READONLY=true
+          fi
+          cd android && ./gradlew bundleRelease --parallel --build-cache \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
 
       - name: Remove upload keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/orca-release.keystore"
+
+      - name: Check native compiler cache size
+        id: native-size
+        if: steps.ccache.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          ccache --show-stats
+          if [ "${{ steps.native-cache.outputs.cache-hit }}" != true ]; then
+            ccache --cleanup
+            bytes=$(du -sb "$CCACHE_DIR" | cut -f1)
+            echo "Native cache inputs are $bytes bytes"
+            if (( bytes > 0 && bytes <= 96 * 1024 * 1024 )); then
+              echo "fits=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - uses: actions/cache/save@v5
+        if: steps.native-size.outputs.fits == 'true'
+        continue-on-error: true
+        with: *android-native-cache
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v7
         with:
           name: orca-mobile-aab
           path: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      # A crash report's frames name the Hermes bundle and R8's class names; `pnpm mobile:symbolicate` reads these.
+      # Never fails the release: a missing map costs readable stacks, not a build users are waiting for.
+      - name: Bundle source maps
+        id: sourcemaps
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          map=android/app/build/generated/sourcemaps/react/release/index.android.bundle.map
+          mapping=android/app/build/outputs/mapping/release/mapping.txt
+          # zip succeeds with a file missing; a half-filled asset would look complete.
+          test -s "$map"
+          test -s "$mapping"
+          zip -q -X -j "$RUNNER_TEMP/orca-mobile-android-sourcemaps-${{ steps.release.outputs.version }}-${{ steps.release.outputs.android_version_code }}.zip" "$map" "$mapping"
+
+      - name: Upload source maps artifact
+        if: steps.sourcemaps.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-mobile-android-sourcemaps
+          path: ${{ runner.temp }}/orca-mobile-android-sourcemaps-*.zip
           if-no-files-found: error
 
   # Its own job so a Play outage can be rerun without rebuilding. Play rejects a versionCode it has
@@ -138,6 +230,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: mobile/fastlane
 
       - name: Download AAB artifact
         uses: actions/download-artifact@v8
@@ -198,6 +292,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            mobile/fastlane
+            config/scripts/release/publication
 
       - name: Setup Ruby and fastlane
         uses: ruby/setup-ruby@v1
@@ -348,6 +446,21 @@ jobs:
               "$APK" \
               "${{ steps.apk.outputs.checksum }}"
           fi
+
+      - name: Download source maps
+        id: sourcemaps
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-mobile-android-sourcemaps
+          path: ${{ runner.temp }}/sourcemaps
+
+      - name: Publish source maps
+        if: steps.sourcemaps.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.android-build.outputs.tag }}" "$RUNNER_TEMP"/sourcemaps/*.zip --clobber --repo "$GITHUB_REPOSITORY"
 
   # Advisory: a failed mirror only leaves the R2 copy of this APK missing.
   release-mirror-r2:

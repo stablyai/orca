@@ -1,15 +1,20 @@
 import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { getFirstCommandToken } from '../../../shared/shell/command-resolution/command-token-scanner'
 import type {
   PosixFence,
   RemoteForegroundEvidence,
   WindowsFence
 } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
 import {
-  buildProcessTableIndex,
+  getProcessTableIndex,
   type ProcessTableIndex
 } from '../../../shared/process-observation/tables/process-table-index'
-import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
+import {
+  unreadableArgvName,
+  type ProcessTableRow
+} from '../../../shared/process-observation/tables/process-table-snapshot'
 import type {
   BatchedForegroundProcessRequest,
   BatchedForegroundProcessResult,
@@ -49,14 +54,14 @@ export function resolveRemoteForegroundEvidenceFromRows(
     void fence
     return { ...metadata, verdict: 'unverifiable', reason: 'windows_ssh_foreground_unavailable' }
   }
-  const root = rows.find((row) => row.pid === request.rootPid)
+  const index = getProcessTableIndex(rows)
+  const root = index.byPid.get(request.rootPid)
   if (!root || root.pgid === undefined || root.tpgid === undefined) {
     return { ...metadata, verdict: 'unverifiable', reason: 'anchor_missing' }
   }
   if (!hasControllingTty(root.tty) || root.tpgid <= 0 || !root.startTime) {
     return { ...metadata, verdict: 'unverifiable', reason: 'fence_incomplete' }
   }
-  const index = buildProcessTableIndex(rows)
   const resolved = resolveForegroundProcesses(index, [request])[0]
   if (!resolved?.available) {
     return {
@@ -107,12 +112,89 @@ export function resolveRemoteForegroundEvidenceFromRows(
   if (candidate && !candidate.row.startTime) {
     return { ...metadata, verdict: 'unverifiable', reason: 'candidate_start_time_missing' }
   }
+  if (options.onCommandLines) {
+    options.onCommandLines(
+      selectLiveForegroundCommandLines(
+        foreground,
+        recognized.map((entry) => entry.row),
+        request.fallbackProcess
+      )
+    )
+  }
   return {
     ...metadata,
     verdict: 'live',
     processName: candidate?.name.processName ?? null,
     fence
   }
+}
+
+const MAX_FOREGROUND_COMMAND_LINES = 8
+const MAX_FOREGROUND_COMMAND_LINE_CHARS = 1024
+const NON_LIVE_STAT_RE = /^[ZTt]/
+
+export function unverifiableRemoteForegroundEvidence(
+  meta: {
+    sessionId: string
+    authorityGeneration: string
+    nextObservationEpoch: () => number
+  },
+  ptyIncarnationId: string,
+  reason: string
+): RemoteForegroundEvidence {
+  return {
+    authorityGeneration: meta.authorityGeneration,
+    observationEpoch: meta.nextObservationEpoch(),
+    capturedAgeMs: 0,
+    ptyId: meta.sessionId,
+    ptyIncarnationId,
+    verdict: 'unverifiable',
+    reason
+  }
+}
+
+function normalizeBasename(raw: string | null | undefined): string {
+  if (!raw) {
+    return ''
+  }
+  const trimmed = raw.trim().replace(/^["']|["']$/g, '')
+  return (trimmed.split(/[\\/]/).pop() ?? trimmed).toLowerCase()
+}
+
+/** Emits only live (non-zombie/stopped) foreground rows belonging to the recognized agent, or to a matching custom fallback binary. */
+function selectLiveForegroundCommandLines(
+  foreground: readonly ProcessTableRow[],
+  recognizedRows: readonly ProcessTableRow[],
+  fallbackProcess: string | null | undefined
+): string[] | undefined {
+  const source =
+    recognizedRows.length > 0
+      ? recognizedRows
+      : (() => {
+          const expectedFallback = normalizeBasename(fallbackProcess)
+          if (!expectedFallback || isShellProcess(expectedFallback)) {
+            return []
+          }
+          return foreground.filter(
+            (row) => normalizeBasename(getFirstCommandToken(row.command)) === expectedFallback
+          )
+        })()
+  const commands: string[] = []
+  for (const row of source) {
+    if (
+      NON_LIVE_STAT_RE.test(row.stat) ||
+      row.command.trim().length === 0 ||
+      row.command.length > MAX_FOREGROUND_COMMAND_LINE_CHARS ||
+      unreadableArgvName(row.command) !== null
+    ) {
+      continue
+    }
+    commands.push(row.command)
+    if (commands.length >= MAX_FOREGROUND_COMMAND_LINES) {
+      break
+    }
+  }
+  return commands.length > 0 ? commands : undefined
 }
 
 function collectDescendantRows(index: ProcessTableIndex, rootPid: number): ProcessTableRow[] {

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { RegisterSshRequest } from '../../ssh/application/ssh-application-requests'
 import {
   setSshTargetRegistryHandlers,
   getSshTargetRegistryStore
@@ -8,8 +8,11 @@ import {
   connectInFlight,
   runSshTestConnectionProbe
 } from './ssh-connect-attempt-registry'
-import { connectTarget } from './ssh-connect-flow'
+import { connectTarget, legacyRelayBridgeRecoveryHooks } from './ssh-connect-flow'
 import { connectionManager } from './ssh-ipc-context'
+import { installManagedOrcadMigrationRecoveryHost } from '../runtime-environments/managed-orcad/managed-orcad-migration-recovery'
+import { publishHostServerStatus } from '../runtime-environments/managed-orcad/runtime-environment-managed-tunnel'
+import { getSshHostServerStatus } from '../../ssh/host-server/ssh-host-server-status'
 import { getPublicSshState } from './ssh-renderer-broadcast'
 import { disconnectSshHostForUser } from './ssh-host-user-disconnect'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -18,28 +21,48 @@ import {
   isSshCredentialDeclined
 } from '../../ssh/authentication/ssh-credential-decline'
 
-export function registerSshConnectionHandlers(
-  handle: typeof ipcMain.handle = ipcMain.handle.bind(ipcMain)
-): void {
+export function registerSshConnectionHandlers(handle: RegisterSshRequest): void {
+  const dialTarget: typeof connectTarget = (targetId, options) => connectTarget(targetId, options)
   setSshTargetRegistryHandlers({
-    connect: connectTarget,
+    connect: dialTarget,
     getState: (targetId: string) => getPublicSshState(targetId)
   })
+  installManagedOrcadMigrationRecoveryHost({
+    ...legacyRelayBridgeRecoveryHooks(),
+    isConnectInFlight: (targetId) => connectInFlight.has(targetId),
+    isTransportConnected: (targetId) =>
+      connectionManager?.getState(targetId)?.status === 'connected',
+    connectAutomatic: (targetId) => dialTarget(targetId, { automatic: true }),
+    publishAutomationsLeftDisabled: (targetId, environmentId, count) => {
+      const state = connectionManager?.getState(targetId)
+      const current = getSshHostServerStatus(targetId)
+      if (
+        state?.status === 'disconnected' ||
+        (current && (current.kind !== 'managed' || current.environmentId !== environmentId))
+      ) {
+        return
+      }
+      publishHostServerStatus(targetId, {
+        ...(current ?? { kind: 'managed', environmentId }),
+        automationsLeftDisabled: count
+      })
+    }
+  })
 
-  handle('ssh:connect', async (_event, args: { targetId: string; automatic?: boolean }) => {
+  handle('ssh:connect', async (args: { targetId: string; automatic?: boolean }) => {
     return connectTarget(args.targetId, { automatic: args.automatic === true })
   })
 
-  handle('ssh:disconnect', async (_event, args: { targetId: string }) => {
+  handle('ssh:disconnect', async (args: { targetId: string }) => {
     await disconnectSshHostForUser(args.targetId)
   })
 
-  handle('ssh:getState', (_event, args: { targetId: string }) => {
+  handle('ssh:getState', (args: { targetId: string }) => {
     return getPublicSshState(args.targetId)
   })
 
   // Auto-connect callers need to avoid prompts when credentials were declined or are no longer cached.
-  handle('ssh:needsPassphrasePrompt', (_event, args: { targetId: string }) => {
+  handle('ssh:needsPassphrasePrompt', (args: { targetId: string }) => {
     if (isSshCredentialDeclined(args.targetId)) {
       return true
     }
@@ -50,7 +73,7 @@ export function registerSshConnectionHandlers(
     return !connectionManager!.hasCachedCredential(target)
   })
 
-  handle('ssh:testConnection', async (_event, args: { targetId: string }) => {
+  handle('ssh:testConnection', async (args: { targetId: string }) => {
     const target = getSshTargetRegistryStore()!.getTarget(args.targetId)
     if (!target) {
       throw new Error(`SSH target "${args.targetId}" not found`)

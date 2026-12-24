@@ -43,6 +43,8 @@ export type RemoteForegroundEvidenceOptions = {
   observationEpoch: number
   capturedAgeMs: number
   platform?: NodeJS.Platform
+  /** Opt-in: receives bounded live foreground argv strings from the same capture. */
+  onCommandLines?: (lines: readonly string[] | undefined) => void
 }
 
 /** Resolve a host-stamped, fenced observation from one complete process-table capture. */
@@ -77,7 +79,7 @@ type PaneOccupancy = {
 const paneOccupancyByCapture = new WeakMap<readonly ProcessTableRow[], PaneOccupancy>()
 
 /** A live tpgid identifies one controlling terminal; memoize its groups and host-wide group sizes per shared capture. */
-function getPaneOccupancy(rows: readonly ProcessTableRow[]): PaneOccupancy {
+export function getPaneOccupancy(rows: readonly ProcessTableRow[]): PaneOccupancy {
   const cached = paneOccupancyByCapture.get(rows)
   if (cached) {
     return cached

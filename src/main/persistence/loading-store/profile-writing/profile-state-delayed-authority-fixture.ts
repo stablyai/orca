@@ -1,17 +1,23 @@
+import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, vi } from 'vitest'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type {
+  AutomationRunsPatchInput,
+  ProfileStateAutomationRunsPatch
+} from '../../profile-state/automation-runs/profile-state-automation-runs-model'
+import { serializeAutomationRunsPatch } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
-import { writeVersionedProfileStateExport } from '../../profile-state/legacy-json/profile-state-versioned-export'
 import type {
   AsyncProfileStateAuthority,
   ProfileStateDomainReplacement
 } from './profile-state-authority'
 import { Store } from '../store'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { profileStateWriterPatching } from '../../profile-state/documents/profile-state-patched-domains'
 
 export function deferred<T>() {
   let resolve!: (value: T) => void
@@ -29,7 +35,10 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     | { started: ReturnType<typeof deferred<void>>; finish: ReturnType<typeof deferred<void>> }
     | undefined
   readonly captures: ProfileStateDomainReplacement[][] = []
+  readonly patchCaptures: ProfileStateDomainPatch[][] = []
+  readonly automationRunPatchCaptures: ProfileStateAutomationRunsPatch[] = []
   private failNext = false
+  private failAll = false
   readonly close = vi.fn(async () => {
     this.inner.close()
   })
@@ -38,6 +47,10 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
 
   failNextWrite() {
     this.failNext = true
+  }
+
+  setFailAllWrites(fail: boolean) {
+    this.failAll = fail
   }
 
   pause() {
@@ -58,32 +71,89 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     const captured = Buffer.from(payload)
     await this.dispatch(() => this.inner.writeSerializedState(captured), true)
   }
-  async writeSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]) {
-    const captured = structuredClone(replacements)
-    this.captures.push([...captured])
-    await this.dispatch(() => this.inner.writeSerializedDomains(captured), true)
-  }
-  async writeCompleteSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]) {
-    const captured = structuredClone(replacements)
-    this.captures.push([...captured])
-    await this.dispatch(() => this.inner.writeCompleteSerializedDomains(captured), true)
-  }
-  async writeSerializedAutomationRuns(
+  async writeSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
+    patches?: readonly ProfileStateDomainPatch[]
   ) {
     const captured = structuredClone(replacements)
-    const capturedRuns = structuredClone(runs)
+    const capturedPatches = patches && structuredClone(patches)
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
     await this.dispatch(
-      () => this.inner.writeSerializedAutomationRuns(captured, capturedRuns),
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
       true
     )
   }
-  async writeJsonExport(path: string) {
-    return this.inner.writeJsonExport(path)
+  async writeCompleteSerializedDomains(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patches?: readonly ProfileStateDomainPatch[],
+    automationRunsPatch?: AutomationRunsPatchInput
+  ) {
+    const captured = structuredClone(replacements)
+    const capturedPatches = patches && structuredClone(patches)
+    const capturedRunPatch = automationRunsPatch
+      ? serializeAutomationRunsPatch(automationRunsPatch)
+      : undefined
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    if (capturedRunPatch) {
+      this.automationRunPatchCaptures.push(capturedRunPatch)
+    }
+    await this.dispatch(
+      () =>
+        this.inner.writeCompleteSerializedDomains(captured, {
+          patches: capturedPatches,
+          patching: profileStateWriterPatching,
+          ...(capturedRunPatch ? { automationRunsPatch: capturedRunPatch } : {})
+        }),
+      true
+    )
   }
-  async writeLatestJsonExport(path: string) {
-    return writeVersionedProfileStateExport(path, this.inner.writeJsonExport.bind(this.inner))
+  async writeSerializedAutomationRuns(
+    replacements: readonly ProfileStateDomainReplacement[],
+    runs: readonly AutomationRun[],
+    patches?: readonly ProfileStateDomainPatch[]
+  ) {
+    const captured = structuredClone(replacements)
+    const capturedRuns = structuredClone(runs)
+    const capturedPatches = patches && structuredClone(patches)
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    // As the writer worker runs `write-automation`, committing run deltas and patches atomically.
+    await this.dispatch(
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          automationRunsAfter: capturedRuns,
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
+      true
+    )
+  }
+  async writeAutomationRunsPatch(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patch: AutomationRunsPatchInput,
+    patches?: readonly ProfileStateDomainPatch[]
+  ) {
+    const captured = structuredClone(replacements)
+    const capturedRunPatch = serializeAutomationRunsPatch(patch)
+    const capturedPatches = patches && structuredClone(patches)
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    this.automationRunPatchCaptures.push(capturedRunPatch)
+    await this.dispatch(
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          automationRunsPatch: capturedRunPatch,
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
+      true
+    )
   }
   async quarantineDatabase(root?: string, reason?: string) {
     return this.inner.quarantineDatabase(root, reason)
@@ -93,7 +163,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     this.next = undefined
     gate?.started.resolve()
     await gate?.finish.promise
-    if (write && this.failNext) {
+    if (write && (this.failAll || this.failNext)) {
       this.failNext = false
       throw new Error('profile_state_write_failed')
     }

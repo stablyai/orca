@@ -73,8 +73,11 @@ export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntime
       return []
     }
     // A retained predecessor and its replacement can both claim a pane no window shows.
-    for (const other of this.ptysById.values()) {
-      if (other !== pty && other.connected && this.paneOfPty(other).paneKey === paneKey) {
+    // Main-owned layout binds panes outside the record index, so only that build scans every PTY.
+    const candidates = this.ptysById.keys()
+    for (const otherId of candidates) {
+      const other = this.ptysById.get(otherId)
+      if (other && other !== pty && other.connected && this.paneOfPty(other).paneKey === paneKey) {
         return []
       }
     }

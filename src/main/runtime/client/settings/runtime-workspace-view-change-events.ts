@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
+import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
+import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { ALL_WORKSPACE_VIEW_UI_FIELDS } from '../../../../shared/workspace-view/workspace-view-ui-fields'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
@@ -9,6 +11,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 const WORKSPACE_VIEW_SETTINGS: readonly (keyof GlobalSettings)[] = [
   'compactWorktreeCards',
   'experimentalNewWorktreeCardStyle',
+  'experimentalWorktreeCardV2',
   'worktreeCardDetailsRow',
   'showPinnedWorktreesInGroups'
 ]
@@ -36,6 +39,32 @@ export function publishWorkspaceViewChanges(
   store.onSettingsChanged?.((updates) => {
     if (WORKSPACE_VIEW_SETTINGS.some((key) => key in updates)) {
       emit({ type: 'workspaceViewChanged' })
+    }
+  })
+}
+
+/** Bot options order and filter a phone's Bots list too; it re-reads that list on botsChanged. */
+export function publishBotSidebarViewChanges(
+  store: Pick<RuntimeStore, 'getUI' | 'onUIChanged'> | null,
+  notifyBotsChanged: () => void
+): void {
+  if (!store?.getUI || !store.onUIChanged) {
+    return
+  }
+  const initial = store.getUI()
+  let previous = normalizeBotSidebarView(initial.botSidebarView)
+  let folders = initial.botSidebarFolders
+  const structure = (value: PersistedUIState['botSidebarFolders']) =>
+    normalizeBotFolderMirror(value).folders.map(({ id, name, keys }) => [id, name, keys])
+  store.onUIChanged((ui) => {
+    const next = normalizeBotSidebarView(ui.botSidebarView)
+    const changed =
+      folders !== ui.botSidebarFolders &&
+      !isDeepStrictEqual(structure(folders), structure(ui.botSidebarFolders))
+    folders = ui.botSidebarFolders
+    if (changed || !isDeepStrictEqual(previous, next)) {
+      previous = next
+      notifyBotsChanged()
     }
   })
 }

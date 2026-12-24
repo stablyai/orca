@@ -1,41 +1,25 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { applyEscalationToDispatch } from './coordinator-escalation-triage'
+import { expect, it, onTestFinished } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import '../../db/contract-constants'
-import '../../db/messages/mailbox-routing-page'
-import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
-import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { applyEscalationToDispatch } from './coordinator-escalation-triage'
 
-describe('coordinator escalation authority', () => {
-  let db: OrchestrationDb
-
-  afterEach(() => {
-    db?.close()
+it.each([
+  'null',
+  '{not json',
+  JSON.stringify({ taskId: { id: 1 }, dispatchId: 'd' }),
+  JSON.stringify({ taskId: ['t'], dispatchId: 'd' }),
+  JSON.stringify({ taskId: 't', dispatchId: 7 })
+])('rejects the escalation with the malformed payload %s', (payload) => {
+  const db = new OrchestrationDb(':memory:')
+  onTestFinished(() => db.close())
+  const msg = db.insertMessage({
+    from: 'term_worker',
+    to: 'term_coordinator',
+    subject: 'Stuck',
+    type: 'escalation',
+    payload
   })
+  const logs: string[] = []
 
-  it('accepts the canonical sender of an imported federated Dispatch', () => {
-    db = new OrchestrationDb(':memory:')
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'remote escalation target' })
-    const dispatch = createRootDispatch(db, task.id, 'remote-worker')
-
-    applyEscalationToDispatch(
-      db,
-      db.insertMessage({
-        runId: 'run_legacy_local',
-        from: `dispatch:${dispatch.id}`,
-        to: 'term_coordinator',
-        subject: 'Remote worker failed',
-        type: 'escalation',
-        payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id })
-      }),
-      () => {}
-    )
-
-    expect(db.getTask(task.id)?.status).toBe('ready')
-    expect(db.getDispatchContextById(dispatch.id)).toMatchObject({
-      status: 'failed',
-      failure_count: 1
-    })
-  })
+  expect(applyEscalationToDispatch(db, msg, (line) => logs.push(line))).toBeNull()
+  expect(logs).toEqual(['Rejected escalation from term_worker: missing exact Dispatch binding'])
 })

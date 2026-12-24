@@ -160,6 +160,65 @@ describe('layout command refusals', () => {
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
   })
 
+  it('startPane runs a consumed start again only from a resume record', () => {
+    const { model, tabB, leafB } = setup()
+    const paneKey = `${tabB}:${leafB}`
+    const workspace = model.workspaces[WS]!
+    const exited: WorkspaceLayoutModel = {
+      ...model,
+      workspaces: {
+        ...model.workspaces,
+        [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ptyId: 'pty-gone' } } }
+      }
+    }
+    const start = { type: 'startPane', workspace: WS, paneKey } as const
+    const consumed = {
+      ...context,
+      isBindingLive: () => false,
+      isStartConsumed: (key: string) => key === paneKey
+    }
+    // A view's miss never runs a settled start's startup from tab facts again, and hears it exited.
+    expect(applyLayoutCommand(exited, start, consumed)).toMatchObject({
+      ok: true,
+      result: { exited: true },
+      effects: { startPaneKeys: [] }
+    })
+    // A live binding is attached as it is, whatever its start's history.
+    const live = applyLayoutCommand(exited, start, { ...consumed, isBindingLive: () => true })
+    expect(live).toMatchObject({ ok: true, effects: { startPaneKeys: [] } })
+    expect(live.ok && live.result).toEqual({})
+    expect(
+      applyLayoutCommand(exited, start, { ...consumed, isStartConsumed: () => false })
+    ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
+    const slept = build(
+      testContext(),
+      [
+        {
+          type: 'sleep',
+          workspace: WS,
+          records: [
+            {
+              paneKey,
+              tabId: tabB,
+              worktreeId: WS,
+              agent: 'codex' as const,
+              providerSession: { key: 'session_id' as const, id: 's' },
+              prompt: 'p',
+              state: 'done' as const,
+              capturedAt: 1,
+              updatedAt: 1
+            }
+          ]
+        }
+      ],
+      exited
+    ).model
+    expect(applyLayoutCommand(slept, start, consumed)).toMatchObject({
+      ok: true,
+      effects: { startPaneKeys: [paneKey] }
+    })
+  })
+
   it('startPane replaces an empty shell a hibernated agent left, as a restart does', () => {
     const { model, tabB, leafB } = setup()
     const paneKey = `${tabB}:${leafB}`
@@ -440,5 +499,127 @@ describe('layout command effects', () => {
     const entities = previews.model.workspaces[WS]!.tabs.map((tab) => tab.entityId)
     expect(entities).toContain('/w/c.ts')
     expect(entities).not.toContain('/w/b.ts')
+  })
+
+  it('keeps a pinned preview tab when another preview opens', () => {
+    const { model, ctx } = setup()
+    const open = (fileId: string): LayoutCommand => ({
+      type: 'openEditorTab',
+      workspace: WS,
+      fileId,
+      contentType: 'editor',
+      preview: true
+    })
+    const pinned = build(ctx, [open('/w/b.ts')], model)
+    const tabId = pinned.model.workspaces[WS]!.tabs.find((tab) => tab.entityId === '/w/b.ts')!.id
+    const next = build(
+      ctx,
+      [{ type: 'setTabProps', workspace: WS, tabId, isPinned: true }, open('/w/c.ts')],
+      pinned.model
+    )
+    const tabs = next.model.workspaces[WS]!.tabs
+    expect(tabs.find((tab) => tab.id === tabId)).toMatchObject({
+      entityId: '/w/b.ts',
+      isPinned: true
+    })
+    expect(tabs.map((tab) => tab.entityId)).toContain('/w/c.ts')
+  })
+
+  it('refuses viewMode on non-terminal tabs with invalid_params and accepts it on terminal tabs', () => {
+    const { model, tabA, editor, ctx } = setup()
+    const withMore = build(
+      ctx,
+      [
+        {
+          type: 'openBrowserTab',
+          workspace: WS,
+          tabId: 'tab-browser',
+          browserTabId: 'browser-ws-1',
+          pageId: 'page-1'
+        },
+        {
+          type: 'openAgentSessionTab',
+          workspace: WS,
+          tabId: 'tab-chat',
+          sessionId: 'sess-1',
+          agent: 'claude'
+        }
+      ],
+      model
+    ).model
+    for (const tabId of [editor, 'tab-browser', 'tab-chat']) {
+      expect(
+        applyLayoutCommand(
+          withMore,
+          { type: 'setTabProps', workspace: WS, tabId, viewMode: 'chat', color: '#ef4444' },
+          ctx
+        )
+      ).toEqual({ ok: false, code: 'invalid_params' })
+    }
+    const terminalResult = applyLayoutCommand(
+      withMore,
+      { type: 'setTabProps', workspace: WS, tabId: tabA, viewMode: 'chat' },
+      ctx
+    )
+    expect(terminalResult.ok && terminalTab(terminalResult.model, tabA).viewMode).toBe('chat')
+  })
+
+  it('clearEditorFileUntitled clears untitled flags on main’s file record, is idempotent, and refuses missing files', () => {
+    const { model, ctx } = setup()
+    const opened = applyLayoutCommand(
+      model,
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        fileId: '/w/untitled.md',
+        contentType: 'editor',
+        file: {
+          filePath: '/w/untitled.md',
+          relativePath: 'untitled.md',
+          language: 'markdown',
+          isUntitled: true,
+          deleteUntouchedOnClose: false
+        }
+      },
+      ctx
+    )
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) {
+      return
+    }
+    const beforeClear = opened.model.workspaces[WS]!.editorFiles?.find(
+      (file) => file.filePath === '/w/untitled.md'
+    )
+    expect(beforeClear).toMatchObject({ isUntitled: true, deleteUntouchedOnClose: false })
+
+    const cleared = applyLayoutCommand(
+      opened.model,
+      { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/untitled.md' },
+      ctx
+    )
+    expect(cleared.ok).toBe(true)
+    if (!cleared.ok) {
+      return
+    }
+    const afterClear = cleared.model.workspaces[WS]!.editorFiles?.find(
+      (file) => file.filePath === '/w/untitled.md'
+    )
+    expect(afterClear?.isUntitled).toBeUndefined()
+    expect(afterClear?.deleteUntouchedOnClose).toBeUndefined()
+
+    const again = applyLayoutCommand(
+      cleared.model,
+      { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/untitled.md' },
+      ctx
+    )
+    expect(again.ok && again.model).toBe(cleared.model)
+
+    expect(
+      applyLayoutCommand(
+        cleared.model,
+        { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/missing.md' },
+        ctx
+      )
+    ).toEqual({ ok: false, code: 'tab_not_found' })
   })
 })

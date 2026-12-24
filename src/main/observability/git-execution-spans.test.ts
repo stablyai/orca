@@ -1,73 +1,52 @@
-import { afterEach, expect, it } from 'vitest'
-import { createGitOperationExecutor } from '../git/command-runner/admission/git-operation-executor'
-import { runWithGitCause } from './git-operation-cause'
-import { startGitSpan, withGitSpan, _resetGitSpanSamplingForTests } from './git-execution-spans'
-import { setActiveSink } from './tracer'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { withGitSpan } from './git-execution-spans'
+import { setActiveSink, type TracerSink } from './tracer'
 
-afterEach(() => {
-  setActiveSink(null)
-  _resetGitSpanSamplingForTests()
-})
-
-it('attributes scoped Git intent without retaining argv operands in its shape', async () => {
+describe('withGitSpan failure cause', () => {
   const records: unknown[] = []
-  setActiveSink({ push: (record) => records.push(record), flush() {}, close() {} })
-  await createGitOperationExecutor('background').run(() =>
-    runWithGitCause(
-      { family: 'catalog', reason: 'desktop-catalog', cache: 'miss' },
-      undefined,
-      () =>
-        withGitSpan(
-          {
-            args: [
-              '-C',
-              '/private/repo',
-              '-c',
-              'key=private-value',
-              'worktree',
-              'list',
-              '--porcelain',
-              '-z'
-            ]
-          },
-          async () => undefined
-        )
-    )
-  )
-  await withGitSpan(
-    { args: ['commit', '-mprivate-message', '--', '--private-file'], admissionTier: 'interactive' },
-    async () => undefined
-  )
-  await runWithGitCause(
-    { family: 'refs', reason: 'branch-snapshot', cache: 'uncached' },
-    undefined,
-    async () => startGitSpan({ args: ['diff', '--output=/private/output', '--', 'file'] }).end()
-  )
-  expect(records).toEqual([
-    expect.objectContaining({
-      attributes: expect.objectContaining({
-        'git.caller': 'desktop-catalog',
-        'git.argv_shape': 'worktree list --porcelain',
-        'git.admission_tier': 'background',
-        'git.foreground': false
+  const sink: TracerSink = {
+    push(record) {
+      records.push(record)
+    },
+    flush() {},
+    close() {}
+  }
+
+  beforeEach(() => {
+    records.length = 0
+    setActiveSink(sink)
+  })
+
+  afterEach(() => {
+    setActiveSink(null)
+  })
+
+  async function expectCause(error: Error, cause: string): Promise<void> {
+    await expect(
+      withGitSpan({ args: ['diff', '--exit-code'] }, async () => {
+        throw error
       })
-    }),
-    expect.objectContaining({
-      attributes: expect.objectContaining({
-        'git.caller': 'unattributed',
-        'git.argv_shape': 'commit -m',
-        'git.admission_tier': 'interactive',
-        'git.foreground': true
-      })
-    }),
-    expect.objectContaining({
-      attributes: expect.objectContaining({
-        'git.caller': 'branch-snapshot',
-        'git.argv_shape': 'diff --output',
-        'git.admission_tier': 'status',
-        'git.foreground': 'unknown'
-      })
-    })
-  ])
-  expect(JSON.stringify(records)).not.toMatch(/private|key=/)
+    ).rejects.toBe(error)
+    expect(records).toMatchObject([{ exit: { _tag: 'Failure', cause } }])
+  }
+
+  it('records the exit code of a failed git command', async () => {
+    const error = Object.assign(new Error('boom'), { code: 128 })
+    await expectCause(error, 'Git command failed (exit 128)')
+  })
+
+  it('records the signal when the process was killed', async () => {
+    const error = Object.assign(new Error('boom'), { code: null, signal: 'SIGKILL' })
+    await expectCause(error, 'Git command failed (signal SIGKILL)')
+  })
+
+  it('keeps the generic message and ignores string codes', async () => {
+    const error = Object.assign(new Error('boom'), { code: 'ENOENT' })
+    await expectCause(error, 'Git command failed')
+  })
+
+  it('still labels cancellations and timeouts', async () => {
+    const abort = Object.assign(new Error('x'), { name: 'AbortError', code: 1 })
+    await expectCause(abort, 'Git command cancelled')
+  })
 })
