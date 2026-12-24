@@ -46,6 +46,8 @@ function ownerLifetime(owner: Renderer) {
     }
   }
 }
+export type BufferedPdfDelivery = { state: 'active' | 'fallback' | 'cancelled' }
+
 type Slot = {
   senderId: number
   turn: number
@@ -53,6 +55,7 @@ type Slot = {
   ownerId: number | null
   claimed: boolean
   onRevoked: ((handle: string) => void) | null
+  buffered: BufferedPdfDelivery | null
   expires: number
   senderLifetime: ReturnType<typeof abortWhenRendererGone>
   ownerLifetime: ReturnType<typeof abortWhenRendererGone> | null
@@ -78,11 +81,14 @@ export function createPdfPageOpenAuthority() {
       onRevoked?.(handle)
     }
   }
-  const drop = (slot: Slot): void => {
+  const drop = (slot: Slot, reason: 'gone' | 'cancelled' = 'cancelled'): void => {
     if (senders.get(slot.senderId) !== slot) {
       return
     }
     senders.delete(slot.senderId)
+    if (slot.buffered && (reason === 'cancelled' || slot.buffered.state !== 'cancelled')) {
+      slot.buffered.state = reason === 'gone' ? 'fallback' : 'cancelled'
+    }
     releaseHandle(slot)
     clearTimeout(slot.timer)
     slot.senderLifetime.dispose()
@@ -100,13 +106,19 @@ export function createPdfPageOpenAuthority() {
       ownerId: null,
       claimed: false,
       onRevoked: null,
+      buffered: null,
       expires: Date.now() + 30_000,
       senderLifetime,
       ownerLifetime: null,
-      timer: setTimeout(() => releaseHandle(slot), 30_000)
+      timer: setTimeout(() => {
+        if (slot.buffered && slot.buffered.state === 'active') {
+          slot.buffered.state = 'fallback'
+        }
+        releaseHandle(slot)
+      }, 30_000)
     }
     senders.set(sender.id, slot)
-    senderLifetime.signal.addEventListener('abort', () => drop(slot), { once: true })
+    senderLifetime.signal.addEventListener('abort', () => drop(slot, 'gone'), { once: true })
     return slot
   }
   const active = (handle: string): boolean => {
@@ -115,6 +127,9 @@ export function createPdfPageOpenAuthority() {
       return false
     }
     if (Date.now() >= slot.expires) {
+      if (slot.buffered && slot.buffered.state === 'active') {
+        slot.buffered.state = 'fallback'
+      }
       releaseHandle(slot)
       return false
     }
@@ -147,6 +162,25 @@ export function createPdfPageOpenAuthority() {
       return true
     },
     active,
+    buffer: (handle: string): { delivery: BufferedPdfDelivery; dispose: () => void } | null => {
+      if (!active(handle)) {
+        return null
+      }
+      const slot = handles.get(handle)
+      if (!slot) {
+        return null
+      }
+      const delivery: BufferedPdfDelivery = { state: 'active' }
+      slot.buffered = delivery
+      return {
+        delivery,
+        dispose: () => {
+          if (slot.buffered === delivery) {
+            slot.buffered = null
+          }
+        }
+      }
+    },
     sourceTurn: (handle: string, owner: Renderer): number | undefined => {
       const slot = handles.get(handle)
       return active(handle) && slot?.senderId === owner.id ? slot.turn : undefined
@@ -166,6 +200,9 @@ export function createPdfPageOpenAuthority() {
         return
       }
       if (slot && turn === slot.turn) {
+        if (slot.buffered) {
+          slot.buffered.state = 'cancelled'
+        }
         releaseHandle(slot)
       } else {
         replace(sender, turn)

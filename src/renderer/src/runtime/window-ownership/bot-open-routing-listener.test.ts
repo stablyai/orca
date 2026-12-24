@@ -7,6 +7,11 @@ import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
+import {
+  beginLinkOpenRequest,
+  currentLinkOpenTurn,
+  subscribeLinkOpenRequests
+} from '@/lib/links/link-open-request'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
@@ -326,3 +331,22 @@ it.each(['home', 'item'] as const)(
     expect(useAppStore.getState().activeWorktreeId).toBe(home)
   }
 )
+
+it('drops a stale self delivery before it cancels a newer link turn', async () => {
+  beginLinkOpenRequest()
+  const oldTurn = currentLinkOpenTurn()
+  const newer = beginLinkOpenRequest()
+  const notify = vi.fn()
+  const stop = subscribeLinkOpenRequests(notify)
+  await applyBotOpenRequest({
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    botId: fixtureCos.id,
+    target: { kind: 'file', path: '/synthetic/report.pdf', pdfPage: 14, confined: true },
+    pdfPageHandle: 'synthetic',
+    pdfPageSourceTurn: oldTurn
+  })
+  expect(newer()).toBe(true)
+  expect(notify).not.toHaveBeenCalled()
+  stop()
+})

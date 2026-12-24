@@ -7,6 +7,10 @@ export function currentLinkOpenTurn(): number {
   return latestRequestId || ++latestRequestId
 }
 
+export function isCurrentLinkOpenTurn(turn: number): boolean {
+  return turn === latestRequestId
+}
+
 export function subscribeLinkOpenRequests(listener: (sourceTurn?: number) => void): () => void {
   listeners.add(listener)
   return () => {

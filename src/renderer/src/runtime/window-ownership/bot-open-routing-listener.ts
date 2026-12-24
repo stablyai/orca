@@ -35,7 +35,6 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { beginPdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
@@ -44,7 +43,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/dr
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { openBotHome, readHostBots, startBotSession } from '@/lib/bot-catalog'
-import { resolveTargetBot } from './bot-open-target'
+import { findBotHomeWorkspace, isStaleSelfDelivery, resolveTargetBot } from './bot-open-target'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import {
@@ -112,6 +111,9 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
 
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+  if (isStaleSelfDelivery(request)) {
+    return
+  }
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
@@ -140,11 +142,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         return
       }
     }
-    const findHome = () =>
-      selectFolderWorkspaces(useAppStore.getState()).find(
-        (folder) => !folder.connectionId && isBotHome(folder, bot)
-      )
-    let home = findHome()
+    let home = findBotHomeWorkspace(bot)
     // Startup skips paired host catalogs. Only fetch the host that owns this link.
     if (!home && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
       await fetchBotHomeFolders(bot).catch(() => {})
@@ -152,7 +150,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         pdfReaderIntent?.dispose()
         return
       }
-      home = findHome()
+      home = findBotHomeWorkspace(bot)
     }
     if (!home) {
       pdfReaderIntent?.dispose()

@@ -14,107 +14,19 @@ import type { AppWindowEntry } from '../app-window-registry'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
-import { createPdfPageOpenAuthority, isOwnerDocumentNavigation } from './pdf-page-open-authority'
+import {
+  pdfAuthority,
+  setPendingBotOpen,
+  bindPdfPageHandle,
+  stampSourceTurn,
+  isReadyWebContents,
+  clearPendingForDelivery,
+  consumePendingBotOpen
+} from './bot-open-pending'
+export { consumePendingBotOpen, resetBotOpenRoutingState } from './bot-open-pending'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
 export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
-
-const PENDING_BOT_OPEN_TTL_MS = 30_000
-
-const readyWebContentsIds = new Set<number>()
-const trackedContents = new WeakSet<WebContents>()
-const pdfAuthority = createPdfPageOpenAuthority()
-const pendingByWebContentsId = new Map<
-  number,
-  { readonly request: BotOpenRequest; readonly until: number; ignoreNextStart: boolean }
->()
-
-function trackWebContentsDisposal(contents: WebContents): void {
-  const id = contents.id
-  if (trackedContents.has(contents)) {
-    return
-  }
-  trackedContents.add(contents)
-  contents.once('destroyed', () => {
-    readyWebContentsIds.delete(id)
-    const handle = pendingByWebContentsId.get(id)?.request.pdfPageHandle
-    if (handle) {
-      pdfAuthority.retire(handle)
-    }
-    pendingByWebContentsId.delete(id)
-  })
-  contents.on('did-start-navigation', (event, _url, inPlace, mainFrame) => {
-    const pending = pendingByWebContentsId.get(id)
-    if (!pending?.request.pdfPageHandle || !isOwnerDocumentNavigation(event, inPlace, mainFrame)) {
-      return
-    }
-    if (pending.ignoreNextStart) {
-      pending.ignoreNextStart = false
-      return
-    }
-    pdfAuthority.retire(pending.request.pdfPageHandle)
-    pendingByWebContentsId.delete(id)
-  })
-}
-
-function setPendingBotOpen(
-  contents: WebContents,
-  request: BotOpenRequest,
-  ignoreNextStart: boolean
-): void {
-  trackWebContentsDisposal(contents)
-  const previous = pendingByWebContentsId.get(contents.id)?.request.pdfPageHandle
-  if (previous && previous !== request.pdfPageHandle) {
-    pdfAuthority.retire(previous)
-  }
-  pendingByWebContentsId.set(contents.id, {
-    request,
-    until: Date.now() + PENDING_BOT_OPEN_TTL_MS,
-    ignoreNextStart
-  })
-}
-
-function bindPdfPageHandle(handle: string, owner: WebContents): boolean {
-  return pdfAuthority.bind(handle, owner, (revoked) => {
-    if (!owner.isDestroyed()) {
-      try {
-        owner.send('ownership:pdfPageOpenRevoked', revoked)
-      } catch {
-        // The owner may be closing.
-      }
-    }
-  })
-}
-
-function stampSourceTurn(request: BotOpenRequest, owner: WebContents): BotOpenRequest {
-  const turn = request.pdfPageHandle && pdfAuthority.sourceTurn(request.pdfPageHandle, owner)
-  return turn ? { ...request, pdfPageSourceTurn: turn } : request
-}
-
-/** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
-export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
-  trackWebContentsDisposal(sender)
-  readyWebContentsIds.add(sender.id)
-  const entry = pendingByWebContentsId.get(sender.id)
-  pendingByWebContentsId.delete(sender.id)
-  if (!entry || Date.now() > entry.until) {
-    if (entry?.request.pdfPageHandle) {
-      pdfAuthority.retire(entry.request.pdfPageHandle)
-    }
-    return null
-  }
-  if (entry.request.pdfPageHandle && !bindPdfPageHandle(entry.request.pdfPageHandle, sender)) {
-    return null
-  }
-  return stampSourceTurn(entry.request, sender)
-}
-
-/** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
-export function resetBotOpenRoutingState(): void {
-  pdfAuthority.reset()
-  readyWebContentsIds.clear()
-  pendingByWebContentsId.clear()
-}
 
 function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
   return isAppWindowRendererCrashed(entry) && !entry.window.webContents.isLoadingMainFrame()
@@ -171,11 +83,7 @@ async function deliverBotOpenToOwner(
   }
 
   const webContentsId = window.webContents.id
-  if (
-    created ||
-    window.webContents.isLoadingMainFrame() ||
-    !readyWebContentsIds.has(webContentsId)
-  ) {
+  if (created || window.webContents.isLoadingMainFrame() || !isReadyWebContents(webContentsId)) {
     setPendingBotOpen(
       window.webContents,
       request,
@@ -183,11 +91,7 @@ async function deliverBotOpenToOwner(
     )
     return true
   }
-  const previous = pendingByWebContentsId.get(webContentsId)?.request.pdfPageHandle
-  if (previous && previous !== request.pdfPageHandle) {
-    pdfAuthority.retire(previous)
-  }
-  pendingByWebContentsId.delete(webContentsId)
+  clearPendingForDelivery(webContentsId, request.pdfPageHandle)
   if (request.pdfPageHandle && !bindPdfPageHandle(request.pdfPageHandle, window.webContents)) {
     return false
   }

@@ -126,3 +126,96 @@ it('discards a buffered URL when the owner is destroyed before its first consume
   owner.webContents.emit('destroyed')
   expect(consumePendingBotOpen(owner.webContents)).toBeNull()
 })
+
+it('preserves buffered files after page expiry or sender loss but not supersession', async () => {
+  vi.useFakeTimers()
+  try {
+    for (const scenario of [
+      'normal',
+      'expiry',
+      'exit',
+      'reload',
+      'cancel-exit',
+      'expiry-cancel',
+      'replacement',
+      'deadline',
+      'owner-same-document',
+      'owner-nav',
+      'owner-gone'
+    ]) {
+      resetBotOpenRoutingState()
+      const handlers = new Map<
+        string,
+        (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+      >()
+      registerBotOpenRoutingIpc(
+        (channel, handler) => handlers.set(channel, handler),
+        () => {}
+      )
+      const sender = Object.assign(new EventEmitter(), { id: 42 })
+      const call = (channel: string, ...args: unknown[]): unknown => {
+        const handler = handlers.get(channel)
+        if (!handler) {
+          throw new Error('Missing handler')
+        }
+        return Reflect.apply(handler, undefined, [{ sender }, ...args])
+      }
+      const file = {
+        ...request,
+        target: { kind: 'file', path: '/synthetic/report.pdf', pdfPage: 14, confined: true }
+      }
+      const opening = call('ownership:botOpen', file, 1)
+      vi.advanceTimersByTime(1000)
+      expect(await opening).toEqual({ ok: true })
+      if (scenario === 'expiry' || scenario === 'expiry-cancel' || scenario === 'replacement') {
+        vi.advanceTimersByTime(29000)
+      }
+      if (scenario === 'cancel-exit' || scenario === 'expiry-cancel') {
+        call('ownership:cancelPdfPageOpen', 1)
+      }
+      if (scenario === 'exit' || scenario === 'cancel-exit') {
+        sender.emit('destroyed')
+      }
+      if (scenario === 'reload') {
+        sender.emit('did-navigate')
+      }
+      if (scenario === 'deadline') {
+        vi.advanceTimersByTime(30000)
+      }
+      if (scenario === 'owner-same-document') {
+        owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+      }
+      if (scenario === 'owner-gone') {
+        owner.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+      }
+      if (scenario === 'owner-nav') {
+        owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+      }
+      if (scenario === 'replacement') {
+        expect(
+          await call('ownership:botOpen', { ...file, target: { ...file.target, pdfPage: 2 } }, 2)
+        ).toEqual({ ok: true })
+      }
+      const result = consumePendingBotOpen(owner.webContents)
+      if (
+        scenario === 'cancel-exit' ||
+        scenario === 'expiry-cancel' ||
+        scenario === 'deadline' ||
+        scenario === 'owner-nav' ||
+        scenario === 'owner-gone'
+      ) {
+        expect(result).toBeNull()
+      } else if (scenario === 'expiry' || scenario === 'exit' || scenario === 'reload') {
+        expect(result).toEqual({
+          ...file,
+          target: { kind: 'file', path: '/synthetic/report.pdf', confined: true }
+        })
+      } else {
+        expect(result?.target).toMatchObject({ pdfPage: scenario === 'replacement' ? 2 : 14 })
+      }
+    }
+  } finally {
+    resetBotOpenRoutingState()
+    vi.useRealTimers()
+  }
+})

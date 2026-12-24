@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
+import { beginLinkOpenRequest, currentLinkOpenTurn } from '@/lib/links/link-open-request'
 import { createOwnedPdfPageClaim } from './pdf-owner-page-claim'
 import { setup, settle } from './pdf-viewer-session-test-fixture'
 
@@ -120,6 +121,23 @@ it('abandons a revoked request while its page read remains pending', async () =>
   expect(complete).toBe(1)
   expect(listeners.size).toBe(0)
   expect(viewer.destinations).toEqual([3])
+  requests[0].resolve()
+  await settle()
+  expect(viewer.destinations).not.toContain(14)
+  session.dispose()
+})
+
+it('a later click supersedes a valid self delivery while its page is loading', async () => {
+  beginLinkOpenRequest()
+  const turn = currentLinkOpenTurn()
+  const selfDelivery = beginLinkOpenRequest(turn)
+  const { session, viewer, requests } = await setup()
+  session.requestPage(
+    { fileId: 'file', viewStateId: 'view', page: 14, canApply: selfDelivery },
+    () => {}
+  )
+  session.eventBus.dispatch('pagesinit', {})
+  beginLinkOpenRequest()
   requests[0].resolve()
   await settle()
   expect(viewer.destinations).not.toContain(14)
