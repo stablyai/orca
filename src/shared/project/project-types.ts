@@ -58,6 +58,8 @@ export type Project = {
   tags?: string[]
   /** Monotonic timestamp of the latest portable config/member edit for field-wise cross-host merge. */
   configUpdatedAt?: number
+  /** Timestamp of the latest tag edit, so tag merges ignore unrelated portable edits and hosts that omit `tags`. */
+  tagsUpdatedAt?: number
   providerIdentity?: ProjectProviderIdentity
   gitRemoteIdentity?: GitRemoteIdentity
   /** Local Windows projects inherit the global runtime default unless this override is set. */

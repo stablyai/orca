@@ -4,13 +4,16 @@ import type { Project } from './project-types'
 export const MAX_PROJECT_TAG_LENGTH = 48
 export const MAX_PROJECT_TAGS = 32
 
-// oxlint-disable-next-line no-control-regex -- strip ASCII/C1 controls from user-authored tags
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g
+// oxlint-disable-next-line no-control-regex -- detect ASCII/C1 controls in user-authored tags
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
 const WHITESPACE_OR_HYPHEN_RUN = /[\s-]+/g
 
 export function normalizeProjectTag(raw: string): string | null {
+  // Why: dropping a control character would merge its neighbours (`student\tsupervision` -> `studentsupervision`), so reject the whole tag.
+  if (CONTROL_CHARS.test(raw)) {
+    return null
+  }
   const collapsed = raw
-    .replace(CONTROL_CHARS, '')
     .trim()
     .toLowerCase()
     .replace(WHITESPACE_OR_HYPHEN_RUN, '-')

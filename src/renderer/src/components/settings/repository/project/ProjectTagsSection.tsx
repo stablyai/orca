@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import {
@@ -26,6 +26,10 @@ type ProjectTagsSectionProps = {
   forceVisible?: boolean
 }
 
+function sameTags(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((tag, index) => tag === right[index])
+}
+
 export function ProjectTagsSection({
   project,
   updateProject,
@@ -34,13 +38,37 @@ export function ProjectTagsSection({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  // Why: the project prop only reflects a save after the store re-renders, so later edits build on this confirmed list.
+  const [confirmedTags, setConfirmedTags] = useState<string[] | null>(null)
+  const savingRef = useRef(false)
+  const confirmedTagsRef = useRef<string[] | null>(null)
   const projects = useAppStoreKey('projects')
-  const assigned = project ? projectTags(project) : []
+  const storedTags = project ? projectTags(project) : []
+  const storedTagsKey = JSON.stringify(storedTags)
+  const projectId = project?.id ?? null
   const catalogTags = useMemo(() => collectProjectTagCatalog(projects), [projects])
+
+  useEffect(() => {
+    confirmedTagsRef.current = null
+    setConfirmedTags(null)
+    setSaveFailed(false)
+  }, [projectId])
+
+  useEffect(() => {
+    const confirmed = confirmedTagsRef.current
+    if (confirmed && sameTags(confirmed, JSON.parse(storedTagsKey) as string[])) {
+      confirmedTagsRef.current = null
+      setConfirmedTags(null)
+    }
+  }, [storedTagsKey])
+
   if (!project || !updateProject) {
     return null
   }
 
+  const assigned = confirmedTags ?? storedTags
   const title = t('settings.project.tags.title', 'Tags')
   const description = t(
     'settings.project.tags.description',
@@ -55,18 +83,49 @@ export function ProjectTagsSection({
     queryTag !== null && !assigned.includes(queryTag) && assigned.length < MAX_PROJECT_TAGS
   const showLiteralItem = queryTag !== null && canAddLiteral && !unusedCatalog.includes(queryTag)
 
-  const save = (next: string[]): void => {
-    void updateProject(project.id, { tags: normalizeProjectTags(next) })
+  const currentTags = (): string[] => confirmedTagsRef.current ?? storedTags
+
+  const save = async (next: string[]): Promise<boolean> => {
+    savingRef.current = true
+    setSaving(true)
+    setSaveFailed(false)
+    let saved = false
+    try {
+      saved = (await updateProject(project.id, { tags: normalizeProjectTags(next) })) !== false
+    } catch {
+      saved = false
+    }
+    if (saved) {
+      confirmedTagsRef.current = next
+      setConfirmedTags(next)
+    } else {
+      setSaveFailed(true)
+    }
+    savingRef.current = false
+    setSaving(false)
+    return saved
   }
 
-  const commit = (raw: string): void => {
-    const next = normalizeProjectTags([...assigned, raw])
-    if (next.length === assigned.length && next.every((tag, index) => tag === assigned[index])) {
+  const commit = async (raw: string): Promise<void> => {
+    if (savingRef.current) {
       return
     }
-    save(next)
-    setQuery('')
-    setOpen(false)
+    const current = currentTags()
+    const next = normalizeProjectTags([...current, raw])
+    if (sameTags(next, current)) {
+      return
+    }
+    if (await save(next)) {
+      setQuery('')
+      setOpen(false)
+    }
+  }
+
+  const remove = async (tag: string): Promise<void> => {
+    if (savingRef.current) {
+      return
+    }
+    await save(currentTags().filter((entry) => entry !== tag))
   }
 
   return (
@@ -100,7 +159,7 @@ export function ProjectTagsSection({
               type="button"
               variant="outline"
               size="xs"
-              disabled={assigned.length >= MAX_PROJECT_TAGS}
+              disabled={saving || assigned.length >= MAX_PROJECT_TAGS}
             >
               <Plus />
               {t('settings.project.tags.add', 'Add tag')}
@@ -112,6 +171,7 @@ export function ProjectTagsSection({
                 placeholder={t('settings.project.tags.placeholder', 'Type a tag and press Enter')}
                 value={query}
                 onValueChange={setQuery}
+                disabled={saving}
               />
               <CommandList>
                 <CommandEmpty>
@@ -124,7 +184,8 @@ export function ProjectTagsSection({
                   <CommandItem
                     value={`__literal__:${queryTag}`}
                     density="workspace"
-                    onSelect={() => commit(query)}
+                    disabled={saving}
+                    onSelect={() => void commit(query)}
                   >
                     <Plus className="size-3.5 text-muted-foreground" />
                     <span>
@@ -140,7 +201,8 @@ export function ProjectTagsSection({
                     key={tag}
                     value={tag}
                     density="workspace"
-                    onSelect={() => commit(tag)}
+                    disabled={saving}
+                    onSelect={() => void commit(tag)}
                   >
                     <span className="truncate font-mono">{tag}</span>
                   </CommandItem>
@@ -159,8 +221,9 @@ export function ProjectTagsSection({
                 type="button"
                 variant="ghost-muted-destructive"
                 size="icon-xs"
+                disabled={saving}
                 aria-label={t('settings.project.tags.remove', 'Remove {{tag}}', { tag })}
-                onClick={() => save(assigned.filter((entry) => entry !== tag))}
+                onClick={() => void remove(tag)}
               >
                 <X />
               </Button>
@@ -172,6 +235,11 @@ export function ProjectTagsSection({
           {t('settings.project.tags.empty', 'No tags yet')}
         </p>
       )}
+      {saveFailed ? (
+        <p role="alert" className="text-settings-detail text-destructive">
+          {t('settings.project.tags.saveFailed', 'Could not save tags. Try again.')}
+        </p>
+      ) : null}
     </SearchableSetting>
   )
 }

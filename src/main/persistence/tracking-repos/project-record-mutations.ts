@@ -108,6 +108,13 @@ export function applyProjectRecordUpdates(
   if ('tags' in updates) {
     project.tags = normalizeProjectTags(updates.tags)
     touchedPortableConfig = true
+  } else if (
+    touchedPortableConfig &&
+    project.tags !== undefined &&
+    project.tagsUpdatedAt === undefined
+  ) {
+    // Why: an unrelated portable edit must not lend its newer configUpdatedAt to tags this row never re-saved.
+    project.tagsUpdatedAt = project.configUpdatedAt ?? 0
   }
   if ('localWindowsRuntimePreference' in updates) {
     for (const repoId of project.sourceRepoIds) {
@@ -123,6 +130,9 @@ export function applyProjectRecordUpdates(
   }
   if (touchedPortableConfig) {
     project.configUpdatedAt = Math.max(now, (project.configUpdatedAt ?? 0) + 1)
+  }
+  if ('tags' in updates) {
+    project.tagsUpdatedAt = project.configUpdatedAt ?? now
   }
   project.updatedAt = now
 }

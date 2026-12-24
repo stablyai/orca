@@ -27,6 +27,9 @@ function carryUserState(projected: Project, previous: Project): Project {
       : {}),
     ...(previous.shortCode !== undefined ? { shortCode: previous.shortCode } : {}),
     ...(previous.tags !== undefined ? { tags: previous.tags } : {}),
+    ...(previous.tags !== undefined && previous.tagsUpdatedAt !== undefined
+      ? { tagsUpdatedAt: previous.tagsUpdatedAt }
+      : {}),
     ...(previous.isStandalone !== undefined ? { isStandalone: previous.isStandalone } : {}),
     ...(previous.members !== undefined ? { members: previous.members } : {}),
     ...(previous.config !== undefined ? { config: previous.config } : {}),

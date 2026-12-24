@@ -28,6 +28,16 @@ describe('normalizeProjectTags', () => {
     expect(normalizeProjectTag('Student Supervision')).toBe('student-supervision')
   })
 
+  it('rejects tags containing control characters instead of stripping them', () => {
+    expect(normalizeProjectTag('student\tsupervision')).toBeNull()
+    expect(normalizeProjectTag('research\n')).toBeNull()
+    expect(normalizeProjectTag('a\u0000b')).toBeNull()
+    expect(normalizeProjectTag('a\u0085b')).toBeNull()
+    expect(normalizeProjectTags(['student\tsupervision', 'research', 'ok\u007f'])).toEqual([
+      'research'
+    ])
+  })
+
   it('caps tag length and count, keeping first unique values', () => {
     expect(normalizeProjectTags(['a'.repeat(80)])).toEqual(['a'.repeat(MAX_PROJECT_TAG_LENGTH)])
     const overflow = Array.from({ length: MAX_PROJECT_TAGS + 5 }, (_, index) => `tag-${index}`)
@@ -48,5 +58,13 @@ describe('projectsWithCliTags', () => {
       })
     ])
     expect(projectsWithCliTags([project('untagged')])[0]?.tags).toEqual([])
+  })
+
+  it('does not match a control-containing stored tag against its joined spelling', () => {
+    const listed = projectsWithCliTags([project('thesis', ['student\tsupervision'])])
+    expect(listed[0]?.tags).toEqual([])
+    expect(
+      projectsWithCliTags([project('thesis', ['student\tsupervision'])], 'studentsupervision')
+    ).toEqual([])
   })
 })
