@@ -85,16 +85,14 @@ export function useLiveWorktreeName({
       let stale = false
       let eventStreamReady = false
       let hasSuccessfulRefresh = false
-      let fallbackInterval: ReturnType<typeof setInterval> | null = null
+      let cancelPoll: (() => void) | undefined
       let refreshInFlight = false
       let refreshSuperseded = false
       const repoId = getRepoIdFromWorktreeId(worktreeId)
 
       const stopFallbackPoll = (): void => {
-        if (fallbackInterval !== null) {
-          clearInterval(fallbackInterval)
-          fallbackInterval = null
-        }
+        cancelPoll?.()
+        cancelPoll = undefined
       }
       const refreshWorktreeName = async (): Promise<void> => {
         if (stale || refreshInFlight) {
@@ -167,15 +165,10 @@ export function useLiveWorktreeName({
       }
 
       const startFallbackPoll = (): void => {
-        if (stale || fallbackInterval !== null) {
+        if (stale || cancelPoll) {
           return
         }
-        fallbackInterval = setInterval(() => {
-          // Skip fallback polling while backgrounded so inactive phones don't wake the radio every 3s.
-          if (AppState.currentState === 'active') {
-            void refreshWorktreeName()
-          }
-        }, WORKTREE_NAME_FALLBACK_POLL_MS)
+        cancelPoll = pollWorktreeName(refreshWorktreeName)
       }
       const invalidateAndRefresh = (): void => {
         hasSuccessfulRefresh = false
@@ -242,4 +235,14 @@ export function useLiveWorktreeName({
     branch: worktreeName.worktreeId === worktreeId ? (worktreeName.branch ?? null) : null,
     resolution: resolved.worktreeId === worktreeId ? resolved.resolution : 'unknown'
   }
+}
+
+function pollWorktreeName(refresh: () => Promise<void>): () => void {
+  const timer = setInterval(() => {
+    // Skip fallback polling while backgrounded so inactive phones don't wake the radio every 3s.
+    if (AppState.currentState === 'active') {
+      void refresh()
+    }
+  }, WORKTREE_NAME_FALLBACK_POLL_MS)
+  return () => clearInterval(timer)
 }
