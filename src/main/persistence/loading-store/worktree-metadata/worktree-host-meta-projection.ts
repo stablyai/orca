@@ -168,6 +168,37 @@ export function listAllWorktreeMetaEntries(runtime: {
   return entries
 }
 
+export type WorktreePushTargetRow = { worktreeId: string; meta: WorktreeMeta; alias?: true }
+
+// Include ambiguous owners without building every host and project index for a single cleanup.
+export function getWorktreePushTargetAliases(
+  state: WorktreeMetaState,
+  hostId: ExecutionHostId,
+  repoId: string
+): WorktreePushTargetRow[] {
+  const found: WorktreePushTargetRow[] = []
+  const aliases = state.worktreeIdentityAliases
+  const exact = composeWorktreeHostIdentity(hostId, repoId)
+  const aliasPrefix = exact + WORKTREE_ID_SEPARATOR
+  for (const alias in aliases) {
+    if (!matchesRepoId(alias, exact, aliasPrefix) || !Object.hasOwn(aliases, alias)) {
+      continue
+    }
+    const worktreeId = getWorktreeIdFromHostIdentity(alias)
+    for (const key of aliases[alias]) {
+      const meta = state.worktreeMetaByIdentity?.[key]
+      if (
+        meta?.pushTarget &&
+        meta !== state.worktreeMeta[worktreeId] &&
+        (!meta.hostId || meta.hostId === hostId)
+      ) {
+        found.push({ worktreeId, meta, alias: true })
+      }
+    }
+  }
+  return found
+}
+
 export function hasWorktreeConversationLinks(
   source: WorktreeMetaState,
   getHosts: () => ReadonlySet<ExecutionHostId>

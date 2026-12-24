@@ -5,6 +5,8 @@ import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
+import { AccountStartScreen } from '../account/screens/AccountStartScreen'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { useFocusedUsageRail } from '../rail-usage/use-shell-usage-rail'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
@@ -13,7 +15,6 @@ import { getHostListActionSheetActions } from '../host-list-action-sheet-actions
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
-import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -35,7 +36,9 @@ import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
+import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
+import { useHomeTabs } from './tabs/use-home-tabs'
 import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
@@ -55,12 +58,15 @@ const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const data = useMobileHomeData()
+  const { tab, visitedTabs, selectTab } = useHomeTabs()
+  const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
+  const signInFirst = startsWithSignIn(usePhoneAccountState())
+  // A list that could not be read is empty too, but not proof that nothing is paired.
+  const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
   const { sortedHosts, applyAgentActivity } = data
   useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
   const openMobileHostEdit = useOpenMobileHostEdit()
-  const openMobileTasks = useOpenMobileTasks()
   const openMobileAutomations = useOpenMobileAutomations()
   const openMobileAccounts = useOpenMobileAccounts()
   const disconnectHostClient = useDisconnectHostClient()
@@ -69,9 +75,6 @@ export function MobileHomeScreen() {
   const forceReconnectHost = useForceReconnect()
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
-  const [tab, setTab] = useState<HomeTabId>('feed')
-  // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
-  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
@@ -94,18 +97,13 @@ export function MobileHomeScreen() {
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
-  useMobileDictationClearance(focused ? bottomCovered : 0)
+  useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
   const agentActions = useAgentListRowActions(bottomCovered, sortedHosts, applyAgentActivity)
-
-  const selectTab = useCallback((next: HomeTabId) => {
-    setTab(next)
-    setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])))
-  }, [])
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useFocusEffect(
     useCallback(() => {
-      if (tab === 'feed') {
+      if (tab === 'feed' || atStart) {
         return undefined
       }
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -113,13 +111,14 @@ export function MobileHomeScreen() {
         return true
       })
       return () => subscription.remove()
-    }, [selectTab, tab])
+    }, [atStart, selectTab, tab])
   )
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog, bots, allClients } = data
   const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
+  const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -149,7 +148,6 @@ export function MobileHomeScreen() {
     }
   }, [])
 
-  const openTasks = useCallback((hostId: string) => openMobileTasks(hostId), [openMobileTasks])
   const openAutomations = useCallback(
     (hostId: string) => openMobileAutomations(hostId),
     [openMobileAutomations]
@@ -225,6 +223,10 @@ export function MobileHomeScreen() {
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
+  if (atStart) {
+    return <AccountStartScreen />
+  }
+
   return (
     // Agent rows swipe; no gesture root sits above Home.
     <GestureHandlerRootView style={styles.fill}>
@@ -241,11 +243,12 @@ export function MobileHomeScreen() {
                     onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
+                    onSeeAllAsks={activityTab.seeAllAsks}
                     onOpenHost={openHost}
                     onOpenHostActions={openHostActions}
+                    onRemoveHost={setConfirmRemove}
                     onPairDesktop={pairDesktop}
                     onPastePairingCode={pastePairingCode}
-                    onOpenTasks={openTasks}
                     onOpenSettings={openSettings}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
                     onNewBot={canCreateBot ? openNewBot : undefined}
@@ -294,6 +297,8 @@ export function MobileHomeScreen() {
                     data={data}
                     agentHandlers={agentActions.handlers}
                     active={focused && id === tab}
+                    pickedHost={activityTab.hostId}
+                    onPickHost={activityTab.setHostId}
                   />
                 ) : (
                   <MobileHomeAutomationsTab
@@ -328,7 +333,7 @@ export function MobileHomeScreen() {
               active={tab}
               bottomInset={insets.bottom}
               agentsBadge={data.agentsNeedingYou.length}
-              botsBadge={data.bots.needsYou}
+              botsBadge={data.botAsks}
               activityBadge={data.activityNeedsYou}
               connectedHosts={data.connectedHosts}
               onSelect={selectTab}

@@ -23,6 +23,7 @@ export function notificationViewingOfRoute(
     hostId?: string
     worktreeId?: string
     executionHost?: string
+    expectedPeerFingerprint?: string | string[]
     environmentId?: string
     sessionId?: string
   }
@@ -43,6 +44,10 @@ export function notificationViewingOfRoute(
     }
   }
   if (pathname.includes('/session/') && typeof worktreeId === 'string') {
+    const peer = params.expectedPeerFingerprint
+    if (Array.isArray(peer) ? peer.some(Boolean) : peer) {
+      return null
+    }
     return { hostId, worktreeId, ...(typeof executionHost === 'string' ? { executionHost } : {}) }
   }
   return /^\/h\/[^/]+$/.test(pathname) ? { hostId, hostDocument: true } : null

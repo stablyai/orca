@@ -13,18 +13,13 @@ import {
 } from '../../../../shared/bots/bot-chat-people'
 import { BotOwnerAvatar } from './bot-connector-people'
 
-/** The owner as the pick names them: "<name> (you)", else "You". `read` false skips the sign-in read. */
-export function useBotOwnPersonLabel(bot: Bot, read = true): string {
-  const t = useTranslate()
-  const account = useBotHostOrcaAccount(bot.hostId, read)
-  const ownName = account?.state === 'signed-in' ? botAccountDisplayName(account) : null
-  return ownName
-    ? t('bots.teamShare.you', '{{name}} (you)', { name: ownName })
-    : t('bots.chats.filter.you', 'You')
-}
-
 /** One person the pick offers, labelled; the viewer leads. */
-export type BotPersonPickLabelled = { pick: BotChatPersonPick; label: string }
+export type BotPersonPickLabelled = {
+  pick: BotChatPersonPick
+  label: string
+  /** Set only when another person here has the same name. */
+  email?: string
+}
 
 /** What the pick shows by name; null for everyone. */
 export function botPersonPickName(
@@ -37,29 +32,41 @@ export function botPersonPickName(
 }
 
 /** The Chats and Items filters' people as their viewer sees them, labelled: "<name> (you)" first. Null for an
- *  agent shared with no one. From the agent's own people, so it is known as soon as the agent is. */
+ *  agent shared with no one. People of one name carry their email, on the owner's own copy: a teammate's has
+ *  none, as only the owner sees emails. From the agent's own people, so it is known as soon as the agent is. */
 export function useBotPeoplePick(bot: Bot): BotPersonPickLabelled[] | null {
   const t = useTranslate()
   const offered = useTeamSharingOffered()
   const entries = offered ? botPeoplePicker(bot, null) : null
   // Only the owner's own shared copy names its viewer by the host's sign-in.
-  const ownerLabel = useBotOwnPersonLabel(bot, entries !== null && !bot.shareViewer)
+  const account = useBotHostOrcaAccount(bot.hostId, entries !== null && !bot.shareViewer)
   if (!entries) {
     return null
   }
-  return entries.map((entry, index) => ({
-    pick: entry.pick,
+  const owner = !bot.shareViewer && account?.state === 'signed-in' ? account : null
+  const shares = bot.shareViewer ? undefined : bot.shares
+  const people = entries.map(({ pick, name }) => {
+    const email =
+      pick.kind === 'person'
+        ? shares?.find(
+            (share) => share.kind === 'account' && share.accountId === pick.person.accountId
+          )?.email
+        : owner?.email
+    return { pick, name: name ?? botAccountDisplayName(owner), email: email?.trim() }
+  })
+  const sameName = (name: string) => people.filter((person) => person.name === name).length > 1
+  return people.map(({ pick, name, email }, index) => ({
+    pick,
     label:
       index === 0
-        ? bot.shareViewer
-          ? entry.name
-            ? t('bots.teamShare.you', '{{name}} (you)', { name: entry.name })
-            : t('bots.chats.filter.you', 'You')
-          : ownerLabel
-        : (entry.name ??
-          (entry.pick.kind === 'owner'
+        ? name
+          ? t('bots.teamShare.you', '{{name}} (you)', { name })
+          : t('bots.chats.filter.you', 'You')
+        : (name ??
+          (pick.kind === 'owner'
             ? t('bots.items.filter.owner', 'Owner')
-            : t('bots.teamShare.teammate', 'Teammate')))
+            : t('bots.teamShare.teammate', 'Teammate'))),
+    ...(name && email && email !== name && sameName(name) ? { email } : {})
   }))
 }
 
@@ -67,17 +74,26 @@ function PickItem({
   checked,
   lead,
   label,
+  email,
   onSelect
 }: {
   checked: boolean
   lead: React.ReactNode
   label: string
+  email?: string
   onSelect: () => void
 }): React.JSX.Element {
   return (
     <DropdownMenuItem onSelect={onSelect}>
       {lead}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {email ? (
+          <span className="block max-w-44 truncate text-xs text-muted-foreground" title={email}>
+            {email}
+          </span>
+        ) : null}
+      </span>
       {checked ? <Check className="ml-auto" /> : <span className="size-4 shrink-0" />}
     </DropdownMenuItem>
   )
@@ -116,6 +132,7 @@ export function BotPersonPickItems({
             checked={sameBotPersonPick(entry.pick, pick)}
             lead={personLead}
             label={entry.label}
+            email={entry.email}
             onSelect={() => onPick(entry.pick)}
           />
         ))}
