@@ -4,7 +4,6 @@ import { useHostRuntimeEffects } from './workspace-target/host-runtime-effects'
 import { useLinkedItemLookupEffects } from './linked-work-items/linked-item-lookup-effects'
 import { useGitHubSourceApplication } from './linked-work-items/github-source-application'
 import { useGitHubSubmitResolution } from './linked-work-items/github-submit-resolution'
-import { useParentBranchStartPoint } from './workspace-start-point/parent-branch-start-point'
 
 export function useComposerExternalSync(target: ComposerTargetState): ComposerExternalSyncState {
   const hostRuntimeEffects = useHostRuntimeEffects({
@@ -30,17 +29,12 @@ export function useComposerExternalSync(target: ComposerTargetState): ComposerEx
     settings: target.composerTargetStore.settings,
     tuiAgent: target.workspaceIdentityState.tuiAgent
   })
-  useParentBranchStartPoint({
-    initialBaseBranch: target.composerTargetStore.initialBaseBranch,
-    initialBaseBranchStartPoint: target.composerTargetStore.initialBaseBranchStartPoint,
-    selectedRepo: target.runtimeTargetSelection.selectedRepo,
-    setBaseBranch: target.workspaceIdentityState.setBaseBranch
-  })
   const linkedItemLookupEffects = useLinkedItemLookupEffects({
     baseBranch: target.workspaceIdentityState.baseBranch,
     linkPopoverOpen: target.asyncComposerState.linkPopoverOpen,
     linkQuery: target.asyncComposerState.linkQuery,
     normalizedLinkQuery: target.derivedComposerState.normalizedLinkQuery,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
     prefetchWorkItems: target.composerTargetStore.prefetchWorkItems,
     prefetchWorktreeCreateBase: target.composerTargetStore.prefetchWorktreeCreateBase,
     repoId: target.initialTargetState.repoId,

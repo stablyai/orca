@@ -1,4 +1,5 @@
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
+import { reopenedBaseBranch } from './reopened-base-branch'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -130,6 +131,7 @@ function QuickTabBody({
     nameInputRef,
     submitQuick,
     createDisabled: formDisabled,
+    parentBranchPrefill,
     selectAddedProjectRepo,
     selectAddedProjectGroup
   } = useComposerState({
@@ -242,13 +244,7 @@ function QuickTabBody({
           ...modalData,
           prefilledName: cardProps.name,
           initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          // A branch or review picked as the source since then owns the base and its pill.
-          initialBaseBranchStartPoint:
-            modalData.initialBaseBranchStartPoint &&
-            !['branch', 'github-pr', 'gitlab-mr'].includes(cardProps.smartNameSelection?.kind ?? '')
-              ? 'chosen'
-              : undefined,
+          ...reopenedBaseBranch(modalData, parentBranchPrefill, cardProps),
           initialWorkspaceTarget:
             cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
               ? {
@@ -286,7 +282,8 @@ function QuickTabBody({
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
-    cardProps
+    cardProps,
+    parentBranchPrefill
   ])
   const addProject = useComposerHostedAddProject({
     nameInputRef,

@@ -7,12 +7,15 @@ type WorkspaceIdentityStateInput = Pick<
   | 'initialBaseBranchStartPoint'
   | 'initialParentWorktreeId'
   | 'initialLinearBranchName'
+  | 'initialRepoId'
+  | 'initialWorkspaceTarget'
   | 'initialLinkedWorkItem'
   | 'linkedWorkItem'
   | 'linkedWorkItemSeedIdentity'
   | 'name'
   | 'newWorkspaceDraft'
   | 'persistDraft'
+  | 'selectedRepo'
   | 'selectedRepoConnectionId'
   | 'selectedRepoRuntimeEnvironmentId'
   | 'settings'
@@ -39,6 +42,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAgentMenuLaunchFacts } from '@/components/agent/launch-menu/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { appStoreActions } from '@/store/actions'
+import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'
 
 /** Older drafts lack naming intent; restore baseBranch as the branch pick it represented when saved. */
 export function resolveDraftBaseBranchNamesWorkspace(args: {
@@ -56,11 +60,14 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     initialParentWorktreeId,
     initialLinearBranchName,
     initialLinkedWorkItem,
+    initialRepoId,
+    initialWorkspaceTarget,
     linkedWorkItem,
     linkedWorkItemSeedIdentity,
     name,
     newWorkspaceDraft,
     persistDraft,
+    selectedRepo,
     selectedRepoConnectionId,
     selectedRepoRuntimeEnvironmentId,
     settings
@@ -111,9 +118,15 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     return initialLinkedWorkItem?.type === 'mr' ? initialLinkedWorkItem.number : null
   })
 
-  const [baseBranch, setBaseBranch] = useState<string | undefined>(
-    persistDraft ? newWorkspaceDraft?.baseBranch : initialBaseBranch
-  )
+  const { baseBranch, setBaseBranch, parentBranchPrefill } = useComposerBaseBranch({
+    initialBaseBranch,
+    initialBaseBranchStartPoint,
+    initialRepoId,
+    initialWorkspaceTarget,
+    newWorkspaceDraft,
+    persistDraft,
+    selectedRepo
+  })
   // Branch-as-name selections get source pills; checkout-base picks must not hide the typed name.
   const [baseBranchNamesWorkspace, setBaseBranchNamesWorkspace] = useState(
     () =>
@@ -240,6 +253,7 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     setLinkedGitLabMR,
     baseBranch,
     setBaseBranch,
+    parentBranchPrefill,
     baseBranchNamesWorkspace,
     setBaseBranchNamesWorkspace,
     compareBaseRef,
