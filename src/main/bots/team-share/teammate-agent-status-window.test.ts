@@ -18,7 +18,7 @@ import {
 } from '../../runtime/window-ownership/window-ownership-reader'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
-import { paneKeyPtyId } from '../../ipc/pty/pane/key-state'
+import { paneKeyPtyId } from '../../pty/pane/key-state'
 import { ipcMain } from 'electron'
 import { registerAgentHookHandlers } from '../../ipc/agent-hooks/agent-hooks'
 import { ownerWindowProbe } from './owner-window-probe.test-support'

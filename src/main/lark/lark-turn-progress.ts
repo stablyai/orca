@@ -18,6 +18,8 @@ export type LarkTurnActivityState = {
   pendingPatch?: { messageId: string; key: string; count: number }
   trailingPatchTimer?: ReturnType<typeof setTimeout>
   failedPatchRetries?: number
+  /** Rate limits in a row, and how long the last one holds the next patch back. */
+  rateLimit?: { count: number; waitMs: number }
 }
 
 const MAX_TRACKED_PLAN_STEPS = 20
@@ -65,17 +67,6 @@ export function resolveLarkSettledTurnFields(
       : undefined
   const tookMs = fill.tookMs ?? derivedMs
   return tookMs !== undefined ? { tookMs } : {}
-}
-
-/** Resolves the footer text for a new final answer card (omits duration when the folded card above shows it). */
-export function resolveLarkAnswerFooter(
-  botName: string,
-  fill: { outcome: string; tookMs?: number },
-  hasFoldedStatusCard: boolean
-): string {
-  return !hasFoldedStatusCard && fill.outcome === 'answered' && fill.tookMs !== undefined
-    ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
-    : botName
 }
 
 /** Maps a direct (no-journal) turn-ended event through the same outcome/copy helpers as the outbox path. */

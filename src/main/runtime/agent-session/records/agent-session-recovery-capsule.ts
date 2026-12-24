@@ -60,6 +60,14 @@ export class AgentSessionRecoveryCapsule {
     return this.withLock(async () => normalizeState(await this.readState(), now).failed)
   }
 
+  /** Whether any record names the chat: an offer, one being continued, or a failure to retry. */
+  holds(sessionId: string): Promise<boolean> {
+    return this.withLock(async () => {
+      const { entries, failed } = await this.readState()
+      return [...entries, ...failed].some(({ marker }) => marker.sessionId === sessionId)
+    })
+  }
+
   /** Adds fresh teardown witnesses while preserving an action already in progress. */
   record(markers: readonly AgentSessionResumeMarker[], now: number): Promise<void> {
     return this.withLock(() => recordConfirmedInterruptions(this.filePath, markers, now))
@@ -182,14 +190,8 @@ export class AgentSessionRecoveryCapsule {
         completed.add(entry.marker.sessionId)
         return entry.replacement ? [{ state: 'pending' as const, marker: entry.replacement }] : []
       })
-      await this.publish(
-        {
-          entries: next,
-          failed: failed.filter((failure) => !completed.has(failure.marker.sessionId))
-        },
-        now,
-        state.dismissedAt
-      )
+      const kept = failed.filter(({ marker }) => !completed.has(marker.sessionId))
+      await this.publish({ entries: next, failed: kept }, now, state.dismissedAt)
     })
   }
 

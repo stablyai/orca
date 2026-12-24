@@ -37,7 +37,7 @@
 1 src/renderer/src/components/bots/BotAgentLaunchPicker.tsx
 1 src/renderer/src/components/bots/BotGroupChat.tsx
 2 src/renderer/src/components/bots/BotGroupTranscriptOwner.tsx
-1 src/renderer/src/components/bots/ImportBotDialog.tsx
+1 src/renderer/src/components/bots/create/ImportBotDialog.tsx
 1 src/renderer/src/components/bots/github/BotGitHubSetupDialog.tsx
 1 src/renderer/src/components/bots/google/setup-cards/GoogleSetupChoiceCards.tsx
 1 src/renderer/src/components/bots/google/use-google-client-file.ts
@@ -105,7 +105,6 @@
 1 src/renderer/src/components/editor/panel/EditorPanelShell.tsx
 1 src/renderer/src/components/editor/panel/header/editor-header-file-rename.ts
 1 src/renderer/src/components/editor/plugin-editors/PluginCustomEditorFrame.tsx
-2 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx
 7 src/renderer/src/components/editor/rich-markdown/commands/useRichMarkdownMenuController.ts
 1 src/renderer/src/components/editor/rich-markdown/document/useRichMarkdownReconcileRoundTrip.ts
 1 src/renderer/src/components/editor/rich-markdown/instance/useRichMarkdownEditorInstance.ts
@@ -188,7 +187,7 @@
 2 src/renderer/src/components/native-chat/media/visuals/NativeChatVisualFrame.tsx
 1 src/renderer/src/components/native-chat/media/visuals/use-native-chat-visual-theme.ts
 6 src/renderer/src/components/native-chat/messages/actions/use-native-chat-fork.ts
-4 src/renderer/src/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-source.ts
+2 src/renderer/src/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-source.ts
 6 src/renderer/src/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts.ts
 1 src/renderer/src/components/native-chat/pane/actions/use-native-chat-hand-off.tsx
 1 src/renderer/src/components/native-chat/paste/native-chat-paste-destination.ts
@@ -249,7 +248,6 @@
 1 src/renderer/src/components/pull-request-page/files/combined-diff-viewer.tsx
 1 src/renderer/src/components/pull-request-page/mentions/textarea.tsx
 1 src/renderer/src/components/pull-request-page/page/surface.tsx
-1 src/renderer/src/components/pull-request-page/reviewers/panel.tsx
 1 src/renderer/src/components/repo/RepoCombobox.tsx
 1 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-activity-items.ts
 2 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing.ts
@@ -266,7 +264,7 @@
 3 src/renderer/src/components/right-sidebar/checks-panel/panel/use-checks-panel-controller-state.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/check-run-time.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-list-state.tsx
-2 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-panel-entry-refresh-and-title-actions.tsx
+1 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-panel-entry-refresh-and-title-actions.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-check-and-review-actions.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-composer-state.tsx
 2 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-create-review.tsx
@@ -285,7 +283,6 @@
 1 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/HostedReviewActions.tsx
 6 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-hosted-review-actions.ts
 2 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-ready-hosted-review-action.ts
-1 src/renderer/src/components/right-sidebar/ports/host-scoped-ports-panel.tsx
 1 src/renderer/src/components/right-sidebar/source-control/ai/text-generation-dialog.tsx
 2 src/renderer/src/components/right-sidebar/source-control/commit/recovery-notice.tsx
 2 src/renderer/src/components/right-sidebar/source-control/listing/use-file-projection.ts
@@ -403,7 +400,6 @@
 4 src/renderer/src/components/sidebar/worktree-list/drag/project-group-header-drag.ts
 8 src/renderer/src/components/sidebar/worktree-list/drag/project-header-drag.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-native-autoscroll.ts
-2 src/renderer/src/components/sidebar/worktree-list/drag/use-native-drag.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-pointer-autoscroll.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-pointer-drag.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-reused-array-identity.ts
@@ -473,7 +469,6 @@
 1 src/renderer/src/components/task-page/linear/issues/IssueTable.tsx
 7 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 4 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-filter-selection.ts
-1 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-effects.ts
 6 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-presentation.ts
 13 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-projection.ts
 20 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-selection.ts

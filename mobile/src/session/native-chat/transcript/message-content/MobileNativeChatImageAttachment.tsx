@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
 import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
-import type { NativeChatImageRefBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatViewedImage } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   MobileNativeChatImageRowContext,
   MobileNativeChatRowOverlaysContext,
@@ -26,7 +26,7 @@ export function ImageAttachment({
   onLongPress,
   allowRemote = false
 }: {
-  block: NativeChatImageRefBlock
+  block: NativeChatViewedImage
   fontScale: number
   onLongPress?: () => void
   allowRemote?: boolean
@@ -58,6 +58,8 @@ type HostRead = {
   path: string
   round: number
   uri: string | null
+  /** Whether the file itself could not be read, even when `uri` is its saved copy. */
+  fileFailed: boolean
   /** The connection the read went out on, so a failure from a since-replaced one retries. */
   connectedAt: number | null
 }
@@ -69,7 +71,7 @@ function ImageAttachmentContent({
   fontScale,
   onLongPress
 }: {
-  block: NativeChatImageRefBlock
+  block: NativeChatViewedImage
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
@@ -87,6 +89,7 @@ function ImageAttachmentContent({
     !renderable && imageSource && block.path && !isRenderableImageUri(block.path)
       ? block.path
       : null
+  const { fallbackPath } = block
   const [hostRead, setHostRead] = useState<HostRead | null>(null)
   useEffect(() => {
     if (!imageSource || !hostPath) {
@@ -94,22 +97,30 @@ function ImageAttachmentContent({
     }
     const unmounted = new AbortController()
     const connectedAt = imageSource.client.getLastConnectedAt()
-    void readHostChatImage(imageSource, hostPath, unmounted.signal).then((uri) => {
+    const readHost = async (): Promise<void> => {
+      const file = await readHostChatImage(imageSource, hostPath, unmounted.signal)
+      const fileFailed = file === null
+      const uri =
+        fileFailed && fallbackPath
+          ? await readHostChatImage(imageSource, fallbackPath, unmounted.signal)
+          : file
       if (!unmounted.signal.aborted) {
-        setHostRead({ source: imageSource, path: hostPath, round, uri, connectedAt })
+        setHostRead({ source: imageSource, path: hostPath, round, uri, fileFailed, connectedAt })
       }
-    })
+    }
+    void readHost()
     return () => unmounted.abort()
-  }, [imageSource, hostPath, round])
+  }, [imageSource, hostPath, fallbackPath, round])
+  // A retry keeps drawing the copy it hopes to replace.
   const read =
     hostPath &&
     hostRead?.path === hostPath &&
     hostRead.source === imageSource &&
-    hostRead.round === round
+    (hostRead.round === round || hostRead.uri !== null)
       ? hostRead
       : null
   const hostReadFailed = read !== null && read.uri === null
-  const failedOn = hostReadFailed ? read.connectedAt : undefined
+  const failedOn = read?.fileFailed && read.round === round ? read.connectedAt : undefined
   useEffect(() => {
     if (failedOn === undefined || !imageSource) {
       return

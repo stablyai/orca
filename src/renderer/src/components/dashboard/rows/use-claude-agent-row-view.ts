@@ -1,6 +1,6 @@
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useCallback, useSyncExternalStore } from 'react'
-import type { DashboardAgentRow } from './dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { useFocusedAgentPaneKey } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

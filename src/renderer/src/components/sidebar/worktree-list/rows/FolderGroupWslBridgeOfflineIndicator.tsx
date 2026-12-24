@@ -14,7 +14,7 @@ import { useWslBridgeOfflineSubject } from '@/components/wsl-move/use-wsl-bridge
 import { appStoreActions } from '@/store/actions'
 
 /**
- * A folder-backed project group's offline bridge state (slice 10): Move preselects the group's
+ * A folder-backed project group's offline bridge state: Move preselects the group's
  * bridge folder workspaces (on a Windows drive seen through WSL, they open at their drive paths
  * instead), Remove opens the group's own remove dialog. Nothing when online.
  */

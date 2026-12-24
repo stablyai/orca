@@ -1,9 +1,9 @@
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 /** Copilot's native config keys: VS Code flags PascalCase keys as its deprecated Local hook format. */
 const COPILOT_EVENT_BY_CONFIG_KEY = {
@@ -13,9 +13,6 @@ const COPILOT_EVENT_BY_CONFIG_KEY = {
   preToolUse: 'PreToolUse',
   postToolUse: 'PostToolUse',
   postToolUseFailure: 'PostToolUseFailure',
-  subagentStart: 'subagentStart',
-  subagentStop: 'SubagentStop',
-  preCompact: 'PreCompact',
   agentStop: 'Stop',
   errorOccurred: 'ErrorOccurred',
   permissionRequest: 'PermissionRequest',
@@ -31,7 +28,13 @@ export const COPILOT_CONFIG_KEYS: ReadonlySet<string> = new Set(
 )
 
 /** Names managed commands carry; renaming one orphans installed Windows hooks, whose ownership check lists them. */
-export const COPILOT_EVENTS = Object.values(COPILOT_EVENT_BY_CONFIG_KEY)
+export const COPILOT_EVENTS: readonly string[] = [
+  ...Object.values(COPILOT_EVENT_BY_CONFIG_KEY),
+  // No longer installed; still listed so upgrades and removals clean up older installs.
+  'subagentStart',
+  'SubagentStop',
+  'PreCompact'
+]
 
 // The script answers {} before any guard, so the skipped-script path answers the same.
 export function getPosixManagedCommand(scriptPath: string, eventName: string): string {
@@ -65,7 +68,7 @@ function hasNonEmptySiblingArgs(record: Record<string, unknown>): boolean {
 }
 
 export function definitionHasCurrentCommand(definition: HookDefinition, command: string): boolean {
-  if (!isPlainObject(definition)) {
+  if (!isPlainRecord(definition)) {
     return false
   }
   const matchesDirect =
@@ -77,7 +80,7 @@ export function definitionHasCurrentCommand(definition: HookDefinition, command:
     matchesDirect ||
     (Array.isArray(definition.hooks) &&
       definition.hooks.some(
-        (hook) => isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+        (hook) => isPlainRecord(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
       ))
   )
 }
@@ -87,7 +90,7 @@ export function definitionHasStaleManagedCommand(
   currentCommand: string | null,
   isManagedCommand: (command: string | undefined) => boolean
 ): boolean {
-  if (!isPlainObject(definition)) {
+  if (!isPlainRecord(definition)) {
     return false
   }
   const commands = hasNonEmptySiblingArgs(definition)
@@ -100,7 +103,7 @@ export function definitionHasStaleManagedCommand(
     Array.isArray(definition.hooks) &&
     definition.hooks.some(
       (hook) =>
-        isPlainObject(hook) &&
+        isPlainRecord(hook) &&
         !hasNonEmptySiblingArgs(hook) &&
         isManagedCommand(hook.command) &&
         hook.command !== currentCommand
