@@ -14,7 +14,7 @@ import {
 } from './mobile-desktop-relay-link'
 import { RELAYED_STREAM_CARRIERS } from './relayed-stream-carriers'
 
-type Lane = { link: RelayLink; requestIds: Set<string> }
+type Lane = { link: RelayLink; streamRequestId: string; requestIds: Set<string> }
 const MAX_CLOSED_CHANNELS = 1024
 type LaneRequest = { id: string; method: string; binaryChannel?: unknown }
 
@@ -132,7 +132,11 @@ export class RelayedBinaryLanes {
       return failure(request.id, 'invalid_argument', 'Too many binary channels are open.')
     }
     if (!lane) {
-      lanes.set(channel, { link, requestIds: new Set([request.id]) })
+      lanes.set(channel, {
+        link,
+        streamRequestId: request.id,
+        requestIds: new Set([request.id])
+      })
       this.bySocket.set(connectionId, lanes)
       link.channels.add(channel)
       this.closedBySocket.get(connectionId)?.delete(channel)
@@ -175,12 +179,9 @@ export class RelayedBinaryLanes {
       return true
     }
     if (frame.opcode === BinaryChannelOpcode.Close) {
-      const requestIds = [...lane.requestIds]
       this.drop(connectionId, frame.channel)
-      // The host sends no `end` for a closed channel, so nothing else would forget its requests.
-      for (const requestId of requestIds) {
-        lane.link.replies.cancel(requestId)
-      }
+      // The host sends a closed stream no `end`; the stream's own calls are still owed their answers.
+      lane.link.replies.cancel(lane.streamRequestId)
     }
     return true
   }
