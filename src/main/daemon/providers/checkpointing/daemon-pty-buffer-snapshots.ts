@@ -1,5 +1,6 @@
 import { normalizeDesktopTerminalSnapshotRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { historyRestoreScrollbackRows } from '../../history/restoration/history-restore-scrollback-rows'
 import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtySessionControl } from '../adapter/daemon-pty-session-control'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
@@ -102,6 +103,14 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>> {
     if (!this.historyManager?.hasWriter(sessionId) || !this.historyReader) {
       return liveSnapshot
+    }
+    // A local viewer asks for the setting itself, so only a remote viewer who raised theirs is recorded.
+    if (
+      scrollbackRows !== undefined &&
+      scrollbackRows >
+        historyRestoreScrollbackRows(this.viewerScrollbackRowsBySessionId.get(sessionId))
+    ) {
+      this.viewerScrollbackRowsBySessionId.set(sessionId, scrollbackRows)
     }
     // Reject redundant compaction work rather than growing a queue behind stalled history I/O.
     if (this.checkpointQueue.isSaturated(sessionId)) {

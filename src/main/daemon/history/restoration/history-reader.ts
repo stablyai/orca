@@ -46,6 +46,8 @@ const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
 type ColdRestoreDetectionOptions = {
   ignoreCleanEnd?: boolean
   wslDistro?: string
+  /** The deepest scrollback a viewer of this session asked for. */
+  viewerScrollbackRows?: number
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
 }
@@ -119,8 +121,7 @@ export class HistoryReader {
       sessionDir,
       meta,
       checkpoint,
-      opts?.wslDistro,
-      opts?.continueLogReplay
+      opts
     )
     if (logRestore.continued) {
       return { status: 'none' }
@@ -235,8 +236,7 @@ export class HistoryReader {
     sessionDir: string,
     meta: SessionMeta,
     checkpoint: TerminalCheckpointFile | null,
-    wslDistro?: string,
-    continueLogReplay?: IncrementalLogReplayContinuation
+    opts?: ColdRestoreDetectionOptions
   ): Promise<IncrementalLogRestore> {
     const logPath = join(sessionDir, 'output.log')
     try {
@@ -277,8 +277,9 @@ export class HistoryReader {
         meta,
         checkpoint,
         log,
-        wslDistro,
-        continueLogReplay
+        wslDistro: opts?.wslDistro,
+        viewerScrollbackRows: opts?.viewerScrollbackRows,
+        continueLogReplay: opts?.continueLogReplay
       })
     } finally {
       release()

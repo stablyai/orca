@@ -1,6 +1,6 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { historyRestoreScrollbackRows } from '../../history/restoration/history-restore-scrollback-rows'
 import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
@@ -33,6 +33,7 @@ export async function foldDurableHistorySnapshot(opts: {
   isFirstTake: boolean
   requiredPreviousPendingOutputSeq?: number
   wslDistro?: string
+  viewerScrollbackRows?: number
   resizeModel?: string | null
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
@@ -71,6 +72,7 @@ export async function foldDurableHistorySnapshot(opts: {
   const restoreInfo = await opts.historyReader.detectColdRestore(opts.sessionId, {
     ignoreCleanEnd: true,
     wslDistro: opts.wslDistro,
+    viewerScrollbackRows: opts.viewerScrollbackRows,
     ...(continueLogReplay ? { continueLogReplay } : {})
   })
   if (folded.snapshot) {
@@ -89,6 +91,7 @@ export async function foldDurableHistorySnapshot(opts: {
     restoreInfo,
     pendingRecords,
     isFirstTake: opts.isFirstTake,
+    viewerScrollbackRows: opts.viewerScrollbackRows,
     resizeModel: opts.resizeModel
   })
 }
@@ -105,6 +108,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
   pendingRecords: readonly PendingOutputRecord[]
   /** Records span the live session's whole life, so restoreInfo is the base it was seeded from. */
   isFirstTake: boolean
+  viewerScrollbackRows?: number
   /** The hosting daemon's, which recorded pendingRecords; absent or null means xterm's. */
   resizeModel?: string | null
 }): Promise<TerminalSnapshot> {
@@ -129,7 +133,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     emulator = new DurableHistoryReplayEmulator({
       cols: restoreInfo?.cols ?? liveSnapshot.cols,
       rows: restoreInfo?.rows ?? liveSnapshot.rows,
-      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      scrollback: historyRestoreScrollbackRows(opts.viewerScrollbackRows),
       windowsPty: historyReplayWindowsPty(opts.resizeModel)
     })
     replay = new ColdRestoreReplayWriter(emulator)

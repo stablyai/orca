@@ -19,6 +19,10 @@ import {
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
 import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
+import {
+  DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
+  normalizeDesktopTerminalScrollbackRows
+} from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
@@ -49,6 +53,16 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
         false
       )
   })
+
+  /** Depth of main's own copy, which repaints panes whose provider keeps no history. */
+  protected mainCopyScrollbackRows(): number {
+    const configured = normalizeDesktopTerminalScrollbackRows(
+      this.store?.getSettings?.().terminalScrollbackRows
+    )
+    return configured > DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+      ? configured
+      : this.headlessTerminalScrollbackRows
+  }
 
   /** Claims a startup-dialog card choice while the screen still reads as that card; a moved highlight, a new dialog or an earlier claim on this screen fails. */
   claimStartupDialogChoice(ptyId: string, prompt: string): boolean {
@@ -105,7 +119,7 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
         // Retain normal-buffer scrollback while a TUI is in alt-screen so pre-TUI history remains restorable (#6106).
         // This emulator's retention: a hidden-output reveal repaints the pane from this model.
         const rendered = await controller.serializeBuffer!(ptyId, {
-          scrollbackRows: state.providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows
+          scrollbackRows: state.providerOwnsScrollback ? 0 : this.mainCopyScrollbackRows()
         })
         if (
           this.headlessTerminals.get(ptyId) !== state ||

@@ -53,7 +53,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     const emulator = new HeadlessEmulator({
       cols: dims.cols,
       rows: dims.rows,
-      scrollback: providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows,
+      scrollback: providerOwnsScrollback ? 0 : this.mainCopyScrollbackRows(),
       pathFlavor,
       remotePosixFileUriAuthority:
         !!this.ptysById.get(ptyId)?.connectionId && pathFlavor !== 'win32',

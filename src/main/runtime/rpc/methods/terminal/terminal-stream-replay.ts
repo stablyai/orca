@@ -13,6 +13,7 @@ import {
   measureTerminalStreamByteLength,
   terminalStreamByteLength
 } from '../../terminal/terminal-stream-byte-length'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_MULTIPLEX_PENDING_MAX_BYTES } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 
@@ -288,7 +289,11 @@ export function normalizeMultiplexSnapshotScrollbackRows(
 }
 
 export function requestedSnapshotScrollbackCandidates(requestedRows: number | undefined): number[] {
-  const candidates = [requestedRows ?? 0, 1000, 500, 250, 100, 25, 0]
+  // Deep requests over the byte budget step down through the presets, not straight to 1000 rows.
+  const presets = DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS.filter(
+    (rows) => rows < (requestedRows ?? 0)
+  ).toReversed()
+  const candidates = [requestedRows ?? 0, ...presets, 1000, 500, 250, 100, 25, 0]
     .filter((rows): rows is number => typeof rows === 'number')
     .map((rows) => Math.max(0, Math.min(50_000, Math.floor(rows))))
   return [...new Set(candidates)]

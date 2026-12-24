@@ -102,6 +102,8 @@ export abstract class DaemonPtyRuntimeState {
   protected removeEventListener: (() => void) | null = null
   protected initialCwds = new Map<string, string>()
   protected wslDistrosBySessionId = new Map<string, string>()
+  /** Deepest reveal asked for: a remote viewer's scrollback setting is not saved on this host. */
+  protected viewerScrollbackRowsBySessionId = new Map<string, number>()
   /** Bridge sessions this adapter turned into host loss; only their later close may find them gone. */
   protected readonly hostLossSessionIds = new Set<string>()
   /** ORCA_PANE_KEY a WSL session was spawned with; its shell's folder is read by it at Sleep. */
@@ -203,6 +205,7 @@ export abstract class DaemonPtyRuntimeState {
     }
     this.initialCwds.delete(sessionId)
     this.wslDistrosBySessionId.delete(sessionId)
+    this.viewerScrollbackRowsBySessionId.delete(sessionId)
     this.wslBridgeBootIdentity.forget(sessionId)
     this.wslPaneKeysBySessionId.delete(sessionId)
     this.sessionIncarnations.delete(sessionId)
