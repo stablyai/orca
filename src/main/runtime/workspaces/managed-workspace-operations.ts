@@ -81,6 +81,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
       importedExternalWorktreePathsBase: imported ? [] : [path],
       importedExternalWorktreePaths: imported ? [path] : [],
       ...(imported && {
+        preserveForgottenWorktreePaths: true,
         externalWorktreeInboxBaselinePaths: mergeExternalWorktreeInboxPaths(
           repo.externalWorktreeInboxBaselinePaths,
           [path]

@@ -226,7 +226,7 @@ declare module 'orca/host' {
       result: { worktrees: { id: string; path: string; name: string; branch: string | null; visible: boolean; imported: boolean; visibleWithoutImport: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Sets the explicit import for one id from `workspace.listExternalWorktrees` in response to a user action. Requires both workspace:read and workspace:write. Removing an import restores the source rules, so the checkout can remain visible. Repeating the same request returns changed: false. Never creates, moves or deletes a checkout. Since host API 1.11. */
+    /** Sets the explicit import for one id from `workspace.listExternalWorktrees` in response to a user action. Requires both workspace:read and workspace:write. Removing an import hides a previously forgotten checkout again. Other checkouts follow their source rules and may stay visible. Repeating the same request returns changed: false. Never creates, moves or deletes a checkout. Since host API 1.11. */
     "workspace.setExternalWorktreeImported": {
       params: { projectId: string; hostId?: "local"; worktreeId: string; imported: boolean }
       result: { changed: boolean; imported: boolean; visible: boolean }

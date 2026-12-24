@@ -77,8 +77,34 @@ function fixture(onScan?: () => void) {
     grantedCapabilities: ['workspace:read', 'workspace:write'],
     params: { projectId: 'r1', worktreeId: 'r1::/wt/task', imported: false }
   }
-  return { call, store }
+  return { call, store, repo }
 }
+
+it('hides a previously forgotten checkout again on undo even when its source is shown', async () => {
+  const { call, store, repo } = fixture()
+  store.updateRepo(repo, {
+    importedExternalWorktreePaths: ['/wt/other'],
+    forgottenWorktreePaths: ['/wt/task']
+  })
+  const list = { ...call, method: 'workspace.listExternalWorktrees', params: { projectId: 'r1' } }
+  const add = { projectId: 'r1', worktreeId: 'r1::/wt/task', imported: true }
+  expect(await executePluginHostCall({ ...call, params: add })).toEqual({
+    ok: true,
+    value: { changed: true, imported: true, visible: true }
+  })
+  expect(await executePluginHostCall(list)).toMatchObject({
+    ok: true,
+    value: { worktrees: [{ imported: true, visible: true, visibleWithoutImport: false }] }
+  })
+  expect(await executePluginHostCall(call)).toEqual({
+    ok: true,
+    value: { changed: true, imported: false, visible: false }
+  })
+  expect(store.getRepo('r1')).toMatchObject({
+    importedExternalWorktreePaths: ['/wt/other'],
+    forgottenWorktreePaths: ['/wt/task']
+  })
+})
 
 it('drops only the explicit import and reports a source-visible checkout even on retry', async () => {
   const { call, store } = fixture()

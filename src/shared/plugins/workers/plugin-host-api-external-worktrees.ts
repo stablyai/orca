@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
+  PLUGIN_WORKSPACE_LABEL_MAX_LENGTH,
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceIdSchema
 } from './plugin-host-api-workspace-methods'
@@ -34,8 +35,8 @@ export const PLUGIN_EXTERNAL_WORKTREE_API = {
             z.object({
               id: pluginWorkspaceIdSchema,
               path: z.string().max(PLUGIN_HOST_ID_MAX_LENGTH),
-              name: z.string().max(512),
-              branch: z.string().max(512).nullable(),
+              name: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
+              branch: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH).nullable(),
               visible: z.boolean(),
               imported: z.boolean(),
               visibleWithoutImport: z.boolean()
@@ -48,7 +49,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_API = {
   }),
   'workspace.setExternalWorktreeImported': spec({
     summary:
-      'Sets the explicit import for one id from `workspace.listExternalWorktrees` in response to a user action. Requires both workspace:read and workspace:write. Removing an import restores the source rules, so the checkout can remain visible. Repeating the same request returns changed: false. Never creates, moves or deletes a checkout.',
+      'Sets the explicit import for one id from `workspace.listExternalWorktrees` in response to a user action. Requires both workspace:read and workspace:write. Removing an import hides a previously forgotten checkout again. Other checkouts follow their source rules and may stay visible. Repeating the same request returns changed: false. Never creates, moves or deletes a checkout.',
     since: 11,
     scope: 'any-workspace',
     capability: 'workspace:write',

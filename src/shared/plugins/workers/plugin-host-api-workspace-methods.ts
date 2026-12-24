@@ -16,6 +16,7 @@ import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 export const PLUGIN_HOST_API_1_7_SINCE = '1.4.259'
 
 export const PLUGIN_WORKSPACE_LIST_LIMIT = 500
+export const PLUGIN_WORKSPACE_LABEL_MAX_LENGTH = 512
 export const PLUGIN_PROJECT_LIST_LIMIT = 500
 export const PLUGIN_TERMINAL_READ_MAX_LINES = 2000
 export const PLUGIN_HOST_ID_MAX_LENGTH = 1024
@@ -36,6 +37,11 @@ export function pluginWorkspaceId(row: { id: string; identityKey?: string | null
   return row.identityKey && parseWorkspaceKey(row.id)?.type !== 'folder'
     ? `identity:${row.identityKey}`
     : row.id
+}
+
+/** Detached and folder workspaces have no branch. */
+export function pluginWorkspaceBranchName(branch: string | undefined): string | null {
+  return branch?.replace(/^refs\/heads\//, '').slice(0, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH) || null
 }
 
 const pluginHostIdSchema = lazyZodSchema(() => z.string().max(ID_MAX).nullable())
@@ -72,16 +78,16 @@ const workspaceListResult = lazyZodSchema(() =>
           id: workspaceId,
           /** `folder`: a plain folder, with no Git branch. */
           kind: z.enum(['worktree', 'folder']),
-          name: z.string().max(512),
+          name: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
           /** Its project's (repository's) name, or null when it has none, as for project folders.
            *  Absent before host API 1.5. */
-          project: z.string().max(512).nullable().optional(),
+          project: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH).nullable().optional(),
           /** The project's id, as `project.list` gives it; null for folders of a project group.
            *  Absent before host API 1.7. */
           projectId: z.string().max(ID_MAX).nullable().optional(),
           /** The path on the host that owns it, which may be WSL or an SSH machine. */
           path: z.string().max(ID_MAX),
-          branch: z.string().max(512).nullable(),
+          branch: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH).nullable(),
           /** The host the workspace records: `local`, `ssh:<connection>` or `runtime:<environment>`;
            *  null when it records none (older rows on this machine). A project-group folder gives
            *  its folder's recorded host, null for this machine. */
@@ -108,7 +114,7 @@ const projectListResult = lazyZodSchema(() =>
         z.object({
           /** What `workspace.list` rows name as `projectId`. */
           id: z.string().min(1).max(ID_MAX),
-          name: z.string().max(512),
+          name: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
           /** `folder`: a plain folder, with no Git repository. */
           kind: z.enum(['git', 'folder']),
           /** Always named: `local` for this machine, `ssh:<connection>` or `runtime:<environment>`. */

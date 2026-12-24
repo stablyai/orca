@@ -6,7 +6,9 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
+  PLUGIN_WORKSPACE_LABEL_MAX_LENGTH as LABEL_MAX,
   PLUGIN_WORKSPACE_LIST_LIMIT,
+  pluginWorkspaceBranchName,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -145,8 +147,8 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
           worktrees.push({
             id,
             path: row.path,
-            name: row.displayName.slice(0, 512),
-            branch: row.branch.replace(/^refs\/heads\//, '').slice(0, 512) || null,
+            name: row.displayName.slice(0, LABEL_MAX),
+            branch: pluginWorkspaceBranchName(row.branch),
             ...visibility(repo, row, defaults)
           })
         }

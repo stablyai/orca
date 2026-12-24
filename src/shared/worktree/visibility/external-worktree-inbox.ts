@@ -66,12 +66,13 @@ export function forgottenPathsReleasedByImport(
 export type ExternalWorktreeImportBase = {
   importedExternalWorktreePathsBase?: string[]
   forgottenWorktreePathsRestore?: string[]
+  /** A reversible import takes precedence over a forgotten path only while imported. */
+  preserveForgottenWorktreePaths?: true
 }
 
 /**
  * Applies an import-list write to the saved row. With its base, only the paths the write adds or
- * drops apply, so a stale copy cannot re-add a checkout forgotten since. Newly imported paths
- * leave the forgotten list.
+ * drops apply, so a stale copy cannot re-add a checkout forgotten since.
  */
 export function applyExternalWorktreeImport(
   repo: Pick<Repo, 'forgottenWorktreePaths' | 'importedExternalWorktreePaths'>,
@@ -80,8 +81,10 @@ export function applyExternalWorktreeImport(
 ): void {
   const base = updates.importedExternalWorktreePathsBase
   const restore = updates.forgottenWorktreePathsRestore
+  const preserveForgotten = updates.preserveForgottenWorktreePaths
   delete updates.importedExternalWorktreePathsBase
   delete updates.forgottenWorktreePathsRestore
+  delete updates.preserveForgottenWorktreePaths
   const next = updates.importedExternalWorktreePaths
   if (base && next) {
     updates.importedExternalWorktreePaths = subtractExternalWorktreeInboxPaths(
@@ -92,7 +95,9 @@ export function applyExternalWorktreeImport(
       subtractExternalWorktreeInboxPaths(base, next)
     )
   }
-  Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
+  if (!preserveForgotten) {
+    Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
+  }
   // Merged, so a forget made since is kept; a path imported again since stays imported.
   const reForgotten = subtractExternalWorktreeInboxPaths(
     restore ?? [],
