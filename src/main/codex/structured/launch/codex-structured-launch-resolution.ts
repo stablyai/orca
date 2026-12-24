@@ -6,6 +6,11 @@ import type { TargetAccount } from '../../../runtime/agent-session/launch/struct
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
+import {
+  overlayRoutedEnv,
+  routedAgentCommand,
+  routedAgentEnv
+} from '../../../agent-launch/model-routes/agent-model-route-claude-command'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/provider-relay-pooled-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
@@ -154,16 +159,7 @@ async function readCodexStructuredInvocation(
   return { ...invocation, environment }
 }
 
-export function withLaunchModel(
-  resolved: CodexStructuredLaunch,
-  options: Readonly<Record<string, string>> | undefined
-): CodexStructuredLaunch {
-  if (options === undefined) {
-    return resolved
-  }
-  const { model: _savedNextModel, ...settings } = resolved
-  return { ...settings, ...(options.model ? { model: options.model } : {}) }
-}
+export { withLaunchModel } from './codex-structured-launch-args'
 
 /** Derive resume identity from the durable record and the account from the selection. */
 export function codexStructuredLaunchPart(
@@ -172,17 +168,19 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+    const routeEnv = routedAgentEnv('codex', basis)
+    const resolveEnvironment = async () => overlayRoutedEnv(await basis.environment(), routeEnv)
     const {
       command,
       prefixArgs: resolvedPrefixArgs,
       configuredProgram
     } = await resolveCodexStructuredInvocation({
-      ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
+      ...routedAgentCommand('codex', basis, deps.resolveCommand),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
-      resolveEnvironment: basis.environment
+      resolveEnvironment
     })
-    const environment = await basis.environment()
+    const environment = await resolveEnvironment()
     if (basis.targetAccount) {
       await checkNamedEnvironment(basis, environment)
     }

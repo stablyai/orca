@@ -10,6 +10,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
 import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
+import { routedLaunchPart } from '../agent-launch/model-routes/agent-model-route-launch-part'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc/rpc-session-adapter'
 import { registerPiRelayAgent } from './rpc/relay/pi-relay-markers'
@@ -25,11 +26,13 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
       composeStructuredLaunch(
         PI_RPC_AGENT,
         structuredAgentLaunchSources(context),
-        piRpcLaunchPart({
-          logger: deps.logger,
-          dataDirectory: deps.stateDirectory,
-          extensionPolicy: deps.piExtensionPolicy
-        })
+        routedLaunchPart(
+          piRpcLaunchPart({
+            logger: deps.logger,
+            dataDirectory: deps.stateDirectory,
+            extensionPolicy: deps.piExtensionPolicy
+          })
+        )
       ),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
