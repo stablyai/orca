@@ -94,8 +94,8 @@ function readTrees(root, changes) {
   return { before: readClasses(before), now: readClasses(now) }
 }
 
-/** Classes whose new `extends` makes an inheritance chain longer than it was, and longer than the cap. */
-export function findChainGrowth(before, now) {
+/** Chains longer than they were and than the cap, one per added link rather than per class below it. */
+function findChainGrowth(before, now) {
   const chainsBefore = chainsByName(before)
   const linksBefore = new Set(before.map(linkKey))
   const names = new Set(now.map(({ name }) => name))
@@ -104,20 +104,23 @@ export function findChainGrowth(before, now) {
     0,
     ...[...chainsBefore].filter(([name]) => !names.has(name)).map(([, chain]) => chain.length)
   )
-  const growth = new Map()
+  const growthByLink = new Map()
   for (const [name, chain] of chainsByName(now)) {
-    const was = chainsBefore.get(name)?.length ?? goneDepth
-    if (chain.length <= Math.max(MAX_FREE_DEPTH, was)) {
+    const was = chainsBefore.get(name)?.length
+    if (chain.length <= Math.max(MAX_FREE_DEPTH, was ?? goneDepth)) {
       continue
     }
-    // Report the added link, not every class below it.
-    for (const link of chain.filter((link) => !linksBefore.has(linkKey(link)))) {
-      if ((growth.get(link)?.depth ?? 0) < chain.length) {
-        growth.set(link, { link, name, depth: chain.length, was: chainsBefore.get(name)?.length })
-      }
+    const newLinks = chain.filter((link) => link.parent && !linksBefore.has(linkKey(link)))
+    // An inserted class also changes the `extends` below it; the insertion is the one to report.
+    const added = newLinks.find((link) => !chainsBefore.has(link.name)) ?? newLinks[0]
+    if (!added || newLinks.some((link) => link.hasWayOut)) {
+      continue
+    }
+    if ((growthByLink.get(added)?.depth ?? 0) < chain.length) {
+      growthByLink.set(added, { added, newLinks, name, depth: chain.length, was })
     }
   }
-  return [...growth.values()].filter(({ link }) => !link.hasWayOut)
+  return [...growthByLink.values()]
 }
 
 export function scanClassChainGrowth({ root, comparisonBase, changes }) {
@@ -131,11 +134,14 @@ export function scanClassChainGrowth({ root, comparisonBase, changes }) {
   }
   const { before, now } = readTrees(root, changes)
   return findChainGrowth(before, now)
-    .filter(({ link }) => !wasInFileBefore(root, comparisonBase, link.file, link.header))
-    .map(({ link, name, depth, was }) => ({
-      filename: link.file,
+    .filter(
+      ({ newLinks }) =>
+        !newLinks.every(({ file, header }) => wasInFileBefore(root, comparisonBase, file, header))
+    )
+    .map(({ added, name, depth, was }) => ({
+      filename: added.file,
       code: 'class-chain',
-      message: `\`${linkKey(link)}\` makes the inheritance chain of \`${name}\` ${depth} classes long, ${was ? `was ${was}` : 'new in this change'}. A chain over ${MAX_FREE_DEPTH} may not grow. Write a collaborator that takes a narrow host interface in its constructor and hold it in a field, as in src/main/runtime/integrations/git/runtime-git-staging-commands.ts. If it must extend, put \`// ${WAY_OUT} <reason>\` on the line above the class.`,
-      labels: [{ span: { line: link.line } }]
+      message: `\`${linkKey(added)}\` makes the inheritance chain of \`${name}\` ${depth} classes long, ${was ? `was ${was}` : 'new in this change'}. A chain over ${MAX_FREE_DEPTH} may not grow. Write a collaborator that takes a narrow host interface in its constructor and hold it in a field, as in src/main/runtime/integrations/git/runtime-git-staging-commands.ts. If it must extend, put \`// ${WAY_OUT} <reason>\` on the line above the class.`,
+      labels: [{ span: { line: added.line } }]
     }))
 }
