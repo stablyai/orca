@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +45,8 @@ final class MobileWebShellKeyboardImages {
       new ThreadPoolExecutor(0, 4, 60, TimeUnit.SECONDS, new SynchronousQueue<>());
   // One thread, so images reach the page in the order the keyboard committed them.
   private static final ExecutorService DELIVERY = Executors.newSingleThreadExecutor();
+  // Read images wait in memory behind a slow one, so commits are counted until delivery too.
+  private static final Semaphore PENDING = new Semaphore(6);
   private static final AtomicInteger CONNECTIONS = new AtomicInteger();
   // Marks the field a keyboard connection opened on, before that connection can commit anything.
   private static final String STAMP =
@@ -85,11 +88,13 @@ final class MobileWebShellKeyboardImages {
     Uri uri = content.getContentUri();
     // A file: URI or one of this app's providers would let a keyboard name our private files.
     if (!"content".equals(uri.getScheme()) || isOwnProvider(view.getContext(), uri)) return false;
+    if (!PENDING.tryAcquire()) return false;
     boolean granted = (flags & InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0;
     if (granted) {
       try {
         content.requestPermission();
       } catch (Exception error) {
+        PENDING.release();
         return false;
       }
     }
@@ -107,6 +112,7 @@ final class MobileWebShellKeyboardImages {
     } catch (RejectedExecutionException error) {
       Log.w("OrcaKeyboardImage", "Keyboard image refused: every reader is busy", error);
       if (granted) content.releasePermission();
+      PENDING.release();
       return false;
     }
     DELIVERY.execute(
@@ -120,6 +126,7 @@ final class MobileWebShellKeyboardImages {
           } finally {
             script.cancel(true);
             if (granted) content.releasePermission();
+            PENDING.release();
           }
         });
     return true;
