@@ -9,6 +9,8 @@ import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoratio
 import type { TerminalAgent } from '../identity/terminal-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
+import { classifyClaudeArgv } from './claude-cli-argv-classification'
+import { tokenizeCommandLine } from '../process/agent-command-line-entrypoint'
 
 /** Names matched as whole tokens, paired with the agent each identifies. */
 const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
@@ -187,13 +189,38 @@ function agentForNativeName(text: string): TerminalAgent | null {
     : null
 }
 
+/** Info flags every agent CLI answers without starting a session. */
+const INFO_ARGS: ReadonlySet<string> = new Set(['--help', '-h', '--version', '-v', 'version'])
+
+/** Known management subcommands (per each CLI's --help) that never open a session. */
+const MANAGEMENT_SUBCOMMANDS: Partial<Record<TerminalAgent, ReadonlySet<string>>> = {
+  openclaw: new Set(['logs', 'gateway', 'status', 'doctor', 'config']),
+  codex: new Set(['login', 'logout', 'mcp', 'completion'])
+}
+
 /** Shell auto-titles keep arguments as content owned by the command-position name. */
 export function agentForShellCommand(text: string): TerminalAgent | null {
   if (text.trim() !== stripLeadingAgentTitleDecorationOrEmpty(text) || /[|>]/.test(text)) {
     return null
   }
   const command = /^(\S+)\s+(?!\[)\S[\s\S]*$/.exec(text.trim())
-  return command ? agentForNativeName(command[1]) : null
+  const agent = command ? agentForNativeName(command[1]) : null
+  if (!agent) {
+    return null
+  }
+  const args = tokenizeCommandLine(text.trim()).slice(1)
+  const first = args[0]?.toLowerCase()
+  // Management/info runs own no session, so they must not anchor the agent's logo.
+  if (first && (INFO_ARGS.has(first) || MANAGEMENT_SUBCOMMANDS[agent]?.has(first))) {
+    return null
+  }
+  if (agent === 'claude') {
+    const kind = classifyClaudeArgv(args)
+    if (kind === 'informational' || kind === 'non-session-subcommand') {
+      return null
+    }
+  }
+  return agent
 }
 
 export function namesConsumedByAnchoredLabels(
