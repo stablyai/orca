@@ -1,4 +1,18 @@
 {
+  "terminalUploads": {
+    "host": "Open a terminal on the paired server first.",
+    "large": "File exceeds 50 MB.",
+    "copied": "Copied to clipboard",
+    "manual": "Select and copy the path manually.",
+    "title": "Temporary files",
+    "help": "Drop or paste files here. Files on the paired server expire after 24 hours. Up to 50 MB each.",
+    "choose": "Choose files",
+    "copy": "Copy path",
+    "delete": "Delete",
+    "dismiss": "Dismiss",
+    "all": "Copy all paths",
+    "close": "Close"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

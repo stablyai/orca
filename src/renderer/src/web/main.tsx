@@ -30,6 +30,9 @@ import.meta.hot?.dispose(disposeOsFileDropGuard)
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 installAppKeyboardRouter()
+const TerminalUploadsDialog = lazy(
+  () => import('../components/terminal-pane/input/uploads/TerminalUploadsDialog')
+)
 const App = lazy(() => import('../App'))
 
 type WebRootProps = {
@@ -95,6 +98,9 @@ function WebRoot({ keylessPairingRevision }: WebRootProps): React.JSX.Element {
     <>
       <Suspense fallback={<div className="min-h-dvh bg-background" />}>
         <App />
+      </Suspense>
+      <Suspense fallback={null}>
+        <TerminalUploadsDialog />
       </Suspense>
       <WebPairingSecurityNotice />
     </>

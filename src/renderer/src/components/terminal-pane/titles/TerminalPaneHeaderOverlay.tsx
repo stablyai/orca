@@ -1,3 +1,4 @@
+import { TerminalUploadButton } from '../input/uploads/TerminalUploadButton'
 import { TerminalPaneRecentImages } from './TerminalRecentImages'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
@@ -142,8 +143,7 @@ export default function TerminalPaneHeaderOverlay({
     const isActivePane = activePaneId === pane.id
     const chatHeader = chatPaneHeader?.paneId === pane.id ? chatPaneHeader : null
     const isChromeless = showAlwaysOnHeaders && !title && !isEditing && !hasPaneHeader
-    const showHeader =
-      overlayRect && (showAlwaysOnHeaders || hasPaneHeader || Boolean(title) || isEditing)
+    const showHeader = showAlwaysOnHeaders || hasPaneHeader || Boolean(title) || isEditing
     const closeLabel = terminalPaneCloseLabel(paneCount, t)
     // Titled split panes use X to clear titles; titled single panes still need a close control.
     const showCloseButton =
@@ -250,6 +250,7 @@ export default function TerminalPaneHeaderOverlay({
             {/* Actions belong to the active tab; visible inactive groups show titles only. */}
             {showAlwaysOnHeaders ? (
               <div className="pane-title-actions flex shrink-0 items-center">
+                {isActivePane && !chatHeader && <TerminalUploadButton worktreeId={worktreeId} />}
                 {canContinueAgentSessionInNewSession && isActivePane ? (
                   <Tooltip>
                     <TooltipTrigger asChild>

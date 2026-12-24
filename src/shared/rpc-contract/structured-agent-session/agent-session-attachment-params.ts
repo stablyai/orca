@@ -61,3 +61,13 @@ export const AttachmentTextReadParams = lazyZodSchema(() =>
       .optional()
   }).strict()
 )
+
+// Temporary terminal files have no chat session or journal claims.
+export const TerminalUploadParams = lazyZodSchema(() =>
+  z.union([
+    z.strictObject({ action: z.literal('start'), ...attachmentUploadFile() }),
+    AttachmentUploadAppendParams.extend({ action: z.literal('append') }),
+    AttachmentUploadIdParams.extend({ action: z.enum(['commit', 'abort', 'delete']) })
+  ])
+)
+export type TerminalUploadRequest = z.infer<typeof TerminalUploadParams>
