@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { BotItemPane } from './BotItemPane'
 import type { BotItemWalkState } from './use-bot-item-walk'
@@ -25,6 +26,11 @@ function pendingRead(): void {
     call: (request: Parameters<typeof runtime.call>[0]) =>
       request.method === 'bots.items.owner.show' ? new Promise(() => {}) : runtime.call(request)
   })
+}
+
+function pendingActivityRead(): void {
+  stubBots([fixtureCos])
+  pendingRead()
 }
 
 const listedItem = makeTestBotItem(6, { title: 'Ship the share dialog' })
@@ -101,19 +107,19 @@ export const stepping = defineFixture({
 
 export const activity = defineFixture({
   width: 392,
-  setup: pendingRead,
+  setup: pendingActivityRead,
   render: () => <PendingPane listed />
 })
 
 export const activityWide = defineFixture({
   width: 600,
-  setup: pendingRead,
+  setup: pendingActivityRead,
   render: () => <PendingPane listed />
 })
 
 // Too short for the bars: they are cut at the comment box and the page does not scroll.
 export const activityShort = defineFixture({
   width: 312,
-  setup: pendingRead,
+  setup: pendingActivityRead,
   render: () => <PendingPane listed height={440} />
 })
