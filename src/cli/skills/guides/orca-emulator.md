@@ -66,6 +66,10 @@ device.
 | Raw passthrough          | `ORCA emulator exec --command "ca-debug blended on" --json` | serve-sim subcommand string, without a `serve-sim` prefix.                                                                                                            |
 | Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted and drops Orca's session, so nothing shuts it down later. For a device that was already running.                                             |
 | Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator down. For a device `attach` booted for you.                                                                                  |
+| List emulator tabs       | `ORCA emulator tabs --worktree all --json`                  | Every open emulator tab; one without a `deviceUdid` has no session.                                                                                                   |
+| Close the tab            | `ORCA emulator close-tab --json`                            | Closes this worktree's emulator tab as the user would; `tab_pinned` means leave it.                                                                                   |
+| Stop, close tab          | `ORCA emulator kill --close-tab --json`                     | `shutdown` takes it too. A pinned tab refuses the command before anything stops.                                                                                      |
+| Show it in a split       | `ORCA emulator attach <device> --split --json`              | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                                                                      |
 
 ## Targeting
 

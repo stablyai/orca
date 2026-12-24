@@ -940,6 +940,8 @@
     "desktopBrowserBridge.resultChunk",
     "desktopBrowserBridge.setUnroutedStatus",
     "diagnostics.memory",
+    "emulator.closeTab",
+    "emulator.listTabs",
     "environment.doctor",
     "files.browseServerDir",
     "files.hostPathsExist",

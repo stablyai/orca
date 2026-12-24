@@ -261,11 +261,12 @@ export function ensureProcessRuntimeNotifier(
         browserPageId,
         hasRemoteViewers
       }),
-    emulatorAutoAttach: (worktreeId, info, openTab) =>
+    emulatorAutoAttach: (worktreeId, info, openTab, split) =>
       targets.sendToWorktreeOwner(worktreeId, 'ui:emulatorAutoAttach', {
         worktreeId,
         info,
-        ...(openTab === false ? { openTab } : {})
+        ...(openTab === false ? { openTab } : {}),
+        ...(split ? { split } : {})
       }),
     emulatorPaneFocus: (worktreeId) =>
       targets.sendToWorktreeOwner(worktreeId, 'emulator:pane-focus', { worktreeId }),
