@@ -69,8 +69,8 @@ device.
 | Accessibility tree   | `ORCA emulator ax --json`                                                       | `uiautomator dump` parsed to a node tree: `bounds` in pixels, `frame` normalized 0..1.                                    |
 | Logcat (one-shot)    | `ORCA emulator logcat --lines 200 --json`                                       | Dumps recent lines, parsed to entries.                                                                                    |
 | Raw adb shell        | `ORCA emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
-| Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted.                                                                                                 |
-| Stop and power off   | `ORCA emulator shutdown --json`                                                 | Stops the helper and shuts the device down.                                                                               |
+| Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted and ends Orca's session. For a device that was already running.                                  |
+| Stop and power off   | `ORCA emulator shutdown --json`                                                 | Stops the helper and shuts the emulator down. For one `attach` booted for you.                                            |
 
 ## Targeting
 
@@ -105,7 +105,12 @@ commands target it. Pass a selector only to override that or reach a second devi
   `begin`, `move`, or `end`: send `begin`, then any `move` points, then `end`. There is no
   delay or duration field. With a stream Orca follows every point; without one, adb swipes
   straight from the first point to the last. Either way it is one finger, not multi-touch.
-- Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Leave each device as you found it. Before `attach`, note the device's `state` in
+  `ORCA emulator devices --json`. When you are done, run `shutdown` if it was `shutdown`, because
+  `attach` booted it for you, and `kill` if it was already `booted`: someone else may be using it.
+  Also use `kill` for a physical device, which `shutdown` cannot power off.
+- Do not end with `kill` on an emulator you booted. Closing the pane then no longer shuts it down,
+  so it keeps using memory until Orca quits.
 
 ## Examples
 
@@ -121,7 +126,7 @@ ORCA emulator launch com.acme.app --json
 ORCA emulator permissions grant com.acme.app android.permission.CAMERA --json
 ORCA emulator ax --json
 ORCA emulator logcat --lines 100 --json
-ORCA emulator kill --json
+ORCA emulator kill --json   # emulator-5554 was already running
 ```
 
 See also: `orca-emulator` for iOS simulators, `orca-cli` for terminals, worktrees, and the

@@ -8,7 +8,8 @@ import type {
   BackendAvailability,
   EmulatorBackend,
   EmulatorBackendCapabilities,
-  EmulatorDevice
+  EmulatorDevice,
+  EmulatorShutdownOptions
 } from './emulator-backend'
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { AndroidSdkState } from '../android/android-sdk-state'
@@ -35,6 +36,7 @@ import {
 } from '../android/android-capability-operations'
 import type { AndroidPermissionOp } from '../android/android-permissions'
 import { bootAndroidDevice } from '../android/android-avd-boot'
+import { AndroidBootOwnership } from '../android/android-boot-ownership'
 import { ensureScrcpyServerJar } from '../android/scrcpy-server-download'
 import {
   startAndroidStreamSession,
@@ -82,6 +84,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   private readonly input: AndroidDeviceInput
   // A second launch of a booting AVD exits on its lock, so concurrent attaches share one boot.
   private readonly bootsInFlight = new Map<string, Promise<string>>()
+  private readonly bootOwnership = new AndroidBootOwnership()
 
   constructor(options: AndroidEmulatorBackendOptions = {}) {
     this.runner = options.runner ?? execFileAndroidCommandRunner
@@ -186,10 +189,25 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     this.streams.stop(deviceId)
   }
 
-  async shutdownDevice(deviceId: string): Promise<void> {
+  async shutdownDevice(deviceId: string, options: EmulatorShutdownOptions = {}): Promise<void> {
     const sdk = this.requireSdk()
     const serial = await this.resolveDeviceId(deviceId)
+    if (
+      options.onlyIfBootedByOrca &&
+      !(await this.bootOwnership.ownedSerials(this.runner, sdk)).includes(serial)
+    ) {
+      return
+    }
     ensureAdbOk(await this.runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
+  }
+
+  /** At quit: Orca boots without a window, so one it no longer streams would run on unseen. */
+  async shutdownDevicesBootedByOrca(): Promise<void> {
+    const sdk = this.sdkState.resolve()
+    if (sdk) {
+      const serials = await this.bootOwnership.ownedSerials(this.runner, sdk)
+      await Promise.all(serials.map((serial) => this.runner(sdk.adb, emuKillArgs(serial))))
+    }
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {
@@ -288,7 +306,8 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     const boot = bootAndroidDevice(this.runner, this.requireSdk(), deviceOrName, {
       bootTimeoutMs: this.bootTimeoutMs,
       pollIntervalMs: this.pollIntervalMs,
-      sleep: this.sleep
+      sleep: this.sleep,
+      ownership: this.bootOwnership
     }).finally(() => this.bootsInFlight.delete(deviceOrName))
     this.bootsInFlight.set(deviceOrName, boot)
     return boot
