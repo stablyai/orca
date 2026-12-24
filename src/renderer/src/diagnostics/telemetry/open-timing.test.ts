@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+import { beginChatOpen, beginWorkspaceOpen } from './open-timing'
+
+function makeOwner(initial: Partial<StructuredAgentSessionState> = {}) {
+  let state: StructuredAgentSessionState = { ...EMPTY_STRUCTURED_AGENT_SESSION, ...initial }
+  const listeners = new Set<() => void>()
+  return {
+    listenerCount: () => listeners.size,
+    getSnapshot: () => ({
+      state,
+      loadingOlder: false,
+      olderHistoryGeneration: 0,
+      initialHistoryAutoLoad: false,
+      current: true
+    }),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    emit: (patch: Partial<StructuredAgentSessionState>) => {
+      state = { ...state, ...patch }
+      listeners.forEach((listener) => listener())
+    }
+  }
+}
+
+function setVisibility(state: DocumentVisibilityState): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+describe('open-timing renderer rules', () => {
+  const initialStore = useAppStore.getState()
+  let sent: OpenPerformanceCountInput[]
+  let now: number
+  let rafQueue: FrameRequestCallback[]
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    sent = []
+    now = 1_000
+    rafQueue = []
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      rafQueue[id - 1] = () => {}
+    })
+    setVisibility('visible')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only exercise the telemetryCountOpen preload method.
+    window.api = { telemetryCountOpen: (count) => sent.push(count) } as unknown as Window['api']
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    useAppStore.setState(initialStore, true)
+    Reflect.deleteProperty(window, 'api')
+  })
+
+  function flushPaint(): void {
+    const callbacks = rafQueue.splice(0)
+    callbacks.forEach((cb) => cb(now))
+    vi.advanceTimersByTime(0)
+  }
+
+  it('does nothing at all when telemetryCountOpen is absent', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unsampled windows omit telemetryCountOpen.
+    window.api = {} as unknown as Window['api']
+    vi.mocked(performance.now).mockClear()
+    const owner = makeOwner()
+    expect(beginChatOpen('s1', owner, true, true)).toBeUndefined()
+    expect(beginWorkspaceOpen('wt-2', undefined, 'user-open')).toBeUndefined()
+    expect(performance.now).not.toHaveBeenCalled()
+    expect(owner.listenerCount()).toBe(0)
+  })
+
+  it('counts cold local chats once after paint, unsubscribes on ready, classifies errors, and drops hidden loads', () => {
+    const owner = makeOwner()
+    const startA = beginChatOpen('chat-1', owner, true, true)
+    expect(startA).toBeDefined()
+    owner.emit({ status: 'loading' })
+    const stopA = startA!()
+    // A second pane on the same in-flight chat does not double-count.
+    expect(beginChatOpen('chat-1', owner, true, true)).toBeUndefined()
+    expect(beginChatOpen('chat-remote', owner, true, false)).toBeUndefined()
+    expect(beginChatOpen('chat-meta', owner, false, true)).toBeUndefined()
+
+    now = 1_250
+    owner.emit({ status: 'ready', epoch: 'ep-1' })
+    expect(owner.listenerCount()).toBe(0)
+    flushPaint()
+    stopA()
+    expect(sent).toEqual([{ kind: 'chat', band: 'lt_300ms' }])
+    // Warm chat already in memory is not counted.
+    expect(beginChatOpen('chat-1', owner, true, true)).toBeUndefined()
+
+    // Error classifications and timeout.
+    const bad = makeOwner()
+    const stopBad = beginChatOpen('chat-bad', bad, true, true)!()
+    bad.emit({
+      status: 'error',
+      readRefusal: {
+        code: 'agent_session_journal_unreadable',
+        details: { reason: 'journalCorrupt' }
+      }
+    })
+    stopBad()
+
+    const slow = makeOwner()
+    const stopSlow = beginChatOpen('chat-slow', slow, true, true)!()
+    vi.advanceTimersByTime(10_000)
+    stopSlow()
+
+    // Hidden mid-load drops cleanly.
+    const hidden = makeOwner()
+    const stopHidden = beginChatOpen('chat-hidden', hidden, true, true)!()
+    setVisibility('hidden')
+    hidden.emit({ status: 'ready', epoch: 'ep-2' })
+    flushPaint()
+    stopHidden()
+
+    expect(sent).toEqual([
+      { kind: 'chat', band: 'lt_300ms' },
+      { kind: 'chat_failed', reason: 'unreadable' },
+      { kind: 'chat_failed', reason: 'timed_out' }
+    ])
+  })
+
+  it('counts user workspace switches with first/repeat, bucket, refusals, superseded drops and stall', () => {
+    const wt1 = makeWorktree({ id: 'wt-1', repoId: 'r1' })
+    const wt2 = makeWorktree({ id: 'wt-2', repoId: 'r1' })
+    useAppStore.setState({
+      worktreesByRepo: { r1: [wt1, wt2] },
+      folderWorkspaces: [],
+      activeWorktreeId: 'wt-1',
+      activeWorkspaceExecutionHostId: null,
+      activePendingCreationId: null,
+      activeView: 'terminal',
+      everActivatedWorktreeIds: new Set(['wt-1'])
+    })
+
+    // Non-user or same-workspace switches are ignored.
+    expect(beginWorkspaceOpen('wt-2', undefined, undefined)).toBeUndefined()
+    expect(beginWorkspaceOpen('wt-1', undefined, 'user-open')).toBeUndefined()
+
+    // First switch to wt-2 succeeds.
+    const finishFirst = beginWorkspaceOpen('wt-2', undefined, 'user-open')!
+    useAppStore.setState({
+      activeWorktreeId: 'wt-2',
+      everActivatedWorktreeIds: new Set(['wt-1', 'wt-2'])
+    })
+    finishFirst({ opened: { primaryTabId: null } })
+    now = 1_050
+    flushPaint()
+
+    // Superseded switch is dropped because wt-2 is active before wt-1 paints.
+    const finishSuperseded = beginWorkspaceOpen('wt-1', undefined, 'user-open')!
+    useAppStore.setState({ activeWorktreeId: 'wt-1' })
+    finishSuperseded({ opened: { primaryTabId: null } })
+    useAppStore.setState({ activeWorktreeId: 'wt-2' })
+    flushPaint()
+
+    // Repeat switch to wt-1 stalls at >= 10s.
+    now = 2_000
+    const finishStalled = beginWorkspaceOpen('wt-1', undefined, 'user-open')!
+    useAppStore.setState({ activeWorktreeId: 'wt-1' })
+    finishStalled({ opened: { primaryTabId: null } })
+    now = 12_500
+    flushPaint()
+
+    // Refusals: missing and path_blocked count without workspaceCountBucket; owned-by-other-window drops.
+    beginWorkspaceOpen('wt-missing', undefined, 'user-open')!({
+      refused: { reason: 'workspace-missing', failureNotified: false }
+    })
+    beginWorkspaceOpen('wt-blocked', undefined, 'user-open')!({
+      refused: { reason: 'path-blocked', failureNotified: true }
+    })
+    beginWorkspaceOpen('wt-other', undefined, 'user-open')!({
+      refused: { reason: 'owned-by-other-window', failureNotified: true }
+    })
+
+    expect(sent).toEqual([
+      { kind: 'workspace', first: true, band: 'lt_100ms', workspaceCountBucket: '1_5' },
+      { kind: 'workspace_failed', reason: 'stalled' },
+      { kind: 'workspace_failed', reason: 'missing' },
+      { kind: 'workspace_failed', reason: 'path_blocked' }
+    ])
+  })
+})

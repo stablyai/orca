@@ -51,6 +51,7 @@ function makeStore(): Store {
 }
 
 beforeEach(() => {
+  vi.resetModules()
   for (const envVar of [
     'DO_NOT_TRACK',
     'ORCA_TELEMETRY_DISABLED',

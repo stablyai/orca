@@ -8,10 +8,12 @@ import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
 import {
+  isHealthSampled,
   noteTelemetryEventQueued,
   resetEventSamplingForSession,
   telemetryEventSampleRate
 } from './event-sampling'
+import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
@@ -40,6 +42,7 @@ import {
 import { commonPropsSchema, validate } from './validator'
 import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
+import { BUILD_IDENTITY, IS_OFFICIAL_BUILD, WRITE_KEY } from './telemetry-build-identity'
 import { createListenerSet } from '../../shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
@@ -47,20 +50,6 @@ export { shouldOptOutSdkAtInit } from './posthog-transport'
 // Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
 // NOTE: config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
 const TELEMETRY_ENABLED = true
-
-// Require both CI-injected official build identity and write key; contributor builds fail closed. Vitest bypasses defines and uses globalThis fallbacks.
-const BUILD_IDENTITY: 'stable' | 'rc' | null =
-  typeof ORCA_BUILD_IDENTITY !== 'undefined'
-    ? ORCA_BUILD_IDENTITY
-    : ((globalThis as { ORCA_BUILD_IDENTITY?: 'stable' | 'rc' | null }).ORCA_BUILD_IDENTITY ?? null)
-const WRITE_KEY: string | null =
-  typeof ORCA_POSTHOG_WRITE_KEY !== 'undefined'
-    ? ORCA_POSTHOG_WRITE_KEY
-    : ((globalThis as { ORCA_POSTHOG_WRITE_KEY?: string | null }).ORCA_POSTHOG_WRITE_KEY ?? null)
-const IS_OFFICIAL_BUILD: boolean =
-  (BUILD_IDENTITY === 'stable' || BUILD_IDENTITY === 'rc') &&
-  typeof WRITE_KEY === 'string' &&
-  WRITE_KEY.length > 0
 
 let posthog: PostHog | null = null
 let sessionId: string | null = null
@@ -83,6 +72,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
   resetEventSamplingForSession()
+  openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
   appOpenedTrackedThisSession = false
@@ -127,6 +117,10 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     onTelemetryEnabled: () => telemetryAdmissionListeners.notify()
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
+  openPerformanceSummary.bindOpenPerformanceSummary({
+    isEligible: () => isTelemetryEnabled() && isHealthSampled(telemetrySettings()?.installId),
+    emit: (row) => track('open_performance_summary', row)
+  })
   telemetryAdmissionListeners.notify()
 }
 
@@ -280,6 +274,9 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   if (!storeRef) {
     return
   }
+  if (!optedIn) {
+    openPerformanceSummary.clearOpenPerformanceSummary()
+  }
   optOutPending ||= !optedIn
   try {
     // Start before consent changes: opt-out must flush held events and enqueue its own event first.
@@ -342,6 +339,8 @@ export function trackAppOpenedOnce(): void {
 }
 
 export async function shutdownTelemetry(): Promise<void> {
+  // Send any pending summary before closing the door; cleared first so a second quit sends nothing.
+  openPerformanceSummary.flushOpenPerformanceSummary()
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
   stopObservingTeamCapabilities?.()

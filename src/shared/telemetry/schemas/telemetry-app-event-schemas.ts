@@ -22,6 +22,7 @@ import {
   workspaceSourceSchema
 } from './telemetry-property-schemas'
 import { workspaceCreatedTimingProperties } from './telemetry-workspace-create-schemas'
+import { openPerformanceSummarySchema } from './telemetry-open-performance-schemas'
 
 // Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate.
 export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegative().optional())
@@ -73,9 +74,10 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const appLaunchEventSchemas = {
+export const appEventSchemas = {
   app_opened: appOpenedSchema,
-  main_window_launch_failed: mainWindowLaunchFailedSchema
+  main_window_launch_failed: mainWindowLaunchFailedSchema,
+  open_performance_summary: openPerformanceSummarySchema
 } as const
 
 export const featureInteractionIdSchema = lazyZodSchema(() => z.enum(FEATURE_INTERACTION_IDS))
