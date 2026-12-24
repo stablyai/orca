@@ -175,7 +175,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     try {
       readInboundFrame(json)
     } catch (error) {
-      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying (ruling 34 addendum).
+      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying.
       report({ kind: 'inbound-listener-threw', error })
     }
   }
