@@ -253,7 +253,8 @@ jobs:
           trap 'rm -rf "$backup_root"' EXIT
 
           # Why: a published DB pins each package's checksum, so package names are immutable.
-          # Check both architectures before changing either release.
+          # Check both architectures before changing either release. The version must also rise:
+          # pruned names are gone from the release, so a name check alone would allow a downgrade.
           declare -A release_exists
           collisions=0
           for arch in x86_64 aarch64; do
@@ -274,6 +275,19 @@ jobs:
                 collisions=1
               fi
             done
+            if grep -qxF VERSION <<<"$names"; then
+              published=$(gh release download "$release" --repo "$REPO" --pattern VERSION --output -)
+              new=$(<"$OUT_DIR/$arch/VERSION")
+              if [[ ! "$published" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*$ ]]; then
+                echo "::error::Unexpected VERSION on $release: '$published'" >&2
+                exit 1
+              fi
+              order=$(vercmp "$new" "$published")
+              if (( order <= 0 )); then
+                echo "::error::$new is not newer than $published on $release; nothing was changed." >&2
+                collisions=1
+              fi
+            fi
           done
           if (( collisions )); then exit 1; fi
 

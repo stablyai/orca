@@ -38,8 +38,9 @@ Run the **Arch Linux Repo Publish** workflow manually with a stable tag (`vX.Y.Z
 (default `1`). It needs the signing secret described below.
 
 Published packages are never overwritten. If a package or `.sig` with the same name is already on
-either release, the run stops before changing anything. To rebuild a version, or to retry after a
-run failed partway, start it again with a higher `pkgrel`.
+either release, or if the new version is not higher than the published `VERSION`, the run stops
+before changing anything. To rebuild a version, or to retry after a run failed partway, start it
+again with a higher `pkgrel`.
 
 If the database upload fails, the workflow restores the previous database, signatures, public key
 and `VERSION`, and exits with an error. Publishes run one at a time.
