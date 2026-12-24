@@ -38,7 +38,7 @@ function PaneProcessExitPortalItem({
     processExit: PaneProcessExit,
     mode: PaneAgentRestartMode
   ) => Promise<PaneAgentRestartResult>
-  onClose: (paneId: number) => void
+  onClose: (processExit: PaneProcessExit) => void
 }): React.JSX.Element | null {
   const paneStart = useAppStoreEntry(
     'terminalPaneStartsByPaneKey',
@@ -49,7 +49,7 @@ function PaneProcessExitPortalItem({
   const storeExitedHidden =
     paneStart !== undefined && paneStart.status === 'exited' && dismissedExitedStart === paneStart
   const processExit: PaneProcessExit | undefined =
-    localProcessExit ??
+    (localProcessExit?.dismissed ? undefined : localProcessExit) ??
     (paneStart?.status === 'exited' && !storeExitedHidden
       ? {
           paneId: pane.id,
@@ -67,7 +67,7 @@ function PaneProcessExitPortalItem({
           endedAgent={processExit.endedAgent}
           exitCode={processExit.exitCode}
           onRestartAgent={(mode) => onRestartAgent(processExit, mode)}
-          onClose={() => onClose(pane.id)}
+          onClose={() => onClose(processExit)}
         />
       ) : (
         <TerminalProcessExitOverlay
@@ -78,7 +78,7 @@ function PaneProcessExitPortalItem({
             }
             onRestart(processExit)
           }}
-          onClose={() => onClose(pane.id)}
+          onClose={() => onClose(processExit)}
         />
       )}
     </Suspense>,

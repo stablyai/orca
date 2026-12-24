@@ -15,6 +15,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
   const {
     clearCodexRestartNotice,
     clearExitedPanePtyLayoutBinding,
+    clearPaneProcessExit,
     clearRuntimePaneTitle,
     clearTabPtyId,
     consumePendingPaneAccountRestart,
@@ -58,6 +59,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
   const { handleRestartPane } = usePaneProcessRestart({
     clearCodexRestartNotice,
     clearExitedPanePtyLayoutBinding,
+    clearPaneProcessExit,
     clearRuntimePaneTitle,
     clearTabPtyId,
     cwd,
@@ -94,6 +96,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
 
   const { handleRestartExitedPane, handleRestartExitedPaneAgent, handleCloseExitedPane } =
     useExitedPaneActions({
+      clearPaneProcessExit,
       executeClosePane,
       setPaneProcessExitsByPaneId,
       handleRestartPane

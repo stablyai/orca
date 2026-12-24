@@ -34,7 +34,7 @@ const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 /**
- * Layout-owner build: `afterMainStart` attaches to the terminal main just started for the pane.
+ * `afterMainStart` attaches to the terminal main just started for the pane.
  * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
  */
 type ReattachOptions = {

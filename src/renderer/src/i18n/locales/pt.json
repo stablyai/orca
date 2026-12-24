@@ -127,7 +127,9 @@
         "stackRegistrationFailed": "O pull request foi criado, mas o GitHub não conseguiu adicioná-lo à pilha. Tente novamente para concluir o registro na pilha."
       },
       "baseHeadTitleRequired": "a branch base, a branch head e o título são obrigatórios.",
-      "baseAndTitleRequired": "a branch base e o título são obrigatórios."
+      "baseAndTitleRequired": "a branch base e o título são obrigatórios.",
+      "authRequiredAzureDevOps": "Azure DevOps não está autenticado. Próximo passo: defina ORCA_AZURE_DEVOPS_TOKEN neste ambiente (e ORCA_AZURE_DEVOPS_API_BASE_URL para servidores auto-hospedados).",
+      "signInHintAzureDevOps": "Defina ORCA_AZURE_DEVOPS_TOKEN (e ORCA_AZURE_DEVOPS_API_BASE_URL para servidores auto-hospedados)"
     },
     "actionSaveFailed": "Não foi possível salvar esta ação. Tente salvá-la novamente em Configurações.",
     "model": {
@@ -4166,6 +4168,9 @@
         "remoteHostUnsupported": "Atualize o Orca neste host ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para configurar a URL do servidor Gitea.",
         "loadFailed": "Não foi possível carregar a URL do servidor Gitea salva para este host.",
         "retryLoad": "Tentar novamente"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Para um Azure DevOps Server auto-hospedado, defina também ORCA_AZURE_DEVOPS_API_BASE_URL."
       }
     },
     "shareSkills": {
@@ -18071,7 +18076,7 @@
           "b11170a008": "Falha ao salvar a automação.",
           "2a20596d6b": "Automação salva.",
           "244727e655": "Automação atualizada.",
-          "moved": "Automação movida para {host}.",
+          "moved": "Automação movida para {{host}}.",
           "moveOriginalKept": "Criada em {host}, mas a original não pôde ser excluída. Remova-a no host antigo.",
           "moveOriginalUnverified": "Criada em {host}, mas a exclusão da original não pôde ser verificada. Verifique o host antigo antes de tentar novamente.",
           "32534e7c9c": "Escolha um espaço de trabalho disponível antes de salvar.",
@@ -18348,8 +18353,8 @@
           "orphan": "Automações sem host não podem manter novas. Escolha um host para criar esta automação.",
           "unavailable": "Esse host ainda não pode manter uma nova automação. Escolha outro host para criar esta.",
           "projectUnavailable": "Escolha um projeto disponível neste host antes de salvar.",
-          "stale": "{host} mudou enquanto este formulário estava aberto. Escolha-o novamente antes de salvar.",
-          "projectStale": "{host} mudou enquanto este formulário estava aberto. Escolha o projeto novamente antes de salvar.",
+          "stale": "{{host}} mudou enquanto este formulário estava aberto. Escolha-o novamente antes de salvar.",
+          "projectStale": "{{host}} mudou enquanto este formulário estava aberto. Escolha o projeto novamente antes de salvar.",
           "projectMismatch": "Esse projeto não está em {host}. Escolha um projeto nesse host, ou outro host.",
           "noProjects": "Nenhum projeto está configurado em {host}. Adicione um lá, ou escolha outro host.",
           "updateRequired": "Atualize o servidor Orca em {hosts} para armazenar automações lá.",
@@ -31439,6 +31444,7 @@
       "noIosSimulators": "Nenhum simulador iOS encontrado. Adicione um em Xcode Settings > Platforms.",
       "simctlUnavailable": "xcrun simctl não está disponível.",
       "simulatorToolsUnavailable": "As ferramentas do Xcode Simulator não estão disponíveis. Instale a versão completa do Xcode, abra-o uma vez e selecione-o com `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.",
+      "requiresMacos14": "O Simulador iOS requer macOS 14 ou posterior.",
       "requiresMacosXcode": "O Simulador iOS requer macOS com Xcode Command Line Tools.",
       "simulatorNotFound": "Simulador {{udid}} não encontrado. Crie um em Xcode > Window > Devices and Simulators.",
       "serveSimUnavailable": "serve-sim não está disponível.",
@@ -31453,7 +31459,9 @@
       "avdBootTimeout": "O AVD \"{{avdName}}\" não terminou de inicializar a tempo.",
       "avdExitedBeforeBoot": "O AVD \"{{avdName}}\" parou antes de terminar de inicializar: {{detail}}",
       "scrcpyDownloadFailed": "Não foi possível baixar o servidor scrcpy: {{detail}}",
-      "scrcpyServerInvalid": "O servidor scrcpy baixado era inválido ou estava incompleto."
+      "scrcpyServerInvalid": "O servidor scrcpy baixado era inválido ou estava incompleto.",
+      "simulatorNotResponding": "O simulador parou de responder (o simctl {{command}} atingiu o tempo limite). Reinicie o simulador e tente novamente.",
+      "noAppForUrl": "Nenhum aplicativo neste dispositivo pode abrir esse link."
     },
     "pane": {
       "listDevicesFailed": "Não foi possível listar os dispositivos de emulador.",
@@ -31501,6 +31509,34 @@
       "keywordClipboard": "área de transferência",
       "keywordCopy": "copiar",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Atualize o Orca em {{host}} para usar isto.",
+      "updateOrca": "Reinicie o Orca para usar isto."
+    },
+    "actions": {
+      "more": "Mais ações",
+      "shake": "Agitar",
+      "screenshot": "Fazer captura de tela",
+      "openUrl": "Abrir URL…",
+      "shakeFailed": "Não foi possível agitar o dispositivo.",
+      "screenshotFailed": "Não foi possível fazer a captura de tela.",
+      "openUrlFailed": "Não foi possível abrir o link.",
+      "failed": "O dispositivo não respondeu. Tente novamente.",
+      "back": "Voltar",
+      "recentApps": "Aplicativos recentes",
+      "rotateLeft": "Girar para a esquerda",
+      "rotateRight": "Girar para a direita",
+      "volumeUp": "Aumentar volume",
+      "volumeDown": "Diminuir volume",
+      "power": "Botão liga/desliga (bloquear ou ativar)"
+    },
+    "openUrl": {
+      "label": "Link da web ou deep link",
+      "submit": "Abrir",
+      "recent": "Links recentes",
+      "clearRecent": "Limpar",
+      "invalid": "Digite um link completo sem espaços, como https://example.com ou myapp://path."
     }
   },
   "ephemeralVm": {

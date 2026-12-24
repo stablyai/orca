@@ -1,3 +1,4 @@
+import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import { paneAgentRestartUiApi } from './ui-pane-agent-restart-api'
 import type {
@@ -146,6 +147,13 @@ export const uiTerminalAndSessionTabsApi = {
     const listener = (_event: Electron.IpcRendererEvent, data: StartupDraftNotPastedEvent) =>
       callback(data)
     return subscribeToIpc('ui:startupDraftNotPasted', listener)
+  },
+  onAgentHeldForUnsentText: (
+    callback: (data: AgentHeldForUnsentTextEvent) => void
+  ): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: AgentHeldForUnsentTextEvent) =>
+      callback(data)
+    return subscribeToIpc('ui:agentHeldForUnsentText', listener)
   },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)
