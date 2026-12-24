@@ -6,7 +6,7 @@ import { collectRuntimeEnvFilePaths } from '../../shared/agent-launch/catalog/ag
 import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
 import { cliCommandsLookup } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { mergePersistedWindowsPathAsync } from '../pty/environment/windows-environment-path'
 import {
   readGuestWindowsDriveMountsAsync,

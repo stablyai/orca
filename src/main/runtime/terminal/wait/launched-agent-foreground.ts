@@ -169,7 +169,7 @@ export async function readLaunchedAgentForeground(
         return 'unknown'
       }
       const judged = judgeTerminalForeground(rows, rootPid, agent)
-      if (judged === 'agent' && requiresVerifiedForegroundAgent(agent)) {
+      if (judged === 'agent' && agent !== null && requiresVerifiedForegroundAgent(agent)) {
         return confirmAgentNameAtOwner(controller, ptyId, agent)
       }
       return judged

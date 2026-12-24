@@ -31,32 +31,14 @@ import {
   ptyIncarnations,
   ptyLoadGeneration,
   ptyProcesses,
-  ptyShellPath,
   ptyShutdownOperations,
   ptyTerminationMode,
   ptyWslDistroById,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
-import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
-import {
-  isAgentForegroundWrapperProcess,
-  recognizeAgentProcess,
-  requiresVerifiedForegroundAgent
-} from '../../../shared/agent-status/process/agent-process-recognition'
-import {
-  getFreshProcessTableSnapshot,
-  getProcessTableSnapshot
-} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
-import {
-  resolveVerifiedPosixForegroundAgent,
-  resolveVerifiedWindowsForegroundAgent
-} from '../foreground/foreground-agent-identity'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
-import {
-  readWindowsProcessTable,
-  readWindowsProcessTableFresh
-} from '../../windows/windows-process-table'
+import { resolveLocalPtyVerifiedForegroundAgent } from './local-pty-verified-foreground'
 import {
   clearLocalPtyBuffer,
   closeLocalPtyStartupQueryAuthority,
@@ -227,44 +209,13 @@ export class LocalPtyProvider implements IPtyProvider {
       options?.jobMembershipOnly === true ||
         steadyPollJudgesByJobMembership(options, foregroundProcess)
     )
-    let verifiedForegroundAgent:
-      | Awaited<ReturnType<typeof resolveVerifiedPosixForegroundAgent>>
-      | undefined
-    const needsVerification =
-      foregroundProcess !== null &&
-      (requiresVerifiedForegroundAgent(recognizeAgentProcess(foregroundProcess)?.agent) ||
-        isAgentForegroundWrapperProcess(foregroundProcess))
-    if (needsVerification) {
-      if (process.platform === 'win32') {
-        const isWsl = Boolean(ptyWslDistroById.get(id)) || isWslShellName(ptyShellPath.get(id))
-        if (isWsl) {
-          verifiedForegroundAgent = null
-        } else {
-          try {
-            const rows =
-              options?.steadyState === true
-                ? await readWindowsProcessTable()
-                : await readWindowsProcessTableFresh()
-            verifiedForegroundAgent = await resolveVerifiedWindowsForegroundAgent(
-              rows,
-              ptyShellProcessId(proc) ?? proc.pid
-            )
-          } catch {
-            verifiedForegroundAgent = null
-          }
-        }
-      } else {
-        try {
-          const rows =
-            options?.steadyState === true
-              ? await getProcessTableSnapshot()
-              : await getFreshProcessTableSnapshot()
-          verifiedForegroundAgent = await resolveVerifiedPosixForegroundAgent(rows, proc.pid)
-        } catch {
-          verifiedForegroundAgent = null
-        }
-      }
-    }
+    const verifiedForegroundAgent = await resolveLocalPtyVerifiedForegroundAgent({
+      id,
+      foregroundProcess,
+      steadyState: options?.steadyState === true,
+      procPid: proc.pid,
+      shellPid: ptyShellProcessId(proc) ?? proc.pid
+    })
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
       return {
