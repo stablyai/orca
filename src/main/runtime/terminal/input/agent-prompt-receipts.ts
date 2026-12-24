@@ -1,15 +1,14 @@
-import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
-  AgentPromptTurnStartEvidence,
+  AgentPromptActivity,
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
 import {
   isTerminalSendSettlementAgent,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
+import type { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import {
   readAgentPromptAftermath,
   type AgentPromptAftermath,
@@ -17,45 +16,52 @@ import {
 } from './agent-prompt-aftermath'
 import { isCurrentFirstPartyReport } from './terminal-command-paint-record'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import type { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
-  private readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
+export type AgentPromptBinding = { ptyId: string; processIncarnation: string; generation: number }
 
-  getTerminalPromptRequestBinding(handle: string): {
+export type AgentPromptReceiptsHost = {
+  readonly correlation: AgentPromptRequestCorrelation
+  /** The process a handle names now; throws when it names none. */
+  getBinding(handle: string): AgentPromptBinding
+  getActivity(
+    handle: string,
+    ptyId: string,
+    waitTextCache?: AgentPromptWaitTextCache
+  ): AgentPromptActivity
+  getExplicitStatus(
+    handle: string,
     ptyId: string
-    processIncarnation: string
-    generation: number
-  } {
-    const live = this.getLivePtyForHandle(handle)
-    const ptyId = live?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
-    if (!ptyId) {
-      throw new Error('terminal_not_writable')
-    }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    const incarnationId = live?.pty.incarnationId ?? this.ptysById.get(ptyId)?.incarnationId
-    return {
-      ptyId,
-      processIncarnation: incarnationId ?? `${this.runtimeId}:${ptyId}:${generation}`,
-      generation
-    }
-  }
+  ): ReturnType<typeof selectFreshExplicitAgentStatus>
+  getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
+}
 
-  /** Register a spawn-baseline prompt receipt so carried argv launches reuse observeTerminalAgentPrompt. */
-  registerCarriedLaunchPromptDelivery(
+/** Follows a prompt a terminal already accepted: whether the agent took it as a turn, and what came after. */
+export class AgentPromptReceipts {
+  constructor(private readonly host: AgentPromptReceiptsHost) {}
+
+  /** Register a spawn-baseline prompt receipt so carried argv launches reuse `observe`. */
+  registerCarriedLaunch(
     handle: string,
     agent: TerminalAgent | null,
     requestId: string
   ): RuntimeTerminalPromptDelivery | undefined {
     try {
-      const binding = this.getTerminalPromptRequestBinding(handle)
+      const binding = this.host.getBinding(handle)
       const settlementAgent = isTerminalSendSettlementAgent(
         agent,
-        this.hasCurrentAgentStatusReport(handle, binding.ptyId)
+        this.hasCurrentStatusReport(handle, binding.ptyId)
       )
         ? agent
         : null
       if (settlementAgent) {
-        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId, 0, null)
+        this.host.correlation.register(binding.ptyId, {
+          generation: binding.generation,
+          requestId,
+          baselineWorkingSequence: 0,
+          baselineExplicitWorkingStartedAt: null
+        })
       }
       return {
         requestId,
@@ -74,24 +80,24 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
   }
 
   /** Release an unclaimed prompt-correlation registration (e.g. when a brief fetch settled the turn first). */
-  forgetTerminalAgentPromptRequest(handle: string, prompt: RuntimeTerminalPromptDelivery): void {
+  forget(handle: string, prompt: RuntimeTerminalPromptDelivery): void {
     try {
-      const binding = this.getTerminalPromptRequestBinding(handle)
+      const binding = this.host.getBinding(handle)
       if (binding.processIncarnation === prompt.processIncarnation) {
-        this.forgetAgentPromptRequest(binding.ptyId, prompt.generation, prompt.requestId)
+        this.host.correlation.forget(binding.ptyId, prompt.generation, prompt.requestId)
       }
     } catch {
       // Terminal already closed; PTY cleanup clears its correlation entries.
     }
   }
 
-  async observeTerminalAgentPrompt(
+  async observe(
     handle: string,
     prompt: RuntimeTerminalPromptDelivery,
     timeoutMs: number,
     signal?: AbortSignal
   ): Promise<RuntimeTerminalPromptDelivery> {
-    const binding = this.getTerminalPromptRequestBinding(handle)
+    const binding = this.host.getBinding(handle)
     if (
       binding.processIncarnation !== prompt.processIncarnation ||
       binding.generation !== prompt.generation
@@ -99,7 +105,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       return { ...prompt, observation: 'incarnation_replaced' }
     }
     const waitTextCache: AgentPromptWaitTextCache = {}
-    const baseline = this.getAgentPromptActivity(handle, binding.ptyId, waitTextCache)
+    const baseline = this.host.getActivity(handle, binding.ptyId, waitTextCache)
     try {
       await verifyAgentPromptSubmission({
         baseline: {
@@ -112,9 +118,9 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
             ? { explicitWorkingStartedAt: prompt.baselineExplicitWorkingStartedAt }
             : {})
         },
-        readActivity: () => this.getAgentPromptActivity(handle, binding.ptyId, waitTextCache),
+        readActivity: () => this.host.getActivity(handle, binding.ptyId, waitTextCache),
         acceptTurnStart: (evidence) =>
-          this.acceptAgentPromptTurnStart(
+          this.host.correlation.acceptTurnStart(
             binding.ptyId,
             binding.generation,
             prompt.requestId,
@@ -128,14 +134,14 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
         signal,
         timeoutMs
       })
-      this.forgetAgentPromptRequest(binding.ptyId, binding.generation, prompt.requestId)
+      this.host.correlation.forget(binding.ptyId, binding.generation, prompt.requestId)
       return { ...prompt, stages: ['input_accepted', 'turn_started'], observation: 'supported' }
     } catch (error) {
       if (error instanceof Error && error.message === 'agent_prompt_stalled') {
         return prompt
       }
       if (error instanceof Error && error.message === 'agent_prompt_blocked') {
-        this.forgetAgentPromptRequest(binding.ptyId, binding.generation, prompt.requestId)
+        this.host.correlation.forget(binding.ptyId, binding.generation, prompt.requestId)
         return { ...prompt, observation: 'permission' }
       }
       throw error
@@ -143,18 +149,18 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
   }
 
   /** One read of what followed `prompt` in its terminal; null when the handle no longer resolves. */
-  readTerminalAgentPromptAftermath(
+  readAftermath(
     handle: string,
     prompt: RuntimeTerminalPromptDelivery
   ): AgentPromptAftermath | null {
     try {
-      const binding = this.getTerminalPromptRequestBinding(handle)
+      const binding = this.host.getBinding(handle)
       if (binding.processIncarnation !== prompt.processIncarnation) {
         return { processReplaced: true }
       }
       return readAgentPromptAftermath(
         prompt,
-        this.getAgentPromptActivity(handle, binding.ptyId),
+        this.host.getActivity(handle, binding.ptyId),
         this.readLastAgentStatusReport(handle, binding.ptyId)
       )
     } catch {
@@ -162,10 +168,18 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     }
   }
 
+  /** A report an earlier program left in a reused pane says nothing about the agent there now. */
+  hasCurrentStatusReport(handle: string, ptyId: string): boolean {
+    const pty = this.host.getPty(ptyId)
+    return [this.host.getExplicitStatus(handle, ptyId), pty?.lastExplicitAgentStatus].some(
+      (report) => pty && report && isCurrentFirstPartyReport(pty, report)
+    )
+  }
+
   /** The newer of the agent's hook status and the status it printed into its own terminal. */
   private readLastAgentStatusReport(handle: string, ptyId: string): AgentStatusReport | null {
-    const hook = this.getFreshExplicitAgentStatusForHandle(handle, ptyId)
-    const printed = this.ptysById.get(ptyId)?.lastExplicitAgentStatus
+    const hook = this.host.getExplicitStatus(handle, ptyId)
+    const printed = this.host.getPty(ptyId)?.lastExplicitAgentStatus
     if (printed && (!hook || printed.updatedAt > hook.updatedAt)) {
       return {
         status: mapExplicitAgentStateToRuntimeTerminalStatus(printed.state),
@@ -173,55 +187,5 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       }
     }
     return hook ? { status: hook.status, at: hook.updatedAt } : null
-  }
-
-  /** A report an earlier program left in a reused pane says nothing about the agent there now. */
-  protected hasCurrentAgentStatusReport(handle: string, ptyId: string): boolean {
-    const pty = this.ptysById.get(ptyId)
-    return [
-      this.getFreshExplicitAgentStatusForHandle(handle, ptyId),
-      pty?.lastExplicitAgentStatus
-    ].some((report) => pty && report && isCurrentFirstPartyReport(pty, report))
-  }
-
-  protected registerAgentPromptRequest(
-    ptyId: string,
-    generation: number,
-    requestId: string,
-    baselineWorkingSequence: number,
-    baselineExplicitWorkingStartedAt: number | null
-  ): void {
-    this.agentPromptCorrelation.register(ptyId, {
-      generation,
-      requestId,
-      baselineWorkingSequence,
-      baselineExplicitWorkingStartedAt
-    })
-  }
-
-  protected forgetAgentPromptRequest(ptyId: string, generation: number, requestId: string): void {
-    this.agentPromptCorrelation.forget(ptyId, generation, requestId)
-  }
-
-  protected acceptAgentPromptTurnStart(
-    ptyId: string,
-    generation: number,
-    requestId: string,
-    baselineWorkingSequence: number,
-    baselineExplicitWorkingStartedAt: number | null,
-    evidence: AgentPromptTurnStartEvidence
-  ): boolean {
-    return this.agentPromptCorrelation.acceptTurnStart(
-      ptyId,
-      generation,
-      requestId,
-      baselineWorkingSequence,
-      baselineExplicitWorkingStartedAt,
-      evidence
-    )
-  }
-
-  protected clearAgentPromptCorrelationForPty(ptyId: string): void {
-    this.agentPromptCorrelation.clearForPty(ptyId)
   }
 }

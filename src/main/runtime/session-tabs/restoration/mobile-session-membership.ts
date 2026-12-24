@@ -3,7 +3,6 @@ import type { SessionTabListName } from '../../client/navigation/client-session-
 import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as SessionTabsProjection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
-import type { OrcaRuntimeWithGetTerminalInteractiveWait as GetTerminalInteractiveWaitMethods } from '../../terminal/wait/terminal-interactive-wait'
 import { OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal } from '../publication/pty-backed-session-publication'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -49,9 +48,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected abstract hasPaneStatusListeners(paneKey: string): boolean
   protected abstract hasTerminalStatusListeners(): boolean
 
-  abstract getTerminalWorktreeIdForPaneKey(
-    ...args: Parameters<GetTerminalInteractiveWaitMethods['getTerminalWorktreeIdForPaneKey']>
-  ): ReturnType<GetTerminalInteractiveWaitMethods['getTerminalWorktreeIdForPaneKey']>
+  abstract getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
 
   /** The RPC server owns the pairing key clients authenticate this host by. */
   setAgentSenderPeerKey(read: () => string | null): void {
