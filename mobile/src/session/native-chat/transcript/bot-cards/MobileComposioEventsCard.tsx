@@ -45,7 +45,7 @@ export function MobileComposioEventsCard({
   const { busy, error, setError, run } = useComposioCall()
   const sheet = useMobileNativeChatDetailsSheet()
   const [view, setView] = useState<EventsView>({ status: 'loading' })
-  const [copy, setCopy] = useState<CopyState>('idle')
+  const [copied, setCopied] = useState<{ hook: string; state: CopyState } | null>(null)
   // The owner's pick on this phone; unpicked, an unsigned events hook means by hand was chosen before.
   const [picked, setPicked] = useState<'by-hand' | 'buttons' | null>(null)
   // Raised per read; a reply older than the last read started is dropped.
@@ -126,12 +126,16 @@ export function MobileComposioEventsCard({
   const choseByHand = picked ? picked === 'by-hand' : ready?.ingress?.signed === false
   const byHandHookId = (choseByHand && ready?.ingress?.hookId) || null
   const shownError = error ?? (view.status === 'error' ? view.message : null)
+  // A link copied before the hook was made again is the old one.
+  const copy = copied && copied.hook === byHandHookId ? copied.state : 'idle'
   // The address carries the hook's key, fetched on the owner's tap and never shown.
   const copyUrl = (hook: string) => {
-    setCopy('busy')
+    const settle = (state: CopyState): void =>
+      setCopied((now) => (now?.hook === hook ? { hook, state } : now))
+    setCopied({ hook, state: 'busy' })
     void copyPhoneWebhookUrl(client, hook, clipboard).then(
-      (copied) => setCopy(copied.kind === 'copied' ? 'copied' : 'failed'),
-      () => setCopy('failed')
+      (result) => settle(result.kind === 'copied' ? 'copied' : 'failed'),
+      () => settle('failed')
     )
   }
   const title = t('chat.botCards.composio.eventsStart', 'Start {{bot}} on “{{trigger}}”', {
@@ -159,7 +163,7 @@ export function MobileComposioEventsCard({
         problem={
           shownError
             ? { tone: 'red', text: shownError }
-            : other && !byHandHookId
+            : other
               ? {
                   tone: 'amber',
                   text: t(

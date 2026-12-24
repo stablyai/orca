@@ -1,5 +1,6 @@
 // A line to paste into on a card, with its button inside it: Paste while it is empty, then what to do.
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import { TextField } from '../../../../components/composer-input/TextField'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardReader } from '../../../../platform/clipboard/clipboard'
@@ -74,18 +75,33 @@ export function MobileNativeChatCardField({
   const [pastes, setPastes] = useState(false)
   useEffect(() => {
     let live = true
-    clipboard.contents().then(
-      ({ text }) => live && setPastes(text),
-      () => {}
-    )
+    const look = (): void =>
+      void clipboard.contents().then(
+        ({ text }) => live && setPastes(text),
+        () => {}
+      )
+    look()
+    // Back from the page the words were copied on.
+    const foreground = AppState.addEventListener('change', (state) => state === 'active' && look())
     return () => {
       live = false
+      foreground.remove()
     }
   }, [clipboard])
-  // A refused read leaves the line to be typed in.
+  const typed = useRef(value)
+  useLayoutEffect(() => {
+    typed.current = value
+  }, [value])
+  // A refused read leaves the line to be typed in, and words typed meanwhile stay.
   const paste = (): void =>
     void clipboard.readText().then(
-      (text) => (text.trim() ? onChangeText(text.trim()) : setPastes(false)),
+      (text) => {
+        if (!text.trim()) {
+          setPastes(false)
+        } else if (typed.current === '') {
+          onChangeText(text.trim())
+        }
+      },
       () => setPastes(false)
     )
   const offersPaste = pastes && value === '' && !action.pending

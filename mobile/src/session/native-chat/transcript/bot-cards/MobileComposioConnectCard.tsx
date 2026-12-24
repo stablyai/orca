@@ -169,58 +169,76 @@ export function MobileComposioConnectCard({
     )
   }
   return (
-    <MobileNativeChatCard
-      icon={logo(CHAT_CARD_ICON)}
-      title={t('chat.botCards.composio.connectTitle', 'Connect {{app}}', { app: app.name })}
-      text={
-        pending
-          ? t('chat.botCards.composio.finishInBrowser', 'Finish in your browser')
-          : keyMissing
-            ? t('chat.botCards.composio.keyFirst', 'Add your Composio key first.')
-            : t('chat.botCards.composio.connectKept', 'Composio keeps the sign-in, not Orca.')
-      }
-      problem={problem}
-      later={pending ? { ...later, disabled: busy, onClose: cancel } : later}
-      quiet={pending !== undefined}
-      actions={
-        pending
-          ? [
-              {
-                label: t('chat.botCards.composio.openAgain', 'Open again'),
-                onPress: () => openExternalLink(pending.url)
-              }
-            ]
-          : keyMissing
-            ? []
-            : [
+    <>
+      <MobileNativeChatCard
+        icon={logo(CHAT_CARD_ICON)}
+        title={t('chat.botCards.composio.connectTitle', 'Connect {{app}}', { app: app.name })}
+        text={
+          pending
+            ? t('chat.botCards.composio.finishInBrowser', 'Finish in your browser')
+            : keyMissing
+              ? t('chat.botCards.composio.keyFirst', 'Add your Composio key first.')
+              : t('chat.botCards.composio.connectKept', 'Composio keeps the sign-in, not Orca.')
+        }
+        problem={problem}
+        later={later}
+        onOpen={pending ? sheet.show : undefined}
+        quiet={pending !== undefined}
+        actions={
+          pending
+            ? [
                 {
-                  label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
-                  pending: busy,
-                  disabled: view.status === null,
-                  onPress: connect
-                },
-                error !== null && {
-                  label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
-                  accessibilityLabel: t(
-                    'chat.botCards.composio.openAuthConfigs',
-                    'Open Auth Configs'
-                  ),
-                  onPress: () => openExternalLink(COMPOSIO_PAGES.authConfigs)
+                  label: t('chat.botCards.composio.openAgain', 'Open again'),
+                  onPress: () => openExternalLink(pending.url)
                 }
               ]
-      }
-      settled={
-        connected ? (
-          <MobileNativeChatSettledLine
-            icon={logo(NOTIFICATION_MARK)}
-            label={t('chat.botCards.composio.capsule.connected', '{{app}} connected', {
-              app: app.name
-            })}
-            fontScale={fontScale}
-          />
-        ) : null
-      }
-      fontScale={fontScale}
-    />
+            : keyMissing
+              ? []
+              : [
+                  {
+                    label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
+                    pending: busy,
+                    disabled: view.status === null,
+                    onPress: connect
+                  },
+                  error !== null && {
+                    label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
+                    accessibilityLabel: t(
+                      'chat.botCards.composio.openAuthConfigs',
+                      'Open Auth Configs'
+                    ),
+                    onPress: () => openExternalLink(COMPOSIO_PAGES.authConfigs)
+                  }
+                ]
+        }
+        settled={
+          connected ? (
+            <MobileNativeChatSettledLine
+              icon={logo(NOTIFICATION_MARK)}
+              label={t('chat.botCards.composio.capsule.connected', '{{app}} connected', {
+                app: app.name
+              })}
+              fontScale={fontScale}
+            />
+          ) : null
+        }
+        fontScale={fontScale}
+      />
+      {pending ? (
+        <MobileSetupSheet
+          sheet={sheet}
+          title={t('chat.card.moreOptions', 'More options')}
+          // Putting the card away leaves the sign-in open in the browser; this is what ends it.
+          choices={[
+            {
+              label: t('chat.botCards.composio.cancelSignIn', 'Cancel sign-in'),
+              destructive: true,
+              disabled: busy,
+              onPress: cancel
+            }
+          ]}
+        />
+      ) : null}
+    </>
   )
 }
