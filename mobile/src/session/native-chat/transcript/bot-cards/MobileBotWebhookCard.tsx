@@ -286,7 +286,8 @@ export function MobileWebhookReadyCard({
           <MobileNativeChatNotificationRow
             leading={mark(NOTIFICATION_MARK, colors.textMuted)}
             title={name}
-            preview={said ?? status}
+            preview={said ? `${status} · ${said}` : status}
+            wraps={said !== null}
             warning={problem?.text}
             action={{ label: copyLabel, onPress: onCopy, disabled: copy === 'busy' || waiting }}
             onPress={onOpen}
