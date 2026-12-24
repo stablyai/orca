@@ -24,6 +24,8 @@ import {
   withExternalFacts,
   type QuiboExternalWork
 } from './quibo-external-ticket'
+import { engineStatusCategory } from './quibo-task-items'
+import { holderOf, stateOfCategory, type TicketKind } from './quibo-ticket-visibility'
 import type { QuiboMachineOverview } from './quibo-shell-types'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 import type { QuiboSourcedTicket } from './quibo-work-items'
@@ -38,6 +40,7 @@ export type QuiboPipelineRow = PipelineEntry & {
   ticketId: string
   computerName: string | null
   cancelled: boolean
+  kind: TicketKind
   /** Nobody has pressed Launch yet. */
   held: boolean
   /** Who works on it instead of Quibo, and how far they are. */
@@ -265,6 +268,7 @@ function buildRow(
     ticketId: ticket.id,
     computerName: ticket.source?.computerName ?? null,
     cancelled: ticket.status === 'cancelled',
+    kind: { state: stateOfCategory(engineStatusCategory(ticket)), holder: holderOf(ticket) },
     held: waitsForLaunch(ticket),
     waitReason: waitReason(ticket),
     waiting: claim !== undefined && claimWaits(ticket.status),

@@ -387,6 +387,20 @@ export const mirroredDrawer = tasks({
     await waitFor('[data-testid="quibo-ticket-drawer"]')
   }
 })
+const openFilter = async (): Promise<void> => {
+  const trigger = await waitFor('[data-testid="quibo-ticket-filter"]')
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await waitFor('[role="menuitemcheckbox"]')
+}
+export const ticketFilter = tasks({ ...MIRROR, width: 1500, interact: openFilter })
+export const finishedShown = tasks({
+  ...MIRROR,
+  width: 1500,
+  interact: async () => {
+    await press('quibo-toggle-finished')()
+    await waitFor('[data-testid="quibo-toggle-finished"]')
+  }
+})
 export const mirroredPipeline = tasks({
   ...MIRROR,
   width: 1500,

@@ -12,6 +12,7 @@ import type { QuiboStandingAgentsReading } from './quibo-internal-ticket-choice'
 import { collectTaskAttention } from './quibo-task-attention'
 import { collectTaskFacts } from './quibo-task-facts'
 import { engineTaskId, engineTicketId } from './quibo-task-items'
+import { countTicketKinds, isHidden, stateOfCategory } from './quibo-ticket-visibility'
 import type { QuiboWorkItems } from './quibo-work-items'
 import { newTicketBlocker, QuiboNewTicketDialog } from './QuiboNewTicketDialog'
 import { QuiboNotionBar } from './QuiboNotionBars'
@@ -20,6 +21,8 @@ import { QuiboTaskBoard, QuiboTaskColumns, QuiboTaskRows } from './QuiboTaskColl
 import { QuiboTaskSourceBar } from './QuiboTaskSourceBar'
 import { QuiboTasksToolbarActions } from './QuiboTasksToolbarActions'
 import { QuiboStartButton } from './QuiboTicketActions'
+import { QuiboTicketFilter } from './QuiboTicketFilter'
+import { useQuiboHiddenTickets } from './use-quibo-hidden-tickets'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboTaskFilters } from './use-quibo-task-filters'
 import { useQuiboHeldTasks } from './use-quibo-held-tasks'
@@ -71,7 +74,21 @@ export function QuiboTasksView({
     [snapshot, fromNotion, cards.tasks]
   )
   const isInternal = useCallback((id: string) => facts.byTaskId.get(id)?.internal === true, [facts])
-  const filters = useQuiboTaskFilters(items, list.query, layout, isInternal)
+  const [hidden, setHidden] = useQuiboHiddenTickets(activeOrg)
+  const kinds = useMemo(
+    () =>
+      items.map(({ id, category }) => ({
+        state: stateOfCategory(category),
+        holder: facts.byTaskId.get(id)?.holder ?? null
+      })),
+    [items, facts]
+  )
+  const kindCounts = useMemo(() => countTicketKinds(kinds), [kinds])
+  const listed = useMemo(
+    () => items.filter((_, index) => !isHidden(kinds[index], hidden)),
+    [items, kinds, hidden]
+  )
+  const filters = useQuiboTaskFilters(listed, list.query, layout, isInternal)
   // The last opened row keeps its mark after the drawer closes.
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'notion' | 'new-ticket' | null>(null)
@@ -200,13 +217,18 @@ export function QuiboTasksView({
         loading={loading}
         onReload={reload}
         action={
-          <QuiboTasksToolbarActions
-            layout={layout}
-            onLayoutChange={setLayout}
-            onOpenNotion={notion.organisationId && notion.status ? () => setDialog('notion') : null}
-            onNewTicket={() => setDialog('new-ticket')}
-            newTicketBlocked={newTicketBlocker(snapshot, t)}
-          />
+          <>
+            <QuiboTicketFilter counts={kindCounts} hidden={hidden} onChange={setHidden} />
+            <QuiboTasksToolbarActions
+              layout={layout}
+              onLayoutChange={setLayout}
+              onOpenNotion={
+                notion.organisationId && notion.status ? () => setDialog('notion') : null
+              }
+              onNewTicket={() => setDialog('new-ticket')}
+              newTicketBlocked={newTicketBlocker(snapshot, t)}
+            />
+          </>
         }
       />
 

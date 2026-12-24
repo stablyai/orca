@@ -9,6 +9,7 @@ import { navCount, type QuiboNavCount } from './quibo-nav-counts'
 import type { QuiboSprintCounts } from './quibo-shell-types'
 import { countSprintTasks } from './quibo-sprint-counts'
 import { buildTaskItems } from './quibo-task-items'
+import { stateOfCategory } from './quibo-ticket-visibility'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 
 export function useNotionSprintCounts(
@@ -62,11 +63,14 @@ export function useNotionSprintCounts(
     [showsTasks, homeNotion.unmapped, homeNotion.error, homeNotion.tasks]
   )
   const counts = useMemo(() => countSprintTasks(buildTaskItems(cards, tickets)), [cards, tickets])
-  const listed = useMemo(
-    () => buildTaskItems(cards, snapshot?.tickets ?? []).length,
+  const unfinished = useMemo(
+    () =>
+      buildTaskItems(cards, snapshot?.tickets ?? []).filter(
+        ({ category }) => stateOfCategory(category) !== 'finished'
+      ).length,
     [cards, snapshot?.tickets]
   )
-  const tasksCount = navCount(listed, {
+  const tasksCount = navCount(unfinished, {
     loading: !snapshot || homeNotion.loading || checking,
     unread:
       (showsTasks && homeNotion.error !== null) ||

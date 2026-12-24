@@ -27,7 +27,7 @@ const EXTERNAL_CATEGORIES: Record<QuiboExternalPhase, NormalizedStatusCategory> 
   done: 'done'
 }
 
-function engineStatusCategory(ticket: QuiboEngineTicket): NormalizedStatusCategory {
+export function engineStatusCategory(ticket: QuiboEngineTicket): NormalizedStatusCategory {
   const { status } = ticket
   const external = externalWork(ticket)
   if (external) {

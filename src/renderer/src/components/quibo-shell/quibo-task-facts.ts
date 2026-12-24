@@ -11,6 +11,7 @@ import { externalWork, type QuiboExternalWork } from './quibo-external-ticket'
 import { waitReason, waitsForLaunch } from './quibo-held-ticket'
 import { COLUMNS, pipelineEntry } from './quibo-pipeline-plugin'
 import { engineTaskId } from './quibo-task-items'
+import { holderOf, type TicketHolder } from './quibo-ticket-visibility'
 
 /** Null is unknown. */
 export type QuiboTaskStage =
@@ -32,6 +33,8 @@ export type QuiboTaskFacts = {
   waitReason: string | null
   /** Who works on it instead of Quibo, and how far they are. */
   external: QuiboExternalWork | null
+  /** Null when the engine names one this app does not know. */
+  holder: TicketHolder | null
   externalPullRequests: readonly QuiboExternalPullRequest[]
   internal: boolean
   assignedTo: QuiboStandingRole | null
@@ -86,6 +89,7 @@ export function collectTaskFacts(
       agents: agentsOf(ticket, snapshot),
       waitReason: waitReason(ticket),
       external: externalWork(ticket),
+      holder: holderOf(ticket),
       externalPullRequests: externalWork(ticket) ? (ticket.external?.pullRequests ?? []) : [],
       internal: ticket.internal === true,
       assignedTo: ticket.assignedTo ?? null

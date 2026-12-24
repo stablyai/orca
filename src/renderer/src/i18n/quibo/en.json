@@ -4898,7 +4898,7 @@
         "phasePassed": "{{phase}}: passed",
         "phaseAhead": "{{phase}}: not reached",
         "prStateUnknown": "State not known",
-        "boardHint": "All tickets, by phase. Age counts from when the ticket was created.",
+        "boardHint": "Tickets by phase. Age counts from when the ticket was created.",
         "runsHint": "Tickets an agent holds now. Run age counts from when the agent took the ticket.",
         "unreadHint": "They are not shown. Press Refresh to try again.",
         "runsUnread": "Could not read which tickets agents hold on {{computer}}",
@@ -5553,6 +5553,16 @@
         "ci": "CI {{state}}",
         "note": "{{place}}: Quibo only shows this ticket and cannot start, approve or change it.",
         "pullRequests": "Pull requests"
+      },
+      "ticketFilter": {
+        "open": "Open",
+        "inProgress": "In progress",
+        "finished": "Finished",
+        "finishedElsewhere": "Finished elsewhere",
+        "status": "Status",
+        "holder": "Who has it",
+        "hideFinished": "Hide finished",
+        "showFinished": "Show finished"
       }
     },
     "ticket": {

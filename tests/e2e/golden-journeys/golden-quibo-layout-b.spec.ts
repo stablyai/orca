@@ -88,7 +88,7 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(settings).toBeHidden()
       const nav = page.locator('[data-testid^="quibo-nav-"]')
       await expect(nav.nth(2)).toContainText('Agents')
-      await expect(page.getByTestId('quibo-nav-factory')).toHaveText('Pipeline6')
+      await expect(page.getByTestId('quibo-nav-factory')).toHaveText('Pipeline5')
       await expect(
         page.getByRole('button', { name: 'Organisation: Acme Robotics, 2 need you' })
       ).toBeVisible()
@@ -251,7 +251,13 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       const list = page.getByTestId('quibo-pipeline')
       const rows = list.getByTestId('quibo-pipeline-row')
       const ticket = (name: string) => list.getByRole('button', { name, exact: true })
+      // The finished ticket is out of the way until someone asks for it.
+      const finished = list.getByTestId('quibo-toggle-finished')
+      await expect(rows).toHaveCount(6)
+      await finished.click()
       await expect(rows).toHaveCount(7)
+      await finished.click()
+      await expect(rows).toHaveCount(6)
       const width = (await rows.first().boundingBox())?.width
       await list.getByRole('searchbox', { name: 'Search tickets' }).press('ArrowDown')
       await expect(ticket('Label the spare parts')).toBeFocused()
@@ -334,6 +340,8 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(drawer.getByRole('button', { name: 'More actions' })).toBeHidden()
       await page.keyboard.press('Escape')
       await expect(drawer).toBeHidden()
+      await expect(taskGroup('Internal')).toBeHidden()
+      await tasks.getByTestId('quibo-toggle-finished').click()
       await expect(taskGroup('Internal')).toContainText('Cancelled')
     })
 

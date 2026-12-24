@@ -2,6 +2,8 @@ import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-type
 import type { QuiboOrgApps } from './quibo-org-apps'
 import { pipelineComputers } from './quibo-pipeline-computers'
 import { pipelineEntry } from './quibo-pipeline-plugin'
+import { engineStatusCategory } from './quibo-task-items'
+import { stateOfCategory } from './quibo-ticket-visibility'
 import type { QuiboShellState } from './use-quibo-shell-state'
 
 /** A sidebar count; `value` is null when it could not be read. */
@@ -24,7 +26,7 @@ export function navCount(
   return unread ? { value: null } : loading ? undefined : { value: 0 }
 }
 
-/** The rows on the Pipeline board with its filter on All. */
+/** The rows on the Pipeline board that are not finished. */
 export function pipelineNavCount(
   {
     activeComputer,
@@ -37,7 +39,10 @@ export function pipelineNavCount(
   const computers = pipelineComputers({ activeComputer, activeOrg, snapshot, fleet })
   return navCount(
     workItems.tickets.filter(
-      (ticket) => ticket.source?.orgName === activeOrg.name && pipelineEntry(ticket, null)
+      (ticket) =>
+        ticket.source?.orgName === activeOrg.name &&
+        stateOfCategory(engineStatusCategory(ticket)) !== 'finished' &&
+        pipelineEntry(ticket, null)
     ).length,
     {
       loading: computers.some(({ state }) => state === 'loading'),

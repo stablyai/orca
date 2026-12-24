@@ -18,6 +18,7 @@ import {
   type PipelineGroupFilter
 } from './quibo-pipeline-status'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
+import { countTicketKinds, isHidden, NOTHING_HIDDEN } from './quibo-ticket-visibility'
 import { pipelineGroupLabel } from './QuiboPipelineCells'
 import {
   QuiboPipelineEmpty,
@@ -27,6 +28,8 @@ import {
 import { QuiboPipelineStuckBanner } from './QuiboPipelineStuckBanner'
 import { pipelineTicketElement, type QuiboPipelineRowActions } from './QuiboPipelineRow'
 import { QuiboPipelineTable } from './QuiboPipelineTable'
+import { QuiboTicketFilter } from './QuiboTicketFilter'
+import { useQuiboHiddenTickets } from './use-quibo-hidden-tickets'
 import { usePipelineRows, type QuiboPipelineData } from './use-quibo-pipeline-rows'
 import type { QuiboShellState } from './use-quibo-shell-state'
 import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
@@ -66,11 +69,21 @@ export function QuiboPipelineTab({
     () => filterPipeline(rows, { ...NO_PIPELINE_FILTER, search: filter.search }),
     [rows, filter.search]
   )
-  const matching = useMemo(
-    () => (filter.group === 'all' ? found : found.filter(({ group }) => group === filter.group)),
-    [found, filter.group]
+  const [hidden, setHidden] = useQuiboHiddenTickets(data.activeOrg)
+  // Whoever picks a group asked for all of it, and an agent's run is never hidden.
+  const listed = useMemo(
+    () => (kind === 'runs' ? found : found.filter((row) => !isHidden(row.kind, hidden))),
+    [kind, found, hidden]
   )
-  const counts = useMemo(() => countPipelineGroups(found), [found])
+  const matching = useMemo(
+    () => (filter.group === 'all' ? listed : found.filter(({ group }) => group === filter.group)),
+    [found, listed, filter.group]
+  )
+  const counts = useMemo(
+    () => ({ ...countPipelineGroups(found), all: listed.length }),
+    [found, listed]
+  )
+  const kindCounts = useMemo(() => countTicketKinds(found.map((row) => row.kind)), [found])
   const stuck = useMemo(() => rows.filter(({ group }) => group === 'stuck'), [rows])
   // Merged work has no run, but an agent can still hold its ticket.
   const groups = PIPELINE_GROUPS.filter(
@@ -162,6 +175,9 @@ export function QuiboPipelineTab({
               onChange={(event) => setFilter({ ...filter, search: event.target.value })}
               onKeyDown={onSearchKeyDown}
             />
+            {kind === 'board' ? (
+              <QuiboTicketFilter counts={kindCounts} hidden={hidden} onChange={setHidden} />
+            ) : null}
             <span className="text-xs text-muted-foreground">
               {t('quibo.shell.factory.count', '{{shown}} of {{total}}', {
                 shown: matching.length,
@@ -189,7 +205,7 @@ export function QuiboPipelineTab({
             )
           : t(
               'quibo.shell.factory.boardHint',
-              'All tickets, by phase. Age counts from when the ticket was created.'
+              'Tickets by phase. Age counts from when the ticket was created.'
             )}
       </p>
       <QuiboPipelineNotices kind={kind} computers={computers} unknown={unknown} />
@@ -226,7 +242,12 @@ export function QuiboPipelineTab({
           runs={runs}
           unknown={unknown}
           organisation={data.activeOrg.name}
-          onClearFilters={() => setFilter(NO_FILTER)}
+          onClearFilters={() => {
+            setFilter(NO_FILTER)
+            if (rows.every((row) => isHidden(row.kind, hidden))) {
+              setHidden(NOTHING_HIDDEN)
+            }
+          }}
         />
       )}
       {hiddenCount > 0 ? (
