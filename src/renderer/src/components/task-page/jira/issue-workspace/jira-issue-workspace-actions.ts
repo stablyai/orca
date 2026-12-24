@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Clipboard, ExternalLink, GitBranch } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -21,23 +21,42 @@ import {
 import type { JiraIssueWorkspaceAction } from './jira-issue-workspace-content'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
+function parseJiraLabels(text: string): string[] {
+  const labels = text.split(',').map((label) => label.trim())
+  return [...new Set(labels)].filter(Boolean)
+}
+
 export function useJiraIssueWorkspaceActions({
   displayed,
   titleDraft,
   labelsDraft,
+  pendingField,
   setTitleDraft,
+  setLabelsDraft,
   mutateIssue
 }: {
   displayed: JiraIssue | null
   titleDraft: string
   labelsDraft: string
+  pendingField: string | null
   setTitleDraft: (value: string) => void
+  setLabelsDraft: (value: string) => void
   mutateIssue: (
     field: string,
     updates: JiraIssueUpdate,
     optimistic?: Partial<JiraIssue>
   ) => Promise<JiraMutationResult>
 }) {
+  // The labels as last filled in, so a label a teammate adds later never counts as removed here.
+  const [labelsSource, setLabelsSource] = useState('')
+  if (
+    labelsSource !== labelsDraft &&
+    labelsDraft === displayed?.labels.join(', ') &&
+    pendingField !== 'labels'
+  ) {
+    setLabelsSource(labelsDraft)
+  }
+
   const handleSaveTitle = useCallback(() => {
     if (!displayed) {
       return
@@ -54,12 +73,17 @@ export function useJiraIssueWorkspaceActions({
     if (!displayed) {
       return
     }
-    const labels = labelsDraft
-      .split(',')
-      .map((label) => label.trim())
-      .filter(Boolean)
-    void mutateIssue('labels', { labels }, { labels })
-  }, [displayed, labelsDraft, mutateIssue])
+    const typed = parseJiraLabels(labelsDraft)
+    const filled = parseJiraLabels(labelsSource)
+    const add = typed.filter((label) => !filled.includes(label))
+    const remove = filled.filter((label) => !typed.includes(label))
+    const kept = displayed.labels.filter((label) => !remove.includes(label))
+    const labels = [...new Set([...kept, ...add])]
+    setLabelsDraft(labels.join(', '))
+    if (add.length > 0 || remove.length > 0) {
+      void mutateIssue('labels', { labels, labelOperations: { add, remove } }, { labels })
+    }
+  }, [displayed, labelsDraft, labelsSource, mutateIssue, setLabelsDraft])
 
   const actionItems = useMemo(
     () => (displayed ? getJiraIssueWorkspaceActions(displayed) : []),

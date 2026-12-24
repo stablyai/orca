@@ -181,7 +181,9 @@ export default function JiraIssueWorkspace({
     displayed,
     titleDraft,
     labelsDraft,
+    pendingField,
     setTitleDraft,
+    setLabelsDraft,
     mutateIssue
   })
 
