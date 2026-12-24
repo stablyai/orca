@@ -103,7 +103,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       inputRef: textareaRef,
       scopeKey: draftScopeKey
     })
-    const { cancelPendingSends, trackPendingSend } = useNativeChatSendLifecycle(
+    const sendLifecycle = useNativeChatSendLifecycle(
       terminalTabId,
       targetPtyId,
       onOptimisticSendCanceled,
@@ -260,7 +260,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...ptyCommandTarget,
       ...sessionOptions.ptyCommandRouting,
       answerCommandLocally,
-      trackPendingSend,
+      trackPendingSend: sendLifecycle.trackPendingSend,
       ...draftEdits,
       clearImageAttachments,
       setNotice
@@ -332,9 +332,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         submission: { ...submission, goalActive: goalMode.active }
       })
 
-    const interrupt = useNativeChatComposerInterrupt({
+    const { interrupt, handleEscape } = useNativeChatComposerInterrupt(draftScopeKey, draft, {
+      ...sendLifecycle,
       inert: inputOwnedByCard,
-      cancelPendingSends,
       isWorking,
       onStop,
       resolveTarget
@@ -361,7 +361,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
           ? chooseEditItem
           : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
-      interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
+      interrupt: editSession?.cancel ?? (escapeStops ? handleEscape : undefined),
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
