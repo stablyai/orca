@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMoveRepoPaths } from '../../../../shared/wsl-move/wsl-move-repo-folders'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
@@ -129,13 +130,17 @@ export function useWslMoveMovableCount(distro: string): number {
   const environments = useAppStoreKey('runtimeEnvironments')
   const legacyIds = useAppStoreKey('settings', (settings) => settings?.wslDriveLegacyGitRepoIds)
   const paths = useMemo(() => wslMoveLocalProjectPaths({ repos, folders }), [repos, folders])
-  const letters = useMemo(
-    () =>
-      [...new Set(paths.map(wslMappedDriveLetterOf))].filter(
-        (letter): letter is string => letter !== null
-      ),
-    [paths]
-  )
+  // Every folder a project names: one on a drive that maps into the distro doesn't keep it here.
+  const letters = useMemo(() => {
+    const local = repos.filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+    return [
+      ...new Set(
+        [...paths, ...local.flatMap((repo) => wslMoveRepoPaths(repo))].flatMap(
+          (path) => wslMappedDriveLetterOf(path) ?? []
+        )
+      )
+    ]
+  }, [paths, repos])
   const shares = useWslMappedDriveShares(letters)
   return useMemo(() => {
     const key = wslMoveOrchestratorDistroKey(distro)

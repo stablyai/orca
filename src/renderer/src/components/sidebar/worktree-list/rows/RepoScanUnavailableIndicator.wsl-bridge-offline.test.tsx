@@ -111,6 +111,45 @@ describe('a leftover bridge project', () => {
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
   })
 
+  it('sends a project the move refuses to the reason, never to Move', async () => {
+    renderRepo({
+      offline: true,
+      wsl1: false,
+      headerRepo: { ...repo, importedExternalWorktreePaths: ['C:\\trees\\proj'] }
+    })
+    await openMenu()
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
+    fireEvent.click(await screen.findByRole('menuitem', { name: /why it can’t move/ }))
+    expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
+  })
+
+  it('never offers Move once its folder is a project of its own on the host', async () => {
+    renderRepo({
+      offline: true,
+      wsl1: false,
+      repos: [
+        repo,
+        { ...repo, id: 'on-host', path: '/home/me/proj', executionHostId: 'runtime:wsl%3Aubuntu' }
+      ]
+    })
+    act(() =>
+      useAppStore.setState({
+        runtimeEnvironments: [
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields that make it Ubuntu's host.
+          {
+            id: 'wsl:ubuntu',
+            name: 'Ubuntu',
+            orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' }
+          } as never
+        ]
+      })
+    )
+    await openMenu()
+    expect(await screen.findByRole('menuitem', { name: /why it can’t move/ })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+  })
+
   it('shows a mapped-drive bridge project offline too, by the share main says its letter maps to', async () => {
     renderRepo({ offline: false, path: 'W:\\proj', wsl1: false })
     await act(async () => {})

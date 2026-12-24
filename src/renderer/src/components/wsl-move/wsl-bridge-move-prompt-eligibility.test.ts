@@ -105,6 +105,16 @@ describe('wslBridgeMovePrompts', () => {
     ).toEqual([])
   })
 
+  it('stays hidden when the only project left has folders outside the distro', () => {
+    const repos = [
+      {
+        ...repo('r1', '\\\\wsl.localhost\\Ubuntu\\home\\u\\a'),
+        importedExternalWorktreePaths: ['C:\\trees\\a']
+      }
+    ]
+    expect(wslBridgeMovePrompts(input({ repos, folders: [] }))).toEqual([])
+  })
+
   it('stays hidden with no bridge projects', () => {
     expect(wslBridgeMovePrompts(input({ repos: [], folders: [] }))).toEqual([])
   })

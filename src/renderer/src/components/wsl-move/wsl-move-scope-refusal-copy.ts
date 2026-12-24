@@ -70,3 +70,8 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
 export function wslMoveRefusalRepairable(reason: string): boolean {
   return reason === 'windows-git-worktrees'
 }
+
+/** Opens the move dialog where Move would, for a project its "Not moving" list explains. */
+export function wslMoveSeeWhyNotLabel(t: Translate = translate): string {
+  return t('wslMove.entry.seeWhyNot', 'See why it can’t move…')
+}

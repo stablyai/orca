@@ -39,6 +39,7 @@ import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMoveOutsideWorkspaceBlockers } from './wsl-move-outside-workspaces'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
@@ -160,7 +161,15 @@ export function exportWslMoveManifest(
     request.destinationEnvironmentId,
     { daemonHistoryLeaf: request.daemonHistoryLeaf, digests: request.scrollbackDigests }
   )
-  blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
+  blockers.push(
+    ...inspection.blockedSessionItems,
+    ...inspection.leftBehindItems,
+    ...wslMoveOutsideWorkspaceBlockers(
+      inspection.payload.workspaceSession,
+      request.distro,
+      request.mappedDrives
+    )
+  )
   const inFlight = inspection.inFlightAutomations
   const counts = {
     ...inspection.blockedCounts,

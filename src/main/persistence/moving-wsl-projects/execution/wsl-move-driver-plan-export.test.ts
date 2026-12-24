@@ -215,6 +215,44 @@ describe('a planned move whose saved state can not all be exported', () => {
     })
   })
 
+  it('leaves a project with open tabs in a workspace outside the distro, and says which', async () => {
+    const { state, run } = setup(['a', 'b'])
+    const openTab = (worktreeId: string): PersistedState['workspaceSession']['tabsByWorktree'] => ({
+      [worktreeId]: [
+        {
+          id: `tab-${worktreeId}`,
+          ptyId: null,
+          worktreeId,
+          title: 'Terminal',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
+    })
+    state.workspaceSession.tabsByWorktree = {
+      ...openTab(`a::${root('a')}`),
+      ...openTab('b::C:\\trees\\b-wt')
+    }
+    expect(await run()).toMatchObject({
+      plan: {
+        repoIds: ['a'],
+        refused: [
+          {
+            kind: 'repo',
+            id: 'b',
+            reason: 'saved-state-blocked',
+            details: [
+              "The workspace at C:\\trees\\b-wt is outside Ubuntu, so its tabs and chats can't move."
+            ],
+            hostPath: '/home/dev/b'
+          }
+        ]
+      }
+    })
+  })
+
   it('still moves two projects an automation ran in, beside a blocked one', async () => {
     const { state, run } = setup(['a', 'bad', 'b'])
     state.automations = [automation('nightly', 'a'), automation('broken', 'bad', false)]

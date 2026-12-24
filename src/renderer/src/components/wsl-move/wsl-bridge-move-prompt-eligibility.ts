@@ -13,6 +13,10 @@ import {
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 import {
+  wslMoveOutsideFolders,
+  type WslMoveRepoFolderFields
+} from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import {
   toWslDistroUncPath,
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
@@ -31,7 +35,8 @@ export type WslBridgeMovePromptInput = {
   /** Main's per-distro records arrived; until then a "Not now" may not be read yet. */
   recordsLoaded: boolean
   records: Readonly<Record<string, WslMoveOrchestratorRecord>>
-  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+  repos: readonly (Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> &
+    WslMoveRepoFolderFields)[]
   folders: readonly Pick<
     FolderWorkspace,
     'id' | 'folderPath' | 'connectionId' | 'executionHostId'
@@ -107,7 +112,8 @@ export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string)
 /**
  * The distro's bridge projects a move would take. Like the planner, it leaves out a repo whose
  * folder is already a different project on the distro's host (`hostIds`, as this window lists that
- * host's rows) or that another project of the move names first: the move never takes those.
+ * host's rows), that another project of the move names first, or that has folders outside the
+ * distro: the move never takes those.
  */
 export function wslBridgeMovableProjectCount(
   bridgeCatalog: WslBridgeCatalog,
@@ -150,6 +156,15 @@ export function wslBridgeMovableProjectCount(
         !heldIds.has(id)
     )
   )
+  for (const repo of bridgeCatalog.repos) {
+    if (
+      movable.has(repo.id) &&
+      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+      wslMoveOutsideFolders(repo, distro, mappedDrives)
+    ) {
+      movable.delete(repo.id)
+    }
+  }
   const conflicts = wslMoveHostPathConflicts(
     catalog.repos.filter(
       (repo) => movable.has(repo.id) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
