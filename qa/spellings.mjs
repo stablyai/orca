@@ -1,18 +1,22 @@
 // a project inside the distro with worktrees on C:, over restarts and a move: is each worktree kept under one name?
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 const { step, log, js, guest } = q, C = 'C:\\trees8', L = '/mnt/c/trees8'
-const state = () => js(`const s=g();const K=o=>Object.entries(o||{}).filter(([k,v])=>/trees8/.test(k)&&(Array.isArray(v)?v.length:v)).map(([k,v])=>[k.replace(/^.*?::/,''),Array.isArray(v)?v.map(t=>(t.contentType||t.type||'tab')+':'+String(t.label||t.title||t.relativePath||'').slice(0,24)):1]);return {active:s.activeWorktreeId?.replace(/^.*?::/,''),listed:Object.values(s.worktreesByRepo).flat().filter(w=>/trees8/.test(w.path)).map(w=>[w.path,w.displayName]),unified:K(s.unifiedTabsByWorktree),terminals:K(s.tabsByWorktree),browsers:K(s.browserTabsByWorktree),files:(s.openFiles||[]).filter(f=>/trees8/.test(f.filePath)).map(f=>[f.worktreeId.replace(/^.*?::/,''),f.filePath]),drafts:Object.entries(s.editorDrafts||{}).filter(([k])=>/trees8/.test(decodeURIComponent(k))).map(([k,v])=>[decodeURIComponent(k).slice(-40),String(v).slice(0,40)])}`)
-const show = (t) => step(t, async () => { const a = await state(); return typeof a === 'string' ? a : '\n' + Object.entries(a).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`).join('\n') }, 5000)
-function saved(tag) { // how often each name is in the saved state
-  const o = []; const walk = (d) => { for (const n of readdirSync(d)) { const f = join(d, n); let s; try { s = statSync(f) } catch { continue } if (s.isDirectory()) { if (!/cache|gpu|blob|local storage|indexeddb|logs/i.test(n)) walk(f) } else if (/\.json$/.test(n) && s.size < 3e7) { const t = readFileSync(f, 'utf8'); const b = t.split('::C:\\\\trees8').length - 1, w = t.split('::C:/trees8').length - 1; if (b + w) o.push(`${n}: C:\\=${b} C:/=${w}`) } } }
-  walk(join(q.tmp, `ud-${tag}`)); return 'SAVED NAMES ' + (o.join(' ; ') || 'none')
+export const state = () => js(`const s=g();const K=o=>Object.entries(o||{}).filter(([k,v])=>/trees8/.test(k)&&(Array.isArray(v)?v.length:v)).map(([k,v])=>[k.replace(/^.*?::/,''),Array.isArray(v)?v.map(t=>(t.contentType||t.type||'tab')+':'+String(t.label||t.title||t.relativePath||'').slice(0,24)):1]);return {active:s.activeWorktreeId?.replace(/^.*?::/,''),listed:Object.values(s.worktreesByRepo).flat().filter(w=>/trees8/.test(w.path)).map(w=>[w.path,w.displayName]),unified:K(s.unifiedTabsByWorktree),terminals:K(s.tabsByWorktree),browsers:K(s.browserTabsByWorktree),files:(s.openFiles||[]).filter(f=>/trees8/.test(f.filePath)).map(f=>[f.worktreeId.replace(/^.*?::/,''),f.filePath]),drafts:Object.entries(s.editorDrafts||{}).filter(([k])=>/trees8/.test(decodeURIComponent(k))).map(([k,v])=>[decodeURIComponent(k).slice(-40),String(v).slice(0,40)])}`)
+export const show = (t) => step(t, async () => { const a = await state(); return typeof a === 'string' ? a : '\n' + Object.entries(a).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`).join('\n') }, 5000)
+export function saved(tag) { // how often each name is in each saved file (raw bytes, so old pages count too)
+  const o = []; for (const f of q.stateFiles(tag)) { let t; try { t = readFileSync(f, 'latin1') } catch { continue } const b = t.split('::C:\\\\trees8').length - 1, w = t.split('::C:/trees8').length - 1; if (b + w) o.push(`${f.split(/[\\/]/).slice(-2).join('/')}: C:\\=${b} C:/=${w}`) }
+  return 'SAVED NAMES ' + (o.join(' ; ') || 'none') + '\n' + rows(tag)
 }
-const select = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p.replace(/\\\\/g,'/').toLowerCase());if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(7000);return w.id`, { p })
-const key = async (name, vk) => js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);if(!t)return 'no terminal';t.focus();t.dispatchEvent(new KeyboardEvent('keydown',{key:A.name,code:A.name,keyCode:A.vk,which:A.vk,bubbles:true,cancelable:true}));await zz(1200);return 'sent'`, { name, vk })
-const stop = () => step('kill the app after 6 s (an unsaved edit makes quitting ask)', async () => { await q.sleep(6000); return (await q.killApp()).slice(0, 60) })
+export function rows(tag) { // the live database rows
+  const o = []; for (const f of q.stateFiles(tag).filter((f) => /\.(sqlite|db)$/.test(f))) { try { const db = new DatabaseSync(f, { readOnly: true }); for (const { name } of db.prepare("select name from sqlite_master where type='table'").all()) { const n = { b: 0, w: 0, d: 0 }; for (const r of db.prepare(`select * from "${name}"`).iterate()) { const t = Object.values(r).map((v) => v instanceof Uint8Array ? Buffer.from(v).toString('utf8') : String(v)).join('|'); n.b += t.split(/::C:\\+trees/).length - 1; n.w += t.split('::C:/trees').length - 1; n.d += t.split('DRAFT-').length - 1 } if (n.b + n.w + n.d) o.push(`  ${f.split(/[\\/]/).pop()}.${name}: C:\\ ${n.b}, C:/ ${n.w}, drafts ${n.d}`) } db.close() } catch (e) { o.push(`  ${f.split(/[\\/]/).pop()}: ${String(e).slice(0, 90)}`) } }
+  return o.join('\n')
+}
+export const select = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p.replace(/\\\\/g,'/').toLowerCase());if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(7000);return w.id`, { p })
+export const key = async (name, vk) => js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);if(!t)return 'no terminal';t.focus();t.dispatchEvent(new KeyboardEvent('keydown',{key:A.name,code:A.name,keyCode:A.vk,which:A.vk,bubbles:true,cancelable:true}));await zz(1200);return 'sent'`, { name, vk })
+export const stop = () => step('kill the app after 6 s (an unsaved edit makes quitting ask)', async () => { await q.sleep(6000); return (await q.killApp()).slice(0, 60) })
 export async function run({ tag = 'sp', w = 'w8', restarts = 2 } = {}) {
   app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'trees8', 'wtapp wtgit', ''))
   await step('start app', () => q.startApp(tag)); await step('settings', q.basics)

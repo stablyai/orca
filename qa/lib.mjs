@@ -1,9 +1,10 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 export const here = dirname(fileURLToPath(import.meta.url))
-export const root = process.env.GITHUB_WORKSPACE
+export let root = process.env.GITHUB_WORKSPACE
+export const setRoot = (r) => { root = r }
 export const tmp = process.env.RUNNER_TEMP
 export const out = process.env.QA_OUT
 mkdirSync(out, { recursive: true })
@@ -132,3 +133,7 @@ export async function projects(P) { const o = {}; for (const [n, path, kind, cha
 export const basics = () => js("await g().updateSettings({experimentalWslHosts:false,checkAgentCliUpdates:false,agentCliUpdateMode:'off'});await zz(1000);[...document.querySelectorAll('button')].find(b=>/^Got it$/.test(b.innerText))?.click();return 'ok'")
 export async function type(text) { const s = await page(); await s.send('Input.insertText', { text }); s.close(); await sleep(1500); return 'typed' }
 export async function ctrl(key, vk) { const s = await page(); for (const type of ['rawKeyDown', 'keyUp']) await s.send('Input.dispatchKeyEvent', { type, key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: vk, modifiers: 2 }); s.close() }
+
+/** dev builds keep their state under the test home, whatever --user-data-dir says */
+export const dataDir = (tag) => join(tmp, `home-${tag}`, 'AppData', 'Roaming')
+export function stateFiles(tag) { const o = []; const walk = (d) => { let l; try { l = readdirSync(d, { withFileTypes: true }) } catch { return } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) { if (!/cache|gpu|blob|indexeddb|^logs$|crashpad/i.test(e.name)) walk(f) } else if (/\.(json|jsonl|sqlite|db)$|-wal$|history/i.test(e.name)) o.push(f) } }; walk(dataDir(tag)); return o }

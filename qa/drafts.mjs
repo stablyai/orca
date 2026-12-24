@@ -1,13 +1,14 @@
 // is an unsaved edit still there after a move: main checkout in the distro, and worktrees on C: with and without a new name
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 const { step, log, js, guest } = q
 const norm = (p) => p.replace(/\\/g, '/').toLowerCase()
-function saved(tag, re = /DRAFT-\w+/g) { // where each unsaved text sits in the saved state
-  const o = [], walk = (d) => { for (const n of readdirSync(d)) { const f = join(d, n); let s; try { s = statSync(f) } catch { continue } if (s.isDirectory()) { if (!/cache|gpu|blob|indexeddb|logs/i.test(n)) walk(f) } else if (s.size < 4e7) { const t = readFileSync(f, 'latin1'); const h = [...new Set(t.match(re) || [])]; if (h.length) { o.push(`${f.slice(-60)}: ${h}`); if (/\.json$/.test(n)) { try { const find = (v, p) => { if (typeof v === 'string') { if (/DRAFT-/.test(v)) o.push('   ' + p.join(' > ').slice(0, 260)) } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) find(x, [...p, k + (x?.filePath ? `(${x.filePath})` : '')]) }; find(JSON.parse(readFileSync(f, 'utf8')), []) } catch {} } } } } }
-  walk(join(q.tmp, `ud-${tag}`)); return 'SAVED DRAFTS\n' + (o.join('\n') || 'none')
+function saved(tag) { // where each unsaved text sits in the saved state
+  const o = []; for (const f of q.stateFiles(tag)) { let t; try { t = readFileSync(f, 'latin1') } catch { continue } const h = [...new Set(t.match(/DRAFT-\w+/g) || [])]; if (h.length) o.push(`${f.split(/[\\/]/).slice(-2).join('/')} (raw): ${h}`) }
+  for (const f of q.stateFiles(tag).filter((f) => /\.(sqlite|db)$/.test(f))) try { const db = new DatabaseSync(f, { readOnly: true }); for (const { name } of db.prepare("select name from sqlite_master where type='table'").all()) for (const r of db.prepare(`select * from "${name}"`).iterate()) for (const [k, v] of Object.entries(r)) { const t = v instanceof Uint8Array ? Buffer.from(v).toString('utf8') : String(v); if (!t.includes('DRAFT-')) continue; const find = (x, p) => { if (typeof x === 'string') { if (x.includes('DRAFT-')) o.push(`${name}.${k} > ${p.join(' > ').slice(-330)}`) } else if (x && typeof x === 'object') for (const [a, b] of Object.entries(x)) find(b, [...p, a + (b?.filePath ? `(${b.filePath})` : '')]) }; const id = Object.values(r).filter((y) => typeof y === 'string' && y.length < 120).join(','); try { find(JSON.parse(t), [id]) } catch { o.push(`${name}.${k} [${id}] text: ${t.match(/.{0,150}DRAFT-\w+/s)?.[0]}`) } } db.close() } catch (e) { o.push(String(e).slice(0, 120)) }
+  return 'SAVED DRAFTS\n' + (o.join('\n') || 'none')
 }
 const drafts = () => js(`return {drafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).slice(-70),String(v).slice(0,40)]),open:(g().openFiles||[]).map(f=>[f.filePath,f.isDirty,f.worktreeId.replace(/^.*?::/,'')])}`)
 const openIt = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p);if(!w)return 'NO WORKSPACE';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(7000);const t=(g().unifiedTabsByWorktree[w.id]||[]).find(t=>t.contentType==='editor');return {id:w.id,path:w.path,tab:t?.label,tabId:t?.id}`, { p: norm(p) })
