@@ -355,7 +355,11 @@ function quiesce(
         proveWslMoveTerminalsExited(
           {
             listSessions: async () => running,
-            countFallbackSessions: () => 0,
+            listFallbackSessions: async () => [],
+            savedFolders: async () => ({ folders: [], complete: true }),
+            findUnlistedDaemon: async () => null,
+            folderPath: () => null,
+            terminalName: () => null,
             isScopeFenced: () => true
           },
           scope

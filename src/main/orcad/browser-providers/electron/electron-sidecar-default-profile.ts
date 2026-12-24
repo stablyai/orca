@@ -1,11 +1,10 @@
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { BrowserError } from '../../../browser/browser-error'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type SidecarRequest = (m: RuntimeMetadata, method: string, params: unknown) => Promise<unknown>
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const readDefaultId = (r: unknown): string | null => {
-  const v = isObj(r) ? r.defaultProfileId : null
+  const v = isPlainRecord(r) ? r.defaultProfileId : null
   return typeof v === 'string' && v.length > 0 && v !== 'default' ? v : null
 }
 
@@ -54,7 +53,7 @@ export class ElectronSidecarDefaultProfileCache {
         this.value = clean && setDefaultSeq === this.setDefaultSeq ? readDefaultId(res) : undefined
       } else if (method === 'browserProfileList' && clean) {
         this.value = readDefaultId(res)
-      } else if (isDelete && isObj(res) && res.deleted === true) {
+      } else if (isDelete && isPlainRecord(res) && res.deleted === true) {
         this.invalidate()
       }
       return res

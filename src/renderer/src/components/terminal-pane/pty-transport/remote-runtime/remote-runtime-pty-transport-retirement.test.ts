@@ -1,7 +1,10 @@
 import { getEventListeners } from 'node:events'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
+import {
+  createRemoteRuntimeTransportMocks,
+  readyHostSessionInventoryResponse
+} from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({ tabsByWorktree: {} }) } }))
@@ -157,6 +160,78 @@ it('still lets a newer open wake the host after the create it replaced fails', a
   answers['terminal.resolvePane']!.resolve(fail('terminal_not_found'))
   await vi.waitFor(() => expect(calls.length).toBeGreaterThan(2))
   expect(calls.slice(2).filter(([, wakes]) => !wakes)).toEqual([])
+})
+
+it.each([
+  ['', 0],
+  [' after a failed exit check', 1]
+])('ends a pane whose terminal exited on a shared channel%s', async (_when, failures) => {
+  let failuresLeft = failures
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  const answer = bridge.runtimeCall.getMockImplementation()!
+  const exited = { handle: 'terminal-1', connected: false, verdict: 'exited' }
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    if (request.method === 'session.tabs.list') {
+      return readyHostSessionInventoryResponse('terminal-1')
+    }
+    if (request.method === 'terminal.show' && failuresLeft-- > 0) {
+      return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
+    }
+    return request.method === 'terminal.show'
+      ? { ok: true, result: { terminal: exited } }
+      : answer(request)
+  })
+  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
+  const { streamId } = bridge.latestSubscribePayload()
+  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+  bridge.emitSnapshot(streamId, 'prompt$ ')
+  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+  callbacks?.onResponse({
+    ok: true,
+    result: { type: 'end', streamId, verdict: 'exited', closedChannel: true }
+  })
+  await vi.waitFor(() => expect(transport.getPtyId()).toBeNull())
+  expect(bridge.subscribeFrameCount()).toBe(1)
+})
+
+it('marks an exit check it repeats after the pane is live again as its own', async () => {
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  const answer = bridge.runtimeCall.getMockImplementation()!
+  const checksWhileLive: unknown[] = []
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    if (request.method === 'session.tabs.list') {
+      return readyHostSessionInventoryResponse('terminal-1')
+    }
+    if (request.method !== 'terminal.show') {
+      return answer(request)
+    }
+    if (transport.isConnected()) {
+      checksWhileLive.push(request)
+    }
+    return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
+  })
+  const subscribed = async (count: number): Promise<number> => {
+    await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(count), 5_000)
+    const { streamId } = bridge.latestSubscribePayload()
+    callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+    bridge.emitSnapshot(streamId, 'prompt$ ')
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+    return streamId
+  }
+  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+  const streamId = await subscribed(1)
+  callbacks?.onResponse({
+    ok: true,
+    result: { type: 'error', streamId, message: 'no_connected_pty' }
+  })
+  await subscribed(2)
+
+  await vi.waitFor(() => expect(checksWhileLive).not.toEqual([]), 5_000)
+  expect(checksWhileLive[0]).toMatchObject({ background: true })
 })
 
 it.each([

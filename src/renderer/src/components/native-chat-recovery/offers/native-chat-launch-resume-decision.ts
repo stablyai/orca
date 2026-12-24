@@ -35,9 +35,3 @@ export function useNativeChatLaunchResumePending(): boolean {
   )
   return !launchDecided && autoResume !== false
 }
-
-/** @internal - tests need a clean module between cases. */
-export function _resetNativeChatLaunchResumeDecision(): void {
-  decided = false
-  listeners.clear()
-}

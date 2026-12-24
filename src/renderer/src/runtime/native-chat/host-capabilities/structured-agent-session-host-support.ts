@@ -6,7 +6,6 @@ import {
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
@@ -121,15 +120,6 @@ export function supportsStructuredAgentSessionItemDetail(
   target: RuntimeClientTarget
 ): Promise<boolean> {
   return structuredAgentSessionHostSupports(target, AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY)
-}
-
-export function supportsStructuredAgentSessionRegenerateName(
-  target: RuntimeClientTarget
-): Promise<boolean> {
-  return structuredAgentSessionHostSupports(
-    target,
-    STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY
-  )
 }
 
 /** Whether the owning host saves a chat's rename; an unproven host keeps it on the tab. */

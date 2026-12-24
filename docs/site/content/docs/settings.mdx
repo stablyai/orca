@@ -1,6 +1,7 @@
 ---
 title: Settings reference
 description: 'Complete reference to every Orca Settings pane: updates, appearance, chat, terminal, agents, MCP servers, browser, voice, SSH, plugins, and shortcuts.'
+keywords: ['settings', 'preferences', 'keyboard shortcuts', 'keybindings', 'theme', 'appearance']
 ---
 
 Settings are grouped into panes. Everything here is searchable with `Cmd-,` then typing a keyword. Feature pages in these docs link directly to the relevant pane.
@@ -9,7 +10,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 
 Orca keeps your portable preferences in `~/.orca/settings.json`: theme, language, fonts, terminal, editor, diff, tab, confirmation, and chat options. Put the file in your dotfiles or sync it to use the same preferences on every computer.
 
-This is rolling out gradually. If **Settings → General** has no **Settings file** row, your copy of Orca doesn't use the file yet.
+This is rolling out gradually. If **Settings → General** doesn't show `settings.json` at the bottom, your copy of Orca doesn't use the file yet.
 
 ```json
 {
@@ -24,7 +25,7 @@ This is rolling out gradually. If **Settings → General** has no **Settings fil
 - **A missing line means Orca's default.** Orca creates the file the first time a preference differs from its default.
 - **Existing preferences move over by themselves.** When a file is already there, its values win and Orca adds the preferences it lacks.
 - **Symlinks work.** Orca saves through the link and keeps it.
-- **Problems never lose settings.** If the file is empty, has a mistake or is read-only, Orca keeps your last preferences on this computer and saves new changes to the file once it can. **Settings → General → Settings file** shows what is wrong.
+- **Problems never lose settings.** If the file is empty, has a mistake or is read-only, Orca keeps your last preferences on this computer and saves new changes to the file once it can. The `settings.json` footer at the bottom of **Settings → General** shows what is wrong.
 - **Some settings stay on this computer**: accounts, secrets, folders, commands, environment variables, permissions, and experimental features. Orca ignores them in the file.
 
 Keyboard shortcuts live beside it in `~/.orca/keybindings.json`.
@@ -57,6 +58,7 @@ If you go back to an Orca version without the settings file, it starts from your
 
 ## Appearance
 
+- **Sidebar sections** — show or hide Projects, Bots, and Threads. Threads is experimental and off by default; at least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - Font family for UI; editor font is opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
 - Editor minimap toggle.
