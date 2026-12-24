@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { openBotGroupLink } from './bot-group-link-open'
+import { setBotHostListing } from './bot-catalog-snapshot'
+import { publishBotGroups } from './bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from './bot-group-list'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 
@@ -53,17 +55,6 @@ vi.mock('@/store', () => ({
 vi.mock('./workspace/activation/worktree-activation', () => ({
   activateAndRevealFolderWorkspaceWithOutcome: activate
 }))
-vi.mock('./bot-hosts', () => {
-  const host = { hostId: 'local', target: { kind: 'local' } }
-  return {
-    botTarget: () => host.target,
-    botHostTarget: () => host.target,
-    callBotRpc: vi.fn(),
-    forEachBotHost: async (fn: (listed: typeof host) => unknown) => [
-      { host, value: await fn(host) }
-    ]
-  }
-})
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: groupList.read }))
 vi.mock('@/runtime/rpc/targets/runtime-client-target', () => ({
   runtimeTargetEnvironmentId: () => undefined
@@ -128,6 +119,28 @@ it('opens a group whose first listing was superseded by a newer read', async () 
   await opening
   expect(activate).toHaveBeenCalledWith('created-workspace', {
     executionHostId: 'local',
+    revealInSidebar: false
+  })
+})
+
+it('opens a group last listed by a paired server that is now disconnected', async () => {
+  setBotHostListing({
+    hosts: [
+      { hostId: 'local', state: 'live' },
+      { hostId: 'runtime:server', state: 'offline' }
+    ],
+    updateNeeded: []
+  })
+  publishBotGroups(
+    [{ ...group, id: 'away', folderWorkspaceId: 'away-workspace' }],
+    'runtime:server'
+  )
+  const opening = openBotGroupLink('away', undefined)
+  await vi.waitFor(() => expect(workspaceRead.read).toHaveBeenCalled())
+  workspaceRead.finish()
+  await opening
+  expect(activate).toHaveBeenCalledWith('away-workspace', {
+    executionHostId: 'runtime:server',
     revealInSidebar: false
   })
 })

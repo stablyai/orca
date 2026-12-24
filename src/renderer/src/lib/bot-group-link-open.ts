@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { translate } from '@/i18n/i18n'
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from './bot-group-catalog'
-import { readBotGroupsOnHost } from './bot-group-catalog-snapshot'
+import { readBotGroups } from './bot-group-catalog-snapshot'
 import { readBotGroupsForOpen } from './bot-group-list'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { forEachBotHost } from './bot-hosts'
@@ -53,17 +53,9 @@ async function findLinkedGroup(
   groupId: string,
   signal: AbortSignal
 ): Promise<BotGroup | undefined> {
-  // Each host's current listing, not the cache after a refresh: a read superseded mid-flight
-  // publishes nothing, so an empty cache would report a group that exists as missing.
-  const listings = await forEachBotHost(
-    async ({ hostId }) =>
-      (await readBotGroupsForOpen(hostId, signal)) ?? readBotGroupsOnHost(hostId)
-  )
-  for (const { value } of listings) {
-    const group = value?.find((listed) => listed.id === groupId)
-    if (group) {
-      return group
-    }
-  }
-  return undefined
+  // Waits for each connected host's current listing: a read superseded mid-flight publishes
+  // nothing, so looking right after a refresh would report a group that exists as missing.
+  await forEachBotHost(({ hostId }) => readBotGroupsForOpen(hostId, signal))
+  // Every listed host's groups, a disconnected server's last listing included.
+  return readBotGroups().find((listed) => listed.id === groupId)
 }
