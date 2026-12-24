@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,13 +11,16 @@ import { formatGitHistoryTimestamp } from '@/components/right-sidebar/source-con
 import type { useGitHistoryCommitActions } from '@/components/right-sidebar/source-control/sync/use-git-history-commit-actions'
 import type { GitHistoryItem } from '../../../../../shared/git/history/git-history-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 
 export function GitGraphDetails({
   item,
+  commitActions,
   actions,
   onParent
 }: {
   item: GitHistoryItem
+  commitActions?: ReactNode
   actions: ReturnType<typeof useGitHistoryCommitActions>
   onParent: (id: string) => void
 }) {
@@ -35,7 +39,7 @@ export function GitGraphDetails({
       })
       .catch((cause) => {
         if (live) {
-          setFiles({ status: 'error', error: String(cause) })
+          setFiles({ status: 'error', error: readGitCommandFailureMessage(cause) ?? String(cause) })
         }
       })
     return () => {
@@ -49,6 +53,7 @@ export function GitGraphDetails({
     <div>
       <div className="space-y-3 p-4">
         <h2 className="break-words text-sm font-semibold">{item.subject}</h2>
+        {commitActions}
         {body && <p className="whitespace-pre-wrap break-words text-xs">{body}</p>}
         <div className="text-xs text-muted-foreground">
           <div>
@@ -90,7 +95,6 @@ export function GitGraphDetails({
       <GitHistoryCommitFiles
         state={files}
         onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
-        onOpenAll={() => void actions.openHistoryCommitDiff(item)}
       />
     </div>
   )

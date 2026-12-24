@@ -3,7 +3,7 @@ import {
   PAIRED_TERMINAL_TAB_CLOSE_INTENT_MAX_AGE_MS,
   pairedTerminalTabCloseIntentKey,
   type PairedTerminalTabCloseIntent
-} from '../../../../../shared/workspace-layout/paired-terminal-tab-close-intent'
+} from '../../../../../shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
 import {
   appendEnvironmentCloseIntents,
   removeEnvironmentCloseIntents,
@@ -45,14 +45,14 @@ export function clearPairedTerminalTabCloseIntents(
   })
 }
 
-/** Only the closes owed to a server the catalog still lists; the rest can never be sent. */
+/** Only the closes owed to a host still known (`knownRuntimeHostIds`); the rest can never be sent.
+ *  Unknown (null) keeps them all. */
 export function retainPairedTerminalTabCloseIntentsForCatalog(
   intents: PairedTerminalTabCloseIntentsByEnvironment,
-  catalog: { hydrated: boolean; environmentIds: readonly string[] }
+  known: ReadonlySet<string> | null
 ): PairedTerminalTabCloseIntentsByEnvironment {
-  if (!catalog.hydrated) {
+  if (!known) {
     return intents
   }
-  const listed = new Set(catalog.environmentIds)
-  return Object.fromEntries(Object.entries(intents).filter(([id]) => listed.has(id)))
+  return Object.fromEntries(Object.entries(intents).filter(([id]) => known.has(id)))
 }

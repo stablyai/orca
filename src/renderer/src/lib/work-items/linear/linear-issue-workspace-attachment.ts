@@ -1,3 +1,4 @@
+import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -45,7 +46,7 @@ function scopeMatchScore(args: {
   )
 }
 
-function findScopedAttachment(
+export function findScopedLinearAttachment(
   candidates: readonly Worktree[],
   issue: LinearIssueAttachmentRef
 ): Worktree | null {
@@ -83,25 +84,32 @@ function findScopedAttachment(
   return best
 }
 
+export function linearIssueWorkspaceCandidates(
+  worktrees: readonly Worktree[],
+  issueIdentifier: string
+): Worktree[] {
+  const identifier = normalizeLinearIdentifier(issueIdentifier)
+  if (!identifier) {
+    return []
+  }
+  return worktrees.filter(
+    (worktree) =>
+      !worktree.isArchived &&
+      !isWorktreeRetiredByRemoval(worktree) &&
+      getWorkspaceAttachments(worktree).some(
+        (item) =>
+          item.provider === 'linear' &&
+          normalizeLinearIdentifier(item.identifier ?? item.linearIdentifier) === identifier
+      )
+  )
+}
+
 export function findLinearIssueWorkspaceAttachment(
   worktrees: readonly Worktree[],
   issue: LinearIssueAttachmentRef
 ): Worktree | null {
-  const identifier = normalizeLinearIdentifier(issue.identifier)
-  if (!identifier) {
-    return null
-  }
-
-  return findScopedAttachment(
-    worktrees.filter(
-      (worktree) =>
-        !worktree.isArchived &&
-        getWorkspaceAttachments(worktree).some(
-          (item) =>
-            item.provider === 'linear' &&
-            normalizeLinearIdentifier(item.identifier ?? item.linearIdentifier) === identifier
-        )
-    ),
+  return findScopedLinearAttachment(
+    linearIssueWorkspaceCandidates(worktrees, issue.identifier),
     issue
   )
 }
@@ -112,7 +120,7 @@ export function buildLinearIssueWorkspaceAttachmentIndex(
 ): LinearIssueWorkspaceAttachmentIndex {
   const index = new Map<string, Worktree[]>()
   for (const worktree of worktrees) {
-    if (worktree.isArchived) {
+    if (worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
       continue
     }
     const identifiers = new Set(
@@ -144,5 +152,5 @@ export function findLinearIssueWorkspaceAttachmentInIndex(
     return null
   }
   const candidates = index.get(identifier)
-  return candidates ? findScopedAttachment(candidates, issue) : null
+  return candidates ? findScopedLinearAttachment(candidates, issue) : null
 }

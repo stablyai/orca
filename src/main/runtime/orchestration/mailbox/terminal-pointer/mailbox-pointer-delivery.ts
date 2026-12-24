@@ -1,3 +1,4 @@
+import { noteQuestionEdge } from '../../db/messages/question-edges'
 import type { PointerDeliveryDependencies } from './mailbox-pointer-delivery-contract'
 import {
   hasUnfilteredOrchestrationWaiter,
@@ -10,32 +11,36 @@ import {
 } from '../routing/mailbox-owner'
 import {
   OrchestrationMailboxPointerState,
-  type OrchestrationMailboxDeliveryFlight
+  type OrchestrationMailboxDeliveryFlight as Flight
 } from './mailbox-pointer-state'
 import {
-  MAILBOX_POINTER_RESERVED,
-  MAILBOX_POINTER_WRITE_ATTEMPTED
-} from '../../db/messages/mailbox-pointer-enter-state'
-import { resumePendingOrchestrationMailboxPointer } from './mailbox-pointer-resume'
+  releaseStaleActiveMailboxWatermark,
+  releaseStaleDeferredMailboxFlight,
+  releaseUnattemptedMailboxPointerFlight,
+  resumePendingOrchestrationMailboxPointer,
+  terminalOwnsMailbox,
+  type StaleDeferredFlightReleaseContext
+} from './mailbox-pointer-resume'
 import { stageOrchestrationMailboxPointer } from './mailbox-pointer-stage'
-
-const DEFAULT_POINTER_ENTER_DELAY_MS = 500
-
-function pointerEnterDelayMs(): number {
-  const configured = Number(process.env.ORCA_E2E_ORCHESTRATION_POINTER_ENTER_DELAY_MS)
-  return Number.isFinite(configured) && configured >= 1 && configured <= 60_000
-    ? configured
-    : DEFAULT_POINTER_ENTER_DELAY_MS
-}
 
 export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMessageWaiter> {
   private readonly state = new OrchestrationMailboxPointerState()
-  private readonly coldParkedPtys = new Set<string>()
-  constructor(private readonly deps: PointerDeliveryDependencies<TWaiter>) {}
+  private readonly staleFlightContext: StaleDeferredFlightReleaseContext
+
+  constructor(private readonly deps: PointerDeliveryDependencies<TWaiter>) {
+    this.staleFlightContext = {
+      state: this.state,
+      deps: this.deps,
+      drainParked: (ptyId, parked, excludedMailbox) =>
+        this.drainParkedDeliveries(ptyId, parked, excludedMailbox),
+      redrive: (mailboxHandle, force) => this.redrive(mailboxHandle, force)
+    }
+  }
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
     try {
       const terminal = this.deps.deliveryTarget.resolveTerminal(handle)
+      this.deps.wakeSleepingRecipient?.(handle, reservedTypes)
       // Skip ownership resolution, and the reconciliation it schedules, for a terminal deliver() would refuse.
       if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
         return
@@ -54,35 +59,50 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     options: {
       mailboxHandle: string
       reservedTypes?: ReadonlySet<string>
-      skipAbsenceProbe?: boolean
+      skipTerminalProbe?: boolean
     }
   ): void {
     const db = this.deps.getDb()
     const mailboxHandle = options.mailboxHandle
-    if (!db || (!mailboxHandle.startsWith('run:') && !mailboxHandle.startsWith('dispatch:'))) {
+    const isOwnDirectMailbox = mailboxHandle === terminal.handle
+    if (
+      !db ||
+      (!isOwnDirectMailbox &&
+        !mailboxHandle.startsWith('run:') &&
+        !mailboxHandle.startsWith('dispatch:'))
+    ) {
       return
     }
     const { ptyId } = terminal
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
-    if (!isMailboxTerminalTakingInput(terminal) || !this.deps.isAgentSettledForDelivery(ptyId)) {
+    const settled =
+      isMailboxTerminalTakingInput(terminal) &&
+      this.deps.isAgentSettledForDelivery(ptyId, new Map([[mailboxHandle, options.reservedTypes]]))
+    // A Stop's hold only delays typing: its release redelivers this terminal, so nothing parks behind it.
+    if (settled === 'stopping') {
+      return
+    }
+    if (!settled) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
-    // As in observeAgentWorking: a cold-parked terminal's deferred Enter waits for rest.
-    const deferredEnter =
-      this.coldParkedPtys.has(ptyId) && terminal.lastAgentStatus !== 'idle'
-        ? null
-        : this.state.takeDeferredEnter(ptyId)
+    if (this.state.isDeferred(ptyId) && !this.ownsDeferredFlightMailbox(terminal)) {
+      releaseStaleDeferredMailboxFlight(this.staleFlightContext, ptyId)
+    }
+    const deferredEnter = this.state.takeResumableDeferredEnter(ptyId, terminal.lastAgentStatus)
     if (deferredEnter) {
       this.state.parkDelivery(ptyId, mailboxHandle, options.reservedTypes)
-      deferredEnter()
+      deferredEnter({ deferred: true })
       return
     }
     if (this.state.hasFlight(ptyId)) {
       this.state.parkDelivery(ptyId, mailboxHandle, options.reservedTypes)
       return
     }
-    if (this.state.hasActiveWatermark(mailboxHandle)) {
+    if (
+      this.state.hasActiveWatermark(mailboxHandle) &&
+      !releaseStaleActiveMailboxWatermark(this.staleFlightContext, mailboxHandle, ptyId)
+    ) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
@@ -102,7 +122,8 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       db,
       mailboxHandle,
       waiters,
-      reservedTypes: options.reservedTypes
+      reservedTypes: options.reservedTypes,
+      excludeRunOwnedDirect: isOwnDirectMailbox
     })
     if (unread.length === 0) {
       return
@@ -115,20 +136,19 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       return
     }
     if (
-      this.deps.deliveryTarget.deferForAbsenceProbe(
+      this.deps.deliveryTarget.deferForTerminalProbe(
         ptyId,
         mailboxHandle,
-        options.skipAbsenceProbe,
-        (probedMailbox) => this.redeliverAfterProbe(ptyId, probedMailbox)
+        options.skipTerminalProbe,
+        (probedMailbox, reprobe, reservedTypes) =>
+          this.redeliverAfterProbe(ptyId, probedMailbox, reprobe, reservedTypes),
+        options.reservedTypes
       )
     ) {
       return
     }
     // Every path stages here, async retries included: type only for a mailbox this terminal still owns.
-    if (
-      this.deps.mailboxOwner.resolve(terminal, mailboxHandle, { routeDirectMail: false }) !==
-      mailboxHandle
-    ) {
+    if (!terminalOwnsMailbox(this.deps.mailboxOwner, terminal, mailboxHandle)) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       this.redrive(mailboxHandle)
       return
@@ -141,8 +161,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       messages: unread,
       heldDeliveryId,
       newestSequence,
-      enterDelayMs: pointerEnterDelayMs(),
-      settle: (ptyId, flight) => this.settle(ptyId, flight),
+      settle: (ptyId, flight, excludedMailbox) => this.settle(ptyId, flight, excludedMailbox),
       redrive: (redriveMailbox, force) => this.redrive(redriveMailbox, force)
     })
   }
@@ -152,23 +171,10 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   retirePty(ptyId: string): void {
-    this.coldParkedPtys.delete(ptyId)
     const { flight, releasedMailboxes } = this.state.retirePty(ptyId)
-    if (flight?.enterTimer != null) {
-      clearTimeout(flight.enterTimer)
-    }
-    if (flight?.stagedMessageIds.length) {
-      const db = this.deps.getDb()
-      if (db && flight.processIncarnation) {
-        // Release only phases that provably never sent Enter; an attempted Enter may already have landed.
-        db.releaseMailboxPointerEnter(
-          flight.stagedMessageIds,
-          { ptyId, processIncarnation: flight.processIncarnation },
-          [MAILBOX_POINTER_RESERVED, MAILBOX_POINTER_WRITE_ATTEMPTED]
-        )
-      } else {
-        db?.markAsUndelivered(flight.stagedMessageIds)
-      }
+    if (flight) {
+      noteQuestionEdge({ kind: 'pane', ptyId })
+      releaseUnattemptedMailboxPointerFlight(this.deps.getDb(), ptyId, flight)
     }
     for (const mailboxHandle of releasedMailboxes) {
       this.redrive(mailboxHandle, true)
@@ -179,9 +185,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     try {
       // Staged pointer text is already queued in the composer; working is queue-safe.
       if (this.state.hasFlight(ptyId)) {
-        if (this.coldParkedPtys.has(ptyId)) {
-          this.state.deferFlightUntilIdle(ptyId)
-        }
+        this.state.deferFlightIfColdParked(ptyId)
         return
       }
       this.retirePty(ptyId)
@@ -192,39 +196,122 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   observeAgentIdle(ptyId: string): void {
-    if (this.coldParkedPtys.has(ptyId)) {
-      this.state.deferFlightUntilIdle(ptyId)
+    this.state.deferFlightIfColdParked(ptyId)
+    if (!this.state.isDeferred(ptyId)) {
+      return
     }
-    this.state.takeDeferredEnter(ptyId)?.()
+    const terminal = this.deps.getTerminal(ptyId)
+    if (!terminal || !this.ownsDeferredFlightMailbox(terminal)) {
+      releaseStaleDeferredMailboxFlight(this.staleFlightContext, ptyId)
+      return
+    }
+    if (!this.canResumeDeferredEnter(ptyId)) {
+      this.deps.armDeliveryRecheck?.(ptyId)
+      return
+    }
+    this.state.takeDeferredEnter(ptyId)?.({ deferred: true })
   }
 
   markPtyColdParked(ptyId: string): void {
-    this.coldParkedPtys.add(ptyId)
+    this.state.markPtyColdParked(ptyId)
   }
 
   clearPtyColdParked(ptyId: string): void {
-    this.coldParkedPtys.delete(ptyId)
+    this.state.clearPtyColdParked(ptyId)
   }
 
-  private redeliverAfterProbe(ptyId: string, mailboxHandle: string): void {
+  private redeliverAfterProbe(
+    ptyId: string,
+    mailboxHandle: string,
+    reprobe: boolean,
+    reservedTypes: ReadonlySet<string> | undefined
+  ): void {
     const current = this.deps.getTerminal(ptyId)
     if (current) {
-      this.deliver(current, { mailboxHandle, skipAbsenceProbe: true })
+      this.deliver(current, { mailboxHandle, reservedTypes, skipTerminalProbe: !reprobe })
     }
   }
 
-  private settle(ptyId: string, flight: OrchestrationMailboxDeliveryFlight): void {
+  /** A pointer is staged, being typed, or waiting for its Enter in this terminal. */
+  hasFlight(ptyId: string): boolean {
+    return this.state.hasFlight(ptyId)
+  }
+
+  /** A pointer is being typed into this terminal now; a flight waiting for its agent to rest is not. */
+  handingOver(ptyId: string): boolean {
+    return this.state.hasFlight(ptyId) && !this.state.isDeferred(ptyId)
+  }
+
+  hasDeferredEnter(ptyId: string): boolean {
+    return this.state.isDeferred(ptyId)
+  }
+
+  private canResumeDeferredEnter(ptyId: string): boolean {
+    return this.deps.canResumeDeferredEnter
+      ? this.deps.canResumeDeferredEnter(ptyId)
+      : !this.deps.isPtyAwaitingUserInput(ptyId)
+  }
+
+  private ownsDeferredFlightMailbox(terminal: OrchestrationMailboxTerminal): boolean {
+    const mailboxHandle = this.state.deferredMailboxHandle(terminal.ptyId)
+    return !mailboxHandle || terminalOwnsMailbox(this.deps.mailboxOwner, terminal, mailboxHandle)
+  }
+
+  /** Resumes a deferred Enter directly when its prompt/screen hold has lifted, preserving cold-park rules. */
+  resumeDeferredEnter(
+    terminal: OrchestrationMailboxTerminal,
+    onResumed: () => void,
+    onHeld?: () => void
+  ): 'resumed' | 'held' | 'none' {
+    const { ptyId } = terminal
+    if (!this.state.isDeferred(ptyId)) {
+      return 'none'
+    }
+    if (!this.ownsDeferredFlightMailbox(terminal)) {
+      releaseStaleDeferredMailboxFlight(this.staleFlightContext, ptyId)
+      onResumed()
+      return 'none'
+    }
+    if (!isMailboxTerminalTakingInput(terminal) || !this.canResumeDeferredEnter(ptyId)) {
+      if (onHeld) {
+        onHeld()
+      } else {
+        this.deps.armDeliveryRecheck?.(ptyId)
+      }
+      return 'held'
+    }
+    const deferredEnter = this.state.takeResumableDeferredEnter(ptyId, terminal.lastAgentStatus)
+    if (!deferredEnter) {
+      return 'none'
+    }
+    onResumed()
+    deferredEnter({ deferred: true })
+    return 'resumed'
+  }
+
+  private settle(ptyId: string, flight: Flight, excludedMailbox?: string | null): void {
     const parked = this.state.settleFlight(ptyId, flight)
+    noteQuestionEdge({ kind: 'pane', ptyId })
+    this.drainParkedDeliveries(ptyId, parked, excludedMailbox)
+  }
+
+  private drainParkedDeliveries(
+    ptyId: string,
+    parked: ReadonlyMap<string, ReadonlySet<string> | undefined> | null,
+    excluded?: string | null
+  ): void {
     if (!parked) {
       return
     }
     const current = this.deps.getTerminal(ptyId)
     for (const [mailboxHandle, reservedTypes] of parked) {
-      if (current) {
+      if (current && mailboxHandle !== excluded) {
         this.deliver(current, { mailboxHandle, reservedTypes })
       } else {
         this.parkRedelivery(mailboxHandle, reservedTypes)
-        this.redrive(mailboxHandle)
+        if (mailboxHandle !== excluded) {
+          this.redrive(mailboxHandle)
+        }
       }
     }
   }

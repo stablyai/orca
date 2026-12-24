@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { isWebClientLocation } from '@/lib/web-client-location'
-import { useAppStore } from '@/store'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 /**
  * Whether this window can give plugin frames an isolated guest. Browser clients never can; the
@@ -31,7 +32,7 @@ export function notePluginFrameIsolation(isolated: boolean): void {
 }
 
 export function usePluginFramesIsolated(): boolean {
-  const setting = useAppStore((state) => isolatedFramesSetting(state.settings))
+  const setting = useAppStoreKey('settings', (settings) => isolatedFramesSetting(settings))
   // Why: main's env override can still force a value, so a changed setting re-asks, not decides.
   const known = usePluginFrameIsolationStore((state) =>
     state.learnedUnder === setting ? state.isolated : null

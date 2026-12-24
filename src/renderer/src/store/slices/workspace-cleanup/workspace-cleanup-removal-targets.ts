@@ -1,9 +1,9 @@
 /** Carry confirmed (worktreeId, executionHostId) through cleanup; IDs repeat across hosts. Refuse ambiguous/hostless/missing refreshed owners rather than risk deleting another host’s uncommitted work (STA-4343). */
 import type { AppState } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   canQueueWorkspaceCleanupCandidate,
-  shouldForceWorkspaceCleanupRemoval,
+  needsWorkspaceCleanupRemovalApproval,
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupScanError,
@@ -14,17 +14,20 @@ import {
   getWorkspaceCleanupHostIdentity,
   resolveWorkspaceCleanupRemovalHostId
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { getWorktreeOperationOwnerHostIds } from '@/lib/worktree-operation-route'
+import { getWorktreeOperationOwnerHostIds } from '@/lib/workspace/ownership/worktree-operation-route'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 import {
+  getWorkspaceCleanupBlockedFailure,
   getWorkspaceCleanupGitUnavailableFailure,
   getWorkspaceCleanupMissingFailure,
+  getWorkspaceCleanupPreflightFailure,
   getWorkspaceCleanupRepoScanFailure,
   hasValidWorkspaceCleanupUnverifiedConsent,
   hasWorkspaceCleanupRiskEscalated
 } from './workspace-cleanup-preflight-failures'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { scanWorkspaceCleanupHosts } from './workspace-cleanup-host-scan'
 
 /** Distinct from every ExecutionHostId, so a hostless row cannot alias one. */
 const UNQUALIFIED_HOST_BUCKET = Symbol('unqualified-cleanup-host')
@@ -70,6 +73,7 @@ function ambiguousHostFailure(
     failure: {
       worktreeId,
       displayName,
+      reasonCode: 'host-owner-unclear',
       message: translate(
         'auto.store.slices.workspace.cleanup.hostUnresolved',
         'Orca cannot tell which host owns this workspace. Refresh projects and review it again.'
@@ -165,13 +169,14 @@ export async function preflightWorkspaceCleanupCandidates(
   const identitiesByWorktreeId = new Map<string, Set<string>>()
   const scanErrors: WorkspaceCleanupScanError[] = []
   const worktreeIds = targets.map((target) => target.worktreeId)
+  const catalogPassId =
+    worktreeIds.length >= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT ? createBrowserUuid() : undefined
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const chunk = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
-    const scan = await window.api.workspaceCleanup.scan({
-      worktreeIds: [...chunk],
-      scanId: createBrowserUuid(),
-      refreshActivity: true
-    })
+    const scan = await scanWorkspaceCleanupHosts(
+      { worktreeIds: chunk, scanId: createBrowserUuid(), catalogPassId, refreshActivity: true },
+      getState()
+    )
     const enriched = await enrich(scan.candidates, getState())
     scanErrors.push(...scan.errors)
     for (const candidate of enriched) {
@@ -253,21 +258,15 @@ export function evaluateWorkspaceCleanupPreflight(
   if (!candidate) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
-  const failure = (message: string): WorkspaceCleanupPreflightResult => ({
+  const failure = (
+    message: string,
+    reasonCode?: WorkspaceCleanupFailure['reasonCode']
+  ): WorkspaceCleanupPreflightResult => ({
     ok: false,
-    failure: {
-      worktreeId: target.worktreeId,
-      ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
-      displayName: candidate.displayName,
-      message
-    }
+    failure: getWorkspaceCleanupPreflightFailure(target, candidate, message, reasonCode)
   })
   if (!canQueueWorkspaceCleanupCandidate(candidate)) {
-    return failure(
-      candidate.blockers.length
-        ? candidate.blockers.join(', ')
-        : 'Workspace needs another look before removal.'
-    )
+    return { ok: false, failure: getWorkspaceCleanupBlockedFailure(target, candidate) }
   }
   const candidateIdentity = getWorkspaceCleanupCandidateIdentity(candidate)
   if (
@@ -282,12 +281,13 @@ export function evaluateWorkspaceCleanupPreflight(
       failure: getWorkspaceCleanupGitUnavailableFailure(target, candidate)
     }
   }
-  if (!target.approvedCandidate && shouldForceWorkspaceCleanupRemoval(candidate)) {
+  if (!target.approvedCandidate && needsWorkspaceCleanupRemovalApproval(candidate)) {
     return failure(
       translate(
         'auto.store.slices.workspace.cleanup.forceNeedsApproval',
         'Review and confirm this workspace before force deleting it.'
-      )
+      ),
+      'force-needs-approval'
     )
   }
   const approvedCandidate = target.approvedCandidate
@@ -297,7 +297,8 @@ export function evaluateWorkspaceCleanupPreflight(
         translate(
           'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
           'Workspace changed after confirmation. Refresh to review it before removing.'
-        )
+        ),
+        'changed-since-confirmation'
       )
     }
   }

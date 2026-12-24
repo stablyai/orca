@@ -1,99 +1,80 @@
-import { EventEmitter } from 'node:events'
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { PassThrough } from 'node:stream'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../../network/http-client'
+import { ensureScrcpyServerJar, scrcpyServerJarPath } from './scrcpy-server-download'
+import { SCRCPY_SERVER_VERSION } from './scrcpy-server-deploy'
 
-const state = vi.hoisted(() => ({ root: '', get: vi.fn() }))
-vi.mock('../../../shared/app-environment', () => ({
-  getAppEnvironment: () => ({ getPath: () => state.root })
+const appState = vi.hoisted(() => ({ userDataDir: '' }))
+
+vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ getPath: () => appState.userDataDir })
 }))
-vi.mock('node:https', () => ({ get: state.get }))
 
-class DownloadResponse extends PassThrough {
-  statusCode = 200
-  headers: { location?: string } = {}
+const DOWNLOAD_URL = `https://github.com/Genymobile/scrcpy/releases/download/v${SCRCPY_SERVER_VERSION}/scrcpy-server-v${SCRCPY_SERVER_VERSION}`
+const ASSET_URL = 'https://objects.githubusercontent.com/scrcpy-server.jar'
+
+function stubMainHttpFetch(
+  fetch: (url: string, init?: RequestInit) => Promise<Response>
+): string[] {
+  const asked: string[] = []
+  setMainHttpClient({
+    fetch: (url, init) => {
+      asked.push(url)
+      return fetch(url, init)
+    },
+    proxySession: () => null
+  })
+  return asked
 }
 
-class DownloadRequest extends EventEmitter {
-  setTimeout(): this {
-    return this
-  }
-}
-
-beforeEach(async () => {
-  vi.resetModules()
-  state.root = await mkdtemp(join(tmpdir(), 'orca-scrcpy-download-'))
+beforeEach(() => {
+  appState.userDataDir = mkdtempSync(join(tmpdir(), 'orca-scrcpy-download-'))
 })
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  await rm(state.root, { recursive: true, force: true })
+afterEach(() => {
+  setMainHttpClient(null)
+  rmSync(appState.userDataDir, { recursive: true, force: true })
 })
 
-async function prepareDownload() {
-  const responses: DownloadResponse[] = []
-  state.get.mockReset()
-  state.get.mockImplementation((_url: string, callback: (response: DownloadResponse) => void) => {
-    const response = new DownloadResponse()
-    responses.push(response)
-    queueMicrotask(() => callback?.(response))
-    return new DownloadRequest()
-  })
-  return { get: state.get, responses, ...(await import('./scrcpy-server-download')) }
-}
-
-describe('scrcpy server download publication', () => {
-  it('keeps concurrent callers waiting for the complete JAR', async () => {
-    const download = await prepareDownload()
-    const first = download.ensureScrcpyServerJar()
-    const response = download.responses[0]!
-    response.write(Buffer.alloc(16_384, 1))
-    const directory = dirname(download.scrcpyServerJarPath())
-    await vi.waitFor(async () => {
-      const files = await readdir(directory)
-      expect(files).toHaveLength(1)
-      expect((await stat(join(directory, files[0]!))).size).toBe(16_384)
-    })
-
-    const completed: string[] = []
-    const waiting = Array.from({ length: 2 }, () =>
-      download.ensureScrcpyServerJar().then((path) => {
-        completed.push(path)
-        return path
-      })
+describe('ensureScrcpyServerJar', () => {
+  it('follows the release asset redirect through the app HTTP client and caches the body', async () => {
+    const bytes = Buffer.alloc(12_000, 7)
+    const asked = stubMainHttpFetch((url) =>
+      Promise.resolve(
+        url === DOWNLOAD_URL
+          ? new Response(null, { status: 302, headers: { location: ASSET_URL } })
+          : new Response(bytes, { status: 200 })
+      )
     )
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    try {
-      expect(download.isScrcpyServerJarReady()).toBe(false)
-      expect(completed).toEqual([])
-    } finally {
-      response.end(Buffer.alloc(49_152, 2))
-      await Promise.all([first, ...waiting])
-    }
 
-    const path = download.scrcpyServerJarPath()
-    expect(completed).toEqual([path, path])
-    expect(await readFile(path)).toEqual(
-      Buffer.concat([Buffer.alloc(16_384, 1), Buffer.alloc(49_152, 2)])
-    )
-    expect(await readdir(directory)).toEqual([basename(path)])
-    expect(download.get).toHaveBeenCalledTimes(1)
+    const jarPath = await ensureScrcpyServerJar()
+
+    expect(asked).toEqual([DOWNLOAD_URL, ASSET_URL])
+    expect(jarPath).toBe(scrcpyServerJarPath())
+    const written = readFileSync(jarPath)
+    expect(written.length).toBe(bytes.length)
+    expect(written.equals(bytes)).toBe(true)
   })
 
-  it('removes a failed partial download and permits a fresh attempt', async () => {
-    const download = await prepareDownload()
-    const failed = download.ensureScrcpyServerJar()
-    const rejection = expect(failed).rejects.toThrow('interrupted')
-    download.responses[0]!.write(Buffer.alloc(16_384))
-    download.responses[0]!.destroy(new Error('interrupted'))
-    await rejection
-    expect(download.isScrcpyServerJarReady()).toBe(false)
-    expect(await readdir(dirname(download.scrcpyServerJarPath()))).toEqual([])
+  it('refuses a redirect that downgrades to http', async () => {
+    stubMainHttpFetch(() =>
+      Promise.resolve(
+        new Response(null, {
+          status: 302,
+          headers: { location: 'http://objects.example/scrcpy.jar' }
+        })
+      )
+    )
 
-    const retry = download.ensureScrcpyServerJar()
-    download.responses[1]!.end(Buffer.alloc(32_768, 3))
-    expect(await readFile(await retry)).toEqual(Buffer.alloc(32_768, 3))
+    await expect(ensureScrcpyServerJar()).rejects.toThrow(/non-https redirect/)
+  })
+
+  it('rejects a non-200 response and leaves no partial jar behind', async () => {
+    stubMainHttpFetch(() => Promise.resolve(new Response(null, { status: 404 })))
+
+    await expect(ensureScrcpyServerJar()).rejects.toThrow(/HTTP 404/)
+    expect(statSync(scrcpyServerJarPath(), { throwIfNoEntry: false })).toBeUndefined()
   })
 })

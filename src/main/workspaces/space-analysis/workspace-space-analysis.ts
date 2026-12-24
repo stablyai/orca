@@ -1,10 +1,11 @@
-import type { Store } from '../../persistence/loading-store/store'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { spawnProcessOnWorkerThread } from '../../worker-thread-child-process/worker-thread-child-process'
+import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceScanProgress
 } from '../../../shared/workspace-disk-space/workspace-space-types'
-import { mapWithConcurrency } from '../../../shared/map-with-concurrency'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
   WorkspaceSpaceScanCancelledError,
   createWorkspaceSpaceScanLimiter,
@@ -91,12 +92,13 @@ async function readLocalDuDepthOne(rootPath: string, signal?: AbortSignal): Prom
 }
 
 export async function analyzeWorkspaceSpace(
-  store: Store,
+  store: RuntimeStore,
   options: WorkspaceSpaceAnalyzeOptions = {}
 ): Promise<WorkspaceSpaceAnalysis> {
   throwIfWorkspaceSpaceScanAborted(options.signal)
   const scannedAt = Date.now()
-  const reposToScan = store.getRepos()
+  const allRepos = store.getRepos()
+  const reposToScan = options.hostOwnedOnly ? allRepos.filter(isRepoOnCatalogHost) : allRepos
   const progress: WorkspaceSpaceScanProgress = {
     scanId: options.scanId ?? String(scannedAt),
     state: 'running',
@@ -128,7 +130,10 @@ export async function analyzeWorkspaceSpace(
   const repos = repoResults.map((result) => result.summary)
   const worktrees = repoResults
     .flatMap((result) => result.worktrees)
-    .sort((a, b) => b.sizeBytes - a.sizeBytes || a.displayName.localeCompare(b.displayName))
+    .sort(
+      (a, b) =>
+        b.sizeBytes - a.sizeBytes || (a.displayName ?? '').localeCompare(b.displayName ?? '')
+    )
   throwIfWorkspaceSpaceScanAborted(options.signal)
   const summary = summarizeWorkspaceSpaceRows(worktrees)
   let unavailableRepoCount = 0

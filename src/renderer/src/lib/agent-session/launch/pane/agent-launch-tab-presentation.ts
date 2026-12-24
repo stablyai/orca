@@ -1,7 +1,7 @@
 import type { AgentLaunchTabViewerRule } from '../../../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
-import { focusTerminalInitiatedTab } from '../../../../hooks/ipc-events/terminal-command-state'
+import { focusTerminalInitiatedTab } from '../../../../hooks/ipc-events/terminal/terminal-command-state'
 import { useAppStore } from '../../../../store/index'
-import { revealWorkspaceSurface } from '../../../workspace-surface-reveal'
+import { revealWorkspaceSurface } from '../../../workspace/activation/workspace-surface-reveal'
 
 /** Early publication and host reveal move the same viewer, under the same policy. */
 export function presentAgentLaunchTab(
@@ -24,7 +24,7 @@ export function presentAgentLaunchTab(
   if (windowShowsTab || viewer === 'reveal-owner') {
     // focus-window revealed its owner above; focus-in-workspace stays where the user is.
     if (viewer === 'reveal-owner') {
-      current.revealWorktreeInSidebar(worktreeId)
+      current.revealWorktreeInSidebar(worktreeId, { keepFolds: true })
     }
     focusTerminalInitiatedTab(tabId, leafId, worktreeId)
   }

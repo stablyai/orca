@@ -1,4 +1,4 @@
-import type { OwnerRepo } from '../../gh-utils'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import type { GhExecOptions } from './../github-exec-scope'
 import { detectRepositoryMergeMetadata } from './repository-merge-metadata'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
@@ -19,7 +19,11 @@ export async function hydrateWorkItemRepositoryMergeMetadata(
     ghOptions,
     executionScope
   )
-  if (!mergeMetadata.mergeMethodSettings && mergeMetadata.autoMergeAllowed === null) {
+  if (
+    !mergeMetadata.mergeMethodSettings &&
+    mergeMetadata.autoMergeAllowed === null &&
+    mergeMetadata.viewerCanMerge === null
+  ) {
     return items
   }
   return items.map((item) =>
@@ -28,6 +32,9 @@ export async function hydrateWorkItemRepositoryMergeMetadata(
           ...item,
           ...(mergeMetadata.autoMergeAllowed !== null
             ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed }
+            : {}),
+          ...(mergeMetadata.viewerCanMerge !== null
+            ? { viewerCanMerge: mergeMetadata.viewerCanMerge }
             : {}),
           ...(mergeMetadata.mergeMethodSettings
             ? { mergeMethodSettings: mergeMetadata.mergeMethodSettings }

@@ -1,56 +1,49 @@
 import { describe, expect, it } from 'vitest'
-import type { PRComment } from '../../../../../../shared/github/comment-types'
-import {
-  canPostPRReviewThreadReply,
-  resolvePRReviewReplyThreadId
-} from './pr-comments-ai-launch-ack'
+import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+import { acknowledgePRCommentsAfterAiLaunch } from './pr-comments-ai-launch-ack'
 
-function comment(overrides: Partial<PRComment> = {}): PRComment {
+function comment(overrides: Partial<PRComment>): PRComment {
   return {
     id: 1,
-    author: 'alice',
+    author: 'reviewer',
     authorAvatarUrl: '',
-    body: 'Please update this.',
-    createdAt: '2026-05-14T00:00:00Z',
-    url: 'https://github.com/acme/widgets/pull/42#discussion_r1',
+    body: 'b',
+    createdAt: '',
+    url: '',
     ...overrides
   }
 }
 
-describe('canPostPRReviewThreadReply', () => {
-  // Review-summary anchors override thread metadata; their IDs would 404 on the nested replies endpoint.
-  it('rejects review summaries even when thread metadata is present', () => {
-    expect(
-      canPostPRReviewThreadReply(
-        comment({
-          id: 5,
-          threadId: 'T1',
-          path: 'src/a.ts',
-          url: 'https://github.com/acme/widgets/pull/42#pullrequestreview-999'
-        })
-      )
-    ).toBe(false)
-  })
-})
+function thread(threadId: string, isResolved: boolean): PRCommentGroup {
+  return { kind: 'thread', threadId, root: comment({ threadId, isResolved }), replies: [] }
+}
 
-describe('resolvePRReviewReplyThreadId', () => {
-  it('refuses a path-only match when the file holds several threads', () => {
-    const existing = [
-      comment({ id: 1, threadId: 'T_one', path: 'src/a.ts', line: 3 }),
-      comment({ id: 2, threadId: 'T_two', path: 'src/a.ts', line: 40 })
-    ]
-    expect(
-      resolvePRReviewReplyThreadId({
-        parent: comment({ id: 50, path: 'src/a.ts', line: undefined }),
-        existingComments: existing
-      })
-    ).toBeUndefined()
-    // A line-scoped parent still matches its own thread.
-    expect(
-      resolvePRReviewReplyThreadId({
-        parent: comment({ id: 50, path: 'src/a.ts', line: 40 }),
-        existingComments: existing
-      })
-    ).toBe('T_two')
+describe('acknowledgePRCommentsAfterAiLaunch', () => {
+  // Why: sending comments to an agent must never post on the host; it only resolves open threads.
+  it('resolves only open threads and skips everything else', async () => {
+    const resolved: string[] = []
+    const counts = await acknowledgePRCommentsAfterAiLaunch({
+      groups: [
+        thread('open-ok', false),
+        thread('open-fails', false),
+        thread('already-resolved', true),
+        {
+          kind: 'standalone',
+          comment: comment({ url: 'https://github.com/o/r/pull/1#pullrequestreview-9' })
+        },
+        {
+          kind: 'standalone',
+          comment: comment({ url: 'https://github.com/o/r/pull/1#issuecomment-7' })
+        }
+      ],
+      resolveThread: async (threadId) => {
+        resolved.push(threadId)
+        return threadId !== 'open-fails'
+      }
+    })
+
+    expect(resolved.sort()).toEqual(['open-fails', 'open-ok'])
+    expect(counts).toEqual({ resolved: 1, skipped: 3, failed: 1 })
   })
 })

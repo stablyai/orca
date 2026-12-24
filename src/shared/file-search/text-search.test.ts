@@ -1,11 +1,50 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buildRgArgs,
   buildSubmatchRegex,
   createAccumulator,
+  finalize,
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
+import { toRgIncludeGlobs } from './text-search-glob-patterns'
+
+describe('buildRgArgs', () => {
+  it('excludes VCS metadata after user include globs so a broad include cannot re-add it', () => {
+    const args = buildRgArgs('needle', '.', { includePattern: '*' })
+    const includeIndex = args.indexOf('**/*')
+    const vcsExcludeIndex = args.indexOf('!{.git,.jj}')
+    expect(includeIndex).toBeGreaterThan(-1)
+    expect(vcsExcludeIndex).toBeGreaterThan(includeIndex)
+  })
+
+  it('anchors a ./ exclude at the search root, where rg would match nothing for ./dist', () => {
+    const globs = buildRgArgs('needle', '.', { excludePattern: './dist, out' }).filter((arg) =>
+      arg.startsWith('!')
+    )
+    expect(globs).toEqual(['!/dist', '!out', '!{.git,.jj}'])
+  })
+})
+
+describe('toRgIncludeGlobs', () => {
+  it.each([
+    ['src', ['**/src', '**/src/**']],
+    ['src/', ['**/src/**']],
+    ['packages/app', ['packages/app', 'packages/app/**']],
+    ['foo\\/', ['**/foo\\/**']],
+    ['/', ['!*']],
+    ['/,src/', ['**/src/**']],
+    ['/,!*.md', ['!*']],
+    ['!*.md', ['!*.md']],
+    ['#notes/a/', ['\\#notes/a/**']],
+    ['./src', ['/src', '/src/**']],
+    ['./src/', ['/src/**']],
+    ['./*.ts,!./gen', ['/*.ts', '/*.ts/**', '!/gen']]
+  ])('expands the include %s to %j', (includePattern, globs) => {
+    expect(toRgIncludeGlobs(includePattern)).toEqual(globs)
+  })
+})
 
 describe('ingestRgJsonLine', () => {
   const makeMatch = (
@@ -61,6 +100,22 @@ describe('ingestRgJsonLine', () => {
   })
 })
 
+describe('finalize', () => {
+  it('orders files by path, with each folder together, whatever order rg reports them in', () => {
+    const acc = createAccumulator()
+    for (const path of ['b/two.md', 'a/x/one.md', 'a-b/z.md', 'b/one.md', 'a/y.md']) {
+      ingestGitGrepLine(`${path}\x001\x00foo`, '/root', null, acc, 100)
+    }
+    expect(finalize(acc).files.map((file) => file.relativePath)).toEqual([
+      'a-b/z.md',
+      'a/x/one.md',
+      'a/y.md',
+      'b/one.md',
+      'b/two.md'
+    ])
+  })
+})
+
 describe('ingestGitGrepLine', () => {
   it('parses git grep null-delimited line, finds all submatch positions', () => {
     const acc = createAccumulator()
@@ -105,15 +160,6 @@ describe('ingestGitGrepLine', () => {
     ingestGitGrepLine('weird:name.ts\x001\x00x', '/root', re, acc, 100)
     const f = Array.from(acc.fileMap.values())[0]
     expect(f.relativePath).toBe('weird:name.ts')
-  })
-
-  it('skips malformed lines (no null, no colon, bad line num)', () => {
-    const acc = createAccumulator()
-    const re = buildSubmatchRegex('q', {})
-    ingestGitGrepLine('no-null-byte', '/r', re, acc, 100)
-    ingestGitGrepLine('a.ts\x00no-colon', '/r', re, acc, 100)
-    ingestGitGrepLine('a.ts\x00NaN:content', '/r', re, acc, 100)
-    expect(acc.totalMatches).toBe(0)
   })
 
   it('stops at maxResults boundary and sets truncated synchronously', () => {

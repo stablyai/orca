@@ -1,7 +1,7 @@
 import { writeOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecoveryResult } from '../activation/orcad-activation-recovery'
 import type { OrcadDecommissionRecoveryPlan } from './orcad-decommission-transaction'
-import { settleOrcadDecommissionStop } from './orcad-decommission-stop'
+import { recoverFencedOrcadStop, settleOrcadDecommissionStop } from './orcad-decommission-stop'
 import {
   orcadLivenessProbeCommand,
   orcadLivenessProvenExited,
@@ -13,7 +13,7 @@ import {
   orcadSlotDir,
   resolveOrcadSlotIdentity,
   type OrcadSlotOptions
-} from '../../ssh/orcad-recovery-slot'
+} from '../activation/orcad-recovery-slot'
 
 /** Only proven exit clears an interrupted decommission journal. */
 export async function reconcileOrcadDecommission(
@@ -30,7 +30,9 @@ export async function reconcileOrcadDecommission(
     }
   }
   if (plan.action === 'resume-stop') {
-    const settlement = await settleOrcadDecommissionStop(options, plan.request)
+    const settlement = await (plan.request.schemaVersion === 2
+      ? recoverFencedOrcadStop(options, plan.request)
+      : settleOrcadDecommissionStop(options, plan.request))
     if (settlement.state === 'unsettled') {
       return {
         outcome: 'refused',

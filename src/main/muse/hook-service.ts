@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import type { ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
 
 // Muse allowlists hook environment variables; persist Orca coordinates to preserve attribution.
@@ -6,23 +7,23 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  buildWindowsAgentHookCurlPostCommand,
-  writeHooksJson,
-  writeManagedScript
-} from '../agent-hooks/installer-utils'
-import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
+import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
+import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   readTextFileRemote,
-  writeManagedScriptRemote,
   writeTextFileRemoteAtomic
-} from '../agent-hooks/installer-utils-remote'
+} from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
-} from '../agent-hooks/hook-stdin-contract'
-import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
+} from '../agent-hooks/installation/scripts/hook-stdin-contract'
+import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   buildMuseManagedHooksFile,
   getMuseConfigPath,
@@ -38,6 +39,7 @@ import {
   refreshMuseManagedHooksFile
 } from './hook-settings'
 import {
+  hasOrcaEnvVars,
   MUSE_MANAGED_HOOK_ENV_VARS,
   parseMuseSettingsText,
   readMuseSettingsSource,
@@ -48,8 +50,8 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      'setlocal DisableDelayedExpansion',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookCurlPostCommand('muse'),
       'exit /b 0',
@@ -87,6 +89,15 @@ function readManagedHooksFile(managedHooksPath: string): string | null {
   } catch {
     return null
   }
+}
+
+function settingsError(configPath: string, errors: ParseError[]): AgentHookInstallStatus {
+  return hooksJsonErrorStatus(
+    'muse',
+    configPath,
+    'Could not read Muse settings.json',
+    errors.length > 0
+  )
 }
 
 function buildStatus(
@@ -157,15 +168,10 @@ export class MuseHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     const pointer =
       typeof source.config.managed_hooks_path === 'string'
@@ -183,15 +189,10 @@ export class MuseHookService {
   install(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     const existingPointer =
       typeof source.config.managed_hooks_path === 'string'
@@ -217,10 +218,9 @@ export class MuseHookService {
         serialized: buildMuseManagedHooksFile(command)
       }
     )
-    const nextText = serializeMuseSettings(source.text, managedHooksPath)
-    if (source.text !== nextText) {
-      writeHooksJson(configPath, source.config, { serialized: nextText })
-    }
+    writeHooksJson(configPath, source.config, {
+      serialized: serializeMuseSettings(source.text, managedHooksPath)
+    })
     return this.getStatus()
   }
 
@@ -285,21 +285,17 @@ export class MuseHookService {
   remove(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
-    if (source.config.managed_hooks_path === managedHooksPath) {
-      const nextText = serializeMuseSettings(source.text, undefined)
-      if (source.text !== nextText) {
-        writeHooksJson(configPath, source.config, { serialized: nextText })
-      }
+    // Builds before the env-var cleanup dropped only the pointer; finish those too.
+    const pointer = source.config.managed_hooks_path
+    if (pointer === managedHooksPath || (pointer === undefined && hasOrcaEnvVars(source.config))) {
+      writeHooksJson(configPath, source.config, {
+        serialized: serializeMuseSettings(source.text, undefined)
+      })
     }
     try {
       if (existsSync(managedHooksPath)) {

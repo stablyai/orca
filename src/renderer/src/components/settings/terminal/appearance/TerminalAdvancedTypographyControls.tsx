@@ -1,4 +1,3 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
 import {
   DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
   TERMINAL_FONT_WEIGHT_MAX,
@@ -17,11 +16,13 @@ import {
   SettingsSegmentedControl
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { clampNumber } from '@/lib/terminal-theme'
+import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { defaultTerminalFontWeight } from '../../../../../../shared/terminal/appearance/terminal-platform-defaults'
-import { isWindowsDesktopClient } from '@/lib/windows-path-access'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { getTerminalAdvancedTypographySearchEntries } from './terminal-typography-search'
+import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weight-search'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 type TerminalAdvancedTypographyControlsProps = {
   settings: GlobalSettings
@@ -35,16 +36,17 @@ export function TerminalAdvancedTypographyControls({
 }: TerminalAdvancedTypographyControlsProps): React.JSX.Element {
   const t = useTranslate()
   const searchEntries = getTerminalAdvancedTypographySearchEntries()
+  const [boldWeight] = getTerminalBoldFontWeightSearchEntry()
 
   return (
-    <div className="divide-y divide-border/40">
+    <>
       <SearchableSetting
-        title={t('auto.components.settings.TerminalAppearanceSection.4aae5db258', 'Font Weight')}
+        title={t('auto.components.settings.TerminalAppearanceSection.bb4ac88514', 'Font weight')}
         description={searchEntries[0]?.description}
-        keywords={searchEntries[0]?.keywords ?? ['terminal', 'typography', 'weight']}
+        keywords={searchEntries[0]?.keywords}
       >
         <NumberField
-          label={t('auto.components.settings.TerminalAppearanceSection.4aae5db258', 'Font Weight')}
+          label={t('auto.components.settings.TerminalAppearanceSection.bb4ac88514', 'Font weight')}
           description=""
           value={normalizeTerminalFontWeight(settings.terminalFontWeight)}
           defaultValue={defaultTerminalFontWeight(isWindowsDesktopClient() ? 'win32' : '')}
@@ -58,22 +60,9 @@ export function TerminalAdvancedTypographyControls({
         />
       </SearchableSetting>
 
-      <SearchableSetting
-        title={t(
-          'auto.components.settings.TerminalAdvancedTypographyControls.f5fa1a08f1',
-          'Bold Font Weight'
-        )}
-        description={t(
-          'auto.components.settings.TerminalAdvancedTypographyControls.0e0d1ee15a',
-          'Adjust independently from Font Weight. Some fonts map several values to one face, so lower Font Weight or choose another font if bold looks unchanged.'
-        )}
-        keywords={['terminal', 'typography', 'weight', 'bold']}
-      >
+      <SearchableSetting {...boldWeight}>
         <NumberField
-          label={t(
-            'auto.components.settings.TerminalAdvancedTypographyControls.f5fa1a08f1',
-            'Bold Font Weight'
-          )}
+          label={boldWeight.title}
           description=""
           value={normalizeTerminalFontWeightBold(settings.terminalFontWeightBold)}
           defaultValue={DEFAULT_TERMINAL_FONT_WEIGHT_BOLD}
@@ -88,14 +77,12 @@ export function TerminalAdvancedTypographyControls({
       </SearchableSetting>
 
       <SearchableSetting
-        title={t('auto.components.settings.TerminalAppearanceSection.c084eb7d4c', 'Line Height')}
+        title={t('auto.components.settings.TerminalAppearanceSection.d9c0df9673', 'Line height')}
         description={searchEntries[1]?.description}
-        keywords={
-          searchEntries[1]?.keywords ?? ['terminal', 'typography', 'line height', 'spacing']
-        }
+        keywords={searchEntries[1]?.keywords}
       >
         <NumberField
-          label={t('auto.components.settings.TerminalAppearanceSection.c084eb7d4c', 'Line Height')}
+          label={t('auto.components.settings.TerminalAppearanceSection.d9c0df9673', 'Line height')}
           description=""
           value={settings.terminalLineHeight}
           defaultValue={1}
@@ -108,27 +95,14 @@ export function TerminalAdvancedTypographyControls({
       </SearchableSetting>
 
       <SearchableSetting
-        title={t('auto.components.settings.TerminalAppearanceSection.be8da35e7f', 'Font Ligatures')}
+        title={t('auto.components.settings.TerminalAppearanceSection.e4cccb139e', 'Font ligatures')}
         description={searchEntries[2]?.description}
-        keywords={
-          searchEntries[2]?.keywords ?? [
-            'terminal',
-            'typography',
-            'ligatures',
-            'ligature',
-            'fira code',
-            'jetbrains mono',
-            'cascadia code',
-            'iosevka',
-            'calt',
-            'font features'
-          ]
-        }
+        keywords={searchEntries[2]?.keywords}
       >
         <SettingsRow
           label={t(
-            'auto.components.settings.TerminalAppearanceSection.be8da35e7f',
-            'Font Ligatures'
+            'auto.components.settings.TerminalAppearanceSection.e4cccb139e',
+            'Font ligatures'
           )}
           // Explain whether Auto enables ligatures for the current font.
           description={
@@ -157,8 +131,8 @@ export function TerminalAdvancedTypographyControls({
           control={
             <SettingsSegmentedControl
               ariaLabel={t(
-                'auto.components.settings.TerminalAppearanceSection.be8da35e7f',
-                'Font Ligatures'
+                'auto.components.settings.TerminalAppearanceSection.e4cccb139e',
+                'Font ligatures'
               )}
               value={settings.terminalLigatures ?? 'auto'}
               onChange={(option) => updateSettings({ terminalLigatures: option })}
@@ -190,6 +164,6 @@ export function TerminalAdvancedTypographyControls({
           .
         </p>
       </SearchableSetting>
-    </div>
+    </>
   )
 }

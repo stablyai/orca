@@ -5,32 +5,46 @@ import type {
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 import {
   aiVaultSessionResultCacheKey,
   cacheAiVaultSessionResult,
-  readCachedAiVaultSessionResult
+  readCachedAiVaultSessionResult,
+  readLastAiVaultSessionResult
 } from './ai-vault-session-result-cache'
+import type { SavedAiVaultSessionList } from './ai-vault-saved-session-lists'
 
 /** Match panel requests so readers share host/renderer caches instead of evicting one another. */
 export type AiVaultSessionListRequest = {
   scopePaths: readonly string[]
+  /** Workspace and Project list only their own sessions; All and the tab move lookup leave it off. */
+  scopeOnly?: boolean
   executionHostScope: ExecutionHostScope
   sessionLimit: AiVaultSessionLimit
 }
 
+/** `poll`: a list nobody asked for (focus, gesture-less navigation); it never wakes a host. */
+type AiVaultSessionListOptions = { force?: boolean; poll?: boolean; requestToken: string }
+
 export function aiVaultSessionListArgs(
   request: AiVaultSessionListRequest,
-  options: { force?: boolean; requestToken: string }
+  options: AiVaultSessionListOptions
 ): AiVaultListArgs {
   return {
     includeAntigravityIdeSessions: true,
     limit: request.sessionLimit === 'unlimited' ? undefined : request.sessionLimit,
     unlimited: request.sessionLimit === 'unlimited',
     scopePaths: request.scopePaths,
+    ...(request.scopeOnly === true ? { scopeOnly: true } : {}),
     executionHostScope: request.executionHostScope,
     force: options.force,
+    // A list that isn't a poll is a person's (Refresh, a host pick): it may start an idle host.
+    ...(options.poll === true
+      ? { background: true }
+      : options.poll === false
+        ? { wake: true }
+        : {}),
     requestToken: options.requestToken
   }
 }
@@ -39,7 +53,25 @@ export function readCachedAiVaultSessionList(
   request: AiVaultSessionListRequest
 ): AiVaultListResult | null {
   return readCachedAiVaultSessionResult({
-    key: aiVaultSessionResultCacheKey(request.executionHostScope, request.scopePaths),
+    key: aiVaultSessionResultCacheKey(
+      request.executionHostScope,
+      request.scopePaths,
+      request.scopeOnly
+    ),
+    limit: request.sessionLimit,
+    scopePaths: request.scopePaths
+  })
+}
+
+export function readLastAiVaultSessionList(
+  request: AiVaultSessionListRequest
+): Promise<SavedAiVaultSessionList | null> {
+  return readLastAiVaultSessionResult({
+    key: aiVaultSessionResultCacheKey(
+      request.executionHostScope,
+      request.scopePaths,
+      request.scopeOnly
+    ),
     limit: request.sessionLimit,
     scopePaths: request.scopePaths
   })
@@ -51,7 +83,11 @@ export function cacheAiVaultSessionList(
   options: { replaceHostEntries: boolean }
 ): void {
   cacheAiVaultSessionResult({
-    key: aiVaultSessionResultCacheKey(request.executionHostScope, request.scopePaths),
+    key: aiVaultSessionResultCacheKey(
+      request.executionHostScope,
+      request.scopePaths,
+      request.scopeOnly
+    ),
     executionHostScope: request.executionHostScope,
     limit: request.sessionLimit,
     scopePaths: request.scopePaths,
@@ -64,7 +100,7 @@ export type AiVaultConditionalSnapshot = { fingerprint: string; result: AiVaultL
 
 export async function refreshAiVaultSessionList(
   request: AiVaultSessionListRequest,
-  options: { force?: boolean; requestToken: string },
+  options: AiVaultSessionListOptions,
   previous?: AiVaultConditionalSnapshot
 ): Promise<AiVaultListResult> {
   const args = aiVaultSessionListArgs(request, options)

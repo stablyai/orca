@@ -29,7 +29,8 @@
     }
   },
   "files": [
-    "src/components/pr-sidebar/reviewer-picker.target-contract.test.tsx",
+    "src/worktree/catalog/large-catalog-page.test.ts",
+    "src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts",
     "../src/types/build-constants.d.ts"
   ],
   "include": [],

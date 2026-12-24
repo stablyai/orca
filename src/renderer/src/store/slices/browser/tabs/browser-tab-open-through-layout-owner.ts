@@ -1,10 +1,11 @@
 // Propose browser tab/record/page IDs to main; select only after frame draws them with window page state. Record consumers wait through afterPendingTab.
 
+import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browser-client-host-identity'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser-workspace-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { contentTabOpenPlacement } from '../../tabs/content-tab-open-placement'
 import type { BrowserSliceGet, CreateBrowserTabOptions } from '../browser-slice-contract'
@@ -27,7 +28,8 @@ export function openBrowserTabThroughLayoutOwner(
 ): boolean {
   const { worktreeId, browserTab, page, options } = open
   const state = get()
-  const tabId = createBrowserUuid()
+  // A tab named by its page is named so in main too, as a frame-drawn server writes it.
+  const tabId = options?.namedByPage ? browserTab.id : createBrowserUuid()
   const placement = contentTabOpenPlacement(state, worktreeId, tabId, {
     targetGroupId: options?.targetGroupId,
     afterTabId: options?.afterTabId,
@@ -38,6 +40,8 @@ export function openBrowserTabThroughLayoutOwner(
     return false
   }
   const activate = options?.activate ?? true
+  // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab (L315).
+  const hostClientId = page.browserRuntimeEnvironmentId === null ? readBrowserClientHostId() : null
   return openContentTabThroughLayoutOwner(state, {
     worktreeId,
     entityId: browserTab.id,
@@ -48,7 +52,16 @@ export function openBrowserTabThroughLayoutOwner(
       pageId: page.id,
       profileId: browserTab.sessionProfileId ?? null,
       sessionPartition: browserTab.sessionPartition ?? null,
-      ...placement
+      ...placement,
+      ...(hostClientId
+        ? {
+            clientHost: {
+              browserHostClientId: hostClientId,
+              desktopOnly: true,
+              savedAt: Date.now()
+            }
+          }
+        : {})
     },
     facts: { label: browserTab.title, browser: { record: browserTab, pages: [page] } },
     shown: (shownId) => {

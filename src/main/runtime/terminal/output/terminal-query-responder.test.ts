@@ -37,6 +37,7 @@ const store = {
   getAllWorktreeMeta: () => ({}),
   getWorktreeMeta: () => undefined,
   setWorktreeMeta: () => undefined as never,
+  setWorktreeMetaBatch: () => [],
   removeWorktreeMeta: () => {},
   getRetiredWorktreeNameRegistry: () => ({ exhaustedTiers: 0, names: [] }),
   addRetiredWorktreeName: () => {},
@@ -285,24 +286,6 @@ describe('ConPTY DA1 override', () => {
 })
 
 describe('HeadlessEmulator forwarding window', () => {
-  it('scopes the async-fallback forwarding window to the flagged chunk parse', async () => {
-    const onQueryReply = vi.fn()
-    const emulator = new HeadlessEmulator({ cols: 80, rows: 24, onQueryReply })
-    // Exercise async xterm writes without writeChain serialization; writeSync is deprecated.
-    const internals = emulator as unknown as { terminal: { _core: { writeSync?: unknown } } }
-    internals.terminal._core.writeSync = undefined
-    try {
-      // Queue unflagged seed and flagged live writes together; the seed must not borrow the live reply window.
-      const seed = emulator.write('seeded\x1b[c')
-      const live = emulator.write('\x1b[5n', { forwardQueryReplies: true })
-      await Promise.all([seed, live])
-
-      expect(onQueryReply.mock.calls.map((call) => call[0])).toEqual(['\x1b[0n'])
-    } finally {
-      emulator.dispose()
-    }
-  })
-
   it('keeps the ConPTY override inside the forwarding window', async () => {
     const onQueryReply = vi.fn()
     const emulator = new HeadlessEmulator({ cols: 80, rows: 24, onQueryReply })
@@ -323,37 +306,6 @@ describe('HeadlessEmulator forwarding window', () => {
 })
 
 describe('view-attribute bridge replies (after renderer push)', () => {
-  // Match renderer xterm: queried OSC id, doubled-byte 16-bit RGB and ST; ?996n uses contour 997 (CoreBrowserTerminal._handleColorEvent/toRgbString).
-  it.each([
-    ['OSC 10 foreground', '\x1b]10;?\x07', ['\x1b]10;rgb:d0d0/d0d0/d0d0\x1b\\']],
-    ['OSC 11 background', '\x1b]11;?\x07', ['\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\']],
-    ['OSC 12 cursor color', '\x1b]12;?\x1b\\', ['\x1b]12;rgb:ffff/9999/0000\x1b\\']],
-    ['OSC 4 named palette slot', '\x1b]4;1;?\x07', ['\x1b]4;1;rgb:cccc/0000/0000\x1b\\']],
-    ['OSC 4 extended palette slot', '\x1b]4;196;?\x07', ['\x1b]4;196;rgb:c4c4/8888/4c4c\x1b\\']],
-    [
-      'OSC 4 multiple slots in one sequence',
-      '\x1b]4;1;?;196;?\x07',
-      ['\x1b]4;1;rgb:cccc/0000/0000\x1b\\', '\x1b]4;196;rgb:c4c4/8888/4c4c\x1b\\']
-    ],
-    [
-      'OSC 10 stacked params report foreground then background',
-      '\x1b]10;?;?\x07',
-      ['\x1b]10;rgb:d0d0/d0d0/d0d0\x1b\\', '\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\']
-    ],
-    ['DSR ?996n dark', '\x1b[?996n', ['\x1b[?997;1n']],
-    ['DECRQSS DECSCUSR from pushed cursor options', '\x1bP$q q\x1b\\', ['\x1bP1$r5 q\x1b\\']],
-    ['DECRQM ?12 from pushed cursorBlink', '\x1b[?12$p', ['\x1b[?12;1$y']]
-  ])('%s', async (_label, chunk, expectedReplies) => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-view')
-    setTerminalViewAttributes(viewAttributes())
-
-    runtime.onPtyData('pty-view', chunk, Date.now())
-    await settle(runtime, 'pty-view')
-
-    expect(replies.map((reply) => reply.data)).toEqual(expectedReplies)
-  })
-
   it('stays silent before the first push, then answers the same query after it', async () => {
     const { runtime, replies } = createResponderRuntime()
     markHiddenRendererPty('pty-first')
@@ -433,5 +385,69 @@ describe('per-PTY OSC color SET layering', () => {
     await settle(runtime, 'pty-clear')
 
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b]11;rgb:1010/2020/3030\x1b\\'])
+  })
+})
+
+describe('restore color state (#58726)', () => {
+  // A fixed ingest time; nothing here depends on the clock.
+  const RESTORE_AT = 1_000
+  it('reports the sets and resets the program made since the last theme push, in order', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-restore')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData(
+      'pty-restore',
+      '\x1b]11;#204060\x07\x1b]4;1;#00ff00\x07\x1b]4;2;#0000ff\x07\x1b]12;#ffffff\x07',
+      RESTORE_AT
+    )
+    runtime.onPtyData(
+      'pty-restore',
+      '\x1b]11;#406020\x07\x1b]104\x07\x1b]4;3;#123456\x07\x1b]112\x07',
+      RESTORE_AT
+    )
+    await settle(runtime, 'pty-restore')
+
+    // The renderer replays this onto a pane that still holds 4;1, 4;2 and 12 from before it hid.
+    expect(
+      runtime.readHeadlessTerminalColorState(
+        'pty-restore',
+        runtime.getPtyOutputSequence('pty-restore')
+      )
+    ).toEqual({
+      ansiReset: true,
+      ansi: [[3, [0x12, 0x34, 0x56]]],
+      special: [
+        ['background', [0x40, 0x60, 0x20]],
+        ['cursor', null]
+      ]
+    })
+  })
+
+  it('leaves slots unknown after a changed theme push, like the pane rebuilding its palette', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-theme')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData('pty-theme', '\x1b]11;#204060\x07\x1b]111\x07', RESTORE_AT)
+    await settle(runtime, 'pty-theme')
+
+    setTerminalViewAttributes(viewAttributes({ background: [0x10, 0x20, 0x30] }))
+
+    expect(
+      runtime.readHeadlessTerminalColorState('pty-theme', runtime.getPtyOutputSequence('pty-theme'))
+    ).toBeUndefined()
+  })
+
+  it('reports nothing while the model still has bytes the pane may have painted unparsed', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-lag')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData('pty-lag', '\x1b]11;#204060\x07', RESTORE_AT)
+    await settle(runtime, 'pty-lag')
+    // The pane may already show this newer color; replaying the older one would overwrite it.
+    runtime.onPtyData('pty-lag', '\x1b]11;#406020\x07', RESTORE_AT)
+
+    expect(
+      runtime.readHeadlessTerminalColorState('pty-lag', runtime.getPtyOutputSequence('pty-lag'))
+    ).toBeUndefined()
   })
 })

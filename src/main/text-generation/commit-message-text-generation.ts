@@ -1,14 +1,14 @@
-import type { TextGenerationFailureFields } from '../../shared/text-generation-failure-copy'
+import type { TextGenerationFailureFields } from '../../shared/text-generation/text-generation-failure-copy'
 import type { BranchNameWorkContext } from '../../shared/source-control/ai/naming/branch-name-from-work'
 import type { ConversationNameContext } from '../../shared/source-control/ai/generation/conversation-name-generation'
 import type { CommitMessageDraftContext } from '../../shared/source-control/ai/generation/commit-message-generation'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../shared/source-control/ai/generation/commit-message-host-key'
-import type { CommandTemplateBackslash } from '../../shared/source-control/ai/generation/commit-message-prompt'
+
 import type {
   GeneratedPullRequestFields,
   PullRequestDraftContext
 } from '../../shared/source-control/ai/generation/pull-request-generation'
-import type { Repo } from '../../shared/repo-types'
+import type { Repo } from '../../shared/repository/repo-types'
 import {
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams
@@ -18,50 +18,33 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import {
   discoverModelsLocal,
   type CommitMessageModelDiscoveryLocalOptions
-} from './commit-message-model-discovery'
-import { discoverModelsWithHostCache } from './model-discovery-host-cache'
-import { spawnSourceControlAgent } from './source-control-agent-launch'
-import { generateConversationName } from './conversation-name-generation-request'
-import { cancelLocalGeneration } from './source-control-generation-lanes'
+} from './models/commit-message-model-discovery'
+import { discoverModelsWithHostCache } from './models/model-discovery-host-cache'
+import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
+import { spawnSourceControlAgent } from './execution/source-control-agent-launch'
+import { generateConversationName } from './requests/conversation-name-generation-request'
+import { cancelLocalGeneration } from './execution/source-control-generation-lanes'
+import { commandBackslashMode } from './agent-generation-request'
 import {
-  commandBackslashMode as resolveCommandBackslashMode,
   generateBranchName,
   generateCommitMessage,
-  generatePullRequestFields,
-  trimGeneratedCommitMessage as trimCommitMessage
-} from './source-control-text-generation-requests'
+  generatePullRequestFields
+} from './requests/source-control-text-generation-requests'
 import type {
   CommitMessageGenerationTarget,
   DiscoverCommitMessageModelsResult,
   GenerateBranchNameResult,
   GenerateConversationNameResult,
   GenerateCommitMessageResult,
-  GeneratePullRequestFieldsResult as GenericGeneratePullRequestFieldsResult,
-  RemoteCommitMessageExecResult,
-  TextGenerationOperation
+  GeneratePullRequestFieldsResult as GenericGeneratePullRequestFieldsResult
 } from './source-control-text-generation-types'
 
-export type GenerateCommitMessageParams = ResolvedSourceControlAiGenerationParams
-export type {
-  CommitMessageGenerationTarget,
-  CommitMessageModelDiscoveryLocalOptions,
-  DiscoverCommitMessageModelsResult,
-  GenerateBranchNameResult,
-  GenerateConversationNameResult,
-  GenerateCommitMessageResult,
-  RemoteCommitMessageExecResult,
-  TextGenerationOperation
-}
 export type GeneratePullRequestFieldsResult =
   GenericGeneratePullRequestFieldsResult<GeneratedPullRequestFields>
 
 type ResolveCommitMessageSettingsResult =
-  | { ok: true; params: GenerateCommitMessageParams }
+  | { ok: true; params: ResolvedSourceControlAiGenerationParams }
   | ({ ok: false } & TextGenerationFailureFields)
-
-export function trimGeneratedCommitMessage(message: string): string {
-  return trimCommitMessage(message)
-}
 
 export function resolveCommitMessageSettings(
   settings: Parameters<typeof resolveSourceControlAiForOperation>[0]['settings'],
@@ -78,30 +61,19 @@ export function resolveCommitMessageSettings(
   return resolved.ok ? { ok: true, params: resolved.value.params } : resolved
 }
 
-export function resolveTextGenerationParams(
-  settings: Parameters<typeof resolveSourceControlAiForOperation>[0]['settings'],
-  discoveryHostKey = LOCAL_COMMIT_MESSAGE_HOST_KEY,
-  operation: AiTextOperation = 'commitMessage',
-  repo?: Pick<Repo, 'sourceControlAi'> | null
-): ResolveCommitMessageSettingsResult {
-  return resolveCommitMessageSettings(settings, discoveryHostKey, operation, repo)
-}
-
-export function commandBackslashMode(
-  target: CommitMessageGenerationTarget,
-  platform: NodeJS.Platform = process.platform
-): CommandTemplateBackslash {
-  return resolveCommandBackslashMode(target, platform)
-}
-
 export function discoverCommitMessageModelsLocal(
   agentId: TuiAgent,
   env: NodeJS.ProcessEnv | undefined,
   agentCommandOverride?: string,
   options: CommitMessageModelDiscoveryLocalOptions = {}
 ): Promise<DiscoverCommitMessageModelsResult> {
-  return discoverModelsWithHostCache({ agentId, agentCommandOverride, env, options }, () =>
-    discoverModelsLocal({
+  return discoverModelsWithHostCache({ agentId, agentCommandOverride, env, options }, async () => {
+    // Pickers list models on open, which is not a start: a stopped distro keeps its seed list (E9).
+    const refused = options.wslDistro ? await wslDiscoveryRefusal(options.wslDistro) : null
+    if (refused) {
+      return refused
+    }
+    return discoverModelsLocal({
       agentId,
       env,
       agentCommandOverride,
@@ -113,7 +85,18 @@ export function discoverCommitMessageModelsLocal(
       }),
       spawnAgent: spawnSourceControlAgent
     })
-  )
+  })
+}
+
+async function wslDiscoveryRefusal(
+  wslDistro: string
+): Promise<DiscoverCommitMessageModelsResult | null> {
+  try {
+    await assertWslDistroRunningForExec(wslDistro)
+    return null
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 export function cancelGenerateCommitMessageLocal(cwd: string): void {
@@ -126,7 +109,7 @@ export function cancelGeneratePullRequestFieldsLocal(cwd: string): void {
 
 export function generateCommitMessageFromContext(
   context: CommitMessageDraftContext,
-  params: GenerateCommitMessageParams,
+  params: ResolvedSourceControlAiGenerationParams,
   target: CommitMessageGenerationTarget
 ): Promise<GenerateCommitMessageResult> {
   return generateCommitMessage({ context, params, target, spawnAgent: spawnSourceControlAgent })
@@ -134,7 +117,7 @@ export function generateCommitMessageFromContext(
 
 export function generatePullRequestFieldsFromContext(
   context: PullRequestDraftContext,
-  params: GenerateCommitMessageParams,
+  params: ResolvedSourceControlAiGenerationParams,
   target: CommitMessageGenerationTarget
 ): Promise<GeneratePullRequestFieldsResult> {
   return generatePullRequestFields({ context, params, target, spawnAgent: spawnSourceControlAgent })
@@ -142,7 +125,7 @@ export function generatePullRequestFieldsFromContext(
 
 export function generateBranchNameFromContext(
   context: BranchNameWorkContext,
-  params: GenerateCommitMessageParams,
+  params: ResolvedSourceControlAiGenerationParams,
   target: CommitMessageGenerationTarget
 ): Promise<GenerateBranchNameResult> {
   return generateBranchName({ context, params, target, spawnAgent: spawnSourceControlAgent })
@@ -150,7 +133,7 @@ export function generateBranchNameFromContext(
 
 export function generateConversationNameFromContext(
   context: ConversationNameContext,
-  params: GenerateCommitMessageParams,
+  params: ResolvedSourceControlAiGenerationParams,
   target: CommitMessageGenerationTarget,
   shouldExecute?: () => boolean
 ): Promise<GenerateConversationNameResult> {

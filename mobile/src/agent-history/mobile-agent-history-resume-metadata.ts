@@ -1,6 +1,7 @@
-import { optionalSettingsRead } from '../transport/settings-read-operations'
-import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
-import { rpcPayloadMember } from '../transport/rpc-reader-payload'
+import { translate } from '../i18n/mobile-i18n'
+import { optionalSettingsRead } from '../settings/mobile-settings-read-operations'
+import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+import { rpcPayloadMember } from '../transport/rpc/rpc-reader-payload'
 import { readAcceptedResumeList } from './resume-metadata-lists'
 import {
   resumeFolderWorkspaceListRead,
@@ -8,10 +9,10 @@ import {
   resumeRepoListRead,
   resumeWorktreeListRead
 } from './mobile-agent-history-operations'
-import type { RpcClient } from '../transport/rpc-client'
-import type { Worktree } from '../worktree/workspace-list-types'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { AiVaultResumeLaunchSettings } from '../../../src/shared/ai-vault/resume/ai-vault-resume-startup'
-import { RESUME_RPC_TIMEOUT_MS } from '../session/ai-vault-resume-preparation'
+import { RESUME_RPC_TIMEOUT_MS } from './ai-vault-resume-preparation'
 import type { MobileAiVaultResumeCatalog } from './agent-history-resume-target'
 
 type ResumeRepos = MobileAiVaultResumeCatalog['repos']
@@ -41,7 +42,7 @@ export async function loadMobileResumeMetadata(client: RpcClient): Promise<
     ])
   const repoResult = interpretOrThrowRefusalMessage(
     () => resumeRepoListRead.interpret(repoReply),
-    'Unable to load workspace metadata.'
+    translate('agentHistory.resume.metadataFailed', 'Unable to load workspace metadata.')
   )
   const folderWorkspaceResult =
     folderWorkspaceReply && resumeFolderWorkspaceListRead.interpret(folderWorkspaceReply)

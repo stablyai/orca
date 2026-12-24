@@ -1,8 +1,9 @@
+import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import type { WebSocket } from 'ws'
 import type { ServerResponse } from 'node:http'
 import type { WebContents } from 'electron'
 import type { CdpClientResponseWriter } from './cdp-client-response-writer'
-import type { CdpSyntheticSessionRegistry } from '../commands/cdp-synthetic-session-registry'
+import type { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 
 export class CdpTargetDiscovery {
   constructor(
@@ -99,8 +100,8 @@ export class CdpTargetDiscovery {
     return {
       targetId: 'orca-proxy-target',
       type: 'page',
-      title: destroyed ? '' : this.webContents.getTitle(),
-      url: destroyed ? '' : this.webContents.getURL(),
+      title: destroyed ? '' : redactKagiSessionToken(this.webContents.getTitle()),
+      url: destroyed ? '' : redactKagiSessionToken(this.webContents.getURL()),
       attached: true,
       canAccessOpener: false
     }

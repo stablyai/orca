@@ -5,9 +5,9 @@
  */
 import { realpathSync } from 'node:fs'
 import { posix } from 'node:path'
-import { resolvePluginModuleSpecifier } from '../panels/plugin-frame-module-resolution'
-import { parsePluginTranspileFailure } from '../panels/plugin-source-transpile-failure'
-import { transpilePluginSource } from '../panels/plugin-source-transpiler'
+import { resolvePluginModuleSpecifier } from '../panels/frame-serving/plugin-frame-module-resolution'
+import { parsePluginTranspileFailure } from '../panels/source-transpilation/plugin-source-transpile-failure'
+import { transpilePluginSource } from '../panels/source-transpilation/plugin-source-transpiler'
 import {
   PLUGIN_FRAME_ASSET_MAX_BYTES,
   PLUGIN_FRAME_CHECKED_MAX_BYTES,
@@ -17,11 +17,11 @@ import {
 import {
   isCheckedPluginFrameType,
   pluginFrameContentType
-} from '../panels/plugin-frame-content-types'
+} from '../panels/frame-serving/plugin-frame-content-types'
 import {
   readContainedPluginArtifactText,
   resolveContainedPluginArtifact
-} from '../plugin-contained-artifact'
+} from '../artifacts/plugin-contained-artifact'
 import {
   lineColumn,
   readHtmlScripts,
@@ -29,6 +29,7 @@ import {
   type HtmlImportMap
 } from './plugin-editor-html-scripts'
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 
 export type PluginEditorCheckIssueCode =
   | 'editor_syntax'
@@ -135,7 +136,7 @@ export async function checkPluginEditorEntry(
   const issues: PluginEditorCheckIssue[] = []
   const warnings: PluginEditorCheckIssue[] = []
   const seen = new Set<string>()
-  const entryPath = posix.normalize(entry)
+  const entryPath = normalizePluginManifestEntryPath(entry)
   // Document-wide, as in Chromium: it maps every native module's bare imports.
   let importMap: HtmlImportMap = {}
   const exists = (path: string): Promise<boolean> =>

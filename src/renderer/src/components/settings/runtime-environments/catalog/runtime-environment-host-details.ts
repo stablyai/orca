@@ -3,21 +3,20 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   evaluateRuntimeCompat,
   type RuntimeCompatVerdict
-} from '../../../../../../shared/protocol-compat'
-import { describeRuntimeCompatBlock } from '@/lib/runtime-host-copy'
+} from '../../../../../../shared/remote-runtime/protocol/protocol-compat'
+import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import {
   MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../../../../../shared/protocol-version'
+} from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../../../shared/worktree-runtime-capabilities'
-import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/task-source-runtime-capabilities'
-import type { RuntimeStatus } from '../../../../../../shared/runtime-session-contracts'
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/work-items/task-source-runtime-capabilities'
+import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
-  isConnectedRuntimeHostState,
   runtimeHostConnectionState,
   type RuntimeHostConnectionState as RuntimeServerConnectionState
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
@@ -163,21 +162,6 @@ function getHostModelCapabilityLabel(capability: string): string {
   }
 }
 
-export function getActiveServerModeDescription(
-  allowLocalRuntime: boolean,
-  t: Translate = translate
-): string {
-  return allowLocalRuntime
-    ? t(
-        'auto.components.settings.serverList.defaultHostHelp',
-        'Existing projects stay where they are.'
-      )
-    : t(
-        'auto.components.settings.serverList.defaultHostWebHelp',
-        'This browser opens new projects on the chosen server.'
-      )
-}
-
 export function isRuntimeEnvironmentRemovalBlocked(
   activeRuntimeEnvironmentId: string | null | undefined,
   environmentId: string
@@ -209,10 +193,6 @@ export function getRuntimeServerConnectionState(
     // Ready details prove only transport; older/failed probes can omit runtime status, and errors need reachability diagnostics.
     transportStatus: details.status === 'ready' ? 'connected' : 'disconnected'
   })
-}
-
-export function isRuntimeServerTransportConnected(state: RuntimeServerConnectionState): boolean {
-  return isConnectedRuntimeHostState(state)
 }
 
 export function getRuntimeServerConnectionLabel(

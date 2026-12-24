@@ -1,8 +1,6 @@
+import { AgentHookServerQuestionAnswered } from './server-question-answered'
 import type { RemoteAgentInterruptDispatch } from '../../../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import {
-  markClaudeLeadTurnDone,
-  clearClaudeAnsweredQuestionWait
-} from '../../../shared/agent-hook-listener/providers/claude-roster-state'
+import { markClaudeLeadTurnDone } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
   isAgentInterruptInputIntent,
   isNavigationEscapeIntent,
@@ -10,23 +8,35 @@ import {
   shouldIgnoreInterruptIntent,
   type AgentInterruptInferenceRequest
 } from '../../../shared/agent-status/lifecycle/agent-interrupt-intent'
+import { isAskUserQuestionTool } from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
 import {
-  isAskUserQuestionTool,
-  type AgentQuestionAnsweredInferenceRequest
-} from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
+  claudeSoleAwaitedPermissionCall,
+  type ClaudeToolCall
+} from '../../../shared/agent-hook-listener/claude-tool-request-identity'
+import { isClaudePluginToolUseId } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-events'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { EnrichedAgentHookEventPayload } from './server-types'
+import { isServerRow, type EnrichedAgentHookEventPayload } from './server-types'
 import { equivalentInterruptAgentType, isValidPaneKey } from './server-status-identity'
-import { AgentHookServerRowOwnership } from './server-row-ownership'
+
 import { foldMainAgentWithRowChildWork } from '../../../shared/agent-hook-listener/state/agent-hook-row-child-work-fold'
 import {
   ClaudeTerminalInterruptTracker,
   type ClaudeTerminalEvidence
-} from '../../../shared/claude-terminal-interrupt'
+} from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-terminal-interrupt'
+import {
+  ClaudePermissionDismissalCheck,
+  clearDismissedClaudePermissionState
+} from './claude-permission-dismissal-check'
 
-export abstract class AgentHookServerStatusInference extends AgentHookServerRowOwnership {
+export abstract class AgentHookServerStatusInference extends AgentHookServerQuestionAnswered {
   private remoteInterruptListeners = new Set<(command: RemoteAgentInterruptDispatch) => void>()
+  protected readonly claudePermissionDismissals = new ClaudePermissionDismissalCheck(this.state, {
+    isActive: (paneKey) =>
+      this.statusHooksEnabled && !this.terminalPaneLifecycle?.isStopping(paneKey),
+    soleLeadPermissionCallId: (paneKey) => this.claudeLeadPermissionCall(paneKey)?.toolUseId,
+    onUserStopped: (row, toolUseId) => this.settleClaudeDismissedPermission(row, toolUseId)
+  })
 
   subscribeRemoteInterruptRequests(
     listener: (command: RemoteAgentInterruptDispatch) => void
@@ -42,12 +52,7 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
       return row?.connectionId ? undefined : row
     },
     (row) => {
-      if (
-        !('receivedAt' in row) ||
-        typeof row.receivedAt !== 'number' ||
-        !('stateStartedAt' in row) ||
-        typeof row.stateStartedAt !== 'number'
-      ) {
+      if (!isServerRow(row)) {
         return
       }
       this.applyInterruptInference(
@@ -61,11 +66,69 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
         },
         true
       )
+    },
+    {
+      awaitedCall: (row) => this.claudeLeadPermissionCall(row.paneKey)?.toolUseId,
+      approved: (row) => {
+        if (!isServerRow(row)) {
+          return
+        }
+        this.inferQuestionAnswered({
+          paneKey: row.paneKey,
+          baselineUpdatedAt: row.receivedAt,
+          baselineStateStartedAt: row.stateStartedAt,
+          baselinePrompt: row.payload.prompt,
+          baselineAgentType: 'claude',
+          claudePermissionApproval: true
+        })
+      },
+      dismissed: (row, toolUseId) => {
+        if (isServerRow(row)) {
+          this.claudePermissionDismissals.schedule(row, toolUseId)
+        }
+      },
+      cancelDismissal: (paneKey) => this.claudePermissionDismissals.cancel(paneKey)
     }
   )
 
+  protected clearClaudePermissionDismissalCheck(paneKey: string): void {
+    this.claudePermissionDismissals.cancel(paneKey)
+  }
+
+  protected clearAllClaudeTerminalEvidence(): void {
+    this.claudePermissionDismissals.clearAll()
+    this.claudeTerminalInterrupts.clear()
+  }
+
+  /** The lead's own permission call awaiting the user alone; a plugin's can outlive the lead's turn. */
+  private claudeLeadPermissionCall(paneKey: string): ClaudeToolCall | null {
+    const call = claudeSoleAwaitedPermissionCall(this.state, paneKey)
+    // A sibling subagent's hook can restate the lead's wait, so ownership comes from the call.
+    return call && call.toolAgentId === undefined && !isClaudePluginToolUseId(call.toolUseId)
+      ? call
+      : null
+  }
+
+  private settleClaudeDismissedPermission(
+    existing: EnrichedAgentHookEventPayload,
+    toolUseId: string
+  ): void {
+    const wasWaiting = existing.payload.state === 'waiting'
+    clearDismissedClaudePermissionState(this.state, existing.paneKey, toolUseId, wasWaiting)
+    // A waiting row whose pane still has a working subagent restates to working; bypass the permission hold.
+    this.settlingClaudePermission = wasWaiting
+    try {
+      this.settleTurnWithoutStop(existing, 'cancellation')
+    } finally {
+      this.settlingClaudePermission = false
+    }
+  }
+
   observeClaudeTerminalEvidence(paneKey: string, evidence: ClaudeTerminalEvidence): void {
     if (evidence.kind === 'input') {
+      if (evidence.fromUser && evidence.data.length > 0) {
+        this.clearSystemSessionQueryEnding()
+      }
       this.programStatusFacets.noteInput(paneKey)
     }
     this.claudeTerminalInterrupts.observe(paneKey, evidence)
@@ -136,7 +199,7 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     const childWorkEvidenced =
       payload.subagents?.some((subagent) => subagent.state !== 'idle') === true ||
       (agentType === 'claude' &&
-        (this.state.claudeRunningNonAgentTaskPaneKeys.has(existing.paneKey) ||
+        (this.state.claudeRunningNonAgentTasksByPaneKey.has(existing.paneKey) ||
           this.state.claudeActiveSessionCronPaneKeys.has(existing.paneKey)))
     // Ctrl+C at an idle main prompt cannot cancel child work; older peers use the child-evidence guard.
     if (payload.mainAgent ? payload.mainAgent.state !== 'working' : childWorkEvidenced) {
@@ -200,6 +263,9 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     existing: EnrichedAgentHookEventPayload,
     outcome?: 'cancellation'
   ): EnrichedAgentHookEventPayload | undefined {
+    if (this.terminalPaneLifecycle?.isStopping(existing.paneKey)) {
+      return undefined
+    }
     const { payload } = existing
     const agentType = payload.agentType
     // Update local producer records too, or later child hooks revive stale work; remote records belong to the relay.
@@ -249,78 +315,5 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
         }
       }
     })
-  }
-
-  /** Claude can omit the final hook after AskUserQuestion is answered or dismissed. */
-  inferQuestionAnswered(request: AgentQuestionAnsweredInferenceRequest): boolean {
-    if (!isValidPaneKey(request.paneKey)) {
-      return false
-    }
-    const existing = this.state.lastStatusByPaneKey.get(request.paneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
-    if (!existing) {
-      return false
-    }
-    // Restored waits need live confirmation before inference can clear them.
-    if (existing.restoredUnconfirmed) {
-      return false
-    }
-    const payload = existing.payload
-    // AskUserQuestion clears on input; actual permission waits remain sticky.
-    if (
-      payload.agentType !== 'claude' ||
-      payload.state !== 'waiting' ||
-      !isAskUserQuestionTool(payload.toolName)
-    ) {
-      return false
-    }
-    if (
-      payload.agentType !== request.baselineAgentType ||
-      payload.prompt !== request.baselinePrompt ||
-      existing.receivedAt !== request.baselineUpdatedAt ||
-      existing.stateStartedAt !== request.baselineStateStartedAt ||
-      Date.now() - existing.receivedAt > AGENT_STATUS_STALE_AFTER_MS
-    ) {
-      return false
-    }
-    // Update the producer too so later child hooks cannot resurrect the answered question.
-    const restored = clearClaudeAnsweredQuestionWait(this.state, existing.paneKey)
-    const inferred = this.applyRestatedStatus({
-      paneKey: existing.paneKey,
-      tabId: existing.tabId,
-      worktreeId: existing.worktreeId,
-      connectionId: existing.connectionId,
-      providerSession: existing.providerSession,
-      launchToken: existing.launchToken,
-      hostTurnRevision: existing.hostTurnRevision,
-      source: existing.source,
-      payload: {
-        state: restored.state,
-        claudeTaskWakeupPending:
-          restored.state !== 'done'
-            ? existing.connectionId
-              ? payload.claudeTaskWakeupPending
-              : restored.claudeTaskWakeupPending
-            : undefined,
-        ...(restored.workingMode ? { workingMode: restored.workingMode } : {}),
-        prompt: payload.prompt,
-        agentType: payload.agentType,
-        ...(restored.state === 'done' && restored.interrupted ? { interrupted: true } : {}),
-        ...(restored.turnCompletedAt !== undefined
-          ? { turnCompletedAt: restored.turnCompletedAt }
-          : {}),
-        ...(payload.subagents ? { subagents: payload.subagents } : {}),
-        mainAgent: restored.mainAgent
-      }
-    })
-    if (!inferred) {
-      return false
-    }
-    console.debug('[agent-hooks] inferred resolved question status', {
-      paneKey: inferred.paneKey,
-      state: inferred.payload.state
-    })
-    return true
   }
 }

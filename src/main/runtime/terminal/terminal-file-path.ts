@@ -2,9 +2,16 @@ import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike,
   resolveRuntimePath
-} from '../../../shared/cross-platform-path'
+} from '../../../shared/file-access/cross-platform-path'
+import {
+  isPosixPathRoot,
+  normalizeAbsolutePath,
+  normalizeWindowsHostMsysCwd,
+  parseWindowsDriveRelativePath,
+  resolveWindowsDriveRelativePath
+} from '../../../shared/file-links/file-link-path-normalization'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { toWindowsWslPath } from '../../../shared/wsl-paths'
+import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 
 export function resolveTerminalAbsolutePath(args: {
   base: string
@@ -12,13 +19,22 @@ export function resolveTerminalAbsolutePath(args: {
   worktreePath: string
   connectionId?: string
   terminalFileUriHostname?: string | null
-}): string {
+}): string | null {
   const expanded = normalizeTerminalFileUriAuthorityPath(
     args.expanded,
     args.connectionId,
     args.terminalFileUriHostname,
     args.worktreePath
   )
+  const driveRelative = parseWindowsDriveRelativePath(expanded)
+  if (driveRelative) {
+    const normalizedBase = normalizeAbsolutePath(
+      normalizeWindowsHostMsysCwd(args.base, args.worktreePath)
+    )
+    if (normalizedBase && !isPosixPathRoot(normalizedBase)) {
+      return resolveWindowsDriveRelativePath(driveRelative, normalizedBase)
+    }
+  }
   const absolutePath = isRuntimePathAbsolute(expanded)
     ? expanded
     : resolveRuntimePath(args.base, expanded)

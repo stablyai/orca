@@ -3,19 +3,21 @@ import type {
   BrowserCookieImportResult,
   BrowserPage,
   BrowserSessionProfile
-} from '../../../../../../shared/browser-workspace-types'
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type {
   BrowserSlice,
   BrowserCookieImportExecutionResult,
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 
 /** Seed restored handles only for client-hosted pages, without dead lease placement generations. Server-hosted pages may vanish during runtime restart; leaving their handle absent recreates the saved URL instead of adopting a missing page and deleting the row. First snapshot supplies live placement. */
@@ -36,7 +38,8 @@ export function buildRestoredRemoteBrowserPageHandles(
         environmentId: page.browserRuntimeEnvironmentId,
         remotePageId: page.remoteBrowserPageId,
         restoredFromSession: true,
-        restoredClientHosted: true
+        restoredClientHosted: true,
+        ...(page.remoteBrowserPagePlacedHere ? { placedHere: true as const } : {})
       }
     }
   }
@@ -44,11 +47,23 @@ export function buildRestoredRemoteBrowserPageHandles(
 }
 
 /** Staged/restored client-hosted rows must mount local guests before placement confirmation, never streamed panes. */
+/** A paired machine hosts its WSL host's pages and streams them here, like a server's own. */
 export function isClientHostedBrowserPageHandle(handle: RemoteBrowserPageHandle): boolean {
   return (
-    handle.placement?.kind === 'client' ||
-    (handle.staged === true && handle.stagedClientHosted === true) ||
-    handle.restoredClientHosted === true
+    !parseRelayedWslHostEnvironmentId(handle.environmentId) &&
+    (handle.placement?.kind === 'client' ||
+      (handle.staged === true && handle.stagedClientHosted === true) ||
+      handle.restoredClientHosted === true)
+  )
+}
+
+/** The page's guest is in this desktop's own window, so its webview actions run here. A relayed
+ *  WSL host's client-placed page is the paired machine's, reached through the runtime instead. */
+export function isBrowserPagePlacedOnThisDesktop(
+  handle: Pick<RemoteBrowserPageHandle, 'environmentId' | 'placement'>
+): boolean {
+  return (
+    handle.placement?.kind === 'client' && !parseRelayedWslHostEnvironmentId(handle.environmentId)
   )
 }
 
@@ -63,7 +78,8 @@ export function retainCookieImportExecutionHost(
     executionHostId,
     executionHostLabel,
     executionMachine,
-    executionRemoteEnvironment: parseExecutionHostId(executionHostId)?.kind === 'runtime'
+    // An SSH host's import (from Settings) lands in that host's jar, like its page's import.
+    executionRemoteEnvironment: (parseExecutionHostId(executionHostId)?.kind ?? 'local') !== 'local'
   }
 }
 
@@ -80,10 +96,6 @@ export function getBrowserSettingsRuntimeEnvironmentId(
   return parsed?.kind === 'runtime' ? parsed.environmentId : null
 }
 
-export function getBrowserWorktreeHostId(state: AppState, worktreeId: string): ExecutionHostId {
-  return getExecutionHostIdForWorktree(state, worktreeId)
-}
-
 export function getBrowserSessionProfileHostId(
   state: AppState,
   worktreeId: string,
@@ -98,7 +110,7 @@ export function getBrowserSessionProfileHostId(
       ? toRuntimeExecutionHostId(runtimeEnvironmentId)
       : LOCAL_EXECUTION_HOST_ID
   }
-  return getBrowserWorktreeHostId(state, worktreeId)
+  return getExecutionHostIdForWorktree(state, worktreeId)
 }
 
 export function isLocalBrowserPageOwner(
@@ -111,6 +123,28 @@ export function isLocalBrowserPageOwner(
       getBrowserSessionProfileHostId(state, worktreeId, browserRuntimeEnvironmentId)
     )?.kind !== 'runtime'
   )
+}
+
+/** True when this desktop hosts the page's live guest (local, SSH, or client-hosted This-device). */
+export function isDesktopActiveTrackedBrowserPage(
+  state: AppState,
+  worktreeId: string,
+  browserPageId: string,
+  browserRuntimeEnvironmentId: string | null | undefined,
+  options?: { surfaced?: boolean; scopeWorktreeId?: string }
+): boolean {
+  if (isLocalBrowserPageOwner(state, worktreeId, browserRuntimeEnvironmentId)) {
+    return true
+  }
+  // Client-hosted pages have no local per-worktree bridge; only a surfaced active-worktree page is globally active.
+  if (
+    options?.surfaced === false ||
+    (options?.scopeWorktreeId ?? worktreeId) !== state.activeWorktreeId
+  ) {
+    return false
+  }
+  const handle = state.remoteBrowserPageHandlesByPageId[browserPageId]
+  return Boolean(handle && isClientHostedBrowserPageHandle(handle))
 }
 
 export function profileListByHostUpdate(
@@ -140,19 +174,72 @@ export function getBrowserProfilesForHost(
   )
 }
 
+/** The host whose browser profiles a host's pages use: only paired runtimes keep their own; every other host renders on this desktop's. */
+export function getBrowserProfileHostId(hostId: ExecutionHostId): ExecutionHostId {
+  return parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : LOCAL_EXECUTION_HOST_ID
+}
+
 /** The host's chosen default profile for new tabs, or null for Default. */
 export function getDefaultBrowserProfileForHost(
   state: Pick<AppState, 'settings'>,
   hostId: ExecutionHostId
 ): string | null {
-  // Why: only paired runtimes keep their own profiles; every other host renders on this desktop's.
-  const profileHostId =
-    parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : LOCAL_EXECUTION_HOST_ID
-  const profileId = state.settings?.browserDefaultProfileIdByHostId?.[profileHostId]
+  const profileId =
+    state.settings?.browserDefaultProfileIdByHostId?.[getBrowserProfileHostId(hostId)]
   return typeof profileId === 'string' ? profileId : null
 }
 
+const SYNCED_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
 let defaultProfileWrites: Promise<void> = Promise.resolve()
+let syncedDefaultProfileHosts: Set<ExecutionHostId> | null = null
+const defaultProfileEpochByHost = new Map<ExecutionHostId, number>()
+const saveSyncedHosts = (hosts: Set<ExecutionHostId>): void => {
+  try {
+    window.localStorage?.setItem(SYNCED_HOSTS_KEY, JSON.stringify([...hosts]))
+  } catch {}
+}
+function syncedHosts(): Set<ExecutionHostId> {
+  if (!syncedDefaultProfileHosts) {
+    let raw: unknown
+    try {
+      raw = JSON.parse(window.localStorage?.getItem(SYNCED_HOSTS_KEY) ?? '[]')
+    } catch {}
+    const parsed = Array.isArray(raw)
+      ? raw.map((e) => (typeof e === 'string' ? parseExecutionHostId(e)?.id : undefined))
+      : []
+    syncedDefaultProfileHosts = new Set(parsed.filter((id): id is ExecutionHostId => Boolean(id)))
+  }
+  return syncedDefaultProfileHosts
+}
+export const hasSyncedDefaultBrowserProfile = (id: ExecutionHostId): boolean =>
+  syncedHosts().has(id)
+export const setDefaultBrowserProfileSynced = (id: ExecutionHostId, synced: boolean): void => {
+  const hosts = syncedHosts()
+  if (synced ? !hosts.has(id) && Boolean(hosts.add(id)) : hosts.delete(id)) {
+    saveSyncedHosts(hosts)
+  }
+}
+export const getDefaultBrowserProfileEpoch = (id: ExecutionHostId): number =>
+  defaultProfileEpochByHost.get(id) ?? 0
+export const bumpDefaultBrowserProfileEpoch = (id: ExecutionHostId): number => {
+  const next = getDefaultBrowserProfileEpoch(id) + 1
+  defaultProfileEpochByHost.set(id, next)
+  return next
+}
+export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<string>): void => {
+  if (removed.size === 0) {
+    return
+  }
+  const hosts = syncedHosts()
+  const prev = hosts.size
+  hosts.forEach((id) => isRemovedRuntimeHostId(id, removed) && hosts.delete(id))
+  if (hosts.size !== prev) {
+    saveSyncedHosts(hosts)
+  }
+  defaultProfileEpochByHost.forEach(
+    (_, id) => isRemovedRuntimeHostId(id, removed) && defaultProfileEpochByHost.delete(id)
+  )
+}
 
 /** Rewrites one host's default pick (null = Default) from the latest saved map. */
 export function updateDefaultBrowserProfileForHost(
@@ -163,8 +250,11 @@ export function updateDefaultBrowserProfileForHost(
   // Why: each write replaces the whole map, so it reads the map only after the previous write lands.
   defaultProfileWrites = defaultProfileWrites.then(() => {
     const state = getState()
+    if (!state.settings) {
+      return
+    }
     const { [hostId]: current = null, ...otherHosts } =
-      state.settings?.browserDefaultProfileIdByHostId ?? {}
+      state.settings.browserDefaultProfileIdByHostId ?? {}
     const profileId = next(current)
     if (profileId === current) {
       return

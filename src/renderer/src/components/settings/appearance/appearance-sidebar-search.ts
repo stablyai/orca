@@ -3,14 +3,30 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
+export const getSidebarSectionsEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.sidebarSections.title', 'Sidebar sections'),
+  description: translate(
+    'settings.sidebarSections.description',
+    'Keep at least one section visible.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('dashboard.sidebar.projects', 'Projects'),
+    ...translateSearchKeyword('dashboard.sidebar.workspaces', 'Workspaces'),
+    ...translateSearchKeyword('bots.section.title', 'Bots'),
+    ...translateSearchKeyword('threads.title', 'Threads'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.648eeada79', 'hide'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show')
+  ]
+}))
+
 export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
-    'auto.components.settings.appearance.search.leftSidebarAppearance.title',
-    'Left Sidebar Appearance'
+    'auto.components.settings.appearance.search.leftSidebarAppearance.0a5d3677f0',
+    'Sidebar appearance'
   ),
   description: translate(
     'auto.components.settings.appearance.search.leftSidebarAppearance.tintDescription',
-    'Keep the left sidebar default or tint it. To follow the terminal, pick Match Terminal as the Light or Dark theme.'
+    'To follow terminal colors, choose Match Terminal for the light or dark theme.'
   ),
   keywords: [
     ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
@@ -31,8 +47,8 @@ export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): Settings
 
 export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
-    'auto.components.settings.appearance.search.workspaceCardLayout.title',
-    'Workspace Card Layout'
+    'auto.components.settings.appearance.search.workspaceCardLayout.fc7c945fd9',
+    'Workspace card layout'
   ),
   description: translate(
     'auto.components.settings.appearance.search.workspaceCardLayout.description',
@@ -75,11 +91,11 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
     title: translate(
       'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.title',
-      'Also show pinned worktrees in their original lists'
+      'Keep pinned worktrees in their lists'
     ),
     description: translate(
       'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.description',
-      'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
+      'Show pinned worktrees in All, Project, Status and PR as well as Pinned.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -121,7 +137,7 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
 
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
-    title: translate('auto.components.settings.appearance.search.155a1e7438', 'Show Tasks Button'),
+    title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
     description: translate(
       'auto.components.settings.appearance.search.9a248333c7',
       'Show the Tasks button at the top of the left sidebar.'
@@ -138,8 +154,8 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
   },
   {
     title: translate(
-      'auto.components.settings.appearance.search.caa27e1a8e',
-      'Show Automations Button'
+      'auto.components.settings.appearance.search.7f5d534f81',
+      'Show Automations button'
     ),
     description: translate(
       'auto.components.settings.appearance.search.ae13a0d340',
@@ -166,8 +182,8 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
   },
   {
     title: translate(
-      'auto.components.settings.appearance.search.1de96ec8a6',
-      'Show Orca Mobile Button'
+      'auto.components.settings.appearance.search.1b404ee6ad',
+      'Show Orca Mobile button'
     ),
     description: translate(
       'auto.components.settings.appearance.search.682293cadf',
@@ -183,7 +199,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
       ...translateSearchKeyword('auto.components.settings.appearance.search.839fb1e3ed', 'toolbox')
     ]
   },
-  getWorkspaceCardLayoutEntry(),
-  getLeftSidebarAppearanceEntry(),
+  getSidebarSectionsEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

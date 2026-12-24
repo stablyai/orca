@@ -1,12 +1,17 @@
 import { isClaudeAgent as isClaudeAgentDefault } from '../../../../shared/agent-status/title/agent-title-identity'
-import { recordTerminalInputActivity } from '@/lib/terminal-input-activity-coalescing'
-import { classifyTitleActivity } from '@/lib/pane-agent-evidence'
+import { recordTerminalInputActivity } from '@/lib/terminal/input/terminal-input-activity-coalescing'
+import { detectAgentStatusFromTitle } from '../../../../shared/agent-status/title/agent-title-status'
+import type { StoreApi } from 'zustand'
+import type { AppState } from '../types'
+import { ensureKeyedStoreSync } from '../keyed-subscriptions/keyed-store-sync'
+import { recordKeyedTerminalInput } from '../keyed-subscriptions/terminal-input-activity-store'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from './terminal-state'
 
 export function createTerminalEphemeralActions(
   set: TerminalStoreSet,
   get: TerminalStoreGet,
-  isClaudeAgent = isClaudeAgentDefault
+  isClaudeAgent = isClaudeAgentDefault,
+  api?: Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
 ): Pick<
   TerminalSlice,
   | 'markDefaultTerminalTabsApplied'
@@ -27,6 +32,9 @@ export function createTerminalEphemeralActions(
   | 'removeDeferredSshReconnectTarget'
   | 'removeDeferredSshSessionId'
 > {
+  if (api) {
+    ensureKeyedStoreSync(api)
+  }
   return {
     markDefaultTerminalTabsApplied: (worktreeId) =>
       set((s) => {
@@ -146,6 +154,11 @@ export function createTerminalEphemeralActions(
       if (!paneKey || !Number.isFinite(timestamp)) {
         return
       }
+      if (api) {
+        // Store per-pane input timestamps in the keyed input store so typing wakes zero global store subscribers.
+        recordKeyedTerminalInput(api, paneKey, timestamp)
+        return
+      }
       recordTerminalInputActivity({
         paneKey,
         timestamp,
@@ -202,7 +215,7 @@ export function createTerminalEphemeralActions(
           if (!tab.title || !isClaudeAgent(tab.title)) {
             continue
           }
-          const status = classifyTitleActivity(tab.title)
+          const status = detectAgentStatusFromTitle(tab.title)
           if (status === null || status === 'working') {
             continue
           }

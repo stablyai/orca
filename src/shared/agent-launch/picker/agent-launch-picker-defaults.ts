@@ -1,8 +1,8 @@
 import { isAgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
-import { structuredLaunchSeedOptions } from '../../native-chat/input/native-chat-session-option-defaults'
+import { structuredLaunchSeedOptions } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../permissions/agent-chat-permission-mode'
-import type { GlobalSettings } from '../../global-settings-types'
+import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPickerEntry } from './agent-launch-picker'
 
@@ -20,10 +20,12 @@ export type AgentPickerDefaultSettings = Partial<
 
 export function agentPickerChoiceSeeds(
   agent: TuiAgent,
-  settings: AgentPickerDefaultSettings | null | undefined
+  settings: AgentPickerDefaultSettings | null | undefined,
+  source: 'configured' | 'chat' = 'configured'
 ): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'> {
   const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
-  const { model, permissionMode, ...options } = structuredLaunchSeedOptions(settings, agent) ?? {}
+  const { model, permissionMode, ...options } =
+    structuredLaunchSeedOptions(settings, agent, source) ?? {}
   return {
     terminal: profile.choices,
     structured: {

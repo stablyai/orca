@@ -1,24 +1,25 @@
+import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
-import type { Repo } from '../../../../../../shared/repo-types'
+} from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { canAssignWorktreeParent } from './worktree-parent-eligibility'
 import {
   getCyclicProjectedWorktreeLineageIds,
   type SidebarLineageParentIdentities
-} from '../../../../../../shared/sidebar-list/worktree-lineage-projection'
+} from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import {
   lineageStoreKeyOfRow,
   OWN_LINEAGE_STORE_KEY
-} from '../../../../../../shared/worktree/cross-store-lineage-resolution'
+} from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { supportsFolderParent } from '../../../../../../shared/worktree-runtime-capabilities'
+import { supportsFolderParent } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 type ParentCandidateArgs = {
@@ -28,7 +29,7 @@ type ParentCandidateArgs = {
   worktreeMap: ReadonlyMap<string, Worktree>
   repoMap: ReadonlyMap<string, Pick<Repo, 'connectionId' | 'executionHostId'>>
   cyclicLineageIds?: ReadonlySet<string>
-  /** selectSidebarLineageParentIdentities; present only while some store holds a cross-store parent. */
+  /** selectSidebarLineageParentIdentities; includes pending drops and parents on other hosts. */
   parentIdentities?: SidebarLineageParentIdentities
 }
 
@@ -59,7 +60,7 @@ export function worktreeParentPlacementFor({
   const isCrossStoreParent = crossStoreParentEligibility(child, parentIdentities)
   const closesLoop = closesResolvedLoop(child, worktrees, parentIdentities)
   return (candidate) => {
-    if (closesLoop(candidate)) {
+    if (isWorktreeRetiredByRemoval(candidate) || closesLoop(candidate)) {
       return null
     }
     if (
@@ -70,6 +71,7 @@ export function worktreeParentPlacementFor({
         worktreeMap,
         repoMap,
         cyclicLineageIds,
+        parentIdentities,
         childHostId
       })
     ) {
@@ -126,10 +128,27 @@ function crossStoreParentEligibility(
       store !== undefined &&
       store !== childStore &&
       !candidate.isArchived &&
+      !isWorktreeRetiredByRemoval(candidate) &&
       Boolean(candidate.instanceId) &&
       getWorktreeHostIdentity(candidate) !== currentParent
     )
   }
+}
+
+const rowsByIdentityCache = new WeakMap<readonly Worktree[], Map<string, Worktree>>()
+
+export function getCachedRowsByIdentity(
+  worktrees: readonly Worktree[]
+): ReadonlyMap<string, Worktree> {
+  let cached = rowsByIdentityCache.get(worktrees)
+  if (!cached) {
+    cached = new Map<string, Worktree>()
+    for (const row of worktrees) {
+      cached.set(getWorktreeHostIdentity(row), row)
+    }
+    rowsByIdentityCache.set(worktrees, cached)
+  }
+  return cached
 }
 
 /** A candidate already nested under the child in the resolved parent map would close a loop. */
@@ -142,9 +161,7 @@ function closesResolvedLoop(
     return () => false
   }
   const childIdentity = getWorktreeHostIdentity(child)
-  const rowsByIdentity = new Map<string, Worktree>(
-    worktrees.map((row) => [getWorktreeHostIdentity(row), row])
-  )
+  const rowsByIdentity = getCachedRowsByIdentity(worktrees)
   return (candidate) => {
     const seen = new Set<string>()
     let identity: string | undefined = getWorktreeHostIdentity(candidate)
@@ -170,6 +187,7 @@ export function isEligibleWorktreeParent({
   worktreeMap,
   repoMap,
   cyclicLineageIds,
+  parentIdentities,
   childHostId = getWorktreeOwnerHostId(child, repoMap)
 }: Omit<ParentCandidateArgs, 'worktrees'> & {
   candidateParent: Worktree
@@ -179,11 +197,13 @@ export function isEligibleWorktreeParent({
     childHostId !== null &&
     getWorktreeOwnerHostId(candidateParent, repoMap) === childHostId &&
     !candidateParent.isArchived &&
+    !isWorktreeRetiredByRemoval(candidateParent) &&
     canAssignWorktreeParent({
       child,
       candidateParent,
       lineageById,
       worktreeMap,
+      parentIdentities,
       cyclicLineageIds
     })
   )

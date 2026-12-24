@@ -1,75 +1,96 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserHistoryEntry } from '../../../../../shared/browser-workspace-types'
-import {
-  matchBrowserHistory,
-  prepareBrowserHistoryEntries,
-  rankBrowserTopSites,
-  type BrowserHistoryMatchTier
-} from './browser-history-match'
+import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { matchBrowserHistory, prepareBrowserHistoryEntries } from './browser-history-match'
 
-const NOW = Date.UTC(2026, 7, 27, 12)
-const HOUR = 60 * 60 * 1000
-
-function entry(overrides: Partial<BrowserHistoryEntry> & { url: string }): BrowserHistoryEntry {
-  return {
-    normalizedUrl: overrides.url.replace(/\/$/, ''),
-    title: '',
-    lastVisitedAt: NOW,
-    visitCount: 1,
-    ...overrides
+const githubHistory: BrowserHistoryEntry[] = [
+  {
+    url: 'https://www.github.com/',
+    normalizedUrl: 'https://www.github.com/',
+    title: 'GitHub',
+    lastVisitedAt: 0,
+    visitCount: 1
   }
-}
-
-function match(
-  entries: readonly BrowserHistoryEntry[],
-  query: string,
-  options: { includeUrlTail?: boolean; limit?: number } = {}
-): { tier: BrowserHistoryMatchTier; url: string }[] {
-  return matchBrowserHistory({
-    prepared: prepareBrowserHistoryEntries(entries),
-    query,
-    limit: options.limit ?? 10,
-    now: NOW,
-    ...(options.includeUrlTail === undefined ? {} : { includeUrlTail: options.includeUrlTail })
-  }).map((result) => ({ tier: result.tier, url: result.entry.url }))
-}
-
-const GIT_CORPUS = [
-  entry({ url: 'https://example.com/?ref=git', title: 'Example', visitCount: 50 }),
-  entry({ url: 'https://example.org/hooks', title: 'Configure git hooks', visitCount: 50 }),
-  entry({ url: 'https://docs.legit.dev/api', title: 'API', visitCount: 50 }),
-  entry({ url: 'https://github.com/acme/orca', title: 'acme/orca', visitCount: 50 })
 ]
 
-describe('browser history match', () => {
-  it('orders host-prefix above host-substring above title above url-tail', () => {
-    expect(match(GIT_CORPUS, 'git')).toEqual([
-      { tier: 'host-prefix', url: 'https://github.com/acme/orca' },
-      { tier: 'host-substring', url: 'https://docs.legit.dev/api' },
-      { tier: 'title', url: 'https://example.org/hooks' },
-      { tier: 'url-tail', url: 'https://example.com/?ref=git' }
-    ])
+function tiersFor(query: string, includeUrlTail = true): string[] {
+  return tiersForHistory(githubHistory, query, includeUrlTail)
+}
+
+function tiersForHistory(
+  history: BrowserHistoryEntry[],
+  query: string,
+  includeUrlTail = true
+): string[] {
+  return matchBrowserHistory({
+    includeUrlTail,
+    limit: 5,
+    now: 0,
+    prepared: prepareBrowserHistoryEntries(history),
+    query
+  }).map((match) => match.tier)
+}
+
+describe('matchBrowserHistory', () => {
+  it('ranks a query typed with www. by host, like one typed without it', () => {
+    expect(tiersFor('github')).toEqual(['host-prefix'])
+    expect(tiersFor('www.github')).toEqual(['host-prefix'])
+    expect(tiersFor('www.github.com', false)).toEqual(['host-prefix'])
   })
-})
 
-describe('rankBrowserTopSites', () => {
-  it('ranks pages by visits and recency, leaving out dev servers and non-web pages', () => {
-    const ranked = rankBrowserTopSites({
-      prepared: prepareBrowserHistoryEntries([
-        entry({ url: 'https://react.dev/', visitCount: 3, lastVisitedAt: NOW - 48 * HOUR }),
-        entry({ url: 'https://github.com/acme/orca', visitCount: 2, lastVisitedAt: NOW }),
-        entry({ url: 'http://localhost:5173/', visitCount: 40 }),
-        entry({ url: 'http://web.orca.localhost:3000/', visitCount: 40 }),
-        entry({ url: 'file:///tmp/notes.html', visitCount: 40 }),
-        entry({ url: 'https://example.com/', visitCount: 1, lastVisitedAt: NOW - 48 * HOUR })
-      ]),
-      limit: 2,
-      now: NOW
-    })
+  it('matches decomposed titles and workspace paths typed composed, and vice versa', () => {
+    const decomposedLatin = 'Café'.normalize('NFD')
+    const decomposedKorean = '한글'.normalize('NFD')
+    const decomposedJapanese = 'ガイド'.normalize('NFD')
+    const nfdEntries: BrowserHistoryEntry[] = [
+      {
+        url: 'https://example.com/latin',
+        normalizedUrl: 'https://example.com/latin',
+        title: `${decomposedLatin} Notes`,
+        lastVisitedAt: 0,
+        visitCount: 1
+      },
+      {
+        url: 'https://example.com/korean',
+        normalizedUrl: 'https://example.com/korean',
+        title: `${decomposedKorean} 문서`,
+        lastVisitedAt: 0,
+        visitCount: 1
+      },
+      {
+        url: 'https://example.com/japanese',
+        normalizedUrl: 'https://example.com/japanese',
+        title: `東京${decomposedJapanese}`,
+        lastVisitedAt: 0,
+        visitCount: 1
+      }
+    ]
+    expect(tiersForHistory(nfdEntries, 'café')).toEqual(['title'])
+    expect(tiersForHistory(nfdEntries, 'cafe')).toEqual(['title'])
+    expect(tiersForHistory(nfdEntries, '한글')).toEqual(['title'])
+    expect(tiersForHistory(nfdEntries, 'ガイド')).toEqual(['title'])
 
-    expect(ranked.map((page) => page.url)).toEqual([
-      'https://github.com/acme/orca',
-      'https://react.dev/'
-    ])
+    const nfcTitle: BrowserHistoryEntry[] = [
+      {
+        url: 'https://example.com/',
+        normalizedUrl: 'https://example.com/',
+        title: 'Café Notes',
+        lastVisitedAt: 0,
+        visitCount: 1
+      }
+    ]
+    expect(tiersForHistory(nfcTitle, decomposedLatin)).toEqual(['title'])
+
+    const nfdDocPath: BrowserHistoryEntry[] = [
+      {
+        url: `/Users/me/${decomposedKorean}/${decomposedLatin}/report.html`,
+        normalizedUrl: `/Users/me/${decomposedKorean}/${decomposedLatin}/report.html`,
+        title: 'Report',
+        lastVisitedAt: 0,
+        visitCount: 1
+      }
+    ]
+    expect(tiersForHistory(nfdDocPath, '/users/me/한글/café/report')).toEqual(['host-prefix'])
+    expect(tiersForHistory(nfdDocPath, 'café/report')).toEqual(['url-tail'])
+    expect(tiersForHistory(nfdDocPath, 'café/report', false)).toEqual([])
   })
 })

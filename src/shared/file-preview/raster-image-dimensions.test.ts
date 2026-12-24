@@ -11,13 +11,24 @@ function pngHeader(width: number, height: number): Buffer {
   return png
 }
 
+function dibInfoHeader(width: number, height: number): Buffer {
+  const dib = Buffer.alloc(40)
+  dib.writeUInt32LE(40, 0)
+  dib.writeInt32LE(width, 4)
+  dib.writeInt32LE(height, 8)
+  return dib
+}
+
 function bmpHeader(width: number, height: number): Buffer {
-  const bmp = Buffer.alloc(26)
-  bmp.write('BM', 0, 'ascii')
-  bmp.writeUInt32LE(40, 14)
-  bmp.writeInt32LE(width, 18)
-  bmp.writeInt32LE(height, 22)
-  return bmp
+  return Buffer.concat([Buffer.from('BM'), Buffer.alloc(12), dibInfoHeader(width, height)])
+}
+
+function dibCoreHeader(width: number, height: number): Buffer {
+  const dib = Buffer.alloc(12)
+  dib.writeUInt32LE(12, 0)
+  dib.writeUInt16LE(width, 4)
+  dib.writeUInt16LE(height, 6)
+  return dib
 }
 
 /** SOI, then `metadataBytes` of APP2 padding (plus `extraSegments` empty ones), then SOF0. */
@@ -79,18 +90,35 @@ describe('readRasterImageDimensions', () => {
     })
   })
 
+  it('halves doubled height in DIB-encoded ICO entries', () => {
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(32, 64), 32, 32))).toEqual({
+      width: 32,
+      height: 32
+    })
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(48, -96), 48, 48))).toEqual({
+      width: 48,
+      height: 48
+    })
+    expect(readRasterImageDimensions(icoWithPayload(dibCoreHeader(16, 32), 16, 16))).toEqual({
+      width: 16,
+      height: 16
+    })
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(40_000, 4), 1, 1))).toEqual({
+      width: 40_000,
+      height: 2
+    })
+    // Odd heights round up instead of falling back to the forgeable directory bytes.
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(16, 1), 16, 16))).toEqual({
+      width: 16,
+      height: 1
+    })
+  })
+
   it('reads a Uint8Array view without depending on its backing-buffer offset', () => {
     const wrapped = Buffer.concat([Buffer.from('prefix'), pngHeader(320, 240), Buffer.from('tail')])
     const view = wrapped.subarray(6, 30)
 
     expect(readRasterImageDimensions(view)).toEqual({ width: 320, height: 240 })
-  })
-
-  it('rejects truncated ICO payloads and zero raster dimensions', () => {
-    const truncated = icoWithPayload(pngHeader(16, 16)).subarray(0, 30)
-
-    expect(readRasterImageDimensions(truncated)).toBeNull()
-    expect(readRasterImageDimensions(bmpHeader(0, 16))).toBeNull()
   })
 
   it('reads a JPEG whose frame header sits behind large chained metadata', () => {

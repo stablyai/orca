@@ -1,6 +1,9 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
-import { idleEdgeSettledAtRest, isClaudeIdleEdge } from '@/lib/agent-idle-edge'
+import {
+  idleEdgeSettledAtRest,
+  isClaudeIdleEdge
+} from '@/components/terminal-pane/agent-status/agent-idle-edge'
 import { useAppStore } from '@/store/index'
 
 export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): void {
@@ -12,7 +15,7 @@ export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): 
       return
     }
     const currentState = useAppStore.getState()
-    const activeHookStatus = currentState.agentStatusByPaneKey[session.cacheKey]
+    const activeHookStatus = currentState.agentStatusByPaneKey.get(session.cacheKey)
     if (session.shouldSuppressTitleCompletionForFreshHook(title, activeHookStatus)) {
       // Idle titles can appear mid-tool while hooks still own an active turn.
       if (activeHookStatus) {
@@ -56,7 +59,7 @@ export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): 
     session.deps.onAgentExitedRef.current(session.pane.leafId)
     session.clearSuppressedTitleSideEffects()
     session.clearCommandInferredPaneAgent()
-    session.requestKnownWindowsShiftEnterReconfirmation()
+    session.requestKnownWindowsShiftEnterReconfirmation({ retainPending: false })
     // Clear cache countdown when title returns to shell; process/PTY lifecycle owns actual agent-row removal.
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
     session.clearTitleOnlyInterruptTimer()

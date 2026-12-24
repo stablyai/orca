@@ -1,7 +1,7 @@
 import React from 'react'
 import { Check } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
+import { cn } from '@/lib/class-names'
+import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function PRReviewerPickerRow({
@@ -153,7 +153,7 @@ export function PRReviewersPickerList({
           )}
         </>
       ) : (
-        <div className="px-3 py-2 text-[13px] text-muted-foreground">
+        <div className="px-3 py-2 text-[13px] text-muted-foreground wrap-anywhere">
           {error ??
             (hasReviewerMetadata
               ? t('auto.components.GitHubItemDialog.70e84e3d0b', 'No matching reviewers.')

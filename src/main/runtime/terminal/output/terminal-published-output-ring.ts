@@ -14,6 +14,7 @@ export type PublishedTerminalOutput = {
 export type PublishedOutputPoint = { seq: number; epoch: number; size: TerminalSize }
 
 const RING_MAX_UNITS = 64 * 1024
+const RING_MAX_CHUNKS = 2048
 
 // Global so a ring recreated for the same PTY never repeats an epoch a stale ledger recorded.
 let nextCoverageEpoch = 1
@@ -22,7 +23,9 @@ let nextCoverageEpoch = 1
 export class TerminalPublishedOutputRing {
   /** Changes whenever coverage restarts; output recorded under an older epoch can't be resumed from. */
   epoch = 0
-  private chunks: (PublishedTerminalOutput & { size: TerminalSize })[] = []
+  private chunks: ((PublishedTerminalOutput & { size: TerminalSize }) | undefined)[] = []
+  // Chunks before `head` are dropped; compacting only once they are half the array keeps append O(1).
+  private head = 0
   private units = 0
   private startSeq = 0
   private endSeq = 0
@@ -43,20 +46,31 @@ export class TerminalPublishedOutputRing {
     this.chunks.push({ ...chunk, size: this.currentSize() })
     this.units += chunk.data.length
     this.endSeq = chunk.seq
-    let dropCount = 0
-    while (this.units > RING_MAX_UNITS && dropCount < this.chunks.length) {
-      this.units -= this.chunks[dropCount]!.data.length
-      dropCount += 1
+    let head = this.head
+    while (
+      (this.units > RING_MAX_UNITS || this.chunks.length - head > RING_MAX_CHUNKS) &&
+      head < this.chunks.length
+    ) {
+      const evicted = this.chunks[head]!
+      this.units -= evicted.data.length
+      this.startSeq = evicted.seq
+      this.chunks[head] = undefined
+      head += 1
     }
-    if (dropCount > 0) {
-      this.startSeq = this.chunks[dropCount - 1]!.seq
-      this.chunks.splice(0, dropCount)
+    if (head === this.head) {
+      return
+    }
+    this.head = head
+    if (head * 2 >= this.chunks.length) {
+      this.chunks = this.chunks.slice(head)
+      this.head = 0
     }
   }
 
   resetCoverage(seq = this.endSeq): void {
     this.epoch = nextCoverageEpoch++
     this.chunks = []
+    this.head = 0
     this.units = 0
     this.startSeq = seq
     this.endSeq = seq
@@ -68,9 +82,16 @@ export class TerminalPublishedOutputRing {
 
   /** The point a client reaches by receiving output through `seq`: the grid that output was written for. */
   pointAt(seq: number): PublishedOutputPoint {
-    const chunk = this.chunks.findLast((candidate) => candidate.seq - candidate.rawLength < seq)
-    const size = chunk && seq <= chunk.seq ? chunk.size : this.currentSize()
-    return { seq, epoch: this.epoch, size }
+    for (let index = this.chunks.length - 1; index >= this.head; index -= 1) {
+      const chunk = this.chunks[index]!
+      if (chunk.seq - chunk.rawLength < seq) {
+        if (seq <= chunk.seq) {
+          return { seq, epoch: this.epoch, size: chunk.size }
+        }
+        break
+      }
+    }
+    return { seq, epoch: this.epoch, size: this.currentSize() }
   }
 
   /** Output published after `point`, or null unless the ring holds all of it, written for the grid the client shows. */
@@ -85,7 +106,8 @@ export class TerminalPublishedOutputRing {
       return null
     }
     const gap: PublishedTerminalOutput[] = []
-    for (const { size: chunkSize, ...chunk } of this.chunks) {
+    for (let index = this.head; index < this.chunks.length; index += 1) {
+      const { size: chunkSize, ...chunk } = this.chunks[index]!
       if (chunk.seq <= point.seq) {
         continue
       }

@@ -1,221 +1,253 @@
-import { parseExecutionHostId } from '../../../../../../shared/execution-host'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => {
-  const worktreesByRepo: Record<
-    string,
-    { id: string; repoId: string; path: string; hostId?: string | null }[]
-  > = {
-    repo1: [{ id: 'wt-1', repoId: 'repo1', path: '/remote/repo', hostId: 'runtime:env-1' }]
-  }
-  const projects: {
-    id: string
-    localWindowsRuntimePreference:
-      | { kind: 'inherit-global' }
-      | { kind: 'windows-host' }
-      | { kind: 'wsl'; distro: string | null }
-  }[] = [
-    {
-      id: 'repo1',
-      localWindowsRuntimePreference: { kind: 'inherit-global' as const }
-    }
-  ]
-
-  return {
-    toastLoading: vi.fn(() => 'toast-1'),
-    toastDismiss: vi.fn(),
-    toastError: vi.fn(),
-    importExternalPathsToRuntime: vi.fn(),
-    resolveDroppedPathsForAgent: vi.fn(),
-    recordTerminalUserInputForLeaf: vi.fn(),
-    storeState: {
-      activeRepoId: 'repo1',
-      activeWorktreeId: 'wt-1',
-      settings: { activeRuntimeEnvironmentId: 'env-1' as string | null },
-      projects,
-      repos: [
-        {
-          id: 'repo1',
-          connectionId: null as string | null,
-          path: '/remote/repo',
-          executionHostId: 'runtime:env-1' as string | null
-        }
-      ],
-      worktreesByRepo,
-      sshConnectionStates: new Map<
-        string,
-        { remotePlatform?: NodeJS.Platform; connectionGeneration?: number }
-      >()
-    }
-  }
-})
+const mocks: {
+  connectionId: string | null
+  wslRuntimeDistro: string | null
+  worktreePath: string
+} = vi.hoisted(() => ({ connectionId: null, wslRuntimeDistro: null, worktreePath: '' }))
 
 vi.mock('sonner', () => ({
-  toast: {
-    loading: mocks.toastLoading,
-    dismiss: mocks.toastDismiss,
-    error: mocks.toastError,
-    message: vi.fn()
+  toast: { error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }
+}))
+vi.mock('@/lib/workspace/ownership/connection-context', () => ({
+  getConnectionId: () => mocks.connectionId
+}))
+vi.mock('@/runtime/files/imports/agent-file-staging', () => ({
+  resolveAgentStagingWorktreePath: () => mocks.worktreePath,
+  stageClientFilesForAgent: vi.fn()
+}))
+vi.mock('@/runtime/hosts/preflight/local-preflight-context', () => ({
+  getLocalProjectExecutionRuntimeContext: () =>
+    mocks.wslRuntimeDistro
+      ? { status: 'resolved', runtime: { kind: 'wsl', distro: mocks.wslRuntimeDistro } }
+      : undefined
+}))
+
+import { handleInternalTerminalFileDrop } from './terminal-drop-handler'
+import {
+  writeWorkspaceFileDragPaths,
+  writeWorkspaceFileDragSource
+} from '@/lib/files/drop/workspace-file-drag'
+
+const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
+
+type DropCase = {
+  name: string
+  userAgent: string
+  worktreePath: string
+  wslRuntimeDistro: string | null
+  connectionId: string | null
+  executionHostId: 'local' | 'ssh:target-1' | 'runtime:env-1'
+  dragged: string[]
+  written: string
+}
+
+const cases: DropCase[] = [
+  {
+    name: 'maps a WSL UNC worktree path to its Linux path',
+    userAgent: WINDOWS_UA,
+    worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['\\\\wsl.localhost\\Ubuntu\\home\\me\\repo\\notes.txt'],
+    written: '/home/me/repo/notes.txt '
+  },
+  {
+    name: 'maps every path of a multi-file drop and quotes the one with a space',
+    userAgent: WINDOWS_UA,
+    worktreePath: '\\\\wsl$\\Ubuntu\\home\\me\\repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: [
+      '\\\\wsl$\\Ubuntu\\home\\me\\repo\\a b.txt',
+      '\\\\wsl$\\Ubuntu\\home\\me\\repo\\c.txt'
+    ],
+    written: "'/home/me/repo/a b.txt' /home/me/repo/c.txt "
+  },
+  {
+    name: 'maps a WSL UNC worktree path even when the project runtime is not WSL',
+    userAgent: WINDOWS_UA,
+    worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo',
+    wslRuntimeDistro: null,
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['\\\\wsl$\\ubuntu\\home\\me\\repo\\notes.txt'],
+    written: '/home/me/repo/notes.txt '
+  },
+  {
+    name: "keeps another distro's UNC path when dropped on a WSL UNC worktree",
+    userAgent: WINDOWS_UA,
+    worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo',
+    wslRuntimeDistro: null,
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['\\\\wsl.localhost\\Debian\\home\\me\\notes.txt'],
+    written: "'\\\\wsl.localhost\\Debian\\home\\me\\notes.txt' "
+  },
+  {
+    name: "keeps another distro's UNC path when dropped on a drive-letter project that runs in WSL",
+    userAgent: WINDOWS_UA,
+    worktreePath: 'C:\\repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['\\\\wsl.localhost\\Debian\\home\\me\\notes.txt'],
+    written: "'\\\\wsl.localhost\\Debian\\home\\me\\notes.txt' "
+  },
+  {
+    name: 'maps a drive-letter project that runs in WSL to /mnt',
+    userAgent: WINDOWS_UA,
+    worktreePath: 'C:\\repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['C:\\repo\\src\\notes.txt'],
+    written: '/mnt/c/repo/src/notes.txt '
+  },
+  {
+    name: 'decodes the Windows stand-in for a backslash in a file name on a drive-letter project that runs in WSL',
+    userAgent: WINDOWS_UA,
+    worktreePath: 'C:\\repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['C:\\repo\\a\uF05Cb.txt'],
+    written: "'/mnt/c/repo/a\\b.txt' "
+  },
+  {
+    name: 'keeps the Windows path for a native Windows shell',
+    userAgent: WINDOWS_UA,
+    worktreePath: 'C:\\repo',
+    wslRuntimeDistro: null,
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['C:\\repo\\src\\notes.txt'],
+    written: 'C:\\repo\\src\\notes.txt '
+  },
+  {
+    name: 'keeps a macOS path',
+    userAgent: MAC_UA,
+    worktreePath: '/Users/me/repo',
+    wslRuntimeDistro: null,
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['/Users/me/repo/notes.txt'],
+    written: '/Users/me/repo/notes.txt '
+  },
+  {
+    name: 'keeps a backslash in the file name of an SSH target even when the local project uses WSL',
+    userAgent: WINDOWS_UA,
+    worktreePath: '/home/me/repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: 'conn-1',
+    executionHostId: 'ssh:target-1',
+    dragged: ['/home/me/repo/a\\b.txt'],
+    written: "'/home/me/repo/a\\b.txt' "
+  },
+  {
+    name: 'keeps a backslash in the file name of a runtime environment even when the local project uses WSL',
+    userAgent: WINDOWS_UA,
+    worktreePath: '/home/me/repo',
+    wslRuntimeDistro: 'Ubuntu',
+    connectionId: null,
+    executionHostId: 'runtime:env-1',
+    dragged: ['/home/me/repo/a\\b.txt'],
+    written: "'/home/me/repo/a\\b.txt' "
   }
-}))
+]
 
-vi.mock('@/store/index', () => ({
-  useAppStore: {
-    getState: () => mocks.storeState
-  }
-}))
-
-vi.mock('@/runtime/files/imports/runtime-file-import-client', () => ({
-  importExternalPathsToRuntime: mocks.importExternalPathsToRuntime
-}))
-
-vi.mock('@/lib/new-workspace', () => ({
-  CLIENT_PLATFORM: 'win32'
-}))
-
-vi.mock('../terminal-input-activity', () => ({
-  recordTerminalUserInputForLeaf: mocks.recordTerminalUserInputForLeaf
-}))
-
-import './terminal-drop-handler'
-import { handleNativeTerminalFileDrop as handleTerminalFileDrop } from './terminal-native-file-drop-destination'
-import '../paste/terminal-bracketed-paste'
-
-function createTerminalTransport(
-  sendInput: ReturnType<typeof vi.fn>,
-  ptyId = 'pty-1',
-  sendInputAccepted?: ReturnType<typeof vi.fn>
-) {
-  const host = parseExecutionHostId(mocks.storeState.repos[0]?.executionHostId)
+function fakeDataTransfer() {
+  const data = new Map<string, string>()
+  const types: string[] = []
   return {
-    sendInput,
-    ...(sendInputAccepted ? { sendInputAccepted } : {}),
-    getPtyId: vi.fn(() => ptyId),
-    isConnected: vi.fn(() => true),
-    getExecutionHostId: () => (host?.kind === 'runtime' ? 'local' : (host?.id ?? 'local')),
-    getRuntimeEnvironmentId: () => (host?.kind === 'runtime' ? host.environmentId : null)
+    types,
+    setData(type: string, value: string) {
+      data.set(type, value)
+      this.types = [...data.keys()]
+    },
+    getData(type: string) {
+      return data.get(type) ?? ''
+    }
   }
 }
 
-describe('handleTerminalFileDrop', () => {
+async function dropOnTerminal(executionHostId: DropCase['executionHostId'], dragged: string[]) {
+  const sent: string[] = []
+  const container = document.createElement('div')
+  const surface = document.createElement('div')
+  container.appendChild(surface)
+  document.body.appendChild(container)
+  const pane = {
+    id: 1,
+    leafId: 'leaf-1',
+    container,
+    terminal: { focus: vi.fn() }
+  }
+  const transport = {
+    getPtyId: () => 'pty-1',
+    isConnected: () => true,
+    getExecutionHostId: () => executionHostId,
+    getRuntimeEnvironmentId: () => undefined,
+    sendInput: (data: string) => sent.push(data) > 0,
+    sendInputAccepted: (data: string) => sent.push(data) > 0,
+    isHoldingInput: () => false
+  }
+  const dataTransfer = fakeDataTransfer()
+  writeWorkspaceFileDragPaths(dataTransfer, dragged)
+  writeWorkspaceFileDragSource(dataTransfer, {
+    executionHostId,
+    workspaceId: 'ws-1'
+  })
+
+  const fakes = {
+    manager: { getPanes: () => [pane], getActivePane: () => pane },
+    paneTransports: new Map([[pane.id, transport]]),
+    worktreeId: 'wt-1',
+    tabId: 'tab-1',
+    cwd: undefined,
+    dataTransfer,
+    dropTarget: surface,
+    paneLeafId: 'leaf-1'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only reads panes and transports through the members faked above.
+  const args = fakes as never
+  const result = await handleInternalTerminalFileDrop(args)
+  return { result, written: sent.join('') }
+}
+
+describe('handleInternalTerminalFileDrop target paths', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    mocks.storeState.activeRepoId = 'repo1'
-    mocks.storeState.activeWorktreeId = 'wt-1'
-    vi.stubGlobal('window', {
-      api: {
-        fs: {
-          resolveDroppedPathsForAgent: mocks.resolveDroppedPathsForAgent
-        }
-      }
-    })
-    mocks.storeState.settings = { activeRuntimeEnvironmentId: 'env-1' }
-    mocks.storeState.projects = [
-      {
-        id: 'repo1',
-        localWindowsRuntimePreference: { kind: 'inherit-global' }
-      }
-    ]
-    mocks.storeState.repos = [
-      { id: 'repo1', connectionId: null, path: '/remote/repo', executionHostId: 'runtime:env-1' }
-    ]
-    mocks.storeState.worktreesByRepo = {
-      repo1: [
-        {
-          id: 'wt-1',
-          repoId: 'repo1',
-          path: '/remote/repo',
-          hostId: parseExecutionHostId(mocks.storeState.repos[0]?.executionHostId)?.id ?? 'local'
-        }
-      ]
-    }
-    mocks.storeState.sshConnectionStates = new Map()
+    document.body.replaceChildren()
   })
 
-  it('does not paste runtime-uploaded paths when the target PTY changed', async () => {
-    let ptyId = 'pty-1'
-    mocks.importExternalPathsToRuntime.mockImplementation(async () => {
-      ptyId = 'pty-2'
-      return {
-        results: [
-          {
-            sourcePath: '/Users/me/logo.png',
-            status: 'imported',
-            destPath: '/remote/repo/.orca/drops/logo.png',
-            kind: 'file',
-            renamed: false
-          }
-        ]
-      }
-    })
-    const sendInput = vi.fn(() => true)
-    const focus = vi.fn()
-    const pane = { id: 1, leafId: 'leaf-1', terminal: { focus } }
-    const manager = { getActivePane: () => pane, getPanes: () => [pane] }
-    const transport = createTerminalTransport(sendInput)
-    transport.getPtyId.mockImplementation(() => ptyId)
-
-    await handleTerminalFileDrop({
-      manager: manager as never,
-      paneTransports: new Map([[1, transport]]) as never,
-      worktreeId: 'wt-1',
-      tabId: 'tab-1',
-      cwd: undefined,
-      pane,
-      paths: ['/Users/me/logo.png']
-    })
-
-    expect(sendInput).not.toHaveBeenCalled()
-    expect(focus).not.toHaveBeenCalled()
-    expect(mocks.recordTerminalUserInputForLeaf).not.toHaveBeenCalled()
-    expect(mocks.toastDismiss).toHaveBeenCalledWith('toast-1')
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
-  it('does not paste local WSL resolved paths when the target PTY changed', async () => {
-    mocks.storeState.settings = { activeRuntimeEnvironmentId: 'focused-runtime' }
-    mocks.storeState.repos = [
-      { id: 'repo1', connectionId: null, path: '/repo', executionHostId: 'local' }
-    ]
-    mocks.storeState.worktreesByRepo = {
-      repo1: [
-        {
-          id: 'wt-1',
-          repoId: 'repo1',
-          path: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\repo'
-        }
-      ]
-    }
-    let ptyId = 'pty-1'
-    mocks.resolveDroppedPathsForAgent.mockImplementation(async () => {
-      ptyId = 'pty-2'
-      return {
-        failed: [],
-        resolvedPaths: ['/mnt/c/Users/Name/My Project/file.txt'],
-        skipped: []
-      }
-    })
-    const sendInput = vi.fn(() => true)
-    const focus = vi.fn()
-    const pane = { id: 1, leafId: 'leaf-1', terminal: { focus } }
-    const manager = {
-      getActivePane: () => pane,
-      getPanes: () => [pane]
-    }
-    const transport = createTerminalTransport(sendInput)
-    transport.getPtyId.mockImplementation(() => ptyId)
+  it.each(cases)(
+    '$name',
+    async ({
+      userAgent,
+      worktreePath,
+      wslRuntimeDistro,
+      connectionId,
+      executionHostId,
+      dragged,
+      written
+    }) => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+      mocks.worktreePath = worktreePath
+      mocks.wslRuntimeDistro = wslRuntimeDistro
+      mocks.connectionId = connectionId
 
-    await handleTerminalFileDrop({
-      manager: manager as never,
-      paneTransports: new Map([[1, transport]]) as never,
-      worktreeId: 'wt-1',
-      tabId: 'tab-1',
-      cwd: undefined,
-      pane,
-      paths: ['C:\\Users\\Name\\My Project\\file.txt']
-    })
+      const drop = await dropOnTerminal(executionHostId, dragged)
 
-    expect(sendInput).not.toHaveBeenCalled()
-    expect(focus).not.toHaveBeenCalled()
-    expect(mocks.recordTerminalUserInputForLeaf).not.toHaveBeenCalled()
-  })
+      expect(drop.result.status).toBe('pasted')
+      expect(drop.written).toBe(written)
+    }
+  )
 })

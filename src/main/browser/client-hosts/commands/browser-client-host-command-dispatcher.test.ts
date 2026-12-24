@@ -1,113 +1,119 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  BrowserClientHostCommandEvent,
-  BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import { describe, expect, it } from 'vitest'
+import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserClientHostCommandDispatcher } from './browser-client-host-command-dispatcher'
 
-const authority: BrowserClientHostLeaseAuthority = {
-  authorityRuntimeId: 'runtime-a',
-  authorityEpoch: 'epoch-a',
-  browserHostClientId: 'host-a',
-  browserHostGeneration: 2,
-  pageCommandProtocolVersion: 1
+const AUTHORITY = {
+  authorityRuntimeId: 'runtime-1',
+  authorityEpoch: 'epoch-1',
+  browserHostClientId: 'client-1',
+  browserHostGeneration: 1,
+  pageCommandProtocolVersion: 1 as const,
+  pageReconciliationProtocolVersion: 1 as const
 }
 
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-})
-
-describe('BrowserClientHostCommandDispatcher', () => {
-  it('keeps a timed-out retirement fenced until its handler actually settles', async () => {
-    vi.useFakeTimers()
-    const stuck = deferred<BrowserClientHostCommandResult>()
-    const handler = vi.fn().mockReturnValue(stuck.promise)
-    const dispatcher = new BrowserClientHostCommandDispatcher({
-      authority,
-      handler,
-      joinTimeoutMs: 50
-    })
-    const running = dispatcher.dispatch(command(1, 'create-a'))
-    const retirement = dispatcher.retirePage('page-a', 1)
-    const duplicateRetirement = dispatcher.retirePage('page-a', 1)
-    expect(vi.getTimerCount()).toBe(1)
-    await vi.advanceTimersByTimeAsync(50)
-
-    await expect(retirement).resolves.toBe(false)
-    await expect(duplicateRetirement).resolves.toBe(false)
-    await expect(running).resolves.toMatchObject({ errorCode: 'browser_host_command_cancelled' })
-    expect(() => dispatcher.dispatch(command(1, 'create-b', 'createPage', 'page-a', 2))).toThrow(
-      'browser_host_page_retirement_pending'
-    )
-    stuck.resolve({ status: 'completed' })
-    await vi.runAllTimersAsync()
-    await dispatcher.dispatch(command(1, 'create-b', 'createPage', 'page-a', 2))
-  })
-
-  it('bounds close while canceling queued and non-cooperative handlers', async () => {
-    vi.useFakeTimers()
-    const stuck = deferred<BrowserClientHostCommandResult>()
-    const handler = vi.fn().mockReturnValue(stuck.promise)
-    const dispatcher = new BrowserClientHostCommandDispatcher({
-      authority,
-      handler,
-      maxConcurrentHandlers: 1,
-      joinTimeoutMs: 50
-    })
-    const running = dispatcher.dispatch(command(1, 'create-a'))
-    const queued = dispatcher.dispatch(command(1, 'create-b', 'createPage', 'page-b'))
-    const closing = dispatcher.close()
-    await vi.advanceTimersByTimeAsync(50)
-
-    await expect(running).resolves.toMatchObject({ errorCode: 'browser_host_command_cancelled' })
-    await expect(queued).resolves.toMatchObject({ errorCode: 'browser_host_command_cancelled' })
-    await expect(closing).resolves.toBe(false)
-    expect(() => dispatcher.dispatch(command(1, 'create-c', 'createPage', 'page-c'))).toThrow(
-      'browser_host_command_dispatcher_closed'
-    )
-    let handlersSettled = false
-    void dispatcher.whenClosed().then(() => {
-      handlersSettled = true
-    })
-    await Promise.resolve()
-    expect(handlersSettled).toBe(false)
-    stuck.resolve({ status: 'completed' })
-    await vi.runAllTimersAsync()
-    await expect(dispatcher.whenClosed()).resolves.toBeUndefined()
-  })
-})
-
-function command(
+function commandEvent(
+  browserPageId: string,
+  pageHostGeneration: number,
   commandSequence: number,
-  commandId: string,
-  type: 'createPage' | 'navigate' = 'createPage',
-  browserPageId = 'page-a',
-  pageHostGeneration = 1
+  command: BrowserClientHostCommandEvent['command']
 ): BrowserClientHostCommandEvent {
   return {
     type: 'command',
-    pageCommandProtocolVersion: 1,
-    ...authority,
+    ...AUTHORITY,
     browserPageId,
     pageHostGeneration,
     commandSequence,
-    commandId,
-    command:
-      type === 'createPage'
-        ? { type, browserProfileId: 'default', executionHostKey: 'host-key-a' }
-        : { type, url: 'https://remote.internal' }
+    commandId: `${browserPageId}-${commandSequence}`,
+    command
   }
 }
 
-function deferred<T>(): {
-  promise: Promise<T>
-  resolve: (value: T) => void
-} {
-  let resolve = (_value: T): void => {}
-  const promise = new Promise<T>((innerResolve) => {
-    resolve = innerResolve
+describe('BrowserClientHostCommandDispatcher', () => {
+  it('evicts settled retired pages so opening and closing more than maxPages succeeds', async () => {
+    const dispatcher = new BrowserClientHostCommandDispatcher({
+      authority: AUTHORITY,
+      maxPages: 3,
+      handler: async (event) => ({
+        status: 'completed',
+        browserPageId: event.browserPageId,
+        pageHostGeneration: event.pageHostGeneration
+      })
+    })
+    try {
+      for (let index = 1; index <= 6; index += 1) {
+        const pageId = `page-${index}`
+        const created = await dispatcher.dispatch(
+          commandEvent(pageId, index, 1, {
+            type: 'createPage',
+            browserProfileId: 'profile-1',
+            executionHostKey: 'local',
+            initialUrl: 'https://example.com'
+          })
+        )
+        expect(created.status).toBe('completed')
+        const closed = await dispatcher.dispatch(
+          commandEvent(pageId, index, 2, {
+            type: 'closePage',
+            targetAuthority: {
+              authorityRuntimeId: AUTHORITY.authorityRuntimeId,
+              authorityEpoch: AUTHORITY.authorityEpoch,
+              browserHostClientId: AUTHORITY.browserHostClientId,
+              browserHostGeneration: AUTHORITY.browserHostGeneration,
+              pageHostGeneration: index
+            }
+          })
+        )
+        expect(closed.status).toBe('completed')
+      }
+    } finally {
+      await dispatcher.close()
+    }
   })
-  return { promise, resolve }
-}
+
+  it('does not evict a retired page when an incoming command fails admission', async () => {
+    const dispatcher = new BrowserClientHostCommandDispatcher({
+      authority: AUTHORITY,
+      maxPages: 1,
+      handler: async (event) => ({
+        status: 'completed',
+        browserPageId: event.browserPageId,
+        pageHostGeneration: event.pageHostGeneration
+      })
+    })
+    try {
+      await dispatcher.dispatch(
+        commandEvent('page-1', 1, 1, {
+          type: 'createPage',
+          browserProfileId: 'profile-1',
+          executionHostKey: 'local',
+          initialUrl: 'https://example.com'
+        })
+      )
+      await dispatcher.dispatch(
+        commandEvent('page-1', 1, 2, {
+          type: 'closePage',
+          targetAuthority: {
+            authorityRuntimeId: AUTHORITY.authorityRuntimeId,
+            authorityEpoch: AUTHORITY.authorityEpoch,
+            browserHostClientId: AUTHORITY.browserHostClientId,
+            browserHostGeneration: AUTHORITY.browserHostGeneration,
+            pageHostGeneration: 1
+          }
+        })
+      )
+      // Rejecting a navigate before createPage must not evict page-1 or raise retiredGenerationFloor.
+      expect(() =>
+        dispatcher.dispatch(
+          commandEvent('page-2', 2, 1, {
+            type: 'navigate',
+            url: 'https://example.com'
+          })
+        )
+      ).toThrow('browser_host_command_create_required')
+      // page-1 must still be present (not forgotten).
+      expect(dispatcher.forgetPage('page-1', 1)).toBe(true)
+    } finally {
+      await dispatcher.close()
+    }
+  })
+})

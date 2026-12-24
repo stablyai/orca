@@ -1,4 +1,4 @@
-import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/git-graph-tab'
+import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import {
   isSyncPushStageError,
   resolveRemoteOperationErrorMessage

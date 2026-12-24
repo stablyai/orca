@@ -1,5 +1,7 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { ReaderPauseHolds } from '../../../jsonl-rpc/reader-pause-holds'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
+import { runWithCodexHistoricalReplay } from '../launch/codex-auth-retirement'
 import type { CodexSession } from './codex-structured-session-state'
 
 const MAX_RETRY_EVENTS = 256
@@ -11,6 +13,7 @@ type PendingNotification = {
   bytes: number
   observedAt?: number
   dispatchSequenceAtReceipt?: number
+  replayed?: boolean
 }
 type RetryState = {
   connection: CodexAppServerConnection
@@ -21,11 +24,14 @@ type RetryState = {
   failed: boolean
 }
 
-export function createCodexStructuredNotificationRetry(deps: {
-  sessionFor: (sessionId: string) => CodexSession | undefined
+// The queue reads only these members; translate gets the caller's own session back.
+type RetrySession = Pick<CodexSession, 'connection' | 'ended' | 'forceCloseUnexpected'>
+
+export function createCodexStructuredNotificationRetry<Session extends RetrySession>(deps: {
+  sessionFor: (sessionId: string) => Session | undefined
   translate: (
     sessionId: string,
-    session: CodexSession,
+    session: Session,
     method: string,
     params: unknown,
     observedAt?: number,
@@ -33,6 +39,24 @@ export function createCodexStructuredNotificationRetry(deps: {
   ) => CodexJournalTranslationAdmission
 }) {
   const states = new Map<string, RetryState>()
+  // The journal sink and this queue each pause one connection; reading resumes once both release.
+  const readers = new WeakMap<CodexAppServerConnection, ReaderPauseHolds<'journal' | 'retry'>>()
+  const reading = (connection: CodexAppServerConnection, owner: 'journal' | 'retry') => {
+    let holds = readers.get(connection)
+    if (!holds) {
+      holds = new ReaderPauseHolds(() => connection)
+      readers.set(connection, holds)
+    }
+    return holds.control(owner)
+  }
+  // Forgets the queue before resuming, since resuming can hand on frames that queue again.
+  const release = (sessionId: string, state: RetryState): void => {
+    if (states.get(sessionId) !== state) {
+      return
+    }
+    states.delete(sessionId)
+    reading(state.connection, 'retry').resumeReading()
+  }
 
   const retry = (sessionId: string, connection: CodexAppServerConnection): void => {
     const state = states.get(sessionId)
@@ -55,13 +79,15 @@ export function createCodexStructuredNotificationRetry(deps: {
           fail(sessionId, state, 'notification retry owner is no longer live')
           break
         }
-        const admission = deps.translate(
-          sessionId,
-          session,
-          pending.method,
-          pending.params,
-          pending.observedAt,
-          pending.dispatchSequenceAtReceipt
+        const admission = runWithCodexHistoricalReplay(session, pending.replayed === true, () =>
+          deps.translate(
+            sessionId,
+            session,
+            pending.method,
+            pending.params,
+            pending.observedAt,
+            pending.dispatchSequenceAtReceipt
+          )
         )
         if (!admission.accepted) {
           if (admission.reason === 'backpressure') {
@@ -79,7 +105,7 @@ export function createCodexStructuredNotificationRetry(deps: {
         state.bytes = Math.max(0, state.bytes - pending.bytes)
       }
       if (state.events.length === 0) {
-        states.delete(sessionId)
+        release(sessionId, state)
       }
     } finally {
       state.running = false
@@ -95,11 +121,10 @@ export function createCodexStructuredNotificationRetry(deps: {
       clearTimeout(state.timer)
       state.timer = null
     }
-    // Unreplayable queues must release paused reads before host recovery.
+    // Drops only this queue's reading hold; a journal hold still keeps reading paused.
     state.events.length = 0
     state.bytes = 0
-    state.connection.resumeReading?.()
-    states.delete(sessionId)
+    release(sessionId, state)
     const session = deps.sessionFor(sessionId)
     if (session?.connection === state.connection) {
       void session.forceCloseUnexpected?.(new Error(reason))
@@ -112,7 +137,8 @@ export function createCodexStructuredNotificationRetry(deps: {
     method: string,
     params: unknown,
     observedAt: number | undefined,
-    dispatchSequenceAtReceipt: number | undefined
+    dispatchSequenceAtReceipt: number | undefined,
+    replayed: boolean | undefined
   ): void => {
     const bytes = Buffer.byteLength(JSON.stringify({ method, params }), 'utf8')
     let state = states.get(sessionId)
@@ -129,10 +155,11 @@ export function createCodexStructuredNotificationRetry(deps: {
       params,
       bytes,
       ...(observedAt !== undefined ? { observedAt } : {}),
-      ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
+      ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {}),
+      ...(replayed ? { replayed: true } : {})
     })
     state.bytes += bytes
-    connection.pauseReading?.()
+    reading(connection, 'retry').pauseReading()
   }
 
   return {
@@ -141,7 +168,8 @@ export function createCodexStructuredNotificationRetry(deps: {
       method: string,
       params: unknown,
       observedAt?: number,
-      dispatchSequenceAtReceipt?: number
+      dispatchSequenceAtReceipt?: number,
+      replayed?: boolean
     ): CodexJournalTranslationAdmission => {
       const session = deps.sessionFor(sessionId)
       if (!session) {
@@ -149,17 +177,20 @@ export function createCodexStructuredNotificationRetry(deps: {
       }
       const state = states.get(sessionId)
       if (state && state.events.length > 0) {
-        enqueue(sessionId, state.connection, method, params, observedAt, dispatchSequenceAtReceipt)
+        enqueue(
+          sessionId,
+          state.connection,
+          method,
+          params,
+          observedAt,
+          dispatchSequenceAtReceipt,
+          replayed
+        )
         retry(sessionId, state.connection)
         return { accepted: false, reason: 'backpressure' }
       }
-      const admission = deps.translate(
-        sessionId,
-        session,
-        method,
-        params,
-        observedAt,
-        dispatchSequenceAtReceipt
+      const admission = runWithCodexHistoricalReplay(session, replayed === true, () =>
+        deps.translate(sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt)
       )
       if (!admission.accepted) {
         enqueue(
@@ -168,13 +199,13 @@ export function createCodexStructuredNotificationRetry(deps: {
           method,
           params,
           observedAt,
-          dispatchSequenceAtReceipt
+          dispatchSequenceAtReceipt,
+          replayed
         )
         retry(sessionId, session.connection)
       }
       return admission
     },
-    retry,
     clear: (sessionId: string, connection: CodexAppServerConnection | null): void => {
       const state = states.get(sessionId)
       if (!state || (connection && state.connection !== connection)) {
@@ -185,8 +216,18 @@ export function createCodexStructuredNotificationRetry(deps: {
       }
       state.events.length = 0
       state.bytes = 0
-      state.connection.resumeReading?.()
-      states.delete(sessionId)
+      release(sessionId, state)
+    },
+    /** The journal sink's hold: owed notifications retry before reading resumes. */
+    readingControl: (sessionId: string, connection: CodexAppServerConnection) => {
+      const journal = reading(connection, 'journal')
+      return {
+        pauseReading: journal.pauseReading,
+        resumeReading: () => {
+          journal.resumeReading()
+          retry(sessionId, connection)
+        }
+      }
     }
   }
 }

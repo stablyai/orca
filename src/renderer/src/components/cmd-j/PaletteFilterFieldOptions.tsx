@@ -1,8 +1,8 @@
-import { ImeInput } from '@/lib/ime-text-field'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Check, ChevronLeft, SearchIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PaletteFilterOption } from './palette-filter-options'
 import type { PaletteFilterField } from './palette-filter'
@@ -122,12 +122,17 @@ export function PaletteFilterFieldOptions({
     inputRef.current?.focus()
   }, [group.field])
 
+  const getItemKey = useCallback(
+    (index: number) => ranked.ordered[index]?.id ?? index,
+    [ranked.ordered]
+  )
+
   const virtualizer = useVirtualizer({
     count: ranked.ordered.length,
     getScrollElement: () => scrollEl,
     estimateSize: () => FILTER_OPTION_ROW_HEIGHT,
     overscan: 8,
-    getItemKey: (index) => ranked.ordered[index]?.id ?? index
+    getItemKey
   })
 
   // Same wheel workaround as CommandList: Radix remove-scroll cancels wheel on portaled content.
