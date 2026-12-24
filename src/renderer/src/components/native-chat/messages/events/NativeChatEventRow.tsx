@@ -63,7 +63,7 @@ export function NativeChatEventIcon({
         >
           {badge === 'running' || badge === 'working' ? (
             staticWorkingBadge ? (
-              <span className="size-1.5 rounded-full bg-agent-working" />
+              <span className="size-1.5 rounded-full bg-agent-working-text" />
             ) : (
               <AgentWorkingSpinner size={7} />
             )

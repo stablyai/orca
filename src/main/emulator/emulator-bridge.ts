@@ -1,5 +1,7 @@
+import { tearDownEmulators } from './emulator-quit-teardown'
 import { platform } from 'node:os'
 import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
+import { stopSimulatorClipboardWatches } from './simulator-host-clipboard'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
@@ -44,9 +46,7 @@ export class EmulatorBridge {
     this.backends = [this.iosBackend, this.androidBackend]
   }
 
-  listBackends(): EmulatorBackend[] {
-    return this.backends
-  }
+  listBackends = (): EmulatorBackend[] => this.backends
 
   async listAllDevices(): Promise<EmulatorDevice[]> {
     return listAvailableEmulatorDevices(this.backends)
@@ -216,9 +216,8 @@ export class EmulatorBridge {
   }
 
   /** Renderers name only a device; main resolves its registered helper so they cannot pick hosts. */
-  getIosVideoStreamUrl(deviceUdid: string): string | null {
-    return this.sessionRegistry.getIosVideoStreamUrl(deviceUdid)
-  }
+  getIosVideoStreamUrl = (udid: string) => this.sessionRegistry.getIosVideoStreamUrl(udid)
+  getIosDeviceForStreamUrl = (url: string) => this.sessionRegistry.getIosDeviceForStreamUrl(url)
 
   async runCapability<T>(
     capability: keyof EmulatorBackendCapabilities,
@@ -267,24 +266,8 @@ export class EmulatorBridge {
 
   async destroyAllSessions(): Promise<void> {
     this.tearingDown = true
-    await Promise.allSettled(
-      this.sessionRegistry.listSessions().map(async (session) => {
-        const backend = this.backendForKind(session.backend)
-        if (!session.managed) {
-          await backend?.restoreHardwareKeyboardLayout?.(session.deviceUdid)
-          return
-        }
-        await backend
-          ?.stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
-          .catch(() => {})
-        await backend
-          ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
-          .catch(() => {})
-      })
-    )
-    await Promise.allSettled(
-      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
-    )
+    stopSimulatorClipboardWatches()
+    await tearDownEmulators(this.backends, this.sessionRegistry.listSessions())
     this.sessionRegistry.clear()
   }
 
