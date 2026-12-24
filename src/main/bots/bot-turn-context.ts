@@ -246,7 +246,8 @@ export function createBotTurnContext(
           orcaRules,
           prior: given.get(sessionId),
           resumed,
-          recordedKeys,
+          // Compacted since: keys still on the record are ones whose clear failed to save.
+          recordedKeys: heldAtRest.has(sessionId) ? undefined : recordedKeys,
           heldKeys: heldAtRest.get(sessionId)
         })
       )
