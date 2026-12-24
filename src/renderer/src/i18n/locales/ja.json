@@ -2011,6 +2011,9 @@
         "remoteHostUnsupported": "このホストの Orca を更新するか、<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定して Gitea サーバー URL を構成してください。",
         "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
         "retryLoad": "再試行"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "セルフホスト版の Azure DevOps Server を使用する場合は、ORCA_AZURE_DEVOPS_API_BASE_URL も設定してください。"
       }
     },
     "shareSkills": {
@@ -20244,7 +20247,7 @@
           "b11170a008": "オートメーションを保存できませんでした。",
           "2a20596d6b": "オートメーションが保存されました。",
           "244727e655": "自動化が更新されました。",
-          "moved": "自動化を {host} に移動しました。",
+          "moved": "自動化を {{host}} に移動しました。",
           "moveOriginalKept": "{host} に作成しましたが、元の自動化を削除できませんでした。元のホストで削除してください。",
           "moveOriginalUnverified": "{host} に作成しましたが、元の自動化の削除を確認できませんでした。再試行する前に元のホストを確認してください。",
           "32534e7c9c": "保存する前に、使用可能なワークスペースを選択してください。",
@@ -20417,8 +20420,8 @@
           "orphan": "ホストが割り当てられていないグループには新規自動化を作成できません。この自動化を作成するホストを選択してください。",
           "unavailable": "そのホストにはまだ新規の自動化を作成できません。別のホストを選択して作成してください。",
           "projectUnavailable": "保存する前に、このホスト上で利用可能なプロジェクトを選択してください。",
-          "stale": "このフォームを開いている間に {host} が変更されました。保存する前にもう一度選択してください。",
-          "projectStale": "このフォームを開いている間に {host} が変更されました。保存する前にプロジェクトをもう一度選択してください。",
+          "stale": "このフォームを開いている間に {{host}} が変更されました。保存する前にもう一度選択してください。",
+          "projectStale": "このフォームを開いている間に {{host}} が変更されました。保存する前にプロジェクトをもう一度選択してください。",
           "projectMismatch": "そのプロジェクトは {host} にありません。そのホスト上のプロジェクト、または別のホストを選択してください。",
           "noProjects": "{host} にはプロジェクトが設定されていません。このホストにプロジェクトを追加するか、別のホストを選択してください。",
           "updateRequired": "{hosts} の Orca サーバーを更新すると、そこに自動化を保存できます。",
@@ -27449,7 +27452,9 @@
         "stackRegistrationFailed": "PR は作成されましたが、GitHub がスタックに追加できませんでした。再試行してスタックへの登録を完了してください。"
       },
       "baseHeadTitleRequired": "ベースブランチ、ヘッドブランチ、タイトルは必須です。",
-      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。"
+      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。",
+      "authRequiredAzureDevOps": "Azure DevOps が認証されていません。次の手順: この環境で ORCA_AZURE_DEVOPS_TOKEN を設定してください（セルフホストのサーバーでは ORCA_AZURE_DEVOPS_API_BASE_URL も設定してください）。",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN を設定してください（セルフホストのサーバーでは ORCA_AZURE_DEVOPS_API_BASE_URL も設定）"
     },
     "model": {
       "auto": "自動",
@@ -30855,6 +30860,7 @@
       "noIosSimulators": "iOS シミュレーターが見つかりません。Xcode Settings > Platforms で追加してください。",
       "simctlUnavailable": "xcrun simctl を利用できません。",
       "simulatorToolsUnavailable": "Xcode Simulator のツールを利用できません。Xcode の完全版をインストールし、一度開いてから `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` で選択してください。",
+      "requiresMacos14": "iOS シミュレーターには macOS 14 以降が必要です。",
       "requiresMacosXcode": "iOS シミュレーターには、Xcode Command Line Tools をインストールした macOS が必要です。",
       "simulatorNotFound": "シミュレーター {{udid}} が見つかりません。Xcode > Window > Devices and Simulators で作成してください。",
       "serveSimUnavailable": "serve-sim を利用できません。",

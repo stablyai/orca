@@ -35,7 +35,7 @@ import {
   hasLocalWorktreeBaseRef,
   isTrackingCandidateFallbackUsable
 } from '../../../git/worktrees/creation/worktree-base-ref-probe'
-import { canCheckoutExistingLocalBranch } from './runtime-worktree-create-git'
+import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 import {
   createRuntimeLocalGitWorktree,
