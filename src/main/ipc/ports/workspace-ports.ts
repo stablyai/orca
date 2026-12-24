@@ -170,5 +170,19 @@ function parseProbePageRequest(value: unknown): WorkspacePortPageProbeRequest | 
     return null
   }
   const protocol = 'protocol' in value && value.protocol === 'https' ? 'https' : 'http'
-  return { host, port, protocol }
+  const rawPid = 'expectedPid' in value ? value.expectedPid : undefined
+  const expectedPid =
+    typeof rawPid === 'number' && Number.isSafeInteger(rawPid) && rawPid > 0 ? rawPid : undefined
+  const rawSocketId = 'expectedSocketId' in value ? value.expectedSocketId : undefined
+  const expectedSocketId =
+    typeof rawSocketId === 'string' && rawSocketId.length > 0 && rawSocketId.length <= 64
+      ? rawSocketId
+      : undefined
+  return {
+    host,
+    port,
+    protocol,
+    ...(expectedPid !== undefined ? { expectedPid } : {}),
+    ...(expectedSocketId !== undefined ? { expectedSocketId } : {})
+  }
 }

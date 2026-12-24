@@ -86,17 +86,34 @@ function useKey<K extends AppStoreKey, R>(
 // Keep the selected record stable without retaining a historical root or skipping forced updates.
 function createPicker<K extends AppStoreKey>(keys: readonly K[]) {
   let picked: Pick<AppState, K> | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: all listed fields are assigned before publishing.
+  const empty = (): Pick<AppState, K> => ({}) as Pick<AppState, K>
   const pick = (state: AppState): Pick<AppState, K> => {
-    if (picked && keys.every((key) => Object.is(picked?.[key], state[key]))) {
-      return picked
+    const current = picked
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i]!
+      const value = state[key]
+      if (current && Object.is(current[key], value)) {
+        continue
+      }
+      // The prefix already matched. Avoid reading those fields through the store proxy again.
+      const next = empty()
+      if (current) {
+        for (let j = 0; j < i; j++) {
+          const earlier = keys[j]!
+          next[earlier] = current[earlier]
+        }
+      }
+      next[key] = value
+      for (let j = i + 1; j < keys.length; j++) {
+        const later = keys[j]!
+        next[later] = state[later]
+      }
+      picked = next
+      return next
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: all listed properties are assigned before returning.
-    const next = {} as Pick<AppState, K>
-    for (const key of keys) {
-      next[key] = state[key]
-    }
-    picked = next
-    return next
+    picked ??= empty()
+    return picked
   }
   const release = (): void => {
     picked = undefined

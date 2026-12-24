@@ -149,7 +149,7 @@ function MobileBotUpdateSheet({
 }) {
   const t = useMobileTranslation()
   const [visible, setVisible] = useState(true)
-  const time = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
+  const time = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, 'since')
   return (
     <MobileNativeChatEventSheet
       visible={visible}

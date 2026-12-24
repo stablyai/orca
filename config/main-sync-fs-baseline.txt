@@ -141,7 +141,7 @@
 1 src/main/daemon/daemon-entry.ts
 1 src/main/daemon/daemon-process-name.ts
 1 src/main/daemon/endpoint/identity/daemon-endpoint-incarnation.ts
-3 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
+2 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 2 src/main/daemon/endpoint/identity/daemon-pid-record-quarantine.ts
 3 src/main/daemon/endpoint/identity/daemon-process-start-time.ts # one-shot cached /proc/self/auxv AT_CLKTCK read replacing execFileSync('getconf', ['CLK_TCK'])
 1 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
@@ -233,7 +233,7 @@
 1 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/install/orcad-deployment-target.ts
 2 src/main/managed-server/install/remote-versioned-install.ts
-13 src/main/mimo/hook-service.ts
+12 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
 4 src/main/muse/hook-service.ts
 2 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
@@ -248,7 +248,7 @@
 1 src/main/opencode/opencode-private-server.ts
 14 src/main/opencode/status-hooks/hook-service.ts
 1 src/main/opencode/status-hooks/legacy-plugin-acl-retry.ts
-2 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
+1 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
 1 src/main/opencode/status-hooks/opencode-plugin-config-writer.ts
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
 3 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
