@@ -1,4 +1,5 @@
 import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { useEffect, useRef } from 'react'
@@ -73,7 +74,8 @@ export function useNotificationPaneNavigation({
       applied.current = request
       const attempt = ++optimisticAttemptRef.current
       if (tab.type === 'agent-session' && openNativeSession && worktreeId) {
-        if (isStructuredAgentId(tab.agent)) {
+        // A group member's chat opens as its room even when a tab for it is already here.
+        if (isStructuredAgentId(tab.agent) && !isBotGroupMemberSession(tab.sessionId)) {
           // Switch to an already-known chat tab immediately; fall back to locate/reveal only if host activation rejects it.
           switchSessionTab(tab, {
             onActivationFailed: () => {

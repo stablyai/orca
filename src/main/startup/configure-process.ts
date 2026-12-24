@@ -3,7 +3,6 @@ import { installBestEffortSocketTypeOfService } from '../network/best-effort-soc
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
 import { existsSync, mkdirSync } from 'node:fs'
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   captureOrcaRootTraceAtEntry,
   desktopOrcaEntryTraceInput
@@ -248,7 +247,8 @@ function areSameE2EHomePath(left: string, right: string): boolean {
 export function configureOrcaUserDataPathEnv(): void {
   const userDataPath = app.getPath('userData')
   const isServeMode = process.argv.includes('--serve')
-  if (AGENT_HOOK_CONSENT_ACTIVE && !isServeMode) {
+  // Before the instance lock writes into userData; a saved profile stops at one marker stat.
+  if (!isServeMode) {
     captureOrcaRootTraceAtEntry(...desktopOrcaEntryTraceInput(app, userDataPath))
   }
   // Validate final userData before instance locking; preflight catches refusals and exits serve.

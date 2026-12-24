@@ -26,7 +26,10 @@ import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/share
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
-import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import type {
+  CodexHomeLaunchOptions,
+  CodexSelfContainedManagedHomeResolution
+} from '../runtime-home-service-types'
 
 export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   protected readonly accountHistoryPasses = new CodexAccountHistoryPasses({
@@ -100,24 +103,26 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     return homes
   }
 
-  protected prepareSelfContainedManagedHomeForLaunch(
+  protected async prepareSelfContainedManagedHomeForLaunch(
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string,
     deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync'],
-    assertHome?: CodexHomeLaunchOptions['assertHome']
-  ): string | null {
-    const resolved = this.resolveSelfContainedManagedHome(account)
+    assertHome?: CodexHomeLaunchOptions['assertHome'],
+    preResolved?: CodexSelfContainedManagedHomeResolution
+  ): Promise<string | null> {
+    const resolved = preResolved ?? (await this.resolveSelfContainedManagedHomeAsync(account))
     if (resolved.kind === 'indeterminate') {
       // Refuse launch without switching accounts behind a UI that still shows this selection.
       throw new ManagedCodexHomeTemporarilyUnavailableError()
     }
-    if (resolved.kind === 'untrusted') {
-      assertHome?.(null)
+    const perAccountHome = resolved.kind === 'owned' ? resolved.homePath : null
+    if (assertHome) {
+      await assertHome(perAccountHome)
+    }
+    if (perAccountHome === null) {
       this.clearSelfContainedManagedSelection(account)
       return null
     }
-    const perAccountHome = resolved.homePath
-    assertHome?.(perAccountHome)
     if (
       unavailableManagedHomePath &&
       normalizeRuntimePathForComparison(unavailableManagedHomePath) ===
@@ -136,15 +141,10 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     this.sharedAuthRefreshBlockedByManagedTransition = true
     this.markSharedRuntimeAuthManaged(account.id)
     codexHomes.syncSystemCodexResourcesIntoManagedHome(perAccountHome)
-    const mirrorHomes = {
+    ;(deferConfigSync ?? syncSystemConfigIntoManagedCodexHome)({
       runtimeHomePath: perAccountHome,
       systemHomePath: codexHomes.getSystemCodexHomePath()
-    }
-    if (deferConfigSync) {
-      deferConfigSync(mirrorHomes)
-    } else {
-      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
-    }
+    })
     return perAccountHome
   }
 
@@ -220,7 +220,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   /** Only `untrusted` permits deselection; `indeterminate` must preserve durable state. */
   protected resolveSelfContainedManagedHome(
     account: CodexManagedAccount
-  ): { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' } {
+  ): CodexSelfContainedManagedHomeResolution {
     return toSelfContainedManagedHomeResolution(
       account,
       resolveHostCodexManagedHomeVerdict(
@@ -231,9 +231,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
 
   protected resolveSelfContainedManagedHomeAsync(
     account: CodexManagedAccount
-  ): Promise<
-    { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' }
-  > {
+  ): Promise<CodexSelfContainedManagedHomeResolution> {
     return resolveSelfContainedManagedHomeAsync(account, this.getManagedAccountsRoot())
   }
 

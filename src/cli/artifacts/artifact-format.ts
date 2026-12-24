@@ -1,4 +1,5 @@
 import type { ArtifactListItem, ArtifactListPage } from '../../shared/artifacts/artifacts'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
 export function formatArtifactList(artifacts: readonly ArtifactListItem[]): string {
   if (artifacts.length === 0) {
@@ -12,9 +13,14 @@ export function formatArtifactList(artifacts: readonly ArtifactListItem[]): stri
     .join('\n\n')
 }
 
-export function formatArtifactListPage(page: ArtifactListPage): string {
+export function formatArtifactListPage(page: ArtifactListPage, apiUrl?: string): string {
   const rows = formatArtifactList(page.artifacts)
-  return page.nextCursor ? `${rows}\nMore artifacts: --cursor ${page.nextCursor}` : rows
+  if (!page.nextCursor) {
+    return rows
+  }
+  // Cursors belong to the cloud that issued them; keep a --api-url page 2 on that cloud.
+  const cloud = apiUrl ? ` --api-url ${quoteCliCommandArgument(apiUrl)}` : ''
+  return `${rows}\nMore artifacts: --cursor ${page.nextCursor}${cloud}`
 }
 
 export function formatArtifactShared(item: ArtifactListItem): string {

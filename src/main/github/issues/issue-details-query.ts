@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
+import { removeFailedGitHubBodyHtml } from '../attachments/body-image-urls'
+import type { GraphQLIssueClosedEvent } from './issue-timeline'
 
 export const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $includeItem: Boolean!) {
   repository(owner: $owner, name: $repo) {
@@ -37,6 +39,15 @@ export const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $numb
             login
             avatarUrl(size: 48)
             ... on Bot { __typename }
+          }
+        }
+      }
+      timelineItems(itemTypes: [CLOSED_EVENT], last: 50) {
+        nodes {
+          ... on ClosedEvent {
+            id
+            stateReason
+            closer { ... on PullRequest { number title url } }
           }
         }
       }
@@ -90,8 +101,16 @@ export type GraphQLIssueDetailsResponse = {
             } | null
           } | null)[]
         }
+        timelineItems?: { nodes?: (GraphQLIssueClosedEvent | null)[] | null } | null
       } | null
     } | null
   }
   errors?: { message?: string; path?: unknown }[]
+}
+
+/** The closing PR can sit in a repository this account cannot read; the issue itself is still complete. */
+export function issueDetailsErrors({ data, errors }: GraphQLIssueDetailsResponse) {
+  return removeFailedGitHubBodyHtml(data, errors)?.filter(
+    ({ path }) => !(Array.isArray(path) && path[1] === 'issue' && path[2] === 'timelineItems')
+  )
 }

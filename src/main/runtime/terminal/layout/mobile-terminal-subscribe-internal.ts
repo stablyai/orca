@@ -105,7 +105,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
       presenceOwner: options?.presenceOwner ?? prior?.presenceOwner,
       clientId,
       viewport,
-      wasResizedToPhone: true,
+      wasResizedToPhone: prior?.wasResizedToPhone ?? false,
       previousCols,
       previousRows,
       subscribedAt,
@@ -114,21 +114,6 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     })
 
     // Subscribe-fresh in auto mode takes the floor. Headless hosts start in desktop mode, so a lone viewer arrives here only after input or a phone-mode request.
-    this.setDriver(ptyId, { kind: 'mobile', clientId })
-
-    // The first transition has no layout entry yet; admit it through the fresh-subscribe guard.
-    this.freshSubscribeGuard.add(ptyId)
-    try {
-      await this.enqueueLayout(ptyId, {
-        kind: 'phone',
-        cols: clampedCols,
-        rows: clampedRows,
-        ownerClientId: clientId
-      })
-    } finally {
-      this.freshSubscribeGuard.delete(ptyId)
-    }
-
-    return true
+    return this.fitSubscribedPhone(ptyId, clientId, { cols: clampedCols, rows: clampedRows })
   }
 }

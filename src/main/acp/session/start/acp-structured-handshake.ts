@@ -32,7 +32,6 @@ import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import { acpStartListing } from '../../options/acp-catalog-models'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
@@ -261,6 +260,7 @@ export async function initializeAcpStructuredSession(
     assertStarting
   })
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
+  const warnings = await acpStartWarningRows(launch, takeover, initialized, started)
   assertStarting()
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
@@ -269,7 +269,6 @@ export async function initializeAcpStructuredSession(
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
   if (warnings.length > 0) {
     reading.apply(warnings)
   }
@@ -299,8 +298,9 @@ export async function initializeAcpStructuredSession(
   if (deferred !== undefined) {
     deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
   }
-  // oxfmt-ignore
-  if (takeover && resume) { input.poisoned?.clear(resume.sessionId) }
+  if (takeover && resume) {
+    input.poisoned?.clear(resume.sessionId)
+  }
   notifyAcpAuthObserved(spec, true, launch, authSnapshot)
   return {
     link,
@@ -309,7 +309,7 @@ export async function initializeAcpStructuredSession(
     (steering?.live && steeringSupported)
       ? { steering: 'inject' as const }
       : {}),
-    catalogListing: acpStartListing(spec.dialect, options),
+    catalogListing: options.modelListing.start(Boolean(connection.kept)),
     ...(permissionFallback ? { permissionFallback } : {})
   }
 }

@@ -161,6 +161,7 @@ export function ChecksPanelActiveContent({
             <div className="flex items-center gap-1">
               <ImeInput
                 ref={titleInputRef}
+                aria-label={t('auto.components.right.sidebar.SourceControl.7d6a8f0082', 'Title')}
                 className="flex-1 text-[12px] bg-background border border-border rounded px-2 py-1 text-foreground outline-none focus:ring-1 focus:ring-ring"
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
