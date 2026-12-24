@@ -23,6 +23,7 @@ import {
   posixSlotServerArgsMatchShellFunction,
   writeOrcadPidAtomicallyCommand
 } from './orcad-remote-pid-marker'
+import { openPosixLockDescriptor } from './posix-lock-descriptor'
 
 export const ORCAD_RUNTIME_METADATA_MAX_BYTES = 64 * 1024
 
@@ -232,7 +233,7 @@ export function posixRepairVerifiedSlotPidCommand(input: {
     ...(input.host.os === 'darwin'
       ? []
       : [
-          'if command -v flock >/dev/null 2>&1 && { command exec 9>>"$orcad_llock.flk"; } 2>/dev/null; then orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then exit 0; else exec 9>&-; fi; fi;'
+          `if command -v flock >/dev/null 2>&1 && ${openPosixLockDescriptor(9, '>>', '"$orcad_llock.flk"')}; then orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then exit 0; else exec 9>&-; fi; fi;`
         ]),
     'if mkdir "$orcad_ldir" 2>/dev/null; then',
     'if ( umask 077; printf "%s\\n%s\\n%s\\n%s\\n" "$orcad_lboot" "$orcad_self_start" "$orcad_lid" "$orcad_flk" > "$orcad_ltmp" ) 2>/dev/null && { ln "$orcad_ltmp" "$orcad_ldir/$orcad_ofile" 2>/dev/null || { [ ! -e "$orcad_ldir/$orcad_ofile" ] && command mv "$orcad_ltmp" "$orcad_ldir/$orcad_ofile" 2>/dev/null; }; }; then',

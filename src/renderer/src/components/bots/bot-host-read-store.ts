@@ -1,6 +1,7 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
 // that bot: one read at a time per bot, asks during it shared by one more after it.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { reuseEqualJson } from '../../../../shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import { BotReadMoreFailed } from '../../../../shared/bots/bot-read-more-failed'
@@ -63,7 +64,7 @@ export type BotHostRead<T> = {
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
 
 export function createBotHostRead<T>(
-  method: string,
+  method: RpcMethodName,
   /** The default read's value, from its reply and the host incarnation it was sent to. */
   pick: (result: never, authority: BotReadAuthority) => T,
   failure: string,
@@ -114,6 +115,7 @@ export function createBotHostRead<T>(
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
+    const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
     entry.parts = null
     entry.more = []
@@ -142,6 +144,7 @@ export function createBotHostRead<T>(
     // Waiters asked before this read began; decided before any listener runs, so one unsubscribing
     // can't turn a success into a disposal. A result at or past a waiter's deadline is uncertain.
     const settle = (settled: BotReadSettled<T>): void => {
+      reportWholeRead?.(settled.ok)
       if (entry.settled.size === 0) {
         return
       }

@@ -18,7 +18,9 @@ export type BotsRevealEntry = {
 export function planBotsRevealTarget(
   target: SidebarBotsRevealTarget,
   entries: readonly BotsRevealEntry[],
-  preserveFolds?: ReadonlySet<string>
+  preserveFolds?: ReadonlySet<string>,
+  /** Show no more than the row: what is under it, or above it, may be folded. */
+  keepFolds = false
 ): {
   target: SidebarBotsRevealTarget
   wanted: 1 | 2 | 3
@@ -35,10 +37,10 @@ export function planBotsRevealTarget(
       )
     : true
   const homeGroup = homeId ? getLineageGroupKey(folderWorkspaceKey(homeId)) : null
-  const rowOnly = !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
+  const rowOnly = keepFolds || !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
   const scoped = rowOnly ? { ...target, chatId: undefined, worker: undefined } : target
   const wanted = wantedDepth(scoped)
-  const toUnfold = new Set<string>([BOTS_GROUP_KEY])
+  const toUnfold = new Set<string>(keepFolds ? [] : [BOTS_GROUP_KEY])
   if (wanted > 1 && homeGroup) {
     toUnfold.add(homeGroup)
     if (wanted === 3) {
