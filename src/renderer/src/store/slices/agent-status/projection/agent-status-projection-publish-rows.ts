@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import { compareWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-order'
+import { compareWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-row-order'
 import { placeEvictionCandidate } from './agent-status-projection-capacity'
 import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'

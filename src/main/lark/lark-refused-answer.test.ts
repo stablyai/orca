@@ -152,6 +152,32 @@ describe('an answer whose words Lark refuses', () => {
     }
   )
 
+  it.each([230022, 230025, 230028])(
+    'posts the line when Lark refuses the words with %i',
+    async (code) => {
+      owe('Call 555-0100')
+      const { posts, drain } = run({
+        refuses: ({ body }) => body.includes('555-0100'),
+        refusal: () => Response.json({ code, msg: 'refused' }, { status: 400 })
+      })
+      await drain()
+      expect(posts.map((post) => post.status)).toEqual([400, 200])
+      expect(cardText(0)).toBe(`<font color="grey">${LINE}</font>`)
+      expect(rows).toEqual([])
+    }
+  )
+
+  it('keeps the answer for a retry when a server error carries one of the codes', async () => {
+    owe('Call 555-0100')
+    const { posts, drain } = run({
+      refuses: ({ path }) => path.includes('/im/'),
+      refusal: () => Response.json({ code: 230022, msg: 'refused' }, { status: 503 })
+    })
+    await drain()
+    expect(posts.map((post) => post.status)).toEqual([503])
+    expect(rows).toHaveLength(1)
+  })
+
   it('stays owed while even the line is refused, then arrives as written', async () => {
     owe('Wait with `git status`')
     const blocked = run({ refuses: ({ path }) => path.includes('/im/') })

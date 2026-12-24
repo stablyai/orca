@@ -19200,6 +19200,7 @@
           "description": "It will be signed out of Orca and can’t open your computers anymore.",
           "remove": "Remove",
           "removedHere": "Removed from this computer",
+          "signOutUnsaved": "Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying, but only until you quit it.",
           "stillSignedIn": "Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying.",
           "pairedDescription": "It can’t connect until you pair it again.",
           "removed": "Phone removed",
@@ -28243,6 +28244,10 @@
       "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
       "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
     },
+    "manualRecoveryBanner": {
+      "title": "This terminal stopped responding",
+      "body": "Orca already reconnected it several times in the last few minutes."
+    },
     "newerDaemonBanner": {
       "failedTitle": "Couldn't reopen this terminal",
       "title": "This terminal was opened in a newer version of Orca",
@@ -31154,6 +31159,7 @@
       "scrcpyDownloadFailed": "Could not download scrcpy server: {{detail}}",
       "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated.",
       "simulatorNotResponding": "The simulator stopped responding (simctl {{command}} timed out). Restart the simulator, then try again.",
+      "simulatorChanged": "This workspace is no longer using that simulator, so nothing was changed. Try again on the current one.",
       "noAppForUrl": "No app on this device can open that link.",
       "foldersUnsupported": "Folders cannot be added to a device.",
       "uninstallableFile": "{{extension}} files cannot be installed here.",
@@ -31215,6 +31221,21 @@
       "recent": "Recent links",
       "clearRecent": "Clear",
       "invalid": "Enter a full link without spaces, such as https://example.com or myapp://path."
+    },
+    "keyboard": {
+      "menu": "Keyboard",
+      "failed": "Couldn't change the simulator's keyboard.",
+      "sendEscape": "Send Escape",
+      "toggleSoftware": "Toggle software keyboard",
+      "simulateHardware": "Simulate hardware keyboard",
+      "capture": "Keyboard capture"
+    },
+    "frame": {
+      "label": "Device frame",
+      "match": "Match device",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "No frame"
     }
   },
   "ephemeralVm": {
