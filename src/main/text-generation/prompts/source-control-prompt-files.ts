@@ -19,6 +19,7 @@ function generationFiles(plan: CommitMessagePlan<GenerationArgument>) {
     argIndex?: number
     attachment?: boolean
     interpolateDirectory?: boolean
+    passDirectory?: boolean
   }[] = []
   if (plan.promptFile) {
     for (const content of promptFileContents(plan.promptFile.content)) {
@@ -52,7 +53,7 @@ function materializedPlan<T extends GenerationArgument>(
     if (file.argIndex === undefined) {
       continue
     }
-    const path = `${directory}/${file.name}`
+    const path = file.passDirectory ? directory : `${directory}/${file.name}`
     const values = substitutions.get(file.argIndex) ?? []
     values.push(file.attachment ? `@${path}` : path)
     substitutions.set(file.argIndex, values)

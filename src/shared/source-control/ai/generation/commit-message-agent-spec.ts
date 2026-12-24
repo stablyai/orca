@@ -1,3 +1,4 @@
+import { parsePolytokenModelList } from './polytoken-model-list'
 import type { GenerationArgument } from './generation-argument'
 import {
   OMP_MODEL_LIST_ARGS,
@@ -125,6 +126,32 @@ export type CommitMessageAgentCapability = {
 }
 
 export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageAgentSpec>> = {
+  polytoken: {
+    id: 'polytoken',
+    label: 'Polytoken',
+    binary: 'polytoken',
+    promptDelivery: 'stdin',
+    modelFlag: [{ aliases: ['--model'] }],
+    effortFlag: [{ aliases: ['--model'], modelVariant: true }],
+    buildArgs: ({ model, thinkingLevel }) => [
+      'exec',
+      '--facet',
+      'orca-text',
+      '--facets-dir',
+      '{task-directory}',
+      ...(model && model !== 'default'
+        ? ['--model', thinkingLevel ? `${model}(${thinkingLevel})` : model]
+        : [])
+    ],
+    modelSource: 'dynamic',
+    modelDiscovery: {
+      binary: 'polytoken',
+      args: ['models', '--format', 'json'],
+      parse: parsePolytokenModelList
+    },
+    models: [{ id: 'default', label: 'Config default' }],
+    defaultModelId: 'default'
+  },
   omp: {
     id: 'omp',
     label: 'OMP',
@@ -223,7 +250,7 @@ export function getCommitMessageModel(
   return {
     id: modelId,
     label: labelFromModelId(modelId),
-    ...withOpenAiThinking(modelId)
+    ...(agentId === 'polytoken' ? {} : withOpenAiThinking(modelId))
   }
 }
 

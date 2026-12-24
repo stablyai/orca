@@ -21,6 +21,9 @@ export function taskPolicyRecipeArgs(
       options.binary
     )
   }
+  if (agent === 'polytoken') {
+    return compactRecipeOptions(args, ['--facet', '--facets-dir'])
+  }
   if (agent === 'jcode') {
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])
   }
