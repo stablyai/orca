@@ -21327,7 +21327,7 @@
       },
       "browserPane": {
         "workspaceDoc": {
-          "externalLinkTitle": "{{host}} へのリンクを開きますか?",
+          "externalLinkTitle": "{{host}} へのリンクを開きますか？",
           "externalLinkConfirm": "リンクを開く",
           "externalLinkCancel": "キャンセル"
         },
@@ -21335,7 +21335,7 @@
           "confirmLink": "リンクを開く",
           "cancel": "キャンセル",
           "description": "{{origin}} は別のアプリケーションを開こうとしています。",
-          "schemeTitle": "この{{scheme}}リンクを開きますか?",
+          "schemeTitle": "この {{scheme}} リンクを開きますか？",
           "title": "{{app}} を開きますか？",
           "confirm": "{{app}} を開く",
           "anonymousDescription": "ブラウザ内のページが別のアプリケーションを開こうとしています。",
@@ -31489,7 +31489,7 @@
         "unlink": "リンクを解除",
         "unlinked": "アカウントをリンクするには、ボットのコネクターから GitHub を追加してください。",
         "descriptionOnHost": "{{host}} のボットを所有する GitHub アカウントです。ボットはこのアカウントの名義で操作します。",
-        "descriptionPlural": "自分の GitHub アカウントです。ボットはこれらのアカウントからのコメントを、あなたのコメントとして認識します。",
+        "descriptionPlural": "あなたの GitHub アカウントです。ボットはこれらのアカウントからのコメントを、あなたのコメントとして認識します。",
         "descriptionOnHostPlural": "{{host}} のボットは、ここに表示される GitHub ユーザーに所有され、そのユーザーとして操作します。",
         "linkedAs": "{{login}} としてリンク済み",
         "reconnect": "再接続",
@@ -32100,15 +32100,15 @@
       "sortManualDescription": "ボットをドラッグして並べ替えます。新規ボットは先頭に追加されます。",
       "sortSmartDescription": "対応が必要なボットを先頭に、続いてアクティビティが新しい順に並べます。",
       "manualSortSwitchDescription": "「手動」では、ボットはドロップした位置に残ります。",
-      "hidePaused": "一時停止中のボットを隠す",
-      "hideSleepingWorkers": "スリープ中のワーカーを隠す",
+      "hidePaused": "一時停止中のボットを非表示",
+      "hideSleepingWorkers": "スリープ中のワーカーを非表示",
       "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
       "activeFilters_one": "ボットのオプション（{{count}} 件のフィルターが有効）",
       "hideShared": "共有 Agent を非表示",
       "hideSleepingBots": "スリープ中のボットを非表示",
       "hideSleepingBotsAria": "実行中・要確認・未読のないボットを非表示にする",
       "noneMatch": "これらのフィルターに一致するボットはありません。",
-      "hidePoppedOut": "別ウィンドウのボットを隠す"
+      "hidePoppedOut": "別ウィンドウのボットを非表示"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -32535,7 +32535,7 @@
       "markRead": "既読にする",
       "markUnread": "未読にする",
       "delete": "ボットを削除",
-      "runsOn": "{{host}} で実行中",
+      "runsOn": "{{host}} で実行",
       "disconnected": "切断済み",
       "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
@@ -32550,7 +32550,7 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "許可が必要です"
+      "permissionNeeded": "承認が必要"
     },
     "items": {
       "view": {
@@ -32984,7 +32984,7 @@
       "working_other": "{{count}} 件が作業中",
       "needYou_one": "要対応 {{count}} 件",
       "working_one": "{{count}} 件が作業中",
-      "runsOn": "{{host}} で実行中",
+      "runsOn": "{{host}} で実行",
       "disconnected": "切断済み",
       "projectRepoCount": "{{count}} 個のリポジトリ",
       "linkedProjectSubtitle": "リンクされたプロジェクトコンテキスト",
@@ -34214,7 +34214,7 @@
       "webhooksHostChat": "Webhook には {{host}} の Orca Cloud へのサインインが必要です。サインインしたら作成します。",
       "eventsHostChat": "{{source}} のイベントには {{host}} の Orca Cloud へのサインインが必要です。サインインしたらこのルールを保存します。",
       "webhooksNotReaching": "Orca Cloud から {{name}} に接続できないため、まだ Webhook を作成できません。",
-      "discord": "Discord には Orca Cloud 経由で接続します。続行するには Orca にサインインしてください。"
+      "discord": "Discord は Orca Cloud 経由で接続されます。続行するには Orca にサインインしてください。"
     },
     "tabs": {
       "homeDetail": "ホーム：ボットのメインチャット。メモリー、オートメーション、他の人からのリクエストはここに届きます。",
@@ -34799,7 +34799,7 @@
         "roleTag": "Discord ロール",
         "roleNote": "{{server}} で {{roles}} が付与されているユーザーは、{{name}} に依頼してそのツールを使えます。承認は引き続き {{owner}} が行う必要があります。",
         "addOneRole": "ロールを 1 件追加",
-        "addSelected": "{{count}} 件追加",
+        "addSelected": "{{count}} 件を追加",
         "searchIn": "{{server}} の Discord ロールやユーザーを検索",
         "rolesHeading": "Discord ロール",
         "peopleIn": "{{server}} で認識済みのユーザー",
@@ -34808,7 +34808,7 @@
         "noMatchDetail": "{{server}} の Discord ロールと、Orca がそのサーバーで認識したユーザーを追加できます。それ以外のユーザーには、あなたに問い合わせるよう案内する返信が届きます。",
         "outsiders": "{{server}} のそれ以外のユーザーには、あなたに問い合わせるよう案内する返信が届きます。",
         "needsSetup": "セットアップを完了して Discord を連携し、{{server}} に Orca をインストールしてから、ここでロールやユーザーを選択してください。",
-        "you": "自分"
+        "you": "あなた"
       },
       "account": {
         "title": "Discord",
@@ -34901,7 +34901,7 @@
       },
       "serviceName": "Telegram",
       "card": {
-        "thisComputer": "このコンピューター",
+        "thisComputer": "このコンピュータ",
         "checkPrivacyFailed": "Telegram のプライバシーモードを確認できませんでした。",
         "retryFailed": "Telegram のポーリングを再開できませんでした。",
         "diagnosticsFailed": "診断情報をエクスポートできませんでした。",
@@ -34929,7 +34929,7 @@
         "finishSetup": "セットアップを完了",
         "waitingForPairCode": "ペアリングコードを待機中",
         "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした",
-        "setUpAgain": "再設定する",
+        "setUpAgain": "もう一度セットアップ",
         "credentialsUnreadableDetail": "{{host}} に保存された Telegram の認証情報を読み取れませんでした。別の Orca によって保存された可能性があります。再設定すると、ここの全 Agent の保存済み Telegram ボットが置き換わります。",
         "hostStartFailedDetail": "{{host}} で Telegram を起動できませんでした。ファイルの権限を確認するか、Orca を再起動してください。"
       },
@@ -34939,7 +34939,7 @@
         "heading": "Telegram のユーザー",
         "noMatch": "「{{query}}」に一致するユーザーが見つかりません",
         "noMatchDetail": "{{name}} が Telegram で確認したユーザーがここに表示されます。最初に共有グループまたは DM でメッセージを送ってもらってください。",
-        "outsiders": "それ以外のユーザーには、オーナーに問い合わせるよう返信されます。",
+        "outsiders": "それ以外のユーザーには、あなたに問い合わせるよう丁寧な返信が届きます。",
         "notYet": "ユーザーを追加するには Telegram に再接続してください。"
       },
       "setupTitle": "Telegram をセットアップ"
