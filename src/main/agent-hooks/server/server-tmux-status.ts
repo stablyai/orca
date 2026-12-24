@@ -1,4 +1,3 @@
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { parseHookPayloadForPrefetch } from '../../../shared/agent-hook-listener/hook-envelope'
 import type { HookServerStartOptions } from './server-types'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
@@ -16,6 +15,7 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import { AgentHookServerOpenCodeBinder } from './server-opencode-binder'
 import { tmuxCliWriterEvent } from './cli-writer-observation'
 import { agentSightingOf } from '../identity/pane-agent-identities'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeBinder {
   /** Unset in tests and embedders without a process table: every acquisition reads as unknown. */
@@ -123,14 +123,14 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
 
   // OpenClaude shares Claude's route. Replay can precede restoration of the terminal title.
   private claudeHookAgent(body: unknown, paneKey?: string) {
-    if (!isRecord(body)) {
+    if (!isPlainRecord(body)) {
       return undefined
     }
     const payload =
       typeof body.payload === 'string'
         ? parseHookPayloadForPrefetch(body, body.payload)
         : body.payload
-    if (isRecord(payload) && typeof payload.transcript_path === 'string') {
+    if (isPlainRecord(payload) && typeof payload.transcript_path === 'string') {
       const home = /(?:^|[\\/])\.(openclaude|claude)[\\/]projects[\\/]/i.exec(
         payload.transcript_path
       )
@@ -143,7 +143,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
   }
 
   private hookPaneKey(body: unknown) {
-    return isRecord(body) && typeof body.paneKey === 'string'
+    return isPlainRecord(body) && typeof body.paneKey === 'string'
       ? this.resolvePaneKeyAlias(body.paneKey.trim())
       : undefined
   }

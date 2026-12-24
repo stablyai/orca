@@ -60,6 +60,8 @@ export type IdleAgentTurnEvidence = {
   rows: readonly AgentTurnStatusRow[]
   /** Ignore status from turns before this prompt. */
   sentAt: number
+  /** When the agent started if later than `sentAt`, as after an account switch; startup grace runs from it. */
+  agentStartedAt?: number
   tail: readonly string[]
   /** Read only when no fresh `done` decides it: the names the agent command may run under. */
   readAgentCommands: () => readonly string[]
@@ -145,7 +147,8 @@ export function judgeIdleAgentTurn(
     return { kind: 'failed', missingCommandLine: missing }
   }
   // Only an agent that never reports status is believed done by an idle pane.
-  return rows.length === 0 && now - sentAt >= AGENT_START_GRACE_MS
+  return rows.length === 0 &&
+    now - Math.max(sentAt, evidence.agentStartedAt ?? sentAt) >= AGENT_START_GRACE_MS
     ? { kind: 'completed', interrupted: false }
     : { kind: 'wait' }
 }
