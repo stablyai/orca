@@ -12,7 +12,7 @@ export type RuntimeStore = {
   getRepoRegistrations?: Store['getRepoRegistrations']
   addRepo: Store['addRepo']
   updateRepo: Store['updateRepo']
-  addRetiredWorktreeName?: Store['addRetiredWorktreeName']
+  addRetiredWorktreeName: Store['addRetiredWorktreeName']
   mergeRetiredWorktreeNames?: Store['mergeRetiredWorktreeNames']
   getRetiredWorktreeNameRegistry?: Store['getRetiredWorktreeNameRegistry']
   getRetiredWorktreeNameRegistryForNamespace?: Store['getRetiredWorktreeNameRegistryForNamespace']
