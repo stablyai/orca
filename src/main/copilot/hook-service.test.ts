@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,11 +10,13 @@ import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-j
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
 import {
+  COPILOT_HOOKS,
   getManagedCommand,
   getManagedHookDefinition,
   getPosixManagedCommand
 } from './copilot-managed-hook-definitions'
 import { getManagedScriptPath } from './copilot-managed-script'
+import * as fileContentObservation from '../filesystem/file-content-observation'
 import { CopilotHookService } from './hook-service'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
@@ -167,6 +169,18 @@ it('emits native Windows backslash commands for Copilot and replaces slash-form 
       expect(isManaged(command)).toBe(true)
     }
 
+    for (const unsafeRoot of ['C:\\Win&Dir', 'C:\\Win Dir']) {
+      vi.stubEnv('SystemRoot', unsafeRoot)
+      const slashRoot = unsafeRoot.replaceAll('\\', '/')
+      expect(getManagedCommand(plainPath, 'PreToolUse')).toBe(
+        `${slashRoot}/System32/cmd.exe /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd PreToolUse`
+      )
+      expect(getManagedCommand(fallbackPaths[0], 'PreToolUse')).toBe(
+        wrapWindowsHookCommand(fallbackPaths[0], { ORCA_COPILOT_HOOK_EVENT: 'PreToolUse' })
+      )
+    }
+    vi.stubEnv('SystemRoot', 'C:\\Windows')
+
     const configPath = join(home, '.copilot', 'hooks', 'orca.json')
     const userWinHook: HookDefinition = { type: 'command', powershell: 'echo mine', timeoutSec: 3 }
     const siblingArgsHook: HookDefinition = {
@@ -226,6 +240,110 @@ it('emits native Windows backslash commands for Copilot and replaces slash-form 
       agentStop: [userWinHook]
     })
   } finally {
+    platformSpy.mockRestore()
+  }
+})
+
+it('preserves existing Windows entries when .copilot/settings.json lists disabledHooks or cannot be read', () => {
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  vi.stubEnv('SystemRoot', 'C:\\Windows')
+  vi.stubEnv('WINDIR', '')
+  const readSpy = vi.spyOn(fileContentObservation, 'readObservedFileSync')
+  try {
+    const configPath = join(home, '.copilot', 'hooks', 'orca.json')
+    const settingsPath = join(home, '.copilot', 'settings.json')
+    const settingsReadCount = () =>
+      readSpy.mock.calls.filter(([filePath]) => filePath === settingsPath).length
+    const userWinHook: HookDefinition = { type: 'command', powershell: 'echo mine', timeoutSec: 3 }
+    const scriptPath = getManagedScriptPath()
+    const priorEntries = Object.fromEntries(
+      COPILOT_HOOKS.map(({ configKey, eventName }) => {
+        const legacy = getManagedHookDefinition(
+          wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName })
+        )
+        return [configKey, configKey === 'agentStop' ? [userWinHook, legacy] : [legacy]]
+      })
+    )
+
+    const service = new CopilotHookService()
+
+    // New install gets new backslash paths even when settings.json lists disabledHooks, without reading it.
+    mkdirSync(join(home, '.copilot'), { recursive: true })
+    const disabledSettings = JSON.stringify({ disabledHooks: ['3a62591f'] }, null, 2)
+    writeFileSync(settingsPath, disabledSettings)
+    readSpy.mockClear()
+    expect(service.install().state).toBe('installed')
+    expect(settingsReadCount()).toBe(0)
+    for (const key of NATIVE_KEYS) {
+      expect(readHooksJson(configPath)?.hooks?.[key]?.[0]?.powershell).toMatch(
+        /^C:\\Windows\\System32\\/
+      )
+    }
+    readSpy.mockClear()
+    expect(service.getStatus().state).toBe('installed')
+    expect(settingsReadCount()).toBe(0)
+
+    // Existing main slash-form entries are left untouched and counted installed when disabledHooks is non-empty.
+    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
+    readSpy.mockClear()
+    expect(service.getStatus().state).toBe('installed')
+    expect(settingsReadCount()).toBe(1)
+
+    readSpy.mockClear()
+    expect(service.install().state).toBe('installed')
+    expect(settingsReadCount()).toBe(1)
+    expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
+    expect(readFileSync(settingsPath, 'utf8')).toBe(disabledSettings)
+
+    // Missing events still get new paths while existing entries stay untouched.
+    const { notification: _omitted, ...partialPriorEntries } = priorEntries
+    writeHooksJson(configPath, { version: 1, hooks: partialPriorEntries })
+    expect(service.getStatus().state).toBe('partial')
+    readSpy.mockClear()
+    expect(service.install().state).toBe('installed')
+    expect(settingsReadCount()).toBe(1)
+    const afterPartial = readHooksJson(configPath)?.hooks ?? {}
+    expect(afterPartial.notification).toEqual([
+      getManagedHookDefinition(getManagedCommand(scriptPath, 'Notification'))
+    ])
+    for (const [key, defs] of Object.entries(partialPriorEntries)) {
+      expect(afterPartial[key]).toEqual(defs)
+    }
+
+    // Malformed or unreadable settings.json also preserves existing entries.
+    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
+    writeFileSync(settingsPath, '{not valid json')
+    expect(service.getStatus().state).toBe('installed')
+    expect(service.install().state).toBe('installed')
+    expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
+
+    rmSync(settingsPath)
+    mkdirSync(settingsPath)
+    expect(service.getStatus().state).toBe('installed')
+    expect(service.install().state).toBe('installed')
+    expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
+    rmSync(settingsPath, { recursive: true, force: true })
+
+    // Removal still cleans up preserved slash-form entries while keeping user hooks.
+    expect(service.remove().state).toBe('not_installed')
+    expect(readHooksJson(configPath)?.hooks).toEqual({ agentStop: [userWinHook] })
+
+    // Empty disabledHooks allows upgrading existing slash-form entries to the new backslash paths.
+    writeHooksJson(configPath, { version: 1, hooks: priorEntries })
+    writeFileSync(settingsPath, JSON.stringify({ disabledHooks: [] }))
+    readSpy.mockClear()
+    expect(service.getStatus().state).toBe('partial')
+    expect(settingsReadCount()).toBe(1)
+    readSpy.mockClear()
+    expect(service.install().state).toBe('installed')
+    expect(settingsReadCount()).toBe(1)
+    for (const key of NATIVE_KEYS) {
+      expect(readHooksJson(configPath)?.hooks?.[key]?.at(-1)?.powershell).toMatch(
+        /^C:\\Windows\\System32\\/
+      )
+    }
+  } finally {
+    readSpy.mockRestore()
     platformSpy.mockRestore()
   }
 })
