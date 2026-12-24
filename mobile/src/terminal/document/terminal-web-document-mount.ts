@@ -1,5 +1,5 @@
 import { ImageAddon } from '@xterm/addon-image'
-import { buildInlineImageAddonOptions } from '../../../../src/renderer/src/lib/pane-manager/terminal-rendering/terminal-inline-image-options'
+import { buildInlineImageAddonOptions } from '../../../../src/shared/terminal/images/terminal-inline-image-options'
 import { Terminal } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -237,7 +237,12 @@ function startPageDocument(
       )
     },
     createImageAddon: () =>
-      new ImageAddon({ ...buildInlineImageAddonOptions(), sixelSupport: false }),
+      new ImageAddon({
+        ...buildInlineImageAddonOptions(),
+        // Half of desktop's decoded-pixel pool: a phone's web view is killed at a few hundred MB.
+        storageLimit: 16,
+        sixelSupport: false
+      }),
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>

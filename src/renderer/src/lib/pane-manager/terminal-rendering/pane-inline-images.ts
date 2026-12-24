@@ -10,7 +10,7 @@ import {
   rearmTerminalImageAddonLoad,
   setTerminalImageAddonLoadHandlers
 } from './terminal-image-addon-loader'
-import { buildInlineImageAddonOptions } from './terminal-inline-image-options'
+import { buildInlineImageAddonOptions } from '../../../../../shared/terminal/images/terminal-inline-image-options'
 import { repaintTerminalAfterImageAdded } from './terminal-image-added-repaint'
 
 // Queue enabled panes opened before the lazy chunk resolves; onLoaded drains them.

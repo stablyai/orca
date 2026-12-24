@@ -68,6 +68,11 @@ const PACKAGE_BUILD_REDIRECTS = [
     to: 'react-native-svg/lib/module/elements.web.js'
   },
   {
+    // The page cannot run the prebuilt addon: it embeds WebAssembly decoders (replaceImageAddonDecoders).
+    from: '@xterm/addon-image',
+    to: '@xterm/addon-image/src/ImageAddon.ts'
+  },
+  {
     // These subpaths resolve to the CommonJS build, which keeps all of sha2 (sha512 too); the esm one shakes.
     from: '@noble/hashes/sha256',
     to: '@noble/hashes/esm/sha256.js'
@@ -115,22 +120,60 @@ async function viaDependency(build, via, dependency) {
   return { resolveDir: dirname(path), own }
 }
 
+// The page's script policy blocks WebAssembly, so build the image addon from source without its decoders.
+const IMAGE_ADDON_REPLACEMENTS = new Map([
+  ['xterm-wasm-parts/lib/base64/Base64Decoder.wasm', 'web-entry/terminal-image-decoder.mjs'],
+  ['xterm-wasm-parts/lib/qoi/QoiDecoder.wasm', 'web-entry/terminal-image-formats.ts'],
+  ['sixel/lib/Colors', 'web-entry/terminal-image-formats.ts'],
+  ['./SixelHandler', 'web-entry/terminal-image-formats.ts']
+])
+const IMAGE_ADDON_SOURCE = /[\\/]@xterm[\\/]addon-image[\\/]src[\\/]/
+
+function replaceImageAddonDecoders(build) {
+  const replaced = new Set()
+  build.onResolve(
+    { filter: /^(?:xterm-wasm-parts|sixel|common|\.\/SixelHandler)(?:\/|$)/ },
+    (args) => {
+      if (!IMAGE_ADDON_SOURCE.test(args.importer)) {
+        return undefined
+      }
+      if (args.path.startsWith('common/')) {
+        return build.resolve(`@xterm/xterm/src/${args.path}`, {
+          kind: args.kind,
+          resolveDir: mobileDir
+        })
+      }
+      const replacement = IMAGE_ADDON_REPLACEMENTS.get(args.path)
+      if (!replacement) {
+        return undefined
+      }
+      replaced.add(args.path)
+      return { path: join(mobileDir, replacement) }
+    }
+  )
+  build.onEnd(({ metafile }) => {
+    if (!Object.keys(metafile?.inputs ?? {}).some((input) => IMAGE_ADDON_SOURCE.test(input))) {
+      return
+    }
+    // An addon upgrade that moves a decoder would otherwise ship images that never draw.
+    const missing = [...IMAGE_ADDON_REPLACEMENTS.keys()].filter((from) => !replaced.has(from))
+    if (missing.length > 0) {
+      throw new Error(
+        `${PACKAGE_BUILD_PLUGIN_NAME}: @xterm/addon-image no longer imports ${missing.join(', ')}`
+      )
+    }
+  })
+}
+
 export const packageBuildPlugin = {
   name: PACKAGE_BUILD_PLUGIN_NAME,
   setup(build) {
+    replaceImageAddonDecoders(build)
     // An esbuild alias keeps one copy of Reanimated with the same module type in either import order.
     // Resolve up front so gesture-handler's try/catch can't hide a moved target on upgrade.
     const mobileRequire = createRequire(join(mobileDir, 'package.json'))
-    const formats = join(mobileDir, 'web-entry/terminal-image-formats.ts')
-    const decoder = join(mobileDir, 'web-entry/terminal-image-decoder.mjs')
-    build.onResolve({ filter: /^\.\/SixelHandler$/ }, () => ({ path: formats }))
     build.initialOptions.alias = {
       ...build.initialOptions.alias,
-      '@xterm/addon-image': '@xterm/addon-image/src/ImageAddon.ts',
-      common: join(mobileDir, 'node_modules/@xterm/xterm/src/common'),
-      'xterm-wasm-parts/lib/base64/Base64Decoder.wasm': decoder,
-      'xterm-wasm-parts/lib/qoi/QoiDecoder.wasm': formats,
-      'sixel/lib/Colors': formats,
       'react-native-reanimated/src/createAnimatedComponent/AnimatedComponent':
         mobileRequire.resolve(
           'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'
