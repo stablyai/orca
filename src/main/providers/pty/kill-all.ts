@@ -1,8 +1,5 @@
-import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import {
-  pendingLocalPtySpawns,
-  ptyProcesses
-} from '../../../providers/local-pty/local-pty-provider-state'
+import { LocalPtyProvider } from '../local-pty/local-pty-provider'
+import { pendingLocalPtySpawns, ptyProcesses } from '../local-pty/local-pty-provider-state'
 import { localProvider } from './registry'
 
 export function hasInProcessTerminalSessions(): boolean {

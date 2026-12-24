@@ -1,6 +1,6 @@
-import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { TerminalPaneLayoutNode } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { PaneStartStatus } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 /** Statuses for an unbound pane that is still sleeping or resuming, not failed or exited. */
 export function isPendingPaneStartStatus(status: PaneStartStatus | undefined): boolean {

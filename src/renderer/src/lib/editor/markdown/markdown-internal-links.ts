@@ -3,16 +3,16 @@ import {
   filesystemPathHrefToFileUri,
   filesystemPathToFileUri,
   fileUriToFilesystemPath
-} from '../../../../../../shared/file-links/file-uri-path'
+} from '../../../../../shared/file-links/file-uri-path'
 import {
   parseLineColumn,
   parseLineHashFragment,
   toSameFolderFileLinkHref
-} from '../../../../../../shared/file-links/file-link-location'
+} from '../../../../../shared/file-links/file-link-location'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '../../../../../shared/file-access/cross-platform-path'
 
 // Share classification across preview, rich-editor and link-bubble activation.
 

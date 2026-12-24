@@ -7,8 +7,8 @@ import {
   type BundledSkillLocation
 } from '../../../../../shared/skills/bundled/bundled-skill-locations'
 import { bundledSkillInstallAgents } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { agentNames } from '../freshness/skill-plan-op-copy'
-import type { SkillBackupLocation } from '../freshness/skill-backup-location'
+import { agentNames } from './skill-plan-op-copy'
+import type { SkillBackupLocation } from './skill-backup-location'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

@@ -1,10 +1,10 @@
-import { isRuntimeOwnedSshTargetId } from '../../../../shared/execution-host/execution-host'
+import { isRuntimeOwnedSshTargetId } from '../../../../../shared/execution-host/execution-host'
 import {
   getRuntimeSshAccess,
   type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { resolveOwner, type WorkspaceOwnerRef } from '../../lib/workspace/ownership/resolve-owner'
-import type { WorktreeOperationRouteState } from '../../lib/workspace/ownership/worktree-operation-route'
+} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveOwner, type WorkspaceOwnerRef } from '../../workspace/ownership/resolve-owner'
+import type { WorktreeOperationRouteState } from '../../workspace/ownership/worktree-operation-route'
 
 type EditorSshTargetState = Omit<WorktreeOperationRouteState, 'runtimeEnvironments'> & {
   runtimeEnvironments?: readonly Pick<
