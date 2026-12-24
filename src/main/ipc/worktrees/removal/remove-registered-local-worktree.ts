@@ -85,7 +85,7 @@ export async function removeRegisteredLocalWorktree(
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
     checkoutGuard,
-    linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo)),
+    linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo, 'remove')),
     prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
     beforeUnlockCheck: expectedCheckout
       ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
