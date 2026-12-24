@@ -53,7 +53,7 @@ export function reportAcpReadySessionUpdate(
   }
 }
 
-/** Tells the chat a kept agent steers, which its reopen could not. */
+/** Tells the chat its agent steers, answered after the open. */
 export function reportAcpSteeringConfirmed(
   session: Parameters<typeof emitOptionsReported>[0],
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']

@@ -9,7 +9,7 @@ import {
   type LookupFailure
 } from './agent-session/open/open-located-agent-message-sender'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { openAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-log-open'
 import { canOpenAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-path-actions'
 import {

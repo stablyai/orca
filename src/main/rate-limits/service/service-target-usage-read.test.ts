@@ -3,21 +3,28 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { RateLimitService } from './rate-limit-service'
 
-const { claudeFetch, codexFetch, antigravityFetch, copilotFetch, resolveWslDefaultDistro } =
-  vi.hoisted(() => ({
-    claudeFetch: vi.fn(),
-    codexFetch: vi.fn(),
-    antigravityFetch: vi.fn(),
-    copilotFetch: vi.fn(),
-    resolveWslDefaultDistro: vi.fn()
-  }))
+const {
+  claudeFetch,
+  codexFetch,
+  codexConsumeResetCredit,
+  antigravityFetch,
+  copilotFetch,
+  resolveWslDefaultDistro
+} = vi.hoisted(() => ({
+  claudeFetch: vi.fn(),
+  codexFetch: vi.fn(),
+  codexConsumeResetCredit: vi.fn(),
+  antigravityFetch: vi.fn(),
+  copilotFetch: vi.fn(),
+  resolveWslDefaultDistro: vi.fn()
+}))
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: claudeFetch
 }))
 vi.mock('../providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: codexFetch,
-  consumeCodexRateLimitResetCredit: vi.fn()
+  consumeCodexRateLimitResetCredit: codexConsumeResetCredit
 }))
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
   fetchAntigravityRateLimits: antigravityFetch
@@ -458,4 +465,62 @@ it('reads WSL Copilot as System default across selection moves, keeps errors att
   policy = 'disabled'
   service.reconcileProviderUsage()
   expect(await pending).toEqual({ copilot: { accountId: null, reading: null } })
+})
+
+it('settles unconfirmed before running host Antigravity target reads on missing login or snapshot failure', async () => {
+  antigravityFetch.mockReset().mockResolvedValue(ok('antigravity', 91))
+  const service = new RateLimitService()
+  const hostTarget = { runtime: 'host', wslDistro: null } as const
+  const saved = [
+    {
+      accountId: 'acc-1',
+      email: 'saved@example.test',
+      active: false,
+      selected: true,
+      rateLimits: null
+    }
+  ]
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockResolvedValue({ accounts: saved, login: null }),
+    finish: vi.fn().mockResolvedValue(null),
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  const missingLogin = await service.readAntigravityUsageForTarget(hostTarget)
+  expect(missingLogin.switched).toBeUndefined()
+  expect(missingLogin.reading?.status).toBe('error')
+  expect(missingLogin.reading?.session).toBeNull()
+  expect(missingLogin.accounts).toEqual(saved)
+  expect(antigravityFetch).not.toHaveBeenCalled()
+
+  // Snapshot failure (even with a warm cache) must also settle unconfirmed without running usage.
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockRejectedValue(new Error('vault unreadable')),
+    finish: vi.fn().mockResolvedValue(null),
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  const failedSnapshot = await service.readAntigravityUsageForTarget(hostTarget, true)
+  expect(failedSnapshot.switched).toBeUndefined()
+  expect(failedSnapshot.reading?.status).toBe('error')
+  expect(failedSnapshot.reading?.session).toBeNull()
+  expect(failedSnapshot.accounts).toEqual([])
+  expect(antigravityFetch).not.toHaveBeenCalled()
+})
+
+it('guards shared-home Codex reset-credit switches from overwriting the newly selected account', async () => {
+  const service = new RateLimitService()
+  const hostTarget = { runtime: 'host', wslDistro: null } as const
+  const redeem = Promise.withResolvers<'reset'>()
+  codexConsumeResetCredit.mockReset().mockReturnValueOnce(redeem.promise)
+  codexFetch.mockReset().mockResolvedValue(ok('codex', 0))
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: '/shared-codex' }))
+  const pendingReset = service.consumeCodexRateLimitResetCredit({
+    idempotencyKey: 'reset-key-1',
+    target: hostTarget,
+    codexHomePath: '/shared-codex'
+  })
+  await vi.waitFor(() => expect(codexConsumeResetCredit).toHaveBeenCalledTimes(1))
+  await service.refreshForCodexAccountChange('acc-old', hostTarget, { skipFetch: true })
+  redeem.resolve('reset')
+  await pendingReset
+  expect((await service.getState()).codex).toBeNull()
 })
