@@ -27,7 +27,8 @@ describe('copyNameCandidate names', () => {
     { name: 'assets', copy: 1, isDirectory: true, expected: 'assets copy' },
     { name: '.config', copy: 1, isDirectory: true, expected: '.config copy' },
     { name: 'release.v2', copy: 1, isDirectory: true, expected: 'release.v2 copy' },
-    { name: 'release.v2', copy: 3, isDirectory: true, expected: 'release.v2 copy 3' }
+    { name: 'release.v2', copy: 3, isDirectory: true, expected: 'release.v2 copy 3' },
+    { name: 'App.xcodeproj', copy: 1, isDirectory: true, expected: 'App copy.xcodeproj' }
   ])('$name copy $copy (directory: $isDirectory) is $expected', (row) => {
     expect(copyNameCandidate(row.name, row.copy, { isDirectory: row.isDirectory })).toBe(
       row.expected

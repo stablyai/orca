@@ -2,17 +2,38 @@ import { insertBoundedFilenameSuffix } from '../file-names/bounded-filename-suff
 
 type CopyNameOptions = { isDirectory?: boolean }
 
-/** The nth copy's name: name copy.ext, then name copy 2.ext. Dotfiles retain their whole stem and folders have no extension. */
+// macOS and Xcode read these folders' type from their extension.
+const TYPED_FOLDER_EXTENSIONS = new Set([
+  'app',
+  'appiconset',
+  'bundle',
+  'colorset',
+  'framework',
+  'imageset',
+  'lproj',
+  'playground',
+  'rtfd',
+  'xcassets',
+  'xcdatamodeld',
+  'xcframework',
+  'xcodeproj',
+  'xcworkspace'
+])
+
+/** The nth copy's name: name copy.ext, then name copy 2.ext. Dotfiles and folders without a typed extension keep their whole name as the stem. */
 export function copyNameCandidate(
   originalName: string,
   copy: number,
   { isDirectory = false }: CopyNameOptions = {}
 ): string {
-  const dotIndex = isDirectory ? -1 : originalName.lastIndexOf('.')
+  const dotIndex = originalName.lastIndexOf('.')
+  const hasExtension =
+    dotIndex > 0 &&
+    (!isDirectory || TYPED_FOLDER_EXTENSIONS.has(originalName.slice(dotIndex + 1).toLowerCase()))
   const suffix = copy <= 1 ? ' copy' : ` copy ${copy}`
   return insertBoundedFilenameSuffix(
     originalName,
-    dotIndex > 0 ? dotIndex : originalName.length,
+    hasExtension ? dotIndex : originalName.length,
     suffix
   )
 }
