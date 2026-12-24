@@ -4,6 +4,7 @@ import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
 } from '../../../../../bots/bot-request-pending-view'
+import { isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -38,6 +39,7 @@ import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
+import { BOT_NEW_CHAT } from './bot-chat-address'
 import { clientAskCard } from './client-ask-card'
 
 const NOTHING_SENT = { effectsApplied: false } as const
@@ -76,16 +78,56 @@ export async function sendClientAsk(args: {
       NOTHING_SENT
     )
   }
-  if (params.payload !== undefined || params.chat !== undefined || params.item !== undefined) {
+  if (params.payload !== undefined || params.item !== undefined) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--on-client carries a subject and body; --chat, --item and payload fields name work on this Orca only. Nothing was sent.',
+      '--on-client carries a subject and body; --item and payload fields name work on this Orca only. Nothing was sent.',
       NOTHING_SENT
     )
   }
+  if (params.chat !== undefined) {
+    if (params.chat.trim() === '') {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'Missing value for --chat. Nothing was sent.',
+        NOTHING_SENT
+      )
+    }
+    if (params.chat === BOT_NEW_CHAT) {
+      if (
+        parseBotAddress(to) === null ||
+        !isBotRequestPurpose(type.data) ||
+        type.data === 'status'
+      ) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          '--chat new starts a new chat on a bot, yours included, so send it with --to bot:<name> and --type handoff or --type question. Nothing was sent.',
+          NOTHING_SENT
+        )
+      }
+    } else {
+      if (parseBotAddress(to) === null) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          "--chat names one of a bot's chats, so send it with --to bot:<name>. Nothing was sent.",
+          NOTHING_SENT
+        )
+      }
+      if (!isBotRequestPurpose(type.data)) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          `--type ${type.data} can't go to another computer's agent. Use status, handoff or question. Nothing was sent.`,
+          NOTHING_SENT
+        )
+      }
+    }
+  }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
+  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
+    to,
+    chat: params.chat
+  })
   const cardFor = (
     computer: { installationId: string; computer: string },
     bots?: readonly { id: string; name: string }[]
@@ -135,6 +177,7 @@ export async function sendClientAsk(args: {
     type: type.data,
     ...(params.priority ? { priority: params.priority } : {}),
     ...(params.threadId ? { threadId: params.threadId } : {}),
+    ...(params.chat !== undefined ? { chat: params.chat } : {}),
     sender: peerMailSender(runtime, caller.address),
     ...(askers ? { askers } : {}),
     rootSession: clientAskRootSession(db, caller.address)

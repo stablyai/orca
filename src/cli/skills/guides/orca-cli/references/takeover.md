@@ -53,7 +53,7 @@ Write it to a new file outside the repository and send the whole file back with 
 
 ## Bots on a computer paired to this one
 
-- On a paired server, `ORCA bot list` also lists connected paired computers and the bots each lets you ask; ask one with `ORCA orchestration send --on-client <computer> --to bot:<id> ...`.
+- On a paired server, `ORCA bot list` also lists connected paired computers and the bots each lets you ask; ask one with `ORCA orchestration send --on-client <computer> --to bot:<id> ...`. Pass `--chat <id>` to target one of that bot's chats, or `--chat new` (with `--type handoff` or `--type question`) to start a new chat there.
 - No bots listed means either that computer has no active bots, or always-allow is off in Settings → Bots → Messages from other computers; sending still goes through and asks the owner. An `@`-mention only names a bot; it grants nothing.
 
 ## Other bots & cross-bot coordination

@@ -22,7 +22,13 @@ import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import { DOCS_CHAT, RANGER_THREAD, withChat } from '../messaging/bot-recipient.test-fixture'
+import {
+  DOCS_CHAT,
+  RANGER_THREAD,
+  setUserConversationName,
+  startBotSession,
+  withChat
+} from '../messaging/bot-recipient.test-fixture'
 
 const PullParams = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 // The asker is a chat on the server; Docs is a bot on this computer.
@@ -98,6 +104,7 @@ export function usePairedServerRig() {
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+    vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
     runtime.setOrchestrationDb(db)
     return {
       db,
@@ -205,6 +212,8 @@ export function usePairedServerRig() {
     dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-asks-'))
     withChat.mockReset()
     withChat.mockImplementation((_botId, _of, work) => work(DOCS_CHAT))
+    startBotSession.mockClear()
+    setUserConversationName.mockClear()
     server = openSide('server', 'Build Box', [makeTestBot({ id: 'ranger', name: 'Ranger' })])
     computer = openSide(
       'computer',

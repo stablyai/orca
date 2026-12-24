@@ -104,8 +104,12 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       return
     }
     if (error instanceof OrchestrationError) {
-      // Refused here (a paused or removed bot): its asker hears it was declined.
-      decline()
+      // Refused here (a paused, removed, or missing bot/chat): its asker hears why.
+      const reason =
+        error.code === 'bot_chat_not_found' && ask.chat
+          ? ({ kind: 'no_chat', chat: ask.chat } as const)
+          : undefined
+      declineHeldPairedServerAsk(runtime, row, reason)
       return
     }
     // Anything else leaves it waiting in 'admit' for the next pass.

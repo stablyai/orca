@@ -74,7 +74,8 @@ export async function sendToBot(
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   if (mail.to.includes('bot-group-member-') && !isBotGroupMemberSession(callerSessionId)) {
-    throw new Error(
+    throw new OrchestrationError(
+      'forbidden',
       'Group bot sessions accept peer requests only from current members of their own group.'
     )
   }
