@@ -3,6 +3,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { AppState } from '../../../types'
 import { runtimeOwnerKey } from '../file-ids/editor-file-ids'
@@ -79,29 +80,40 @@ export function isLocalEditorFile(state: AppState, file: FileToOpen): boolean {
   )
 }
 
+function canReadLocalIdentity(state: AppState, file: FileToOpen) {
+  return (
+    isLocalEditorFile(state, file) &&
+    getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)?.kind ===
+      'local'
+  )
+}
+
 export function editorFileAliasCandidates(
   state: AppState,
   file: FileToOpen,
   options: OpenFileOptions | undefined
 ): OpenFile[] | undefined {
+  const resolveAliases = options?.resolveFileAliases && !isPairedWebClientWindow()
   if (
     file.mode !== 'edit' ||
-    !usesLocalMacFileIdentity() ||
+    (!resolveAliases && !usesLocalMacFileIdentity()) ||
     (options?.executionHostId && options.executionHostId !== LOCAL_EXECUTION_HOST_ID) ||
     runtimeOwnerKey(file.operationProvenance?.generation.route.runtimeEnvironmentId) !== null
   ) {
     return
   }
-  const bucket = aliasesByOpenFiles
-    .get(state.openFiles)
-    ?.get(file.worktreeId)
-    ?.get(aliasKey(file.filePath))
+  const bucket = resolveAliases
+    ? state.openFiles.filter(
+        (open) =>
+          open.worktreeId === file.worktreeId &&
+          open.mode === 'edit' &&
+          (open.filePath === file.filePath || open.loadedFileIdentity !== undefined)
+      )
+    : aliasesByOpenFiles.get(state.openFiles)?.get(file.worktreeId)?.get(aliasKey(file.filePath))
   if (
-    !bucket ||
-    bucket.some((open) => open.filePath === file.filePath) ||
-    !isLocalEditorFile(state, file) ||
-    getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)?.kind !==
-      'local'
+    !bucket?.length ||
+    bucket.some((open) => open.filePath === file.filePath && isLocalEditorFile(state, open)) ||
+    !canReadLocalIdentity(state, file)
   ) {
     return
   }
@@ -109,11 +121,20 @@ export function editorFileAliasCandidates(
   return candidates.length > 0 ? candidates : undefined
 }
 
+// Keep optional file probes well inside the host's ten-second editor request deadline.
+const PLUGIN_ALIAS_BUDGET_MS = 1000
+
 const pendingIdentities = new Map<string, Promise<string | undefined>>()
 
-function readFileIdentity(file: FileToOpen): Promise<string | undefined> {
+function readFileIdentity(file: FileToOpen, deadline?: number): Promise<string | undefined> {
   const userNamed =
     file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID || file.filePath === file.relativePath
+  if (deadline !== undefined) {
+    const remaining = deadline - performance.now()
+    return remaining > 0
+      ? withTimeout(requestFileIdentity(file.filePath, userNamed), remaining, undefined)
+      : Promise.resolve(undefined)
+  }
   const key = `${userNamed}:${file.filePath}`
   const pending = pendingIdentities.get(key)
   if (pending) {
@@ -142,17 +163,31 @@ async function requestFileIdentity(
   }
 }
 
+export async function verifyLocalEditorFile(
+  get: () => AppState,
+  file: FileToOpen,
+  expectedIdentity: string
+): Promise<boolean> {
+  if (isPairedWebClientWindow() || !canReadLocalIdentity(get(), file)) {
+    return false
+  }
+  const identity = await readFileIdentity(file, performance.now() + PLUGIN_ALIAS_BUDGET_MS)
+  return identity === expectedIdentity && canReadLocalIdentity(get(), file)
+}
+
 export async function findEditorFileAlias(
   file: FileToOpen,
   candidates: readonly OpenFile[],
   isCurrent: () => boolean,
-  isStillOpen: (file: OpenFile) => boolean
+  isStillOpen: (file: OpenFile) => boolean,
+  requireLoadedIdentity = false
 ): Promise<OpenFile | undefined> {
   // A normalized name only narrows the search. Files on the same volume can still have distinct ids.
   if (!isCurrent()) {
     return undefined
   }
-  const identity = await readFileIdentity(file)
+  const deadline = requireLoadedIdentity ? performance.now() + PLUGIN_ALIAS_BUDGET_MS : undefined
+  const identity = await readFileIdentity(file, deadline)
   if (identity === undefined) {
     return undefined
   }
@@ -160,7 +195,10 @@ export async function findEditorFileAlias(
     if (!isCurrent()) {
       return undefined
     }
-    if (isStillOpen(candidate) && (await readFileIdentity(candidate)) === identity) {
+    if (requireLoadedIdentity && candidate.loadedFileIdentity !== identity) {
+      continue
+    }
+    if (isStillOpen(candidate) && (await readFileIdentity(candidate, deadline)) === identity) {
       return candidate
     }
   }

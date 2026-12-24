@@ -7,7 +7,10 @@ import {
 } from '../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import {
+  sameEditorDraft,
+  type EditorDraft
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { diffRecordMaps } from '../../../../shared/workspace-layout/published-layout/record-map-diff'
 import type {
@@ -60,20 +63,12 @@ export function attachEditorDrafts(
   }
 }
 
-function sameDraft(a: EditorDraft, b: EditorDraft): boolean {
-  return (
-    a === b ||
-    (a.dirtyDraftContent === b.dirtyDraftContent &&
-      a.lastKnownDiskSignature === b.lastKnownDiskSignature)
-  )
-}
-
 /** Diff two per-file draft maps; returns only the files whose draft changed or cleared. */
 export function diffEditorDraftMaps(
   before: Readonly<Record<string, EditorDraft>> | undefined,
   after: Readonly<Record<string, EditorDraft>> | undefined
 ): LayoutRecordChanges<PublishedEditorDraftRecord> | undefined {
-  return diffRecordMaps(before, after, sameDraft, (key, draft) => ({ key, ...draft }))
+  return diffRecordMaps(before, after, sameEditorDraft, (key, draft) => ({ key, ...draft }))
 }
 
 /** Track which workspaces had session writes since the last flush and whether a single desktop window wrote them. */

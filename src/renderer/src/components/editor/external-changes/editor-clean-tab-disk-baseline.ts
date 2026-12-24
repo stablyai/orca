@@ -7,6 +7,7 @@ import type { FileContent } from '../loading/editor-panel-content-types'
 import {
   editorModelSiblingTabs,
   isEditorModelDirty,
+  matchesEditorFileIdentity,
   setEditorDiskBaseline
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
@@ -24,6 +25,7 @@ function clearDraftUnlessWhitespaceOnly(
     draft !== undefined &&
     // Any disk change, even whitespace, outranks a preserved draft based on older bytes.
     tab.lastKnownDiskSignature === diskSignature &&
+    matchesEditorFileIdentity(tab, disk.fileIdentity) &&
     tab.language === 'markdown' &&
     !isEditorContentAtBaseline(draft, disk, false) &&
     isEditorContentAtBaseline(draft, disk, true)
@@ -56,13 +58,16 @@ export function stampCleanTabDiskBaseline(
       )?.lastKnownDiskSignature
       if (modelBaseline !== undefined) {
         setEditorDiskBaseline(state, id, modelBaseline)
-        if (diskSignature !== modelBaseline) {
+        if (
+          diskSignature !== modelBaseline ||
+          !matchesEditorFileIdentity(loadedFile, result.fileIdentity)
+        ) {
           setModelExternalMutation(state, id, 'changed')
         }
       }
       return
     }
-    const moved = setEditorDiskBaseline(state, id, diskSignature)
+    const moved = setEditorDiskBaseline(state, id, diskSignature, result.fileIdentity ?? null)
     // Clean-model drafts are stale except Markdown trailing-whitespace differences against this exact disk version.
     clearDraftUnlessWhitespaceOnly(state, loadedFile, result, diskSignature)
     for (const tab of moved) {

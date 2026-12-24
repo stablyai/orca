@@ -1,5 +1,6 @@
 // Merges desktop-only unsaved editor drafts and local webview pages onto a projected remote session copy.
 
+import { PRIMARY_EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { omitStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import {
   unsavedDraftFiles,
@@ -29,7 +30,7 @@ function mergeDirtyEditorFiles(
       const idx = bucket.findIndex((candidate) => candidate.filePath === file.filePath)
       if (idx !== -1) {
         // The overlay's draft replaces the tab's own, which is an older save of it.
-        const tab = omitStoredFields(bucket[idx]!, ['dirtyDraftContent', 'lastKnownDiskSignature'])
+        const tab = omitStoredFields(bucket[idx]!, PRIMARY_EDITOR_DRAFT_FIELDS)
         bucket[idx] = withUnsavedTexts(
           { ...tab, runtimeEnvironmentId: environmentId },
           unsavedDraftFiles([file])

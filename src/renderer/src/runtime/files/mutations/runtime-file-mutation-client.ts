@@ -56,7 +56,8 @@ export async function writeRuntimeFile(
   access?: LocalFileAccess,
   diskPrecondition?: FileWriteDiskPrecondition,
   /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  includeFileIdentity = false
 ): Promise<FileWriteResult> {
   const remoteArgs = getRemoteFileArgs(context, filePath)
   if (!remoteArgs) {
@@ -69,6 +70,7 @@ export async function writeRuntimeFile(
           content,
           connectionId: context.connectionId,
           ...localAccess(context.connectionId, access),
+          ...(includeFileIdentity && !context.connectionId ? { includeFileIdentity } : {}),
           ...(diskPrecondition ? { diskPrecondition } : {})
         })
       )

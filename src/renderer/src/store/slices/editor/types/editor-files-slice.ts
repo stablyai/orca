@@ -38,6 +38,8 @@ import type {
 } from './restored-editor-owner'
 
 export type OpenFileOptions = {
+  /** Compare local file identities when the caller can pass a symlink's resolved target. */
+  resolveFileAliases?: boolean
   placementWorkspaceId?: string
   executionHostId?: ExecutionHostId
   preview?: boolean
@@ -90,7 +92,10 @@ export type EditorFilesSlice = {
   /** Opens synchronously unless local file identity needs verification. */
   openFile: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
-    options?: OpenFileOptions
+    options?: OpenFileOptions & {
+      /** Check a caller's selection after alias lookup, before opening or reusing a file. */
+      verifyBeforeOpen?: (alias?: OpenFile) => Promise<boolean>
+    }
   ) => string | Promise<string | undefined>
   /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame. */
   openFileForLink: (
@@ -174,8 +179,12 @@ export type EditorFilesSlice = {
   /** `written`: a save made disk match, so even a read-only view may mark its record clean. */
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
   setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void
-  /** `undefined` un-records a baseline a failed operation stamped provisionally. */
-  setLastKnownDiskSignature: (fileId: string, signature: string | undefined) => void
+  /** An undefined signature clears the baseline. Omit the identity to keep it or pass null to clear it. */
+  setLastKnownDiskSignature: (
+    fileId: string,
+    signature: string | undefined,
+    loadedFileIdentity?: string | null
+  ) => void
   /** Host grant for a file outside every workspace; grants lapse, so reads and saves renew them. */
   setTerminalArtifactGrant: (fileId: string, grantId: string) => void
   clearSelfMoveEcho: (fileId: string) => void

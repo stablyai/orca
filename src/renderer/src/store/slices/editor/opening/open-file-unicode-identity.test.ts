@@ -1,11 +1,16 @@
 import type * as Monaco from 'monaco-editor'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../../types'
-import { link, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import { buildEditorSessionData } from '@/lib/workspace/persistence/workspace-session'
+import { editorSavePrecondition } from '@/components/editor/save/queue/editor-save-disk-precondition'
+import { buildHydratedEditorSessionState } from '../hydration/hydrated-editor-session-state'
+import { workspaceSessionStateSchema } from '#shared/workspace-session/workspace-session-schema'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store/index'
 import {
   clearPendingNavigationRestore,
@@ -135,6 +140,50 @@ function delayNextIdentity() {
   })
   return () => ready.resolve()
 }
+
+it('keeps a linked draft bound to its original file even after restart', async () => {
+  const source = join(root, 'policy.md')
+  const alias = join(root, 'AGENTS.md')
+  await writeFile(source, 'original')
+  // Creating a Windows symlink can require elevation. Both links share the target identity.
+  const createAlias = process.platform === 'win32' ? link : symlink
+  await createAlias(source, alias)
+  await open(alias)
+  const identity = (await statFile({ filePath: alias })).fileIdentity
+  store.getState().setLastKnownDiskSignature(alias, getDiskBaselineSignature('original'), identity)
+  const plugin = { preview: false, resolveFileAliases: true }
+  const release = delayNextIdentity()
+  const pending = open(source, plugin)
+  store.getState().markFileDirty(alias, true)
+  store.getState().setEditorDraft(alias, 'unsaved')
+  store.getState().setLastKnownDiskSignature(alias, getDiskBaselineSignature('original'))
+  release()
+  expect(await pending).toBe(alias)
+
+  const { openFiles, editorDrafts } = store.getState()
+  const session = workspaceSessionStateSchema.parse({
+    activeRepoId: null,
+    activeWorktreeId: worktreeId,
+    activeTabId: null,
+    tabsByWorktree: {},
+    terminalLayoutsByTabId: {},
+    ...buildEditorSessionData(openFiles, editorDrafts, {}, {}, {})
+  })
+
+  const replacement = join(root, 'replacement.md')
+  await writeFile(replacement, 'original')
+  await rm(alias)
+  await createAlias(replacement, alias)
+  const restored = buildHydratedEditorSessionState(session, new Set([worktreeId]), worktreeId).state
+  const draft = restored.openFiles[0]!
+  expect(restored.editorDrafts[draft.id]).toBe('unsaved')
+  expect(editorSavePrecondition(draft, 'autosave')).toMatchObject({
+    kind: 'guarded',
+    expectedFileIdentity: identity
+  })
+  expect(await open(replacement, plugin)).toBe(replacement)
+  expect(store.getState().editorDrafts[alias]).toBe('unsaved')
+})
 
 describe('opening Unicode-equivalent and case-variant local Mac filenames', () => {
   it.each([

@@ -120,7 +120,9 @@ export function localDesktopSession(): WorkspaceSessionState {
         worktreeId: GIT_KEY,
         language: 'typescript',
         dirtyDraftContent: 'export {}\n',
-        lastKnownDiskSignature: 'sig-1'
+        lastKnownDiskSignature: 'sig-1',
+        loadedFileIdentity: '8:31',
+        guardAliasWrites: true
       }
     ]
   }

@@ -1,3 +1,4 @@
+import { editorDraftSnapshot } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedOpenFile,
@@ -170,11 +171,7 @@ export function buildEditorSessionData(
         // Why: persist readOnly only when true; absence is the writable default on restore.
         ...(f.readOnly === true ? { readOnly: true } : {}),
         ...(f.readOnly === true && f.liveTail === true ? { liveTail: true } : {}),
-        ...(dirtyDraftContent !== undefined ? { dirtyDraftContent } : {}),
-        // Why: baseline travels with the draft so restore can detect a changed-on-disk conflict before autosave clobbers an offline agent write.
-        ...(dirtyDraftContent !== undefined && f.lastKnownDiskSignature
-          ? { lastKnownDiskSignature: f.lastKnownDiskSignature }
-          : {})
+        ...(dirtyDraftContent !== undefined ? editorDraftSnapshot(f, dirtyDraftContent) : {})
       })
       const ids =
         editFileIdsByWorktree[f.worktreeId] ?? (editFileIdsByWorktree[f.worktreeId] = new Set())

@@ -26,7 +26,13 @@ export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it w
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
-  | { kind: 'guarded'; signature: string; allowMissing: boolean; requireLosslessUtf8?: boolean }
+  | {
+      kind: 'guarded'
+      signature: string
+      allowMissing: boolean
+      requireLosslessUtf8?: boolean
+      expectedFileIdentity?: string
+    }
   | { kind: 'explicit-overwrite' }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
@@ -46,7 +52,8 @@ export function editorModelDraftHolder(state: AppState, file: OpenFile): OpenFil
 export function setEditorDiskBaseline(
   state: AppState,
   fileId: string,
-  signature: string | undefined
+  signature: string | undefined,
+  loadedFileIdentity?: string | null
 ): OpenFile[] {
   const file = state.openFiles.find((openFile) => openFile.id === fileId)
   if (!file) {
@@ -55,26 +62,40 @@ export function setEditorDiskBaseline(
   const moved = editorModelSiblingTabs(state, file).filter(
     (tab) => tab.id !== fileId && tab.lastKnownDiskSignature !== signature
   )
-  state.setLastKnownDiskSignature(fileId, signature)
+  state.setLastKnownDiskSignature(fileId, signature, loadedFileIdentity)
   return moved
+}
+
+export function matchesEditorFileIdentity(file: OpenFile, identity?: string): boolean {
+  return !file.guardAliasWrites || (!!identity && file.loadedFileIdentity === identity)
 }
 
 export function editorSavePrecondition(
   file: OpenFile,
-  trigger: EditorSaveTrigger
+  trigger: EditorSaveTrigger,
+  current: OpenFile = file
 ): EditorSavePrecondition {
   // Only banner Overwrite grants consent to replace a known disk change.
   if (trigger === 'overwrite') {
     return { kind: 'explicit-overwrite' }
   }
   const baseline = file.lastKnownDiskSignature
-  if (baseline === undefined) {
+  // A plugin can start sharing the tab while formatting waits. Keep the earlier text baseline.
+  const guarded = file.guardAliasWrites || current.guardAliasWrites
+  if (
+    baseline === undefined ||
+    (guarded &&
+      (!file.loadedFileIdentity || file.loadedFileIdentity !== current.loadedFileIdentity))
+  ) {
     return { kind: 'blocked', reason: 'no-baseline' }
   }
   // Autosave must not resurrect deleted files; explicit saves may.
   return {
     kind: 'guarded',
     signature: baseline,
+    ...(guarded && file.loadedFileIdentity
+      ? { expectedFileIdentity: file.loadedFileIdentity }
+      : {}),
     allowMissing: trigger !== 'autosave',
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
@@ -142,6 +163,9 @@ export function writeEditorSave(
     write.kind === 'guarded'
       ? {
           expectedSignature: write.signature,
+          ...(write.expectedFileIdentity && context.target.kind === 'local' && !context.connectionId
+            ? { expectedFileIdentity: write.expectedFileIdentity }
+            : {}),
           allowMissing: write.allowMissing,
           ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {})
         }
@@ -167,7 +191,15 @@ export function writeEditorSave(
       })
     )
   }
-  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
+  return writeRuntimeFile(
+    context,
+    filePath,
+    content,
+    access,
+    precondition,
+    beforeSend,
+    context.target.kind === 'local' && !context.connectionId
+  )
 }
 
 // Release both markers when the pending Keep My Edits read settles.

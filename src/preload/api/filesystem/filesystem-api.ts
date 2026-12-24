@@ -28,9 +28,10 @@ import type {
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
+import type { TextFileWriteRequest } from '#shared/file-write/text-file-write-request'
+
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
-  FileWriteDiskPrecondition,
   FileWriteResult,
   LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
@@ -81,6 +82,7 @@ export type FilesystemApi = {
       filePath: string
       connectionId?: string
       includeLocalLogMetadata?: boolean
+      includeFileIdentity?: boolean
       access?: LocalFileAccess
       /** A user act (open, expand, Retry); may start a stopped WSL distro. */
       wakeWslDistro?: boolean
@@ -137,15 +139,7 @@ export type FilesystemApi = {
       rootPath: string
       connectionId?: string
     }) => Promise<MarkdownDocument[]>
-    writeFile: (
-      args: {
-        filePath: string
-        content: string
-        connectionId?: string
-        access?: LocalFileAccess
-        diskPrecondition?: FileWriteDiskPrecondition
-      } & SshMutationExpectation
-    ) => Promise<FileWriteResult>
+    writeFile: (args: TextFileWriteRequest) => Promise<FileWriteResult>
     /** Atomic replacement of a binary file; absent where only text saves are served. */
     writeFileBytes?: (
       args: {

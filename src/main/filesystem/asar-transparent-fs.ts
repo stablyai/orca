@@ -57,6 +57,10 @@ export const realpath = (path: string): Promise<string> => nativeFs().realpath(p
 export const open: typeof nodeFs.promises.open = (path, flags, mode) =>
   nativeFs().promises.open(path, flags, mode)
 export const lstatBigInt = (path: string) => nativeFs().promises.lstat(path, { bigint: true })
+export const statBigInt = (path: string) =>
+  (process.platform === 'win32' ? nativeFs().promises : patchedFsPromises).stat(path, {
+    bigint: true
+  })
 export const readUtf8File = (path: string): Promise<string> =>
   nativeFs().promises.readFile(path, 'utf8')
 
