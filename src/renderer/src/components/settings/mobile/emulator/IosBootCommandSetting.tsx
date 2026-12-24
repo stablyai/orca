@@ -35,7 +35,7 @@ export function IosBootCommandSetting({
       label={t('emulator.boot.iosCommand', 'iOS Simulator boot command')}
       description={t(
         'emulator.boot.iosCommandDescription',
-        'Runs on this Mac instead of `xcrun simctl boot`, with the simulator’s UDID as the last argument. Use full paths; shell syntax isn’t supported. If it fails, Orca shows its error and doesn’t boot the simulator.'
+        'Runs on this Mac instead of `xcrun simctl boot`, with the simulator’s UDID as the last argument. Use full paths; shell syntax isn’t supported. If it fails, Orca shows its error and doesn’t boot the simulator. Agents and paired devices that open a simulator can trigger it, so keep the script outside workspaces that agents can edit.'
       )}
       control={
         <Input

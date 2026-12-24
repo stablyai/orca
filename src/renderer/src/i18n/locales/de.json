@@ -30834,6 +30834,7 @@
       "requiresMacosXcode": "iOS Simulator erfordert macOS mit den Xcode Command Line Tools.",
       "simulatorNotFound": "Simulator {{udid}} nicht gefunden. Einen über Xcode > Window > Devices and Simulators erstellen.",
       "simulatorBootCommandFailed": "Der iOS Simulator-Startbefehl unter Einstellungen > Mobile Emulator ist fehlgeschlagen: {{detail}}",
+      "simulatorBootTimeout": "Der Simulator wurde nicht rechtzeitig gestartet. Versuche es erneut.",
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
       "serveSimNoEndpoints": "serve-sim hat keine Stream-Endpunkte zurückgegeben.",
       "serveSimEndpointUnreachable": "serve-sim wurde gestartet, aber der Stream-Endpunkt ist nicht erreichbar.",
@@ -30959,7 +30960,7 @@
     },
     "boot": {
       "iosCommand": "iOS Simulator-Startbefehl",
-      "iosCommandDescription": "Wird auf diesem Mac anstelle von `xcrun simctl boot` ausgeführt, mit der UDID des Simulators als letztem Argument. Verwende vollständige Pfade; Shell-Syntax wird nicht unterstützt. Schlägt der Befehl fehl, zeigt Orca den Fehler an und startet den Simulator nicht.",
+      "iosCommandDescription": "Wird auf diesem Mac anstelle von `xcrun simctl boot` ausgeführt, mit der UDID des Simulators als letztem Argument. Verwende vollständige Pfade; Shell-Syntax wird nicht unterstützt. Schlägt der Befehl fehl, zeigt Orca den Fehler an und startet den Simulator nicht. Agenten und gekoppelte Geräte, die einen Simulator öffnen, können ihn auslösen. Bewahre das Skript daher außerhalb von Arbeitsbereichen auf, die Agenten bearbeiten können.",
       "iosCommandSearch": "iOS-Simulatoren unter macOS mit einem eigenen Befehl starten.",
       "keywordBoot": "starten",
       "keywordScript": "skript"

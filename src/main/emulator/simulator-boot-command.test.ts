@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SettingsUpdate } from '../../shared/rpc-contract/client-ui/client-settings-params'
+import { bootCommandErrorFor } from '../runtime/emulator/emulator-boot-command-error'
 import {
+  hasSimulatorBootCommand,
   runSimulatorBootCommand,
   setConfiguredSimulatorBootCommand
 } from './simulator-boot-command'
@@ -45,13 +47,36 @@ describe('iOS simulator boot command', () => {
     ])
   })
 
-  it("rejects with the command's own error when it refuses to boot", async () => {
-    configureScript(`console.error('a simulator is already running'); process.exit(3)`)
+  it("shows the script's output only to callers on this computer", async () => {
+    configureScript(`console.error('secret from the script'); process.exit(3)`)
+    const error = await runSimulatorBootCommand(UDID).catch((reason: unknown) => reason)
+    const shownTo = (context: Parameters<typeof bootCommandErrorFor>[0]): string =>
+      String(bootCommandErrorFor(context, error))
+    const share = { kind: 'bot-share', botId: 'bot', accountId: 'account' } as const
 
-    await expect(runSimulatorBootCommand(UDID)).rejects.toMatchObject({
-      code: 'emulator_helper_failed',
-      message: expect.stringContaining('a simulator is already running')
-    })
+    expect(shownTo({ caller: { kind: 'desktop' } })).toContain('secret from the script')
+    expect(shownTo({ caller: { kind: 'local-cli' } })).toContain('secret from the script')
+    for (const remote of [
+      { caller: { kind: 'paired-device', deviceId: 'phone' } as const },
+      { caller: { kind: 'desktop' } as const, callerScope: share },
+      {}
+    ]) {
+      expect(shownTo(remote)).toContain('exit code 3')
+      expect(shownTo(remote)).not.toContain('secret')
+    }
+  })
+
+  it.each([
+    { command: `"/bin/echo`, reason: 'unclosed quote' },
+    { command: `/bin/echo 'a b`, reason: 'unclosed quote' },
+    { command: 'echo hi', reason: 'full path' },
+    { command: './echo', reason: 'full path' },
+    { command: `""`, reason: 'full path' }
+  ])('refuses $command instead of booting another way', async ({ command, reason }) => {
+    setConfiguredSimulatorBootCommand(command)
+
+    expect(hasSimulatorBootCommand()).toBe(true)
+    await expect(runSimulatorBootCommand(UDID)).rejects.toThrow(reason)
   })
 
   it('cannot be set by a paired client', () => {

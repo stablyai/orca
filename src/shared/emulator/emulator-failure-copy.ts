@@ -18,6 +18,7 @@ export const EMULATOR_FAILURE_COPY = {
     'Simulator {{udid}} not found. Create one via Xcode > Window > Devices and Simulators.',
   simulatorBootCommandFailed:
     'The iOS Simulator boot command in Settings > Mobile Emulator failed: {{detail}}',
+  simulatorBootTimeout: 'The simulator did not finish booting in time. Try again.',
   serveSimUnavailable: 'serve-sim is unavailable.',
   serveSimNoEndpoints: 'serve-sim did not return stream endpoints.',
   serveSimEndpointUnreachable: 'serve-sim started but its stream endpoint is not reachable.',
@@ -69,6 +70,7 @@ const COPY_CODES_BY_ERROR_CODE: Readonly<Record<string, readonly EmulatorFailure
   emulator_not_macos: ['requiresMacosXcode'],
   emulator_helper_failed: [
     'simulatorBootCommandFailed',
+    'simulatorBootTimeout',
     'serveSimNoEndpoints',
     'serveSimEndpointUnreachable',
     'avdBootTimeout',

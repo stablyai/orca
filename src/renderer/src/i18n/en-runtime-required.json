@@ -3367,6 +3367,7 @@
       "serveSimUnavailable": "serve-sim is unavailable.",
       "simctlUnavailable": "xcrun simctl is unavailable.",
       "simulatorBootCommandFailed": "The iOS Simulator boot command in Settings > Mobile Emulator failed: {{detail}}",
+      "simulatorBootTimeout": "The simulator did not finish booting in time. Try again.",
       "simulatorChanged": "This workspace is no longer using that simulator, so nothing was changed. Try again on the current one.",
       "simulatorNotFound": "Simulator {{udid}} not found. Create one via Xcode > Window > Devices and Simulators.",
       "simulatorNotResponding": "The simulator stopped responding (simctl {{command}} timed out). Restart the simulator, then try again.",

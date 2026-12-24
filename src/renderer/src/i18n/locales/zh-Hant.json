@@ -30993,6 +30993,7 @@
       "requiresMacosXcode": "iOS 模擬器需要已安裝 Xcode Command Line Tools 的 macOS。",
       "simulatorNotFound": "找不到模擬器 {{udid}}。請透過 Xcode > Window > Devices and Simulators 建立一個。",
       "simulatorBootCommandFailed": "設定 > Mobile Emulator 中的 iOS Simulator 開機指令失敗：{{detail}}",
+      "simulatorBootTimeout": "模擬器未在時限內完成開機。請再試一次。",
       "serveSimUnavailable": "無法使用 serve-sim。",
       "serveSimNoEndpoints": "serve-sim 未傳回串流端點。",
       "serveSimEndpointUnreachable": "serve-sim 已啟動，但無法連線至其串流端點。",
@@ -31118,7 +31119,7 @@
     },
     "boot": {
       "iosCommand": "iOS Simulator 開機指令",
-      "iosCommandDescription": "在此 Mac 上取代 `xcrun simctl boot` 執行，並以模擬器的 UDID 作為最後一個引數。請使用完整路徑；不支援 shell 語法。若失敗，Orca 會顯示錯誤，且不會啟動模擬器。",
+      "iosCommandDescription": "在此 Mac 上取代 `xcrun simctl boot` 執行，並以模擬器的 UDID 作為最後一個引數。請使用完整路徑；不支援 shell 語法。若失敗，Orca 會顯示錯誤，且不會啟動模擬器。開啟模擬器的代理程式和已配對裝置都能觸發此指令，因此請將指令碼放在代理程式可編輯的工作區之外。",
       "iosCommandSearch": "在 macOS 上使用自訂指令啟動 iOS 模擬器。",
       "keywordBoot": "開機",
       "keywordScript": "指令碼"

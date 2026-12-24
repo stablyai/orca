@@ -32201,6 +32201,7 @@
       "requiresMacosXcode": "Симулятор iOS требует macOS с Xcode Command Line Tools.",
       "simulatorNotFound": "Симулятор {{udid}} не найден. Создайте симулятор через Xcode > Window > Devices and Simulators.",
       "simulatorBootCommandFailed": "Команда загрузки iOS Simulator из раздела Настройки > Mobile Emulator завершилась с ошибкой: {{detail}}",
+      "simulatorBootTimeout": "Симулятор не завершил загрузку вовремя. Повторите попытку.",
       "serveSimUnavailable": "serve-sim недоступен.",
       "serveSimNoEndpoints": "serve-sim не вернул конечные точки потоковой передачи.",
       "serveSimEndpointUnreachable": "serve-sim запущен, но его конечная точка потоковой передачи недоступна.",
@@ -32309,7 +32310,7 @@
     },
     "boot": {
       "iosCommand": "Команда загрузки iOS Simulator",
-      "iosCommandDescription": "Выполняется на этом Mac вместо `xcrun simctl boot`; последним аргументом передаётся UDID симулятора. Указывайте полные пути; синтаксис оболочки не поддерживается. При сбое Orca покажет ошибку и не загрузит симулятор.",
+      "iosCommandDescription": "Выполняется на этом Mac вместо `xcrun simctl boot`; последним аргументом передаётся UDID симулятора. Указывайте полные пути; синтаксис оболочки не поддерживается. При сбое Orca покажет ошибку и не загрузит симулятор. Её могут запустить агенты и сопряжённые устройства, открывающие симулятор, поэтому храните скрипт вне рабочих пространств, которые могут изменять агенты.",
       "iosCommandSearch": "Загружать симуляторы iOS собственной командой на macOS.",
       "keywordBoot": "загрузка",
       "keywordScript": "скрипт"

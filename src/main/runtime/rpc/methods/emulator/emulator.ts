@@ -30,6 +30,7 @@ import {
   TypeParams,
   WorktreeParam
 } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import { bootCommandErrorFor } from '../../../emulator/emulator-boot-command-error'
 import { emulatorViewerOf } from '../../../emulator/emulator-viewers'
 
 const InstallParams = lazyZodSchema(() =>
@@ -57,8 +58,13 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AttachParams,
-    handler: async (params, context) =>
-      context.runtime.emulatorAttach(params, emulatorViewerOf(context))
+    handler: async (params, context) => {
+      try {
+        return await context.runtime.emulatorAttach(params, emulatorViewerOf(context))
+      } catch (error) {
+        throw bootCommandErrorFor(context, error)
+      }
+    }
   }),
   defineMethod({
     name: 'emulator.tap',

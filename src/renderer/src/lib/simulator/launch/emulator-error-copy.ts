@@ -40,6 +40,8 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
           detail
         })
   },
+  simulatorBootTimeout: () =>
+    translate('emulator.errors.simulatorBootTimeout', EN.simulatorBootTimeout),
   serveSimUnavailable: () =>
     translate('emulator.errors.serveSimUnavailable', EN.serveSimUnavailable),
   serveSimNoEndpoints: () =>

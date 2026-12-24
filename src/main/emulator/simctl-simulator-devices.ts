@@ -4,7 +4,7 @@ import { platform } from 'node:os'
 import {
   hasSimulatorBootCommand,
   runSimulatorBootCommand,
-  simulatorBootCommandError
+  SimulatorBootCommandError
 } from './simulator-boot-command'
 import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
@@ -167,6 +167,9 @@ export async function resolveSimulatorUdid(
   return deviceOrName
 }
 
+// Covers the command and the wait after it, so an overlapping attach gets the same result.
+const bootCommandsInFlight = new Map<string, Promise<void>>()
+
 /** `onBootStarted` runs only when this call's boot (`simctl boot`, or the user's command) starts it, even if the call then fails. */
 export async function ensureSimulatorBooted(
   udid: string,
@@ -175,7 +178,13 @@ export async function ensureSimulatorBooted(
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
+  const overlapping = bootCommandsInFlight.get(udid)
   const devices = await listSimulatorDevices()
+  // Checked before the state: the command may have booted the simulator and still fail.
+  const inFlight = bootCommandsInFlight.get(udid) ?? overlapping
+  if (inFlight) {
+    return inFlight
+  }
   const device = devices.find((candidate) => candidate.udid === udid)
   if (!device) {
     throw new EmulatorError(
@@ -187,8 +196,7 @@ export async function ensureSimulatorBooted(
     return
   }
 
-  const customBoot = hasSimulatorBootCommand()
-  if (!customBoot) {
+  if (!hasSimulatorBootCommand()) {
     await new Promise<void>((resolve) => {
       execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error) => {
         // Boot can already be in progress or finished; the poll below is the source of truth.
@@ -198,35 +206,56 @@ export async function ensureSimulatorBooted(
         resolve()
       })
     })
-  } else if (device.state !== 'Booting') {
-    try {
-      await runSimulatorBootCommand(udid)
-    } catch (error) {
-      // A wrapper can boot the simulator and then fail or time out in a later step.
-      if (await isBootingOrBooted(udid)) {
-        onBootStarted()
-      }
-      throw error
-    }
-    onBootStarted()
+    await waitUntilBooted(udid)
+    return
   }
+  if (device.state !== 'Booting') {
+    const boot = bootWithUserCommand(udid, onBootStarted).finally(() =>
+      bootCommandsInFlight.delete(udid)
+    )
+    bootCommandsInFlight.set(udid, boot)
+    return boot
+  }
+  if (!(await waitUntilBooted(udid))) {
+    // Going on would let serve-sim boot the device itself, bypassing the user's command.
+    throw new EmulatorError('emulator_helper_failed', emulatorFailureText('simulatorBootTimeout'))
+  }
+}
 
+async function bootWithUserCommand(udid: string, onBootStarted: () => void): Promise<void> {
+  try {
+    await runSimulatorBootCommand(udid)
+  } catch (error) {
+    // A wrapper can boot the simulator and then fail or time out in a later step.
+    if (await isBootingOrBooted(udid)) {
+      onBootStarted()
+    }
+    throw error
+  }
+  // Exit 0 alone proves nothing: claiming a simulator the user boots later would power it off.
+  if (!(await waitUntilBooted(udid, onBootStarted))) {
+    throw new SimulatorBootCommandError('the simulator did not finish booting')
+  }
+}
+
+async function waitUntilBooted(udid: string, onBootSeen: () => void = () => {}): Promise<boolean> {
   const deadline = Date.now() + 22_000
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 700))
     try {
       const fresh = await listSimulatorDevices()
-      if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
-        return
+      const state = fresh.find((candidate) => candidate.udid === udid)?.state
+      if (state === 'Booting' || state === 'Booted') {
+        onBootSeen()
+      }
+      if (state === 'Booted') {
+        return true
       }
     } catch {
       // Ignore transient simctl failures while CoreSimulator is booting.
     }
   }
-  if (customBoot) {
-    // Going on would let serve-sim boot the device itself, bypassing the user's command.
-    throw simulatorBootCommandError('the simulator did not finish booting')
-  }
+  return false
 }
 
 async function isBootingOrBooted(udid: string): Promise<boolean> {

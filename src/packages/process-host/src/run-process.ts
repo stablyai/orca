@@ -76,7 +76,7 @@ export function runProcess(
       clearTimeout(timer)
       clearTimeout(graceTimer)
       clearTimeout(barrierDeadlineTimer)
-      spec.signal?.removeEventListener('abort', onAbort)
+      spec.signal?.removeEventListener('abort', requestStop)
       act()
     }
 
@@ -282,10 +282,9 @@ export function runProcess(
           }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
     timer?.unref?.()
 
-    const onAbort = (): void => requestStop()
-    spec.signal?.addEventListener('abort', onAbort, { once: true })
+    spec.signal?.addEventListener('abort', requestStop, { once: true })
     if (spec.signal?.aborted) {
-      onAbort()
+      requestStop()
     }
 
     child.once('error', (error) => {
@@ -298,12 +297,13 @@ export function runProcess(
       settle(() => reject(error))
     })
     child.once('exit', (code, signal) => {
-      if (!barrierStopping) {
-        rootExitedBeforeBarrier = true
-      }
+      rootExitedBeforeBarrier ||= !barrierStopping
       deferredExit = { code, signal }
       if (barrierStopping) {
         resolveBarrierIfSafe()
+      } else if (spec.settleOnExit) {
+        clearTimeout(timer)
+        setTimeout(() => resolveFromClose(code, signal), PROCESS_EXIT_GRACE_MS).unref?.()
       }
     })
     child.once('close', (code, signal) => {

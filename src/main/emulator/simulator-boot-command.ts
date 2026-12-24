@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { tokenizeCommandLine } from '../../shared/agent-status/process/agent-command-line-entrypoint'
 import { errorMessage } from '../../shared/errors/error-message'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
@@ -11,57 +11,73 @@ const BOOT_COMMAND_TIMEOUT_MS = 150_000
 const MAX_OUTPUT_BYTES = 1024 * 1024
 const DETAIL_LINES = 5
 
-let configuredCommand: readonly string[] | null = null
-// Overlapping attaches share one run: a wrapper may refuse, or misbehave on, a second boot.
-const bootsInFlight = new Map<string, Promise<void>>()
+let configuredCommand = ''
 
 export function setConfiguredSimulatorBootCommand(command: string | null | undefined): void {
-  const argv = tokenizeCommandLine(command?.trim() ?? '')
-  configuredCommand = argv.length > 0 ? argv : null
+  configuredCommand = command?.trim() ?? ''
 }
 
 export function hasSimulatorBootCommand(): boolean {
-  return configuredCommand !== null
+  return configuredCommand !== ''
 }
 
-export function simulatorBootCommandError(detail: string): EmulatorError {
-  return new EmulatorError(
-    'emulator_helper_failed',
-    emulatorFailureText('simulatorBootCommandFailed', { detail })
-  )
+/** `message` is fit for any caller; `output` is what the user's script or path revealed. */
+export class SimulatorBootCommandError extends EmulatorError {
+  constructor(
+    reason: string,
+    private readonly output = ''
+  ) {
+    super(
+      'emulator_helper_failed',
+      emulatorFailureText('simulatorBootCommandFailed', { detail: reason })
+    )
+  }
+
+  withOutput(): EmulatorError {
+    return this.output ? new SimulatorBootCommandError(this.output) : this
+  }
 }
 
 /** Runs the user's boot command with the UDID as its own last argument; no shell reads either. */
-export function runSimulatorBootCommand(udid: string): Promise<void> {
-  const inFlight = bootsInFlight.get(udid)
-  if (inFlight) {
-    return inFlight
-  }
-  const run = execBootCommand(udid).finally(() => bootsInFlight.delete(udid))
-  bootsInFlight.set(udid, run)
-  return run
-}
-
-async function execBootCommand(udid: string): Promise<void> {
-  const [program, ...args] = configuredCommand ?? []
+export async function runSimulatorBootCommand(udid: string): Promise<void> {
+  const [program, ...args] = parseBootCommand(configuredCommand)
   let result
   try {
     result = await runProcess({
-      program: expandHome(program),
-      args: [...args.map(expandHome), udid],
+      program,
+      args: [...args, udid],
       maxOutputBytes: MAX_OUTPUT_BYTES,
-      timeoutMs: BOOT_COMMAND_TIMEOUT_MS
+      timeoutMs: BOOT_COMMAND_TIMEOUT_MS,
+      settleOnExit: true,
+      terminationBarrier: true
     })
   } catch (error) {
-    throw simulatorBootCommandError(errorMessage(error))
+    throw new SimulatorBootCommandError('it could not be started', errorMessage(error))
   }
   if (result.timedOut) {
-    throw simulatorBootCommandError(`timed out after ${BOOT_COMMAND_TIMEOUT_MS / 1000} s`)
+    throw new SimulatorBootCommandError(`timed out after ${BOOT_COMMAND_TIMEOUT_MS / 1000} s`)
   }
   if (result.code !== 0) {
-    const reason = result.signal ? `signal ${result.signal}` : `exit code ${result.code}`
-    throw simulatorBootCommandError(lastLines(result.stderr) || lastLines(result.stdout) || reason)
+    throw new SimulatorBootCommandError(
+      result.signal ? `signal ${result.signal}` : `exit code ${result.code}`,
+      lastLines(result.stderr) || lastLines(result.stdout)
+    )
   }
+}
+
+function parseBootCommand(command: string): string[] {
+  // The tokenizer accepts an open quote, which would swallow this extra last word.
+  const argv = tokenizeCommandLine(`${command} end`)
+  if (argv.pop() !== 'end') {
+    throw new SimulatorBootCommandError('it has an unclosed quote or ends with a backslash')
+  }
+  const expanded = argv.map(expandHome)
+  if (!isAbsolute(expanded[0] ?? '')) {
+    throw new SimulatorBootCommandError(
+      'it must start with a full path, such as /Users/you/boot.sh or ~/boot.sh'
+    )
+  }
+  return expanded
 }
 
 // No shell runs, so `~/` must be expanded here.
