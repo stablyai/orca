@@ -1,7 +1,11 @@
 import { extractExecError } from '../command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../command-runner/hosted-cli/gh-exec-file'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import type { GitExecOptions } from '../command-runner/git-exec-options'
+import { WslGitSkippedError } from '../command-runner/host-routing/local-git-runtime-route'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
+import { getBranchPrefixIssue } from '../../../shared/git/branches/branch-prefix'
+import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
 import { createGitConfigSnapshotRunner } from '../../../shared/git/commands/git-config-snapshot-runner'
 
@@ -46,8 +50,7 @@ export function isBranchSafeHostedLogin(value: string): boolean {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
     return false
   }
-  // Dot placements git check-ref-format rejects; `.lock` is case-sensitive there too.
-  return !value.includes('..') && !value.endsWith('.') && !value.endsWith('.lock')
+  return getBranchPrefixIssue(value, process.platform) === null
 }
 
 function normalizeHostedLogin(value: string): string {
@@ -62,7 +65,12 @@ function normalizeConfiguredLogin(value: string): string {
 }
 
 /** Unknown empty logins preserve persisted values; authoritative empty logins clear them. */
-export type ResolvedGitUsername = { username: string; authoritative: boolean }
+export type ResolvedGitUsername = {
+  username: string
+  authoritative: boolean
+  /** A WSL Git call was refused (stopped or missing distro), so nothing was learned. */
+  wslSkipped?: true
+}
 
 type GhLoginProbeResult = { stdout: string; stderr: string; timedOut: boolean }
 type GhLoginOutcome = { login: string; timedOut: boolean }
@@ -90,7 +98,10 @@ async function runGhLoginProbe(args: string[]): Promise<GhLoginProbeResult> {
     )
     wallTimer.unref?.()
   })
-  const exec = ghExecFileAsync(args, { timeout: GH_LOGIN_PROBE_TIMEOUT_MS }).then(
+  const exec = ghExecFileAsync(args, {
+    host: 'github.com',
+    timeout: GH_LOGIN_PROBE_TIMEOUT_MS
+  }).then(
     ({ stdout, stderr }) => ({ stdout, stderr, timedOut: false }),
     (err: unknown) => {
       // Partially authenticated gh can return login details on stderr even with a nonzero exit.
@@ -128,7 +139,7 @@ function parseGhAuthStatusLogin(output: string): string {
 }
 
 async function probeGhLoginOnce(): Promise<GhLoginOutcome> {
-  const api = await runGhLoginProbe(['api', 'user', '-q', '.login'])
+  const api = await runGhLoginProbe(['api', '--cache', '60s', 'user', '-q', '.login'])
   const apiLogin = normalizeHostedLogin(api.stdout)
   if (apiLogin) {
     return { login: apiLogin, timedOut: false }
@@ -137,7 +148,10 @@ async function probeGhLoginOnce(): Promise<GhLoginOutcome> {
     // Avoid a second stuck keychain/network probe after the API probe times out.
     return { login: '', timedOut: true }
   }
-  const status = await runGhLoginProbe(['auth', 'status'])
+  let status = await runGhLoginProbe(['auth', 'status', '--hostname', 'github.com', '--active'])
+  if (!status.timedOut && /unknown flag:\s*--active/i.test(status.stderr)) {
+    status = await runGhLoginProbe(['auth', 'status', '--hostname', 'github.com'])
+  }
   if (status.timedOut) {
     return { login: '', timedOut: true }
   }
@@ -206,8 +220,18 @@ async function getConfiguredBranchRemote(
 
 /** Only the effective remote may authorize a GitHub prefix; a secondary GitHub mirror must not. */
 async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Promise<boolean> {
-  const remoteList = await runGit(['remote']).catch(() => null)
-  const remotes = (remoteList?.stdout.trim() ?? '').split('\n').filter(Boolean)
+  const remoteList = await runGit(['remote', '-v']).catch(() => null)
+  const remoteStdout = remoteList?.stdout ?? ''
+  const remoteUrls = parseGitRemoteFetchUrls(remoteStdout)
+  const remoteNames = new Set(remoteUrls.keys())
+  for (const line of remoteStdout.split(/\r?\n/)) {
+    const tabIndex = line.indexOf('\t')
+    const name = (tabIndex === -1 ? line : line.slice(0, tabIndex)).trim()
+    if (name) {
+      remoteNames.add(name)
+    }
+  }
+  const remotes = [...remoteNames]
   // Only a successful empty list proves there is no hosted remote to inspect.
   if (remoteList && remotes.length === 0) {
     return false
@@ -233,7 +257,8 @@ async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Pro
       continue
     }
     seen.add(remote)
-    const remoteUrl = await readGitStdout(runGit, ['remote', 'get-url', remote])
+    const remoteUrl =
+      remoteUrls.get(remote) ?? (await readGitStdout(runGit, ['remote', 'get-url', '--', remote]))
     if (remoteUrl && parseHostedRemote(remoteUrl)?.provider === 'github') {
       return true
     }
@@ -243,11 +268,26 @@ async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Pro
 
 /** Resolve explicit config, effective GitHub login, then safe author name; unknown returns non-authoritative empty. */
 export async function resolveLocalGitUsernameDetailed(
-  repoPath: string
+  repoPath: string,
+  gitOptions: Pick<GitExecOptions, 'wslDistro' | 'admissionTier'> = {}
 ): Promise<ResolvedGitUsername> {
+  let wslSkipped = false
   const runGit = createGitConfigSnapshotRunner((args) =>
-    gitExecFileAsync(args, { cwd: repoPath, timeout: LOCAL_GIT_READ_TIMEOUT_MS })
+    gitExecFileAsync(args, {
+      ...gitOptions,
+      cwd: repoPath,
+      timeout: LOCAL_GIT_READ_TIMEOUT_MS
+    }).catch((error: unknown) => {
+      wslSkipped ||= error instanceof WslGitSkippedError
+      throw error
+    })
   )
+  const resolved = await resolveGitUsernameWith(runGit)
+  // Its reads swallow errors, so a refused call would otherwise pass as an authoritative empty.
+  return wslSkipped ? { username: '', authoritative: false, wslSkipped: true } : resolved
+}
+
+async function resolveGitUsernameWith(runGit: GitUsernameRunner): Promise<ResolvedGitUsername> {
   for (const key of EXPLICIT_USERNAME_CONFIG_KEYS) {
     try {
       const { stdout } = await runGit(['config', '--get', key])

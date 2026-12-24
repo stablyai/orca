@@ -13,18 +13,27 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 
+export type StoredAntigravityUsageSource = 'active' | 'inactive'
+
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
   rateLimits: ProviderRateLimits
+  source?: StoredAntigravityUsageSource
+}
+
+/** Digest of any login's grant, which agy's token refreshes keep; never the token itself. */
+export function antigravityLoginGrant(credential: AntigravityNativeCredential): string | undefined {
+  return credential.refreshToken
+    ? createHash('sha256')
+        .update(`${credential.authMethod}\n${credential.refreshToken}`)
+        .digest('hex')
+    : undefined
 }
 
 export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
-  if (!['consumer', 'oauth-personal'].includes(credential.authMethod) || !credential.refreshToken) {
-    return undefined
-  }
-  return createHash('sha256')
-    .update(`${credential.authMethod}\n${credential.refreshToken}`)
-    .digest('hex')
+  return ['consumer', 'oauth-personal'].includes(credential.authMethod)
+    ? antigravityLoginGrant(credential)
+    : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -112,13 +121,16 @@ export function sanitizeStoredAntigravityUsage(
       continue
     }
     const rateLimits = sanitizeStoredRateLimits(entry.rateLimits)
+    const source =
+      entry.source === 'active' || entry.source === 'inactive' ? entry.source : undefined
     if (rateLimits) {
       valid.push({
         target: {
           runtime: entry.target.runtime,
           wslDistro: entry.target.runtime === 'wsl' ? entry.target.wslDistro : null
         },
-        rateLimits
+        rateLimits,
+        ...(source ? { source } : {})
       })
     }
   }
@@ -182,20 +194,29 @@ export function antigravityCredentialLoginKey(
   return `${current.authMethod}\n${subject ?? current.refreshToken ?? current.contents}`
 }
 
+// Pre-fix macOS inactive probes wrote untagged host readings that could mirror the active Keychain login (#68348).
+function isTrustedStoredAntigravityUsage(
+  entry: StoredAntigravityUsage,
+  target: RateLimitRuntimeTarget,
+  platform: NodeJS.Platform
+): boolean {
+  return !(platform === 'darwin' && target.runtime === 'host' && entry.source !== 'active')
+}
+
 export function storedAntigravityReading(
   account: StoredAntigravityAccount,
-  target: RateLimitRuntimeTarget
+  target: RateLimitRuntimeTarget,
+  platform: NodeJS.Platform = process.platform
 ): ProviderRateLimits | null {
-  return (
-    account.usage?.find((entry) => isSameAntigravityUsageTarget(entry.target, target))
-      ?.rateLimits ?? null
-  )
+  const entry = account.usage?.find((item) => isSameAntigravityUsageTarget(item.target, target))
+  return entry && isTrustedStoredAntigravityUsage(entry, target, platform) ? entry.rateLimits : null
 }
 
 export function withStoredAntigravityReading(
   account: StoredAntigravityAccount,
   target: RateLimitRuntimeTarget,
-  rateLimits: ProviderRateLimits
+  rateLimits: ProviderRateLimits,
+  source: StoredAntigravityUsageSource
 ): StoredAntigravityUsage[] {
   const normalizedTarget: RateLimitRuntimeTarget =
     target.runtime === 'wsl'
@@ -203,7 +224,7 @@ export function withStoredAntigravityReading(
       : { runtime: 'host', wslDistro: null }
   return [
     ...(account.usage ?? []).filter((entry) => !isSameAntigravityUsageTarget(entry.target, target)),
-    { target: normalizedTarget, rateLimits }
+    { target: normalizedTarget, rateLimits, source }
   ]
 }
 

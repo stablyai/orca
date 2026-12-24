@@ -4,6 +4,7 @@ import type {
   ClaudeStructuredSdkOptions
 } from './claude-structured-launch-resolution'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { claudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
 import {
   claudeEffortLevel,
@@ -30,11 +31,18 @@ export type ClaudeStructuredSpawnOptions = {
   fastModeAtStart: boolean
   /** The chat was saved in Plan; a kept agent may still be in it. */
   savedPlan: boolean
+  /** The setting and CLI allow suggestions; a kept agent may run with them whatever this launch asks. */
+  suggestionsAllowed?: boolean
+  /** Background compaction value baked into launch settings, when any. */
+  backgroundCompactionApplied?: boolean
 } & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl'>>
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
 export function claudeStructuredSpawnOptions(input: {
-  launch: Pick<ClaudeStructuredLaunch, 'options' | 'resumesTranscript'>
+  launch: Pick<
+    ClaudeStructuredLaunch,
+    'options' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction'
+  >
   saved: Readonly<Record<string, string>> | undefined
   effortFlag: ClaudeCliFlagFact
   flagSettingsControl: ClaudeCliFlagFact
@@ -74,11 +82,23 @@ export function claudeStructuredSpawnOptions(input: {
       }
     }
   }
+  let backgroundCompactionApplied: boolean | undefined
+  if (
+    input.launch.backgroundCompaction === false &&
+    !input.launch.readOnly &&
+    !Object.hasOwn(sdkOptions.extraArgs ?? {}, 'settings')
+  ) {
+    const overlay = typeof sdkOptions.settings === 'object' ? sdkOptions.settings : {}
+    sdkOptions.settings = { ...overlay, precomputeCompactionEnabled: false }
+    backgroundCompactionApplied = false
+  }
   return {
     sdkOptions,
     options,
     fastModeAtStart,
-    savedPlan: input.saved?.interactionMode === 'plan'
+    savedPlan: input.saved?.interactionMode === 'plan',
+    suggestionsAllowed: sdkOptions.promptSuggestions === true,
+    ...(backgroundCompactionApplied !== undefined ? { backgroundCompactionApplied } : {})
   }
 }
 
@@ -100,7 +120,8 @@ export function adoptClaudeStructuredSpawnOptions(
     | 'cliFlag'
     | 'flagSettingsControl'
     | 'promptSuggestionPause'
-  >,
+    | 'backgroundCompactionApplied'
+  > & { connection?: ClaudeSession['connection'] },
   spawn: ClaudeStructuredSpawnOptions
 ): void {
   const { extraArgs, permissionMode } = spawn.sdkOptions
@@ -116,7 +137,11 @@ export function adoptClaudeStructuredSpawnOptions(
   session.savedPlan = spawn.savedPlan
   session.cliFlag = spawn.cliFlag
   session.flagSettingsControl = spawn.flagSettingsControl
-  session.promptSuggestionPause = spawn.sdkOptions.promptSuggestions
+  const reattached = session.connection ? keptClaudeAgentRelay(session.connection) !== null : false
+  if (!reattached && spawn.backgroundCompactionApplied !== undefined) {
+    session.backgroundCompactionApplied = spawn.backgroundCompactionApplied
+  }
+  session.promptSuggestionPause = spawn.suggestionsAllowed
     ? claudePromptSuggestionPause()
     : undefined
   const fastMode = spawn.options.get('fastMode')

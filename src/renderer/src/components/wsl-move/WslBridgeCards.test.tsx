@@ -20,12 +20,9 @@ const shared = vi.hoisted(() => {
   return cards
 })
 
-vi.mock('@/store', () => {
+vi.mock('@/store', async () => {
   const state = { repos: [], folderWorkspaces: [], settings: {}, updateSettings: () => {} }
-  const useAppStore = Object.assign((select: (s: typeof state) => unknown) => select(state), {
-    getState: () => state
-  })
-  return { useAppStore }
+  return { useAppStore: (await import('zustand')).create(() => state) }
 })
 vi.mock('../../runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({
   useWslHostsAcceptNewWork: () => true

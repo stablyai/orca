@@ -21,10 +21,13 @@ import {
   mergePathSegments
 } from '../../startup/shell-environment/hydrate-shell-path'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
-import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
+import {
+  createWindowsAppPathSnapshot,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import {
   isUnderWindowsDriveMount,
-  readGuestWindowsDriveMounts
+  readGuestWindowsDriveMountsAsync
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
@@ -130,14 +133,40 @@ async function probePathCandidate(
   if (!isSafeExecutableBasename(candidate)) {
     return null
   }
+  const fileNames = candidateFileNames(candidate, platform, pathExt)
+  const pathApi = pathApiForPlatform(platform)
   for (const dir of dirs) {
-    for (const fileName of candidateFileNames(candidate, platform, pathExt)) {
-      if (await fileProbe.isExecutableFile(pathApiForPlatform(platform).join(dir, fileName))) {
-        return pathApiForPlatform(platform).join(dir, fileName)
-      }
+    const executablePath = await probeExecutablePath(
+      fileNames.map((fileName) => pathApi.join(dir, fileName)),
+      fileProbe
+    )
+    if (executablePath) {
+      return executablePath
     }
   }
   return null
+}
+
+async function probeExecutablePath(
+  filePaths: readonly string[],
+  fileProbe: FileProbe
+): Promise<string | null> {
+  for (const filePath of filePaths) {
+    if (await fileProbe.isExecutableFile(filePath)) {
+      return filePath
+    }
+  }
+  return null
+}
+
+function overrideFilePaths(
+  expanded: string,
+  platform: NodeJS.Platform,
+  pathExt?: string
+): string[] {
+  const variants = candidateFileNames(expanded, platform, pathExt)
+  // Why: PATHEXT variants win (getExecutableNames order), but an extensionless real executable stays detectable.
+  return variants.includes(expanded) ? variants : [...variants, expanded]
 }
 
 function isPlatformAbsolutePath(candidate: string, platform: NodeJS.Platform): boolean {
@@ -174,7 +203,7 @@ async function resolveSearchPath(
     return process.env.PATH ?? ''
   }
   // Why: terminals launch with the registry PATH, so a CLI installed after Orca started runs in a pane but stays invisible to the inherited PATH (#17672).
-  const env = { ...process.env }
+  const env = createWindowsAppPathSnapshot(process.env)
   try {
     await mergePersistedWindowsPathAsync(env)
   } catch (error) {
@@ -183,7 +212,7 @@ async function resolveSearchPath(
       error
     )
   }
-  return env[resolvePathEnvKey(env, platform)] ?? ''
+  return readWindowsDiscoveryPath(env, platform) ?? ''
 }
 
 export async function detectLocalManagedAgentCliPresence<K extends string = AgentHookTarget>(
@@ -194,7 +223,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   await maybeHydrateShellPath(options)
   const platform = options.platform ?? process.platform
   const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
-  const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
+  const guestMounts = options.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
   const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
     (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
   )
@@ -234,8 +263,12 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
         result[target.agent] = { state: 'unknown' }
         continue
       }
-      result[target.agent] = (await fileProbe.isExecutableFile(expanded))
-        ? { state: 'found', executablePath: expanded }
+      const executablePath = await probeExecutablePath(
+        overrideFilePaths(expanded, platform, options.pathExt),
+        fileProbe
+      )
+      result[target.agent] = executablePath
+        ? { state: 'found', executablePath }
         : { state: 'missing' }
       continue
     }

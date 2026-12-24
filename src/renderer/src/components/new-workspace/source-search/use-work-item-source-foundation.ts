@@ -10,7 +10,7 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
 import React, { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
@@ -249,14 +249,14 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     JSON.stringify([linearResultScope, query]),
     [],
     recomputeOn([providerRuntimeSessionGeneration], () => getLinearSourceScope(source)),
-    (previousData, previousTarget) => {
-      const previous: unknown = JSON.parse(previousTarget)
+    ({ target, value: previousValue }) => {
+      const previous: unknown = JSON.parse(target)
       return ordinaryLinearQuery &&
         query.trim() !== '' &&
         Array.isArray(previous) &&
         previous[0] === linearResultScope
-        ? previousData
-        : []
+        ? { data: previousValue.data }
+        : {}
     }
   )
 

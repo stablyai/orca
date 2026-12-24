@@ -44,12 +44,47 @@ it('keeps the final newline of the note in every edit it reports', () => {
   expect(changes).toEqual(['# Title\n\nFirst line, edited\n', source])
 })
 
+it('saves an edited CRLF note with CRLF line endings only', () => {
+  const source =
+    '---\r\ntitle: Plan\r\n---\r\n\r\n# Plan\r\n\r\nFirst line\r\n\r\n- a\r\n- b\r\n\r\n```sh\r\nnpm i\r\n```\r\n'
+  const { changes, type } = open(source)
+
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
+it('keeps an LF body under CRLF front matter in LF', () => {
+  const source = '---\r\ntitle: Plan\r\ntags: a\r\n---\r\n\r\n# Plan\n\nFirst line\n'
+  const { changes, type } = open(source)
+
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
 it('adds no final newline to a note that had none', () => {
   const { changes, type } = open('# Title\n\nFirst line')
 
   type('First line, edited')
 
   expect(changes).toEqual(['# Title\n\nFirst line, edited'])
+})
+
+it('keeps a UTF-8 BOM out of the heading and in the saved note', () => {
+  const { changes } = open('\uFEFF# Release notes\n\nFirst line\n')
+  const editor = document.getElementById('editor')!
+  const heading = editor.querySelector('h1')?.textContent
+
+  editor.lastElementChild!.textContent = 'First line, edited'
+  editor.dispatchEvent(new Event('input'))
+
+  expect({ heading, changes }).toEqual({
+    heading: 'Release notes',
+    changes: ['\uFEFF# Release notes\n\nFirst line, edited\n']
+  })
 })
 
 it('emits empty string when clearing an LF-terminated note, and preserves LF on re-typing', () => {
@@ -63,4 +98,45 @@ it('emits empty string when clearing an LF-terminated note, and preserves LF on 
   editor.dispatchEvent(new Event('input'))
 
   expect(changes).toEqual(['', 'Fresh line\n'])
+})
+
+it.each([
+  [
+    'YAML',
+    '---\ntitle: Notes\ntags:\n  - mobile\n  - editor\n---\n\n# Notes\n\nFirst line\n',
+    'title: Notes'
+  ],
+  ['CRLF YAML', '---\r\nname: my-skill\r\n---\r\n\r\nFirst line', 'name: my-skill']
+])('shows %s front matter read-only and writes it back unchanged', (_format, source, field) => {
+  const { changes, type } = open(source)
+  const frontMatter = document.querySelector('#editor > pre[contenteditable="false"]')
+
+  expect(frontMatter?.textContent).toContain(field)
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
+it.each([
+  ['LF', '---\ntitle: Notes\n---', '---\ntitle: Notes\n---\nBody'],
+  ['CRLF', '---\r\ntitle: Notes\r\n---', '---\r\ntitle: Notes\r\n---\r\nBody']
+])('separates a new body from %s front matter that ends at EOF', (_format, source, expected) => {
+  const { changes, type } = open(source)
+
+  type('Body')
+
+  expect(changes).toEqual([expected])
+})
+
+it.each([
+  ['YAML', '---\n---\nVisible paragraph\n\n---\n\nLast paragraph'],
+  ['TOML', '+++\n+++\nVisible paragraph\n\n+++\n\nLast paragraph']
+])('keeps the paragraph after an empty %s front matter block on the surface', (_format, source) => {
+  const { changes, type } = open(source)
+
+  expect(document.getElementById('editor')!.textContent).toContain('Visible paragraph')
+  type('Visible, edited')
+
+  expect(changes).toEqual([source.replace('Visible paragraph', 'Visible, edited')])
 })

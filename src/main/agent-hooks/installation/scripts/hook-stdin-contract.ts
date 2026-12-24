@@ -14,6 +14,8 @@ export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX
 export const POSIX_HOOK_JSON_STDIN_FIRST_BYTE_TIMEOUT_SECONDS = 5
 /** Stop stalled input that never forms complete JSON. */
 export const POSIX_HOOK_JSON_STDIN_IDLE_TIMEOUT_SECONDS = 1.5
+/** Caps held-open stdin at 3 s so stdin + 1.5 s curl stays well under agy's 10 s kill; normal EOF returns immediately. */
+export const POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS = 3
 
 // Grok keeps stdin open: return complete JSON unchanged, decode incrementally, and fail only before reading.
 const POSIX_HOOK_JSON_STDIN_PYTHON = [
@@ -86,6 +88,30 @@ export const POSIX_HOOK_STDIN_EXEC: PosixHookStdinReader = {
   prelude: []
 }
 
+/** Fast cat with a POSIX watchdog killed on normal EOF; bounds stdin if a host leaves it open. */
+const POSIX_HOOK_BOUNDED_STDIN_READER = [
+  'exec 2>/dev/null 3<&0',
+  'orca_cat_bin=/bin/cat',
+  '[ -x "$orca_cat_bin" ] || orca_cat_bin=$(command -p -v cat || command -v cat || printf cat)',
+  'if [ -x /bin/sleep ]; then orca_sleep_bin=/bin/sleep; elif [ -x /usr/bin/sleep ]; then orca_sleep_bin=/usr/bin/sleep; else orca_sleep_bin=$(command -p -v sleep || command -v sleep || printf sleep); fi',
+  '"$orca_cat_bin" <&3 3<&- &',
+  'orca_cat_pid=$!',
+  '(',
+  '  trap \'orca_sleep_pid=$!; [ -z "$orca_sleep_pid" ] || [ "$orca_sleep_pid" = "$orca_cat_pid" ] || kill "$orca_sleep_pid"; exit 0\' TERM INT',
+  `  "$orca_sleep_bin" ${POSIX_HOOK_BOUNDED_STDIN_TIMEOUT_SECONDS} </dev/null >/dev/null 3<&- &`,
+  '  wait "$!" && kill "$orca_cat_pid"',
+  ') </dev/null >/dev/null 3<&- &',
+  'orca_wd_pid=$!',
+  'wait "$orca_cat_pid"',
+  'kill "$orca_wd_pid"',
+  'exec 3<&-'
+].join('\n  ')
+
+export const POSIX_HOOK_BOUNDED_STDIN: PosixHookStdinReader = {
+  reader: `\n  ${POSIX_HOOK_BOUNDED_STDIN_READER}\n`,
+  prelude: []
+}
+
 // POSIX hooks must drain stdin before any no-op exit to prevent agent-side broken pipes.
 export function buildPosixHookPayloadCapture(
   emptyPayloadPolicy: PosixHookEmptyPayloadPolicy = 'exit',
@@ -102,8 +128,17 @@ export function buildPosixHookPayloadCapture(
   ]
 }
 
+export type PosixHookSpoolOptions = {
+  /** Only the WSL guest Claude hook spools tool events for relay hand-over. */
+  spoolToolEvents?: boolean
+}
+
 /** Providers with out-of-band event names need eventNameVar for spool filtering and replay. */
-export function buildPosixHookSpoolLines(source: string, eventNameVar?: string): string[] {
+export function buildPosixHookSpoolLines(
+  source: string,
+  eventNameVar?: string,
+  options?: PosixHookSpoolOptions
+): string[] {
   // Pass substitutions as printf arguments; single-quoted formats would emit them literally.
   const eventFormat = eventNameVar ? '"hookEventName":"%s",' : ''
   const eventArg = eventNameVar ? ` "$(spool_json_escape "\${${eventNameVar}:-}")"` : ''
@@ -115,12 +150,22 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     source,
     '")" "$spool_now" "$(spool_json_escape "${orca_agent_process:-}")" "$(spool_json_escape "${orca_tmux_pane:-}")" "$spool_payload"; } >> "$spool_file" 2>/dev/null || :'
   )
+  const spoolClaudeToolEvents = source === 'claude' && options?.spoolToolEvents === true
+  const skipToolEventLine = eventNameVar
+    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
+    : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
+      '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac'
+  // Each PreLLMCall repeats the conversation, so spooling it would fill the cap before Muse's Stop.
+  const skipMuseModelCallLine =
+    '  case "$payload" in *\'"hook_event_name":"PreLLMCall"\'*) return 0 ;; esac'
+  // Keep 1 MiB of the 5 MiB per-pane spool reserved for non-tool events such as Stop.
+  const claudeToolCapLine = eventNameVar
+    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) [ $((spool_size + \${#payload})) -lt 4194304 ] || return 0 ;; esac`
+    : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*) [ $((spool_size + ${#payload})) -lt 4194304 ] || return 0 ;; esac'
   return [
     'spool_hook_event() {',
-    eventNameVar
-      ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
-      : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
-        '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac',
+    ...(spoolClaudeToolEvents ? [] : [skipToolEventLine]),
+    ...(source === 'muse' ? [skipMuseModelCallLine] : []),
     '  [ -n "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Stale endpoint variables outside Orca must not accumulate unattributed spool records.
     '  [ -n "${ORCA_PANE_KEY:-}" ] || return 0',
@@ -136,8 +181,9 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     '  [ -f "$spool_file" ] || : > "$spool_file"',
     '  spool_size=$(wc -c < "$spool_file" 2>/dev/null || printf 0)',
     '  [ "$spool_size" -lt 5242880 ] || return 0',
-    '  spool_now=$(date +%s 2>/dev/null || printf 0)',
-    '  spool_now=$((spool_now * 1000))',
+    ...(spoolClaudeToolEvents ? [claudeToolCapLine] : []),
+    "  spool_now=$(date +%s%3N 2>/dev/null || printf '')",
+    '  case "$spool_now" in \'\'|*[!0-9]*) spool_now=$(date +%s 2>/dev/null || printf 0); spool_now=$((spool_now * 1000)) ;; esac',
     // Plain IDs need no filter. sed edits one line at a time, so tr folds line breaks first;
     // C bytes keep sed from dropping non-UTF-8 values. sed already blanks a lone CR.
     '  spool_json_escape() { case "$1" in *[!A-Za-z0-9._:/-]*) printf %s "$1" | LC_ALL=C tr \'\\n\' \' \' | LC_ALL=C sed \'s/\\\\/\\\\\\\\/g; s/"/\\\\"/g; s/[[:cntrl:]]/ /g\' ;; *) printf %s "$1" ;; esac; }',

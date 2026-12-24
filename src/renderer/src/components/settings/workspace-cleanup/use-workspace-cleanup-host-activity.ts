@@ -24,6 +24,24 @@ import type {
 const EVALUATE_TIMEOUT_MS = 10 * 60 * 1000
 const REPORT_TIMEOUT_MS = 30_000
 
+export function useWorkspaceCleanupRulesPreview(
+  owner: RuntimeClientTarget,
+  supportsBotWorkspaces = true
+): (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview> {
+  return useCallback(
+    (rules: WorkspaceCleanupRules) =>
+      callRuntimeRpc(
+        owner,
+        'workspaceCleanup.preview',
+        {
+          rules: serializeWorkspaceCleanupRulesForHost(rules, supportsBotWorkspaces)
+        },
+        { timeoutMs: EVALUATE_TIMEOUT_MS }
+      ),
+    [owner, supportsBotWorkspaces]
+  )
+}
+
 export type WorkspaceCleanupHostReport =
   | { state: 'loading' }
   | { state: 'unsupported' }
@@ -158,16 +176,7 @@ export function useWorkspaceCleanupHostActivity(
     setCleaningUp(false)
   }, [owner, t])
 
-  const previewRules = useCallback(
-    (nextRules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> =>
-      callRuntimeRpc<WorkspaceCleanupPreview>(
-        owner,
-        'workspaceCleanup.preview',
-        { rules: serializeWorkspaceCleanupRulesForHost(nextRules, supportsBotWorkspaces) },
-        { timeoutMs: EVALUATE_TIMEOUT_MS }
-      ),
-    [owner, supportsBotWorkspaces]
-  )
+  const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
 
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },

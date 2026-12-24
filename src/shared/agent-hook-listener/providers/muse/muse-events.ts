@@ -36,13 +36,21 @@ function getMusePaneState(state: HookListenerState, paneKey: string): MusePaneSt
   return pane
 }
 
-function isChildSessionEvent(pane: MusePaneState, hookPayload: Record<string, unknown>): boolean {
+/** The child session this hook belongs to, or undefined for the main agent's own hooks. */
+function childSessionIdOfEvent(
+  pane: MusePaneState,
+  hookPayload: Record<string, unknown>
+): string | undefined {
   const sessionId = readString(hookPayload, 'session_id')
-  if (!sessionId) {
-    return false
+  const turnId = readString(hookPayload, 'turn_id')
+  // Muse 1.5 children report the parent's session_id and carry their own id as turn_id.
+  if (turnId && pane.childSessionIds.has(turnId)) {
+    return turnId
   }
   // Muse1.3 children reuse session_id as turn_id, including after a listener restart loses SubagentStart.
-  return pane.childSessionIds.has(sessionId) || readString(hookPayload, 'turn_id') === sessionId
+  return sessionId && (pane.childSessionIds.has(sessionId) || turnId === sessionId)
+    ? sessionId
+    : undefined
 }
 
 function readChildSessionId(hookPayload: Record<string, unknown>): string | undefined {
@@ -92,9 +100,9 @@ export function normalizeMuseEvent(
     }
     return null
   }
-  if (isChildSessionEvent(pane, hookPayload)) {
-    const childSessionId = readString(hookPayload, 'session_id')
-    if (childSessionId && pane.runningChildren.has(childSessionId)) {
+  const childSessionId = childSessionIdOfEvent(pane, hookPayload)
+  if (childSessionId) {
+    if (pane.runningChildren.has(childSessionId)) {
       pane.runningChildren.set(childSessionId, Date.now())
     }
     return null
@@ -122,6 +130,11 @@ export function normalizeMuseEvent(
     case 'PreToolUse':
       // Keep pendingApproval: the transcript poll replays this body while the approval is visible.
       stateName = isAskUserQuestionTool(toolName) ? 'waiting' : 'working'
+      break
+    case 'PreLLMCall':
+      // Observation-only: publishes the effort carried in provider options without changing the turn.
+      stateName = 'working'
+      pane.pendingApproval = undefined
       break
     case 'PermissionRequest':
       pane.pendingApproval = { toolName, toolInput: hookPayload.tool_input }
@@ -193,13 +206,14 @@ export function normalizeMuseEvent(
       resetOnNewTurn: isNewTurnEvent('muse', eventName)
     }),
     agentType: 'muse',
+    model: readString(hookPayload, 'model'),
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     interrupted,
-    // Published only while held, so unheld rows keep their existing interrupt handling.
-    ...(heldOpen ? { mainAgent: pane.mainAgent } : {})
+    // Published while held or on StopFailure so unheld Stop rows keep existing interrupt handling.
+    ...(heldOpen || eventName === 'StopFailure' ? { mainAgent: pane.mainAgent } : {})
   })
 }

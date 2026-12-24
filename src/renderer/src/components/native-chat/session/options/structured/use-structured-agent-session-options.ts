@@ -7,6 +7,8 @@ import {
 import type { StructuredAgentSessionOptionsArgs } from './structured-agent-session-options-contract'
 import { toast } from 'sonner'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useAppStore } from '@/store/index'
+import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -19,7 +21,10 @@ import {
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { useHostModelCatalogUpgrade } from '../catalog/use-host-model-catalog-upgrade'
-import { useNativeChatCliUpdate } from '../../../host-access/native-chat-cli-update'
+import {
+  sessionOptionsCliUpdateFromView,
+  useNativeChatCliUpdate
+} from '../../../host-access/native-chat-cli-update'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
 import {
@@ -170,47 +175,27 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
-  const cliUpdateModels = cliUpdate?.update?.models
-  const cliUpdateAgent = cliUpdateModels?.length ? cliUpdate?.update?.agent : undefined
-  const cliUpdateRunnable = cliUpdate?.update?.runnable === true
-  const cliUpdateRunPhase = cliUpdate?.run?.phase ?? 'idle'
-  // Waiting for an update slot reads as updating here.
-  const cliUpdatePhase = cliUpdateRunPhase === 'queued' ? 'running' : cliUpdateRunPhase
-  const startCliUpdate = cliUpdate?.start
-  const openCliUpdateFailure = cliUpdate?.openFailure
+  // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.
+  const checkCliUpdate = useCallback(() => {
+    if (isAgentCliUpdateAgent(agent)) {
+      void useAppStore
+        .getState()
+        .checkAgentCliUpdatesOnOpen(target, { agents: [agent], refreshModelList: true })
+    }
+  }, [agent, target])
+  const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
-      ...(cliUpdateAgent && cliUpdateModels && startCliUpdate && openCliUpdateFailure
-        ? {
-            cliUpdate: {
-              agent: cliUpdateAgent,
-              models: cliUpdateModels,
-              runnable: cliUpdateRunnable,
-              phase: cliUpdatePhase,
-              start: () => void startCliUpdate(),
-              openFailure: () => openCliUpdateFailure()
-            }
-          }
-        : {}),
+      checkCliUpdate,
+      ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
       admits: writer.admits,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [
-      setOption,
-      optionSnapshot,
-      demandModelCatalog,
-      writer,
-      cliUpdateAgent,
-      cliUpdateModels,
-      cliUpdateRunnable,
-      cliUpdatePhase,
-      startCliUpdate,
-      openCliUpdateFailure
-    ]
+    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
   )
 
   const steerInterrupts =
@@ -221,7 +206,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     )
   const fullSessionSupport = { ...sessionSupport, steerInterrupts }
   return {
-    conversationCommands: support?.commands ?? [],
+    conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
     /** Absent unless this host and session can change the goal. */
     accountUsage: support?.accountUsage,

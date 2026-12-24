@@ -5,6 +5,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 // Opt-in: a caller holding afterSnapshotId's repos gets `unchanged`; older hosts take no params and ignore it.
 export const RepoList = lazyZodSchema(() =>
   z.object({
+    deferInlineIcons: z.literal(true).optional(),
     afterSnapshotId: z.string().min(1).max(128).nullable().optional()
   })
 )
@@ -21,7 +22,9 @@ export const RepoPath = lazyZodSchema(() =>
   z.object({
     path: requiredString('Missing repo path'),
     kind: z.enum(['git', 'folder']).optional(),
-    displayName: OptionalString
+    displayName: OptionalString,
+    // A WSL host's agents-only folder on a Windows drive; hosts without the capability drop it and refuse.
+    allowWindowsDrive: OptionalBoolean
   })
 )
 
@@ -33,7 +36,7 @@ export const RepoCreate = lazyZodSchema(() =>
   })
 )
 
-export const RepoClone = lazyZodSchema(() =>
+export const RepoCloneTarget = lazyZodSchema(() =>
   z.object({
     url: requiredString('Missing clone URL'),
     destination: requiredString('Missing clone destination'),
@@ -41,9 +44,15 @@ export const RepoClone = lazyZodSchema(() =>
   })
 )
 
+export const RepoClone = lazyZodSchema(() =>
+  RepoCloneTarget.extend({ displayName: z.string().optional() })
+)
+
 export const RepoCloneCancel = lazyZodSchema(() => z.object({ operationId: z.uuid() }))
 
-export const RepoCloneCancellable = lazyZodSchema(() => RepoClone.extend(RepoCloneCancel.shape))
+export const RepoCloneCancellable = lazyZodSchema(() =>
+  RepoCloneTarget.extend(RepoCloneCancel.shape)
+)
 
 export const RepoSetBaseRef = lazyZodSchema(() =>
   z.object({
@@ -87,8 +96,15 @@ export const RepoHooksCheck = lazyZodSchema(() =>
 
 /** `repo.hooks`: `createSource` reports the setup a create from that ref would run. */
 export const RepoHooksRead = lazyZodSchema(() =>
-  RepoSelector.extend({
+  RepoWithHost.extend({
     createSource: SetupHooksCreateSourceParam
+  })
+)
+
+/** `wakeWslDistro`: the user's Retry, which may start a stopped WSL distro (E9); older hosts drop it. */
+export const RepoBaseRefDefault = lazyZodSchema(() =>
+  RepoSelector.extend({
+    wakeWslDistro: OptionalBoolean
   })
 )
 

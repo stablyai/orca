@@ -5,12 +5,13 @@
 // stops when the page closes.
 import { useEffect, useMemo } from 'react'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type {
   BotItemGitHubRow,
   BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
+import { appStoreActions } from '@/store/actions'
 
 type PrRead = {
   title: string | null
@@ -66,8 +67,8 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
 }
 
 export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
-  const read = useAppStore((state) =>
-    row.type === 'pr' ? (prReads(state.prCache).get(row.url.toLowerCase()) ?? null) : null
+  const read = useAppStoreKey('prCache', (prCache) =>
+    row.type === 'pr' ? (prReads(prCache).get(row.url.toLowerCase()) ?? null) : null
   )
   const newer = read !== null && (row.checkedAt === null || read.at > row.checkedAt)
   const fresh = newer
@@ -94,7 +95,7 @@ export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotIt
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */
 export function useBotItemPrWorkspacesVisible(rows: readonly BotItemLinkRow[]): void {
-  const publish = useAppStore((state) => state.setVisibleItemPageReviewWorktreeIds)
+  const publish = appStoreActions.setVisibleItemPageReviewWorktreeIds
   const key = useMemo(
     () =>
       [
