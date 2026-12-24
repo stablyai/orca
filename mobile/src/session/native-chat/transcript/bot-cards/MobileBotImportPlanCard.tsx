@@ -154,16 +154,19 @@ export function MobileBotImportPlanCard({
           <ListGroup>
             {(sent === null ? bringable : chosen).map((item) => {
               const on = !leftOut.has(item.index)
+              const about = [item.to ? `→ ${item.to}` : null, item.why].filter(Boolean).join('. ')
               return (
                 <ListRow
                   key={item.index}
                   title={item.what}
                   wrapTitle
-                  subtitle={[item.to ? `→ ${item.to}` : null, item.why].filter(Boolean).join('. ')}
+                  subtitle={about}
                   subtitleLines={4}
                   {...(sent === null
                     ? {
                         accessibilityRole: 'checkbox' as const,
+                        // Two things can share a name; where each goes tells them apart.
+                        accessibilityLabel: `${item.what}. ${[item.to, item.why].filter(Boolean).join('. ')}`,
                         checked: on,
                         selected: on,
                         onPress: () => toggle(item.index)
