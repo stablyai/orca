@@ -383,6 +383,42 @@ it('retries a retained gone report after its startup resend rolls back', async (
   expect(runtime.pendingRetries()).toBe(0)
 })
 
+it('retries a retained gone report after the database is unreadable during its startup resend', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  db.db.exec(`CREATE TEMP TRIGGER fail_gone_report BEFORE INSERT ON messages
+    BEGIN SELECT RAISE(ROLLBACK, 'transient gone report write failure'); END`)
+  runtime.observeEndedWorker(db, dispatch)
+  runtime.stopMail()
+  db.close()
+
+  db = new OrchestrationDb(join(directory, 'orchestration.sqlite'))
+  runtime = new Runtime()
+  runtime.setOrchestrationDb(db)
+  const unreadable = () => {
+    throw new Error('transient read failure')
+  }
+  const laterRead = vi.spyOn(db, 'getDispatchContextById')
+  const lookup = vi.spyOn(db, 'getMessageById').mockImplementation(() => {
+    laterRead.mockImplementation(unreadable)
+    return unreadable()
+  })
+  await runtime.reconcileWorkerStops(db)
+  expect(lookup).toHaveBeenCalled()
+  expect(runtime.pendingRetries()).toBe(1)
+
+  // Still unreadable at the first retry, readable at the second.
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(runtime.pendingRetries()).toBe(1)
+  lookup.mockRestore()
+  laterRead.mockRestore()
+  await vi.advanceTimersByTimeAsync(120_000)
+  await expectOneWake()
+  expect(db.getAllMessages(mailbox)).toMatchObject([
+    { type: 'escalation', payload: expect.stringContaining(`"dispatchId":"${dispatch.id}"`) }
+  ])
+  expect(readWorkerPresence(db, dispatch.id)?.report).toBeNull()
+})
+
 it('retries a live gone report when its legacy lookup throws after settlement', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const readMessage = db.getMessageById.bind(db)
