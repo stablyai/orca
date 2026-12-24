@@ -35,8 +35,6 @@ export type StandaloneTerminalArgs = {
   getSettings: () => GlobalSettings | null
   getMacOptionAsAlt: () => MacOptionAsAlt
   getTerminalInput: () => DashboardCardTerminalInput | null
-  /** OS the pty is proven to run on, or null while unreported. */
-  getKnownHostPlatform: () => NodeJS.Platform | null
   linkHandlers?: PreviewTerminalLinkHandlers
   requestClose?: () => void
 }
@@ -109,12 +107,10 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
   const disposeKeyHandler = installPreviewTerminalKeyHandler({
     terminal,
     claimImeKeyEvent: (event) => imeBridge?.claimKeyEvent(event) ?? false,
-    isImeCompositionPending: () => imeBridge?.isCompositionPending() ?? false,
     pasteClipboardText: (activeElement, source) => void pasteClipboardText(activeElement, source),
     // Why: route through terminal.input so the chord's bytes carry core's user-input signal, like typed keys.
     sendInput: (data) => terminal.input(data),
     requestClose: args.requestClose,
-    getKnownHostPlatform: args.getKnownHostPlatform,
     getShortcutContext: () => ({
       clientPlatform: getShortcutPlatform(),
       macOptionAsAlt: args.getMacOptionAsAlt(),

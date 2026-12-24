@@ -4,21 +4,16 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
-  parseExecutionHostId,
   toRuntimeExecutionHostId,
-  toSshExecutionHostId,
-  type ExecutionHostId
+  toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import {
-  getExecutionHostIdForWorktree,
-  runtimeEnvironmentIdOrLocalUnlessTwin
-} from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { shouldDisableKittyKeyboardForTerminal } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { isLocalNativeWindowsConpty } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
-import { resolveTerminalInputHostPlatformEvidence } from '@/components/terminal-pane/input/terminal-input-host-platform'
+import { resolveTerminalInputHostPlatform } from '@/components/terminal-pane/input/terminal-input-host-platform'
 import { resolveWindowsShiftEnterEncodingForPane } from '@/components/terminal-pane/input/keyboard/terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-enter'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
@@ -71,19 +66,6 @@ function withHydratedSlices(
   }
 }
 
-/** A paired server's pty can be relayed from its SSH target, whose OS is not the server's. */
-function runtimePtyExecutionHostId(
-  state: DashboardCardTerminalInputState,
-  worktreeId: string,
-  runtimeEnvironmentId: string
-): ExecutionHostId {
-  const worktreeHostId = getExecutionHostIdForWorktree(state, worktreeId)
-  return parseExecutionHostId(worktreeHostId)?.kind === 'ssh' &&
-    runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId) === runtimeEnvironmentId
-    ? worktreeHostId
-    : toRuntimeExecutionHostId(runtimeEnvironmentId)
-}
-
 /** Resolve host input facts through pane helpers’ pre-transport fallback; the board has no live PtyTransport. */
 export function resolveDashboardCardTerminalInput(
   partialState: Partial<DashboardCardTerminalInputState>,
@@ -109,7 +91,7 @@ export function resolveDashboardCardTerminalInput(
   const executionHostId = sshPty
     ? toSshExecutionHostId(sshPty.connectionId)
     : runtimeEnvironmentId
-      ? runtimePtyExecutionHostId(state, args.worktreeId, runtimeEnvironmentId)
+      ? toRuntimeExecutionHostId(runtimeEnvironmentId)
       : getExecutionHostIdForWorktree(state, args.worktreeId)
   const windowsPtyContext = {
     userAgent: args.userAgent,
@@ -119,7 +101,7 @@ export function resolveDashboardCardTerminalInput(
     shellOverride: args.shellOverride,
     executionHostId
   }
-  const platformEvidence = resolveTerminalInputHostPlatformEvidence({
+  const hostPlatform = resolveTerminalInputHostPlatform({
     clientPlatform: args.clientPlatform,
     state,
     statuses: state.runtimeStatusByEnvironmentId,
@@ -140,13 +122,12 @@ export function resolveDashboardCardTerminalInput(
   })
   const protectedPaste = resolveProtectedMultilinePasteOptionsForAgentEvidence({
     isWindowsClient: args.clientPlatform === 'win32',
-    hostPlatform: platformEvidence.effective,
+    hostPlatform,
     foregroundAgent: state.paneForegroundAgentByPaneKey[args.paneKey]?.agent,
     entry: state.agentStatusByPaneKey.get(args.paneKey)
   })
   return {
-    hostPlatform: platformEvidence.effective,
-    knownHostPlatform: platformEvidence.known,
+    hostPlatform,
     localWindowsConpty: isLocalNativeWindowsConpty(windowsPtyContext),
     ...(args.osRelease === undefined ? {} : { osRelease: args.osRelease }),
     windowsShiftEnterEncoding: resolveWindowsShiftEnterEncodingForPane(state, args.paneKey),

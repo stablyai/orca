@@ -26,9 +26,6 @@ import { createQueuedStartupConsumer } from './queued-pane-startup'
 import { resolvePaneSeedCwd } from './pane-seed-cwd'
 import { clearQueuedInitialCwdAfterFirstPane } from './queued-initial-cwd'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { resolveTerminalInputHostPlatformEvidence } from '../input/terminal-input-host-platform'
 import { installTerminalPaneInputHandling } from '../input/terminal-pane-pane-input'
 import { installTerminalPaneLinkHandling } from '../links/terminal-pane-pane-links'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
@@ -149,14 +146,6 @@ export function createTerminalPaneCreatedHandler(
       managerRef,
       paneKittyKeyboardModesRef,
       settingsRef,
-      getKnownHostPlatform: () =>
-        resolveTerminalInputHostPlatformEvidence({
-          clientPlatform: getShortcutPlatform(),
-          state: useAppStore.getState(),
-          statuses: readRuntimeStatuses(),
-          worktreeId: deps.worktreeId,
-          transport: deps.paneTransportsRef.current.get(pane.id) ?? null
-        }).known,
       imeCompositionDisposablesRef: refs.imeCompositionDisposablesRef,
       imeNativeTextForwarderDisposablesRef: refs.imeNativeTextForwarderDisposablesRef
     })

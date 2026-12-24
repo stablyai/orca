@@ -29,7 +29,7 @@ type TerminalInputHostPlatformState = Pick<
   | 'restoredRuntimeHostIdByWorkspaceSessionKey'
 >
 
-type TerminalInputHostPlatformArgs = {
+export function resolveTerminalInputHostPlatform(args: {
   clientPlatform: NodeJS.Platform
   state: TerminalInputHostPlatformState
   statuses: RuntimeStatuses
@@ -47,34 +47,10 @@ type TerminalInputHostPlatformArgs = {
           >
         >)
     | null
-}
-
-type TerminalInputHostPlatformEvidence = {
-  /** Null until the SSH target or paired server reports its OS. */
-  known: NodeJS.Platform | null
-  /** `known`, or the platform assumed while it is unreported. */
-  effective: NodeJS.Platform
-}
-
-function platformEvidence(
-  known: NodeJS.Platform | null,
-  assumed: NodeJS.Platform
-): TerminalInputHostPlatformEvidence {
-  return { known, effective: known ?? assumed }
-}
-
-export function resolveTerminalInputHostPlatform(
-  args: TerminalInputHostPlatformArgs
-): NodeJS.Platform {
-  return resolveTerminalInputHostPlatformEvidence(args).effective
-}
-
-export function resolveTerminalInputHostPlatformEvidence(
-  args: TerminalInputHostPlatformArgs
-): TerminalInputHostPlatformEvidence {
+}): NodeJS.Platform {
   const authoritativePlatform = args.transport?.getRemotePlatform?.()
   if (authoritativePlatform) {
-    return platformEvidence(authoritativePlatform, authoritativePlatform)
+    return authoritativePlatform
   }
   const transportConnectionId = args.transport?.getConnectionId?.()
   const connectionId =
@@ -83,7 +59,7 @@ export function resolveTerminalInputHostPlatformEvidence(
       : transportConnectionId
   if (connectionId) {
     // Why: only an SSH-owner report may enable Windows-specific input encoding; client OS is unrelated.
-    return platformEvidence(sshTargetRemotePlatform(args.state, connectionId, null), 'linux')
+    return sshTargetRemotePlatform(args.state, connectionId, null) ?? 'linux'
   }
 
   // The live binding retains its spawn-time runtime even if workspace host selection changes.
@@ -93,40 +69,29 @@ export function resolveTerminalInputHostPlatformEvidence(
     (ptyId ? getRemoteRuntimePtyEnvironmentId(ptyId) : null)
   const transportExecutionHost = parseExecutionHostId(args.transport?.getExecutionHostId?.())
   if (runtimeEnvironmentId && transportExecutionHost?.kind === 'ssh') {
-    return platformEvidence(
-      sshTargetRemotePlatform(args.state, transportExecutionHost.targetId, runtimeEnvironmentId),
+    return (
+      sshTargetRemotePlatform(args.state, transportExecutionHost.targetId, runtimeEnvironmentId) ??
       'linux'
     )
   }
   if (runtimeEnvironmentId) {
-    return platformEvidence(
-      runtimeHostPlatform(args.statuses, runtimeEnvironmentId),
-      args.clientPlatform
-    )
+    return runtimeHostPlatform(args.statuses, runtimeEnvironmentId) ?? args.clientPlatform
   }
   const localSessionMetadata = args.transport?.getLocalSessionMetadata?.()
   if (ptyId !== null && localSessionMetadata != null) {
     const isWslSession =
       isWslUncPath(localSessionMetadata.cwd ?? '') ||
       isWslShellOverride(localSessionMetadata.shellOverride)
-    const localPlatform =
-      args.clientPlatform === 'win32' && isWslSession ? 'linux' : args.clientPlatform
-    return platformEvidence(localPlatform, localPlatform)
+    return args.clientPlatform === 'win32' && isWslSession ? 'linux' : args.clientPlatform
   }
 
   const host = parseExecutionHostId(getExecutionHostIdForWorktree(args.state, args.worktreeId))
   if (host?.kind === 'ssh') {
     const ownerEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(args.state, args.worktreeId)
-    return platformEvidence(
-      sshTargetRemotePlatform(args.state, host.targetId, ownerEnvironmentId),
-      'linux'
-    )
+    return sshTargetRemotePlatform(args.state, host.targetId, ownerEnvironmentId) ?? 'linux'
   }
   if (host?.kind === 'runtime') {
-    return platformEvidence(
-      runtimeHostPlatform(args.statuses, host.environmentId),
-      args.clientPlatform
-    )
+    return runtimeHostPlatform(args.statuses, host.environmentId) ?? args.clientPlatform
   }
-  return platformEvidence(args.clientPlatform, args.clientPlatform)
+  return args.clientPlatform
 }

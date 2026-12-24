@@ -43,8 +43,7 @@ describe('openStandaloneTerminal promptLabel localization', () => {
       answersQueries: false,
       getSettings: () => null,
       getMacOptionAsAlt: () => 'false',
-      getTerminalInput: () => null,
-      getKnownHostPlatform: () => null
+      getTerminalInput: () => null
     })
 
     if (!standalone) {

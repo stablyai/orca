@@ -9,7 +9,6 @@ import {
 } from '@/lib/keyboard-layout/layout-base-character'
 import { createTerminalNativeOnlyShortcutTracker } from '@/components/terminal-pane/input/keyboard/terminal-native-only-shortcut'
 import { createOptionKeyLocationTracker } from '@/lib/keyboard-layout/option-key-location-state'
-import { resolveMacHostHomeEndInput } from '@/components/terminal-pane/input/keyboard/terminal-home-end'
 import { createTerminalOptionKittyReleaseTracker } from '@/components/terminal-pane/input/keyboard/terminal-option-kitty-release'
 import {
   resolvePreviewShortcutAction,
@@ -27,11 +26,9 @@ import {
 export function installPreviewTerminalKeyHandler(args: {
   terminal: Terminal
   claimImeKeyEvent: (event: KeyboardEvent) => boolean
-  isImeCompositionPending: () => boolean
   pasteClipboardText: (activeElement: Element | null, source: 'keyboard') => void
   sendInput: (data: string) => void
   requestClose?: () => void
-  getKnownHostPlatform: () => NodeJS.Platform | null
   /** Everything but optionKeyLocations, which this installer tracks itself. */
   getShortcutContext: () => Omit<PreviewShortcutContext, 'optionKeyLocations'>
 }): () => void {
@@ -171,17 +168,7 @@ export function installPreviewTerminalKeyHandler(args: {
         nativeOnlyShortcutTracker.armKeyDown(event)
         return false
       }
-      const kittyKeyboardFlags = args.getShortcutContext().getKittyKeyboardFlags()
-      const homeEndInput = resolveMacHostHomeEndInput(event, {
-        kittyKeyboardFlags,
-        compositionPending: args.isImeCompositionPending(),
-        getKnownHostPlatform: args.getKnownHostPlatform
-      })
-      if (homeEndInput) {
-        args.sendInput(homeEndInput)
-        return consumeEvent(event)
-      }
-      return !isKittyNumpadTextKeydown(event, kittyKeyboardFlags)
+      return !isKittyNumpadTextKeydown(event, args.getShortcutContext().getKittyKeyboardFlags())
     }
     switch (action.type) {
       case 'sendInput':

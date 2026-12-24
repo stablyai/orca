@@ -15,9 +15,7 @@ const UNMODIFIED_CURSOR_KEY = /^\x1b\[([ABCDHF])$/
 export function encodeTerminalKeyForModes(
   bytes: string,
   modes: TerminalModes | undefined,
-  hostPlatform?: NodeJS.Platform,
-  /** The pane runs on an SSH target, whose OS the phone never learns. */
-  isSshWorkspace = false
+  hostPlatform?: NodeJS.Platform
 ): string {
   if (bytes === TERMINAL_KITTY_SHIFT_ENTER_INPUT) {
     return encodeTerminalShiftEnter({
@@ -37,11 +35,9 @@ export function encodeTerminalKeyForModes(
     const conptyPossible = hostPlatform === undefined || hostPlatform === 'win32'
     return encodeTerminalCtrlEnter(!conptyPossible || (modes?.kittyKeyboardFlags ?? 0) > 0)
   }
-  const cursorKey =
-    (modes?.kittyKeyboardFlags ?? 0) === 0 ? UNMODIFIED_CURSOR_KEY.exec(bytes)?.[1] : undefined
-  // Match desktop: DECCKM sends arrows, Home and End as SS3; a macOS host binds SS3 Home/End even without it.
-  const sendsSs3 =
-    modes?.applicationCursorKeysMode === true ||
-    (hostPlatform === 'darwin' && !isSshWorkspace && (cursorKey === 'H' || cursorKey === 'F'))
-  return cursorKey && sendsSs3 ? `\x1bO${cursorKey}` : bytes
+  // Match xterm's legacy encoder: DECCKM sends unmodified arrows, Home and End as SS3; its Kitty encoder keeps CSI.
+  const legacyApplicationCursor =
+    modes?.applicationCursorKeysMode === true && modes.kittyKeyboardFlags === 0
+  const cursorKey = legacyApplicationCursor ? UNMODIFIED_CURSOR_KEY.exec(bytes) : null
+  return cursorKey ? `\x1bO${cursorKey[1]}` : bytes
 }

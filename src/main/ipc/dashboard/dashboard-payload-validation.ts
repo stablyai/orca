@@ -291,10 +291,6 @@ function isDashboardTerminalInput(value: unknown): boolean {
   return (
     typeof input.hostPlatform === 'string' &&
     DASHBOARD_HOST_PLATFORMS.has(input.hostPlatform) &&
-    (input.knownHostPlatform === undefined ||
-      input.knownHostPlatform === null ||
-      (typeof input.knownHostPlatform === 'string' &&
-        DASHBOARD_HOST_PLATFORMS.has(input.knownHostPlatform))) &&
     typeof input.localWindowsConpty === 'boolean' &&
     isOptionalBoundedString(input.osRelease, MAX_LABEL_LENGTH) &&
     typeof input.windowsShiftEnterEncoding === 'string' &&

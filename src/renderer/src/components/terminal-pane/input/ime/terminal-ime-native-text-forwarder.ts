@@ -62,8 +62,6 @@ export type ImeNativeTextKeyEvent = {
 export type TerminalImeNativeTextForwarder = IDisposable & {
   /** Claim the key lifecycle by bypassing xterm; input later forwards the committed text through sendInput. */
   claimKeyEvent: (event: ImeNativeTextKeyEvent) => boolean
-  /** True while xterm still owes the text of an ended composition. */
-  isCompositionPending: () => boolean
 }
 
 /** Claim one printable character without control chords or live composition; length excludes named keys and survives IME rewrites. KeyCode 229 positively identifies IME ownership but its absence proves nothing on Wayland. Swallowed claims retire on the next keydown, never a timer that could invent input. */
@@ -110,7 +108,6 @@ export function installTerminalImeNativeTextForwarder(args: {
   if (!args.terminalElement) {
     return {
       claimKeyEvent: () => false,
-      isCompositionPending: () => false,
       dispose: () => undefined
     }
   }
@@ -318,7 +315,6 @@ export function installTerminalImeNativeTextForwarder(args: {
 
   return {
     claimKeyEvent,
-    isCompositionPending: compositionTransaction.isPending,
     dispose: () => {
       cancelPending()
       retainedHangulCommit.dispose()
