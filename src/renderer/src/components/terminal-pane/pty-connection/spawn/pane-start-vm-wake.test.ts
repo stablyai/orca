@@ -23,9 +23,8 @@ import { onPaneAttachMiss } from '../attach/main-pane-attach-miss'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { defersToMainPaneStart, startPaneThroughMainThenAttach } from './main-pane-start-request'
 
-const seams = vi.hoisted(() => ({
-  attached: vi.fn(),
-  reopenHeld: null as (() => Promise<unknown>) | null
+const seams = vi.hoisted((): { attached: () => void; reopenHeld?: () => Promise<unknown> } => ({
+  attached: vi.fn()
 }))
 vi.mock('../reattach/deferred-session-reattach-connect', () => ({
   startDeferredSessionReattach: () => seams.attached()
@@ -145,8 +144,8 @@ async function startRefused(start: () => void, code = ASLEEP): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  seams.attached.mockClear()
-  seams.reopenHeld = null
+  vi.mocked(seams.attached).mockClear()
+  seams.reopenHeld = undefined
   errors.clear()
   commands = []
   replyFrameSeq = undefined
