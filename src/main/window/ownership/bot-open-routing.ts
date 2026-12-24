@@ -14,7 +14,7 @@ import type { AppWindowEntry } from '../app-window-registry'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
-import { createPdfPageOpenAuthority } from './pdf-page-open-authority'
+import { createPdfPageOpenAuthority, isOwnerDocumentNavigation } from './pdf-page-open-authority'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
 export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
@@ -43,9 +43,9 @@ function trackWebContentsDisposal(contents: WebContents): void {
     }
     pendingByWebContentsId.delete(id)
   })
-  contents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+  contents.on('did-start-navigation', (event, _url, inPlace, mainFrame) => {
     const pending = pendingByWebContentsId.get(id)
-    if (!pending?.request.pdfPageHandle || inPlace || !mainFrame) {
+    if (!pending?.request.pdfPageHandle || !isOwnerDocumentNavigation(event, inPlace, mainFrame)) {
       return
     }
     if (pending.ignoreNextStart) {
@@ -86,6 +86,11 @@ function bindPdfPageHandle(handle: string, owner: WebContents): boolean {
   })
 }
 
+function stampSourceTurn(request: BotOpenRequest, owner: WebContents): BotOpenRequest {
+  const turn = request.pdfPageHandle && pdfAuthority.sourceTurn(request.pdfPageHandle, owner)
+  return turn ? { ...request, pdfPageSourceTurn: turn } : request
+}
+
 /** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
 export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
   trackWebContentsDisposal(sender)
@@ -101,7 +106,7 @@ export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | nul
   if (entry.request.pdfPageHandle && !bindPdfPageHandle(entry.request.pdfPageHandle, sender)) {
     return null
   }
-  return entry.request
+  return stampSourceTurn(entry.request, sender)
 }
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
@@ -187,7 +192,7 @@ async function deliverBotOpenToOwner(
     return false
   }
   options.beforeOpen?.(window)
-  window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
+  window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, stampSourceTurn(request, window.webContents))
   return true
 }
 

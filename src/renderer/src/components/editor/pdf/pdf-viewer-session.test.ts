@@ -338,6 +338,7 @@ it('releases a claimed page while hidden and reclaims once visible', async () =>
 it('releases an in-flight claim before a replacement session claims', async () => {
   const outgoing = await setup()
   const approval = Promise.withResolvers<boolean>()
+  const released = Promise.withResolvers<void>()
   let claims = 0
   let releases = 0
   let finishes = 0
@@ -349,6 +350,7 @@ it('releases an in-flight claim before a replacement session claims', async () =
     },
     releasePdfPageClaim: async () => {
       releases += 1
+      await released.promise
     },
     finishPdfPageClaim: async () => {
       finishes += 1
@@ -376,6 +378,11 @@ it('releases an in-flight claim before a replacement session claims', async () =
   incoming.session.eventBus.dispatch('pagesinit', {})
   incoming.requests[0].resolve()
   approval.resolve(true)
+  await settle()
+  await settle()
+  expect(claims).toBe(1)
+  expect(incoming.viewer.destinations).toEqual([])
+  released.resolve()
   await settle()
   await settle()
   await settle()

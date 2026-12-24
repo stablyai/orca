@@ -125,7 +125,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       target.kind === 'file'
         ? showBotItemFileOpenFailedToast(target.path)
         : showBrowserOpenFailure(null)
-    const isCurrent = beginLinkOpenRequest()
+    const isCurrent = beginLinkOpenRequest(request.pdfPageSourceTurn)
     const pdfReaderIntent =
       target.kind === 'file' && target.pdfPage ? beginPdfReaderIntent(isCurrent) : undefined
     const ready = await waitForWorkspaceSessionReady()

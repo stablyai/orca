@@ -68,6 +68,7 @@ export type BotOpenRequest = {
   readonly reviewId?: string
   /** Receiver-only handle issued by main; the inbound codec never accepts this field. */
   readonly pdfPageHandle?: string
+  readonly pdfPageSourceTurn?: number
 }
 
 const MAX_FILE_PATH_LENGTH = 4096

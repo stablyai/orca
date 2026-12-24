@@ -15,7 +15,21 @@ export function createOwnedPdfPageClaim(handle: string, client: PdfClaimClient |
     unsubscribe = null
   }
   return {
-    claim: (onRevoked: () => void): Promise<boolean> => {
+    watchRevocation: (onRevoked: () => void): void => {
+      if (revoked) {
+        onRevoked()
+        return
+      }
+      unsubscribe ??=
+        client?.onPdfPageOpenRevoked?.((notice) => {
+          if (notice === handle) {
+            revoked = true
+            stop()
+            onRevoked()
+          }
+        }) ?? null
+    },
+    claim: (): Promise<boolean> => {
       if (
         !client?.onPdfPageOpenRevoked ||
         !client.claimPdfPageOpen ||
@@ -25,13 +39,6 @@ export function createOwnedPdfPageClaim(handle: string, client: PdfClaimClient |
       ) {
         return Promise.resolve(false)
       }
-      unsubscribe ??= client.onPdfPageOpenRevoked((notice) => {
-        if (notice === handle) {
-          revoked = true
-          stop()
-          onRevoked()
-        }
-      })
       current ??= barrier.then(() => client.claimPdfPageOpen?.(handle) ?? false).catch(() => false)
       return current.then((allowed) => allowed && !revoked)
     },

@@ -56,7 +56,9 @@ it('rejects cancelled, expired and renderer-disposed requests before delivery or
       throw new Error('Expected handle')
     }
     expect(authority.bind(live, owner)).toBe(true)
-    owner.emit('did-start-navigation', {}, '/synthetic', false, true)
+    owner.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+    expect(authority.active(live)).toBe(true)
+    owner.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
     expect(authority.claim(owner, live)).toBe(false)
     const expired = authority.begin(sender, 4)
     if (!expired) {

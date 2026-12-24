@@ -5,7 +5,8 @@ export type PdfPageRequest = {
   viewStateId: string
   page: number
   reloadNonce?: number
-  claim?: (onRevoked: () => void) => Promise<boolean>
+  watchRevocation?: (onRevoked: () => void) => void
+  claim?: () => Promise<boolean>
   isClaimValid?: () => boolean
   releaseClaim?: () => void
   finishClaim?: () => void

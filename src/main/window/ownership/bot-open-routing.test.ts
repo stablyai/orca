@@ -94,9 +94,11 @@ it('revokes buffered and delivered PDF turns without affecting a later turn', as
   expect(call('ownership:claimPdfPageOpen', owner.webContents, revoked.pdfPageHandle)).toBe(false)
   owner.webContents.isLoadingMainFrame = () => true
   expect(await call('ownership:botOpen', sender, file, 5)).toEqual({ ok: true })
-  owner.webContents.emit('did-start-navigation', {}, 'app://synthetic', false, true)
+  owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
   owner.webContents.isLoadingMainFrame = () => false
   expect(consumePendingBotOpen(owner.webContents)).toBeNull()
+  expect(await call('ownership:botOpen', owner.webContents, file, 1)).toEqual({ ok: true })
+  expect(delivered.at(-1)).toMatchObject({ pdfPageSourceTurn: 1 })
 })
 
 afterEach(() => {

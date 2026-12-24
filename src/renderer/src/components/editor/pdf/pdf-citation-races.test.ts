@@ -92,3 +92,36 @@ it('settles a rejected or denied claim and removes its revocation listener', asy
     session.dispose()
   }
 })
+
+it('abandons a revoked request while its page read remains pending', async () => {
+  const listeners = new Set<(value: string) => void>()
+  const lease = createOwnedPdfPageClaim('held', {
+    onPdfPageOpenRevoked: (f) => {
+      listeners.add(f)
+      return () => listeners.delete(f)
+    },
+    claimPdfPageOpen: async () => true,
+    releasePdfPageClaim: async () => {},
+    finishPdfPageClaim: async () => {}
+  })
+  const { session, viewer, requests } = await setup()
+  let complete = 0
+  session.requestPage(
+    { fileId: 'f', viewStateId: 'v', page: 14, canApply: () => true, ...lease },
+    () => {
+      complete += 1
+    }
+  )
+  session.eventBus.dispatch('pagesinit', {})
+  session.eventBus.dispatch('pagesloaded', {})
+  listeners.forEach((f) => f('other'))
+  expect(complete).toBe(0)
+  listeners.forEach((f) => f('held'))
+  expect(complete).toBe(1)
+  expect(listeners.size).toBe(0)
+  expect(viewer.destinations).toEqual([3])
+  requests[0].resolve()
+  await settle()
+  expect(viewer.destinations).not.toContain(14)
+  session.dispose()
+})

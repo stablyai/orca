@@ -8,6 +8,22 @@ import {
 
 type Renderer = FanoutEventSource & { id: number }
 
+export function isOwnerDocumentNavigation(
+  details: unknown,
+  inPlace: unknown,
+  mainFrame: unknown
+): boolean {
+  if (
+    details &&
+    typeof details === 'object' &&
+    'isMainFrame' in details &&
+    'isSameDocument' in details
+  ) {
+    return details.isMainFrame === true && details.isSameDocument === false
+  }
+  return mainFrame === true && inPlace === false
+}
+
 function ownerLifetime(owner: Renderer) {
   const controller = new AbortController()
   const stop = addFanoutListeners(owner, ['destroyed', 'render-process-gone'], () =>
@@ -16,8 +32,8 @@ function ownerLifetime(owner: Renderer) {
   const stopNavigation = addFanoutListener(
     owner,
     'did-start-navigation',
-    (_event, _url, inPlace, mainFrame) => {
-      if (!inPlace && mainFrame) {
+    (event, _url, inPlace, mainFrame) => {
+      if (isOwnerDocumentNavigation(event, inPlace, mainFrame)) {
         controller.abort()
       }
     }
@@ -131,6 +147,10 @@ export function createPdfPageOpenAuthority() {
       return true
     },
     active,
+    sourceTurn: (handle: string, owner: Renderer): number | undefined => {
+      const slot = handles.get(handle)
+      return active(handle) && slot?.senderId === owner.id ? slot.turn : undefined
+    },
     retire: (handle: string): void => {
       const slot = handles.get(handle)
       if (slot) {

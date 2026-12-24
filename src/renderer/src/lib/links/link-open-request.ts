@@ -1,13 +1,13 @@
 import { cancelPendingEditorLineRevealFrames } from '@/store/slices/editor/focus/editor-focus-reveal'
 
 let latestRequestId = 0
-const listeners = new Set<() => void>()
+const listeners = new Set<(sourceTurn?: number) => void>()
 
 export function currentLinkOpenTurn(): number {
   return latestRequestId || ++latestRequestId
 }
 
-export function subscribeLinkOpenRequests(listener: () => void): () => void {
+export function subscribeLinkOpenRequests(listener: (sourceTurn?: number) => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
@@ -15,11 +15,11 @@ export function subscribeLinkOpenRequests(listener: () => void): () => void {
 }
 
 /** All link surfaces supersede pending opens and line reveals together. */
-export function beginLinkOpenRequest(): () => boolean {
+export function beginLinkOpenRequest(sourceTurn?: number): () => boolean {
   const requestId = ++latestRequestId
   cancelPendingEditorLineRevealFrames()
   for (const listener of listeners) {
-    listener()
+    listener(sourceTurn)
   }
   return () => requestId === latestRequestId
 }

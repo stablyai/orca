@@ -69,7 +69,11 @@ export function routeBotOpen(
   let superseded = false
   const unsubscribe =
     pdfTurn !== undefined
-      ? subscribeLinkOpenRequests(() => {
+      ? subscribeLinkOpenRequests((sourceTurn) => {
+          if (sourceTurn === pdfTurn) {
+            unsubscribe?.()
+            return
+          }
           superseded = true
           unsubscribe?.()
           void ownership?.cancelPdfPageOpen?.(pdfTurn).catch(() => {})

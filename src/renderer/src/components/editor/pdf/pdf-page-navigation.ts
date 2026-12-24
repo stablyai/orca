@@ -25,6 +25,19 @@ export function createPdfPageNavigation(
     }
   })
 
+  const watchRevocation = (current: NonNullable<typeof pending>): void => {
+    current.request.watchRevocation?.(() => {
+      if (!disposed && pending === current) {
+        current.request.releaseClaim?.()
+        pending = null
+        observer?.disconnect()
+        observer = null
+        current.complete()
+        onAbandoned()
+      }
+    })
+  }
+
   const apply = (): void => {
     const current = pending
     if (!current || current.loading || !initialized || disposed || !current.request.canApply()) {
@@ -50,21 +63,13 @@ export function createPdfPageNavigation(
         }
         if (!container.clientHeight) {
           current.request.releaseClaim?.()
+          watchRevocation(current)
           current.loading = false
           apply()
           return
         }
         if (current.request.claim) {
-          const allowed = await current.request.claim(() => {
-            if (!disposed && pending === current) {
-              current.request.releaseClaim?.()
-              pending = null
-              observer?.disconnect()
-              observer = null
-              current.complete()
-              onAbandoned()
-            }
-          })
+          const allowed = await current.request.claim()
           if (disposed || pending !== current || !current.request.canApply()) {
             return
           }
@@ -82,6 +87,7 @@ export function createPdfPageNavigation(
         }
         if (!container.clientHeight) {
           current.request.releaseClaim?.()
+          watchRevocation(current)
           current.loading = false
           apply()
           return
@@ -113,6 +119,7 @@ export function createPdfPageNavigation(
     request: (request: PdfPageRequest, complete: () => void) => {
       pending?.request.releaseClaim?.()
       pending = { request, complete, loading: false }
+      watchRevocation(pending)
       apply()
     },
     cancel: () => {
