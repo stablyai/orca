@@ -58,6 +58,15 @@ export function isWindowShortcutModifierChord(
   return platformPrimaryModifier(input, platform) && !input.alt
 }
 
+const TAB_CYCLE_ACTION_IDS = [
+  'tab.nextSameType',
+  'tab.previousSameType',
+  'tab.nextAllTypes',
+  'tab.previousAllTypes',
+  'tab.nextTerminal',
+  'tab.previousTerminal'
+] as const
+
 export function matchesRecentTabSwitcherChord(
   input: WindowShortcutInput,
   platform: NodeJS.Platform,
@@ -71,23 +80,16 @@ export function matchesRecentTabSwitcherChord(
     return false
   }
   // Shift reverses the held Ctrl+Tab interaction; gate the family on its unshifted binding.
-  return keybindingMatchesAction(
-    'tab.previousRecent',
-    {
-      key: input.key,
-      code: input.code,
-      alt,
-      meta,
-      control,
-      shift: false,
-      altKey: alt,
-      metaKey: meta,
-      ctrlKey: control,
-      shiftKey: false
-    },
-    platform,
-    keybindings,
-    options
+  const unshifted = { key: input.key, code: input.code, control }
+  return (
+    keybindingMatchesAction('tab.previousRecent', unshifted, platform, keybindings, options) &&
+    (!(input.shift ?? input.shiftKey) ||
+      !keybindings ||
+      !TAB_CYCLE_ACTION_IDS.some(
+        (actionId) =>
+          Object.hasOwn(keybindings, actionId) &&
+          keybindingMatchesAction(actionId, input, platform, keybindings, options)
+      ))
   )
 }
 
