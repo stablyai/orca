@@ -90,7 +90,9 @@ describe('Windows Claude-compatible hook ownership', () => {
     { profile: 'C:\\Users\\dev#1', direct: true },
     { profile: '\\\\server\\share\\dev', direct: true },
     { profile: 'C:\\Users\\Jane & Doe', direct: false },
-    { profile: "C:\\Users\\O'Neil", direct: false }
+    { profile: "C:\\Users\\O'Neil", direct: false },
+    { profile: 'C:\\Users\\A #Team', direct: false },
+    { profile: 'C:\\Users\\A @', direct: false }
   ])(
     'writes the safe Windows entry and migrates every older form: $profile',
     ({ profile, direct }) => {
