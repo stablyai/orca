@@ -30,7 +30,7 @@ import {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PaneStartStatuses } from './pane-start-statuses'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
+import type { HeadlessMobileTabPreservation } from '../../session-tabs/restoration/mobile-session-preservation'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runtime-browser-commands-factory'
@@ -48,6 +48,7 @@ const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } a
 
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
+  protected abstract readonly headlessTabPreservation: HeadlessMobileTabPreservation
   declare protected readonly paneStartStatuses: PaneStartStatuses
 
   /** The window's graph with main's own panes merged across all live windows. */
@@ -248,7 +249,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       viewOf: (worktreeId) => this.windowPublishers.views.viewOf(worktreeId, this.hasHostWindow()),
       publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
-      keepsRuntimePage: (held, row) => this.shouldPreserveHeadlessMobileSessionTab(held, row),
+      keepsRuntimePage: (held, row) => this.headlessTabPreservation.keeps(held, row),
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
       livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
       externalRowChanges: (since) => this.externalRowChanges(since),
@@ -274,10 +275,6 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']
     >
   ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['applyMobileSessionRetirementFences']>
-
-  protected abstract shouldPreserveHeadlessMobileSessionTab(
-    ...args: Parameters<PublicationPreservationMethods['shouldPreserveHeadlessMobileSessionTab']>
-  ): ReturnType<PublicationPreservationMethods['shouldPreserveHeadlessMobileSessionTab']>
 
   protected abstract reconcileHeadlessMobileSessionBrowserTabs(
     worktreeId: string,
