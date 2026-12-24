@@ -1,6 +1,7 @@
 // Shared readable diffing and error type for the switch-on layout cache oracle.
 
 import { sameJson, stableJson } from './persistence/workspace-layout-load-report'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const LAYOUT_CACHE_ORACLE_ENV = 'ORCA_LAYOUT_CACHE_ORACLE'
 export const LAYOUT_CACHE_ORACLE_LOG_ENV = 'ORCA_LAYOUT_CACHE_ORACLE_LOG'
@@ -34,10 +35,6 @@ function preview(value: unknown): string {
   return serialized.length > MAX_VALUE_CHARS
     ? `${serialized.slice(0, MAX_VALUE_CHARS)}...(${serialized.length} chars)`
     : serialized
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function childPath(base: string, key: string): string {

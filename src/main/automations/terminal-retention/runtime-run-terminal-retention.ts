@@ -1,5 +1,6 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
+  automationRunTurnEnded,
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
@@ -9,7 +10,7 @@ import type { AutomationService } from '../automation-service'
 import { createRunTerminalRetention, type RunTerminalRetention } from './run-terminal-retention'
 import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-session'
 import { keptRunOutcome, observeRunSession, recordRunSession } from './runtime-run-session-state'
-import { readTerminalSnapshot } from '../observation/runtime-terminal-run-observer'
+import { readTerminalSnapshot } from '../observation/run-terminal-snapshot'
 import { automationRunChats, isChatRun, type RunChatSessions } from './automation-run-chats'
 
 export type RunOwnHandleRuntime = Pick<
@@ -152,7 +153,7 @@ export function createRuntimeRunTerminalRetention(
       // A completed run's own workspace sleeps, as retention always did, so its tab stays resumable;
       // recordRunSession clears its PTY with the closed session in one write.
       const outcome =
-        run.status === 'completed' && runOwnsWorkspace(run)
+        automationRunTurnEnded(run) && runOwnsWorkspace(run)
           ? (await sleepRunPty(run, unchanged)) && ('slept' as const)
           : // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
             await closeRunPane(runtime, handle, isFinalAutomationRunStatus(run.status), unchanged)

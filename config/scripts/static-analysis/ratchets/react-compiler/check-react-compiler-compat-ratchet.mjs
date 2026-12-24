@@ -31,7 +31,7 @@ import {
 } from './react-compiler-hazards.mjs'
 import {
   UNCOMPILED_LIST,
-  readListedFiles
+  reactCompilerExcludedFiles
 } from '../../../../build-plugins/react-compiler-uncompiled-files.mjs'
 
 // Runs React Compiler (analysis only, nothing is written) over the renderer so code that compiles
@@ -39,7 +39,6 @@ import {
 
 const SCAN_ROOT = 'src/renderer/src'
 const BAILOUT_BASELINE = 'config/react-compiler-bailout-baseline.txt'
-const HAZARD_BASELINE = 'config/react-compiler-hazard-baseline.txt'
 const COMMAND = 'pnpm check:react-compiler-compat-ratchet'
 const NOT_SHIPPED =
   /(?:^|\/)__(?:mocks|fixtures|tests)__\/|\.(?:test|spec|bench)\.[cm]?tsx?$|[.-]test-|[.-]fixtures?\.tsx?$/
@@ -53,10 +52,6 @@ const MAX_WORKERS = 12
 const BAILOUT_HEADER = [
   '# React Compiler diagnostics (functions it skips) per renderer file. Generated; never hand-edit.',
   `# Lower after a fix: ${COMMAND} --prune. Regenerate (compiler bump, reviewed exception): --update`
-]
-const HAZARD_HEADER = [
-  '# Grandfathered code React Compiler would run differently (<file>#<function>:<hazard>).',
-  `# Generated; never hand-edit. Lower after a fix: ${COMMAND} --prune`
 ]
 const BAILOUT_FIXES = [
   [
@@ -109,7 +104,7 @@ function addTo(map, key, value) {
 // The build leaves these files uncompiled, so their hazards cannot run.
 function readUncompiledFiles(root) {
   return fs.existsSync(path.join(root, UNCOMPILED_LIST))
-    ? new Set(readListedFiles(UNCOMPILED_LIST, root))
+    ? new Set(reactCompilerExcludedFiles(root))
     : new Set()
 }
 
@@ -328,8 +323,8 @@ const countsOf = (details) =>
     [...details].map(([key, values]) => [key, values.length]).sort(([a], [b]) => (a < b ? -1 : 1))
   )
 
-function readBaseline(root, rel) {
-  const file = path.join(root, rel)
+function readBailoutBaseline(root) {
+  const file = path.join(root, BAILOUT_BASELINE)
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
 }
 
@@ -340,22 +335,25 @@ function bailoutFix(message) {
   )
 }
 
-function reportGrowth(kind, grown, details) {
+function reportGrowth(grown, details) {
   for (const { file, now, allowed } of grown) {
-    console.error(`::error::${file}: ${now} ${kind}, baseline allows ${allowed}.`)
-    for (const detail of details.get(file) ?? []) {
-      if (kind === 'bailout(s)') {
-        console.error(
-          `  ${file}:${detail.line} ${detail.message}\n    Fix: ${bailoutFix(detail.message)}`
-        )
-      } else {
-        console.error(`  line ${detail}`)
-      }
-    }
-    if (kind === 'hazard(s)') {
-      console.error(`  ${HAZARD_FIXES[file.slice(file.lastIndexOf(':') + 1)].join('\n  ')}`)
+    console.error(`::error::${file}: ${now} bailout(s), baseline allows ${allowed}.`)
+    for (const { line, message } of details.get(file) ?? []) {
+      console.error(`  ${file}:${line} ${message}\n    Fix: ${bailoutFix(message)}`)
     }
   }
+}
+
+/** Hazards are never grandfathered; UNCOMPILED_LIST is the only way to keep one. */
+function reportHazards(hazards) {
+  for (const [key, lines] of [...hazards].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    console.error(`::error::${key}: ${lines.length} hazard(s).`)
+    for (const line of lines) {
+      console.error(`  line ${line}`)
+    }
+    console.error(`  ${HAZARD_FIXES[key.slice(key.lastIndexOf(':') + 1)].join('\n  ')}`)
+  }
+  return hazards.size === 0
 }
 
 // Under check:changed (ORCA_CODE_QUALITY_BASE set) a shrink fails only in files the change touches;
@@ -376,20 +374,13 @@ export function listTouchedFiles(root, base = process.env.ORCA_CODE_QUALITY_BASE
   }
 }
 
-const fileOfKey = (key) => key.split('#')[0]
-
-function check(root, label, baselinePath, current, details, touched) {
-  const { grown, shrunk } = diffCounts(
-    current,
-    parseCountBaseline(readBaseline(root, baselinePath))
-  )
-  reportGrowth(label, grown, details)
-  const enforced = new Set(
-    shrunk.filter(({ file }) => touched?.has(fileOfKey(file))).map(({ file }) => file)
-  )
+function checkBailouts(root, current, details, touched) {
+  const { grown, shrunk } = diffCounts(current, parseCountBaseline(readBailoutBaseline(root)))
+  reportGrowth(grown, details)
+  const enforced = new Set(shrunk.filter(({ file }) => touched?.has(file)).map(({ file }) => file))
   for (const { file, now, allowed } of shrunk) {
     const level = enforced.has(file) ? 'error' : 'notice'
-    const line = `::${level}::${file}: now ${now} ${label}, baseline ${allowed}. Record it: ${COMMAND} --prune`
+    const line = `::${level}::${file}: now ${now} bailout(s), baseline ${allowed}. Record it: ${COMMAND} --prune`
     if (level === 'error') {
       console.error(line)
     } else {
@@ -404,17 +395,16 @@ function check(root, label, baselinePath, current, details, touched) {
     const write = enforced.size > 0 ? console.error : console.log
     write(
       `\n${shrunk.length} baseline row(s) improved${touchedNote}.\n` +
-        `Lock it in: ${COMMAND} --prune\nthen commit ${baselinePath}.`
+        `Lock it in: ${COMMAND} --prune\nthen commit ${BAILOUT_BASELINE}.`
     )
   }
   return grown.length + enforced.size === 0
 }
 
-function writeBaseline(root, baselinePath, header, current) {
-  const text = readBaseline(root, baselinePath)
+function updateBailoutBaseline(root, current) {
   fs.writeFileSync(
-    path.join(root, baselinePath),
-    formatCountBaseline(current, header, parseCountNotes(text))
+    path.join(root, BAILOUT_BASELINE),
+    formatCountBaseline(current, BAILOUT_HEADER, parseCountNotes(readBailoutBaseline(root)))
   )
 }
 
@@ -422,14 +412,13 @@ export async function main(root = process.cwd(), arg = undefined) {
   const startedAt = performance.now()
   const scan = await scanRenderer(root)
   const bailouts = countsOf(scan.diagnostics)
-  const hazards = countsOf(scan.hazards)
   if (arg === '--prune' || arg === '--update') {
-    const write = arg === '--prune' ? pruneCountBaseline : writeBaseline
-    write(root, BAILOUT_BASELINE, BAILOUT_HEADER, bailouts)
-    write(root, HAZARD_BASELINE, HAZARD_HEADER, hazards)
-    console.log(
-      `Wrote ${BAILOUT_BASELINE} and ${HAZARD_BASELINE}; rerun ${COMMAND} to see what remains.`
-    )
+    if (arg === '--prune') {
+      pruneCountBaseline(root, BAILOUT_BASELINE, BAILOUT_HEADER, bailouts)
+    } else {
+      updateBailoutBaseline(root, bailouts)
+    }
+    console.log(`Wrote ${BAILOUT_BASELINE}; rerun ${COMMAND} to see what remains.`)
     return 0
   }
   for (const rel of scan.staleUncompiled) {
@@ -441,8 +430,8 @@ export async function main(root = process.cwd(), arg = undefined) {
   const touched = listTouchedFiles(root)
   const ok = [
     scan.staleUncompiled.length === 0,
-    check(root, 'bailout(s)', BAILOUT_BASELINE, bailouts, scan.diagnostics, touched),
-    check(root, 'hazard(s)', HAZARD_BASELINE, hazards, scan.hazards, touched)
+    checkBailouts(root, bailouts, scan.diagnostics, touched),
+    reportHazards(scan.hazards)
   ].every(Boolean)
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1)
   if (!ok) {
@@ -451,7 +440,7 @@ export async function main(root = process.cwd(), arg = undefined) {
   }
   console.log(
     `react-compiler-compat ratchet OK — ${scan.compiled} functions compile in ${scan.files} files; ` +
-      `${totalCount(bailouts)} grandfathered bailouts, ${totalCount(hazards)} hazards (${seconds}s).`
+      `${totalCount(bailouts)} grandfathered bailouts (${seconds}s).`
   )
   return 0
 }

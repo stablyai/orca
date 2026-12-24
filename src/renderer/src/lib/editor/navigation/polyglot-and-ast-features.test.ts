@@ -559,6 +559,7 @@ describe('Co-worker review regression invariants', () => {
       'port:property',
       'X:property',
       'Y:property',
+      'Reader:property',
       'Start:method'
     ])
     expect(await findDefinitionsInText('go', goSrc, 'Name')).toEqual([])
