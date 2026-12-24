@@ -8,9 +8,9 @@ import { defineMethod } from '../../../core'
 import {
   requireStructuredSessionHost as requireSessionHost,
   requireStructuredCleanupHost,
-  structuredCallerFor as callerFor
+  structuredCallerFor as callerFor,
+  structuredSendCallerFor as sendCallerFor
 } from '../creation/structured-agent-session-gate'
-import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import {
   QueuedMessageActionParams,
   QueuedMessagesResumeParams
@@ -66,8 +66,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     params: QueuedMessageActionParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessageSend(
-        // A card picked for another agent switches the chat to it, so this client must use it too.
-        { ...callerFor(ctx), readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent) },
+        sendCallerFor(ctx),
         params
       )
   }),
@@ -78,7 +77,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     params: QueuedMessagesSendAllParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessagesSendAll(
-        callerFor(ctx),
+        sendCallerFor(ctx),
         params
       )
   }),

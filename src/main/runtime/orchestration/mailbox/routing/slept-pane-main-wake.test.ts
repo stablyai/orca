@@ -2,7 +2,6 @@ import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   bindPaneFirst,
   closeTabFirst,
@@ -28,7 +27,7 @@ const WOKEN_PTY_ID = 'pty-woken'
 const SIBLING_LEAF_ID = '33333333-3333-4333-8333-333333333333'
 
 /** With the switch on, main owns the pane, so main starts every slept-pane wake itself. */
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () => {
+describe('main wakes a slept pane it owns', () => {
   afterEach(() => {
     for (const directory of temporaryDirectories.splice(0)) {
       rmSync(directory, { recursive: true, force: true })
@@ -101,8 +100,8 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () 
     slept.db.close()
   })
 
-  it('tells a phone its open wakes the slept agent when the window is closed', async () => {
-    const slept = await agentSleptPane({}, { keepSleepRow: true })
+  it('tells a phone its open wakes a running slept agent and keeps a done one asleep when the window is closed', async () => {
+    const slept = await agentSleptPane({ state: 'working' }, { keepSleepRow: true })
     recordStarts(slept.runtime)
     slept.runtime.markGraphUnavailable(1)
 
@@ -112,6 +111,14 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () 
         reader: undefined
       })
     ).resolves.toMatchObject({ sleepingAgentWake: 'requested' })
+
+    persistSleepRecord(slept.runtime, { terminalHandle: slept.handle, state: 'done' })
+    await expect(
+      slept.runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, {
+        clientKind: 'mobile',
+        reader: undefined
+      })
+    ).resolves.toMatchObject({ sleepingAgentWake: 'not-applicable' })
     slept.db.close()
   })
 
@@ -124,6 +131,47 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () 
     await expect(handleWake).resolves.toBe(slept.handle)
     await workspaceWake
     expect(starts).toEqual([{ paneKey: PANE_KEY, launchToken: undefined }])
+    slept.db.close()
+  })
+
+  it('starts one process when two attached windows publish and race first-view wakes on the same slept pane', async () => {
+    const slept = await agentSleptPane()
+    slept.runtime.attachWindow(2)
+    await slept.runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 11, paneTitle: 'Win 1' }]
+    })
+    await slept.runtime.syncWindowGraph(2, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-2',
+      mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 22, paneTitle: 'Win 2' }]
+    })
+    const spawned: Record<string, unknown>[] = []
+    let finishSpawn!: () => void
+    ptyControllerOf(slept.runtime).spawn = committingSpawn(slept.runtime, (args) => {
+      spawned.push(args)
+      return new Promise<{ id: string }>((resolve) => {
+        finishSpawn = () => resolve({ id: WOKEN_PTY_ID })
+      })
+    })
+
+    const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
+    const window1Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
+    const window2Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
+    // Wait until the single spawn is dispatched before resolving it so both callers genuinely race.
+    for (let i = 0; i < 20 && spawned.length === 0; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(spawned).toHaveLength(1)
+
+    finishSpawn()
+    const [first, second] = await Promise.all([window1Wake, window2Wake])
+    expect(first).toEqual(expect.objectContaining({ id: WOKEN_PTY_ID }))
+    expect(second).toEqual(expect.objectContaining({ id: WOKEN_PTY_ID }))
+    expect(spawned).toHaveLength(1)
     slept.db.close()
   })
 

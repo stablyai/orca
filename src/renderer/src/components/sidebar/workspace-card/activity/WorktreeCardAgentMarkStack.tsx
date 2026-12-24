@@ -1,16 +1,15 @@
 import React, { useCallback, useMemo } from 'react'
 import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { AgentMarkIcon } from './AgentMarkIcon'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
@@ -249,12 +248,11 @@ function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): Rea
   }
   return (
     <span
-      ref={badge === 'working' ? observeOffscreenAnimation : undefined}
       aria-hidden="true"
       data-agent-mark-badge={badge}
       className={cn(
         'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
-        badge === 'working' && 'bg-agent-working animate-pulse',
+        badge === 'working' && 'bg-agent-working',
         badge === 'needs' && 'bg-agent-question',
         badge === 'failed' && 'bg-destructive'
       )}
@@ -372,12 +370,11 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
               badge === 'monitoring' ? 'gap-0.5' : 'size-3.5'
             )}
           >
-            <AgentTypeIcon
+            <AgentMarkIcon
               agentType={kind}
-              size={12}
+              active={badge !== null}
               className={cn(
-                'size-3 shrink-0 grayscale contrast-125 transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
-                badge === null ? 'opacity-75' : 'opacity-90',
+                'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
                 compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115'
               )}
             />
@@ -402,7 +399,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
           compactRootListExpanded
             ? 'opacity-100'
-            : 'opacity-0 -rotate-90 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
+            : 'hidden -rotate-90 group-hover/agent-stack:block group-focus-visible/agent-stack:block'
         )}
       />
     </Button>

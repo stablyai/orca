@@ -3,7 +3,7 @@ import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-rea
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearIssueView } from '@/store/slices/linear/linear-issue-read-lifecycle'
 
-function linearIssueKey(issue: LinearIssue): string {
+export function linearIssueKey(issue: LinearIssue): string {
   return JSON.stringify([issue.workspaceId, issue.id])
 }
 

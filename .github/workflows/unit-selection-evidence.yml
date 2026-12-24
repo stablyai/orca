@@ -4,8 +4,12 @@ name: Unit selection evidence
 on:
   workflow_call:
     inputs:
+      full_shard_count:
+        description: Match the full matrix used by this PR when rebuilding the plan.
+        type: string
+        default: ''
       rebuild_plan:
-        description: Rebuild shadow selection from the tested source outside the required gate.
+        description: Use the shadow plan or rebuild it if the current attempt has none.
         default: false
         type: boolean
 
@@ -19,20 +23,34 @@ jobs:
     runs-on: ${{ inputs.rebuild_plan && 'ubuntu-24.04' || 'ubuntu-slim' }}
     timeout-minutes: 180
     steps:
+      # Keep the plan outside the workspace until checkout has finished cleaning it.
+      - name: Download shadow unit selection
+        id: shadow-plan
+        if: inputs.rebuild_plan
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: unit-shadow-plan-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-shadow-plan
       - uses: actions/checkout@v6
         with:
           fetch-depth: 2
-          sparse-checkout: ${{ !inputs.rebuild_plan && '/config/scripts/ci/unit-selection/ci-unit-selection-review.mjs' || '' }}
+          sparse-checkout: ${{ (!inputs.rebuild_plan || steps.shadow-plan.outcome == 'success') && '/config/scripts/ci/unit-selection/ci-unit-selection-review.mjs' || '' }}
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - name: Restore shadow unit selection
+        if: steps.shadow-plan.outcome == 'success'
+        run: |
+          mkdir -p ci-shards
+          cp "$RUNNER_TEMP/unit-shadow-plan/unit-selection.json" ci-shards/
       - uses: ./.github/actions/install-node-dependencies
-        if: inputs.rebuild_plan
+        if: inputs.rebuild_plan && steps.shadow-plan.outcome != 'success'
       - name: Rebuild shadow selection
-        if: inputs.rebuild_plan
+        if: inputs.rebuild_plan && steps.shadow-plan.outcome != 'success'
         env:
           ORCA_UNIT_SELECTION_MODE: shadow
           ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '24' }}
+          ORCA_UNIT_FULL_SHARD_COUNT: ${{ inputs.full_shard_count || vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
       - uses: actions/download-artifact@v8
         with:

@@ -1,3 +1,4 @@
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 import type { NativeCopyOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -106,6 +107,28 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
   }
 }
 
+export function attachParamsForRecord(
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location' | 'provider' | 'accountHome'>,
+  input: { clientOperationId: string; expectedRuntimeFence: number }
+): AgentSessionAttachParams {
+  const { sessionId, location, provider, accountHome } = record
+  const params: AgentSessionAttachParams = {
+    envelope: { ...input, sessionId, payloadFingerprint: '' },
+    location,
+    provider,
+    agent: provider,
+    accountHome,
+    runtimeKind: 'native'
+  }
+  const fields = attachFingerprintFields(params)
+  const payloadFingerprint = computeAgentSessionPayloadFingerprint({
+    method: 'agentSession.attach',
+    sessionId,
+    fields
+  })
+  return { ...params, envelope: { ...params.envelope, payloadFingerprint } }
+}
+
 export function admitAttachOrRefuse(
   params: AgentSessionAttachParams
 ): { ok: true; fingerprint: string } | { ok: false; refusal: AgentSessionWireRefusal } {
@@ -192,7 +215,8 @@ function adoptedProviderHandleLink(
   observedAt: number
 ): AgentSessionProviderHandleLink {
   return {
-    linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
+    // The first resume shares this fence and mints its own link id from the agent name.
+    linkId: agentSessionProviderHandleLinkId('adopted', ADOPTED_HANDLE_FENCE, handle.nativeId),
     handle,
     origin: 'adopted',
     mintedAtFence: ADOPTED_HANDLE_FENCE,

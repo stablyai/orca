@@ -71,7 +71,8 @@ export function useStructuredAgentSessionOwnPermissionState(
 }
 
 /** Whether the session's host advertises `capability`. A failed probe stays `unknown` and a remote
- *  host is asked again each time this client regains contact with it. */
+ *  host is asked again each time this client regains contact with it. When `requireCurrentContact`
+ *  is true, remote hosts read the last verified status with 0 probes (cleared only if revoked). */
 export function useStructuredAgentSessionHostCapabilityState(
   target: RuntimeClientTarget | null,
   capability: RuntimeCapability,
@@ -91,7 +92,7 @@ export function useStructuredAgentSessionHostCapabilityState(
   const current = useRuntimeHostStatusViewSelector(
     requireCurrentContact ? environmentId : null,
     (entry): StructuredAgentSessionHostCapabilityState => {
-      const status = entry?.status
+      const status = isRuntimeHostContactRevoked(entry) ? null : lastVerifiedRuntimeStatus(entry)
       return !status
         ? 'unknown'
         : status.capabilities?.includes(capability)

@@ -22,12 +22,13 @@ import {
 } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
 import {
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeClientError } from './types'
+import { RuntimeClientError, RuntimeNeverConnectedError } from './types'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
@@ -46,6 +47,8 @@ export const CLI_CLIENT_CAPABILITIES = [
   BOTS_ITEM_WAITING_CAPABILITY,
   // Prints items' wait_ended events.
   ITEM_WAIT_ENDED_CAPABILITY,
+  // Accepts Discord/Telegram/Lark/iMessage chat origins without crashing.
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
@@ -89,13 +92,10 @@ export async function sendWebSocketRequest<TResult>(
       clientCapabilitiesFor(method),
       undefined,
       undefined
-    )
+    ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
-    if (error instanceof RemoteRuntimeClientError) {
-      throw new RuntimeClientError(error.code, error.message, error.data)
-    }
-    throw error
+    throw cliError(error)
   }
 }
 
@@ -121,14 +121,25 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       clientCapabilitiesFor(method),
       requestSelection,
       undefined
-    )
+    ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
-    if (error instanceof RemoteRuntimeClientError) {
-      throw new RuntimeClientError(error.code, error.message, error.data)
-    }
-    throw error
+    throw cliError(error)
   }
+}
+
+function cliError(error: unknown): unknown {
+  return error instanceof RemoteRuntimeClientError
+    ? new RuntimeClientError(error.code, error.message, error.data)
+    : error
+}
+
+// Only the request's own dial: a staged reply is read on later sockets, after the request ran.
+function rejectFirstDial(error: unknown): never {
+  if (error instanceof RemoteRuntimeClientError && error.pairingStage === 'connect') {
+    throw new RuntimeNeverConnectedError(error.code, error.message, error.data)
+  }
+  throw error
 }
 
 // A host that staged a reply too large for one frame hands it back in parts, one request each.

@@ -37,7 +37,9 @@ it.each([
     activeGroupIdByWorktree: { [WT]: 'g1' }
   })
 
-  expect(useAppStore.getState().dropUnifiedTab('t1', { groupId: 'g3', splitDirection })).toBe(true)
+  const { dropUnifiedTab } = useAppStore.getState()
+  expect(dropUnifiedTab('t1', { worktreeId: 'other', groupId: 'g3' })).toBe(false)
+  expect(dropUnifiedTab('t1', { groupId: 'g3', splitDirection })).toBe(true)
 
   const state = useAppStore.getState()
   const targetGroupId = state.unifiedTabsByWorktree[WT].find((tab) => tab.id === 't1')?.groupId

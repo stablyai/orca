@@ -78,7 +78,7 @@ jobs:
     timeout-minutes: 90
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      JOBS: ${{ inputs.stage_only && 'max' || '' }}
+      JOBS: max
       NODE_OPTIONS: --max-old-space-size=4096
       CHANNEL: ${{ inputs.channel }}
       TAG: ${{ inputs.tag }}
@@ -120,7 +120,19 @@ jobs:
           # the commit graph; reftable avoids case-only refs failing the entire fetch on case-insensitive disks.
           scratch="$RUNNER_TEMP/vet-requested-ref"
           git init -q --bare --ref-format=reftable "$scratch"
-          git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          refs=('+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*')
+          # Hourly builds pin recent main commits. Ad hoc builds usually pin a branch or tag tip.
+          if [[ "$CHANNEL" == hourly ]]; then
+            initial=(--depth=64 --no-tags "$REPO_URL" '+refs/heads/main:refs/heads/main')
+          else
+            initial=(--depth=1 "$REPO_URL" "${refs[@]}")
+          fi
+          if ! git -C "$scratch" fetch -q --filter=tree:0 "${initial[@]}" ||
+             [[ -z "$(git --no-lazy-fetch -C "$scratch" for-each-ref --count=1 --format='%(refname)' --contains "$REQUESTED_SHA" refs/heads refs/tags 2>/dev/null)" ]]; then
+            scratch="$RUNNER_TEMP/vet-requested-history"
+            git init -q --bare --ref-format=reftable "$scratch"
+            git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          fi
           if ! git -C "$scratch" rev-parse --verify --quiet "$REQUESTED_SHA^{commit}" >/dev/null; then
             echo "::error::Commit $REQUESTED_SHA is not in stablyai/orca."
             exit 1
@@ -132,7 +144,6 @@ jobs:
           echo "Vetted $CHANNEL $TAG at $REQUESTED_SHA"
 
       - name: Enable parallel checkout
-        if: inputs.stage_only
         shell: bash
         run: |
           git config --global checkout.workers 0
@@ -157,12 +168,19 @@ jobs:
 
       # Reject old packaging configs that ignore ORCA_WIN_* and would publish to the main repo.
       - name: Resolve the dev-channel packaging identity
+        id: packaging
         shell: bash
         run: |
           set -euo pipefail
           upper="$(printf '%s' "$CHANNEL" | tr '[:lower:]' '[:upper:]')"
           echo "ORCA_WIN_${upper}=1" >>"$GITHUB_ENV"
           echo "ORCA_${upper}_BUILD_VERSION=${VERSION}" >>"$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/heads/main && -f .github/actions/prepare-dev-windows-rust/action.yml ]]; then
+            echo 'cached_rust=true' >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -f .github/actions/prepare-native-runtime/action.yml ]]; then
+            echo 'prepare_native=true' >> "$GITHUB_OUTPUT"
+          fi
           if [[ ! -f config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs ]]; then
             echo "::error::$TAG was built from a commit with no config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs; that commit predates Windows dev builds, so it cannot produce one."
             exit 1
@@ -175,14 +193,35 @@ jobs:
           install: false
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
+
+      - name: Prepare Windows package and sidecar helpers during dependency installation
+        id: cached-rust
+        if: steps.packaging.outputs.cached_rust == 'true'
+        background: true
+        continue-on-error: true
+        uses: ./.github/actions/prepare-dev-windows-rust
+
+      # Older refs prebuild from source. The packaging hooks still validate each helper.
+      - name: Prebuild desktop Rust helpers during dependency installation
+        id: desktop-rust
+        if: steps.packaging.outputs.cached_rust != 'true'
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in windows-cli-launcher windows-agent-hook; do
+            script="config/scripts/native-build/windows/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
@@ -199,21 +238,38 @@ jobs:
             ~\AppData\Local\electron-builder\Cache
           key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-win-
+            electron-builder-win-electron
 
       # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
       - name: Prune stale Electron downloads
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Retry transient Electron CDN 504s during install; keep host-scoped natives for this runner’s only target.
+      # Match the release cut on refs with the Electron preparation action.
       - name: Install dependencies
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile
+          command: pnpm install --frozen-lockfile ${{ steps.packaging.outputs.prepare_native == 'true' && '--ignore-scripts' || '' }}
+
+      - name: Build internal packages
+        if: steps.packaging.outputs.prepare_native == 'true'
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        if: steps.packaging.outputs.prepare_native == 'true'
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'false'
 
       # Build required out/mobile-web from mobile’s React Native/Expo install.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -224,12 +280,20 @@ jobs:
         shell: bash
         run: node config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs --channel="$CHANNEL" --platform=win32
 
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Windows)
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
       - name: Download shared JavaScript
         if: inputs.javascript_source_sha != ''
         uses: actions/download-artifact@v8
         with:
           name: release-javascript
           path: .build/release-javascript
+
+      - wait: [cached-rust, desktop-rust]
 
       - name: Build app
         shell: bash
@@ -283,8 +347,34 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
-      - name: Build Bun AOT runtime asset (Windows)
-        uses: ./.github/actions/build-bun-aot-runtime-asset
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
+      - name: Package Windows artifacts without publishing
+        if: inputs.stage_only
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: node $(if (Test-Path config/scripts/native-build/node-addons/ensure-native-runtime.mjs) { "config/scripts/native-build/node-addons/ensure-native-runtime.mjs" } else { "config/scripts/ensure-native-runtime.mjs" }) --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+        env:
+          ORCA_BUILD_COMMIT: ${{ inputs.ref }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '.build/bun-aot-runtime/orca-runtime-win32-x64.exe' || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
 
       # Mint the one-hour write token after read-only setup/build.
       - name: Mint dev channel repo token
@@ -325,6 +415,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '.build/bun-aot-runtime/orca-runtime-win32-x64.exe' || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           # Allow upload beyond publisher’s 2h release-age guard; slow mac notarization/Windows build can otherwise silently drop every asset.
           EP_GH_IGNORE_TIME: 'true'
 
@@ -360,19 +452,6 @@ jobs:
           if (( ${#assets[@]} > 0 )); then
             gh release upload "$TAG" "${assets[@]}" --repo "stablyai/orca-$CHANNEL" --clobber
           fi
-
-      - name: Package Windows artifacts without publishing
-        if: inputs.stage_only
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 2
-          retry_wait_seconds: 30
-          command: node $(if (Test-Path config/scripts/native-build/node-addons/ensure-native-runtime.mjs) { "config/scripts/native-build/node-addons/ensure-native-runtime.mjs" } else { "config/scripts/ensure-native-runtime.mjs" }) --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
-        env:
-          ORCA_BUILD_COMMIT: ${{ inputs.ref }}
-          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
-          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
 
       - name: Validate staged Windows artifacts
         if: inputs.stage_only

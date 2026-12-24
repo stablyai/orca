@@ -6,8 +6,9 @@ import {
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
-import { antigravityMailEchoDisplayText } from './messages/antigravity-mail-echo-display-text'
+import { antigravityAssistantEchoDisplayText } from './messages/antigravity-task-notice-echo-display-text'
 import { antigravityUserDisplayText } from './messages/antigravity-orca-context-prefix'
+import { withoutCodexAutomationCardBlocks } from './messages/codex-automation-cards'
 import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
 import {
@@ -29,11 +30,15 @@ function toolResult(
   }
 }
 
-export function itemBlocks(item: AgentJournalRenderItem): {
+export function itemBlocks(source: AgentJournalRenderItem): {
   role: NativeChatMessage['role']
   blocks: NativeChatBlock[]
   drawnMarkdown?: string
 } | null {
+  const item = withoutCodexAutomationCardBlocks(source)
+  if (!item) {
+    return null
+  }
   const body = item.body
   if (body.kind === 'message') {
     const browserTitle = codexBrowserCompletionTitle(item)
@@ -50,7 +55,7 @@ export function itemBlocks(item: AgentJournalRenderItem): {
       let text: string | null | undefined
       if (body.role === 'assistant') {
         const heartbeat = codexHeartbeatDisplayText(item)
-        text = heartbeat === undefined ? antigravityMailEchoDisplayText(item) : heartbeat
+        text = heartbeat === undefined ? antigravityAssistantEchoDisplayText(item) : heartbeat
       } else if (body.role === 'user') {
         text = antigravityUserDisplayText(item)
       }

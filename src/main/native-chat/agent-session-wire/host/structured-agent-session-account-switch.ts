@@ -4,7 +4,8 @@ import type { StructuredAgentSessionHost } from './structured-agent-session-host
 type AccountSwitchHost = Pick<
   StructuredAgentSessionHost,
   'loadedSessionIds' | 'sessionAgent' | 'childAccountHome' | 'releaseOffAccount'
->
+> &
+  Partial<Pick<StructuredAgentSessionHost, 'startingSessionIds' | 'agentRunning'>>
 
 /** Account home paths currently held by live chats of `agent`. */
 export function liveProviderAccountHomes(
@@ -39,18 +40,45 @@ export async function releaseIdleChatsOnOtherAccount(
   host: AccountSwitchHost | null,
   agent: string,
   /** False once the selection this switch saved is pending again or replaced: its later run decides. */
-  committed: () => boolean
+  committed: () => boolean,
+  /** Optional home-path filter so reauthentication of one account only releases chats on that home. */
+  matchesHome?: (homePath: string) => boolean
 ): Promise<void> {
   if (!host) {
     return
   }
+  const starting = new Set(host.startingSessionIds?.() ?? [])
+  const sessionIds = [...new Set([...host.loadedSessionIds(), ...starting])]
   await Promise.all(
-    host.loadedSessionIds().map(async (id) => {
-      // Any running child: one whose agent keeps a single home reports no home of its own.
-      if (host.sessionAgent(id) !== agent || !host.childAccountHome(id, true)) {
+    sessionIds.map(async (id) => {
+      // Any running or starting child: one whose agent keeps a single home reports no home of its own.
+      const home = host.childAccountHome(id, true)
+      const running = starting.has(id) || (host.agentRunning?.(id) ?? Boolean(home))
+      if (host.sessionAgent(id) !== agent || !running) {
         return
       }
-      await host.releaseOffAccount(id, committed).catch((error: unknown) => {
+      if (matchesHome) {
+        if (home) {
+          if (!isLegacyAgentSessionAccountHome(home) || !matchesHome(home.path)) {
+            return
+          }
+        } else if (!starting.has(id)) {
+          return
+        }
+      }
+      const releaseCommitted = matchesHome
+        ? () => {
+            if (!committed()) {
+              return false
+            }
+            const currentHome = host.childAccountHome(id, true)
+            return (
+              !currentHome ||
+              (isLegacyAgentSessionAccountHome(currentHome) && matchesHome(currentHome.path))
+            )
+          }
+        : committed
+      await host.releaseOffAccount(id, releaseCommitted).catch((error: unknown) => {
         console.warn('[structured-agent-session] an idle chat kept the previous account:', error)
       })
     })

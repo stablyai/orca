@@ -38,7 +38,8 @@ const confirmedAuthorityCapabilities = new Map<
   string,
   { capabilities: Set<string>; confirmedAt: number }
 >()
-const inFlightCapabilityProbes = new Map<string, Promise<{ capabilities?: string[] }>>()
+type CapabilityStatus = { capabilities?: string[] }
+const inFlightCapabilityProbes = new Map<string, Promise<CapabilityStatus>>()
 
 function capabilityProbeKey(authority: AutomationAuthorityRef & { kind: 'runtime' }): string {
   return `${authority.environmentId}:${authority.pairingRevision}`
@@ -71,7 +72,7 @@ export async function assertAuthorityCapability(
   capability: RuntimeCapability,
   message: string,
   options: { cacheConfirmation?: boolean } = {}
-): Promise<void> {
+): Promise<CapabilityStatus | undefined> {
   if (authority.kind !== 'runtime') {
     return
   }
@@ -98,11 +99,12 @@ export async function assertAuthorityCapability(
   if (!status.capabilities?.includes(capability)) {
     throw new AutomationHostScopeUnsupportedError(message)
   }
+  return status
 }
 
 function startCapabilityProbe(
   authority: AutomationAuthorityRef & { kind: 'runtime' }
-): Promise<{ capabilities?: string[] }> {
+): Promise<CapabilityStatus> {
   automationHostDiagnostics.recordCapabilityProbe({
     authorityKey: automationAuthorityCatalogKey(authority)
   })
@@ -112,7 +114,7 @@ function startCapabilityProbe(
 function sharedCapabilityProbe(
   authority: AutomationAuthorityRef & { kind: 'runtime' },
   key: string
-): Promise<{ capabilities?: string[] }> {
+): Promise<CapabilityStatus> {
   const existing = inFlightCapabilityProbes.get(key)
   if (existing) {
     return existing
@@ -131,8 +133,8 @@ function sharedCapabilityProbe(
 
 export async function assertOwnerFencingSupported(
   authority: AutomationAuthorityRef
-): Promise<void> {
-  await assertAuthorityCapability(
+): Promise<CapabilityStatus | undefined> {
+  return await assertAuthorityCapability(
     authority,
     AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
     AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
@@ -163,9 +165,16 @@ function extraAgentArgsHostUpdateRequired(): string {
 /** Older hosts strip the field and would run without it, so nonempty extras need the capability. */
 export async function assertExtraAgentArgsSupported(
   authority: AutomationAuthorityRef,
-  extraAgentArgs: string | undefined
+  extraAgentArgs: string | undefined,
+  freshStatus?: CapabilityStatus
 ): Promise<void> {
   if (!hasExtraAgentArgs(extraAgentArgs)) {
+    return
+  }
+  if (freshStatus) {
+    if (!freshStatus.capabilities?.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)) {
+      throw new AutomationHostScopeUnsupportedError(extraAgentArgsHostUpdateRequired())
+    }
     return
   }
   await assertAuthorityCapability(
@@ -194,11 +203,12 @@ export async function prepareAutomationLaunchSetup<
   T extends AutomationCreateInput | AutomationUpdateInput
 >(
   authority: AutomationAuthorityRef,
-  input: T
+  input: T,
+  freshStatus?: CapabilityStatus
 ): Promise<Omit<T, 'launchSetupPatch'> & Pick<AutomationCreateInput, 'launchSetupPatch'>> {
   const { launchSetupPatch, ...legacy } = input
   if (launchSetupPatch === undefined) {
-    await assertExtraAgentArgsSupported(authority, input.extraAgentArgs)
+    await assertExtraAgentArgsSupported(authority, input.extraAgentArgs, freshStatus)
     return input
   }
   if (input.extraAgentArgs !== undefined) {
@@ -207,7 +217,8 @@ export async function prepareAutomationLaunchSetup<
   if (authority.kind === 'desktop') {
     return input
   }
-  const status = await sharedCapabilityProbe(authority, capabilityProbeKey(authority))
+  const status =
+    freshStatus ?? (await sharedCapabilityProbe(authority, capabilityProbeKey(authority)))
   const modern =
     launchSetupPatch.sources !== undefined ||
     launchSetupPatch.choices !== undefined ||
@@ -234,6 +245,6 @@ export async function prepareAutomationLaunchSetup<
     launchSetupPatch.arguments?.kind === 'legacy-extras'
       ? launchSetupPatch.arguments.value
       : undefined
-  await assertExtraAgentArgsSupported(authority, extraAgentArgs)
+  await assertExtraAgentArgsSupported(authority, extraAgentArgs, freshStatus)
   return { ...legacy, ...(extraAgentArgs !== undefined ? { extraAgentArgs } : {}) }
 }
