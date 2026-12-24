@@ -166,6 +166,8 @@ export function startOrcadManagedTunnel(
   return managedTunnels.start(environmentId, target, connection, remotePort, checks)
 }
 
+export const captureOrcadManagedTunnelClose = managedTunnels.captureClose
+
 export function closeOrcadManagedTunnel(environmentId: string): Promise<void> {
   return managedTunnels.close(environmentId)
 }

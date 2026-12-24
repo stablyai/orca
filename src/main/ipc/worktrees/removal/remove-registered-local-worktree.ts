@@ -44,8 +44,10 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
-import { assertStoredWorktreeCompanionsClean } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
-import { purgeRemovedLocalWorktree } from './registered-local-worktree-purge'
+import {
+  purgeRemovedLocalWorktree,
+  verifyLocalWorktreeCompanions
+} from './registered-local-worktree-purge'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -68,17 +70,13 @@ export async function removeRegisteredLocalWorktree(
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const { expectedCheckout, force = false } = args
-  await assertStoredWorktreeCompanionsClean(
-    context.store,
-    args.worktreeId,
-    canonicalWorktreePath,
-    args.force,
-    removalHostId
-  )
+  const verifyCompanions = () =>
+    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
+    verifyCompanions,
     force,
     discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
     localOptions: localWorktreeGitOptions,
@@ -178,7 +176,7 @@ export async function removeRegisteredLocalWorktree(
             ...localWorktreeGitOptions,
             ...guard.markerOptions,
             checkoutDeleteSignal,
-            beforeCheckoutDelete: guard.verify
+            beforeCheckoutDelete: prepared.verifyBeforeDelete
           }
           removalResult = preserveBranchHeadFallback(
             await withWorktreeRemoveStageSpan('git_remove', 'local', async () =>
@@ -224,7 +222,7 @@ export async function removeRegisteredLocalWorktree(
             removalResult = recoveredRemovalResult
             registration = await checkReplacedAfterTrash()
           } else if (isOrphanedWorktreeError(error)) {
-            await guard.verify()
+            await prepared.verifyBeforeDelete()
             console.warn(
               `[worktrees] Orphaned worktree detected at ${canonicalWorktreePath}, cleaning up`
             )

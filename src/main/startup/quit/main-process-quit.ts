@@ -27,6 +27,7 @@ import {
   isQuittingForUpdate
 } from '../../updater/updater-service-slot'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
+import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
@@ -150,6 +151,9 @@ function installWillQuitHandler(): void {
     // Prevent exit before awaiting work. Synchronous network-profile writes would block the same thread as their deadline timer (#9447).
     if (!quitTeardownStartGate.tryStart(event)) {
       return
+    }
+    if (process.platform === 'win32') {
+      recordDurableCrashBreadcrumb('main_process_quit_committed')
     }
     fenceMainProcessCloudOnQuit()
     stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
