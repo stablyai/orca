@@ -17,14 +17,17 @@ import {
 } from './thread-folder-catalog'
 
 it('matches unloaded checkout aliases once and refuses ambiguous, archived or private subtrees', async () => {
-  const path = await mkdtemp(join(tmpdir(), 'thread-catalog-'))
+  const path = await realpath(await mkdtemp(join(tmpdir(), 'thread-catalog-')))
   try {
     const checkout = join(path, 'checkout')
     const alias = join(path, 'alias')
     await mkdir(checkout)
     await symlink(checkout, alias, 'junction')
     const row = { path: alias, workspaceId: 'existing' }
-    expect((await resolveThreadFolderEntry([row], checkout))?.workspaceId).toBe('existing')
+    const file = join(path, 'was-a-folder')
+    await writeFile(file, 'file')
+    const stale = { path: join(file, 'checkout'), workspaceId: 'stale' }
+    expect((await resolveThreadFolderEntry([stale, row], checkout))?.workspaceId).toBe('existing')
     await expect(
       resolveThreadFolderEntry([row, { path: checkout, workspaceId: 'alternate' }], checkout)
     ).rejects.toThrow('thread_folder_ambiguous')
@@ -36,6 +39,20 @@ it('matches unloaded checkout aliases once and refuses ambiguous, archived or pr
     ).rejects.toThrow('thread_folder_excluded')
   } finally {
     await rm(path, { force: true, recursive: true })
+  }
+})
+
+it.skipIf(process.platform !== 'linux')('keeps byte-distinct Linux folders separate', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'thread-unicode-')))
+  try {
+    const composed = join(root, 'caf\u00e9')
+    const decomposed = join(root, 'cafe\u0301')
+    await mkdir(composed)
+    await mkdir(decomposed)
+    const row = { path: composed, workspaceId: 'first' }
+    expect(await resolveThreadFolderEntry([row], decomposed)).toBeUndefined()
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 

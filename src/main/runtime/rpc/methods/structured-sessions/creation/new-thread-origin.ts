@@ -1,3 +1,6 @@
+import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { structuredAgentSessionCreateParams } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { randomUUID } from 'node:crypto'
 import type { RpcContext } from '../../../core'
 import type { ThreadOrigin } from '../../../../../../shared/agent-session/lifecycle/thread-location'
@@ -71,4 +74,25 @@ export function reserveNewThread(
     }
   })
   return true
+}
+
+// 空线程迁移必须保留原模型选择，包括从未指定模型的情况。
+export function threadTargetCreateParams(
+  source: Pick<AgentSessionRecord, 'provider' | 'options' | 'permissionMode'>,
+  targetId: string,
+  workspaceId: string,
+  operation: string
+) {
+  return structuredAgentSessionCreateParams({
+    sessionId: targetId,
+    agent: source.provider,
+    worktree: `id:${workspaceId}`,
+    optionsMode: 'replace-model-selection',
+    // 记录将权限单独保存，创建参数则从 options 读取。
+    options: source.permissionMode
+      ? { ...source.options, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: source.permissionMode }
+      : (source.options ?? {}),
+    randomUuid: () => operation.slice(14),
+    now: Number(operation.slice(0, 13))
+  })
 }

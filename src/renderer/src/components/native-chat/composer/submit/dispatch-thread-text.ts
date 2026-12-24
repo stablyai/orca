@@ -44,7 +44,18 @@ export async function dispatchThreadText(
     args[0].runtime === 'local',
     () => dispatch(...args),
     async (_sessionId, submission) => {
-      if (command || !thread) {
+      if (command) {
+        const [transport, text, attachments, skills, intent, onPending] = args
+        return dispatch(
+          transport,
+          text,
+          attachments,
+          skills,
+          { ...intent, commandOnly: true },
+          onPending
+        )
+      }
+      if (!thread) {
         return refusal()
       }
       const [transport, text, attachments = [], skills, intent] = args

@@ -67,12 +67,13 @@ export async function retireThreadHistory(
   const done = committedTransaction(tx)
   const store = tx.objectStore(STORE)
   const prior = await settledRequest(store.get([profile, key]))
-  if (JSON.stringify(prior ?? null) !== expected) {
+  if (JSON.stringify(prior ?? null) === expected) {
+    store.put({ profile, key, retired: true, retiredAt: Date.now(), retiredBy: operation })
+  } else if (!operation || prior?.retired !== true || prior.retiredBy !== operation) {
     await done
-    // 上次历史提交成功后草稿事务可能中断，只承认同一次操作的墓碑。
-    return !!operation && prior?.retired === true && prior.retiredBy === operation
+    return false
   }
-  store.put({ profile, key, retired: true, retiredAt: Date.now(), retiredBy: operation })
+  // 上次提交后窗口可能在通知前退出，同一次操作恢复时也要广播。
   await done
   window.dispatchEvent(new CustomEvent('orca-thread-retired', { detail: { profile, key } }))
   if (typeof BroadcastChannel !== 'undefined') {

@@ -19,7 +19,7 @@ export async function threadAnswer(
     if (!row || row.fingerprint !== fingerprint.slice(5)) {
       return 'rejected'
     }
-    if (row.outcome.status === 'pending') {
+    if (row.outcome.status === 'pending' || row.outcome.status === 'unknown') {
       return 'waiting'
     }
     return row.outcome.status === 'succeeded' && row.outcome.sessionId === id

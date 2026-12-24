@@ -101,11 +101,11 @@ export async function dispatchNativeChatStructuredComposerText(
     | 'onSettled'
     | 'replyCustody'
     | 'targetSelection'
-  > & { interactionModeCommand?: string } = {},
+  > & { interactionModeCommand?: string; commandOnly?: boolean } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
-  const { interactionModeCommand, ...sendIntent } = intent
+  const { interactionModeCommand, commandOnly, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
       agentSessionInteractionCommand('codex', prompt) !== null &&
@@ -117,6 +117,14 @@ export async function dispatchNativeChatStructuredComposerText(
     // Commands already reveal at keypress; messages reveal unless admitted as queued cards.
     if (handled) {
       return { ...command, revealsTranscript: false }
+    }
+  }
+  // 受保护的命令没有申请首发 ID，未处理时不得转成消息。
+  if (commandOnly) {
+    return {
+      accepted: false,
+      error: agentSessionWriteNoticeText(['notDoneCommand']),
+      revealsTranscript: false
     }
   }
   // The composer still owns its draft until admission, so refusal must precede the handoff.

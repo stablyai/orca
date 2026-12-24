@@ -6,7 +6,8 @@ import {
 import { localGitRuntimeDistro } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
-import { normalizeRuntimePathForComparison as normalized } from '../../../shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { wslMappedDriveDistroForPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -41,6 +42,10 @@ type Entry = {
   privateRoot?: boolean
   checkout?: boolean
 }
+// Linux 上规范等价的 Unicode 名称可以指向不同目录。
+function normalized(path: string) {
+  return normalizeRuntimePathForLocalPlatform(path, process.platform)
+}
 // UNC 与映射到 WSL 的盘符不能当作本机普通项目注册。
 export function localThreadPath(path: string) {
   return isAbsolute(path) && !parseWslUncPath(path) && !wslMappedDriveDistroForPath(path)
@@ -55,7 +60,7 @@ export async function resolveThreadFolderEntry(rows: Entry[], real: string) {
           return
         }
         const root = await realpath(row.path).catch((error: unknown) => {
-          if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          if (isDefinitiveAbsence(error)) {
             return row.path
           }
           throw error

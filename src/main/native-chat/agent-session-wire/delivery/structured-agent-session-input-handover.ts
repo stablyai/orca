@@ -65,7 +65,7 @@ export async function beginStructuredAgentSessionInputHandover(
       session,
       binding,
       next,
-      disposed: isDisposed(),
+      isDisposed,
       signal
     })
   try {

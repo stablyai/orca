@@ -1,3 +1,4 @@
+import type { AgentSessionOperationRow } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { expect, it } from 'vitest'
 import { threadAnswer } from './thread-answer'
 import {
@@ -9,14 +10,14 @@ import {
 it('follows consumedAs across long queues, withdrawal, edited batches and goal replay', async () => {
   let state = 'queued'
   let fingerprint = 'edited'
-  const receipt = {
+  const receipt: AgentSessionOperationRow = {
     callerKey: 'desktop-renderer',
     operationId: 'goal',
     fingerprint: 'body',
     operationTimestamp: 0,
     recordedAt: 0,
     expiresAt: 1,
-    outcome: { status: 'succeeded' as const, sessionId: 'thread-id' }
+    outcome: { status: 'unknown' }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only keyed reads of an existing queue card and its terminal submission are reachable.
   const journal = {
@@ -62,6 +63,8 @@ it('follows consumedAs across long queues, withdrawal, edited batches and goal r
   expect(await answer()).toBe('changed')
   fingerprint = 'body'
   expect(await answer()).toBe('accepted')
+  expect(await answer('goal', 'goal:body')).toBe('waiting')
+  receipt.outcome = { status: 'succeeded', sessionId: 'thread-id' }
   expect(await answer('goal', 'goal:body')).toBe('accepted')
   expect(await answer('other', 'goal:body')).toBe('rejected')
   expect(await answer('goal', 'goal:changed')).toBe('rejected')

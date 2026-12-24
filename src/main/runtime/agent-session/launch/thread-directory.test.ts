@@ -1,5 +1,9 @@
+import { assertStructuredAgentSessionInputReady } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-readiness'
 import { invalidateThreadDirectory } from './thread-directory-generation'
-import { verifySealedDirectory } from './agent-session-launch-directory'
+import {
+  resolveAgentSessionLaunchDirectory,
+  verifySealedDirectory
+} from './agent-session-launch-directory'
 import { admitStructuredAgentSessionSend } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-admission'
 import { mkdtemp, rename, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -85,17 +89,59 @@ it('blocks delivery and active goals while switching and after the directory at 
   }
   context.deps.resolveWorkspacePath = async () => current
   current = root
-  await expect(verifySealedDirectory(record, record, deps, path)).rejects.toThrow()
+  await expect(verifySealedDirectory(record, record, deps, path)).rejects.toMatchObject({
+    refusal: { code: 'execution_owner_reconciling' }
+  })
   await expect(send()).rejects.toThrow('execution_owner_reconciling')
   await expect(goal()).rejects.toThrow('execution_owner_reconciling')
   current = path
   await rename(path, join(root, 'old'))
+  await expect(resolveAgentSessionLaunchDirectory(deps, record)).rejects.toMatchObject({
+    reason: 'launchFolderMissing'
+  })
   await mkdir(path)
   seal.resolve()
-  await expect(launch).rejects.toThrow()
+  await expect(launch).rejects.toMatchObject({ refusal: { code: 'execution_owner_reconciling' } })
   await expect(send()).rejects.toThrow('execution_owner_reconciling')
   await expect(assertThreadDirectory(record, async () => current)).rejects.toThrow(
     'execution_owner_reconciling'
   )
   await expect(goal()).rejects.toThrow('execution_owner_reconciling')
+})
+
+it('rejects a handover cancelled while the selected directory is resolving', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'thread-cancel-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const record = agentSessionRecordFixture({
+    sessionId: 'cancel-input',
+    threadDirectory: await identifyThreadDirectory(root)
+  })
+  const { sessionId } = record
+  const binding = { phase: 'ready' }
+  const session = { child: binding, journal: {} }
+  const controller = new AbortController()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new user input needs no queue, replay or provider process.
+  const input = {
+    binding,
+    session,
+    sessionId,
+    signal: controller.signal,
+    isDisposed: () => false,
+    next: { origin: 'client', clientMessageId: 'first' },
+    deps: {
+      currentWork: async () => null,
+      stopping: async () => false,
+      sessions: new Map([[sessionId, session]]),
+      failureTextContext: async () => ({}),
+      record: () => record,
+      resolveWorkspacePath: async () => {
+        controller.abort()
+        return root
+      }
+    }
+  } as unknown as Parameters<typeof assertStructuredAgentSessionInputReady>[0]
+  await expect(assertStructuredAgentSessionInputReady(input)).rejects.toMatchObject({
+    outcome: { state: 'rejected', rejection: { neverReachedAgent: true } }
+  })
+  expect(controller.signal.aborted).toBe(true)
 })

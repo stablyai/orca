@@ -112,10 +112,10 @@ export async function assertStructuredAgentSessionInputReady(input: {
   session: StructuredAgentSessionHostSession
   binding: StructuredAgentSessionProviderChild
   next: AgentJournalSubmission & { liveTurnId?: string }
-  disposed: boolean
+  isDisposed: () => boolean
   signal?: AbortSignal
 }): Promise<void> {
-  const { deps, sessionId, session, binding, next, disposed, signal } = input
+  const { deps, sessionId, session, binding, next, isDisposed, signal } = input
   const work = await deps.currentWork(sessionId)
   if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
     refuseLiveInput()
@@ -126,7 +126,7 @@ export async function assertStructuredAgentSessionInputReady(input: {
     const current = deps.sessions.get(sessionId) === session && session.child === binding
     if (
       signal?.aborted ||
-      disposed ||
+      isDisposed() ||
       deps.sessions.get(sessionId) !== session ||
       !structuredAgentSessionChildAcceptsInput({
         child: binding,
@@ -203,5 +203,12 @@ export async function assertStructuredAgentSessionInputReady(input: {
         { surface: 'rejection' }
       )
     })
+  }
+  if (record?.threadDirectory) {
+    // 目录解析期间可能取消交接、移交会话或关闭子进程。
+    await assertChildReady(await deps.stopping(sessionId))
+    if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+      refuseLiveInput()
+    }
   }
 }

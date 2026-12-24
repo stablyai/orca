@@ -47,10 +47,16 @@ export async function resolveAgentSessionLaunchDirectory(
   record: AgentSessionRecord
 ): Promise<string> {
   if (record.threadDirectory) {
-    await assertThreadDirectory(record, deps.resolveWorkspacePath).catch(() => {
-      throw agentSessionLaunchFolderMissing(record.threadDirectory!.path)
-    })
-    return record.threadDirectory.path
+    const { path } = record.threadDirectory
+    try {
+      await assertThreadDirectory(record, deps.resolveWorkspacePath)
+    } catch (error) {
+      if (!(await isDirectory(path))) {
+        throw agentSessionLaunchFolderMissing(path)
+      }
+      throw error
+    }
+    return path
   }
   const pinned = agentSessionPinnedLaunchDirectory(record)
   if (pinned !== undefined) {

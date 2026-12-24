@@ -1,3 +1,4 @@
+import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -14,11 +15,25 @@ import { withIndependentNativeChatComposerDraft } from './native-chat-composer-d
 export function offerThreadConflicts(
   thread: NonNullable<NativeChatComposerDraftStorage['thread']>
 ) {
-  const offer = (id: string, raw: unknown, done: () => unknown) => {
+  // 同一版本可能同时留在卸载日志和已提交的冲突库。取回成功后才一起确认。
+  const copies = new Map<string, (() => unknown)[]>()
+  const offer = (scope: string, raw: unknown, done: () => unknown) => {
     const draft = parseStoredNativeChatComposerDraft(raw)
     if (!draft) {
       return
     }
+    const id = structuredAgentSessionPayloadFingerprint({
+      method: 'draft-conflict',
+      sessionId: scope,
+      fields: { draft }
+    })
+    const existing = copies.get(id)
+    if (existing) {
+      existing.push(done)
+      return
+    }
+    const actions = [done]
+    copies.set(id, actions)
     const text = [
       draft.text,
       ...draft.images.map((image) => image.path || image.unavailableName),
@@ -42,15 +57,15 @@ export function offerThreadConflicts(
           onClick: () => {
             void navigator.clipboard
               .writeText(text)
-              .then(done)
-              .catch(() => offer(id, raw, done))
+              .then(() => Promise.all(actions.map((acknowledge) => acknowledge())))
+              .catch(() => offerThreadConflicts(thread))
           }
         }
       }
     )
   }
   for (const [id, { scope, draft }] of thread.conflicts) {
-    offer(id, draft, () => thread.dismiss(scope, id))
+    offer(scope, draft, () => thread.dismiss(scope, id))
   }
   for (const entry of snapshotNativeChatComposerDraftJournal()) {
     if (
@@ -67,8 +82,6 @@ export function offerThreadConflicts(
             ...withIndependentNativeChatComposerDraft({ text: '', images: [] }, entry.addition),
             savedAt: entry.at
           }
-    offer(JSON.stringify([entry.run, entry.scopeKey, entry.at]), value, () =>
-      acknowledgeThreadConflict(entry)
-    )
+    offer(entry.scopeKey, value, () => acknowledgeThreadConflict(entry))
   }
 }

@@ -170,10 +170,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
         },
         async () => {
           const selection = await this.deps.captureSelection(sessionId, journal)
+          await validate()
           if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
             throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
           }
-          await validate()
           return selection
         },
         (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',

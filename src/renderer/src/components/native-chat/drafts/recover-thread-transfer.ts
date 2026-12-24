@@ -12,10 +12,21 @@ import {
   load,
   hasLocalChange,
   installNativeChatDraftRecord,
+  reconcileRestoredImageChecks,
+  records,
   notifyScope
 } from './native-chat-composer-draft-memory'
 import { snapshotNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
 import type { NativeChatComposerDraftStorage } from './native-chat-composer-draft-storage'
+
+// 恢复引入的新附件需要重新验证，已完成的检查无需重做。
+function installRecoveredDraft(
+  scope: string,
+  draft: ReturnType<typeof parseStoredNativeChatComposerDraft>
+) {
+  reconcileRestoredImageChecks(scope, draft?.images ?? [], records.get(scope)?.images ?? [])
+  installNativeChatDraftRecord(scope, draft ?? undefined)
+}
 
 const retrying = new Map<string, ReturnType<typeof setTimeout>>()
 // 只有连接状态未知时需要重试。Web Lock 自身负责等待原窗口退出。
@@ -62,11 +73,9 @@ export function recoverThreadTransfers(storage: NativeChatComposerDraftStorage) 
       await thread.transfer(retire ? 'retire' : 'release', current, (key) => !hasLocalChange(key))
       for (const [index, key] of [from, to].entries()) {
         if (!hasLocalChange(key)) {
-          installNativeChatDraftRecord(
+          installRecoveredDraft(
             key,
-            retire && key === from
-              ? undefined
-              : (parseStoredNativeChatComposerDraft(values[index]) ?? undefined)
+            retire && key === from ? null : parseStoredNativeChatComposerDraft(values[index])
           )
         }
         notifyScope(key)
@@ -111,7 +120,7 @@ export function isolateTransfers(
     available.delete(scope)
     const draft = parseStoredNativeChatComposerDraft(value)
     if (draft && !load.editedBeforeLoad.has(scope)) {
-      installNativeChatDraftRecord(scope, draft)
+      installRecoveredDraft(scope, draft)
       notifyScope(scope)
     }
   }

@@ -2,7 +2,7 @@ import { captureThreadAdmission } from '../../../../agent-session/launch/thread-
 import { threadAnswer, empty } from './thread-answer'
 import { threadWindowMatches, holdThreadWindow } from './thread-window-matches'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
-import { desktop, reserveNewThread } from './new-thread-origin'
+import { desktop, reserveNewThread, threadTargetCreateParams } from './new-thread-origin'
 import { isDeepStrictEqual } from 'node:util'
 import type { RpcContext } from '../../../core'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -13,7 +13,6 @@ import {
   type UnsentThreadResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/unsent-thread-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { structuredAgentSessionCreateParams } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   captureStructuredSessionSurface,
   finishCapturedTabRetirement,
@@ -165,14 +164,7 @@ export async function handleUnsentThread(
     reserveThreadSwitch(id, operation)
     try {
       reserveThreadSwitch(targetId, operation)
-      const args = structuredAgentSessionCreateParams({
-        sessionId: targetId,
-        agent: source.provider,
-        worktree: `id:${p.workspaceId}`,
-        options: source.options,
-        randomUuid: () => operation.slice(14),
-        now: Number(operation.slice(0, 13))
-      })
+      const args = threadTargetCreateParams(source, targetId, p.workspaceId, operation)
       const caller = structuredCallerFor(ctx)
       const prepared = await prepareStructuredAgentSessionCreateForWorktree({
         ...args,
@@ -182,6 +174,8 @@ export async function handleUnsentThread(
         seedSource: 'chat',
         atRest: true
       })
+      // 准入后按已校验的原选项创建，连未选择权限的状态也不继承后来的默认值。
+      prepared.attachParams.options = args.options
       const { location, accountHome } = prepared.attachParams
       const cwd = await host.deps.resolveWorkspacePath?.(p.workspaceId)
       if (

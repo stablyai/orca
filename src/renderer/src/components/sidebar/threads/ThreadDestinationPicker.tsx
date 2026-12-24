@@ -322,17 +322,17 @@ export function ThreadDestinationList({
             )
           })}
         </CommandGroup>
+        {chooseFolder && (
+          <CommandItem
+            forceMount
+            value="choose-folder"
+            onSelect={() => chooseFolder(destinations.map((item) => item.workspace))}
+          >
+            <Folder className="size-4" />
+            {t('threads.otherFolder', 'Choose another folder…')}
+          </CommandItem>
+        )}
       </CommandList>
-      {chooseFolder && (
-        <CommandItem
-          forceMount
-          value="choose-folder"
-          onSelect={() => chooseFolder(destinations.map((item) => item.workspace))}
-        >
-          <Folder className="size-4" />
-          {t('threads.otherFolder', 'Choose another folder…')}
-        </CommandItem>
-      )}
     </Command>
   )
 }

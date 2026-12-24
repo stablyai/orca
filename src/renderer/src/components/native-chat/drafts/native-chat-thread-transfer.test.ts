@@ -4,7 +4,8 @@ import { withThreadSend } from './thread-first-send'
 import { markThreadTarget } from './thread-send-transactions'
 import { installNativeChatDraftRecord } from './native-chat-composer-draft-memory'
 import { threadDestinationDirectory, threadDestinationPosition } from './thread-draft-receipts'
-import { it, expect, afterEach } from 'vitest'
+import { it, expect, afterEach, vi } from 'vitest'
+import { verifyRestoredNativeChatComposerDraftImages } from './native-chat-composer-draft-image-check'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
@@ -61,6 +62,15 @@ it('isolates a copied draft before journal replay and blocks a legacy move befor
   expect(getNativeChatStagedFilePaths(from)).toEqual(['/local/file.png'])
   expect(getNativeChatStagedFilePaths(to)).toEqual([])
   expect(localStorage.getItem('orca:nativeChatComposerDraftJournal:v1')).toBe(journal)
+  vi.stubGlobal('api', { fs: { pathExists: async () => false } })
+  try {
+    await verifyRestoredNativeChatComposerDraftImages(to)
+    expect(readNativeChatComposerDraft(to).images).toEqual([
+      { id: 'file', path: '', unavailableName: 'file.png' }
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 it('never replays an unloaded stale edit across a guard revision or tombstone', () => {
   const thread = threadDraftTransactions(async () => {
