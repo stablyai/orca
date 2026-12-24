@@ -1,20 +1,16 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 
 type Listener = () => void
 
-let currentNow = Date.now()
 let timer: ReturnType<typeof setInterval> | null = null
 let stopVisibilityWatcher: (() => void) | null = null
-const listeners = new Map<Listener, number>()
+const listeners = new Set<(now: number) => void>()
 
 function publishTick(): void {
-  currentNow = Date.now()
-  for (const [listener, expiresAt] of listeners) {
-    if (currentNow >= expiresAt) {
-      listeners.delete(listener)
-    }
-    listener()
+  const now = Date.now()
+  for (const listener of listeners) {
+    listener(now)
   }
   if (listeners.size === 0) {
     stopClock()
@@ -66,26 +62,38 @@ function stopClock(): void {
   stopVisibilityWatcher = null
 }
 
-function subscribePromptCacheCountdownClock(listener: Listener, expiresAt: number): () => void {
-  currentNow = Date.now()
-  if (currentNow >= expiresAt) {
-    return () => {}
-  }
-  listeners.set(listener, expiresAt)
-  startClock()
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0) {
-      stopClock()
+function createCountdown(expiresAt: number) {
+  let remainingMs = Math.max(0, expiresAt - Date.now())
+  const read = () => remainingMs
+
+  function subscribe(listener: Listener): () => void {
+    function tick(now: number): void {
+      remainingMs = Math.max(0, expiresAt - now)
+      if (remainingMs === 0) {
+        listeners.delete(tick)
+      }
+      listener()
+    }
+
+    if (remainingMs > 0) {
+      remainingMs = Math.max(0, expiresAt - Date.now())
+    }
+    if (remainingMs > 0) {
+      listeners.add(tick)
+      startClock()
+    }
+    return () => {
+      listeners.delete(tick)
+      if (listeners.size === 0) {
+        stopClock()
+      }
     }
   }
+
+  return { read, subscribe }
 }
 
 export function usePromptCacheRemainingMs(expiresAt: number): number {
-  const subscribe = useCallback(
-    (listener: Listener) => subscribePromptCacheCountdownClock(listener, expiresAt),
-    [expiresAt]
-  )
-  const read = () => Math.max(0, expiresAt - currentNow)
+  const { read, subscribe } = useMemo(() => createCountdown(expiresAt), [expiresAt])
   return useSyncExternalStore(subscribe, read, read)
 }
