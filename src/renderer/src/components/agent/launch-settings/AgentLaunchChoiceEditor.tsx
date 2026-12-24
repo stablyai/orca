@@ -25,9 +25,11 @@ export function AgentLaunchChoiceEditor({
   permissionControlRef,
   save,
   catalogTarget,
-  showArguments = true
+  showArguments = true,
+  argsDisabled = false
 }: {
   showArguments?: boolean
+  argsDisabled?: boolean
   /** The host whose models this editor lists; null keeps the release's seed models. */
   catalogTarget: RuntimeClientTarget | null
   agent: TuiAgent
@@ -109,7 +111,7 @@ export function AgentLaunchChoiceEditor({
         <AgentChoiceFields
           agent={agent}
           value={choices}
-          disabled={pending}
+          disabled={pending || argsDisabled}
           layout="rows"
           liveCatalog={liveCatalog}
           usesSeedModels={usesSeedModels}
@@ -123,7 +125,7 @@ export function AgentLaunchChoiceEditor({
               agentId={agent}
               label={label}
               layout="row"
-              disabled={pending}
+              disabled={pending || argsDisabled}
               onOpenChange={onOpenChange}
               permission={{
                 ...permission,
@@ -137,7 +139,7 @@ export function AgentLaunchChoiceEditor({
         <AgentDefaultArgsInput
           defaultArgs=""
           argsOverride={text}
-          disabled={pending}
+          disabled={pending || argsDisabled}
           onDraftChange={setDraft}
           containsFocus={(target) =>
             menu.current.open ||
