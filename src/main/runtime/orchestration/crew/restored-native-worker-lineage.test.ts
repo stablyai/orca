@@ -59,6 +59,7 @@ it('restores completed visible chat lineage without stale attention or changing 
     expect(fixture.projection.getForPaneKey(pane)).toEqual(context)
     expect(fixture.build().agents.find((row) => row.paneKey === pane)).toMatchObject({
       parentPaneKey: canonicalChatRow(LINEAGE_PARENT),
+      restoredParent: true,
       state: 'working',
       prompt: 'Implement work'
     })

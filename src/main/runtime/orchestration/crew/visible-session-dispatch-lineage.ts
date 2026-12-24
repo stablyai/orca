@@ -1,3 +1,4 @@
+import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'
@@ -10,6 +11,7 @@ type Snapshot = {
   visibility: number
   lineage: object
   contexts: Contexts | undefined
+  terminals: Map<string, DispatchContextRow>
 }
 
 // The projection view belongs to one connection and its memoized presentation index.
@@ -34,7 +36,7 @@ export function restoredSessionContexts(
     previous.visibility === visibility &&
     previous.lineage === lineage
   ) {
-    return previous.contexts
+    return withTerminalParents(previous.contexts, previous.terminals, project)
   }
 
   const ids = new Set(records.listVisibleSessionIds().filter((id) => records.getRecord(id)))
@@ -54,23 +56,55 @@ export function restoredSessionContexts(
     }
   }
   let contexts: Contexts | undefined
+  const terminals = new Map<string, DispatchContextRow>()
   for (const [pane, row] of latest) {
     const display = project(row, pane)
-    if (!display.parentPaneKey || display.parentPaneKey === pane) {
+    if (!display.parentPaneKey || !chatPaneKeySessionId(display.parentPaneKey)) {
+      terminals.set(pane, row)
+      continue
+    }
+    if (display.parentPaneKey === pane) {
       continue
     }
     contexts ??= {}
-    contexts[pane] = {
-      taskId: display.taskId,
-      dispatchId: display.dispatchId,
-      dispatchStatus: row.status,
-      restoredParentPaneKey: display.parentPaneKey,
-      ...(display.taskTitle ? { taskTitle: display.taskTitle } : {}),
-      ...(display.displayName ? { displayName: display.displayName } : {})
-    }
+    contexts[pane] = nestingOnly(display, row, display.parentPaneKey)
   }
   if (visibility !== undefined && lineage) {
-    snapshots.set(db, { generation, visibility, lineage, contexts })
+    snapshots.set(db, { generation, visibility, lineage, contexts, terminals })
   }
-  return contexts
+  return withTerminalParents(contexts, terminals, project)
+}
+
+// A terminal may rebind independently of the dispatch or conversation store revisions.
+function withTerminalParents(
+  contexts: Contexts | undefined,
+  terminals: ReadonlyMap<string, DispatchContextRow>,
+  project: (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext
+): Contexts | undefined {
+  if (!terminals.size) {
+    return contexts
+  }
+  const result = { ...contexts }
+  for (const [pane, row] of terminals) {
+    const display = project(row, pane)
+    if (display.parentPaneKey && display.parentPaneKey !== pane) {
+      result[pane] = nestingOnly(display, row, display.parentPaneKey)
+    }
+  }
+  return Object.keys(result).length ? result : undefined
+}
+
+function nestingOnly(
+  display: AgentStatusOrchestrationContext,
+  row: DispatchContextRow,
+  parent: string
+): AgentStatusOrchestrationContext {
+  return {
+    taskId: display.taskId,
+    dispatchId: display.dispatchId,
+    dispatchStatus: row.status,
+    restoredParentPaneKey: parent,
+    ...(display.taskTitle ? { taskTitle: display.taskTitle } : {}),
+    ...(display.displayName ? { displayName: display.displayName } : {})
+  }
 }

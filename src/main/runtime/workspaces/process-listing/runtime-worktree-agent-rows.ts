@@ -154,6 +154,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(address ? { address } : {}),
       ...(source.orcaSessionId ? { orcaSessionId: source.orcaSessionId } : {}),
       parentPaneKey,
+      ...(!orchestration?.parentPaneKey && orchestration?.restoredParentPaneKey
+        ? { restoredParent: true as const }
+        : {}),
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),
       agentType: source.agentType,
