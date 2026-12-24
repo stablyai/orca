@@ -555,6 +555,34 @@ describe("a workflow agent's command", () => {
     expect(see(ended('bash-1'))).toEqual([])
   })
 
+  it('shows after its workflow ends with no roster, or after its own start is replayed', () => {
+    const second = { ...workflowStarted, task_id: 'run-2', tool_use_id: 'toolu_run_2' }
+    const ended = {
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'run-1',
+      status: 'completed'
+    }
+    for (const [frames, stoppable] of [
+      [[workflowStarted, memberStarted, movedToBackground, ended], ['bash-1']],
+      [
+        [workflowStarted, memberStarted, movedToBackground, second, memberStarted, ended],
+        ['bash-1', 'run-2']
+      ]
+    ] as const) {
+      const decoder = new ClaudeChildWorkDecoder()
+      const tracker = new ClaudeBackgroundTaskTracker(undefined, (id) =>
+        decoder.workflowMembers.has(id)
+      )
+      for (const frame of frames) {
+        decoder.observe(frame)
+        tracker.observe(frame)
+      }
+      expect(tracker.stoppableTaskIds.toSorted()).toEqual(stoppable)
+      expect(decoder.live.get('bash-1')).toMatchObject({ backgrounded: true })
+    }
+  })
+
   it('stays gone when it ends before its workflow', () => {
     const decoder = new ClaudeChildWorkDecoder()
     const tracker = new ClaudeBackgroundTaskTracker(undefined, (id) =>

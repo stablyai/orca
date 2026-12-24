@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { AgentSessionWorkflowAgentTranscript } from '../../../shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { isAgentChildWorkWorkflowAgentId } from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
@@ -20,6 +21,16 @@ const MISSING = { status: 'missing' } as const
 /** Where each opened agent's file was found, so a live view does not search again on every read. */
 const found = new BoundedMap<string, string>({ maxEntries: 128 })
 
+/** A file that is not there is an answer; any other failure is the caller's to retry. */
+function absent<T>(value: T): (error: unknown) => T {
+  return (error) => {
+    if (isDefinitiveAbsence(error)) {
+      return value
+    }
+    throw error
+  }
+}
+
 type ClaudeConversation = Pick<
   AgentSessionConversationView,
   'sessionId' | 'providerHandleChain' | 'launchDirectory' | 'location'
@@ -35,13 +46,13 @@ export async function findClaudeWorkflowAgentTranscript(
     return null
   }
   const runs = join(subagentTranscriptsDirFor(sessionFilePath), 'workflows')
-  const entries = await wslGatedReaddir(runs, 'exact', signal).catch(() => [])
+  const entries = await wslGatedReaddir(runs, 'exact', signal).catch(absent([]))
   for (const run of entries) {
     if (!run.isDirectory()) {
       continue
     }
     const name = `agent-${agentId}.jsonl`
-    const files = await wslGatedReaddir(join(runs, run.name), 'exact', signal).catch(() => [])
+    const files = await wslGatedReaddir(join(runs, run.name), 'exact', signal).catch(absent([]))
     // A link's own type is neither, so one never leads out of the run.
     if (files.some((file) => file.name === name && file.isFile())) {
       return join(runs, run.name, name)
@@ -88,7 +99,7 @@ export async function readClaudeWorkflowAgentTranscript(
   if (!path) {
     return MISSING
   }
-  const file = await wslGatedStat(path, 'exact', signal).catch(() => null)
+  const file = await wslGatedStat(path, 'exact', signal).catch(absent(null))
   const decode = nativeChatLineDecoderForAgent('claude')
   if (!file || !decode) {
     found.delete(key)

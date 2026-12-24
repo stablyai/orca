@@ -13,8 +13,8 @@ import {
 export class ClaudeWorkflowMemberTasks {
   private readonly workflows = new Set<string>()
   private readonly ended = new Set<string>()
-  /** Each member, with the workflows that were open when it started. */
-  private readonly members = new Map<string, Set<string>>()
+  /** Each member's launch, with the workflows that were open when it started. */
+  private readonly members = new Map<string, { call: string | undefined; owners: Set<string> }>()
 
   /** Members Claude has backgrounded, to show if they outlive their workflow. */
   private readonly backgrounded = new Set<string>()
@@ -34,14 +34,18 @@ export class ClaudeWorkflowMemberTasks {
       return []
     }
     if (message.subtype === 'task_started') {
-      // A new start says again whose it is.
-      this.release(id)
       if (classifyClaudeBackgroundTaskKind(message.task_type) === 'workflow') {
         this.ended.delete(id)
         this.workflows.add(id)
         return []
       }
       const call = taskAliasId(message.tool_use_id)
+      const known = this.members.get(id)
+      // A replayed start changes nothing; a new launch says again whose it is.
+      if (known && known.call === call) {
+        return []
+      }
+      this.release(id)
       if (
         this.workflows.size > 0 &&
         message.owned_by_subagent === true &&
@@ -49,7 +53,7 @@ export class ClaudeWorkflowMemberTasks {
         !taskAliasId(message.parent_task_id) &&
         !(call && ownerOf?.(call))
       ) {
-        this.members.set(id, new Set(this.workflows))
+        this.members.set(id, { call, owners: new Set(this.workflows) })
       }
       return []
     }
@@ -67,7 +71,7 @@ export class ClaudeWorkflowMemberTasks {
     }
     const outlived: [string, T][] = []
     // What outlives every workflow it could belong to has no row to stand for it, so it shows again.
-    for (const [member, owners] of this.members) {
+    for (const [member, { owners }] of this.members) {
       owners.delete(id)
       if (owners.size === 0) {
         const task = this.backgrounded.has(member) ? live.get(member) : undefined
