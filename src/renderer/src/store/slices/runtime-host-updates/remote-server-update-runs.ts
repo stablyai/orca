@@ -9,6 +9,7 @@ import {
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 import {
@@ -227,7 +228,7 @@ export function createRemoteServerUpdateRuns(
             next = {
               ...own,
               phase: 'offline',
-              error: error instanceof Error ? error.message : String(error)
+              error: errorMessage(error)
             }
           }
           replaceOwnEntry(get, set, own, next)

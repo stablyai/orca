@@ -563,6 +563,90 @@ describe('hang watchdog marker-before-spawn ordering, retry, and duration', () =
     }
   })
 
+  it.each(['idle', 'in flight'])(
+    'saves a recovery at once during write backoff (failing write %s) while tick stamps keep backing off',
+    async (failingWrite) => {
+      vi.useFakeTimers({
+        toFake: [
+          'setTimeout',
+          'clearTimeout',
+          'setInterval',
+          'clearInterval',
+          'Date',
+          'performance'
+        ]
+      })
+      const start = 6_000_000
+      vi.setSystemTime(start)
+      const markerPath = tempMarkerPath()
+      const { port, send } = createFakePort()
+      const attempts: number[] = []
+      let diskFails = false
+      let heldFailure: PromiseWithResolvers<void> | null = null
+      runWatchdog(
+        { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+        port,
+        {
+          renameFile: async (from, to) => {
+            attempts.push((Date.now() - start) / 1_000)
+            if (diskFails) {
+              await heldFailure?.promise
+              throw new Error('simulated EIO')
+            }
+            await rename(from, to)
+          },
+          captures: { capture: () => {}, shutdown: () => {} },
+          readCompletedContext: async () => null,
+          collectMachineSnapshot: () => new Promise<never>(() => {})
+        }
+      )
+      const store = stores.at(-1)
+      // vi.waitFor would advance the fake clock; setImmediate is real here.
+      const attemptCount = async (target: number): Promise<void> => {
+        while (attempts.length < target) {
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+      }
+      const stored = () =>
+        asHangObservations(hangMarker.readAvailableHangDetectionMarker(markerPath))?.observations ??
+        []
+
+      try {
+        await vi.advanceTimersByTimeAsync(10_000)
+        await attemptCount(2)
+        await store?.waitSettled(5_000)
+        expect(findUnrecoveredStall(stored())).not.toBeNull()
+
+        diskFails = true
+        attempts.length = 0
+        for (let tick = 0; tick < 4; tick += 1) {
+          await vi.advanceTimersByTimeAsync(5_000)
+          await store?.waitSettled(5_000)
+        }
+        expect(attempts).toEqual([15, 20])
+
+        if (failingWrite === 'in flight') {
+          heldFailure = Promise.withResolvers<void>()
+          await vi.advanceTimersByTimeAsync(5_000)
+          await attemptCount(3)
+          send({ type: 'heartbeat' })
+          diskFails = false
+          heldFailure.resolve()
+        } else {
+          diskFails = false
+          send({ type: 'heartbeat' })
+        }
+        await store?.waitSettled(5_000)
+
+        expect(stored()[0]?.selfRecovered).toBe(true)
+        expect(findUnrecoveredStall(stored())).toBeNull()
+      } finally {
+        heldFailure?.resolve()
+        send({ type: 'shutdown' })
+      }
+    }
+  )
+
   it('captures in-process loadavg/memory and skips macOS sysctl/vm_stat spawns when aborted', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     const controller = new AbortController()

@@ -7,8 +7,8 @@ import { parseMobileWebShellLoadState } from '../../modules/orca-mobile-web-shel
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
-import { botLinkUpdateNeededLine } from '../bots/bot-link-copy'
-import { botLinkDisplayName } from '../bots/bot-link-notice'
+import { botLinkUpdateNeededLine } from '../bots/links/bot-link-copy'
+import { botLinkDisplayName } from '../bots/links/bot-link-notice'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { reportPageRouteRefusal } from './routing/page-route-refusal'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -81,7 +81,7 @@ export type MobileWebShellScreenProps = {
   // The served document lives at / and cannot derive the native screen’s route.
   route: BridgeInitRoute
   appNamesRoute?: boolean
-  // The caller compares the consumed one-shot value before clearing it; a newer tap may already have replaced it (ruling 34).
+  // The caller compares the consumed one-shot value before clearing it; a newer tap may already have replaced it.
   onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
   // Where the page has navigated inside its own document; without it the location is only held for a fold.
   onPageLocation?: (href: string) => void

@@ -110,7 +110,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       providerSession,
       agentPresence
     } = envelopeFields
-    const worktreeId = this.filedHookWorkspace(paneKey, reportedWorktreeId, trimmedConnectionId)
+    const worktreeId = this.rowFiling.workspaceFor(paneKey, reportedWorktreeId, trimmedConnectionId)
     if (worktreeId === null) {
       return
     }

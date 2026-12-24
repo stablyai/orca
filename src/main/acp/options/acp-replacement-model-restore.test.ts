@@ -209,7 +209,8 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(unpinnedFailure.retry).toBe('never')
     expect(unpinnedFailure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-neon-high', audience: 'log' }
+      detail: { text: 'gemini-4-neon-high', audience: 'log' },
+      modelConfirmedGone: true
     })
 
     const pinnedFailure = await runSignInReplacement({
@@ -222,7 +223,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(pinnedFailure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-neon', audience: 'log' }
+      detail: { text: 'gemini-4-neon', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 
@@ -321,7 +323,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(withoutEffort.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'magpie/copilot/gemini-4-neon:low', audience: 'log' }
+      detail: { text: 'magpie/copilot/gemini-4-neon:low', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 

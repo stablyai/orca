@@ -36,7 +36,7 @@ export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
   backendStartupTerminalSpawned?: boolean
   /** Install a preserved fallback startup beside setup/default terminals already seeded. */
   createNewTerminalForStartup?: boolean
-  /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing. */
   fromOwnerRouting?: boolean
 }
 

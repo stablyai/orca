@@ -28,7 +28,7 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   /** Reveal without opening a folded heading. */
   keepFolds?: boolean
   showWorkspaceList?: boolean
-  /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing. */
   fromOwnerRouting?: boolean
 }
 

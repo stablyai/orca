@@ -116,10 +116,13 @@ export function orcadLaunchCommand(
   })
   return [
     `orcad_sd=${quotePosixShell(spec.remoteInstallDir.replace(/\/+$/, '') || '/')}; orcad_ud=${quotePosixShell(spec.userDataDir.replace(/\/+$/, '') || '/')}; orcad_pid="$orcad_sd/${ORCAD_PID_FILENAME}"; orcad_pick_rt() { ${selectRt}; }; orcad_launch_fail() { printf '%s\\n' "$1" >&2; exit 1; };`,
-    buildCompactSlotLaunchGuard(host, spec),
+    buildCompactSlotLaunchGuard(host, spec, detach === 'setsid'),
     `orcad_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && orcad_pick_rt &&`,
     `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAGS)}; fi &&`,
     '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort M3; } &&',
+    ...(detach === 'setsid'
+      ? ['{ orcad_port_still_free || orcad_guard_abort U:UNKNOWN; } &&']
+      : []),
     // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.
     '{ if [ -n "$orcad_lboot" ]; then orcad_dbt="$orcad_data_boot.tmp.$$"; orcad_pbt="$orcad_pid-boot.tmp.$$"; orcad_dbb="$orcad_data_boot.bak.$$"; ' +
       'orcad_we=$( { mkdir -p "$orcad_ud" && { [ ! -d "$orcad_data_boot" ] || { echo "$orcad_data_boot is a directory"; false; }; } && { [ ! -d "$orcad_pid-boot" ] || { echo "$orcad_pid-boot is a directory"; false; }; } && { [ ! -e "$orcad_data_boot" ] || ln "$orcad_data_boot" "$orcad_dbb" || cp -p "$orcad_data_boot" "$orcad_dbb"; } && ' +
