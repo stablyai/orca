@@ -315,10 +315,13 @@ function botRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      openBotWorkspace(bot)
+      let quiet = false
+      openBotWorkspace(bot, { onQuietStop: () => (quiet = true) })
         .then((opened) => {
           if (!opened) {
-            toast.error(botErrorMessage(undefined))
+            if (!quiet) {
+              toast.error(botErrorMessage(undefined))
+            }
             return
           }
           // Routed to another window: never mutate main's focus or sidebar selection.
