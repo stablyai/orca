@@ -23,6 +23,13 @@ const TEST_BOT = {
   larkApps: [{ appId: APP_ID, region: 'lark' as const, tenantName: 'Acme', botName: 'Scout' }]
 } as unknown as Bot
 
+async function secondChatPageFails({ pageToken }: { pageToken?: string } = {}) {
+  if (pageToken) {
+    throw new Error('listing failed')
+  }
+  return { items: [{ chatId: CHAT_ID, name: 'Launch' }], hasMore: true, pageToken: 'more' }
+}
+
 function makeFakeRig(overrides: Record<string, unknown> = {}) {
   invalidateLarkDirectory(APP_ID)
   const stateStore = new LarkStateStore(':memory:')
@@ -489,14 +496,7 @@ describe('Feishu / Lark local actions', () => {
   })
 
   it('never takes a group name as the only one when a later page of groups fails to load', async () => {
-    const { context, client } = makeFakeRig({
-      listChats: vi.fn(async ({ pageToken }: { pageToken?: string } = {}) => {
-        if (pageToken) {
-          throw new Error('listing failed')
-        }
-        return { items: [{ chatId: CHAT_ID, name: 'Launch' }], hasMore: true, pageToken: 'more' }
-      })
-    })
+    const { context, client } = makeFakeRig({ listChats: secondChatPageFails })
     const post = (ref: string) =>
       larkChatActions.act({ verb: 'post', ref, args: { text: 'hi team' } }, context)
 
@@ -509,6 +509,37 @@ describe('Feishu / Lark local actions', () => {
 
     expect(await post(`lark:${APP_ID}:${CHAT_ID}`)).toMatchObject({ ok: true })
     expect(client.sendMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('never takes a person listed so far as the only one of that name when a later page of groups fails to load', async () => {
+    const { context, client } = makeFakeRig({
+      listChats: secondChatPageFails,
+      authedGet: vi.fn(async () => ({
+        data: {
+          users: [
+            { member_id: 'ou_nora', name: 'Nora' },
+            { member_id: 'ou_alex_listed', name: 'Alex' }
+          ]
+        }
+      }))
+    })
+    const post = (ref: string) =>
+      larkChatActions.act({ verb: 'post', ref, args: { text: 'hi' } }, context)
+
+    for (const ref of ['@Alex', 'Alex']) {
+      expect(await post(ref)).toMatchObject({
+        ok: false,
+        refusal: 'ambiguous',
+        message: expect.stringContaining(`lark:${APP_ID}:user:ou_alex_listed`)
+      })
+    }
+    expect(client.sendMessage).not.toHaveBeenCalled()
+
+    // Exact ids, and someone who already messaged the bot, never depended on the listing.
+    for (const ref of ['ou_alex_listed', `lark:${APP_ID}:user:ou_alex_listed`, '@Nora']) {
+      expect(await post(ref)).toMatchObject({ ok: true })
+    }
+    expect(client.sendMessage).toHaveBeenCalledTimes(3)
   })
 
   it('still sends to a bare person name when only the member lists are partial', async () => {
