@@ -14,7 +14,11 @@ import {
   type GroupJournal
 } from './bot-group-turn-takeovers'
 
-import { botGroupOrcaContinue, indexAnsweredTurns } from './bot-group-turn-operations'
+import {
+  botGroupOrcaContinue,
+  botGroupTurnNamesSend,
+  indexAnsweredTurns
+} from './bot-group-turn-operations'
 
 export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
 
@@ -109,7 +113,12 @@ function buildBotGroupJournalIndex(
   const continuationOwners = new Map<string, string>()
   const lastTakeover = (turnId: string) => takeoversOf(turnId, byTurn.get(turnId) ?? []).at(-1)
   const answeredTurns = continues.length
-    ? indexAnsweredTurns(turnAnchors, openers, (turnId) => lastTakeover(turnId) !== undefined)
+    ? indexAnsweredTurns(
+        turnAnchors,
+        openers,
+        (turnId) => lastTakeover(turnId) !== undefined,
+        (turnId) => !botGroupTurnNamesSend(items.get(turnId))
+      )
     : undefined
   for (const send of continues) {
     const { turnId } = readOperation(send.clientMessageId)

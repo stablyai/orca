@@ -26,10 +26,11 @@ import { journalSubmission, ORCA_SEND } from './bot-journal-submission.test-fixt
 
 const journal = vi.hoisted(() => vi.fn())
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
+const canonicalItemIds = vi.hoisted(() => vi.fn())
 vi.mock('./bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
-    journalReads: () => ({ operationWindow: journal, operationSent })
+    journalReads: () => ({ operationWindow: journal, operationSent, canonicalItemIds })
   })
 }))
 vi.mock('./bot-mail-chat', async (load) => ({
@@ -733,6 +734,26 @@ it('posts nothing for a turn Orca’s own continue opened', async () => {
   expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original'])
 })
 
+it('posts nothing for a Claude turn whose record names an unread message by its own id', async () => {
+  const { store, groupId, woke } = room()
+  const chat = memberChat([say('Build green.')])
+  const named = 'claude:session:echo'
+  chat.snapshot.items = chat.snapshot.items.map((item) =>
+    item.itemId === 'turn-1' && item.body.kind === 'turn'
+      ? { ...item, body: { ...item.body, userItemId: named } }
+      : item
+  )
+  canonicalItemIds.mockResolvedValueOnce([
+    { itemId: named, canonicalItemId: agentJournalSubmissionKey('unread') }
+  ])
+  await woke(chat)
+  expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original'])
+  // An id the journal holds no alias of, as an older host's, is a woken turn's as before.
+  canonicalItemIds.mockResolvedValueOnce([{ itemId: named, canonicalItemId: named }])
+  await woke(chat)
+  expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original', LINE])
+})
+
 it('posts nothing for a turn whose record names a message this read lacks', async () => {
   const { store, groupId, woke } = room()
   const chat = memberChat([say('Build green.')], { opener: 'unread' })
@@ -743,36 +764,87 @@ it('posts nothing for a turn whose record names a message this read lacks', asyn
   expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original'])
 })
 
+/** Adds turn `at` to the chat with `steps`: one Orca's own `send` opened, or one the member woke in. */
+function addTurn(
+  { snapshot: { items, submissions } }: ReturnType<typeof memberChat>,
+  at: number,
+  steps: AgentJournalItemBody[],
+  send?: string
+) {
+  const turnItemId = `turn-${at}`
+  const prompt = send ? agentJournalSubmissionKey(send) : turnItemId
+  const add = (itemId: string, body: AgentJournalItemBody) =>
+    items.push({
+      itemId,
+      sequence: items.length + 1,
+      revision: 1,
+      observedAt: 40,
+      turnScope: { kind: 'turn', turnItemId },
+      body
+    })
+  if (send) {
+    add(prompt, { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Continue' }] })
+    submissions.push(
+      journalSubmission({
+        clientMessageId: send,
+        ...ORCA_SEND,
+        answeredInTurn: { turnItemId, via: 'start' }
+      })
+    )
+  }
+  add(turnItemId, { kind: 'turn', turnId: String(at), state: 'completed', userItemId: prompt })
+  steps.forEach((body, step) => add(`${turnItemId}-step-${step}`, body))
+}
+
+it('carries a cut woken turn’s answer on in its own line, once, and leaves the post before it', async () => {
+  const { groups, store, groupId, original, restart, woke } = room()
+  store.update({ ...original, turns: [{ ...original.turns[0], reply: 'Build started.' }] })
+  const chat = memberChat([tool], { outcome: 'failure' })
+  await woke(chat)
+  expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original'])
+  addTurn(chat, 2, [say('@Bob the build is green')], 'continue-1')
+  await noteBotGroupMemberReply(groups.runtime, SESSION, '2')
+  const lines = ['original', LINE, `handoff:${LINE}:bot-1`]
+  expect(store.messages(groupId).map(({ id }) => id)).toEqual(lines)
+  expect(store.message(LINE)!.turns[0].reply).toBe('@Bob the build is green')
+  addTurn(chat, 3, [say('@Bob the linter is clean too')], 'continue-2')
+  await noteBotGroupMemberReply(groups.runtime, SESSION, '3')
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  const restored = restart()
+  for (const turnId of ['1', '2', '3', '2']) {
+    await noteBotGroupMemberReply(restored.runtime, SESSION, turnId)
+  }
+  expect(restored.store.messages(groupId).map(({ id }) => id)).toEqual(lines)
+  expect(restored.store.message(LINE)).toMatchObject({
+    rootRequestId: 'original',
+    text: '@Bob the linter is clean too',
+    turns: [{ reply: '@Bob the linter is clean too', handedOff: ['bot-1'] }]
+  })
+  expect(restored.store.message('original')!.turns[0].reply).toBe('Build started.')
+  await vi.waitFor(() => expect(restored.deliveries.size).toBe(0))
+})
+
+it('hangs the line of a later wake under the person’s post steered into the woken turn before', async () => {
+  const { groups, store, groupId, woke } = room()
+  postFor(store, groupId, 'steer-post')
+  const chat = steeredChat([tool], [{ post: 'steer-post', after: [say('Linter clean.')] }])
+  await woke(chat)
+  addTurn(chat, 2, [say('Deploy finished.')])
+  await noteBotGroupMemberReply(groups.runtime, SESSION, '2')
+  expect(store.message(wokenGroupReplyLineId(SESSION, '2'))).toMatchObject({
+    rootRequestId: 'steer-post',
+    turns: [{ reply: 'Deploy finished.' }]
+  })
+  expect(store.message('steer-post')!.turns[0].reply).toBe('Linter clean.')
+})
+
 it('gives an answer Orca carries on after a cut woken turn to the person’s post steered into it', async () => {
   const { groups, store, groupId, original, woke } = room()
   store.update({ ...original, turns: [{ ...original.turns[0], reply: 'Build started.' }] })
   postFor(store, groupId, 'steer-post')
   const chat = steeredChat([tool], [{ post: 'steer-post', after: [tool] }], { outcome: 'failure' })
   await woke(chat)
-  const { items, submissions } = chat.snapshot
-  const prompt = agentJournalSubmissionKey('continue')
-  const bodies: [itemId: string, body: AgentJournalItemBody][] = [
-    [prompt, { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Continue' }] }],
-    ['turn-2', { kind: 'turn', turnId: '2', state: 'completed', userItemId: prompt }],
-    ['turn-2-reply', say('Linter clean.')]
-  ]
-  bodies.forEach(([itemId, body]) =>
-    items.push({
-      itemId,
-      sequence: items.length + 1,
-      revision: 1,
-      observedAt: 40,
-      turnScope: { kind: 'turn', turnItemId: 'turn-2' },
-      body
-    })
-  )
-  submissions.push(
-    journalSubmission({
-      clientMessageId: 'continue',
-      ...ORCA_SEND,
-      answeredInTurn: { turnItemId: 'turn-2', via: 'start' }
-    })
-  )
+  addTurn(chat, 2, [say('Linter clean.')], 'continue')
   await noteBotGroupMemberReply(groups.runtime, SESSION, '2')
   expect(store.message('original')!.turns[0].reply).toBe('Build started.')
   expect(store.message('steer-post')!.turns[0].reply).toBe('Linter clean.')

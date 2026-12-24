@@ -314,6 +314,8 @@ it("gives a cut answer the turns Orca's own continue carries it on in", () => {
 
 type SentTurn = {
   send: string
+  /** The member opened it on its own: `send` only names its rows. */
+  woken?: true
   /** Sent by Orca itself. */
   host?: true
   command?: true
@@ -353,9 +355,13 @@ function sentJournal(turns: readonly SentTurn[], provider: 'orca' | 'codex' = 'o
         ...(host ? { origin: 'host' as const } : {}),
         ...(provider === 'codex' && via === 'start' ? {} : { answeredInTurn: { turnItemId, via } })
       })
-    const openerRow = providerItemId ?? agentJournalSubmissionKey(turn.send)
-    send(turn.send, 'start', turn.host)
-    add(openerRow, said('user', turn.send))
+    const openerRow = turn.woken
+      ? turnItemId
+      : (providerItemId ?? agentJournalSubmissionKey(turn.send))
+    if (!turn.woken) {
+      send(turn.send, 'start', turn.host)
+      add(openerRow, said('user', turn.send))
+    }
     add(turnItemId, ended(String(at), openerRow))
     add(`${turn.send}:reply`, said('assistant', turn.send))
     for (const steer of turn.steers ?? []) {
@@ -477,6 +483,20 @@ it.each<[string, ReturnType<typeof sentJournal>, Record<string, string[]>]>([
     'steered posts and a steered continue',
     sentJournal(steered),
     { a: ['a'], joined: ['joined', 'c1'], b: ['b', 'c2', 'b', 'c2'] }
+  ],
+  [
+    'a woken turn, whose own room line it goes on in',
+    sentJournal([post('a'), post('w', { woken: true, failed: true }), goesOn('c1'), goesOn('c2')]),
+    { a: ['a'] }
+  ],
+  [
+    'a woken turn a post steered into',
+    sentJournal([
+      post('a'),
+      post('w', { woken: true, steers: [{ send: 'joined' }] }),
+      goesOn('c1')
+    ]),
+    { a: ['a'], joined: ['joined', 'c1'] }
   ],
   [
     'its post in an older page',

@@ -527,6 +527,18 @@ describe('bot-group missing-operation gating, rejected ops, and room-order legac
     })
   })
 
+  it('pages to nothing for a woken turn’s line, whose id no send in any chat carries', () => {
+    const operationIds = ['woken:session:1', 'gone']
+    const journalIndex = createBotGroupJournalIndexer()(
+      { items: [], submissions: [] },
+      operationIds
+    )
+    expect(
+      missingOps.classifyMissingBotGroupOperations(operationIds, journalIndex, () => false, null)
+        .missingKey
+    ).toBe('gone')
+  })
+
   it('does not set admittedOnPage for accepted operations before a /clear floor and loads full history on a legacy host', async () => {
     const clearItem: AgentJournalRenderItem = {
       itemId: 'clear-row',

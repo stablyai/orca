@@ -23,7 +23,7 @@ import {
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
-import { isWokenGroupTurn, postWokenGroupReply, readAgainIfCurrent } from './bot-group-woken-reply'
+import { postWokenGroupReply, readAgainIfCurrent, wokenTurnAnswered } from './bot-group-woken-reply'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
@@ -217,11 +217,13 @@ async function settleReply(
   // A person post that joined a turn a person's post opened takes its reply from there on.
   const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
   const operationId = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
-  const woken = !!ended && !wakeOperation && isWokenGroupTurn(snapshot, ended.itemId)
+  const woken =
+    ended && !wakeOperation ? wokenTurnAnswered(snapshot, ended.itemId, takesOver) : null
   if (ended && woken) {
     // No send opened it: the member woke on its own, and its reply before any person's post steered
-    // in gets a room line of its own; each such post answers from its own row on, as below.
-    await postWokenGroupReply(groups, intent, snapshot, ended, takesOver, isCurrent)
+    // in gets a room line of its own; each such post answers from its own row on, as below. Orca's
+    // continue of such a turn no post took over goes on in that same line.
+    await postWokenGroupReply(groups, intent, snapshot, woken, ended, takesOver, isCurrent)
     if (!operationId || !isCurrent()) {
       return
     }

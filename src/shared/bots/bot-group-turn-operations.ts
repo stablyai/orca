@@ -1,6 +1,12 @@
 // Which group operation a member's turn answers, read from who opened it.
-import { agentJournalSubmissionKey } from '../agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../agent-session/journal/agent-session-journal-types'
+import {
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
+} from '../agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionCommandTurn } from '../agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import {
@@ -53,7 +59,55 @@ export function botGroupTurnOperation(
   return takeovers.at(-1)?.operationId ?? opened
 }
 
-/** The operation this turn answers: its opener's, or the one whose cut answer Orca carries on in it. */
+/** Whether a turn's record names one of Orca's sends as its opener: a turn no loaded send opened
+ *  was then opened by one this read lacks. One naming itself, or none (an older host's), names none. */
+export function botGroupTurnNamesSend(record: AgentJournalRenderItem | undefined): boolean {
+  const opener = record?.body.kind === 'turn' ? record.body.userItemId : undefined
+  return (
+    opener !== undefined &&
+    opener !== record?.itemId &&
+    parseAgentJournalItemKey(opener)?.provider === 'orca'
+  )
+}
+
+/** The turn the member opened on its own whose answer Orca's continue carries on in this one, by
+ *  `indexAnsweredTurns`'s rule: its reply belongs to that woken turn's room line, not to the post
+ *  before it. Null where a person's post steered into the woken turn, whose reply it then is. */
+export function botGroupCarriedOnWokenTurn(
+  snapshot: GroupJournal,
+  turnItemId: string,
+  takesOver?: BotGroupTakesOver,
+  anchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
+    snapshot.items,
+    snapshot.submissions
+  )
+): string | null {
+  const continues = (send: AgentJournalSubmission | undefined, id: string) =>
+    send !== undefined && botGroupOrcaContinue(send) && !isCommandTurn(send, id)
+  if (!continues(turnSubmission(snapshot, turnItemId, anchors), turnItemId)) {
+    return null
+  }
+  const turns = [...anchors.keys()]
+  for (let at = turns.lastIndexOf(turnItemId) - 1; at >= 0; at--) {
+    const opener = turnSubmission(snapshot, turns[at], anchors)
+    if (opener) {
+      if (continues(opener, turns[at]) || isCommandTurn(opener, turns[at])) {
+        continue
+      }
+      return null
+    }
+    if (botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)) {
+      return null
+    }
+    if (!botGroupTurnNamesSend(snapshot.items.find(({ itemId }) => itemId === turns[at]))) {
+      return turns[at]
+    }
+  }
+  return null
+}
+
+/** The operation this turn answers: its opener's, or the one whose cut answer Orca carries on in
+ *  it; none where that answer is a woken turn's own (`botGroupCarriedOnWokenTurn`). */
 export function botGroupAnsweredOperation(
   snapshot: GroupJournal,
   turnItemId: string,
@@ -61,17 +115,22 @@ export function botGroupAnsweredOperation(
 ): string | null {
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const opener = turnSubmission(snapshot, turnItemId, anchors)
-  return opener && botGroupOrcaContinue(opener) && !isCommandTurn(opener, turnItemId)
-    ? botGroupLatestOperation(snapshot, turnItemId, takesOver, anchors)
-    : botGroupTurnOperation(snapshot, turnItemId, anchors, takesOver)
+  if (!opener || !botGroupOrcaContinue(opener) || isCommandTurn(opener, turnItemId)) {
+    return botGroupTurnOperation(snapshot, turnItemId, anchors, takesOver)
+  }
+  return botGroupCarriedOnWokenTurn(snapshot, turnItemId, takesOver, anchors)
+    ? null
+    : botGroupLatestOperation(snapshot, turnItemId, takesOver, anchors)
 }
 
 /** The turn whose operation each turn answers, by `botGroupAnsweredOperation`'s rule, in one pass.
- *  `takenOver`: whether a person's post steered into the turn takes its reply. */
+ *  `takenOver`: whether a person's post steered into the turn takes its reply. `woken`: whether the
+ *  member opened the turn on its own, so what Orca carries on after it answers no post. */
 export function indexAnsweredTurns(
   anchors: ReadonlyMap<string, string>,
   openers: ReadonlyMap<string, AgentJournalSubmission>,
-  takenOver: (turnItemId: string) => boolean
+  takenOver: (turnItemId: string) => boolean,
+  woken: (turnItemId: string) => boolean
 ): ReadonlyMap<string, string> {
   const answeredTurns = new Map<string, string>()
   let answered: string | undefined
@@ -81,6 +140,8 @@ export function indexAnsweredTurns(
       if (takenOver(turnId)) {
         answered = turnId
         answeredTurns.set(turnId, turnId)
+      } else if (woken(turnId)) {
+        answered = undefined
       }
       continue
     }
