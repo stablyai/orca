@@ -164,8 +164,7 @@ export function withLastBlockClosed(
   const lastBlock = last?.map?.[0] ?? 0
   const lines = source.split('\n')
   const tail = lastBlock === 0 ? source : lines.slice(lastBlock).join('\n')
-  // Unfinished math stays as typed: remend drops `[` from an open `\[` and escapes `~` inside an open `\(`.
-  // A finished formula, or the same characters inside code, must not block emphasis after them.
+  // Skip closing only while chat math is unfinished; remend would rewrite that TeX.
   const tailTokens = !last ? [] : lastIndex === 0 ? tokens : tokens.slice(lastIndex)
   if (tailTokens.some((token) => !mathClosed(token)) || (chatMath && hasUnclosedChatMath(tail))) {
     return source
