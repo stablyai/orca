@@ -77,6 +77,7 @@ export type PersistedUIState = {
   /** Which execution hosts the sidebar shows; `null` = sticky all-hosts so new hosts appear automatically. */
   visibleWorkspaceHostIds?: VisibleWorkspaceHostIds
   /** User-defined sidebar order for host sections; missing/new hosts append in discovered order. */
+  groupProjectsByHost?: boolean
   workspaceHostOrder?: WorkspaceHostOrder
   /** Automations page host filter. Stores only a canonical host key; invalid values degrade to all hosts. */
   automationHostFilter?: PersistedAutomationHostFilter

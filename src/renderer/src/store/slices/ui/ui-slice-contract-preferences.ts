@@ -53,6 +53,8 @@ export type UISlicePreferences = {
   setWorkspaceHostScope: (scope: WorkspaceHostScope) => void
   visibleWorkspaceHostIds: VisibleWorkspaceHostIds
   setVisibleWorkspaceHostIds: (ids: VisibleWorkspaceHostIds) => void
+  groupProjectsByHost: boolean
+  setGroupProjectsByHost: (value: boolean) => void
   workspaceHostOrder: WorkspaceHostOrder
   setWorkspaceHostOrder: (ids: WorkspaceHostOrder) => void
   /** Automations page host filter, in stable form. Never written from an unhydrated catalog. */

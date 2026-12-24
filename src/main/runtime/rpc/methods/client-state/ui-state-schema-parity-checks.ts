@@ -30,6 +30,7 @@ type MainOwnedUIState =
   | 'onboardingLastLaunchId'
   // Desktop-local replay queue: a paired client must not overwrite it.
   | 'pendingRuntimeRepoRemovals'
+  | 'groupProjectsByHost'
   // The moved-to-WSL list exists only on the desktop that moved the projects.
   | 'wslMovedSectionCollapsed'
   | 'hiddenWslMovedProjectKeys'

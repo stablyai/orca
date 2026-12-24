@@ -85,6 +85,7 @@
       "resize": "Höhe der Abschnitte für Bots und Projekte ändern"
     },
     "projectsSection": {
+      "groupByHost": "Nach Host gruppieren",
       "collapse": "{{title}} zuklappen",
       "expand": "{{title}} aufklappen"
     },

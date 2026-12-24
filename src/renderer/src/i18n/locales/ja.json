@@ -26755,6 +26755,7 @@
       "resize": "ボットとプロジェクトの表示領域の高さを調整"
     },
     "projectsSection": {
+      "groupByHost": "ホスト別にグループ化",
       "collapse": "{{title}} を折りたたむ",
       "expand": "{{title}} を展開"
     },

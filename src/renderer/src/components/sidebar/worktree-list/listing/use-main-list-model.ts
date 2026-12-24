@@ -59,7 +59,6 @@ import {
 // The window renders its own collapse, so planning never re-runs on a toggle.
 const PLANNED_UNCOLLAPSED: ReadonlySet<string> = new Set()
 
-/** Use the phone’s builder over main’s domains, adding desktop state and pending writes; cards read window records. */
 export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
   const { filterState, sortBy, groupBy, repos, defaultHostId, settings } = args
   useSidebarListSession()
@@ -73,7 +72,6 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     useShallow((s) => creationKeys(s, 'hidden'))
   )
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
-  const { setWorkspaceHostOrder } = appStoreActions
   const domains = useMemo(
     () =>
       withWindowCreations(
@@ -108,6 +106,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       projectOrderBy: args.projectOrderBy,
+      groupProjectsByHost: args.groupProjectsByHost,
       collapsedGroups: PLANNED_UNCOLLAPSED,
       filters: sidebarWorkspaceRowFilters(filterState),
       workspaceHostScope: filterState.workspaceHostScope,
@@ -123,6 +122,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       args.projectOrderBy,
+      args.groupProjectsByHost,
       filterState,
       args.workspaceStatuses,
       args.pinnedDisplayPolicy,
@@ -230,8 +230,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   )
 
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({
-    occurrencePlan: planned.plan.occurrencePlan,
-    hostScopedGroups: planned.hostScoped,
+    planned,
+    view,
     collapsedGroups: args.collapsedGroups,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
     groupBy,
@@ -259,17 +259,16 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
-  const { orderedHostOptions } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
-      setWorkspaceHostOrder(
+      appStoreActions.setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
-          orderedHostOptions.map((host) => host.id)
+          planned.orderedHostOptions.map((host) => host.id)
         )
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [planned.orderedHostOptions, workspaceHostOrder]
   )
 
   return {

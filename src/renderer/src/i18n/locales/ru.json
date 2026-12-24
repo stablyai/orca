@@ -85,6 +85,7 @@
       "resize": "Изменить размер областей ботов и проектов"
     },
     "projectsSection": {
+      "groupByHost": "Группировать по хосту",
       "collapse": "Свернуть {{title}}",
       "expand": "Развернуть {{title}}"
     },

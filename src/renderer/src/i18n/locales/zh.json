@@ -26838,6 +26838,7 @@
       "resize": "调整 bots 和项目区域的大小"
     },
     "projectsSection": {
+      "groupByHost": "按主机分组",
       "collapse": "折叠 {{title}}",
       "expand": "展开 {{title}}"
     },

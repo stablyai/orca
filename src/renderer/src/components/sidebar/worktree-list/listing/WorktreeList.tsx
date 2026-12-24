@@ -131,6 +131,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const boardStatuses = useWorkspaceBoardStatuses()
   const sortBy = useAppStoreKey('sortBy')
   const projectOrderBy = useAppStoreKey('projectOrderBy')
+  const groupProjectsByHost = useAppStoreKey('groupProjectsByHost')
   const {
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
@@ -167,6 +168,7 @@ const WorktreeList = React.memo(function WorktreeList({
     sortBy,
     groupBy,
     projectOrderBy,
+    groupProjectsByHost: !projectWindowScope && groupBy === 'repo' && groupProjectsByHost,
     pinnedDisplayPolicy,
     defaultHostId,
     workspaceStatuses: boardStatuses,
@@ -243,10 +245,8 @@ const WorktreeList = React.memo(function WorktreeList({
     placeholderRepoCount: rowModel.placeholderRepoIds.size,
     importedWorktreeCardCount: externalWorktreeCards.importedWorktreesByRepo.size
   })
-  useProjectsCollapseShortcut(
-    projectCollapseKeys.length > 0 && !filtersHideAllRows,
-    handleToggleAllProjects
-  )
+  const canCollapseProjects = projectCollapseKeys.length > 0
+  useProjectsCollapseShortcut(canCollapseProjects && !filtersHideAllRows, handleToggleAllProjects)
   const announceProjectCollapse = useProjectsCollapseAllAnnouncement(
     Boolean(projectsCollapseTarget) &&
       groupBy === 'repo' &&
@@ -276,7 +276,7 @@ const WorktreeList = React.memo(function WorktreeList({
 
   return (
     <ProjectOrderPreview value={preview}>
-      {projectsCollapseTarget && projectCollapseKeys.length > 0
+      {projectsCollapseTarget && canCollapseProjects
         ? createPortal(
             <ProjectsCollapseAllButton
               allCollapsed={allProjectsCollapsed}
@@ -320,7 +320,7 @@ const WorktreeList = React.memo(function WorktreeList({
         pinnedDisplayPolicy={pinnedDisplayPolicy}
         projectOrderBy={projectOrderBy}
         toggleGroup={handleToggleGroup}
-        onToggleAllProjects={projectCollapseKeys.length > 0 ? handleToggleAllProjects : undefined}
+        onToggleAllProjects={canCollapseProjects ? handleToggleAllProjects : undefined}
         recordSectionToggleScrollAnchorRef={recordSectionToggleScrollAnchorRef}
         collapsedGroups={effectiveCollapsedGroups}
         handleCreateForRepo={openHeaderCreateComposer}

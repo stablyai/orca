@@ -581,6 +581,7 @@
   },
   "sidebar": {
     "projectsSection": {
+      "groupByHost": "Agrupar por host",
       "collapse": "Recolher {{title}}",
       "expand": "Expandir {{title}}"
     },
