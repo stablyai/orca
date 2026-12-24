@@ -26,6 +26,7 @@ import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
 import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
+import { confirmedAcpSteering } from '../../turns/acp-steering-support'
 import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifier'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
@@ -213,7 +214,7 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
-  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options)
+  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, sessionId)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
   // Only a load that reopened the chat's own conversation catches up, and only from what that
@@ -244,6 +245,7 @@ export async function initializeAcpStructuredSession(
     assertStarting()
   }
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
+  const steering = await confirmedAcpSteering(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
   const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
@@ -277,10 +279,8 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
-  const steering = spec.dialect.sessionSteering
-  const steeringSupported = steering?.supported(initialized) === true
   child.turns = new AcpStructuredTurns({
-    steering: steeringSupported ? { sessionId: started.sessionId, protocol: steering } : undefined,
+    steering: steering && { sessionId: started.sessionId, protocol: steering },
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
@@ -305,8 +305,7 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
-    (steering?.live && steeringSupported)
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.modelListing.start(Boolean(connection.kept)),
