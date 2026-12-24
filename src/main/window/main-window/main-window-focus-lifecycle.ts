@@ -185,11 +185,13 @@ export function installMainWindowFocusLifecycle(args: {
     resetAllFocus()
   })
   rendererWebContents.on('did-finish-load', () => {
+    if (!recoveryReloadWatchdog.notifyDocumentLoaded()) {
+      return
+    }
     rendererProcessGone = false
     recoveryEpoch += 1
     clearRendererRecoveryTimer()
     launchFailureBackoff.reset()
-    recoveryReloadWatchdog.notifyDocumentLoaded()
   })
 
   const dispose = (): void => {

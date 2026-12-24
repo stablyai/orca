@@ -9,7 +9,7 @@ type WatchdogLoad = Promise<RendererRecoveryReloadWatchdog | null>
 
 export type LazyRendererRecoveryReloadWatchdog = {
   load: () => WatchdogLoad
-  notifyDocumentLoaded: () => void
+  notifyDocumentLoaded: () => boolean
   clear: () => void
   notifySystemResume: () => void
 }
@@ -53,7 +53,7 @@ export function createLazyRendererRecoveryReloadWatchdog(
 
   return {
     load,
-    notifyDocumentLoaded: () => instance?.notifyDocumentLoaded(),
+    notifyDocumentLoaded: () => instance?.notifyDocumentLoaded() ?? true,
     clear: () => {
       cleared = true
       instance?.clear()

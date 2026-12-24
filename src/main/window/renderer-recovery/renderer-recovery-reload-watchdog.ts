@@ -6,6 +6,7 @@ import type {
   CreateMainWindowOptions,
   MainWindowLoadObserver
 } from '../main-window/main-window-contracts'
+import { deferFailedLoad, type ReplacementResult } from './defer-failed-load'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 
 // Field recoveries took up to 30.4s; allow 45s before retrying a load with no document.
@@ -47,8 +48,8 @@ export type RendererRecoveryReloadWatchdog = {
     cause: RecoveryExhaustionCause,
     lowCommit?: LowCommitOomVerdict
   ) => void
-  /** Only superseded loads use global finish events; normal attempts settle through their own promises so stale events/error pages cannot fake success. */
-  notifyDocumentLoaded: () => void
+  /** False when a stale finish must not cancel renderer recovery. */
+  notifyDocumentLoaded: () => boolean
   /** Restarts the stall budget after a suspend froze the timer mid-load. */
   notifySystemResume: () => void
   clear: () => void
@@ -64,6 +65,7 @@ type RecoveryReload = {
   capAt: number
   milestone: RecoveryReloadMilestone
   progressedSinceArm: boolean
+  inheritedDeadline: boolean
   /** Chromium aborted this load for a later navigation, which now owns the outcome. */
   superseded: boolean
 }
@@ -99,8 +101,10 @@ export function createRendererRecoveryReloadWatchdog(args: {
   let prompt: RecoveryPromptSubject | null = null
   let documentLanded = false
   let timer: ReturnType<typeof setTimeout> | null = null
-
+  let deferred: ReturnType<typeof deferFailedLoad> | undefined
   const clearTimer = (): void => {
+    deferred?.cancel()
+    deferred = undefined
     if (timer) {
       clearTimeout(timer)
       timer = null
@@ -112,12 +116,12 @@ export function createRendererRecoveryReloadWatchdog(args: {
       ? RENDERER_RECOVERY_DEV_LOAD_TIMEOUT_MS
       : RENDERER_RECOVERY_LOAD_TIMEOUT_MS
 
-  const armTimer = (reload: RecoveryReload): void => {
+  const armTimer = (reload: RecoveryReload, delay = timeoutMs()): void => {
     clearTimer()
     reload.progressedSinceArm = false
     timer = setTimeout(
       () => onBudgetExpired(reload),
-      Math.max(0, Math.min(timeoutMs(), reload.capAt - Date.now()))
+      Math.max(0, Math.min(delay, reload.capAt - Date.now()))
     )
     timer.unref?.()
   }
@@ -136,14 +140,19 @@ export function createRendererRecoveryReloadWatchdog(args: {
 
   const start = (seed: RecoveryReloadSeed, trigger: RecoveryReloadTrigger): void => {
     const issuedAt = Date.now()
+    // A stale finish used to cancel the queued retry, leaving only the original fallback budget.
+    const budgetStart =
+      deferred && (seed.attempt > 1 || deferred.staleFinish) ? deferred.startedAt : issuedAt
     const reload: RecoveryReload = {
       ...seed,
+      inheritedDeadline: deferred?.staleFinish ?? false,
       issuedAt,
-      capAt: issuedAt + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR,
+      capAt: budgetStart + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR,
       milestone: 'none',
       progressedSinceArm: false,
       superseded: false
     }
+    clearTimer()
     inFlight = reload
     latest = reload
     documentLanded = false
@@ -154,7 +163,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
       onLoaded: () => settleLoaded(reload),
       onError: (error) => onLoadRejected(reload, mainWindowLoadErrorCode(error))
     })
-    armTimer(reload)
+    armTimer(reload, budgetStart + timeoutMs() - issuedAt)
   }
 
   const settleLoaded = (reload: RecoveryReload): void => {
@@ -164,10 +173,8 @@ export function createRendererRecoveryReloadWatchdog(args: {
     }
     latest = null
     documentLanded = true
-    if (reload === inFlight) {
-      inFlight = null
-      clearTimer()
-    }
+    inFlight = null
+    clearTimer()
     opts?.onRecoveryReloadOutcome?.({
       status: 'loaded',
       attempt: reload.attempt,
@@ -216,6 +223,9 @@ export function createRendererRecoveryReloadWatchdog(args: {
     if (prompt) {
       return
     }
+    if (deferred) {
+      clearTimer()
+    }
     prompt = subject
     opts?.onRendererRecoveryExhausted?.({
       details: subject.details,
@@ -228,18 +238,15 @@ export function createRendererRecoveryReloadWatchdog(args: {
     })
   }
 
+  const stopping = (): boolean =>
+    isWindowClosing() ||
+    !!opts?.getIsQuitting?.() ||
+    mainWindow.isDestroyed() ||
+    isSystemSessionEnding()
+
   const fail = (reload: RecoveryReload, errorCode?: string): void => {
-    // Only the live attempt owns a failure verdict.
-    if (inFlight !== reload) {
-      return
-    }
     // Suppress shutdown verdicts; resume may re-arm the retained attempt.
-    if (
-      isWindowClosing() ||
-      opts?.getIsQuitting?.() ||
-      mainWindow.isDestroyed() ||
-      isSystemSessionEnding()
-    ) {
+    if (inFlight !== reload || stopping()) {
       return
     }
     inFlight = null
@@ -256,12 +263,25 @@ export function createRendererRecoveryReloadWatchdog(args: {
     if (prompt || isRecoveryPending()) {
       return
     }
-    // Restart only loads with no document; preserve progress until the user chooses Reload.
-    if (reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS && reload.milestone === 'none') {
-      start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
-      return
+    const resume = (replacement: ReplacementResult = 'none'): void => {
+      if (stopping()) {
+        clearTimer()
+        return
+      }
+      const blank = replacement === 'none' && reload.milestone === 'none'
+      const spent = reload.inheritedDeadline && errorCode === undefined
+      if (blank && !spent && reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS) {
+        start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
+      } else {
+        reload.superseded ||= replacement === 'timeout'
+        escalate(reload, 'reload-stalled')
+      }
     }
-    escalate(reload, 'reload-stalled')
+    if (errorCode === 'ERR_FAILED' && reload.milestone === 'none') {
+      deferred = deferFailedLoad(rendererWebContents, isRecoveryPending, timeoutMs(), resume)
+    } else {
+      resume()
+    }
   }
 
   // Commit and DOM-ready distinguish a blank load from a document still loading.
@@ -302,9 +322,19 @@ export function createRendererRecoveryReloadWatchdog(args: {
       if (latest?.superseded) {
         settleLoaded(latest)
       }
+      if (deferred && !deferred.acceptFinish()) {
+        return false
+      }
+      if (deferred) {
+        clearTimer()
+        latest = null
+        documentLanded = true
+      }
+      return true
     },
     // Restore the budget after sleep without rewriting the diagnostic issue time.
     notifySystemResume: () => {
+      deferred?.notifySystemResume()
       if (!inFlight) {
         return
       }
