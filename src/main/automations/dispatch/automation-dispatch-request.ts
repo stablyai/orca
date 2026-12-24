@@ -1,4 +1,4 @@
-import { botAutomationPrecheckEnv } from './bot-automation-precheck-env'
+import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -258,7 +258,8 @@ export async function runAutomationRequestPrecheck(
   automationId: string,
   runId: string,
   resolveTarget: (automation: Automation) => AutomationRunTargetResult,
-  signal: AbortSignal
+  signal: AbortSignal,
+  botPrecheckHomeOf?: BotPrecheckHomeOf
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -276,8 +277,8 @@ export async function runAutomationRequestPrecheck(
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
   const botEnv =
-    automation.bot && 'bot' in target
-      ? botAutomationPrecheckEnv(target.bot, automation.bot)
+    automation.bot && 'bot' in target && botPrecheckHomeOf
+      ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
       : undefined
   return await runAutomationPrecheck({
     precheck: automation.precheck,

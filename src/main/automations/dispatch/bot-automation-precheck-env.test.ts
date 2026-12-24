@@ -1,99 +1,98 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
+import type { Bot } from '../../../shared/bot-types'
+import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import {
-  botAutomationNamedChatGone,
-  botAutomationPrecheckEnv,
-  botAutomationPrecheckSessionId
-} from './bot-automation-precheck-env'
+import { recordedAutomationHome } from '../../bots/bot-conversation-acts-for'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { botAutomationPrecheckEnv } from './bot-automation-precheck-env'
 
 afterEach(() => {
   setStructuredAgentSessionHost(null)
 })
 
-const OWN = { chatSessionId: 'home-session', folderWorkspaceId: 'own-folder' }
+const ALICE_SHARE: NonNullable<Bot['shares']>[number] = {
+  kind: 'account',
+  shareId: 's1',
+  accountId: 'acc-alice',
+  email: 'alice@x.dev',
+  addedAt: 1,
+  homeSessionId: 'alice-home'
+}
+const BOT = { chatSessionId: 'owner-home', folderWorkspaceId: 'own-folder', shares: [ALICE_SHARE] }
+const OWNER: BotRequestAsker = { kind: 'owner' }
+const ALICE: BotRequestAsker = {
+  kind: 'person',
+  source: 'orca',
+  userId: 'acc-alice',
+  workspaceId: null,
+  role: 'member'
+}
+const NAMED = { chat: { sessionId: 'named-chat', homeIfGone: true as const } }
 
-function hostWithConversations(ids: readonly string[], folderId = OWN.folderWorkspaceId): void {
-  const location = { workspaceId: folderWorkspaceKey(folderId) }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the precheck env only reads getConversation.
-  setStructuredAgentSessionHost({
-    deps: {
-      store: {
-        getConversation: (id: string) => (ids.includes(id) ? { sessionId: id, location } : null)
-      }
+function precheckSession(
+  target: Pick<AutomationBotTarget, 'chat' | 'home'>,
+  { bot = BOT, actsFor }: { bot?: typeof BOT; actsFor?: BotRequestAsker[] } = {}
+): string | undefined {
+  const db = new OrchestrationDb(':memory:')
+  if (actsFor) {
+    db.recordBotConversationActsFor('named-chat', { actsFor })
+  }
+  const sources = {
+    getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
+    listAutomationRuns: () => [],
+    showAutomation: () => {
+      throw new Error('gone')
     }
+  }
+  return botAutomationPrecheckEnv(bot, target, (owner, of) =>
+    recordedAutomationHome(sources, owner, of)
+  )?.ORCA_AGENT_SESSION_ID
+}
+
+function hostWithNamedChatIn(folderId: string | null): void {
+  const conversation = folderId && { location: { workspaceId: folderWorkspaceKey(folderId) } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these two store reads are reached.
+  setStructuredAgentSessionHost({
+    deps: { store: { getConversation: () => conversation, listConversations: () => [] } }
   } as unknown as StructuredAgentSessionHost)
 }
 
-describe('bot automation precheck session', () => {
-  it('prefers the automation’s named chat over Home', () => {
+describe('the chat a bot automation precheck runs as', () => {
+  it('is its person’s Home when it names no chat', () => {
+    expect(precheckSession({})).toBe('owner-home')
+    expect(precheckSession({ home: 'acc-alice' })).toBe('alice-home')
+    expect(precheckSession({ home: 'acc-gone' })).toBeUndefined()
+  })
+
+  it('is the named chat only while that chat is this bot’s', () => {
+    expect(precheckSession(NAMED, { actsFor: [OWNER] })).toBeUndefined()
+    hostWithNamedChatIn('own-folder')
+    expect(precheckSession(NAMED)).toBe('named-chat')
+    hostWithNamedChatIn('other-folder')
+    expect(precheckSession(NAMED, { actsFor: [OWNER] })).toBeUndefined()
+  })
+
+  it('is the Home of the person a gone chat was for, as the run’s is', () => {
+    hostWithNamedChatIn(null)
+    expect(precheckSession(NAMED, { actsFor: [OWNER] })).toBe('owner-home')
+    expect(precheckSession(NAMED, { actsFor: [ALICE] })).toBe('alice-home')
+    expect(precheckSession({ ...NAMED, home: 'acc-alice' })).toBe('alice-home')
     expect(
-      botAutomationPrecheckSessionId(
-        { chatSessionId: 'home-session' },
-        { chat: { sessionId: 'named-chat' }, home: undefined }
-      )
-    ).toBe('named-chat')
+      precheckSession({ chat: { sessionId: 'named-chat' } }, { actsFor: [OWNER] })
+    ).toBeUndefined()
   })
 
-  it('falls back to the owner Home when no chat is named', () => {
-    expect(botAutomationPrecheckSessionId({ chatSessionId: 'home-session' }, {})).toBe(
-      'home-session'
-    )
-  })
-
-  it('injects the Home session when the named chat is gone and homeIfGone allows it', () => {
+  it('is no one when a gone chat’s person is not on record or lost access', () => {
+    hostWithNamedChatIn(null)
+    expect(precheckSession(NAMED)).toBeUndefined()
+    expect(precheckSession(NAMED, { actsFor: [{ kind: 'unknown' }] })).toBeUndefined()
+    expect(precheckSession(NAMED, { actsFor: [OWNER, ALICE] })).toBeUndefined()
     expect(
-      botAutomationPrecheckSessionId(
-        { chatSessionId: 'home-session' },
-        { chat: { sessionId: 'named-chat', homeIfGone: true }, home: undefined },
-        true
-      )
-    ).toBe('home-session')
-  })
-
-  it('keeps a gone named chat when the run itself would not fall back to Home', () => {
-    expect(
-      botAutomationPrecheckSessionId(
-        { chatSessionId: 'home-session' },
-        { chat: { sessionId: 'named-chat' }, home: undefined },
-        true
-      )
-    ).toBe('named-chat')
-  })
-
-  it('treats a named chat as gone only when the loaded store has no conversation', () => {
-    expect(botAutomationNamedChatGone('named-chat')).toBe(false)
-    hostWithConversations(['home-session'])
-    expect(botAutomationNamedChatGone('named-chat')).toBe(true)
-    expect(botAutomationNamedChatGone('home-session')).toBe(false)
-  })
-
-  it('injects Home for a deleted named chat that may fall back', () => {
-    hostWithConversations(['home-session'])
-    expect(
-      botAutomationPrecheckEnv(OWN, { chat: { sessionId: 'named-chat', homeIfGone: true } })
-    ).toEqual({ [ORCA_AGENT_SESSION_ID_ENV]: 'home-session' })
-  })
-
-  it('injects ORCA_AGENT_SESSION_ID when a session is known', () => {
-    expect(botAutomationPrecheckEnv(OWN, {})).toEqual({
-      [ORCA_AGENT_SESSION_ID_ENV]: 'home-session'
-    })
-  })
-
-  it('passes a named chat only when it belongs to this bot', () => {
-    const target = { chat: { sessionId: 'named-chat', homeIfGone: true as const } }
-    hostWithConversations(['named-chat'])
-    expect(botAutomationPrecheckEnv(OWN, target)).toEqual({
-      [ORCA_AGENT_SESSION_ID_ENV]: 'named-chat'
-    })
-    hostWithConversations(['named-chat'], 'other-folder')
-    expect(botAutomationPrecheckEnv(OWN, target)).toBeUndefined()
-  })
-
-  it('omits env when the bot has no Home yet', () => {
-    expect(botAutomationPrecheckEnv({ ...OWN, chatSessionId: null }, {})).toBeUndefined()
+      precheckSession(NAMED, { bot: { ...BOT, shares: [] }, actsFor: [ALICE] })
+    ).toBeUndefined()
   })
 })
