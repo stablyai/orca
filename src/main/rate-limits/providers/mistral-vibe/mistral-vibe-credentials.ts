@@ -1,8 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import { readMacOSKeychain, readMistralVibeKeyring } from './mistral-vibe-keyring'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
@@ -53,7 +54,12 @@ let keyringProbeGeneration = 0
 
 export function getMistralVibeHome(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.VIBE_HOME?.trim()
-  return override ? override : join(homedir(), '.vibe')
+  if (!override) {
+    return join(homedir(), '.vibe')
+  }
+  // Why: Vibe expands `~` and relative homes itself, but its app server starts in another cwd.
+  const expanded = expandLeadingHomePath(override, homedir())
+  return isAbsolute(expanded) ? expanded : resolve(expanded)
 }
 
 export function parseMistralApiKeyFromDotenv(raw: string): string | null {

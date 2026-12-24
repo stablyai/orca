@@ -1,5 +1,8 @@
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  getMistralVibeHome,
   parseMistralApiKeyFromDotenv,
   parseMistralVibeOidcTokens
 } from './mistral-vibe-credentials'
@@ -62,6 +65,11 @@ describe('Mistral Vibe usage parsing', () => {
         ?.failureKind
     ).toBe('parse')
     expect(mapMistralVibeAccountView(null).usageMetadata?.failureKind).toBe('parse')
+  })
+
+  it('resolves VIBE_HOME like Vibe, so its app server reads the same home from another cwd', () => {
+    expect(getMistralVibeHome({ VIBE_HOME: './profile' })).toBe(resolve('profile'))
+    expect(getMistralVibeHome({ VIBE_HOME: '~/profile' })).toBe(join(homedir(), 'profile'))
   })
 
   it('reads MISTRAL_API_KEY from a dotenv file like python-dotenv', () => {
