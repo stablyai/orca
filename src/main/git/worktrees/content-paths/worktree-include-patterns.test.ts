@@ -83,9 +83,15 @@ it('reads one leading slash on a literal line as the repo root', async () => {
   expect(await resolveLines('/.envrc', '/.agent/')).toEqual(['.agent', '.envrc'])
   write('.git/hook.log')
   const throughParent = `/../${basename(repo)}/debug.log`
-  expect(await resolveLines('/.envrc', '//debug.log', throughParent, '/.git/hook.log')).toEqual([
-    '.envrc'
-  ])
+  expect(
+    await resolveLines(
+      '/.envrc',
+      '//debug.log',
+      throughParent,
+      '/.git/hook.log',
+      '/./.git/hook.log'
+    )
+  ).toEqual(['.envrc'])
 })
 
 it('copies the rest of a matched folder when a literal line names a file inside it', async () => {

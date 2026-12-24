@@ -41,7 +41,10 @@ export function parseWorktreeIncludeFile(content: string): {
     // One leading slash means the repo root, as in .gitignore; a second one stays and is rejected as unsafe.
     const normalized = line
       .replace(/\\/g, '/')
-      .replace(/^\.?\//, '')
+      .replace(/^\//, '')
+      .split('/')
+      .filter((segment) => segment !== '.')
+      .join('/')
       .replace(/\/+$/, '')
     if (normalized) {
       literals.add(normalized)
