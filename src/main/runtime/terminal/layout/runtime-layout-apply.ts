@@ -51,6 +51,8 @@ export type WindowLayoutCommandFollowUps = {
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */
   onUserPaneClose?: (close: CommandOf<'closePane'>, effects: LayoutEffects) => void
+  /** Someone named a terminal's tab, or reset its name (null); only a tab's sole pane takes it. */
+  onTabNamed?: (terminalTabId: string, title: string | null) => void
 }
 
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.
@@ -145,9 +147,14 @@ export async function applyWindowLayoutCommand(
   if (command.type !== 'closePane') {
     // Move sleeping records with panes in every holding partition.
     const target = command.type === 'sleep' || command.type === 'wake' ? holders : [hostIds[0]]
-    return run
+    const reply = await (run
       ? store.applyLayoutCommand(command, target, run)
-      : store.applyLayoutCommand(command, target)
+      : store.applyLayoutCommand(command, target))
+    if (reply.ok && command.type === 'renameTab' && command.kind === 'custom') {
+      const terminalTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabId)
+      followUps.onTabNamed?.(terminalTabId, command.title?.trim() || null)
+    }
+    return reply
   }
   const { workspace, tabId, leafId } = command
   // Cancel pending launches in user-closed panes, as legacy close did.
