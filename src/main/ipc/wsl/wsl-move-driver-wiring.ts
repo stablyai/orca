@@ -197,7 +197,7 @@ export function createWslMoveDriverDeps(
           stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
           exitCheckFollows: use === 'move',
           distroRunningState: (distro) =>
-            readWslDistroRunningState(distro, { startedAfter: Date.now() }),
+            readWslDistroRunningState(distro, { startedAfter: performance.now() }),
           refreshTerminals: () => runtime.refreshWslMoveLiveTerminalsAfterSleep(),
           hasLiveTerminal: (worktreeId) => runtime.listWslMoveLiveTerminals([worktreeId]).length > 0
         })
