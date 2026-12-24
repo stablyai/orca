@@ -103,6 +103,8 @@ export function journalSqlReads(
       }
       return items
     },
+    codexReplies: async (input, signal) =>
+      (await read({ kind: 'codex-replies', input }, { signal })).order,
     codexHistory: async (input, signal) =>
       (await read({ kind: 'codex-history', ...input }, { signal })).history,
     piHistory: async (lineage, signal) =>

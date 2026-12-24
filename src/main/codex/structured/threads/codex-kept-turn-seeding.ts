@@ -1,3 +1,5 @@
+import { matchCodexHelperReplies } from '../../history/journal-views/codex-history-replies'
+import type { RestoredHelperReplies } from '../../history/journal-views/codex-history-helper-import'
 import type {
   CodexJournalTranslator,
   CodexKeptTurnState
@@ -53,5 +55,54 @@ export function seedKeptTurn(
     threadId,
     turnId,
     items.filter((item) => isCodexMessageItemType(item.type)).map((item) => item.id)
+  )
+}
+
+// The latest snapshot can have advanced since the full history read.
+export async function seedKeptReplies(
+  translator: Pick<CodexJournalTranslator, 'seedTurnOrdinals'>,
+  { threadId, turnId, items }: KeptCodexTurn,
+  order: RestoredHelperReplies,
+  signal?: AbortSignal
+) {
+  const messages = items.filter((item) => isCodexMessageItemType(item.type))
+  const byIndex = new Map(messages.entries())
+  const check = () => signal?.throwIfAborted()
+  const { replies } = await matchCodexHelperReplies(
+    { threadId, turnId, reads: order.reads, live: true, signal, check },
+    byIndex,
+    messages.length,
+    order.next - 1
+  )
+  // A retry may replace a draft and continue. Keep a full transcript direct unless a saved ordinal shifted forward.
+  if (
+    messages.length >= order.next &&
+    replies.every(({ index, slot }) => slot <= index || slot >= order.next)
+  ) {
+    return
+  }
+  const positions = new Map(replies.map(({ index, slot }) => [index, slot]))
+  const used = new Set(positions.values())
+  let unused = order.next
+  let furthest = -1
+  const slots = messages.map((item, index) => {
+    const assigned = positions.get(index)
+    if (assigned !== undefined) {
+      furthest = Math.max(furthest, assigned)
+    }
+    const slot =
+      assigned ??
+      (used.has(index) || (index < furthest && item.type === 'agentMessage') ? order.next : index)
+    return slot < order.next ? slot : unused++
+  })
+  // A contiguous prefix already has the live numbering, including the next buffered reply.
+  if ((!order.shifted || replies.length) && slots.every((slot, index) => slot === index)) {
+    return
+  }
+  translator.seedTurnOrdinals(
+    threadId,
+    turnId,
+    messages.map((item) => item.id),
+    { next: unused, slots }
   )
 }
