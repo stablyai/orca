@@ -117,7 +117,12 @@ export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspa
       if (!isCurrent()) {
         return
       }
-      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
+      // A picker opened again since has its own account, so it stays open.
+      if (
+        err instanceof TrackerAccountDestinationError &&
+        err.requiresReopen &&
+        linearAccountBindingRef.current === binding
+      ) {
         linearAccountBindingRef.current = null
         model.setShowFilterSheet(false)
       }
