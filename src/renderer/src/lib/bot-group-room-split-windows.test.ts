@@ -267,7 +267,7 @@ describe('opening a room', () => {
       }
       asked()
       await made.promise
-      return { id: 'rpc', ok: true, result: { group, threadId: 'bot-group-thread-1' }, _meta: null }
+      return { ...(await call(args)), result: { group, threadId: 'bot-group-thread-1' } }
     }
 
     const starting = startBotGroupThread(group)

@@ -21,13 +21,13 @@ export function watchTabPicks() {
     front = next
   }
   return {
-    stop: subscribeAppStoreKeys(FRONT_TAB_KEYS, note),
+    stop: subscribeAppStoreKeys(SEAM_FRONT_TAB_FIELDS, note),
     pickedOtherThan: (...openedIds: (string | null)[]) =>
       [...picked].some((id) => !openedIds.includes(id))
   }
 }
 
-const FRONT_TAB_KEYS = [
+const SEAM_FRONT_TAB_FIELDS = [
   'activeView',
   'activeWorkspaceKey',
   'activeWorktreeId',
