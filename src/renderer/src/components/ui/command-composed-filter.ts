@@ -1,16 +1,20 @@
 import { defaultFilter } from 'cmdk'
-import { NON_ASCII, lowerQuickOpenText } from '../../../../shared/quick-open/quick-open-path-search'
+import {
+  composeQuickOpenText,
+  toComposedSearchQuery
+} from '../../../../shared/quick-open/quick-open-path-search'
 
-/** cmdk's default ranking, retried on composed lowercase text so NFD names and a word-final capital sigma still match. */
+const composeLowerText = (text: string): string => composeQuickOpenText(text.toLowerCase())
+
+/** cmdk's default ranking, retried on NFC text so a name stored decomposed (NFD) still matches. */
 export function composedCommandFilter(value: string, search: string, keywords?: string[]): number {
   const score = defaultFilter(value, search, keywords)
-  // Only a non-ASCII query can gain a match from composing or folding the text.
-  if (score > 0 || !NON_ASCII.test(search)) {
+  if (score > 0) {
     return score
   }
-  return defaultFilter(
-    lowerQuickOpenText(value),
-    lowerQuickOpenText(search),
-    keywords?.map(lowerQuickOpenText)
-  )
+  // Only a non-ASCII query can gain a match from composing the text.
+  const { composed } = toComposedSearchQuery(search)
+  return composed === null
+    ? 0
+    : defaultFilter(composeLowerText(value), composed, keywords?.map(composeLowerText))
 }
