@@ -2,18 +2,13 @@ import {
   createContext,
   useContext,
   type Dispatch,
-  type RefObject,
   type SetStateAction,
-  useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   type ReactNode
 } from 'react'
-import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { readBrowserMemorySaverPolicy } from '../../../../../shared/browser/guest-lifecycle/browser-memory-saver'
-import { browserGuestActivity } from '../host-guest/browser-guest-activity'
+import { registerHiddenDocumentPreview } from '../host-guest/browser-guest-page-retention'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
 import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
 
@@ -55,60 +50,6 @@ export function DeferredBrowserWorkspace({
   )
 }
 
-let pendingReading: Promise<number | null> | undefined
-
-function readAwakeTime(): Promise<number | null> {
-  pendingReading ??= window.api.browser
-    .getMemorySaverTime()
-    .catch(() => null)
-    .finally(() => {
-      pendingReading = undefined
-    })
-  return pendingReading
-}
-
-function schedulePreviewDiscard(
-  pageId: string,
-  hiddenAt: RefObject<Promise<number | null> | null>,
-  idleMs: number,
-  discard: () => void
-): () => void {
-  let cancelled = false
-  let timer: number | undefined
-  const check = async (): Promise<void> => {
-    const [since, now] = await Promise.all([hiddenAt.current, readAwakeTime()])
-    if (cancelled) {
-      return
-    }
-    if (now === null) {
-      timer = window.setTimeout(check, 60_000)
-      return
-    }
-    if (since === null) {
-      hiddenAt.current = Promise.resolve(now)
-    }
-    // Renderer timers can advance during suspend. Recheck main's awake clock on every wake.
-    const remaining = (since ?? now) + idleMs - now
-    if (remaining > 0) {
-      // A dark wake can run renderer timers while the awake clock is still paused.
-      timer = window.setTimeout(check, Math.max(1_000, remaining))
-      return
-    }
-    // The URL scheduler excludes document schemes even when a document has no edits.
-    const reason = browserGuestActivity.get(pageId)?.protectionReason
-    if (reason && reason !== 'url' && reason !== 'clean' && reason !== 'gone') {
-      timer = window.setTimeout(check, 60_000)
-      return
-    }
-    discard()
-  }
-  void check()
-  return () => {
-    cancelled = true
-    window.clearTimeout(timer)
-  }
-}
-
 export function DeferredBrowserContent({
   mountEligible,
   retainMounted,
@@ -127,32 +68,12 @@ export function DeferredBrowserContent({
     return () => setPreviews((count) => count - 1)
   }, [mounted, previewPageId, setPreviews])
 
-  const hiddenPreview = mounted && !mountEligible && !retainMounted ? previewPageId : undefined
-  const hiddenAt = useRef<Promise<number | null> | null>(null)
-  const idleMs = useAppStoreKeyWhen(
-    Boolean(hiddenPreview),
-    'settings',
-    (settings) => {
-      const policy = readBrowserMemorySaverPolicy(settings)
-      return policy.enabled ? policy.idleMs : null
-    },
-    null
-  )
-  useEffect(() => {
-    if (!hiddenPreview) {
-      hiddenAt.current = null
+  useLayoutEffect(() => {
+    if (!mounted || mountEligible || !previewPageId) {
       return
     }
-    if (hiddenAt.current === null) {
-      hiddenAt.current = readAwakeTime()
-    }
-    if (idleMs === null) {
-      return
-    }
-    return schedulePreviewDiscard(hiddenPreview, hiddenAt, idleMs, () =>
-      setHasCommittedMount(false)
-    )
-  }, [hiddenPreview, idleMs])
+    return registerHiddenDocumentPreview(previewPageId, () => setHasCommittedMount(false))
+  }, [mountEligible, mounted, previewPageId])
 
   useLayoutEffect(() => {
     if (!retain) {

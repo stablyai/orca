@@ -4,6 +4,7 @@ export type BrowserGuestActivity = {
   webview: Electron.WebviewTag
   visible: boolean | null
   visibilityGeneration: number
+  documentToolsActive?: boolean
   revision: number
   protection?: BrowserGuestDiscardProtectionChange['protection']
   protectionReason?: BrowserGuestDiscardProtectionChange['reason']
@@ -54,12 +55,20 @@ export function unregisterBrowserGuestActivity(pageId: string): void {
   }
 }
 
-export function setBrowserGuestVisible(pageId: string, visible: boolean): void {
+export function setBrowserGuestVisible(
+  pageId: string,
+  visible: boolean,
+  documentToolsActive = false
+): void {
   const entry = browserGuestActivity.get(pageId)
-  if (!entry || entry.visible === visible) {
+  if (
+    !entry ||
+    (entry.visible === visible && Boolean(entry.documentToolsActive) === documentToolsActive)
+  ) {
     return
   }
   entry.visible = visible
+  entry.documentToolsActive = documentToolsActive
   entry.visibilityGeneration = ++visibilityGeneration
   reportBrowserGuestVisibility(pageId)
   touchBrowserGuestActivity(pageId)
@@ -92,7 +101,8 @@ export function reportBrowserGuestVisibility(pageId: string): void {
       browserPageId: pageId,
       webContentsId: entry.webview.getWebContentsId(),
       generation: entry.visibilityGeneration,
-      visible: entry.visible
+      visible: entry.visible,
+      ...(entry.documentToolsActive ? { documentToolsActive: true } : {})
     })
   } catch {
     // Registration will report again when the native identity is available.

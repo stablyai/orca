@@ -60,7 +60,6 @@ type BrowserPageAttachFailedEvent = {
 }
 
 export type BrowserGuestDiscardApi = {
-  getMemorySaverTime: () => Promise<number | null>
   reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
   onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
   refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest) => void
@@ -112,6 +111,7 @@ export type BrowserGuestVisibilityReport = {
   webContentsId: number
   generation: number
   visible: boolean | null
+  documentToolsActive?: boolean
 }
 export type BrowserGuestIdleDiscardRequest = BrowserGuestVisibilityReport & {
   policyToken: BrowserGuestIdleDiscardToken

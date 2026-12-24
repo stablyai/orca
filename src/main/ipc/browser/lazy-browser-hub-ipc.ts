@@ -46,7 +46,6 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
   'browser:preparePageAttach',
-  'browser:getMemorySaverTime',
   'browser:waitForPageRestore',
   'browser:reserveGuestDiscard',
   'browser:acknowledgeGuestRemoval',
