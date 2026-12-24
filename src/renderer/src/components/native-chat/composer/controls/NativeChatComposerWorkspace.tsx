@@ -23,18 +23,22 @@ import { NativeChatAntigravityAuthChip } from '../../antigravity-auth/NativeChat
 // Trim to cap height so flex centering aligns glyphs with icons; clip x only to keep descenders.
 const FOOTER_TEXT =
   'min-w-0 overflow-x-clip text-ellipsis text-2xs whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
+const FOOTER_ROW_CLASS =
+  '@container mt-1 flex h-5.5 shrink-0 min-w-0 items-center gap-1.5 px-3 text-2xs text-chat-foreground-faint'
 
 export function NativeChatComposerWorkspace({
   terminalTabId,
   structuredTransport,
   pendingCreationId,
-  isWorking = false
+  isWorking = false,
+  detailsVisible = true
 }: {
   terminalTabId: string
   pendingCreationId?: string
   structuredTransport?: NativeChatComposerWorkspaceTarget
   isWorking?: boolean
-}): React.JSX.Element {
+  detailsVisible?: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
   const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
@@ -123,8 +127,16 @@ export function NativeChatComposerWorkspace({
       </Tooltip>
     ) : null
 
+  if (!detailsVisible) {
+    return threadHome ? (
+      <div className={FOOTER_ROW_CLASS}>
+        <ThreadHomeDestinationPicker />
+      </div>
+    ) : null
+  }
+
   return (
-    <div className="@container mt-1 flex h-5.5 shrink-0 min-w-0 items-center gap-1.5 px-3 text-2xs text-chat-foreground-faint">
+    <div className={FOOTER_ROW_CLASS}>
       {hostId && (
         <span
           className={

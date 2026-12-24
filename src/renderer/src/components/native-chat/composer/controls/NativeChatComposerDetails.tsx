@@ -26,10 +26,10 @@ export function useWorkspaceProps(
 
 export const NativeChatComposerDetails = memo(function NativeChatComposerDetails(
   props: WorkspaceProps
-): React.JSX.Element | null {
+): React.JSX.Element {
   const shown = useAppStoreKey(
     'settings',
     (settings) => settings?.nativeChatComposerDetails === true
   )
-  return shown ? <NativeChatComposerWorkspace {...props} /> : null
+  return <NativeChatComposerWorkspace {...props} detailsVisible={shown} />
 })

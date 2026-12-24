@@ -4,6 +4,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { NativeChatComposerDetails } from './NativeChatComposerDetails'
 import { NativeChatComposerWorkspace } from './NativeChatComposerWorkspace'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
@@ -95,7 +96,7 @@ const threadPickerWorktrees: Record<string, Worktree[]> = {
   'thread-picker-orca-web': [threadPickerWorktree('thread-picker-orca-web', 'main', 'main')]
 }
 
-function pickerFixture(paneWidth?: number) {
+function pickerFixture(paneWidth?: number, detailsVisible = true) {
   const picker = defineFixture({
     ...(paneWidth ? {} : { width: 760 }),
     store: {
@@ -127,13 +128,22 @@ function pickerFixture(paneWidth?: number) {
     setup: () => {
       stubBots([])
       useAppStore.setState((state) => ({
-        settings: { ...getDefaultSettings('/home/fixture'), ...state.settings, machineName: '' }
+        settings: {
+          ...getDefaultSettings('/home/fixture'),
+          ...state.settings,
+          machineName: '',
+          nativeChatComposerDetails: detailsVisible
+        }
       }))
     },
     render: () => {
       const workspace = (
         <div className="native-chat-appearance bg-background py-3">
-          <NativeChatComposerWorkspace terminalTabId="composer-thread-home-tab" />
+          {detailsVisible ? (
+            <NativeChatComposerWorkspace terminalTabId="composer-thread-home-tab" />
+          ) : (
+            <NativeChatComposerDetails terminalTabId="composer-thread-home-tab" />
+          )}
         </div>
       )
       return paneWidth ? <div style={{ width: paneWidth }}>{workspace}</div> : workspace
@@ -155,3 +165,4 @@ export const threadHomePicker = pickerFixture()
 export const threadHomePicker320 = pickerFixture(320)
 export const threadHomePicker390 = pickerFixture(390)
 export const threadHomePicker720 = pickerFixture(720)
+export const threadHomePickerDetailsHidden = pickerFixture(760, false)
