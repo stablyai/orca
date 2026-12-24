@@ -21,7 +21,10 @@ import {
   type ActiveDashboardWorkspace
 } from './dashboard-snapshot-workspaces'
 import { boundedLabel } from './dashboard-card-labels'
-import { buildDashboardSnapshotCard } from './dashboard-snapshot-card'
+import {
+  buildDashboardSnapshotCard,
+  dashboardRowWorkspaceResolver
+} from './dashboard-snapshot-card'
 import { replaceDashboardCards } from './dashboard-card-changes'
 import { buildDashboardSnapshotFilterOptions } from './dashboard-snapshot-filter-options'
 import { groupSubagentsByParentPaneKey } from './dashboard-subagent-cards'
@@ -108,10 +111,8 @@ export function buildDashboardSnapshot(
   let repoIconsByRepoId: Record<string, RepoIcon | null> = {}
   const includeCardDetails = options.includeCardDetails !== false
   const showIdle = state.settings?.experimentalAgentDashboardShowIdle === true
-  const activeWorktrees =
-    dirtyWorktrees && reuse
-      ? reuse.activeWorktrees
-      : collectActiveDashboardWorkspaces(state, includeCardDetails)
+  const { activeWorktrees, workspacesById } =
+    dirtyWorktrees && reuse ? reuse : collectActiveDashboardWorkspaces(state, includeCardDetails)
   const nextWorkspaces = new Map<ActiveDashboardWorkspace, DashboardWorkspaceBuild>()
   const rebuildWorkspaces =
     dirtyWorktrees && reuse
@@ -134,6 +135,8 @@ export function buildDashboardSnapshot(
     const paneTitlesByTabId = selectRuntimePaneTitlesForWorktree(state, worktreeId)
 
     const rows = state.agentStatusByPaneKey.projection.list(worktreeId)
+    const choices = workspacesById.get(worktreeId)!
+    const ownerForRow = choices.length > 1 ? dashboardRowWorkspaceResolver(state, choices) : null
     const subagentsByParentPaneKey = includeCardDetails
       ? groupSubagentsByParentPaneKey(rows)
       : undefined
@@ -167,6 +170,9 @@ export function buildDashboardSnapshot(
     for (const row of rows) {
       // Child rows have no pane of their own; the board lists top-level agents.
       if (row.rowSource === 'subagent') {
+        continue
+      }
+      if (ownerForRow && ownerForRow(row) !== workspace) {
         continue
       }
       const prior = previous?.rows.get(row.paneKey)
@@ -231,14 +237,7 @@ export function buildDashboardSnapshot(
         }
       }
     }
-    if (!dirtyWorktrees) {
-      reuse.workspacesById.clear()
-      for (const workspace of activeWorktrees) {
-        const occurrences = reuse.workspacesById.get(workspace.worktree.id) ?? []
-        occurrences.push(workspace)
-        reuse.workspacesById.set(workspace.worktree.id, occurrences)
-      }
-    }
+    reuse.workspacesById = workspacesById
     for (const [workspace, built] of nextWorkspaces) {
       const worktreeId = workspace.worktree.id
       for (const [key, row] of built.rows) {
