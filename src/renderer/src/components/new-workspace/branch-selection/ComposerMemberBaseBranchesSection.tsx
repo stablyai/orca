@@ -8,8 +8,10 @@ import { Button } from '@/components/ui/button'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { runtimeEnvironmentSupportsCapabilities } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -102,15 +104,57 @@ export function ComposerMemberBaseBranchesSection({
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
+  const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
+  const runtimeEnvironmentId = host?.kind === 'runtime' ? host.environmentId : null
+  const [remoteSelectionSupport, setRemoteSelectionSupport] = useState<{
+    environmentId: string
+    supported: boolean
+  } | null>(null)
+
+  useEffect(() => {
+    if (!runtimeEnvironmentId || isVm || isWebClientLocation() || gitMembers.length <= 1) {
+      return
+    }
+    let cancelled = false
+    void runtimeEnvironmentSupportsCapabilities(
+      runtimeEnvironmentId,
+      [WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY],
+      undefined,
+      [WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY]
+    )
+      .then(([supported]) => {
+        if (!cancelled) {
+          setRemoteSelectionSupport({
+            environmentId: runtimeEnvironmentId,
+            supported: supported === true
+          })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRemoteSelectionSupport({
+            environmentId: runtimeEnvironmentId,
+            supported: false
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [runtimeEnvironmentId, isVm, gitMembers.length])
+
   if (!activeProjectId || gitMembers.length === 0) {
     return null
   }
 
+  const remoteSupportsSelection =
+    runtimeEnvironmentId !== null &&
+    remoteSelectionSupport?.environmentId === runtimeEnvironmentId &&
+    remoteSelectionSupport.supported
   const selectable =
     !isVm &&
     !isWebClientLocation() &&
-    anchorRepo &&
-    getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID &&
+    (host?.kind === 'local' || (host?.kind === 'runtime' && remoteSupportsSelection)) &&
     gitMembers.length > 1
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
