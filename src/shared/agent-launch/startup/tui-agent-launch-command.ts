@@ -28,7 +28,7 @@ import {
 import type { TuiAgent } from '../catalog/tui-agent'
 import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
-  startupUpdatePromptSuppressionEnv
+  STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
 } from './agent-startup-update-prompt'
 import { applyAntigravityAgentViewSuppression } from './antigravity-agent-view-args'
 
@@ -76,7 +76,6 @@ export type ResolvedAgentLaunchCommand =
       command: string
       resumeLaunch: { agentCommand: string; agentArgs?: string }
       appliedSessionOptions: Record<string, SessionOptionValue>
-      /** `agentEnv` with this launch's updater overrides; absent when it has none. */
       startupEnv?: Readonly<Record<string, string>>
     }
   | { ok: false; error: string }
@@ -87,7 +86,6 @@ export function resolveAgentLaunchCommand(args: {
   platform: NodeJS.Platform
   shell: AgentStartupShell
   agentArgs?: string | null
-  agentEnv?: Readonly<Record<string, string>> | null
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
   isRemote?: boolean
@@ -195,9 +193,6 @@ export function resolveAgentLaunchCommand(args: {
   const resumeArgs = render(
     insertBeforeAgentArgTerminator(args.agent, keptTokens, resumeOptionArgs)
   )
-  const suppressionEnv = args.suppressStartupUpdatePrompt
-    ? startupUpdatePromptSuppressionEnv(args.agent, args.agentEnv)
-    : undefined
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -211,7 +206,9 @@ export function resolveAgentLaunchCommand(args: {
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(suppressionEnv ? { startupEnv: { ...args.agentEnv, ...suppressionEnv } } : {})
+    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
+      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
+      : {})
   }
 }
 

@@ -194,7 +194,7 @@ export function buildAgentResumeStartupPlan(requested: {
     ...baseCommand.resumeLaunch
   })
   // Orca starts every resume and often types into it, so an update screen must not take that Enter.
-  const suppression = startupUpdatePromptSuppression(args.agent, args.agentEnv)
+  const suppression = startupUpdatePromptSuppression(args.agent)
   const suppressedCommand = suppression.args.length
     ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command

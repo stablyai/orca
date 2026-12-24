@@ -8,7 +8,7 @@ export const STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS: Partial<Record<TuiAgent, re
     cursor: ['--disable-auto-update']
   }
 
-const STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV: Partial<
+export const STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV: Partial<
   Record<TuiAgent, Readonly<Record<string, string>>>
 > = {
   claude: { DISABLE_AUTOUPDATER: '1' },
@@ -21,44 +21,14 @@ const STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV: Partial<
   kimi: { KIMI_CODE_NO_AUTO_UPDATE: '1', KIMI_CLI_NO_AUTO_UPDATE: '1' }
 }
 
-const CLAUDE_UPDATE_OPT_OUTS = new Set([
-  'DISABLE_AUTOUPDATER',
-  'DISABLE_UPDATES',
-  'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'
-])
-
-function setsOwnClaudePluginUpdates([key, value]: [string, string]): boolean {
-  const name = key.toUpperCase()
-  return (
-    name === 'FORCE_AUTOUPDATE_PLUGINS' ||
-    (CLAUDE_UPDATE_OPT_OUTS.has(name) && value !== '' && !/^(0|false)$/i.test(value))
-  )
-}
-
-/** The env that keeps an agent's update screen away, given what its launch already sets. */
-export function startupUpdatePromptSuppressionEnv(
-  agent: TuiAgent,
-  launchEnv: Readonly<Record<string, string>> | null | undefined
-): Readonly<Record<string, string>> | undefined {
-  const env = STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[agent]
-  // Why: DISABLE_AUTOUPDATER also stops Claude's plugin updates, which show no screen.
-  return (agent === 'claude' || agent === 'claude-agent-teams') &&
-    !Object.entries(launchEnv ?? {}).some(setsOwnClaudePluginUpdates)
-    ? { ...env, FORCE_AUTOUPDATE_PLUGINS: '1' }
-    : env
-}
-
 /** What keeps an agent's update screen from taking the first Enter Orca sends; aider's flags must trail its args. */
-export function startupUpdatePromptSuppression(
-  agent: TuiAgent,
-  launchEnv: Readonly<Record<string, string>> | null | undefined
-): {
+export function startupUpdatePromptSuppression(agent: TuiAgent): {
   args: readonly string[]
   env?: Readonly<Record<string, string>>
 } {
   return {
     args: agent === 'aider' ? [] : (STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS[agent] ?? []),
-    env: startupUpdatePromptSuppressionEnv(agent, launchEnv)
+    env: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[agent]
   }
 }
 
@@ -67,7 +37,7 @@ export function withStartupUpdatePromptSuppressionEnv(
   agent: TuiAgent,
   explicitEnv: Readonly<Record<string, string>> | undefined
 ): Record<string, string> | undefined {
-  const defaults = startupUpdatePromptSuppressionEnv(agent, explicitEnv)
+  const defaults = STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[agent]
   if (!defaults && !explicitEnv) {
     return undefined
   }

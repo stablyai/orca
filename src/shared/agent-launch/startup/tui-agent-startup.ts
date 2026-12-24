@@ -78,7 +78,6 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     platform,
     shell,
     agentArgs: usesQuery ? null : args.agentArgs,
-    agentEnv: args.agentEnv,
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote,
@@ -109,7 +108,9 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     ...(recordedCommand.ok ? recordedCommand.resumeLaunch : baseCommand.resumeLaunch)
   })
   // Updater overrides belong to this launch, not the saved session's environment.
-  const agentEnv = baseCommand.startupEnv ?? args.agentEnv
+  const agentEnv = baseCommand.startupEnv
+    ? { ...args.agentEnv, ...baseCommand.startupEnv }
+    : args.agentEnv
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {
