@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { setActiveSink } from '../../observability/tracer'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   isolatedScanRoots,
   writeJsonlFile
@@ -15,6 +14,7 @@ import {
   resetSessionParseCachePersistenceForTests
 } from './session-parse-cache-persistence'
 import { resetSessionParseCacheForTests } from './session-parse-cache-store'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 it.each([5, 50])('reports one SQLite span when a scan reuses %i persisted rows', async (rows) => {
   const root = await mkdtemp(join(tmpdir(), 'orca-parse-cache-trace-'))
@@ -45,7 +45,7 @@ it.each([5, 50])('reports one SQLite span when a scan reuses %i persisted rows',
     const records: unknown[] = []
     setActiveSink({ push: (record) => records.push(record), flush() {}, close() {} })
     expect((await scanAiVaultSessions(options)).sessions).toHaveLength(rows)
-    const spans = records.filter(isRecord)
+    const spans = records.filter(isPlainRecord)
     const scan = spans.find((span) => span.name === 'aiVault.scan')
     expect(scan).toMatchObject({ attributes: { reused: rows, fullParses: 0 } })
     expect(spans.filter((span) => span.name === 'aiVault.parseCache.sqlite')).toMatchObject([

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { PoolPodCreate } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
 import type { K8sCall } from './k8s-in-cluster-client'
-import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 import {
   createPoolPod,
   deletePoolPod,
@@ -35,10 +35,10 @@ function podTokenSecretName(pod: string, hash: string): string {
 
 /** The pod manifest with its token Secret mounted into the first container and the hash annotated. */
 function withPodToken(manifest: Obj, name: string, hash: string): Obj {
-  const metadata = isRecord(manifest.metadata) ? manifest.metadata : {}
-  const spec = isRecord(manifest.spec) ? manifest.spec : {}
+  const metadata = isPlainRecord(manifest.metadata) ? manifest.metadata : {}
+  const spec = isPlainRecord(manifest.spec) ? manifest.spec : {}
   const containers = (Array.isArray(spec.containers) ? spec.containers : []).map((c, i) => {
-    if (i !== 0 || !isRecord(c)) {
+    if (i !== 0 || !isPlainRecord(c)) {
       return c
     }
     const mounts = Array.isArray(c.volumeMounts) ? c.volumeMounts : []
@@ -56,7 +56,7 @@ function withPodToken(manifest: Obj, name: string, hash: string): Obj {
     metadata: {
       ...metadata,
       annotations: {
-        ...(isRecord(metadata.annotations) ? metadata.annotations : {}),
+        ...(isPlainRecord(metadata.annotations) ? metadata.annotations : {}),
         [TOKEN_ANNOTATION]: hash
       }
     },

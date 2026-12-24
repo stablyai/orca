@@ -9,7 +9,7 @@ import { claudeGlobalConfigFile } from '../../mcp-servers/agent-configs/agent-mc
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { toClaudeTrustKey, type ClaudeTrustPathStyle } from './claude-folder-trust-file'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 type JsonObject = Record<string, unknown>
 
@@ -144,7 +144,7 @@ async function readJson(path: string): Promise<unknown> {
 }
 
 function asObject(value: unknown): JsonObject | null {
-  return isRecord(value) ? value : null
+  return isPlainRecord(value) ? value : null
 }
 
 function stringList(value: unknown): string[] {

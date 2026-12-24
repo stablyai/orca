@@ -22,7 +22,7 @@ type WorkerSurfaceFactoryArgs = {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
-  taskId: string
+  terminalTitle: string
   parentPermission?: CoordinatorChatPermission
   params: WorkerStartInput
   /** accountEnv is this worker's own account; never part of a receipt, since it can hold a token. */
@@ -80,7 +80,7 @@ export function workerSurfaceFactory(
         ...(args.launch.accountEnv ? { accountEnv: args.launch.accountEnv } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
-        taskId: args.taskId,
+        title: args.terminalTitle,
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })

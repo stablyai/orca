@@ -58,6 +58,9 @@ const SERVER_CALLS: ReadonlySet<string> = new Set([
   'orchestration.workerList',
   'orchestration.requestShow'
 ])
+// A start goes to a server only by --on; a remote Dispatch it names (--retry-of) stays this Orca's claim to check.
+// A check reads mail on this Orca only: a server too old to know the Dispatch it names would take other mail.
+const STAYS_HERE = new Set(['orchestration.workerStart', 'orchestration.check'])
 
 type Values = Record<string, unknown>
 
@@ -80,11 +83,9 @@ export async function routeRemoteOwnedCall(
   }
   const values: Values = params && typeof params === 'object' ? { ...params } : {}
   const db = runtime.getOrchestrationDb()
-  // A start goes to a server only by --on; a remote Dispatch it names (--retry-of) stays this Orca's claim to check.
-  const subject =
-    request.method === 'orchestration.workerStart'
-      ? undefined
-      : remoteSubject(db, access, request.method, values)
+  const subject = STAYS_HERE.has(request.method)
+    ? undefined
+    : remoteSubject(db, access, request.method, values)
   if (!subject) {
     const on = startOn(request.method, values, access.server)
     return routeStartByPlacement(routeServerCall, runtime, request, access, values, ctx, on)

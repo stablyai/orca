@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 import type {
   PoolChartValues,
   PoolManagerSyncParams,
@@ -61,7 +61,7 @@ function chartValuesOf(env: NodeJS.ProcessEnv): PoolChartValues {
 async function scopeOf(env: NodeJS.ProcessEnv, chart: PoolChartValues): Promise<PoolManagerScope> {
   const templatePath = env.ORCA_POOL_WORKER_TEMPLATE ?? '/etc/orca-pool/worker-pod.yaml'
   const template: unknown = parseYaml(await readFile(templatePath, 'utf-8'))
-  if (!isRecord(template)) {
+  if (!isPlainRecord(template)) {
     throw new Error(`${templatePath} holds no Pod manifest`)
   }
   return {

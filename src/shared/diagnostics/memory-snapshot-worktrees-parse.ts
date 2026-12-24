@@ -1,30 +1,27 @@
 import type { ChatAgentMemory, SessionMemory, WorktreeMemory } from './process-stats-types'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../validation/plain-record'
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 export function parseMemorySnapshotUnattributedCount(value: unknown): number {
-  const count = isRecord(value) ? finiteNumber(value.unattributedTerminalCount) : null
+  const count = isPlainRecord(value) ? finiteNumber(value.unattributedTerminalCount) : null
   return count !== null && count > 0 ? Math.floor(count) : 0
 }
 
 // A diagnostics.memory reply's rows; independently updated servers may send mixed shapes, so keep
 // valid rows and reject malformed data.
 export function parseMemorySnapshotWorktrees(value: unknown): WorktreeMemory[] | null {
-  if (!isRecord(value) || !Array.isArray(value.worktrees)) {
+  if (!isPlainRecord(value) || !Array.isArray(value.worktrees)) {
     return null
   }
   const worktrees: WorktreeMemory[] = []
   for (const row of value.worktrees) {
-    const cpu = isRecord(row) ? finiteNumber(row.cpu) : null
-    const memory = isRecord(row) ? finiteNumber(row.memory) : null
+    const cpu = isPlainRecord(row) ? finiteNumber(row.cpu) : null
+    const memory = isPlainRecord(row) ? finiteNumber(row.memory) : null
     if (
-      !isRecord(row) ||
+      !isPlainRecord(row) ||
       typeof row.worktreeId !== 'string' ||
       typeof row.repoId !== 'string' ||
       cpu === null ||
@@ -52,7 +49,7 @@ export function parseMemorySnapshotWorktrees(value: unknown): WorktreeMemory[] |
 }
 
 function parseSessionMemory(value: unknown): SessionMemory[] {
-  if (!isRecord(value) || typeof value.sessionId !== 'string') {
+  if (!isPlainRecord(value) || typeof value.sessionId !== 'string') {
     return []
   }
   const cpu = finiteNumber(value.cpu)
@@ -72,10 +69,10 @@ function parseSessionMemory(value: unknown): SessionMemory[] {
 }
 
 function parseChat(value: unknown): ChatAgentMemory[] {
-  const cpu = isRecord(value) ? finiteNumber(value.cpu) : null
-  const memory = isRecord(value) ? finiteNumber(value.memory) : null
+  const cpu = isPlainRecord(value) ? finiteNumber(value.cpu) : null
+  const memory = isPlainRecord(value) ? finiteNumber(value.memory) : null
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     cpu === null ||
     memory === null ||
     typeof value.agentSessionId !== 'string' ||

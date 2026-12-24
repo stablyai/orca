@@ -6,7 +6,7 @@ import type {
   PoolPodProblem
 } from '../../../../../shared/orchestration/worker-join/pool-pod-plan'
 import type { K8sCall } from './k8s-in-cluster-client'
-import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 /** Labels and annotations the manager owns its pods and volumes by; a restarted manager finds them again. */
 export const POOL_LABEL = 'orca.dev/pool'
@@ -33,7 +33,7 @@ export type PoolManagerScope = {
 type Obj = Record<string, unknown>
 
 function obj(value: unknown): Obj {
-  return isRecord(value) ? value : {}
+  return isPlainRecord(value) ? value : {}
 }
 function arr(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []

@@ -7,7 +7,7 @@ import { Callout } from '@/components/docs/prose'
 
 Chat UI is a conversation view with a transcript, composer, and agent controls. Choosing Chat for a supported agent starts eligible new sessions in Orca's **structured chat**, which communicates directly with the agent and keeps session state in Orca so the tab and its conversation can be restored after an app restart.
 
-Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, and **DeepSeek Harness**. Agents without a structured implementation, and WSL or SSH sessions, use terminal-backed Chat UI or the terminal instead.
+Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, **Muse Code**, and **DeepSeek Harness**. Agents without a structured implementation, and WSL or SSH sessions, use terminal-backed Chat UI or the terminal instead.
 
 Existing terminal-backed chats use a transcript view over an agent running in a terminal. These keep their original form; changing an agent's Chat or CLI choice does not convert existing sessions.
 
@@ -26,6 +26,7 @@ Structured chat is available for eligible sessions on local macOS, Linux, and na
 - **GitHub Copilot**: requires Copilot CLI 1.0.88 or later and sign-in; models appear after startup, and plans without a model choice use **Auto**. You can use **Continue in chat** on a supported Copilot CLI terminal session. Copilot chat offers Build and Plan modes; **Approve for me** requires CLI 1.0.119 or later.
 - **Kimi Code**: requires Kimi Code 2.5.0 or later and sign-in.
 - **Qwen Code**: requires Qwen Code 0.16.0 or later and uses the host's Qwen settings and sign-in. Its permission picker offers Ask, Accept edits, Approve for me, and Full access.
+- **Muse Code**: requires Muse Code 1.4.25 or later and uses the host's `muse login`. Its permission picker offers Ask and Full access; under Ask, requests come to you instead of Muse's automatic reviewer. Muse asks before shell commands, but edits files in the workspace and temp folders without asking. Its sandbox can still block an approved command that writes elsewhere. Muse loads a project's rules and MCP servers only in folders it already trusts. Choose reasoning effort in Muse itself.
 - **Kiro**: requires Kiro CLI 3.1.0 or later and uses the host's Kiro sign-in.
 - **Gemini CLI**: requires Gemini CLI 0.68.0 or later; if signed out, sign in through the CLI first.
 - **Goose & Auggie**: Goose Chat uses the provider and credentials configured on the host. Auggie Chat uses the host's Auggie sign-in and does not offer permission modes.

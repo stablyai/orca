@@ -94,7 +94,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   accountEnv?: Record<string, string>
   /** An attached tester or reviewer: its agent CLI holds to the role. */
   attachedRole?: AttachedLaunchRole
-  taskId: string
+  title: string
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
@@ -119,7 +119,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
     ...(args.accountEnv ? { accountEnv: { ...args.accountEnv } } : {}),
     ...(args.attachedRole ? { attachedRole: args.attachedRole } : {}),
-    title: `worker-${args.taskId}`,
+    title: args.title,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false
   })

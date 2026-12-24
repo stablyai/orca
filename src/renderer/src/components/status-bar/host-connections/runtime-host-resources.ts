@@ -5,6 +5,7 @@ import type {
   UsageValues
 } from '../../../../../shared/diagnostics/process-stats-types'
 import { parseMemorySnapshotWorktrees } from '../../../../../shared/diagnostics/memory-snapshot-worktrees-parse'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type RuntimeHostResourceResult =
   | { status: 'sampled'; snapshot: MemorySnapshot }
@@ -38,17 +39,13 @@ function hasErrorCode(error: unknown, code: string): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 function parseUsage(value: unknown): UsageValues | null {
-  const cpu = isRecord(value) ? finiteNumber(value.cpu) : null
-  const memory = isRecord(value) ? finiteNumber(value.memory) : null
+  const cpu = isPlainRecord(value) ? finiteNumber(value.cpu) : null
+  const memory = isPlainRecord(value) ? finiteNumber(value.memory) : null
   return cpu === null || memory === null ? null : { cpu, memory }
 }
 
@@ -56,7 +53,7 @@ const NO_USAGE: UsageValues = { cpu: 0, memory: 0 }
 
 function parseApp(value: unknown): AppMemory | null {
   const total = parseUsage(value)
-  if (!isRecord(value) || !total) {
+  if (!isPlainRecord(value) || !total) {
     return null
   }
   return {
@@ -70,11 +67,11 @@ function parseApp(value: unknown): AppMemory | null {
 
 /** One server's whole sample; teammates stay out since their terminals can't be ended from here. */
 export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null {
-  const app = isRecord(value) ? parseApp(value.app) : null
+  const app = isPlainRecord(value) ? parseApp(value.app) : null
   const totalMemory =
-    isRecord(value) && isRecord(value.host) ? finiteNumber(value.host.totalMemory) : null
+    isPlainRecord(value) && isPlainRecord(value.host) ? finiteNumber(value.host.totalMemory) : null
   const worktrees = app && totalMemory !== null ? parseMemorySnapshotWorktrees(value) : null
-  if (!isRecord(value) || !worktrees || !app || totalMemory === null) {
+  if (!isPlainRecord(value) || !worktrees || !app || totalMemory === null) {
     return null
   }
   const unattributed = finiteNumber(value.unattributedTerminalCount) ?? 0

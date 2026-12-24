@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 import { podHostStillIdle } from './pool-pod-closing'
 
 type FreeRuntime = Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>
@@ -7,12 +7,12 @@ type FreeRuntime = Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>
 const CALL_TIMEOUT_MS = 60_000
 
 function worktreesOf(answer: unknown): { id: string; main: boolean }[] {
-  const list = isRecord(answer) ? answer.worktrees : undefined
+  const list = isPlainRecord(answer) ? answer.worktrees : undefined
   if (!Array.isArray(list)) {
     return []
   }
   return list.flatMap((w: unknown) => {
-    return isRecord(w) && typeof w.id === 'string'
+    return isPlainRecord(w) && typeof w.id === 'string'
       ? [{ id: w.id, main: w.isMainWorktree === true }]
       : []
   })

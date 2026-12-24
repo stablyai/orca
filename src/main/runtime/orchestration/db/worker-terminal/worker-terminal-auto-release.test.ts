@@ -1,126 +1,218 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD
+} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { stopStructuredWorkerForRelease } from '../../../rpc/methods/orchestration/worker/release/structured-worker-release-stop'
+import {
+  openChatInTurn,
+  WorkerAutoReleaseActivity
+} from '../../terminal-authority/release/worker-auto-release-activity'
+import type { WorkerTerminalReleaseRuntime } from '../../terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
+import { resolveStructuredWorkerIdentity } from '../../terminal-authority/structured-sessions/structured-worker-authority'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerProcessIncarnation
+} from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { OrchestrationDb } from '../orchestration-db'
-import '../contract-constants'
-import '../messages/mailbox-routing-page'
-import '../dispatch-row-writer'
-import '../attempt-outcome-projection'
 
-const PANE_LEAF = '11111111-1111-4111-8111-111111111111'
+// The worker identity registry outlives a test, so each test has its own chat.
+let chat: string
+let db: OrchestrationDb
+let rig: QueuedMessageTestRig
+let row: WorkerTerminalResourceRow
 
-describe('worker terminal automatic close', () => {
-  const open: OrchestrationDb[] = []
-  afterEach(() => {
-    for (const db of open.splice(0)) {
-      db.close()
+beforeEach(async () => {
+  chat = `chat-${randomUUID()}`
+  db = new OrchestrationDb(':memory:')
+  const activity = new WorkerAutoReleaseActivity(() => db)
+  rig = await createQueuedMessageTestRig({
+    sessionId: chat,
+    restartable: true,
+    hostDeps: {
+      onSessionStatusChanged: (summary) => activity.observeChat(summary),
+      onSessionAtRest: (sessionId) => activity.observeChatRest(sessionId)
     }
   })
+  setStructuredAgentSessionHost(rig.host)
+  await eventually(() => expect(rig.host.agentRunning(chat)).toBe(true))
+  row = settledChatWorker()
+})
 
-  function startingWorker(db: OrchestrationDb, name: string): string {
-    const run = db.createRun({
-      objective: name,
-      coordinatorHandle: `term_${name}`,
-      coordinatorPaneKey: `tab_${name}:${PANE_LEAF}`
-    })
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    const { dispatch } = db.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: Number.MAX_SAFE_INTEGER,
-      taskId: task.id,
-      startOptions: {}
-    })
-    db.db
-      .prepare(
-        `INSERT INTO worker_terminal_resources
-           (id, origin_dispatch_id, owner_dispatch_id, terminal_handle, ownership_state, release_state)
-         VALUES (?, ?, ?, ?, 'owned', 'not_requested')`
-      )
-      .run(`resource_${name}`, dispatch.id, dispatch.id, `term_worker_${name}`)
-    return dispatch.id
-  }
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await rig.dispose()
+  db.close()
+})
 
-  function keptWorker(
-    db: OrchestrationDb,
-    name: string,
-    state: string,
-    finishedAt: string,
-    {
-      reason = 'user_requested',
-      hostScope = null
-    }: { reason?: string; hostScope?: string | null } = {}
-  ): void {
-    const dispatchId = startingWorker(db, name)
-    db.db
-      .prepare('UPDATE worker_dispatches SET state = ?, updated_at = ? WHERE dispatch_id = ?')
-      .run(state, finishedAt, dispatchId)
-    db.db
-      .prepare(
-        `UPDATE worker_terminal_resources SET release_state = 'retained', retained_reason = ?,
-           host_scope = ?, updated_at = '2025-01-01 00:00:00' WHERE owner_dispatch_id = ?`
-      )
-      .run(reason, hostScope, dispatchId)
-  }
-
-  function releaseStates(db: OrchestrationDb): Record<string, string> {
-    const rows = db.db
-      .prepare('SELECT id, release_state FROM worker_terminal_resources ORDER BY id')
-      .all()
-    return Object.fromEntries(rows.map((row) => [String(row.id), String(row.release_state)]))
-  }
-
-  it("closes each host's kept-open finished workers past the limit, oldest first", () => {
-    const db = new OrchestrationDb(':memory:')
-    open.push(db)
-    keptWorker(db, 'working', 'succeeded', '2026-01-06 00:00:00')
-    keptWorker(db, 'newest', 'stopped', '2026-01-05 02:00:00')
-    keptWorker(db, 'iso', 'failed', '2026-01-05T01:00:00.000Z')
-    keptWorker(db, 'oldest', 'succeeded', '2026-01-01 00:00:00')
-    keptWorker(db, 'running', 'ready', '2025-12-01 00:00:00')
-    keptWorker(db, 'pinned', 'succeeded', '2025-12-01 00:00:00', { reason: 'user_kept' })
-    keptWorker(db, 'remote_a', 'succeeded', '2025-11-01 00:00:00', { hostScope: 'ssh:box' })
-    keptWorker(db, 'remote_b', 'succeeded', '2025-11-01 00:00:00', { hostScope: 'ssh:box' })
-
-    const claimed = db.claimWorkerTerminalsOverKeptLimit(
-      (resource) => resource.terminal_handle === 'term_worker_working',
-      2
+function settledChatWorker(): WorkerTerminalResourceRow {
+  const run = db.createRun({
+    objective: 'work',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = db.createTask({ runId: run.id, spec: 'work' })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskId: task.id,
+    startOptions: {}
+  })
+  const resource = db.createWorkerTerminalResourceStatement({
+    dispatchId: dispatch.id,
+    worktreeId: 'wt',
+    terminalHandle: mintStructuredWorkerHandle(),
+    paneKey: mintStructuredWorkerPaneKey(chat),
+    processIncarnation: structuredWorkerProcessIncarnation(chat),
+    hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+    ownership: 'owned'
+  })
+  db.db
+    .prepare(
+      "UPDATE worker_dispatches SET state = 'succeeded', stage = 'settled' WHERE dispatch_id = ?"
     )
+    .run(dispatch.id)
+  db.armWorkerTerminalAutoReleaseStatement(dispatch.id)
+  return resource
+}
 
-    expect(claimed).toBe(2)
-    expect(releaseStates(db)).toEqual({
-      resource_iso: 'requested',
-      resource_newest: 'retained',
-      resource_oldest: 'requested',
-      resource_pinned: 'retained',
-      resource_remote_a: 'retained',
-      resource_remote_b: 'retained',
-      resource_running: 'retained',
-      resource_working: 'retained'
-    })
+const deadline = () => db.nextWorkerTerminalAutoReleaseAtMs()
+const status = () => rig.host.readStatusSummary(chat)?.status
+const releaseState = () => db.getWorkerTerminalResource(row.id)?.release_state
+
+function claimAtDeadline(): number {
+  return db.claimDueWorkerTerminalAutoReleases(deadline()!, () => openChatInTurn(chat))
+}
+
+async function closeClaimed(): Promise<void> {
+  const resource = db.commitWorkerTerminalArchiveForRelease({
+    resourceId: row.id,
+    dispatchId: row.owner_dispatch_id,
+    kind: 'structured_journal',
+    content: 'output',
+    archiveSource: 'transcript',
+    archiveStatus: 'captured'
   })
-
-  it('closes a worker whose start failed, was stopped or whose stop found it gone', () => {
-    const db = new OrchestrationDb(':memory:')
-    open.push(db)
-    const failed = startingWorker(db, 'failed_start')
-    const stopping = ['stopped', 'gone', 'live'].map((name) => {
-      const dispatchId = startingWorker(db, name)
-      db.db
-        .prepare("UPDATE worker_dispatches SET state = 'ready' WHERE dispatch_id = ?")
-        .run(dispatchId)
-      db.beginWorkerStop(dispatchId, 'epoch_1')
-      return dispatchId
-    })
-
-    db.failWorkerStart(failed, 'agent_readiness', 'agent never became ready')
-    db.settleWorkerStop(stopping[0])
-    db.markWorkerStopUnknown(stopping[1], 'process missing', true)
-    db.markWorkerStopUnknown(stopping[2], 'identity changed', false)
-
-    expect(db.claimDueWorkerTerminalAutoReleases(Date.parse('2100-01-01T00:00:00Z'))).toBe(3)
-    expect(releaseStates(db)).toEqual({
-      resource_failed_start: 'requested',
-      resource_gone: 'requested',
-      resource_live: 'not_requested',
-      resource_stopped: 'requested'
-    })
+  await stopStructuredWorkerForRelease({
+    structured: resolveStructuredWorkerIdentity(row.terminal_handle, db)!,
+    dispatchId: row.owner_dispatch_id,
+    resource,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat with no bot or tab reads only these members.
+    runtime: {
+      forgetStructuredSessionMail: vi.fn(),
+      notifyMessageArrived: vi.fn(),
+      chatTabPersonOf: () => 'owner',
+      closeChatTabs: async () => ({ hostList: true }),
+      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+      currentLocalStructuredSessionPresentation: () => null,
+      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+      removeCapturedStructuredSessionSavedTabs: vi.fn()
+    } as unknown as WorkerTerminalReleaseRuntime,
+    db,
+    archiveSource: 'transcript',
+    archiveStatus: 'captured'
   })
+}
+
+function command(evidence: 'live' | 'ended'): AgentChildWorkEvidence {
+  const handle = { idKind: 'task_id', id: 'cmd-1' } as const
+  return evidence === 'live'
+    ? {
+        type: 'live',
+        observedAt: HOST_TEST_NOW,
+        child: {
+          handle,
+          kind: 'command',
+          residency: 'background',
+          state: 'working',
+          stoppable: true
+        }
+      }
+    : { type: 'ended', observedAt: HOST_TEST_NOW, handle, outcome: 'succeeded' }
+}
+
+it('releases a worker whose chat closed while its last published status was working', async () => {
+  await rig.workingSend()
+  await eventually(() => expect(status()).toBe('working'))
+  expect(deadline()).toBeNull()
+
+  // The close outruns the status read that would have reported the rest.
+  const statusRead = Promise.withResolvers<never>()
+  vi.spyOn(rig.journal(chat).reads, 'observer').mockReturnValue(statusRead.promise)
+  await rig.host.close(chat, 'evict', { evictedBy: 'worker-release' })
+  statusRead.reject(new Error('the chat closed'))
+
+  expect(rig.host.hasSession(chat)).toBe(false)
+  expect(status()).toBe('working')
+  expect(claimAtDeadline()).toBe(1)
+  await closeClaimed()
+  expect(releaseState()).toBe('released')
+})
+
+it('keeps the countdown suspended while the chat waits on a question', async () => {
+  await rig.workingSend({ sessionId: chat })
+  const turn = {
+    provider: 'codex',
+    threadId: HOST_TEST_THREAD,
+    turnId: 'asking',
+    ordinal: 0
+  } as const
+  const events = rig.providerEvents()
+  events.appendItem(
+    turn,
+    { kind: 'turn', turnId: 'asking', state: 'running' },
+    { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  events.appendItem(
+    { ...turn, ordinal: 1 },
+    {
+      kind: 'question',
+      question: 'Which branch?',
+      options: [{ id: 'main', label: 'main' }],
+      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+    },
+    { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
+  )
+  events.publish()
+  await eventually(() => expect(status()).toBe('attention'))
+  rig.host.deps.onSessionAtRest!(chat)
+  expect(deadline()).toBeNull()
+})
+
+it('restarts the countdown when the background work that refused the close ends', async () => {
+  rig.host.publishChildWorkEvidence(chat, [command('live')])
+  expect(claimAtDeadline()).toBe(1)
+  await closeClaimed()
+  expect(releaseState()).toBe('not_requested')
+  expect(deadline()).toBeNull()
+
+  rig.host.publishChildWorkEvidence(chat, [command('live')])
+  expect(deadline()).toBeNull()
+
+  rig.host.publishChildWorkEvidence(chat, [command('ended')])
+  await eventually(() => expect(deadline()).not.toBeNull())
+  expect(claimAtDeadline()).toBe(1)
+  await closeClaimed()
+  expect(releaseState()).toBe('released')
+})
+
+it('lets Keep open win over a chat that closes', async () => {
+  await rig.workingSend()
+  await eventually(() => expect(deadline()).toBeNull())
+  expect(db.keepWorkerTerminalOpen(row.pane_key!)).toBe(1)
+  await rig.host.close(chat, 'evict', { evictedBy: 'worker-release' })
+  expect(deadline()).toBeNull()
+  expect(db.getWorkerTerminalResource(row.id)?.retained_reason).toBe('user_kept')
 })

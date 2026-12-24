@@ -1,5 +1,8 @@
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
-import { readTerminalStartFailure } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import {
+  readTerminalStartFailure,
+  terminalExitError
+} from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
@@ -220,7 +223,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       }
       if (!wait.blockedReason) {
         await start.fail(
-          new Error(`Agent did not become ready (${wait.status}).`),
+          terminalExitError(`Agent did not become ready (${wait.status}).`, wait.exitCause),
           'agent_readiness'
         )
         return
@@ -306,9 +309,7 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
     'agent_readiness',
     `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.${folderTrustHint(screen, worker.worktree_id)}`
   )
-  reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
-  )
+  reportNeverReadyWorkerStart(db, failed, screen, (h, t) => runtime.notifyMessageArrived(h, t))
 }
 
 /** Whether the pane still shows a screen only a person can answer: one tail read, no waiter kept. */

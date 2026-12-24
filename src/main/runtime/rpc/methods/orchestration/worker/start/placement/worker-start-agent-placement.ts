@@ -58,6 +58,7 @@ type WorkerAgentPlacementArgs = {
   db: OrchestrationDb
   dispatchId: string
   taskId: string
+  terminalTitle: string
   params: WorkerStartInput
   requestedWorktree: string
   /** Present only when this start creates a worktree. */
@@ -224,6 +225,7 @@ async function launchWorkerAgent(
             db: args.db,
             dispatchId: args.dispatchId,
             requestedWorktree: args.requestedWorktree,
+            terminalTitle: args.terminalTitle,
             target: requirePlacement(args.creationTarget),
             orchestrationContext: {
               taskId: args.taskId,
