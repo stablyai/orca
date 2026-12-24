@@ -47,13 +47,19 @@ export function nodePrepareByMs(deadlineMs: number): number {
   return deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
 }
 
+/** A failed Bun attempt used some of the budget; bootstrap is quick, and readiness still ends at the deadline. */
+export function nodePrepareAfterBunByMs(deadlineMs: number): number {
+  return deadlineMs - STARTUP_TIMEOUT_MS
+}
+
 /** One launch on one runtime; the fallback result carries its per-call reason. */
 export async function launchMacDaemonJob(
   options: MacDaemonLaunchOptions,
   deadlineMs: number,
   signal: AbortSignal | undefined,
   /** A checked copy of the Bun daemon; without one this launches Node. */
-  bunBundle?: macBundle.MacDaemonBundle
+  bunBundle?: macBundle.MacDaemonBundle,
+  nodeReadyToStartByMs = nodePrepareByMs(deadlineMs)
 ): Promise<MacStableBundleLaunchResult> {
   signal?.throwIfAborted()
   setLastMacDaemonForkReason(null)
@@ -99,7 +105,7 @@ export async function launchMacDaemonJob(
   const domain = `gui/${process.getuid?.()}`
   let service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
-  const prepareByMs = isBun ? bunReadyByMs : nodePrepareByMs(deadlineMs)
+  const prepareByMs = isBun ? bunReadyByMs : nodeReadyToStartByMs
   const remainingMs = prepareByMs - Date.now()
   const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
   const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal

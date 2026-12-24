@@ -15,7 +15,7 @@ import { setLastMacDaemonForkReason } from './macos-daemon-fork-reason'
 import type { MacDaemonLaunchOptions } from './macos-daemon-launch-job'
 import {
   launchMacDaemonJob,
-  nodePrepareByMs,
+  nodePrepareAfterBunByMs,
   type MacStableBundleLaunchResult
 } from './macos-daemon-launchd'
 
@@ -47,7 +47,7 @@ export async function launchMacDaemonFromStableBundle(
     const standby = startNodeDaemonStandby(
       getMacDaemonBundleRoot(options.userDataPath),
       options.entryFileName,
-      nodePrepareByMs(deadlineMs),
+      nodePrepareAfterBunByMs(deadlineMs),
       signal
     )
     let result: MacStableBundleLaunchResult | undefined
@@ -69,7 +69,13 @@ export async function launchMacDaemonFromStableBundle(
         elapsedMs: performance.now() - startedAt
       })
     }
-    options = { ...options, launchNonce: randomUUID() }
+    return launchMacDaemonJob(
+      { ...options, launchNonce: randomUUID() },
+      deadlineMs,
+      signal,
+      undefined,
+      nodePrepareAfterBunByMs(deadlineMs)
+    )
   }
   return launchMacDaemonJob(options, deadlineMs, signal)
 }
