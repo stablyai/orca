@@ -1,0 +1,54 @@
+import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+import { readRecord } from '../../app-server/codex-item-field-readers'
+
+/** One primary Codex thread. Its cumulative counter includes every request, even across compaction. */
+export class CodexTurnSpend {
+  private previous = 0
+  private active?: { id: string; total?: number; incomplete: boolean }
+
+  observe(id: string, params: unknown): void {
+    if (this.active?.id !== id) {
+      this.active = { id, incomplete: !!this.active }
+    }
+    const current = this.active
+    const usage = readRecord(readRecord(params).tokenUsage)
+    const total = readRecord(usage.total).totalTokens
+    const last = readRecord(usage.last).totalTokens
+    if (typeof total !== 'number' || !Number.isSafeInteger(total) || total <= 0) {
+      current.incomplete = true
+      current.total = undefined
+      return
+    }
+    const previous = current.total ?? this.previous
+    // Replay and compaction can restate unchanged spend with a different context size.
+    if (total === previous) {
+      return
+    }
+    if (total < previous || total - previous !== last) {
+      current.incomplete = true
+    }
+    current.total = total
+  }
+
+  read(id: string): AgentJournalTurnLifecycle['tokenUsage'] {
+    const current = this.active
+    if (current?.id !== id || !current.total) {
+      return undefined
+    }
+    const session = current.total
+    return current.incomplete ? { session } : { session, turn: session - this.previous }
+  }
+
+  settle(id: string): void {
+    if (!this.active || this.active.id === id) {
+      // A turn with no report breaks the chain of known starting counts.
+      this.previous = this.active?.total ?? 0
+      this.active = undefined
+    }
+  }
+
+  clear(): void {
+    this.active = undefined
+    this.previous = 0
+  }
+}

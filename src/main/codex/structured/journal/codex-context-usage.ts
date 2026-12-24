@@ -17,6 +17,7 @@ import type { CodexJournalActiveTurns } from './codex-structured-journal-transla
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
+import { CodexTurnSpend } from './codex-turn-spend'
 
 function positiveCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -81,6 +82,7 @@ export class CodexContextUsageTracker {
   private readonly latestByTurn = new Map<string, AgentSessionContextUsage>()
   private readonly releaseFlush: (() => void) | undefined
   private livePublished = false
+  private readonly spend = new CodexTurnSpend()
 
   constructor(private readonly sink: StructuredAgentSessionEventSink) {
     this.releaseFlush = sink.bindLiveText?.({
@@ -136,6 +138,10 @@ export class CodexContextUsageTracker {
 
   recordPrimary(primaryThreadId: string | null, input: CodexContextUsageRecordInput): void {
     if (input.threadId === primaryThreadId) {
+      const turnId = readCodexTurnId(input.params)
+      if (turnId && input.activeTurns.has(input.threadId, turnId)) {
+        this.spend.observe(turnId, input.params)
+      }
       this.record(input)
     }
   }
@@ -168,7 +174,13 @@ export class CodexContextUsageTracker {
       return null
     }
     const usage = this.forTurn(sessionId, turnId)
-    return usage ? { ...lifecycle, contextUsage: usage } : lifecycle
+    const result = usage ? { ...lifecycle, contextUsage: usage } : lifecycle
+    const tokenUsage = this.spend.read(turnId)
+    return tokenUsage ? { ...result, tokenUsage } : result
+  }
+
+  settlePrimarySpend(turnId: string): void {
+    this.spend.settle(turnId)
   }
 
   turnSettledForScope(
@@ -201,6 +213,7 @@ export class CodexContextUsageTracker {
   }
 
   sessionSettled(sessionId: string, wroteTurnIds: ReadonlySet<string>): void {
+    this.spend.clear()
     const writtenKeys = new Set(
       [...wroteTurnIds].map((turnId) =>
         agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId))
