@@ -8,6 +8,7 @@ import type { AutomationPrecheckResult } from '../../../shared/automations/histo
 import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { WINDOWS_TASKKILL_DEADLINE_MS } from '@orca/process-host/windows-tree-kill'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
@@ -101,7 +102,10 @@ export async function killWindowsPrecheckProcessTree(child: ChildProcess): Promi
   if (
     !child.pid ||
     childProcessHasExited(child) ||
-    !(await terminateWindowsProcessTree(child.pid, { site: 'automation-precheck-timeout' }))
+    !(await terminateWindowsProcessTree(child.pid, {
+      site: 'automation-precheck-timeout',
+      timeoutMs: WINDOWS_TASKKILL_DEADLINE_MS
+    }))
   ) {
     child.kill()
   }

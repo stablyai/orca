@@ -11,10 +11,7 @@ import {
   WINDOWS_TASKKILL_DEADLINE_MS
 } from '@orca/process-host/windows-tree-kill'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import {
-  setTaskkillWorker,
-  WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS
-} from '../pty/process-retirement/windows-process-tree-kill'
+import { setTaskkillWorker } from '../pty/process-retirement/windows-process-tree-kill'
 import { isHostStoppingOrShuttingDown } from './quit/host-shutdown-state'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 import {
@@ -38,6 +35,9 @@ import {
   canSignalNumericPid,
   liveWorkerRootPid
 } from '../git/command-runner/process-capture/windows-pid-signal-admission'
+
+// Date.now() can trail kernel creation times by one 15.6 ms clock tick.
+const WINDOWS_CLOCK_LAG_MS = 16
 
 async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   const timeout = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
@@ -89,7 +89,10 @@ function launchTaskkill(
   return child
 }
 
-function waitForTaskkill(child: WorkerThreadChildProcess): Promise<number | null | 'unavailable'> {
+function waitForTaskkill(
+  child: WorkerThreadChildProcess,
+  timeoutMs: number
+): Promise<number | null | 'unavailable'> {
   return new Promise((resolve) => {
     function abandon(): void {
       child.off('spawn', onSpawn)
@@ -99,7 +102,7 @@ function waitForTaskkill(child: WorkerThreadChildProcess): Promise<number | null
     }
     function onSpawn(): void {
       clearTimeout(timer)
-      timer = setTimeout(abandon, WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS).unref()
+      timer = setTimeout(abandon, timeoutMs).unref()
     }
     let timer = setTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS).unref()
     child.once('spawn', onSpawn)
@@ -127,18 +130,18 @@ export async function prepareWindowsTreeStops(): Promise<void> {
   }
   // A blocked Git launch must not hold up Stop, or vice versa.
   const stops = new WorkerThreadChildProcessHost()
-  setTaskkillWorker(async (pid, native) => {
+  setTaskkillWorker(async (pid, native, timeoutMs) => {
     // At quit the process can exit before the worker creates taskkill, stranding the tree.
     if (isHostStoppingOrShuttingDown() || !stops.available()) {
       return native()
     }
-    const target = { pid, createdBefore: Date.now() }
-    const code = await waitForTaskkill(launchTaskkill(target, stops))
+    const target = { pid, createdBefore: Date.now() + WINDOWS_CLOCK_LAG_MS }
+    const code = await waitForTaskkill(launchTaskkill(target, stops), timeoutMs)
     // A lost worker posts a pid for every process it created, so this launch never ran; keep its cutoff.
     if (code !== 'unavailable') {
       return code
     }
-    const retry = await waitForTaskkill(launchTaskkill(target))
+    const retry = await waitForTaskkill(launchTaskkill(target), timeoutMs)
     return retry === 'unavailable' ? null : retry
   })
 }

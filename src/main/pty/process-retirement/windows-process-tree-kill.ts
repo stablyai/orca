@@ -4,8 +4,12 @@ import { admitSelfInitiatedTreeKill } from './own-chromium-tree-kill-guard'
 
 export type WindowsTreeKiller = (rootPid: number, deps?: { site?: string }) => Promise<void>
 
-type TaskkillOptions = { execFileImpl?: typeof execFile; site?: string }
-type TaskkillWorker = (pid: number, native: () => Promise<number | null>) => Promise<number | null>
+type TaskkillOptions = { execFileImpl?: typeof execFile; site?: string; timeoutMs?: number }
+type TaskkillWorker = (
+  pid: number,
+  native: () => Promise<number | null>,
+  timeoutMs: number
+) => Promise<number | null>
 let taskkillWorker: TaskkillWorker | null = null
 
 export function setTaskkillWorker(worker: TaskkillWorker | null): void {
@@ -35,17 +39,24 @@ export function windowsTaskkillExitCode(
   if (!admitSelfInitiatedTreeKill({ pid: rootPid, site, scope: 'win-taskkill-tree' })) {
     return Promise.resolve(null)
   }
-  const native = () => runTaskkill(rootPid, deps.execFileImpl ?? execFile)
-  return !deps.execFileImpl && taskkillWorker ? taskkillWorker(rootPid, native) : native()
+  const timeoutMs = deps.timeoutMs ?? WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS
+  const native = () => runTaskkill(rootPid, deps.execFileImpl ?? execFile, timeoutMs)
+  return !deps.execFileImpl && taskkillWorker
+    ? taskkillWorker(rootPid, native, timeoutMs)
+    : native()
 }
 
-function runTaskkill(rootPid: number, run: typeof execFile): Promise<number | null> {
-  return new Promise((resolve) => {
+async function runTaskkill(
+  rootPid: number,
+  run: typeof execFile,
+  timeoutMs: number
+): Promise<number | null> {
+  const exit = new Promise<number | null>((resolve) => {
     run(
       windowsSystem32Binary('taskkill.exe'),
       ['/pid', String(rootPid), '/T', '/F'],
       {
-        timeout: WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS,
+        timeout: timeoutMs,
         windowsHide: true
       },
       (error) => {
@@ -53,4 +64,6 @@ function runTaskkill(rootPid: number, run: typeof execFile): Promise<number | nu
       }
     )
   })
+  // A blocked launch can throw synchronously; callers must still reach their root kill.
+  return exit.catch(() => null)
 }

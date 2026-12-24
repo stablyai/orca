@@ -2,6 +2,7 @@ import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { WINDOWS_TASKKILL_DEADLINE_MS } from '@orca/process-host/windows-tree-kill'
 import { windowsTaskkillExitCode } from '../../pty/process-retirement/windows-process-tree-kill'
 
 /** Spawn seam for tests; production always goes through the hardened spawnProcess wrapper. */
@@ -30,7 +31,8 @@ export function killCodexAppServerProcessTree(
       return undefined
     }
     return windowsTaskkillExitCode(child.pid, {
-      site: 'codex-app-server-session-deadline'
+      site: 'codex-app-server-session-deadline',
+      timeoutMs: WINDOWS_TASKKILL_DEADLINE_MS
     }).then(async (code) => {
       if (code === 0) {
         return
