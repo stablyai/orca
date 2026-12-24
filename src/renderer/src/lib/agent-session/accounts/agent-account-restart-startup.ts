@@ -2,6 +2,7 @@ import { withoutBlockedFullAccess } from '../../../../../shared/agent-launch/per
 import { useAppStore } from '@/store/index'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { clientRunsWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import {
   createLocalRuntimeProjectLookup,
   getLocalProjectExecutionRuntimeContext,
@@ -165,7 +166,13 @@ export function buildPaneAgentResumeStartup(
     agent,
     providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+    ...resolveResumeLaunchRecipe(
+      launchConfig,
+      agent,
+      providerSession,
+      // Why null: this client's proxy and CA paths are wrong on a paired server.
+      clientRunsWorkspace(state, args.worktreeId) ? state.settings : null
+    ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,

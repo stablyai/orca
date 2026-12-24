@@ -4,13 +4,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
-import type { getNativeChatAgentAutoRestartSearchEntry } from './native-chat-agent-auto-restart-search-entry'
+import type { getChatBehaviorEntriesByKey } from './chat-behavior-search'
 
 type NativeChatAgentAutoRestartSettingProps = {
   settings: GlobalSettings
   /** The host whose watchdog restarts its chat agents. */
   hostScope: SettingsHostScope
-  entry: ReturnType<typeof getNativeChatAgentAutoRestartSearchEntry>
+  entry: ReturnType<typeof getChatBehaviorEntriesByKey>['agentAutoRestart']
   forceVisible: boolean
 }
 
