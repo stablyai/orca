@@ -5,9 +5,9 @@ import {
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import type { BotListWait } from '../../../../src/shared/bots/bot-list-waits'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
-import type { PhoneBot } from '../../bots/host-bots-operations'
-import { botHomeWorktreeId } from '../../bots/host-bots-read'
+import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeBotOwnWork } from './home-bot-own-work-query'
@@ -168,7 +168,9 @@ export function liveComputerRows(args: {
   t: Translate
 }): { rows: HomeBotRow[]; nextTimeChangeAt: number } {
   const { place, answer, own, groups, groupBots, homes, ownWork, now, t } = args
-  const workersOf = own ? workersByHome(args.worktreeInfo, args.installationId) : null
+  const workersOf = own
+    ? workersByHome(args.worktreeInfo, answer.bots.length, args.installationId)
+    : null
   const access = bucketActiveAccessRequests(args.accessRequests, now)
   let nextTimeChangeAt = access.nextExpiryAt
   const rows: HomeBotRow[] = []

@@ -12,7 +12,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { nativeChatPreferenceFor } from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { getPtyIdForPaneKey, reattachedPtys } from '../../ipc/pty/pane/key-state'
+import { getPtyIdForPaneKey, reattachedPtys } from '../../pty/pane/key-state'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'

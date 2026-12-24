@@ -288,13 +288,14 @@ function modelCommandRefusal(
   value: string,
   agentUpdate: string | undefined
 ): Error {
-  const { refused, detail } = error.reply
+  const { refused, detail, unlisted } = error.reply
   const fact =
     refused === 'notSignedIn'
       ? agentSessionFailureFact('notSignedIn')
       : agentSessionFailureFact('modelUnavailable', {
           detail: providerDiagnostic(value, 'log'),
-          ...(agentUpdate ? { agentUpdate } : {})
+          ...(agentUpdate ? { agentUpdate } : {}),
+          ...(unlisted ? { modelConfirmedGone: true as const } : {})
         })
   return withProviderDiagnostic(
     new AgentSessionOptionRejectedError(error, 'optionRejected', fact),

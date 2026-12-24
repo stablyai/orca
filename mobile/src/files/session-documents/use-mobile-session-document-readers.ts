@@ -27,7 +27,19 @@ import type { FileDocState, MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
 
-export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicationModel) {
+type MobileSessionDocumentReadersScope = Pick<
+  MobileSessionTabApplicationModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'client'
+  | 'connState'
+  | 'markdownDocsRef'
+  | 'setMarkdownDocs'
+  | 'setFileDocs'
+  | 'sessionTabsRef'
+>
+
+export function useMobileSessionDocumentReaders(scope: MobileSessionDocumentReadersScope) {
   const {
     hostId,
     worktreeId,
@@ -162,7 +174,11 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
   )
 
   const readFileTab = useCallback(
-    async (tab: Extract<MobileSessionTab, { type: 'file' }>) => {
+    async (
+      tab: Extract<MobileSessionTab, { type: 'file' }>,
+      /** Set for a tap or Refresh; a restored or landed-on tab stays passive (E9). */
+      wakeWslDistro = false
+    ) => {
       if (!client) {
         return
       }
@@ -195,6 +211,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
           diffSource: tab.diffSource,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
           ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+          wakeWslDistro,
           isCurrent: () =>
             documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
             sessionTabsRef.current.some((open) => open.id === tab.id)

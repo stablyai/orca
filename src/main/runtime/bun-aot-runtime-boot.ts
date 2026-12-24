@@ -1,11 +1,16 @@
 import { access, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import process from 'node:process'
-import type { BunAotRolloutEnrollment } from '../../shared/runtime/bun-aot-rollout-policy'
+import type {
+  BunAotRolloutEnrollment,
+  BunAotStagedHelper
+} from '../../shared/runtime/bun-aot-rollout-policy'
 import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
+import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import { errorMessage } from '../../shared/errors/error-message'
 import { track } from '../telemetry/client'
 import {
   bunAotDisabledAfterFailureMarkerPath,
@@ -30,12 +35,7 @@ export type BunAotLifecycleAction =
 
 export function trackBunAotLifecycle(
   action: BunAotLifecycleAction,
-  extra: {
-    enrollment?: BunAotRolloutEnrollment
-    duration_ms?: number
-    bytes?: number
-    error_code?: string
-  } = {}
+  extra: Omit<EventProps<'bun_aot_runtime_lifecycle'>, 'action' | 'platform' | 'arch'> = {}
 ): void {
   const target = resolveBunAotTarget()
   if (target) {
@@ -70,9 +70,10 @@ export function trackBunAotRuntimeAutoDisabled(
 
 export async function hasBunAotDisabledAfterFailureMarker(
   userDataPath: string,
-  appVersion: string
+  appVersion: string,
+  stagedHelper?: BunAotStagedHelper
 ): Promise<boolean> {
-  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
+  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   return access(markerPath).then(
     () => true,
     () => false
@@ -96,9 +97,10 @@ function enqueueFailureMarkerOp(markerPath: string, op: () => Promise<void>): Pr
 export async function writeBunAotDisabledAfterFailureMarker(
   userDataPath: string,
   appVersion: string,
-  reason: string
+  reason: string,
+  stagedHelper?: BunAotStagedHelper
 ): Promise<void> {
-  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
+  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   await enqueueFailureMarkerOp(markerPath, async () => {
     await mkdir(dirname(markerPath), { recursive: true }).catch(() => {})
     await writeFile(markerPath, `${reason}\n`).catch(() => {})
@@ -107,9 +109,10 @@ export async function writeBunAotDisabledAfterFailureMarker(
 
 export async function clearBunAotDisabledAfterFailureMarker(
   userDataPath: string,
-  appVersion: string
+  appVersion: string,
+  stagedHelper?: BunAotStagedHelper
 ): Promise<void> {
-  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
+  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   await enqueueFailureMarkerOp(markerPath, async () => {
     await rm(markerPath, { force: true }).catch(() => {})
   })
@@ -236,15 +239,12 @@ export async function runManagedBunAotDownload(options: {
     if (!options.isCurrent()) {
       return
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const errorCode = sanitizeBunAotTelemetryErrorCode(error)
     if (errorCode === 'noexec_filesystem') {
       options.onNoExecError?.()
     }
-    trackBunAotLifecycle('download_failed', {
-      ...elapsed,
-      error_code: errorCode
-    })
+    trackBunAotLifecycle('download_failed', { ...elapsed, error_code: errorCode })
     options.onState({ state: 'error', error: message, stalledSeconds: 0 })
   } finally {
     stallTimer.clear()

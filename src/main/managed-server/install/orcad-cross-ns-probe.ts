@@ -10,6 +10,10 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_READINESS_FILENAME, ORCAD_READINESS_MAX_BYTES } from './orcad-remote-host-support'
+import {
+  LOOPBACK_OWNER_GONE_SCRIPT,
+  portStillFreeShellFunction
+} from './orcad-loopback-owner-gone-script'
 import { posixSlotLaunchGuardCommands } from './orcad-remote-pid-marker'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
 
@@ -18,7 +22,7 @@ const GUARD_SHARED_SHELL_NAMES = new Set(
     'orcad_pid orcad_ldir orcad_llock orcad_login_umask orcad_lboot orcad_lmid orcad_data_boot ' +
     'orcad_dbt orcad_pbt orcad_dbb orcad_flk orcad_fin_boot orcad_inst_lock orcad_meta_file orcad_rfile ' +
     'orcad_lock_claim orcad_guard_abort orcad_wstep orcad_ticket orcad_spid orcad_alive orcad_args ' +
-    'orcad_matches_slot orcad_runtime orcad_runtime_flags orcad_wait_exec ' +
+    'orcad_port_still_free orcad_matches_slot orcad_runtime orcad_runtime_flags orcad_wait_exec ' +
     'orcad_sd orcad_ud orcad_pick_rt orcad_legacy_rt'
   ).split(' ')
 )
@@ -44,21 +48,27 @@ export function compactPosixGuardShell(parts: readonly string[]): string {
 const CROSS_NS_HELLO =
   '{"type":"e2ee_hello","v":2,"clientPublicKeyB64":"CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","clientNonceB64":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","capabilities":{"framing":[2],"payloadKinds":["text","binary"]},"context":{"protocol":"orca-mobile-e2ee","initiator":"mobile","responder":"desktop","transport":"direct"}}'
 
-const CROSS_NS_NODE_SOCKET_PROBE =
+/** `wslHost`: Orca's own WSL connection. Any other host keeps a timed-out connect as UNKNOWN. */
+export const crossNsNodeSocketProbe = (wslHost: boolean): string =>
   '(()=>{const fs=require("node:fs"),net=require("node:net"),pt=require("node:path"),[m,l,rf]=process.argv.slice(-3),' +
   'E=(v)=>{console.log(v);process.exit(0)},X=(p)=>fs.existsSync(p);' +
-  'let s="",w="",kp="";try{if(fs.statSync(m).size<=65536){const d=JSON.parse(fs.readFileSync(m,"utf8"));' +
+  'let s="",w="",kp="",src=m;try{if(fs.statSync(m).size<=65536){const d=JSON.parse(fs.readFileSync(m,"utf8"));' +
   'const ts=Array.isArray(d.transports)?d.transports:(d.transport?[d.transport]:[]);' +
   'const u=ts.find((t)=>t&&t.kind==="unix"&&typeof t.endpoint==="string");s=u?u.endpoint:"";' +
   'const wt=ts.find((t)=>t&&t.kind==="websocket"&&typeof t.endpoint==="string");w=wt?wt.endpoint:"";}}catch{}' +
   `try{const kf=pt.join(pt.dirname(m),${JSON.stringify(E2EE_KEYPAIR_FILENAME)});if(fs.statSync(kf).size<=65536){const k=JSON.parse(fs.readFileSync(kf,"utf8"));if(typeof k.publicKeyB64==="string")kp=k.publicKeyB64;}}catch{}` +
-  `if(!s&&!w&&!X(l)&&rf){try{const st=fs.statSync(rf);if(st.size>0&&st.size<=${ORCAD_READINESS_MAX_BYTES}){for(const ln of fs.readFileSync(rf,"utf8").split(/\\r?\\n/)){if(ln.includes("orca_server_ready")){const j=JSON.parse(ln);if(typeof j.boundEndpoint==="string"){w=j.boundEndpoint;break;}}}}}catch{}}` +
+  `if(!s&&!w&&!X(l)&&rf){try{const st=fs.statSync(rf);if(st.size>0&&st.size<=${ORCAD_READINESS_MAX_BYTES}){for(const ln of fs.readFileSync(rf,"utf8").split(/\\r?\\n/)){if(ln.includes("orca_server_ready")){const j=JSON.parse(ln);if(typeof j.boundEndpoint==="string"){w=j.boundEndpoint;src=rf;break;}}}}}catch{}}` +
   `const hp=Buffer.from(${JSON.stringify(CROSS_NS_HELLO)}),wf=Buffer.concat([Buffer.from([0x81,0xfe,hp.length>>8,hp.length&255,0,0,0,0]),hp]);` +
+  `${wslHost ? LOOPBACK_OWNER_GONE_SCRIPT : 'const gone=()=>false;'}` +
+  // The guard still wants the lock's holder proven dead, and leftover metadata on a local disk.
+  'const free=(er)=>er!=="CLEAN"?er:X(l)?"MISSING_SOCK":X(m)?"REFUSED":er,' +
+  'loop=(h)=>net.isIPv4(h)?h.startsWith("127.")||h==="0.0.0.0":/^(::1?|::ffff:(0:0|7f[\\da-f]{2}:[\\da-f]{1,4}))$/i.test(h);' +
   'function tcp(er){try{const u=new URL(w);if(u.protocol!=="ws:")return false;' +
-  'const h=u.hostname.replace(/^\\[|\\]$/g,""),p=Number(u.port||80);let buf=Buffer.alloc(0),sent=false,fin=false;' +
+  'const h=u.hostname.replace(/^\\[|\\]$/g,""),p=Number(u.port||80);let buf=Buffer.alloc(0),sent=false,fin=false,up=false;' +
   'const done=(v)=>{if(!fin){fin=true;clearTimeout(tm);t.destroy();E(v);}};' +
-  'const t=net.createConnection({host:h,port:p});const tm=setTimeout(()=>done("UNKNOWN"),1000);t.setTimeout(1000);' +
-  't.on("connect",()=>{t.write(`GET / HTTP/1.1\\r\\nHost: ${u.host}\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n`);});' +
+  'const late=()=>done(!up&&loop(h)&&gone(p,src)?free(er)+"@"+p.toString(16).toUpperCase().padStart(4,"0"):"UNKNOWN");' +
+  'const t=net.createConnection({host:h,port:p});const tm=setTimeout(late,1000);t.setTimeout(1000);' +
+  't.on("connect",()=>{up=true;t.write(`GET / HTTP/1.1\\r\\nHost: ${u.host}\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n`);});' +
   't.on("data",(ch)=>{buf=Buffer.concat([buf,ch]);if(buf.length>8192)return done("UNKNOWN");' +
   'if(buf.length>=5&&!buf.subarray(0,5).toString("latin1").startsWith("HTTP/"))return done(er);' +
   'const i=buf.indexOf("\\r\\n\\r\\n");if(i<0)return;' +
@@ -69,7 +79,7 @@ const CROSS_NS_NODE_SOCKET_PROBE =
   'if(b.length<o+ln)return;const f=b.subarray(o,o+ln).toString("utf8");' +
   'if((b[0]&15)===8)return done(f.includes("Invalid e2ee_hello")?"BUSY":"UNKNOWN");' +
   'try{const j=JSON.parse(f);done(j&&j.type==="e2ee_ready"?(!kp||j.desktopPublicKeyB64===kp?"BUSY":typeof j.desktopPublicKeyB64==="string"?er:"UNKNOWN"):"UNKNOWN");}catch{done("UNKNOWN");}});' +
-  't.on("end",()=>done("UNKNOWN"));t.on("close",()=>done("UNKNOWN"));t.on("timeout",()=>done("UNKNOWN"));' +
+  't.on("end",()=>done("UNKNOWN"));t.on("close",()=>done("UNKNOWN"));t.on("timeout",late);' +
   't.on("error",(te)=>done(te&&te.code==="ECONNREFUSED"?er:"UNKNOWN"));return true;}catch{return false;}}' +
   'if(!s){if(w&&tcp(X(l)?"MISSING_SOCK":"CLEAN"))return;E(X(l)||X(m)?"BAD_META":"CLEAN");}' +
   'const c=net.createConnection(s);c.setTimeout(1000);' +
@@ -83,7 +93,12 @@ export function posixCrossNamespaceDeadProbeCommand(
   userDataDir: string,
   remoteInstallDir: string,
   legacyNodePath = '',
-  options: { useSlotRuntimeFn?: string; useDataDirVar?: string; useReadinessVar?: string } = {}
+  options: {
+    useSlotRuntimeFn?: string
+    useDataDirVar?: string
+    useReadinessVar?: string
+    wslHost?: boolean
+  } = {}
 ): string {
   const metaPath = options.useDataDirVar
     ? `"$${options.useDataDirVar}/${PRIMARY_RUNTIME_METADATA_FILE}"`
@@ -92,14 +107,18 @@ export function posixCrossNamespaceDeadProbeCommand(
     ? `"$${options.useDataDirVar}/${ORCAD_LOCK_FILE_NAME}"`
     : quotePosixShell(joinRemotePath(host, userDataDir, ORCAD_LOCK_FILE_NAME))
   const readinessPath = options.useReadinessVar ? `"$${options.useReadinessVar}"` : '""'
-  const nodeProbe = quotePosixShell(CROSS_NS_NODE_SOCKET_PROBE)
+  const nodeProbe = quotePosixShell(crossNsNodeSocketProbe(options.wslHost === true))
   const selectRt =
     options.useSlotRuntimeFn ??
     selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)
+  const aotProbe =
+    '"$orcad_runtime" --orca-internal-child cross-ns-socket-probe "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"'
+  // The compiled probe can't tell a dropped connect from a live server; the script can. The "(" is for old bash inside $().
+  const checkedAotProbe = `orcad_np_a=$(${aotProbe}) && case "$orcad_np_a" in ("" | *UNKNOWN*) false ;; (*) printf "%s\\n" "$orcad_np_a" ;; esac ||`
   const slotProbe =
     `{ unset BUN_OPTIONS BUN_BE_BUN; ${selectRt} && ` +
     'if [ -f "$(dirname "$orcad_runtime")/.aot" ] && [ "$(cat "$(dirname "$orcad_runtime")/.aot" 2>/dev/null)" = "1" ]; then ' +
-    '"$orcad_runtime" --orca-internal-child cross-ns-socket-probe "$orcad_np_m" "$orcad_np_l" "$orcad_np_r" || ' +
+    `${options.wslHost ? checkedAotProbe : `${aotProbe} ||`} ` +
     '{ orcad_np_f="${orcad_llock:-$(dirname "$orcad_np_m")/.orcad-probe}.p.$$.cjs"; trap \'rm -f "$orcad_np_f" 2>/dev/null\' EXIT; printf "%s" "$orcad_np_js" > "$orcad_np_f" 2>/dev/null && ' +
     '"$orcad_runtime" --orca-internal-child run-script "$orcad_np_f" "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"; }; ' +
     'else BUN_BE_BUN=1 "$orcad_runtime" -e "$orcad_np_js" "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"; fi; }'
@@ -116,11 +135,13 @@ export function posixCrossNamespaceDeadProbeCommand(
 /** Builds the compacted slot launch guard bound to `$orcad_sd`, `$orcad_ud`, `$orcad_pid`, and `orcad_pick_rt`. */
 export function buildCompactSlotLaunchGuard(
   host: RemoteHostPlatform,
-  spec: { remoteInstallDir: string; userDataDir: string; nodePath: string }
+  spec: { remoteInstallDir: string; userDataDir: string; nodePath: string },
+  wslHost = false
 ): string {
   const slotBootTag = createHash('sha256').update(spec.remoteInstallDir).digest('hex').slice(0, 16)
-  const compacted = compactPosixGuardShell(
-    posixSlotLaunchGuardCommands({
+  const compacted = compactPosixGuardShell([
+    ...(wslHost ? [portStillFreeShellFunction()] : []),
+    ...posixSlotLaunchGuardCommands({
       host,
       lockPath: '"$orcad_sd/.orcad-launch.lock"',
       pidFile: '"$orcad_pid"',
@@ -134,13 +155,14 @@ export function buildCompactSlotLaunchGuard(
         {
           useSlotRuntimeFn: 'orcad_pick_rt',
           useDataDirVar: 'orcad_ud',
-          useReadinessVar: 'orcad_rfile'
+          useReadinessVar: 'orcad_rfile',
+          wslHost
         }
       ),
       launcher: `"$orcad_sd/${ORCAD_LAUNCHER_FILENAME}"`,
       server: `"$orcad_sd/${ORCAD_SERVER_ENTRY_FILENAME}"`,
       standalone: `"$orcad_sd/${ORCAD_STANDALONE_POSIX_EXECUTABLE}"`
     })
-  )
+  ])
   return `orcad_legacy_rt=${quotePosixShell(spec.nodePath)}; ${compacted}`
 }
