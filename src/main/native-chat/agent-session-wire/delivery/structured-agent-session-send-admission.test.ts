@@ -1,3 +1,9 @@
+import {
+  followRestartSelection,
+  settleRestartSelection
+} from './structured-agent-session-input-readiness'
+import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import { attachStartupAttemptFields } from '../acquisition/structured-agent-session-attach-context'
 // A send whose caller withdrew it while the journal was busy must not be admitted, and the caller's
 // own error must come back, not a journal write failure.
 import { describe, expect, it } from 'vitest'
@@ -39,4 +45,32 @@ describe('send admission', () => {
     ).rejects.toBe(withdrawn)
     expect(committed).toEqual([])
   })
+})
+
+it('keeps one acquisition authority through a queued handoff and settles only its submission', () => {
+  const targetAccount = { accountId: null, current: () => true }
+  const session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> = {
+    restartSelection: { messageId: 'card', targetAccount }
+  }
+  followRestartSelection(session, {
+    origin: 'host',
+    clientMessageId: 'submitted',
+    queuedMessageId: 'card'
+  })
+  settleRestartSelection(session, 'card')
+  const fields = (
+    startedFor: string,
+    account?: Parameters<typeof attachStartupAttemptFields>[0]['targetAccount']
+  ) => attachStartupAttemptFields({ startedFor, targetAccount: account }, session.restartSelection)
+  expect(fields('card')).toEqual({})
+  expect(fields('submitted')).toEqual({ targetAccount })
+  const explicit = { accountId: 'other', current: () => true }
+  expect(fields('other', explicit)).toEqual({ targetAccount: explicit })
+  expect(() => fields('submitted', explicit)).toThrow()
+  settleRestartSelection(session, 'submitted')
+  expect(fields('submitted')).toEqual({})
+  const current = () => true
+  session.restartSelection = { messageId: 'legacy', current }
+  expect(fields('legacy')).toEqual({ restartAccountCurrent: current })
+  expect(() => fields('legacy', targetAccount)).toThrow()
 })

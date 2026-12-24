@@ -1,3 +1,6 @@
+import { isUnsettledQueuedMessage } from '../../agent-session-journal/queued-messages/queued-message-table'
+import type { JournalWriterPublication } from '../../agent-session-journal/journal-writer-changes'
+import { verifiedSuccessor } from '../host/structured-agent-session-account-move-transition'
 import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
 import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -50,6 +53,29 @@ export function settleRestartSelection(
 ): void {
   if (session?.restartSelection?.messageId === messageId) {
     delete session.restartSelection
+  }
+}
+
+export function settlePublishedRestartSelection(
+  session: StructuredAgentSessionHostSession,
+  publication: JournalWriterPublication
+): void {
+  const dispatch = publication.promptDispatches?.find(
+    (entry) => entry.clientMessageId === session.restartSelection?.messageId
+  )
+  if (!dispatch) {
+    return
+  }
+  // A refused send returned to its card keeps the account check for redelivery.
+  const cardId = dispatch.queuedMessageId ?? dispatch.clientMessageId
+  if (
+    dispatch.state === 'accepted' ||
+    (dispatch.state === 'rejected' &&
+      !publication.cards.some(
+        (card) => card.messageId === cardId && isUnsettledQueuedMessage(card)
+      ))
+  ) {
+    settleRestartSelection(session, dispatch.clientMessageId)
   }
 }
 
@@ -173,10 +199,12 @@ export async function assertStructuredAgentSessionInputReady(input: {
   if (
     (replayAccount && !replayIdentityValid) ||
     (selection?.messageId === next.clientMessageId &&
-      !selection.current(
-        binding.accountTarget ?? binding.accountKey,
-        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
-      ))
+      !('targetAccount' in selection
+        ? verifiedSuccessor(selection.targetAccount, session, deps.record(sessionId))
+        : selection.current(
+            binding.accountTarget ?? binding.accountKey,
+            deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+          )))
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

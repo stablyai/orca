@@ -11,7 +11,26 @@ export async function withdrawMoveCard(journal: Journal, id: string) {
   return (await queue.get(id))?.state === 'waiting' && (await queue.withdraw([id])).length === 1
 }
 
-export type MoveTurn = { itemId: string; turnId: string; userItemId: string; promptIds: string[] }
+export type MoveTurn = {
+  itemId: string
+  turnId: string
+  userItemId: string
+  promptIds: string[]
+  promptRevisions: Map<string, number>
+}
+
+export function movePrompts(work: NonNullable<Awaited<ReturnType<Host['currentWork']>>>) {
+  const promptRevisions = new Map<string, number>()
+  for (const item of work.actionablePrompts()) {
+    if (
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === work.activeTurn()?.item.itemId
+    ) {
+      promptRevisions.set(item.itemId, item.revision)
+    }
+  }
+  return { promptIds: work.actionablePromptIds(), promptRevisions }
+}
 
 export async function moveTurnState(journal: Journal, turn: MoveTurn, fence: number) {
   const snapshot = await journal.reads.generation({ itemIds: [turn.itemId] })
@@ -97,6 +116,7 @@ function moveQueue(journal: Journal, before: Snapshot) {
     async afterAdmission(fence: number) {
       // A late acceptance lifts mail up to the submission sequence. Keep the whole group beyond it.
       if (attempted) {
+        journal.retainRestartHold()
         await journal.markQueueReopen(fence, 'restart')
         expected.pauses = await queue.pauses()
       }
@@ -131,6 +151,7 @@ export async function checkMoveWork(
     !input.queue ||
     !work ||
     !same(work.actionablePromptIds(), turn?.promptIds ?? []) ||
+    (turn && !same(movePrompts(work).promptRevisions, turn.promptRevisions)) ||
     work.working() !== !!turn ||
     work.activeTurn()?.item.itemId !== turn?.itemId ||
     (await journal.stopMarks.personStopDecides(turn?.turnId ?? null))

@@ -1,3 +1,7 @@
+import {
+  bindTarget,
+  verifiedSuccessor
+} from '../host/structured-agent-session-account-move-transition'
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
 import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import { writeFile } from 'node:fs/promises'
@@ -166,10 +170,18 @@ it('accepts a covered system proof only for the matching saved login and refuses
       })
     }
     const params = await stop()
-    const attach = () =>
-      host.attach(QUEUED_RIG_CALLER, params, { targetAccount: input.targetAccount })
+    const session = sessions.get(SESSION)!
+    let current = true
+    const targetAccount = bindTarget(session, { ...input.targetAccount, current: () => current })
+    const attach = () => host.attach(QUEUED_RIG_CALLER, params, { targetAccount })
     expect(await attach()).toMatchObject({ ok: true })
     expect(store.requireWritableRecord(SESSION).launchedAccount?.route).toBe('system')
+    await eventually(() =>
+      expect(verifiedSuccessor(targetAccount, session, store.getRecord(SESSION))).toBe(true)
+    )
+    current = false
+    expect(verifiedSuccessor(targetAccount, session, store.getRecord(SESSION))).toBe(false)
+    current = true
     expect(await attach()).toMatchObject({
       ok: false,
       refusal: { details: { reason: 'accountSwitchInProgress' } }

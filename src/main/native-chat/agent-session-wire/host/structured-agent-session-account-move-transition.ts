@@ -106,7 +106,7 @@ export type AccountMove = {
 
 export const moving = new WeakMap<
   object,
-  { send: (queued: boolean) => void; cancel: AbortController; turnId?: string }
+  { send: (queued: boolean) => void; cancel: AbortController; turn?: MoveTurn }
 >()
 export function admitMove(input: AccountMove, deps: Deps, session?: Session): Result | undefined {
   const { record, child, turn, facts, accountId, operationId } = input
