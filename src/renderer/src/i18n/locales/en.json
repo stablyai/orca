@@ -30846,6 +30846,7 @@
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
     "webhooksOff": "Won’t run: Orca Cloud doesn’t support webhooks yet",
     "webhooksOffScheduled": "Runs on its schedule only: Orca Cloud doesn’t support webhooks yet",
+    "omittedRules": "Won’t run on these events: its host has more event rules than Orca Cloud allows. Pause or remove unused rules to make room.",
     "openConnectors": "Open connectors",
     "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back.",
     "editor": {

@@ -203,6 +203,19 @@ export async function readFullAutomationRun(
   return result.run?.id === run.id ? result.run : null
 }
 
+/** Rules the host can't register with Orca Cloud; an older host doesn't say, so none. */
+export async function readOmittedRuleIds(
+  owner: AutomationOwnerRef,
+  automationId: string
+): Promise<readonly string[]> {
+  const result = await callAuthority<{ omittedTriggerIds?: Record<string, string[]> }>(
+    owner.authority,
+    'automation.show',
+    { id: automationId, expectedOwner: ownerPrecondition(owner) }
+  )
+  return result.omittedTriggerIds?.[automationId] ?? []
+}
+
 export async function listAutomationRunsForOwner(
   owner: AutomationOwnerRef,
   automationId: string

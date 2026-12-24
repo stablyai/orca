@@ -1,5 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { AutomationDetail } from './AutomationDetail'
+import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
+import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import {
   makeAutomation,
@@ -195,3 +197,62 @@ export const botInNamedChat = defineFixture({
       chat: { sessionId: 'chat-fixture-release', title: 'Release triage' }
     })
 })
+
+const THIS_COMPUTER: AutomationHostCatalogEntry = {
+  stableRef: { authority: { kind: 'desktop' }, selector: { kind: 'self' } },
+  owner: { authority: { kind: 'desktop' }, selector: { kind: 'self' } },
+  stableKey: 'host:desktop:self',
+  label: 'This computer',
+  authorityLabel: 'This computer',
+  kind: 'self',
+  catalogState: 'authoritative',
+  authorityHealth: 'fresh',
+  executionHealth: 'connected',
+  querySupport: 'scoped'
+}
+
+const PR_WATCH_RULES = (['pr_merged', 'pr_closed', 'review', 'comment'] as const).map(
+  (event, index) => ({
+    id: `rule-${index + 1}`,
+    source: 'github' as const,
+    event,
+    in: ['acme/storefront'],
+    subject: 'acme/storefront#482'
+  })
+)
+
+const prWatch = makeBotAutomation(
+  { runsIn: 'new' },
+  {
+    name: 'Watch storefront checkout PR',
+    prompt: 'Tell me what changed on the pull request and whether it needs me.',
+    agentId: 'codex',
+    ...EVENT_ONLY_SCHEDULE,
+    on: PR_WATCH_RULES
+  }
+)
+
+/** `shown` is the host's `automation.show` answer; a host before omitted rules leaves them out. */
+function prWatchFixture(shown: Record<string, unknown>) {
+  return defineFixture({
+    width: 1000,
+    setup: () =>
+      stubBots([makeBot({ agent: 'codex', github: {} })], undefined, {
+        results: { 'automation.show': { automation: prWatch, ...shown } }
+      }),
+    render: () =>
+      renderDetail({
+        automation: prWatch,
+        projectName: 'Bot · Ops Helper',
+        workspaceName: 'Ops Helper',
+        botName: 'Ops Helper',
+        hostEntry: THIS_COMPUTER
+      })
+  })
+}
+
+export const botRulesPastLimit = prWatchFixture({
+  omittedTriggerIds: { [prWatch.id]: ['rule-3', 'rule-4'] }
+})
+
+export const botRulesPastLimitOlderHost = prWatchFixture({})
