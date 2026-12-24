@@ -115,8 +115,7 @@ function createOrchestrator(
     autoMoveEnabled: () => wslMoveAutoStartsEnabled(store.getSettings()),
     // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
-    prepareHost: (distro, stillWanted, onTimer) =>
-      prepareWslMoveOrchestratorHost(userDataPath, distro, stillWanted, onTimer),
+    prepareHost: (...request) => prepareWslMoveOrchestratorHost(userDataPath, ...request),
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)

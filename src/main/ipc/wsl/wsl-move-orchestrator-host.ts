@@ -57,7 +57,8 @@ export function prepareWslMoveOrchestratorHost(
   userDataPath: string,
   distro: string,
   stillWanted: () => boolean,
-  onTimer: boolean
+  onTimer: boolean,
+  connectOnly = false
 ): Promise<WslMoveHostReadiness> {
   const service = getWslHostService()
   if (!service) {
@@ -80,6 +81,7 @@ export function prepareWslMoveOrchestratorHost(
           : Promise.resolve(wslHostAddRefusal('disabled', 'newWorkPaused'))
     },
     distro,
-    stillWanted
+    stillWanted,
+    connectOnly
   )
 }

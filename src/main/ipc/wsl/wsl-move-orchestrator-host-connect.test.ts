@@ -23,6 +23,8 @@ const environmentId = defaultWslOrcadEnvironmentId('Ubuntu')
 const store = vi.hoisted(() => ({
   reads: 0,
   onRead: (_read: number): void => {},
+  added: true,
+  onRunningRead: (): void => {},
   save: async (): Promise<void> => {}
 }))
 vi.mock('../../wsl/host-lifecycle/wsl-host-connection-record', async (importOriginal) => ({
@@ -30,9 +32,18 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-connection-record', async (importOrig
   saveWslHostConnection: () => store.save(),
   readWslHostRecordsQuietly: async () => {
     store.onRead(++store.reads)
-    return [
-      { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 2, environmentId, createdAt: 1 }
-    ]
+    return store.added
+      ? [
+          {
+            kind: 'wsl',
+            distro: 'Ubuntu',
+            localPort: 1,
+            remotePort: 2,
+            environmentId,
+            createdAt: 1
+          }
+        ]
+      : []
   }
 }))
 vi.mock('../runtime-environments/status/runtime-environment-contact-loss', () => ({
@@ -40,7 +51,10 @@ vi.mock('../runtime-environments/status/runtime-environment-contact-loss', () =>
 }))
 vi.mock('./wsl-move-host-connect', () => ({ wslHostRemovalPending: async () => false }))
 vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({
-  readSettledConfirmedRunningWslDistros: async () => ({ status: 'confirmed', distros: ['Ubuntu'] })
+  readSettledConfirmedRunningWslDistros: async () => {
+    store.onRunningRead()
+    return { status: 'confirmed', distros: ['Ubuntu'] }
+  }
 }))
 
 const MINUTE = 60_000
@@ -53,6 +67,8 @@ const connect = vi.fn(async () => {
 beforeEach(() => {
   store.reads = 0
   store.onRead = () => {}
+  store.added = true
+  store.onRunningRead = () => {}
   store.save = async () => {}
   connect.mockClear()
   service = new WslHostService({
@@ -133,5 +149,42 @@ it('checks once when its own connect shows ready only after the pairing is saved
   expect(ports.preview).toHaveBeenCalledTimes(1)
   await ports.advance(29 * MINUTE)
   expect(ports.preview).toHaveBeenCalledTimes(1)
+  orchestrator.dispose()
+})
+
+it('never adds back a host the user removes while an earlier move settles', async () => {
+  const add = vi.spyOn(service, 'add').mockResolvedValue({ ok: true, environmentId })
+  const ports = fakePorts({
+    isHostReady: isWslMoveHostReady,
+    hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
+    prepareHost: (...request) => prepareWslMoveOrchestratorHost('/profile', ...request),
+    unsettledMove: () => 'in-doubt',
+    load: () => ({
+      kind: 'readable',
+      unknownKeys: new Set(),
+      records: new Map([
+        [
+          wslMoveJournalKey('Ubuntu'),
+          {
+            distro: 'Ubuntu',
+            state: { kind: 'parked', reason: 'declined', cause: 'not-asked' },
+            attempts: 0,
+            appVersion: '1.0.0',
+            updatedAt: 0,
+            answer: { choice: 'not-asked' }
+          }
+        ]
+      ])
+    })
+  })
+  const orchestrator = new WslMoveOrchestrator(ports)
+  const removed = vi.fn(() => {
+    store.added = false
+    orchestrator.releasedByUser('Ubuntu', 'removed')
+  })
+  store.onRunningRead = removed
+  await orchestrator.trigger('Ubuntu', 'project-opened')
+  expect(removed).toHaveBeenCalledOnce()
+  expect(add).not.toHaveBeenCalled()
   orchestrator.dispose()
 })

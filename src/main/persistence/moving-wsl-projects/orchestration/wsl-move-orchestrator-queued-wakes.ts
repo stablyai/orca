@@ -26,9 +26,9 @@ export class WslMoveOrchestratorQueuedWakes {
   withoutOwnConnects(ports: WslMoveOrchestratorPorts): WslMoveOrchestratorPorts {
     return {
       ...ports,
-      prepareHost: async (distro, stillWanted, onTimer) => {
+      prepareHost: async (distro, ...request) => {
         const connects = !ports.isHostReady(distro)
-        const readiness = await ports.prepareHost(distro, stillWanted, onTimer)
+        const readiness = await ports.prepareHost(distro, ...request)
         const key = wslMoveJournalKey(distro)
         if (connects && readiness === 'ready' && this.wakes.get(key)?.trigger === 'connect') {
           this.wakes.delete(key)

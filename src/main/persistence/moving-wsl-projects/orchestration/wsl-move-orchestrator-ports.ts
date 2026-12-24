@@ -67,11 +67,13 @@ export type WslMoveOrchestratorPorts = {
    * connects or adds its host then, and never boots it. A failed running-distro read is
    * `unverifiable`, never `not-running`: losing contact is no evidence either way.
    * `onTimer`: nobody acted, so a host set not to connect at launch is left alone too.
+   * `connectOnly`: a distro without a host gets none.
    */
   prepareHost: (
     distro: string,
     stillWanted: () => boolean,
-    onTimer: boolean
+    onTimer: boolean,
+    connectOnly?: boolean
   ) => Promise<WslMoveHostReadiness>
   /** The user's Remove of the distro's host has not proven its server stopped. */
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
