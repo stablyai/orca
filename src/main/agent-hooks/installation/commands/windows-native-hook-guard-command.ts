@@ -1,7 +1,13 @@
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import {
+  POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
+  quotePowerShellLiteral
+} from '../../../../shared/shell/launch/powershell-native-argument'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { MANAGED_HOOK_TIMEOUT_SECONDS } from '../configuration/hook-config-schema'
 import type { HookCommandConfig } from '../configuration/hook-config-schema'
+import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
+import { wrapWindowsPowerShellEncodedCommand } from './windows-powershell-hook-launcher'
 
 // A leading redirection keeps /c from stripping quotes; /v:off keeps `!` literal.
 const CMD_FLAGS = ['/d', '/v:off', '/c'] as const
@@ -102,4 +108,68 @@ export function parseWindowsNativeHookGuard(
   return matchFixed(args, [...CMD_PREFIX, null, null, ...NEUTRAL_REPLY])
     ? parseGuardedPair(args[CMD_PREFIX.length], args[CMD_PREFIX.length + 1])
     : null
+}
+
+const NATIVE_GUARD_COMMAND = /^([A-Za-z]:\/[A-Za-z0-9_.~/-]+) ([a-z0-9-]+)$/
+const LEGACY_NATIVE_GUARD_COMMAND =
+  /^([A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*System32\\cmd\.exe) \/d \/v:off \/c "2>nul ([A-Za-z]:\/[A-Za-z0-9_.~/-]+) ([a-z0-9-]+) \|\| \(echo \{\}& exit 0\)"$/i
+const NATIVE_POWERSHELL_GUARD =
+  /^if \(Test-Path -LiteralPath ('(?:[^']|'')+') -PathType Leaf\) \{ try \{ & \1 ('(?:[^']|'')+') \} catch \{\}; if \(\$LASTEXITCODE -eq 0\) \{ exit 0 \} \}; Write-Output '\{\}'; $/
+const NATIVE_POWERSHELL_TAIL = `${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null; exit 0`
+
+const SINGLE_QUOTES_PAIR = new RegExp(`(['${POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES}])\\1`, 'gu')
+
+function unquotePowerShellLiteral(quoted: string): string {
+  return quoted.slice(1, -1).replace(SINGLE_QUOTES_PAIR, '$1')
+}
+
+/**
+ * A whole command string for hosts that import only `command` and ignore `args`. The encoded
+ * PowerShell launcher runs the same under cmd.exe, Git Bash and Windows PowerShell 5.1, handles
+ * spaces and metacharacters without shell-specific quoting, and answers `{}` when the helper is
+ * missing or cannot start (the native helper itself still answers on success).
+ */
+export function buildWindowsNativeHookGuardCommand(exePath: string, agent: string): string | null {
+  if (!AGENT_NAME.test(agent)) {
+    return null
+  }
+  const quotedExe = quotePowerShellLiteral(exePath)
+  const quotedAgent = quotePowerShellLiteral(agent)
+  const script =
+    `if (Test-Path -LiteralPath ${quotedExe} -PathType Leaf) { try { & ${quotedExe} ${quotedAgent} } catch {}; if ($LASTEXITCODE -eq 0) { exit 0 } }; ` +
+    `Write-Output '{}'; ${NATIVE_POWERSHELL_TAIL}`
+  return wrapWindowsPowerShellEncodedCommand(script)
+}
+
+/** Recovers the exe path and agent from a command-only guard entry, or null when not one. */
+export function parseWindowsNativeHookGuardCommand(
+  command: string
+): { exePath: string; agent: string } | null {
+  const trimmed = command.trim()
+  const direct = trimmed.match(NATIVE_GUARD_COMMAND)
+  if (direct) {
+    return { exePath: direct[1]!.replaceAll('/', '\\'), agent: direct[2]! }
+  }
+  const legacy = trimmed.match(LEGACY_NATIVE_GUARD_COMMAND)
+  if (legacy) {
+    return { exePath: legacy[2]!.replaceAll('/', '\\'), agent: legacy[3]! }
+  }
+  return null
+}
+
+/** Recovers the exe path and agent from a decoded PowerShell guard command, or null. */
+export function parseWindowsNativeHookGuardPowerShellScript(
+  script: string
+): { exePath: string; agent: string } | null {
+  const trimmed = script.trim()
+  if (!trimmed.endsWith(NATIVE_POWERSHELL_TAIL)) {
+    return null
+  }
+  const head = trimmed.slice(0, -NATIVE_POWERSHELL_TAIL.length)
+  const match = head.match(NATIVE_POWERSHELL_GUARD)
+  if (!match) {
+    return null
+  }
+  const agent = unquotePowerShellLiteral(match[2]!)
+  return AGENT_NAME.test(agent) ? { exePath: unquotePowerShellLiteral(match[1]!), agent } : null
 }

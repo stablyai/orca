@@ -1,5 +1,6 @@
 import { COPILOT_EVENTS } from '../../../copilot/copilot-managed-hook-definitions'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
+import { isOwnedWindowsNativeHookGuardCommand } from './windows-native-hook-guard-ownership'
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { POSIX_HOOK_ASYNC_FLAG } from './posix-hook-command'
 import { parseWindowsGuardedCmdHookCommandDetails } from './windows-guarded-cmd-hook-command'
@@ -271,6 +272,7 @@ export function isOwnedManagedHookCommand(
   return (
     isManagedDirectShellCommand(command, scriptNames) ||
     isManagedNativeExecutableCommand(command, agentName) ||
+    isOwnedWindowsNativeHookGuardCommand(command, agentName) ||
     isManagedWindowsCmdCommand(command, scriptNames, agentName) ||
     isManagedPowerShellEncodedCommand(command, deps) ||
     // `shell: 'powershell'` entries carry the script unencoded.
