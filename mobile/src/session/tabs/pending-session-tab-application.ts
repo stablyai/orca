@@ -3,17 +3,22 @@ import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-te
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import type { MobileSessionTabApplicationScope } from './mobile-session-tab-application-scope'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import { pinsLaunchedTerminal, resolveLaunchedSelection } from './pending-session-selection'
+import { pinsLaunchedTerminal, resolvePendingSelection } from './pending-session-selection'
+import { confirmsMirroredTabSelection } from './session-tab-snapshot-gate'
 
-/** Turns a pending launch into a tab selection once a snapshot lists its tab. */
-export function applyLandedLaunch(
+/** Applies what a snapshot decides about a pending launch or a return to a chat. */
+export function settlePendingSelection(
   scope: MobileSessionTabApplicationScope,
   result: SessionTabsResult,
-  tabs: readonly MobileSessionTab[]
+  tabs: readonly MobileSessionTab[],
+  source?: 'list' | 'stream'
 ): void {
   const pending = scope.pendingSelectionRef.current
-  const launch = resolveLaunchedSelection(pending, tabs)
+  const fromHost = confirmsMirroredTabSelection(result.publicationEpoch)
+  const launch = resolvePendingSelection(pending, tabs, fromHost, result, source)
   scope.pendingSelectionRef.current = launch.selection
+  scope.selectedSessionTabIdRef.current =
+    launch.restoredTabId ?? scope.selectedSessionTabIdRef.current
   if (launch.landed && pending?.kind === 'launched') {
     // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
     releaseTerminalCreateLock(scope, pending.lock)

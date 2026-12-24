@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // An offline repo on a Windows drive seen through WSL opens at its drive path; the conversion must
-// take its project's local repos, or D1c refuses it as a split project.
+// take its project's local repos, or main refuses it as a split project.
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'

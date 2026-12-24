@@ -6,7 +6,7 @@ import {
   mergeTerminalListWithKnownRecords,
   terminalRecordsEqual
 } from './mobile-terminal-records'
-import { unlistedCreatedTab } from '../../../session/tabs/pending-session-selection'
+import { unlistedCreatedTab } from '../../../session/tabs/unlisted-created-tab'
 import {
   createTerminalPrunePredicate,
   pruneTerminalHandleMap

@@ -101,7 +101,7 @@ function layoutFor(worktreeId: string, tabs: PublishedTab[]): PublishedWorkspace
   }
 }
 
-describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
+describe('paired server layout frames lifecycle', () => {
   const harness = createServerHarness(mocks)
 
   beforeEach(() => {

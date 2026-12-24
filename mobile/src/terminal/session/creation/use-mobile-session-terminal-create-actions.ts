@@ -30,11 +30,11 @@ import {
   launchNewTabAgentThroughHost
 } from '../../../session/agent-launch/new-tab-agent-host-launch'
 import {
-  armCreatedSelection,
   launchedSelection,
   withLaunchReply,
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
+import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
 import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'

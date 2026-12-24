@@ -70,7 +70,7 @@ export function reattachRoutedPaneAfterStart(
         }
       }
     )
-    // Bound wait so a restart whose replacement handle never arrives surfaces a failure instead of hanging blank (S3).
+    // Bound wait so a restart whose replacement handle never arrives surfaces a failure instead of hanging blank.
     const timeout = setTimeout(() => {
       finish()
       showPaneStartFailure(session, 'terminal_not_started')
