@@ -34974,6 +34974,7 @@
         "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。",
         "manualGeneric": "無法連線至 {{service}}。請再試一次。",
         "apiRefused": "{{service}} 拒絕了連線：{{reason}}",
+        "invalidEndpointSetting": "{{reason}} 請在 {{host}} 上修正或移除此環境變數，然後重新啟動 Orca。",
         "platformPolicy": "{{service}} 已封鎖此應用程式（平台政策）。",
         "botFeatureDisabled": "請在 {{service}} 開發者後台為此應用程式開啟機器人功能。",
         "network": "無法連線至 {{service}}（網路或代理）。"
