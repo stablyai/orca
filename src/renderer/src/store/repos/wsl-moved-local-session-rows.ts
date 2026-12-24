@@ -1,6 +1,6 @@
 /**
  * The local partition as startup reads it once WSL hosts own some of its projects: a moved
- * workspace keeps only its native chat tabs (owner decision, option C). Its terminals, editors and
+ * workspace keeps only its native chat tabs. Its terminals, editors and
  * browser tabs are retained on disk for a downgrade, but the host's partition now holds the live
  * copies under the same tab ids, so they must leave before the host partitions merge in.
  */

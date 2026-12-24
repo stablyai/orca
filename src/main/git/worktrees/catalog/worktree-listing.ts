@@ -10,6 +10,7 @@ import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir
 import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
 import { toWslExecutionSpace, wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   isSameRepoCommonDir,
   readCommonDirMarker,
@@ -143,7 +144,7 @@ async function readRepoCommonDirFromDisk(
     if (isDefinitiveAbsence(error)) {
       return undefined
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(`repo common dir unverifiable: could not read ${dotGit}: ${reason}`, {
       cause: error
     })

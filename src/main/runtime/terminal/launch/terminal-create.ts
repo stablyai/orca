@@ -8,6 +8,7 @@ import {
 } from './terminal-launch-result'
 import { revealCreatedTerminal } from './terminal-create-reveal'
 import { inCallerTabGroup } from './caller-pane-placement'
+import { awaitedAgentTabPlacement } from './awaited-agent-tab-placement'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from './terminal-create-deduplication'
 import { type PaneStartArgsOf, spawnInAdmittedPane } from './runtime-pane-admission'
@@ -25,7 +26,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { mergeTerminalEnvDeletionKeys } from './runtime-agent-launch-resolution'
-import { terminalSpawnOptions } from './terminal-spawn-options'
+import { assertCallerConnected, terminalSpawnOptions } from './terminal-spawn-options'
 import { createDesktopTerminal } from './orca-runtime-create-terminal-desktop'
 import { terminalCreateTeamAllocation } from './terminal-create-team-allocation'
 import { createIdempotentCallback } from './pty-spawn-commit-callback'
@@ -124,9 +125,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             : baseEnv,
           agentTeamsPlan?.env
         )
-        if (launchOpts.signal?.aborted) {
-          throw new Error('client_disconnected')
-        }
+        assertCallerConnected(launchOpts.signal)
         try {
           launchOpts.onPtySpawnDispatched?.({
             launchConfig: effectiveLaunchConfig,
@@ -172,6 +171,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
               commit,
               operation
             }),
+            ...awaitedAgentTabPlacement(this.workspacesAwaitingAgentTab, list, saved, launchOpts),
             ...this.paneStartStatusArgs(launchOpts)
           })
         } finally {
@@ -182,9 +182,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       try {
         // A pane moved from another host reopens where it last was, until a spawn commits.
         cwd = (await hint.peekCwd(launchOpts.cwd)) ?? cwd
-        if (launchOpts.signal?.aborted) {
-          throw new Error('client_disconnected')
-        }
+        assertCallerConnected(launchOpts.signal)
         const adoptedBeforeLaunch = await ptyController.adoptStablePane?.({
           ...initialSize,
           cwd,

@@ -15,6 +15,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '../../../../shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
 import { readJournalSqlDatabase } from '../../../native-chat/agent-session-journal/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
@@ -45,19 +50,27 @@ vi.mock('../../../wsl/filesystem/drive-letter-kinds', async (importOriginal) => 
 const UBUNTU = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
 const ON_LETTER = 'Z:\\repo-1'
 const ON_SHARE = `${UBUNTU}\\repo-1`
-const SAME_SHARE = async () => `Z||${UBUNTU}`
-const OTHER_DISTRO = async () => 'Z||\\\\wsl.localhost\\Debian\\home\\dev'
+/** What this logon has at each letter: a share, '' for nothing, null when Windows can't name it. */
+let connected: Record<string, string | null> = {}
+const powershellFails = async () => null
 const ITEM = agentJournalSubmissionKey('message-1')
 
 const cleanups: (() => unknown)[] = []
 beforeEach(() => {
   driveKinds.clearDriveLetterKindsForTest()
+  connected = {}
+  setWindowsSecurityForTests({
+    ...createFakeWindowsSecurity(),
+    driveConnectionsAsync: async (letters) =>
+      [...letters].map((letter) => connected[letter] ?? null)
+  })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup()
   }
+  resetWindowsSecurityLoadForTests()
   vi.restoreAllMocks()
 })
 
@@ -154,46 +167,57 @@ async function movedChat() {
 const OTHER_UNTOUCHED = { file: 'other work\n', names: ['.git', 'file.txt', 'new.txt'] }
 
 it.each([
-  ['the same share', SAME_SHARE, ON_LETTER],
-  ['another distro', OTHER_DISTRO, ON_SHARE],
-  ['a local disk', async () => 'Z|Fixed|', ON_SHARE],
-  ['a drive Windows cannot name', async () => 'Z|Network|', ON_SHARE],
-  ['no drive', async () => 'Z|NoRootDirectory|', ON_SHARE],
-  ['nothing: the lookup errors', () => Promise.reject(new Error('powershell')), ON_SHARE],
-  ['nothing: the lookup times out', async () => null, ON_SHARE]
-])('checkpoints and rewinds where the chat runs when Z: names %s', async (_state, says, runsIn) => {
-  const chat = await movedChat()
-  powershell.run = says
-  if (says !== SAME_SHARE) {
-    await chat.remapLetter()
-  }
-  await expect(chat.resume()).resolves.toBe(runsIn)
-  await expect(chat.folder()).resolves.toBe(runsIn)
+  ['the same share', UBUNTU, powershellFails, ON_LETTER],
+  ['another distro', '\\\\wsl.localhost\\Debian\\home\\dev', powershellFails, ON_SHARE],
+  ['a local disk', 'D:\\', powershellFails, ON_SHARE],
+  ['a drive Windows cannot name', null, async () => 'Z|Network|', ON_SHARE],
+  ['no drive', '', async () => 'Z|NoRootDirectory|', ON_SHARE],
+  ['no drive, only its saved share', '', async () => `Z||${UBUNTU}`, ON_SHARE],
+  ['nothing: PowerShell errors', null, () => Promise.reject(new Error('powershell')), ON_SHARE],
+  ['nothing: PowerShell times out', null, powershellFails, ON_SHARE]
+])(
+  'checkpoints and rewinds where the chat runs when Z: names %s',
+  async (_state, z, run, runsIn) => {
+    const chat = await movedChat()
+    connected = { Z: z }
+    powershell.run = run
+    if (z !== UBUNTU) {
+      await chat.remapLetter()
+    }
+    await expect(chat.resume()).resolves.toBe(runsIn)
+    await expect(chat.folder()).resolves.toBe(runsIn)
 
-  await chat.checkpoints.captureTurnBaseline('chat', 'message-1')
-  await chat.agentEdits()
-  if (says === SAME_SHARE) {
-    await chat.remapLetter()
+    await chat.checkpoints.captureTurnBaseline('chat', 'message-1')
+    await chat.agentEdits()
+    if (z === UBUNTU) {
+      await chat.remapLetter()
+    }
+    await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
+      ok: true
+    })
+    await expect(chat.ownFile()).resolves.toBe('before\n')
+    await expect(chat.otherFiles()).resolves.toEqual(OTHER_UNTOUCHED)
   }
-  await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
-    ok: true
-  })
-  await expect(chat.ownFile()).resolves.toBe('before\n')
-  await expect(chat.otherFiles()).resolves.toEqual(OTHER_UNTOUCHED)
-})
+)
 
-it("stops reading through the letter once a lookup fails after one that named the chat's share", async () => {
+it('reads through the letter only while Windows names it, whatever PowerShell fails for', async () => {
   const chat = await movedChat()
-  powershell.run = SAME_SHARE
+  connected = { Z: UBUNTU, Y: null }
+  powershell.run = powershellFails
+  await driveKinds.classifyDriveLetters(['Y'])
   await expect(chat.resume()).resolves.toBe(ON_LETTER)
-  powershell.run = async () => null
+  await driveKinds.classifyDriveLetters(['Y'], undefined, 0)
+  await expect(chat.folder()).resolves.toBe(ON_LETTER)
+
+  // PowerShell is backing off, so nothing else can name Z:.
+  connected = { Z: null }
   await expect(chat.resume()).resolves.toBe(ON_SHARE)
   await expect(chat.folder()).resolves.toBe(ON_SHARE)
 })
 
 it('refuses to restore a checkpoint taken through the letter before the move', async () => {
   const chat = await movedChat()
-  powershell.run = SAME_SHARE
+  connected = { Z: UBUNTU }
   await chat.resume()
   const { checkpointFolder } = chat.deps
   chat.deps.checkpointFolder = (_location, folder) => folder
