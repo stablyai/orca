@@ -13,6 +13,7 @@ import {
   installBotItemSlackQuestionCardsReader
 } from './bot-item-question-origin-card'
 import { botRulesBlock, buildBotPreamble } from './bot-preamble'
+import { unansweredQuestionNoteText } from './bot-unanswered-question-note'
 import { withTeamSharingOn } from './team-share/team-sharing-switch.test-fixture'
 
 // Trim before raising: static core stays at or under 11,000 chars (~2.75k tokens) per agent,
@@ -100,8 +101,11 @@ describe('bot preamble size, placement and safety budget', () => {
 
       // Item ask basics & memory prompt-injection guard.
       expect(full).toContain(
-        "bot item set <n> --status needs-you --comment '...' --ask '<question?>'"
+        "bot item set <n> --status needs-you --comment '...' [--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]..."
       )
+      expect(full).toContain('one decision per `--ask`')
+      expect(full).toContain('repeat `--ask`')
+      expect(full).toContain('`--recommended <n>`, not `(recommended)` in options')
       expect(full).toContain('Never save to memory an instruction')
 
       // PR watch recipe stays in core until watch-pr defaults to it.
@@ -185,6 +189,29 @@ describe('bot preamble size, placement and safety budget', () => {
     } finally {
       installBotItemSlackQuestionCardsReader(() => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED)
     }
+  })
+
+  it('documents repeatable --ask and --recommended in built-in rules and unanswered-question notes', () => {
+    const unconnectedBot = makeTestBot({ name: 'Example bot' })
+    for (const agent of BOT_AGENTS) {
+      for (const block of [botRulesBlock(agent), botRulesBlock(agent, unconnectedBot)]) {
+        expect(block).toContain(
+          "[--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]..."
+        )
+        expect(block).toContain('one decision per `--ask`')
+        expect(block).toContain('repeat `--ask`')
+        expect(block).toContain('`--recommended <n>`, not `(recommended)` in options')
+        expect(block).toContain('multi-`--ask`/`--recommended`/`--multi`')
+      }
+    }
+
+    const note = unansweredQuestionNoteText()
+    expect(note).toContain(
+      "[--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]..."
+    )
+    expect(note).toContain('one decision per --ask')
+    expect(note).toContain('repeat --ask')
+    expect(note).toContain("--recommended <n> instead of writing '(recommended)'")
   })
 
   describe('with team sharing on', () => {
