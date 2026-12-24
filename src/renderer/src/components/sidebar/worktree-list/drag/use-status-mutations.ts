@@ -25,17 +25,16 @@ const commands = createLazyEventBridge(
   () => import('./worktree-status-mutation-commands').then((module) => (loadedCommands = module)),
   'worktree-status-mutation-commands'
 )
-// Writes made before the commands load run in arrival order once they do.
-const runCommand = commands.bind(
-  (module: Commands, run: (module: Commands) => void) => run(module),
-  () =>
+// Writes made before the commands load run in arrival order once they do; a reload would lose them.
+const runCommand = (run: (module: Commands) => unknown): void =>
+  commands.runConsumed(run, () =>
     toast.error(
       translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."),
       {
         id: 'workspace-change-not-saved'
       }
     )
-)
+  )
 
 export function useWorktreeStatusMutations(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]

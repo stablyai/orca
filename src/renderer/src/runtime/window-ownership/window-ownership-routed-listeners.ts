@@ -18,11 +18,12 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
     'bot-open-routing'
   )
   unsubs.push(handlers.dispose)
-  const applyBotOpen = handlers.bind(
-    (module, request: BotOpenRequest, openOrder: number) =>
-      void module.applyBotOpenRequest(request, openOrder),
-    showOpenRequestFailedToast
-  )
+  // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
+  const applyBotOpen = (request: BotOpenRequest, openOrder: number): void =>
+    handlers.runConsumed(
+      (module) => module.applyBotOpenRequest(request, openOrder),
+      showOpenRequestFailedToast
+    )
   // Main pushes live opens only once it has answered the pull below, but a push can overtake that
   // answer, so live opens wait for it and the older buffered one is applied first.
   const consumePending = ownership?.consumePendingBotOpen
@@ -41,9 +42,10 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   }
   if (ownership?.onMoveRemoteFolderToNewWindow) {
     unsubs.push(
-      ownership.onMoveRemoteFolderToNewWindow(
-        handlers.bind(
-          (module, ref: WindowWorkspaceRef) => void module.handleMoveRemoteFolderToNewWindow(ref)
+      ownership.onMoveRemoteFolderToNewWindow((ref: WindowWorkspaceRef) =>
+        handlers.runConsumed(
+          (module) => module.handleMoveRemoteFolderToNewWindow(ref),
+          showOpenRequestFailedToast
         )
       )
     )
@@ -53,11 +55,7 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
     void consumePending()
       .then((pending) => {
         if (pending) {
-          // Main already removed it, so this must run even if this install was disposed meanwhile.
-          handlers.runConsumed(
-            (module) => module.applyBotOpenRequest(pending, pendingOrder),
-            showOpenRequestFailedToast
-          )
+          applyBotOpen(pending, pendingOrder)
         }
       })
       .catch(() => {})

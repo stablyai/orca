@@ -7,14 +7,13 @@ export type IpcEventPayload<TSubscribe> =
 export type LazyEventBridge<TModule> = {
   /**
    * Wrap a handler; calls before the module loads queue in arrival order across every bound handler.
-   * `onLoadFailed` runs for each call dropped because the module could not load.
+   * A failed load or its recovery reload drops them silently; use `runConsumed` for what must not be.
    */
   readonly bind: <TArgs extends unknown[]>(
-    run: (module: TModule, ...args: TArgs) => void,
-    onLoadFailed?: (...args: NoInfer<TArgs>) => void
+    run: (module: TModule, ...args: TArgs) => void
   ) => (...args: TArgs) => void
   /**
-   * Run a one-shot event main will not send again, in order with bound events. It survives dispose
+   * Run a one-shot event nobody will send again, in order with bound events. It survives dispose
    * so a remount cannot lose it, and no reload is requested while it waits, since one would lose it.
    */
   readonly runConsumed: (run: (module: TModule) => unknown, onLoadFailed?: () => void) => void
@@ -102,7 +101,7 @@ export function createLazyEventBridge<TModule>(
 
   return {
     bind:
-      (run, onLoadFailed) =>
+      (run) =>
       (...args) => {
         if (disposed) {
           return
@@ -111,11 +110,7 @@ export function createLazyEventBridge<TModule>(
           run(loaded.module, ...args)
           return
         }
-        queue.push({
-          run: (module) => run(module, ...args),
-          onLoadFailed: onLoadFailed && (() => onLoadFailed(...args)),
-          consumed: false
-        })
+        queue.push({ run: (module) => run(module, ...args), consumed: false })
         ensureLoading()
       },
     runConsumed: (run, onLoadFailed) => {

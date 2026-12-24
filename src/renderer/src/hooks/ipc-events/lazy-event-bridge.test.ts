@@ -156,7 +156,7 @@ it('runs a consumed one-shot in arrival order with bound events', async () => {
   expect(seen).toEqual(['live-1', 'consumed', 'live-2'])
 })
 
-it('reports each dropped request once when the module cannot load, but not a preload or a disposed event', async () => {
+it('reports each dropped request once when the module cannot load, even once disposed, but not a preload', async () => {
   vi.useFakeTimers()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const load = vi.fn(async (): Promise<Handlers> => {
@@ -164,31 +164,25 @@ it('reports each dropped request once when the module cannot load, but not a pre
   })
   const bridge = createLazyEventBridge(load)
   const dropped: string[] = []
-  const onEvent = bridge.bind(
-    (handlers, value: string) => handlers.record(value),
-    (value) => dropped.push(value)
-  )
+  const runConsumed = (value: string): void =>
+    bridge.runConsumed(
+      (handlers) => handlers.record(value),
+      () => dropped.push(value)
+    )
 
   const preloaded = bridge.preload()
   await vi.advanceTimersByTimeAsync(1_000)
   await expect(preloaded).resolves.toBe(false)
   expect(dropped).toEqual([])
 
-  onEvent('live')
-  bridge.runConsumed(
-    (handlers) => handlers.record('consumed'),
-    () => dropped.push('consumed')
-  )
+  runConsumed('first')
+  runConsumed('second')
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(dropped).toEqual(['live', 'consumed'])
+  expect(dropped).toEqual(['first', 'second'])
 
-  onEvent('disposed')
-  bridge.runConsumed(
-    (handlers) => handlers.record('kept'),
-    () => dropped.push('kept')
-  )
+  runConsumed('kept')
   bridge.dispose()
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(dropped).toEqual(['live', 'consumed', 'kept'])
+  expect(dropped).toEqual(['first', 'second', 'kept'])
   vi.useRealTimers()
 })
