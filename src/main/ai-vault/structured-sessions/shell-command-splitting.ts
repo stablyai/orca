@@ -25,7 +25,8 @@ type ShellToken =
 
 /** Bash and zsh read `(`, `{` and `!` as syntax only where a command, or one timed by `time`, starts. */
 function startsCommand(words: readonly string[]): boolean {
-  return words.length <= 2 && words.every((earlier) => /^(?:time|-p)$/.test(earlier))
+  // Why not a regex: it would flatten a long joined word again at every parenthesis.
+  return words.length <= 2 && words.every((earlier) => earlier === 'time' || earlier === '-p')
 }
 
 /** Split commands into unquoted words, each as it ends; a nested command leaves `()` in its outer command.
