@@ -8,6 +8,7 @@ import { useIsSourceControlCard } from '../panel/worktree-scope'
 export function SectionHeader({
   label,
   count,
+  totalCount,
   countTitle,
   conflictCount = 0,
   isCollapsed,
@@ -17,6 +18,8 @@ export function SectionHeader({
 }: {
   label: string
   count: number
+  /** When filtered, displays `count/totalCount` alongside the section heading. */
+  totalCount?: number
   /** Spells out what the count measures — e.g. files changed against a compare base. */
   countTitle?: string
   conflictCount?: number
@@ -28,6 +31,8 @@ export function SectionHeader({
   const t = useTranslate()
   // Folder cards keep the gap above the first file equal to the one below the last.
   const compact = useIsSourceControlCard()
+  const countLabel =
+    totalCount !== undefined && totalCount !== count ? `${count}/${totalCount}` : String(count)
   // Share the rounded container so hover styling spans the whole row.
   return (
     <div className={cn('pl-1 pr-3 pt-3', compact ? 'pb-0' : 'pb-1')}>
@@ -51,7 +56,7 @@ export function SectionHeader({
               </span>
               {/* Use title only; aria-label here would replace the parent toggle's accessible name. */}
               <span className="shrink-0 text-[11px] font-medium tabular-nums" title={countTitle}>
-                {count}
+                {countLabel}
               </span>
               <ChevronDown
                 className={cn(

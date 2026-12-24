@@ -691,6 +691,12 @@
                   "commitsAhead_other": "{{count}} commits ahead of {{ref}}"
                 }
               },
+              "content": {
+                "status": {
+                  "hiddenByExcludeRules_one": "1 changed file matches your hide rules.",
+                  "hiddenByExcludeRules_other": "All {{count}} changed files match your hide rules."
+                }
+              },
               "discard": {
                 "dialog": {
                   "fileCount_one": "{{count}} file",

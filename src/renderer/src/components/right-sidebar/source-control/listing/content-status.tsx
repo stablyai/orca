@@ -1,5 +1,6 @@
 import React from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import { ConflictSummaryCard } from './conflict-status-cards'
@@ -31,6 +32,11 @@ export function SourceControlContentStatus({
   hasFilteredUncommittedEntries,
   hasFilteredBranchEntries,
   filterQuery,
+  excludePattern = '',
+  excludeEnabled = true,
+  totalScopedFileCount,
+  onClearFilterQuery,
+  onToggleExcludeEnabled,
   filterFeedbackInline = true
 }: {
   unresolvedConflictCount: number
@@ -52,6 +58,11 @@ export function SourceControlContentStatus({
   hasFilteredUncommittedEntries: boolean
   hasFilteredBranchEntries: boolean
   filterQuery: string
+  excludePattern?: string
+  excludeEnabled?: boolean
+  totalScopedFileCount?: number
+  onClearFilterQuery?: () => void
+  onToggleExcludeEnabled?: () => void
   /** False when the file-list header renders the filter feedback under itself. */
   filterFeedbackInline?: boolean
 }): React.JSX.Element {
@@ -117,7 +128,7 @@ export function SourceControlContentStatus({
           </div>
         </div>
       )}
-      {showGenericEmptyState && !normalizedFilter && !stoppedWslHost ? (
+      {showGenericEmptyState && !filterQuery.trim() && !stoppedWslHost ? (
         <EmptyState
           heading={t(
             'auto.components.right.sidebar.source.control.content.status.3f425c239c',
@@ -144,6 +155,11 @@ export function SourceControlContentStatus({
           hasFilteredUncommittedEntries={hasFilteredUncommittedEntries}
           hasFilteredBranchEntries={hasFilteredBranchEntries}
           filterQuery={filterQuery}
+          excludePattern={excludePattern}
+          excludeEnabled={excludeEnabled}
+          totalScopedFileCount={totalScopedFileCount}
+          onClearFilterQuery={onClearFilterQuery}
+          onToggleExcludeEnabled={onToggleExcludeEnabled}
         />
       ) : null}
     </>
@@ -156,15 +172,35 @@ export function SourceControlFilterFeedback({
   filterTooLarge,
   hasFilteredUncommittedEntries,
   hasFilteredBranchEntries,
-  filterQuery
+  filterQuery,
+  excludePattern = '',
+  excludeEnabled = true,
+  totalScopedFileCount,
+  onClearFilterQuery,
+  onToggleExcludeEnabled
 }: {
   normalizedFilter: string
   filterTooLarge: boolean
   hasFilteredUncommittedEntries: boolean
   hasFilteredBranchEntries: boolean
   filterQuery: string
+  excludePattern?: string
+  excludeEnabled?: boolean
+  totalScopedFileCount?: number
+  onClearFilterQuery?: () => void
+  onToggleExcludeEnabled?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasQuery = Boolean(filterQuery.trim())
+  const hasActiveExclude = Boolean(excludeEnabled && excludePattern.trim())
+  const showEmptyFilterState =
+    Boolean(normalizedFilter) &&
+    !hasFilteredUncommittedEntries &&
+    !hasFilteredBranchEntries &&
+    (hasQuery || totalScopedFileCount === undefined || totalScopedFileCount > 0)
+  const excludeOnly = !hasQuery && hasActiveExclude
+  const showClearAction = hasQuery && Boolean(onClearFilterQuery)
+  const showUnhideAction = hasActiveExclude && Boolean(onToggleExcludeEnabled)
   return (
     <>
       {filterTooLarge && (
@@ -179,17 +215,62 @@ export function SourceControlFilterFeedback({
           )}
         />
       )}
-      {normalizedFilter && !hasFilteredUncommittedEntries && !hasFilteredBranchEntries && (
+      {showEmptyFilterState && (
         <EmptyState
-          heading={t(
-            'auto.components.right.sidebar.source.control.content.status.1b6caf533d',
-            'No matching files'
-          )}
-          supportingText={t(
-            'auto.components.right.sidebar.source.control.content.status.00c07771b7',
-            'No changed files match "{{value0}}"',
-            { value0: filterQuery }
-          )}
+          heading={
+            excludeOnly
+              ? t(
+                  'auto.components.right.sidebar.source.control.content.status.allFilesHidden',
+                  'All files hidden'
+                )
+              : t(
+                  'auto.components.right.sidebar.source.control.content.status.1b6caf533d',
+                  'No matching files'
+                )
+          }
+          supportingText={
+            excludeOnly
+              ? t(
+                  'auto.components.right.sidebar.source.control.content.status.hiddenByExcludeRules',
+                  'All {{count}} changed files match your hide rules.',
+                  {
+                    count: totalScopedFileCount ?? 0,
+                    defaultValue_one: '1 changed file matches your hide rules.'
+                  }
+                )
+              : t(
+                  'auto.components.right.sidebar.source.control.content.status.00c07771b7',
+                  'No changed files match "{{value0}}"',
+                  { value0: filterQuery }
+                )
+          }
+          action={
+            showClearAction || showUnhideAction ? (
+              <>
+                {showClearAction ? (
+                  <Button type="button" variant="secondary" size="xs" onClick={onClearFilterQuery}>
+                    {t(
+                      'auto.components.right.sidebar.source.control.content.status.clearFilter',
+                      'Clear filter'
+                    )}
+                  </Button>
+                ) : null}
+                {showUnhideAction ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={onToggleExcludeEnabled}
+                  >
+                    {t(
+                      'auto.components.right.sidebar.source.control.content.status.showHiddenFiles',
+                      'Show hidden files'
+                    )}
+                  </Button>
+                ) : null}
+              </>
+            ) : undefined
+          }
         />
       )}
     </>

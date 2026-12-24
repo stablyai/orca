@@ -52,6 +52,11 @@ export function SourceControlHeaderToolbar({
   filterExpanded,
   onFilterQueryChange,
   onFilterExpandedChange,
+  excludePattern,
+  excludeEnabled,
+  onExcludePatternChange,
+  onToggleExcludeEnabled,
+  onClearExcludePattern,
   visibleCreatePrHeaderAction,
   hostedReview,
   onCreatePrHeaderClick,
@@ -72,7 +77,17 @@ export function SourceControlHeaderToolbar({
   const embedded = useIsSourceControlCard()
   const actionsSlot = useSourceControlHeaderActionsSlot()
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
-  const filterProps = { filterQuery, filterExpanded, onFilterQueryChange, onFilterExpandedChange }
+  const filterProps = {
+    filterQuery,
+    filterExpanded,
+    onFilterQueryChange,
+    onFilterExpandedChange,
+    excludePattern,
+    excludeEnabled,
+    onExcludePatternChange,
+    onToggleExcludeEnabled,
+    onClearExcludePattern
+  }
 
   const reviewControl = hostedReview ? (
     <HostedReviewToolbarLink

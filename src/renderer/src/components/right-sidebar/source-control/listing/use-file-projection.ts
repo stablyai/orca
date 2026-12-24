@@ -6,7 +6,10 @@ import { compareFileNames } from '../../../../../../shared/file-listing/file-nam
 import {
   filterSourceControlPathEntries,
   getSourceControlFileFilterState,
-  type SourceControlFileFilterState
+  summarizeFilteredSourceControlScope,
+  type SourceControlFileFilterInput,
+  type SourceControlFileFilterState,
+  type SourceControlScopedFilterCounts
 } from './file-filter'
 import {
   applyGitStatusEntryAreasToSourceControlTree,
@@ -39,10 +42,11 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SourceControlChangeScope } from '../panel/change-scope'
 
-export type SourceControlFileProjection = {
+export type SourceControlFileProjection = SourceControlScopedFilterCounts & {
   grouped: SourceControlEntryGroups
   fileFilterState: SourceControlFileFilterState
   normalizedFilter: string
+  totalBranchEntryCount: number
   isGitHistoryVisible: boolean
   displaySections: SourceControlDisplaySection[]
   unfilteredDisplaySectionsById: ReadonlyMap<
@@ -78,9 +82,10 @@ const EMPTY_DISPLAY_SECTIONS: SourceControlDisplaySection[] = []
 export function useSourceControlFileProjection({
   entries,
   branchEntries,
+  isBranchReady = true,
   changeScopeKind = 'all',
   commitScopeEntries = null,
-  filterQuery,
+  fileFilter,
   sourceControlGroupOrder,
   activeWorktreeId,
   worktreePath,
@@ -93,10 +98,12 @@ export function useSourceControlFileProjection({
 }: {
   entries: GitStatusEntry[]
   branchEntries: GitBranchChangeEntry[]
+  /** Mirrors ChangeScopeBar: ignore cached branch rows until compare status is ready. */
+  isBranchReady?: boolean
   /** Uncommitted hides committed rows; commit shows only that commit's files in the branch slot. */
   changeScopeKind?: SourceControlChangeScope['kind']
   commitScopeEntries?: GitBranchChangeEntry[] | null
-  filterQuery: string
+  fileFilter: SourceControlFileFilterInput
   sourceControlGroupOrder: readonly SourceControlDisplaySectionArea[]
   activeWorktreeId: string | null
   worktreePath: string | null
@@ -110,11 +117,19 @@ export function useSourceControlFileProjection({
   const t = useTranslate()
   const grouped = useMemo(() => groupSourceControlEntries(entries), [entries])
 
-  const fileFilterState = useMemo(() => getSourceControlFileFilterState(filterQuery), [filterQuery])
-  const normalizedFilter = fileFilterState.normalizedFilter
+  const fileFilterState = useMemo(
+    () =>
+      getSourceControlFileFilterState({
+        query: fileFilter.query,
+        excludePattern: fileFilter.excludePattern,
+        excludeEnabled: fileFilter.excludeEnabled
+      }),
+    [fileFilter.query, fileFilter.excludePattern, fileFilter.excludeEnabled]
+  )
+  const normalizedFilter = fileFilterState.signature
   const isGitHistoryVisible = Boolean(activeWorktreeId && worktreePath && !isFolder)
   const scopedBranchEntries =
-    changeScopeKind === 'all'
+    changeScopeKind === 'all' && isBranchReady
       ? branchEntries
       : changeScopeKind === 'commit'
         ? (commitScopeEntries ?? EMPTY_BRANCH_ENTRIES)
@@ -151,6 +166,18 @@ export function useSourceControlFileProjection({
     [fileFilterState, sortedBranchEntries]
   )
 
+  const scopedFilterCounts = useMemo(
+    () =>
+      summarizeFilteredSourceControlScope({
+        changeScopeKind,
+        entries,
+        branchEntries: sortedBranchEntries,
+        filteredBranchCount: filteredBranchEntries.length,
+        filter: fileFilterState
+      }),
+    [changeScopeKind, entries, fileFilterState, filteredBranchEntries.length, sortedBranchEntries]
+  )
+
   const treeRootsBySection = useMemo(() => {
     if (sourceControlViewMode !== 'tree') {
       return EMPTY_TREE_ROOTS_BY_SECTION
@@ -184,7 +211,8 @@ export function useSourceControlFileProjection({
         submoduleStatusByKey,
         getSubmoduleLoadingLabel(t),
         getSubmoduleEmptyLabel(t),
-        collapsedTreeDirs
+        collapsedTreeDirs,
+        fileFilterState
       )
     }
     return rows
@@ -192,6 +220,7 @@ export function useSourceControlFileProjection({
   }, [
     collapsedTreeDirs,
     displaySections,
+    fileFilterState,
     treeRootsBySection,
     expandedSubmoduleKeys,
     sourceControlViewMode,
@@ -212,7 +241,8 @@ export function useSourceControlFileProjection({
         expandedSubmoduleKeys,
         submoduleStatusByKey,
         getSubmoduleLoadingLabel(t),
-        getSubmoduleEmptyLabel(t)
+        getSubmoduleEmptyLabel(t),
+        fileFilterState
       )
     }
     return rows
@@ -220,6 +250,7 @@ export function useSourceControlFileProjection({
   }, [
     displaySections,
     expandedSubmoduleKeys,
+    fileFilterState,
     sourceControlViewMode,
     submoduleStatusByKey,
     languageRevision,
@@ -244,28 +275,22 @@ export function useSourceControlFileProjection({
   const visibleSelectionEntries = useMemo(() => {
     const arr: FlatEntry[] = []
     // Selection/ranges must read injected submodule rows so rendered children remain selectable.
-    if (sourceControlViewMode === 'list') {
-      for (const section of displaySections) {
-        if (collapsedSections.has(section.id)) {
-          continue
-        }
+    for (const section of displaySections) {
+      if (collapsedSections.has(section.id)) {
+        continue
+      }
+      if (sourceControlViewMode === 'list') {
         for (const row of visibleListRowsBySection[section.id] ?? []) {
           if (row.type === 'entry') {
             const { entry } = row
             arr.push({ key: `${entry.area}::${entry.path}`, entry, area: entry.area })
           }
         }
-      }
-      return arr
-    }
-
-    for (const section of displaySections) {
-      if (collapsedSections.has(section.id)) {
-        continue
-      }
-      for (const node of visibleTreeRowsBySection[section.id] ?? []) {
-        if (node.type === 'file') {
-          arr.push(node)
+      } else {
+        for (const node of visibleTreeRowsBySection[section.id] ?? []) {
+          if (node.type === 'file') {
+            arr.push(node)
+          }
         }
       }
     }
@@ -278,9 +303,11 @@ export function useSourceControlFileProjection({
     visibleTreeRowsBySection
   ])
   return {
+    ...scopedFilterCounts,
     grouped,
     fileFilterState,
     normalizedFilter,
+    totalBranchEntryCount: sortedBranchEntries.length,
     isGitHistoryVisible,
     displaySections,
     unfilteredDisplaySectionsById,

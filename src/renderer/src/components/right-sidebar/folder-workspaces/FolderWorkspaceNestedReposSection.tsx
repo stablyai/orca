@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
+import {
+  createSourceControlFileFilterState,
+  filterSourceControlPathEntries
+} from '../../../../../shared/source-control/listing/source-control-file-filter'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '@/components/ui/badge'
+import { usePersistedSourceControlFileFilter } from '../source-control/panel/source-control-file-filter-persistence'
 
 type FolderWorkspaceNestedReposSectionProps = {
   folderWorkspace: FolderWorkspace
@@ -63,6 +68,16 @@ export function RepositoryStatusList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [collapsedByRoot, setCollapsedByRoot] = useState<Record<string, boolean>>({})
+  const { excludePattern, excludeEnabled } = usePersistedSourceControlFileFilter()
+  const excludeFilter = useMemo(
+    () =>
+      createSourceControlFileFilterState({
+        query: '',
+        excludePattern,
+        excludeEnabled
+      }),
+    [excludeEnabled, excludePattern]
+  )
   return (
     <div className="space-y-2">
       <div className="px-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -71,7 +86,9 @@ export function RepositoryStatusList({
         })}
       </div>
       {snapshot.repositories.map((repo) => {
-        const isCollapsed = collapsedByRoot[repo.rootPath] ?? repo.changes.length === 0
+        const visibleChanges = filterSourceControlPathEntries(repo.changes, excludeFilter)
+        const hiddenCount = Math.max(0, repo.changes.length - visibleChanges.length)
+        const isCollapsed = collapsedByRoot[repo.rootPath] ?? visibleChanges.length === 0
         return (
           <section
             key={repo.rootPath}
@@ -100,7 +117,9 @@ export function RepositoryStatusList({
               <Badge variant="secondary" className="ml-auto shrink-0">
                 {repo.error
                   ? t('sourceControl.multiRepo.unavailable', 'Unavailable')
-                  : repo.changes.length}
+                  : hiddenCount > 0
+                    ? `${visibleChanges.length}/${repo.changes.length}`
+                    : repo.changes.length}
               </Badge>
             </button>
             {!isCollapsed ? (
@@ -111,9 +130,17 @@ export function RepositoryStatusList({
                   <p className="text-2xs text-muted-foreground">
                     {t('sourceControl.multiRepo.clean', 'Working tree clean')}
                   </p>
+                ) : visibleChanges.length === 0 ? (
+                  <p className="text-2xs text-muted-foreground">
+                    {t(
+                      'sourceControl.multiRepo.allHidden',
+                      'All {{count}} changes hidden by exclude rules',
+                      { count: repo.changes.length }
+                    )}
+                  </p>
                 ) : (
                   <ul className="space-y-1">
-                    {repo.changes.map((change) => (
+                    {visibleChanges.map((change) => (
                       <li
                         key={change.path}
                         className="flex items-center justify-between gap-2 font-mono text-2xs"

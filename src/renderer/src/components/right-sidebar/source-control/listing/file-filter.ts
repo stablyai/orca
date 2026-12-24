@@ -1,48 +1,77 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import {
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+  matchesSourceControlFileFilter,
+  type SourceControlFileFilterState,
+  type SourceControlPathEntry
+} from '../../../../../../shared/source-control/listing/source-control-file-filter'
 
-export const SOURCE_CONTROL_FILE_FILTER_QUERY_MAX_BYTES = 2 * 1024
+export {
+  SOURCE_CONTROL_FILE_FILTER_QUERY_MAX_BYTES,
+  createSourceControlFileFilterState,
+  createSourceControlFileFilterState as getSourceControlFileFilterState,
+  filterSourceControlPathEntries,
+  isSourceControlFileFilterQueryTooLarge,
+  matchesSourceControlFileFilter,
+  normalizeSourceControlFilterPath,
+  splitSourceControlFilterPatterns,
+  type SourceControlFileFilterInput,
+  type SourceControlFileFilterMode,
+  type SourceControlFileFilterState,
+  type SourceControlPathEntry
+} from '../../../../../../shared/source-control/listing/source-control-file-filter'
 
-export type SourceControlFileFilterState = {
-  normalizedFilter: string
-  tooLarge: boolean
+export type SourceControlScopedFilterCounts = {
+  totalScopedFileCount: number
+  visibleScopedFileCount: number
+  hiddenScopedFileCount: number
 }
 
-export type SourceControlPathEntry = {
-  path: string
-}
-
-export function isSourceControlFileFilterQueryTooLarge(
-  query: string,
-  maxBytes = SOURCE_CONTROL_FILE_FILTER_QUERY_MAX_BYTES
-): boolean {
-  return isClipboardTextByteLengthOverLimit(query, maxBytes)
-}
-
-export function getSourceControlFileFilterState(query: string): SourceControlFileFilterState {
-  if (isSourceControlFileFilterQueryTooLarge(query)) {
-    return { normalizedFilter: '', tooLarge: true }
-  }
-  const trimmed = query.trim()
-  if (!trimmed) {
-    return { normalizedFilter: '', tooLarge: false }
-  }
-  return { normalizedFilter: trimmed.toLowerCase(), tooLarge: false }
-}
-
-export function filterSourceControlPathEntries<T extends SourceControlPathEntry>(
-  entries: T[],
+/** Counts unique changed paths in the active change scope before and after filtering. */
+export function summarizeFilteredSourceControlScope({
+  changeScopeKind,
+  entries,
+  branchEntries,
+  filteredBranchCount,
+  filter
+}: {
+  changeScopeKind: 'all' | 'uncommitted' | 'commit'
+  entries: readonly SourceControlPathEntry[]
+  branchEntries: readonly SourceControlPathEntry[]
+  filteredBranchCount: number
   filter: SourceControlFileFilterState
-): T[] {
-  if (filter.tooLarge) {
-    return []
+}): SourceControlScopedFilterCounts {
+  if (changeScopeKind === 'commit') {
+    const total = branchEntries.length
+    return {
+      totalScopedFileCount: total,
+      visibleScopedFileCount: filteredBranchCount,
+      hiddenScopedFileCount: Math.max(0, total - filteredBranchCount)
+    }
   }
-  if (!filter.normalizedFilter) {
-    return entries
+  const totalPaths = new Set<string>()
+  for (const entry of entries) {
+    totalPaths.add(entry.path)
   }
-  const query = toComposedSearchQuery(filter.normalizedFilter)
-  return entries.filter((entry) => includesComposedSearchText(entry.path.toLowerCase(), query))
+  if (changeScopeKind === 'all') {
+    for (const entry of branchEntries) {
+      totalPaths.add(entry.path)
+    }
+  }
+  if (!filter.isActive && !filter.tooLarge) {
+    return {
+      totalScopedFileCount: totalPaths.size,
+      visibleScopedFileCount: totalPaths.size,
+      hiddenScopedFileCount: 0
+    }
+  }
+  let visible = 0
+  for (const path of totalPaths) {
+    if (matchesSourceControlFileFilter(path, filter)) {
+      visible += 1
+    }
+  }
+  return {
+    totalScopedFileCount: totalPaths.size,
+    visibleScopedFileCount: visible,
+    hiddenScopedFileCount: Math.max(0, totalPaths.size - visible)
+  }
 }

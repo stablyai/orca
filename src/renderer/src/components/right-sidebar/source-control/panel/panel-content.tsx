@@ -9,6 +9,7 @@ import { SourceControlUncommittedSections } from '../listing/uncommitted-section
 import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import { CompareUnavailable } from '../sync/compare-summary'
 import { SourceControlCommitSurface } from './commit-surface'
+import { SourceControlActiveFilterStrip } from './file-filter-controls'
 import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,6 +34,7 @@ export function SourceControlPanelContent({
     branchEntries,
     branchSummary,
     changeScope,
+    clearFilterExcludePattern,
     collapsedSections,
     commitScopeFiles,
     collapsedTreeDirs,
@@ -43,6 +45,8 @@ export function SourceControlPanelContent({
     expandedSubmoduleKeys,
     fileFilterState,
     fileListScrollElement,
+    filterExcludeEnabled = true,
+    filterExcludePattern = '',
     filterExpanded,
     filterQuery,
     filteredBranchEntries,
@@ -58,6 +62,7 @@ export function SourceControlPanelContent({
     handleUnstage,
     handleUnstagePaths,
     hasUncommittedEntries,
+    hiddenScopedFileCount = 0,
     isResolvingConflictsWithAI,
     isCheckingRecoveryAdmission,
     isExecutingBulk,
@@ -78,17 +83,23 @@ export function SourceControlPanelContent({
     revealInExplorer,
     selectedKeySet,
     setBaseRefDialogOpen,
+    setFilterExpanded,
+    setFilterQuery,
     sourceControlAiActionsVisible,
     sourceControlViewMode,
     statusReadError,
+    toggleFilterExcludeEnabled,
     toggleSection,
     toggleSubmodule,
     toggleTreeDir,
+    totalBranchEntryCount,
+    totalScopedFileCount = 0,
     unresolvedConflictReviewEntries,
     unresolvedConflicts,
     unfilteredDisplaySectionsById,
     visibleBranchTreeRows,
     visibleListRowsBySection,
+    visibleScopedFileCount = 0,
     visibleTreeRowsBySection
   } = model
 
@@ -122,6 +133,24 @@ export function SourceControlPanelContent({
     !hasUncommittedEntries &&
     branchSummary?.status === 'ready' &&
     branchEntries.length === 0
+  const hasFilterQuery = Boolean(filterQuery.trim())
+  const hasExcludePattern = Boolean(filterExcludePattern.trim())
+  const filterStatusStrip = !fileFilterState.tooLarge ? (
+    <SourceControlActiveFilterStrip
+      filterActive={Boolean(fileFilterState.isActive)}
+      hasQuery={hasFilterQuery}
+      hasExcludePattern={hasExcludePattern}
+      excludeEnabled={filterExcludeEnabled}
+      visibleCount={visibleScopedFileCount}
+      totalCount={totalScopedFileCount}
+      hiddenCount={hiddenScopedFileCount}
+      filterExpanded={filterExpanded}
+      onExpand={() => setFilterExpanded(true)}
+      onClearQuery={() => setFilterQuery('')}
+      onToggleExcludeEnabled={toggleFilterExcludeEnabled}
+      onClearExcludePattern={clearFilterExcludePattern}
+    />
+  ) : null
 
   return (
     <>
@@ -152,6 +181,11 @@ export function SourceControlPanelContent({
         hasFilteredUncommittedEntries={hasFilteredUncommittedEntries}
         hasFilteredBranchEntries={hasFilteredBranchEntries || commitFilesPending}
         filterQuery={filterQuery}
+        excludePattern={filterExcludePattern}
+        excludeEnabled={filterExcludeEnabled}
+        totalScopedFileCount={totalScopedFileCount}
+        onClearFilterQuery={() => setFilterQuery('')}
+        onToggleExcludeEnabled={toggleFilterExcludeEnabled}
         filterFeedbackInline={!fileListHeader}
       />
 
@@ -174,8 +208,11 @@ export function SourceControlPanelContent({
           )}
         >
           {fileListHeader}
+          {filterStatusStrip}
         </div>
-      ) : null}
+      ) : (
+        filterStatusStrip
+      )}
 
       {fileListHeader ? (
         <SourceControlFilterFeedback
@@ -184,6 +221,11 @@ export function SourceControlPanelContent({
           hasFilteredUncommittedEntries={hasFilteredUncommittedEntries}
           hasFilteredBranchEntries={hasFilteredBranchEntries || commitFilesPending}
           filterQuery={filterQuery}
+          excludePattern={filterExcludePattern}
+          excludeEnabled={filterExcludeEnabled}
+          totalScopedFileCount={totalScopedFileCount}
+          onClearFilterQuery={setFilterQuery ? () => setFilterQuery('') : undefined}
+          onToggleExcludeEnabled={toggleFilterExcludeEnabled}
         />
       ) : null}
 
@@ -246,7 +288,7 @@ export function SourceControlPanelContent({
 
       {scopeKind === 'uncommitted' &&
       !hasUncommittedEntries &&
-      !normalizedFilter &&
+      !hasFilterQuery &&
       statusReadError === undefined ? (
         <div className="px-4 py-3 text-xs text-muted-foreground">
           {t(
@@ -261,7 +303,7 @@ export function SourceControlPanelContent({
         branchSummary,
         hasUncommittedEntries,
         branchEntries.length > 0,
-        Boolean(normalizedFilter)
+        hasFilterQuery
       ) &&
       branchSummary ? (
         <CompareUnavailable
@@ -274,6 +316,7 @@ export function SourceControlPanelContent({
       {scopeKind === 'all' && branchSummary?.status === 'ready' && hasFilteredBranchEntries && (
         <SourceControlBranchSection
           label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed')}
+          totalCount={normalizedFilter ? branchEntries.length : undefined}
           countTitle={branchSectionCountTitle(
             t,
             branchSummary,
@@ -304,6 +347,7 @@ export function SourceControlPanelContent({
       {changeScope.kind === 'commit' ? (
         <SourceControlBranchSection
           label={t('auto.components.right.sidebar.SourceControl.scopeCommitFiles', 'Files')}
+          totalCount={normalizedFilter ? totalBranchEntryCount : undefined}
           sectionKey="commit"
           headerButtonRef={commitFilesHeaderRef}
           // The whole-commit diff, as View all opens it for the other sections.
@@ -330,7 +374,8 @@ export function SourceControlPanelContent({
           getDiffCommentCount={noCommentCount}
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         >
-          {commitFilesPending || (!hasFilteredBranchEntries && !normalizedFilter) ? (
+          {commitFilesPending ||
+          (!hasFilteredBranchEntries && (!normalizedFilter || totalBranchEntryCount === 0)) ? (
             <CommitScopeFilesStatus
               files={currentCommitFiles}
               onRetry={(button) =>
