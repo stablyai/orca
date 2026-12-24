@@ -245,6 +245,7 @@ export function getEditorPanelRenderModel({
     worktreeEntries,
     resolvedLanguage,
     openFileState,
+    executableBitChange: matchingWorktreeEntry?.executableBitChange,
     isMarkdown: viewerLanguage === 'markdown',
     isMermaid: viewerLanguage === 'mermaid',
     isSvg: viewerLanguage === 'svg',

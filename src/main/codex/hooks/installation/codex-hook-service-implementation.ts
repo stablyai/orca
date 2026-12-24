@@ -2,6 +2,7 @@ import { win32 as pathWin32 } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -212,21 +213,30 @@ export class CodexHookService {
     return wslPlan ? refreshWslRuntimeUserHooks(wslPlan) : null
   }
 
-  getStatus(runtimeHomePath?: string): AgentHookInstallStatus {
-    return readCurrentCodexHookStatus(runtimeHomePath)
+  getStatus(...args: Parameters<typeof readCurrentCodexHookStatus>): AgentHookInstallStatus {
+    return readCurrentCodexHookStatus(...args)
   }
 
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    try {
-      writeManagedScript(getManagedScriptPath(), getManagedScript())
-    } catch (error) {
-      console.warn('[codex-hook-service] could not write the Codex hook script:', error)
+    const writeScript = (): AgentHookInstallStatus | undefined => {
+      try {
+        writeManagedScript(getManagedScriptPath(), getManagedScript())
+        return undefined
+      } catch (error) {
+        console.warn('[codex-hook-service] could not write the Codex hook script:', error)
+        return errorStatus('codex', error)
+      }
     }
-    await reconcileCodexHooks({ convertOlderForms: true })
+    const firstFailure = writeScript()
+    const failed = await reconcileCodexHooks({ convertOlderForms: true })
+    const scriptFailure = firstFailure && writeScript()
     await cleanupLegacyManagedHookRepresentations()
-    return this.getStatus()
+    const status = this.getStatus(undefined, failed?.home)
+    // Without entries nothing runs the script, so the ordinary status says it all.
+    const failure = failed?.status ?? (status.managedHooksPresent ? scriptFailure : undefined)
+    return failure ? { ...failure, managedHooksPresent: status.managedHooksPresent } : status
   }
 
   // Managed accounts pass their own CODEX_HOME; plain terminal launches skip waiting for Codex's answer.

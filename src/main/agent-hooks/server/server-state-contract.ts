@@ -100,7 +100,8 @@ export abstract class AgentHookServerStateContract {
   protected abstract stampObservation(
     payload: AgentHookEventPayload,
     origin: AgentStatusObservationOrigin,
-    observedAt: number
+    observedAt: number,
+    evidence?: AgentStatusObservationOrigin
   ): AgentStatusObservation
 
   protected abstract applyNormalizedStatus(

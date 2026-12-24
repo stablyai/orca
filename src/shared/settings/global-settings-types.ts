@@ -204,7 +204,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalLinkClickBehavior?: 'actions' | 'open' | 'none'
   /** Middle mouse URL behavior; defaults to opening the primary routed destination. */
   terminalUrlMiddleClickBehavior?: 'open' | 'actions' | 'none'
-  /** Resume working structured chats after restart; on for new profiles, off for profiles that predate the default. Off still lists them for review before token spending. */
+  /** Resume interrupted chats on restart and recover active terminal agents after a host reboot. */
   nativeChatResumeWorkOnRestart?: boolean
   /** Queue follow-ups while the agent works on capable hosts; off for new profiles, on for older ones. */
   nativeChatQueueFollowUps?: boolean
@@ -440,7 +440,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalPet: boolean
   /** Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet. */
   experimentalSidekick?: boolean
-  experimentalThreadsView?: boolean
   threadRowDisplay?: Partial<ThreadRowDisplay>
   /** Experimental: left-sidebar Agents view — threaded feed of agent completions, blocking/unread state, worktree creation. */
   experimentalActivity: boolean

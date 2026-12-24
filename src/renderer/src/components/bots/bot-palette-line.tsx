@@ -23,7 +23,7 @@ import { BotAvatar } from './BotAvatar'
 import { BotGroupTabIcon } from './BotGroupTabIcon'
 import { selectBotGroupRowLine } from './bot-row-activity-line'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
-import { UpNextIcon } from './BotUpNextCount'
+import { BotUpNextCount } from './BotUpNextCount'
 
 /** Which bot servers are unreachable, as one string so a catalog rebuilds only when that changes. */
 export function readOfflineHostKey(): string {
@@ -162,21 +162,6 @@ export function BotGroupPaletteLine({
 }
 
 export function BotPaletteUpNext({ bot }: { bot: BotRef }): React.JSX.Element | null {
-  const t = useTranslate()
   const count = useBotUpNextUnseen(bot)
-  if (count === 0) {
-    return null
-  }
-  return (
-    <span
-      className="flex items-center gap-0.5 text-xs text-muted-foreground tabular-nums"
-      aria-label={t('bots.palette.upNext', '{{count}} new suggestions', {
-        count,
-        defaultValue_one: '{{count}} new suggestion'
-      })}
-    >
-      <UpNextIcon className="size-3" aria-hidden="true" />
-      {count}
-    </span>
-  )
+  return count === 0 ? null : <BotUpNextCount count={count} />
 }

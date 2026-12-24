@@ -45,7 +45,7 @@ export function createTerminalInputReservation(
 export function createTerminalWriteGuards(
   runtime: InputDriver,
   options: RuntimeTerminalWriteOptions,
-  prepareInput: (ptyId: string) => Promise<void> | undefined,
+  prepareInput: (ptyId: string) => Promise<void> | void,
   getGeneration: (ptyId: string) => number,
   payload?: string
 ): RuntimeTerminalWriteOptions {
@@ -82,7 +82,10 @@ export function createTerminalWriteGuards(
         preparation = { generation, floor: runtime.getDriver(ptyId) }
         try {
           if (needsFocus) {
-            await waitForPromiseWithSignal(Promise.resolve(prepareInput(ptyId)), options.signal)
+            const pending = prepareInput(ptyId)
+            if (pending) {
+              await waitForPromiseWithSignal(pending, options.signal)
+            }
           }
         } catch (cause) {
           assertCurrent(ptyId)

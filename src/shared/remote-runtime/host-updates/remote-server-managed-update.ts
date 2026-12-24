@@ -1,6 +1,8 @@
 import {
+  isOrcadUpdateChatsDeferral,
   orcadManagedStatusOffersUpdate,
-  orcadUpdateAnywayConfirmation
+  orcadUpdateAnywayConfirmation,
+  orcadUpdateConsent
 } from '../orcad-lifecycle/orcad-managed-runtime'
 import type { OrcadManagedDeferral } from '../orcad-lifecycle/orcad-managed-runtime'
 import {
@@ -24,8 +26,8 @@ export function managedOverSshTransport(
     : null
 }
 
-/** Held for terminals Update anyway can pass, so only the row's own confirmation runs it; else null. */
-function heldForTerminals(
+/** Only the row's own confirmation can accept an update warning. */
+function heldForConfirmation(
   entry: RemoteServerUpdateEntry,
   deferral: OrcadManagedDeferral,
   incumbentVersion: string | null,
@@ -39,10 +41,7 @@ function heldForTerminals(
     ...entry,
     phase: 'available',
     error: transport.describeManagedOutcome?.(deferral, true) ?? deferral.reason,
-    updateAnyway: {
-      incumbentVersion,
-      ...(forceable === 'uncounted' ? { uncounted: true as const } : {})
-    }
+    updateAnyway: orcadUpdateConsent(incumbentVersion, forceable)
   }
 }
 
@@ -108,11 +107,11 @@ export async function runManagedRemoteServerUpdate(
     }
     const held = pastLiveTerminals
       ? null
-      : heldForTerminals(restarting, result, incumbentVersion, transport)
+      : heldForConfirmation(restarting, result, incumbentVersion, transport)
     return finish(
       held ?? {
         ...restarting,
-        phase: 'failed',
+        phase: isOrcadUpdateChatsDeferral(result.code) ? 'available' : 'failed',
         error: transport.describeManagedOutcome?.(result, false) ?? result.reason
       }
     )

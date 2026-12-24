@@ -1,6 +1,13 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
+import { flushSync } from 'react-dom'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import {
+  classifyWindowDropRelease,
+  isOutsideDropWindow,
+  useWindowDropHighlightTracker
+} from '@/lib/workspace/ownership/window-drop'
 import { clearWorkspaceKanbanSidebarDropTargetVisual } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { setSidebarPointerDragDocumentStyles } from './worktree-sidebar-pointer-drag-dom'
 import type {
@@ -8,20 +15,45 @@ import type {
   WorktreeSidebarDragSession
 } from './worktree-sidebar-drag-autoscroll'
 import type { WorktreeSidebarDropAnchor } from './worktree-sidebar-drag-geometry'
+import type { WorktreeLift } from './lifted-workspace-rows'
+import { isMultiCardDrag } from './status-target'
 import {
   WORKTREE_ROW_DRAG_INITIAL_STATE,
   type WorktreePointerDrag,
   type WorktreeRowDragState
 } from './row-state'
 
+const DRAG_LEFT_WINDOW_ATTR = 'data-worktree-drag-left-window'
+
 export type WorktreeDragRuntime = ReturnType<typeof useWorktreeDragRuntime>
+
+/** Hides where a release would leave and shows only back inside, so the board can't flicker at the edge. */
+function hideBoardPreviewOutside(drag: WorktreePointerDrag, outside: boolean): void {
+  const leaves =
+    outside &&
+    classifyWindowDropRelease({
+      clientX: drag.currentX,
+      clientY: drag.currentY,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    }) === 'transfer'
+  if (leaves || !outside) {
+    document.documentElement.toggleAttribute(DRAG_LEFT_WINDOW_ATTR, leaves)
+  }
+}
 
 export function useWorktreeDragRuntime(args: {
   worktreeDragSessionRef: React.MutableRefObject<WorktreeSidebarDragSession | null>
   statusDropAnchorsRef: React.MutableRefObject<Map<string, WorktreeSidebarDropAnchor>>
   onWorkspaceBoardDragPreviewCancel: () => void
+  setWorktreeLift: React.Dispatch<React.SetStateAction<WorktreeLift | null>>
 }) {
-  const { worktreeDragSessionRef, statusDropAnchorsRef, onWorkspaceBoardDragPreviewCancel } = args
+  const {
+    worktreeDragSessionRef,
+    statusDropAnchorsRef,
+    onWorkspaceBoardDragPreviewCancel,
+    setWorktreeLift
+  } = args
   const [dragOverStatus, setDragOverStatus] = useState<WorkspaceStatus | null>(null)
   const [pinDragOver, setPinDragOver] = useState(false)
   const [nativeLineageDropTargetIdentity, setNativeLineageDropTargetIdentity] = useState<
@@ -31,12 +63,14 @@ export function useWorktreeDragRuntime(args: {
     WORKTREE_ROW_DRAG_INITIAL_STATE
   )
   const worktreePointerDragRef = useRef<WorktreePointerDrag | null>(null)
+  const dropHighlight = useWindowDropHighlightTracker()
   const pointerAutoscrollFrameIdRef = useRef<number | null>(null)
   const pointerAutoscrollLastFrameTimeRef = useRef<number | null>(null)
   const nativeAutoscrollFrameIdRef = useRef<number | null>(null)
   const nativeAutoscrollLastFrameTimeRef = useRef<number | null>(null)
   const nativeLatestPointRef = useRef<WorktreeSidebarDragPoint | null>(null)
   const suppressWorktreeClickUntilRef = useRef(0)
+  const windowDropRef = useRef<WindowDrop | null>(null)
 
   const cancelWorktreePointerAutoscroll = useCallback(() => {
     if (pointerAutoscrollFrameIdRef.current !== null) {
@@ -55,39 +89,97 @@ export function useWorktreeDragRuntime(args: {
     nativeLatestPointRef.current = null
   }, [])
 
-  const cleanupWorktreePointerDrag = useCallback(() => {
-    const drag = worktreePointerDragRef.current
-    cancelWorktreePointerAutoscroll()
-    setNativeLineageDropTargetIdentity(null)
-    if (!drag) {
-      return
-    }
-    if (drag.frameId !== null) {
-      window.cancelAnimationFrame(drag.frameId)
-    }
-    drag.preview?.remove()
-    worktreePointerDragRef.current = null
-    setSidebarPointerDragDocumentStyles(false)
-    setDragOverStatus(null)
-    setPinDragOver(false)
-    clearWorkspaceKanbanSidebarDropTargetVisual()
-    onWorkspaceBoardDragPreviewCancel()
-  }, [cancelWorktreePointerAutoscroll, onWorkspaceBoardDragPreviewCancel])
+  const cleanupWorktreePointerDrag = useCallback(
+    (windowDrop?: WindowDrop) => {
+      const drag = worktreePointerDragRef.current
+      document.documentElement.removeAttribute(DRAG_LEFT_WINDOW_ATTR)
+      dropHighlight.clear(windowDrop)
+      cancelWorktreePointerAutoscroll()
+      setNativeLineageDropTargetIdentity(null)
+      if (!drag) {
+        return
+      }
+      if (drag.frameId !== null) {
+        window.cancelAnimationFrame(drag.frameId)
+      }
+      drag.preview?.remove()
+      worktreePointerDragRef.current = null
+      setSidebarPointerDragDocumentStyles(false)
+      setDragOverStatus(null)
+      setPinDragOver(false)
+      clearWorkspaceKanbanSidebarDropTargetVisual()
+      onWorkspaceBoardDragPreviewCancel()
+    },
+    [cancelWorktreePointerAutoscroll, dropHighlight, onWorkspaceBoardDragPreviewCancel]
+  )
 
-  const clearWorktreeDrag = useCallback(() => {
-    cleanupWorktreePointerDrag()
-    cancelWorktreeNativeAutoscroll()
-    worktreeDragSessionRef.current = null
-    statusDropAnchorsRef.current.clear()
+  const settleCards = useCallback(() => {
+    windowDropRef.current = null
     setWorktreeDragState(WORKTREE_ROW_DRAG_INITIAL_STATE)
-  }, [
-    cancelWorktreeNativeAutoscroll,
-    cleanupWorktreePointerDrag,
-    statusDropAnchorsRef,
-    worktreeDragSessionRef
-  ])
+    setWorktreeLift(null)
+  }, [setWorktreeLift])
+
+  /** A new drag needs the list as it is, so an earlier drop still being answered lets go of it. */
+  const settleWindowDrop = useCallback(() => {
+    if (windowDropRef.current) {
+      settleCards()
+    }
+  }, [settleCards])
+
+  const clearWorktreeDrag = useCallback(
+    (windowDrop?: WindowDrop) => {
+      cleanupWorktreePointerDrag(windowDrop)
+      cancelWorktreeNativeAutoscroll()
+      worktreeDragSessionRef.current = null
+      statusDropAnchorsRef.current.clear()
+      if (!windowDrop) {
+        settleCards()
+        return
+      }
+      windowDropRef.current = windowDrop
+      void windowDrop.settled.then(() => {
+        if (windowDropRef.current === windowDrop) {
+          settleCards()
+        }
+      })
+    },
+    [
+      cancelWorktreeNativeAutoscroll,
+      cleanupWorktreePointerDrag,
+      settleCards,
+      statusDropAnchorsRef,
+      worktreeDragSessionRef
+    ]
+  )
 
   // Keep handler-bundle identity stable for memoized cards until meaningful inputs change.
+  /** Several cards leave, or are back in the list, before anything is measured against them. */
+  const followWindowEdge = useCallback(
+    (drag: WorktreePointerDrag): void => {
+      const outside = isOutsideDropWindow(drag.currentX, drag.currentY)
+      hideBoardPreviewOutside(drag, outside)
+      if (!isMultiCardDrag(drag)) {
+        return
+      }
+      if (outside === drag.outside) {
+        return
+      }
+      drag.outside = outside
+      drag.heldTarget = null
+      statusDropAnchorsRef.current.clear()
+      if (worktreeDragSessionRef.current) {
+        worktreeDragSessionRef.current.anchor = null
+      }
+      const inside = drag.windowOnly
+        ? null
+        : { identities: drag.reorderUnitDraggedKeys, slot: drag.worktreeKey }
+      flushSync(() =>
+        setWorktreeLift(outside ? { identities: drag.reorderDraggedKeys, slot: null } : inside)
+      )
+    },
+    [setWorktreeLift, statusDropAnchorsRef, worktreeDragSessionRef]
+  )
+
   return useMemo(
     () => ({
       dragOverStatus,
@@ -98,7 +190,9 @@ export function useWorktreeDragRuntime(args: {
       setNativeLineageDropTargetIdentity,
       worktreeDragState,
       setWorktreeDragState,
+      setWorktreeLift,
       worktreePointerDragRef,
+      dropHighlight,
       pointerAutoscrollFrameIdRef,
       pointerAutoscrollLastFrameTimeRef,
       nativeAutoscrollFrameIdRef,
@@ -107,15 +201,21 @@ export function useWorktreeDragRuntime(args: {
       suppressWorktreeClickUntilRef,
       cancelWorktreePointerAutoscroll,
       cancelWorktreeNativeAutoscroll,
-      clearWorktreeDrag
+      clearWorktreeDrag,
+      settleWindowDrop,
+      followWindowEdge
     }),
     [
       cancelWorktreeNativeAutoscroll,
       cancelWorktreePointerAutoscroll,
       clearWorktreeDrag,
+      dropHighlight,
       dragOverStatus,
+      followWindowEdge,
       nativeLineageDropTargetIdentity,
       pinDragOver,
+      setWorktreeLift,
+      settleWindowDrop,
       worktreeDragState
     ]
   )

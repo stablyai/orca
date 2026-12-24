@@ -331,7 +331,7 @@ describe('Lark acknowledgement reaction', () => {
 
     // Delivery fails: OnIt must remain until delivery actually succeeds.
     scoutConfig.patchError = { httpStatus: 400, code: 230099, msg: 'patch rejected' }
-    scoutConfig.sendErrors!.push({ httpStatus: 400, code: 230099, msg: 'send rejected' })
+    scoutConfig.sendErrors!.push({ httpStatus: 503, code: 503, msg: 'unavailable' })
     owed.push({
       account: larkReplyAccount(APP_SCOUT),
       deliveryId: 'om_dm_deliv',

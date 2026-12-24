@@ -100,9 +100,14 @@ export async function cleanupLegacyRemoteClipboardStaging(
     ownsEntry: isLegacyTransferDirectoryName,
     entryLimit: REMOTE_CLIPBOARD_LEGACY_ENTRY_LIMIT
   })
-  if (result.complete && !result.hasFreshDirectories && !result.hasFailures) {
-    await writeFile(markerPath, '', { flag: 'wx', mode: 0o600 }).catch(() => undefined)
+  if (result.hasFreshDirectories || result.hasFailures) {
+    return
   }
+  // Removing entries frees space in the next bounded pass. Don't rescan unrelated files on every launch.
+  if (!result.complete && result.hasRemovals) {
+    return
+  }
+  await writeFile(markerPath, '', { flag: 'wx', mode: 0o600 }).catch(() => undefined)
 }
 
 export async function removeRemoteClipboardTransferDirectory(

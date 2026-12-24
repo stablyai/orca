@@ -28,6 +28,7 @@ export type LayoutQueueEntry = {
   running: Promise<ApplyLayoutResult> | null
   pending: {
     target: PtyLayoutTarget
+    modeChoice?: symbol
     waiters: ((r: ApplyLayoutResult) => void)[]
   }[]
 }
