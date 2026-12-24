@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
-import { isNonEmptyString, isPlainObject, parseExactHostId } from './window-claim-codec'
+import { isPlainRecord } from '../validation/plain-record'
+import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 
 export const MAIN_WINDOW_APP_VIEWS = [
   'settings',
@@ -44,7 +45,7 @@ export function isMainWindowAppView(value: unknown): value is MainWindowAppView 
 }
 
 function parseAutomationRunNavigation(raw: unknown): MainWindowAutomationRunNavigation | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
@@ -59,7 +60,7 @@ function parseAutomationRunNavigation(raw: unknown): MainWindowAutomationRunNavi
 }
 
 function parseAutomationBotFilter(raw: unknown): MainWindowAutomationBotFilter | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
@@ -70,7 +71,7 @@ function parseAutomationBotFilter(raw: unknown): MainWindowAutomationBotFilter |
 }
 
 export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequest | null {
-  if (!isPlainObject(raw) || !('view' in raw)) {
+  if (!isPlainRecord(raw) || !('view' in raw)) {
     return null
   }
   const view: unknown = raw.view

@@ -32,6 +32,7 @@ const GUEST_PRELOADS = [
     fileName: 'browser-system-dialogs-preload.js'
   },
   { entry: 'src/preload/doc-preview-link.ts', fileName: 'doc-preview-link-preload.js' },
+  { entry: 'src/preload/pet-window.ts', fileName: 'pet-window-preload.js' },
   { entry: 'src/preload/plugin-frame-guest.ts', fileName: 'plugin-frame-guest-preload.js' }
 ]
 

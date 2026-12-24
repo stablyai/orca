@@ -8,7 +8,6 @@ import type {
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearListTeams } from '@/runtime/linear/runtime-linear-project-client'
 import {
-  evictStaleEntries,
   getSelectedWorkspaceId,
   isFresh,
   linearTeamsCacheKey,
@@ -27,6 +26,7 @@ import {
   getLinearReadScope,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearTeamActions(
   set: LinearSliceSet,
