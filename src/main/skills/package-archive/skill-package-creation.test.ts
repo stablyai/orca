@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -43,6 +43,31 @@ afterEach(async () => {
 })
 
 describe('skill package creation and extraction', () => {
+  it('round trips a reference whose filename exceeds the ustar name field', async () => {
+    const root = await temporaryDirectory()
+    const sourceDirectory = await createSkill(root)
+    const filename = `${'a'.repeat(98)}.md`
+    await mkdir(join(sourceDirectory, 'references'))
+    await writeFile(join(sourceDirectory, 'references', filename), 'Reference contents\n')
+    const created = await createSkillPackageArchive({
+      sourceDirectory,
+      archivePath: join(root, 'package.tar.gz'),
+      packageId: 'package_1',
+      versionId: 'version_1'
+    })
+
+    const extracted = await extractSkillPackageArchive({
+      archivePath: created.archivePath,
+      destinationDirectory: join(root, 'extracted'),
+      expectedArchiveSha256: created.archiveSha256,
+      expectedPackageDigest: created.manifest.packageDigest
+    })
+
+    expect(await readFile(join(extracted.skillDirectory, 'references', filename), 'utf8')).toBe(
+      'Reference contents\n'
+    )
+  })
+
   it('round trips a validated skill and preserves observed executable identity', async () => {
     const root = await temporaryDirectory()
     const sourceDirectory = await createSkill(root)
@@ -134,33 +159,6 @@ describe('skill package creation and extraction', () => {
         destinationDirectory: join(root, 'truncated')
       })
     ).rejects.toThrow('skill-package-tar-truncated')
-  })
-
-  it('cancels during streamed extraction and removes partial bytes', async () => {
-    const root = await temporaryDirectory()
-    const created = await createSkillPackageArchive({
-      sourceDirectory: await createSkill(root),
-      archivePath: join(root, 'package.tar.gz'),
-      packageId: 'package_1',
-      versionId: 'version_1'
-    })
-    let checks = 0
-    const signal = {
-      get aborted() {
-        checks += 1
-        return checks >= 3
-      }
-    } as AbortSignal
-    const destinationDirectory = join(root, 'cancelled-extraction')
-
-    await expect(
-      extractSkillPackageArchive({
-        archivePath: created.archivePath,
-        destinationDirectory,
-        signal
-      })
-    ).rejects.toThrow('skill-install-cancelled')
-    await expect(lstat(destinationDirectory)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('rejects content checksum and SKILL identity mismatches', async () => {

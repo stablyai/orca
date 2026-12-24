@@ -10,7 +10,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
 import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
 import { appendNativeChatAttachmentCache } from './native-chat-attachment-draft'
-import { formatNativeChatFileReference } from '../../../../../../shared/agent-image-paste'
+import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
@@ -20,21 +20,16 @@ import {
   structuredAgentSessionIdOfDraftScope
 } from '../../drafts/native-chat-draft-scope'
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
+import {
+  chipScopes,
+  nativeChatPendingAttachmentScope,
+  pendingClipboardImages
+} from './native-chat-pending-attachment-scopes'
 
 const EMPTY: readonly NativeChatComposerImageAttachment[] = Object.freeze([])
 const pendingCache = new Map<string, readonly NativeChatComposerImageAttachment[]>()
-// Capture ownership before tab removal can erase it.
-const chipScopes = new Map<string, string>()
 const pendingOwners = new Map<string, NativeChatComposerDraftOwner>()
 const listeners = new Map<string, Set<() => void>>()
-
-export function nativeChatPendingAttachmentScope(scope: string, id: string): string {
-  return currentDraftScope(chipScopes.get(id) ?? scope)
-}
-
-export function hasNativeChatPendingAttachment(id: string): boolean {
-  return chipScopes.has(id)
-}
 
 /** Keep snapshot identity stable until pending chips change. */
 export function nativeChatPendingAttachmentSnapshot(
@@ -119,7 +114,7 @@ export function takeNativeChatPendingAttachment(
   scopeKey: string,
   id: string
 ): NativeChatComposerImageAttachment | undefined {
-  scopeKey = pendingDestination(scopeKey, id)
+  scopeKey = nativeChatPendingAttachmentScope(scopeKey, id)
   const current = nativeChatPendingAttachmentSnapshot(scopeKey)
   const taken = current.find((attachment) => attachment.id === id && attachment.pending)
   if (taken) {
@@ -190,10 +185,6 @@ export function moveLaunchPendingAttachmentListeners(from: string, to: string): 
   listeners.set(to, target)
 }
 
-function pendingDestination(scope: string, id: string): string {
-  return currentDraftScope(chipScopes.get(id) ?? scope)
-}
-
 /** Persist completed images in attachment order; return false if already removed. */
 export function settleNativeChatPendingAttachment(
   scopeKey: string,
@@ -201,7 +192,7 @@ export function settleNativeChatPendingAttachment(
   path: string,
   connectionId?: string | null
 ): boolean {
-  scopeKey = pendingDestination(scopeKey, id)
+  scopeKey = nativeChatPendingAttachmentScope(scopeKey, id)
   const current = nativeChatPendingAttachmentSnapshot(scopeKey)
   const index = current.findIndex((chip) => chip.id === id && chip.pending)
   if (index === -1) {
@@ -238,33 +229,42 @@ export function appendNativeChatAttachmentsAfterPending(
 export function settleNativeChatPendingAttachmentReferences(
   scopeKey: string,
   references: { id: string; path: string }[],
-  insertAtCaret?: (paths: string[]) => void
+  insert?: (kept: { id: string; path: string }[]) => boolean
 ): boolean {
   const originalScope = currentDraftScope(scopeKey)
-  scopeKey = references.length ? pendingDestination(scopeKey, references[0].id) : scopeKey
+  scopeKey = references.length
+    ? nativeChatPendingAttachmentScope(scopeKey, references[0].id)
+    : scopeKey
   const owner = pendingOwners.get(scopeKey)
-  const paths = references.flatMap(({ id, path }) =>
-    takeNativeChatPendingAttachment(scopeKey, id) ? [path] : []
-  )
-  if (paths.length === 0) {
+  const kept = references.filter(({ id }) => takeNativeChatPendingAttachment(scopeKey, id))
+  if (kept.length === 0) {
     return false
   }
-  if (insertAtCaret && scopeKey === originalScope) {
-    insertAtCaret(paths)
-  } else {
+  if (scopeKey !== originalScope || !insert?.(kept)) {
     insertNativeChatComposerDraftText(
       scopeKey,
-      paths.map(formatNativeChatFileReference).join(' '),
-      { owner }
+      kept.map(({ path }) => formatNativeChatFileReference(path)).join(' '),
+      { owner, draftOnly: true }
     )
   }
   return true
 }
 
-export function clearNativeChatPendingAttachments(scopeKey: string): void {
+export function clearNativeChatPendingAttachments(
+  scopeKey: string,
+  keepClipboardImages = false
+): void {
   scopeKey = currentDraftScope(scopeKey)
-  if (pendingCache.has(scopeKey)) {
-    writePending(scopeKey, [])
+  const pending = pendingCache.get(scopeKey)
+  if (pending) {
+    writePending(
+      scopeKey,
+      keepClipboardImages
+        ? trimSettled(
+            pending.filter((chip) => !chip.pending || pendingClipboardImages.has(chip.id))
+          )
+        : []
+    )
   }
 }
 
@@ -293,10 +293,4 @@ export function dropNativeChatPendingAttachmentsOwnedBy(owner: NativeChatCompose
       pendingOwner?.workspaceId === owner.workspaceId &&
       pendingOwner.executionHostId === owner.executionHostId
   )
-}
-
-export function clearNativeChatPendingAttachmentsForTests(): void {
-  chipScopes.clear()
-  pendingCache.clear()
-  pendingOwners.clear()
 }

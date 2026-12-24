@@ -5,14 +5,14 @@ import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/ch
 import {
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE,
   isGitHubCheckDetailsTimeout
-} from '../../../../../shared/github/check-details-deadline'
+} from '../../../../../shared/github/checks/check-details-deadline'
 import {
   beginGitHubChecksTabDetails,
   settleGitHubChecksTabDetails,
   type CheckDetailsLoadState
-} from '@/components/github-checks-tab-state'
-import { getGitHubRuntimeRepoId } from '@/lib/github-source-runtime-context'
-import type { PRCheckDetail } from '../../../../../shared/github/check-types'
+} from '@/components/github/github-checks-tab-state'
+import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
+import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import { translate } from '@/i18n/i18n'
 import type { ChecksTabActionContext } from './checks-tab-actions'
 
@@ -43,7 +43,9 @@ export function requestGitHubCheckDetails(
             workflowRunId: check.workflowRunId,
             checkName: check.name,
             url: check.url,
-            prRepo: ctx.prRepo
+            prRepo: ctx.prRepo,
+            // Only a click or Retry asks: the user's act may start a stopped WSL distro.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, signal }
         )
@@ -55,7 +57,8 @@ export function requestGitHubCheckDetails(
           workflowRunId: check.workflowRunId,
           checkName: check.name,
           url: check.url,
-          prRepo: ctx.prRepo
+          prRepo: ctx.prRepo,
+          wakeWslDistro: true
         })
   )
   void detailsRequest

@@ -1,41 +1,40 @@
 import type React from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
-import { AppearanceAdvancedDisclosure } from './AppearanceAdvancedDisclosure'
-import {
-  SettingsSearchableSelect,
-  type SettingsSearchableSelectOption
-} from '../form-controls/SettingsSearchableSelect'
-import { useAppStore } from '../../../store/index'
-import { useShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
+import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutHintList } from './AppearanceShortcutHintList'
-import { FontAutocomplete } from './fonts/FontAutocomplete'
+import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/constants'
 import {
+  APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
-  getLanguageEntries,
   getThemeEntries,
   getTitlebarEntries,
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
-import { SHOW_UI_LANGUAGE_SETTING, UI_LANGUAGE_CHOICES } from '@/i18n/supported-languages'
+import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
-import type { UiLanguage } from '../../../../../shared/ui-language'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import {
+  getPluginIconThemeSearchEntry,
+  getThemeSlotSearchEntries
+} from './appearance-theme-slot-search'
 import {
   AppearanceThemeControl,
   AppearanceThemeSlotSelect,
   CodeEditorThemeSelect
 } from './themes/AppearanceThemeControl'
-import { useIconThemePickerLabels, useUiLanguagePickerLabels } from './use-appearance-picker-labels'
+import { useIconThemePickerLabels } from './use-appearance-picker-labels'
+import { AppearanceLanguageSetting } from './AppearanceLanguageSetting'
 
 type AppearanceInterfaceSectionProps = {
   settings: GlobalSettings
@@ -43,7 +42,7 @@ type AppearanceInterfaceSectionProps = {
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
   isDesktopMac: boolean
-  isDesktopWindows: boolean
+  supportsSystemTray: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -54,15 +53,14 @@ export function AppearanceInterfaceSection({
   applyTheme,
   fontSuggestions,
   isDesktopMac,
-  isDesktopWindows,
+  supportsSystemTray,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const iconThemes = useIconThemePickerLabels()
   const pluginIconThemes = iconThemes.themes
-  const languages = useUiLanguagePickerLabels()
   const themeSlots = [
     {
       base: 'light' as const,
@@ -80,7 +78,7 @@ export function AppearanceInterfaceSection({
       title: t('settings.appearance.editorTheme.light', 'Light editor theme'),
       description: t(
         'settings.appearance.editorTheme.lightDescription',
-        'Code editor, diff and notebook colors while the app is light.'
+        'Editor, diff and notebook colors in light mode.'
       )
     },
     {
@@ -88,7 +86,7 @@ export function AppearanceInterfaceSection({
       title: t('settings.appearance.editorTheme.dark', 'Dark editor theme'),
       description: t(
         'settings.appearance.editorTheme.darkDescription',
-        'Code editor, diff and notebook colors while the app is dark.'
+        'Editor, diff and notebook colors in dark mode.'
       )
     }
   ]
@@ -99,53 +97,30 @@ export function AppearanceInterfaceSection({
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
-  const languageEntry = getLanguageEntries()[0]
   const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const themeEntry = getThemeEntries()[0]
+  const themeSlotEntries = getThemeSlotSearchEntries()
+  const pluginIconThemeEntry = getPluginIconThemeSearchEntry()
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
   const typographyEntry = getTypographyEntries()[0]
   const zoomEntry = getZoomEntries()[0]
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
-  const languageOptions: SettingsSearchableSelectOption[] = [
-    ...UI_LANGUAGE_CHOICES.map((choice, index) => ({
-      value: choice.value,
-      label: languages.choices[index],
-      keywords: [choice.value]
-    })),
-    ...languages.packs.map((pack) => ({
-      value: pack.id,
-      label: languages.packLabels.get(pack.id) ?? pack.locale,
-      keywords: [pack.id, pack.locale]
-    }))
-  ]
-  if (!languageOptions.some((option) => option.value === settings.uiLanguage)) {
-    languageOptions.push({
-      value: settings.uiLanguage,
-      label: t(
-        'auto.components.settings.AppearanceInterfaceSection.languageUnavailable',
-        '{{value0}} (unavailable)',
-        { value0: settings.uiLanguage }
-      ),
-      disabled: true
-    })
-  }
   const advancedEntries = [
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
-    ...getSystemTrayEntries({ showSystemTray: isDesktopWindows }),
+    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
   const showAdvanced = !isSearching || matchesSettingsSearch(searchQuery, advancedEntries)
-  const languageTitle = t('settings.appearance.language.title', 'Language')
 
   return (
-    <div className="divide-y divide-border/40">
+    <>
       <SearchableSetting
         title={themeLabel}
         description={themeEntry?.description}
-        keywords={themeEntry?.keywords ?? ['dark', 'light', 'system']}
+        keywords={themeEntry?.keywords}
         forceVisible={forceVisiblePrimary}
       >
         <SettingsRow
@@ -169,18 +144,7 @@ export function AppearanceInterfaceSection({
             'auto.components.settings.AppearanceInterfaceSection.themeSlot.description',
             'App colors for this mode.'
           )}
-          keywords={[
-            'plugin',
-            'theme',
-            'terminal',
-            slot.base,
-            ...translateSearchKeyword(
-              'auto.components.settings.appearance.search.matchTerminal',
-              'match terminal',
-              undefined,
-              t
-            )
-          ]}
+          keywords={themeSlotEntries[slot.base].keywords}
           forceVisible={forceVisiblePrimary}
         >
           <SettingsRow
@@ -200,6 +164,8 @@ export function AppearanceInterfaceSection({
       {editorThemeSlots.map((slot) => (
         <SearchableSetting
           key={slot.base}
+          // The light row comes first, so it stands for both editor theme rows.
+          id={slot.base === 'light' ? APPEARANCE_EDITOR_THEME_SETTING_ID : undefined}
           title={slot.title}
           description={editorThemeEntry?.description}
           keywords={editorThemeEntry?.keywords ?? []}
@@ -227,7 +193,7 @@ export function AppearanceInterfaceSection({
             'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.description',
             'File and folder icons from an enabled plugin.'
           )}
-          keywords={['plugin', 'icon', 'file', 'folder']}
+          keywords={pluginIconThemeEntry.keywords}
           forceVisible={forceVisiblePrimary}
         >
           <SettingsRow
@@ -268,148 +234,131 @@ export function AppearanceInterfaceSection({
       ) : null}
 
       {SHOW_UI_LANGUAGE_SETTING ? (
+        <AppearanceLanguageSetting
+          uiLanguage={settings.uiLanguage}
+          forceVisible={forceVisiblePrimary}
+        />
+      ) : null}
+
+      {/* getZoomEntries is empty in paired browsers, where UI zoom is desktop-only. */}
+      {zoomEntry ? (
         <SearchableSetting
-          title={languageTitle}
-          description={languageEntry?.description}
-          keywords={languageEntry?.keywords ?? []}
+          title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+          description={zoomEntry.description}
+          keywords={zoomEntry.keywords}
           forceVisible={forceVisiblePrimary}
         >
           <SettingsRow
-            label={languageTitle}
-            control={
-              <SettingsSearchableSelect
-                ariaLabel={languageTitle}
-                value={settings.uiLanguage}
-                groups={[{ key: 'ui-languages', options: languageOptions }]}
-                onValueChange={(value) => updateSettings({ uiLanguage: value as UiLanguage })}
-                searchPlaceholder={t(
-                  'auto.components.settings.SettingsSearchableSelect.searchLanguages',
-                  'Search languages…'
+            label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+            // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
+            description={
+              <>
+                <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
+                <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
+                {t(
+                  'auto.components.settings.AppearancePane.ef89200c1f',
+                  'when not in a terminal pane.'
                 )}
-              />
+              </>
             }
+            control={<UIZoomControl />}
           />
         </SearchableSetting>
       ) : null}
 
       <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.5e6d7aba8d', 'UI Zoom')}
-        description={zoomEntry?.description}
-        keywords={zoomEntry?.keywords ?? ['zoom', 'scale', 'shortcut']}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={t('auto.components.settings.AppearancePane.5e6d7aba8d', 'UI Zoom')}
-          // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
-          description={
-            <>
-              <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
-              <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
-              {t(
-                'auto.components.settings.AppearancePane.ef89200c1f',
-                'when not in a terminal pane.'
-              )}
-            </>
-          }
-          control={<UIZoomControl />}
-        />
-      </SearchableSetting>
-
-      <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.102d6b5f9b', 'IDE Font')}
+        title={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
         description={typographyEntry?.description}
-        keywords={typographyEntry?.keywords ?? ['font', 'typeface', 'typography']}
+        keywords={typographyEntry?.keywords}
         forceVisible={forceVisiblePrimary}
       >
         <SettingsRow
-          label={t('auto.components.settings.AppearancePane.102d6b5f9b', 'IDE Font')}
+          label={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
           control={
-            <FontAutocomplete
+            <AppFontFamilyControl
               value={settings.appFontFamily}
               suggestions={fontSuggestions}
-              placeholder={DEFAULT_APP_FONT_FAMILY}
+              updateSettings={updateSettings}
               onRequestSuggestions={onRequestFontSuggestions}
-              onChange={(value) =>
-                updateSettings({ appFontFamily: value.trim() || DEFAULT_APP_FONT_FAMILY })
-              }
             />
           }
         />
       </SearchableSetting>
 
       {showAdvanced ? (
-        <AppearanceAdvancedDisclosure showTopBorder={false}>
-          <div className="divide-y divide-border/40">
+        <SettingsGroupDisclosure>
+          <SearchableSetting
+            title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'App name in title bar')}
+            description={titlebarEntry?.description}
+            keywords={titlebarEntry?.keywords}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'auto.components.settings.AppearancePane.8063dd3b6b',
+                'App name in title bar'
+              )}
+              checked={settings.showTitlebarAppName}
+              onChange={() =>
+                updateSettings({ showTitlebarAppName: !settings.showTitlebarAppName })
+              }
+            />
+          </SearchableSetting>
+
+          <ReduceVisualEffectsSetting
+            entry={reduceVisualEffectsEntry}
+            enabled={settings.reduceVisualEffects === true}
+            updateSettings={updateSettings}
+          />
+
+          {supportsSystemTray ? (
             <SearchableSetting
-              title={t('auto.components.settings.AppearancePane.9868f39007', 'Titlebar App Name')}
-              description={titlebarEntry?.description}
-              keywords={titlebarEntry?.keywords ?? ['titlebar', 'orca', 'app', 'name']}
+              title={t(
+                'auto.components.settings.AppearancePane.95a5581f66',
+                'Minimize to tray on close'
+              )}
+              description={systemTrayEntry?.description}
+              keywords={systemTrayEntry?.keywords}
             >
               <SettingsSwitchRow
-                label={t('auto.components.settings.AppearancePane.9868f39007', 'Titlebar App Name')}
-                checked={settings.showTitlebarAppName}
+                label={t(
+                  'auto.components.settings.AppearancePane.95a5581f66',
+                  'Minimize to tray on close'
+                )}
+                // Explain the non-obvious platform restriction and keep-running consequence.
+                description={t(
+                  'auto.components.settings.AppearancePane.b707773a0d',
+                  'Close the window to keep Orca running in the tray. On Linux without a detected tray, Orca minimizes.'
+                )}
+                checked={settings.minimizeToTrayOnClose === true}
                 onChange={() =>
-                  updateSettings({ showTitlebarAppName: !settings.showTitlebarAppName })
+                  updateSettings({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })
                 }
               />
             </SearchableSetting>
+          ) : null}
 
-            <ReduceVisualEffectsSetting
-              entry={reduceVisualEffectsEntry}
-              enabled={settings.reduceVisualEffects === true}
-              updateSettings={updateSettings}
-            />
-
-            {isDesktopWindows ? (
-              <SearchableSetting
-                title={t(
-                  'auto.components.settings.AppearancePane.2edf606c46',
-                  'Minimize to Tray on Close'
+          {isDesktopMac ? (
+            <SearchableSetting
+              title={t('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon')}
+              description={menuBarIconEntry?.description}
+              keywords={menuBarIconEntry?.keywords}
+            >
+              <SettingsSwitchRow
+                label={t('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon')}
+                // Hiding the status item preserves Dock activation and close-keeps-running behavior.
+                description={t(
+                  'settings.appearance.menuBarIcon.description',
+                  'Access Orca and check activity from the macOS menu bar.'
                 )}
-                description={systemTrayEntry?.description}
-                keywords={systemTrayEntry?.keywords ?? ['tray', 'minimize', 'close']}
-              >
-                <SettingsSwitchRow
-                  label={t(
-                    'auto.components.settings.AppearancePane.2edf606c46',
-                    'Minimize to Tray on Close'
-                  )}
-                  // Explain the non-obvious platform restriction and keep-running consequence.
-                  description={t(
-                    'auto.components.settings.AppearancePane.b707773a0d',
-                    'When enabled, closing the window keeps Orca running in the system tray instead of quitting.'
-                  )}
-                  checked={settings.minimizeToTrayOnClose === true}
-                  onChange={() =>
-                    updateSettings({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })
-                  }
-                />
-              </SearchableSetting>
-            ) : null}
-
-            {isDesktopMac ? (
-              <SearchableSetting
-                title={t('settings.appearance.menuBarIcon.title', 'Show Menu Bar Icon')}
-                description={menuBarIconEntry?.description}
-                keywords={menuBarIconEntry?.keywords ?? ['menu bar', 'status item', 'activity']}
-              >
-                <SettingsSwitchRow
-                  label={t('settings.appearance.menuBarIcon.title', 'Show Menu Bar Icon')}
-                  // Hiding the status item preserves Dock activation and close-keeps-running behavior.
-                  description={t(
-                    'settings.appearance.menuBarIcon.description',
-                    'Keep an Orca shortcut and activity indicator in the macOS menu bar.'
-                  )}
-                  checked={settings.showMenuBarIcon !== false}
-                  onChange={() =>
-                    updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })
-                  }
-                />
-              </SearchableSetting>
-            ) : null}
-          </div>
-        </AppearanceAdvancedDisclosure>
+                checked={settings.showMenuBarIcon !== false}
+                onChange={() =>
+                  updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
+        </SettingsGroupDisclosure>
       ) : null}
-    </div>
+    </>
   )
 }

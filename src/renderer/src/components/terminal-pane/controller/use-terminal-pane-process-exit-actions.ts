@@ -16,6 +16,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     cwd,
     dispatchNotification,
     executeClosePane,
+    initialLayoutRef,
     isActiveRef,
     isVisibleRef,
     markTerminalBell,
@@ -56,6 +57,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     clearTabPtyId,
     cwd,
     dispatchNotification,
+    initialLayoutRef,
     isActiveRef,
     isVisibleRef,
     markTerminalBell,
@@ -103,6 +105,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     managerRef,
     paneTransportsRef,
     tabId,
+    worktreeId,
     buildAccountRestartStartup,
     handleRestartPane,
     panePtyLayoutBindings

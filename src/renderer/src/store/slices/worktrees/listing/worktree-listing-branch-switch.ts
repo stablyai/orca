@@ -1,5 +1,10 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  forgetDetachedOwner,
+  hasDetachedHostedReviewOwners
+} from '../metadata/detached-hosted-review-owners'
+import { worktreeCopyOwnerKey } from '../metadata/worktree-copy-review-clear'
 
 function indexUnambiguousWorktrees(
   worktrees: readonly Worktree[],
@@ -47,6 +52,8 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
   requestStarted: readonly Worktree[] | undefined
   current: readonly Worktree[] | undefined
   incoming: Worktree[]
+  refreshHostId: ExecutionHostId
+  useCachedIdentity: boolean
   matchesRefreshHost: (worktree: Worktree) => boolean
   hasBranchScopedReviewContext: (worktree: Worktree) => boolean
   updateWorktreeGitIdentity: (
@@ -59,25 +66,30 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
     requestStarted,
     current,
     incoming,
+    refreshHostId,
     matchesRefreshHost,
     hasBranchScopedReviewContext,
     updateWorktreeGitIdentity
   } = args
-  if (!requestStarted?.length || !current?.length) {
+  // Fallback rows carry no observed Git identity, so an empty branch cannot prove detachment.
+  if (args.useCachedIdentity || !requestStarted?.length || !current?.length) {
     return incoming
   }
 
-  const allLatestById = indexUnambiguousWorktrees(current)
+  const sameSnapshot = requestStarted === current
   const startedById = indexUnambiguousWorktrees(requestStarted, matchesRefreshHost)
-  const latestById = indexUnambiguousWorktrees(current, matchesRefreshHost)
+  const latestById = sameSnapshot
+    ? startedById
+    : indexUnambiguousWorktrees(current, matchesRefreshHost)
   let reconciled: Worktree[] | null = null
-  for (const [index, worktree] of incoming.entries()) {
+  for (let index = 0; index < incoming.length; index++) {
+    const worktree = incoming[index]
     const requestStartedWorktree = startedById.get(worktree.id)
     const existing = latestById.get(worktree.id)
-    const isAmbiguousAcrossHosts = allLatestById.get(worktree.id) === null
     if (
       requestStartedWorktree &&
       existing &&
+      requestStartedWorktree !== existing &&
       !listingConfirmsFilledInIdentity(requestStartedWorktree, existing, worktree) &&
       (existing.branch !== requestStartedWorktree.branch ||
         existing.head !== requestStartedWorktree.head ||
@@ -90,12 +102,15 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
       continue
     }
     if (
-      isAmbiguousAcrossHosts ||
       !requestStartedWorktree ||
       !existing ||
       existing.branch === worktree.branch ||
       !hasBranchScopedReviewContext(existing)
     ) {
+      if (hasDetachedHostedReviewOwners() && worktree.branch !== '') {
+        // Unrouted, an applied attached row still proves a reattach; the old proof must not judge it.
+        forgetDetachedOwner(worktree.id, worktreeCopyOwnerKey(worktree))
+      }
       continue
     }
     updateWorktreeGitIdentity(
@@ -106,8 +121,11 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
         // explicit detached signal expected by updateWorktreeGitIdentity.
         branch: worktree.branch === '' ? null : worktree.branch
       },
-      // Why null: ambiguous ids were skipped above, so this id has one copy.
-      null
+      !existing.hostId &&
+        !existing.runtimeOwnerEnvironmentId &&
+        current.filter((row) => row.id === existing.id).length === 1
+        ? null
+        : refreshHostId
     )
   }
   return reconciled ?? incoming

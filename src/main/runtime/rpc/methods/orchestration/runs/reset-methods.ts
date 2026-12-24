@@ -1,10 +1,15 @@
-import { defineMethod } from '../../../core'
-import { ResetParams } from '../../../../../../shared/rpc-contract/orchestration-params'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { ResetParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { listLiveRemoteRunLinkEnvironments } from '../../../../orchestration/db/remote-owned/remote-run-links'
 
 export const ORCHESTRATION_RESET_METHODS = [
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.reset',
+    access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: ResetParams,
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
@@ -12,17 +17,27 @@ export const ORCHESTRATION_RESET_METHODS = [
       // those cards are deleted, and the reset never waits on that.
       const resetting = <T>(result: T): T => {
         runtime.withdrawStaleChatMail()
+        runtime.releaseUsageLimitStalls()
         return result
+      }
+      // Workers' records go with their Dispatches: a kept-open worker chat is then read by its stamp.
+      const resettingWork = <T>(result: T): T => {
+        structuredWorkerIdentities.clear()
+        return resetting(result)
       }
       if (params.all) {
         runtime.stopOrchestrationFederationRelay()
         db.resetAll()
-        return resetting({ reset: 'all' })
+        runtime.disposeChatWorkerModelWaits()
+        resumeOwedCancels(runtime)
+        return resettingWork({ reset: 'all' })
       }
       if (params.tasks) {
         runtime.stopOrchestrationFederationRelay()
         const removed = db.resetTasks()
-        return resetting(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
+        runtime.disposeChatWorkerModelWaits()
+        resumeOwedCancels(runtime)
+        return resettingWork(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
       }
       if (params.messages) {
         db.resetMessages()
@@ -32,3 +47,10 @@ export const ORCHESTRATION_RESET_METHODS = [
     }
   })
 ]
+
+/** A reset owes each paired server a cancel of the Runs it coordinated there; their pull loop sends it. */
+function resumeOwedCancels(runtime: OrcaRuntimeService): void {
+  if (listLiveRemoteRunLinkEnvironments(runtime.getOrchestrationDb()).length > 0) {
+    runtime.ensureOrchestrationFederationRelay()
+  }
+}

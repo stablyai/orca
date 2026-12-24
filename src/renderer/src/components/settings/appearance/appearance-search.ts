@@ -1,38 +1,32 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
-import { getSidebarEntries } from './appearance-sidebar-search'
+import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
+import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import { getUsagePercentageDisplayEntry } from './appearance-usage-percentage-search'
+import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
+import {
+  getPluginIconThemeSearchEntry,
+  getThemeEntries,
+  getThemeSlotSearchEntries
+} from './appearance-theme-slot-search'
 
-export const getThemeEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.appearance.search.71e06350b4', 'Theme'),
-    description: translate(
-      'auto.components.settings.appearance.search.0709c794f7',
-      'Choose how Orca looks in the app window.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.262fe1d24f', 'dark'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.44d873fd18', 'light'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.3a9b69d734', 'system'),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.matchTerminal',
-        'match terminal'
-      )
-    ]
-  }
-])
+export { getThemeEntries }
+
+export const APPEARANCE_EDITOR_THEME_SETTING_ID = 'appearance-editor-theme'
 
 export const getCodeEditorThemeEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
+    targetSectionId: APPEARANCE_EDITOR_THEME_SETTING_ID,
     title: translate('settings.appearance.editorTheme.title', 'Editor theme'),
     description: translate(
       'settings.appearance.editorTheme.description',
@@ -102,9 +96,9 @@ export const getLanguageEntries = createLocalizedCatalog((): SettingsSearchEntry
   }
 ])
 
-export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+const getZoomEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
-    title: translate('auto.components.settings.appearance.search.c5e933970f', 'UI Zoom'),
+    title: translate('auto.components.settings.appearance.search.37e6b58b0e', 'UI zoom'),
     description: translate(
       'auto.components.settings.appearance.search.adddb91a3d',
       'Scale the entire application interface.'
@@ -117,9 +111,11 @@ export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] =
   }
 ])
 
+export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCatalog())
+
 export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
-    title: translate('auto.components.settings.appearance.search.ddb991024d', 'IDE Font'),
+    title: translate('auto.components.settings.appearance.search.aff6e6afdf', 'Interface font'),
     description: translate(
       'auto.components.settings.appearance.search.07c7c38fac',
       'Choose the font used by the Orca interface.'
@@ -152,7 +148,7 @@ export const getFollowSymlinkedDirectoriesEntry = (
   title: t('settings.followSymlinkedDirectories', 'Follow symlinked directories'),
   description: t(
     'settings.followSymlinkedDirectoriesDescription',
-    'Search linked folders in Quick Open and expand local linked folders in File Explorer.'
+    'Include linked folders in Quick Open and expand local links in File Explorer.'
   ),
   keywords: [
     ...translateSearchKeyword(
@@ -185,8 +181,8 @@ export const getFollowSymlinkedDirectoriesEntry = (
 export const getLayoutEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate(
-      'auto.components.settings.appearance.search.f8129fb544',
-      'Show Git-Ignored Files'
+      'auto.components.settings.appearance.search.4af9002a0c',
+      'Show Git-ignored files'
     ),
     description: translate(
       'auto.components.settings.appearance.search.7164edf71a',
@@ -212,7 +208,10 @@ export const getLayoutEntries = createLocalizedCatalog((): SettingsSearchEntry[]
 
 export const getTitlebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
-    title: translate('auto.components.settings.appearance.search.fdd31b00d0', 'Titlebar App Name'),
+    title: translate(
+      'auto.components.settings.appearance.search.fb2353b8dd',
+      'App name in title bar'
+    ),
     description: translate(
       'auto.components.settings.appearance.search.18b4c4c30b',
       'Show Orca in the titlebar.'
@@ -230,8 +229,28 @@ export const getTitlebarEntries = createLocalizedCatalog((): SettingsSearchEntry
   }
 ])
 
+export function getTilingWindowModeEntry(t: Translate = translate): SettingsSearchEntry {
+  return {
+    title: t('settings.appearance.tilingWindowMode.title', 'Tiling window manager mode'),
+    description: t(
+      'settings.appearance.tilingWindowMode.description',
+      'Hide minimize and maximize controls and move tabs to the top. Use your window manager to move or resize Orca.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.appearance.search.bed343b03e',
+        'titlebar',
+        { aliases: ['Linux', 'Hyprland', 'Sway', 'i3'] },
+        t
+      )
+    ]
+  }
+}
+
+/** Search entries for every Status Bar control, including the per-provider toggles. */
 export const getStatusBarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   getUsagePercentageDisplayEntry(),
+  getStatusBarUsageFormatEntry(),
   ...getStatusBarToggles().map(({ title, description, keywords }) => ({
     title,
     description,
@@ -247,10 +266,7 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
     title: translate('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
   },
   {
-    title: translate(
-      'auto.components.settings.AppearancePane.windowSidebarTitle',
-      'Window & Sidebar'
-    ),
+    title: translate('auto.components.settings.AppearancePane.e90c5d745a', 'Window & sidebar'),
     description: translate(
       'auto.components.settings.AppearancePane.windowSidebarSummary',
       'Sidebar, status bar, and file explorer'
@@ -262,6 +278,9 @@ type AppearancePaneSearchOptions = {
   showDesktopThemeImports?: boolean
   showSystemTray?: boolean
   showMenuBarIcon?: boolean
+  showTilingWindowMode?: boolean
+  showWorkspaceCardLayout?: boolean
+  showPluginIconTheme?: boolean
 }
 
 export function getAppearancePaneSearchEntries(
@@ -270,6 +289,8 @@ export function getAppearancePaneSearchEntries(
   return [
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),
+    ...Object.values(getThemeSlotSearchEntries()),
+    ...(options.showPluginIconTheme ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),
@@ -277,9 +298,12 @@ export function getAppearancePaneSearchEntries(
     ...getTerminalAppearanceSearchEntries(options),
     ...getLayoutEntries(),
     ...getTitlebarEntries(),
+    ...(options.showTilingWindowMode ? [getTilingWindowModeEntry()] : []),
     ...getReduceVisualEffectsEntries(),
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
+    getAppRailSearchEntry(),
+    ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),
     ...getAppIconEntries(),
     ...getSystemTrayEntries(options),
     ...getMenuBarIconEntries(options)

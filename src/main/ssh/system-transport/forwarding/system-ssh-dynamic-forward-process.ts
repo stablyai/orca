@@ -1,9 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
-import type { SshTarget } from '../../../../shared/ssh-types'
+import { StringDecoder } from 'node:string_decoder'
+import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import { waitForSystemSshForwardStop } from './system-ssh-forward-process'
+import { reserveBrowserTunnelOrcaListenerPort } from '../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 
 const STARTUP_TIMEOUT_MS = 10_000
 const PROBE_INTERVAL_MS = 50
@@ -21,7 +23,7 @@ export async function startSystemSshDynamicForwardProcess(
   options?: SystemSshBuildArgsOptions,
   signal?: AbortSignal
 ): Promise<SystemSshDynamicForwardProcess> {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use browser tunneling.')
   }
@@ -38,9 +40,13 @@ export async function startSystemSshDynamicForwardProcess(
     stdio: ['ignore', 'ignore', 'pipe'],
     windowsHide: true
   })
+  // The -D listener is an unauthenticated SOCKS proxy into the SSH target's network.
+  const releaseTunnelReservation = reserveBrowserTunnelOrcaListenerPort(localPort)
+  process.once('exit', releaseTunnelReservation)
   let stderr = ''
+  const stderrDecoder = new StringDecoder('utf8')
   const onStderr = (chunk: Buffer): void => {
-    stderr = `${stderr}${chunk.toString('utf-8')}`.slice(-64 * 1024)
+    stderr = `${stderr}${stderrDecoder.write(chunk)}`.slice(-64 * 1024)
   }
   const onAbort = (): void => {
     try {
@@ -56,7 +62,11 @@ export async function startSystemSshDynamicForwardProcess(
   } catch (error) {
     process.stderr?.off('data', onStderr)
     signal?.removeEventListener('abort', onAbort)
-    await waitForSystemSshForwardStop(process)
+    try {
+      await waitForSystemSshForwardStop(process)
+    } finally {
+      releaseTunnelReservation()
+    }
     throw error
   }
   return {

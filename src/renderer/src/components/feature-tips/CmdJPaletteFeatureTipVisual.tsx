@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import { Plus, Search } from 'lucide-react'
-import { usePrefersReducedMotion } from '@/components/feature-wall/feature-wall-modal-helpers'
-import { formatShortcutKeyComboDetails, useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
+import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
+import { FeatureTipKeycaps, useFeatureTipShortcut } from './FeatureTipKeycaps'
 
 const TYPED_QUERY = 'auth'
 // Mirror the real palette’s recent worktrees before typing narrows them.
@@ -42,13 +42,7 @@ const TYPE_INTERVAL_MS = 120
 export function CmdJPaletteFeatureTipVisual(): JSX.Element {
   const t = useTranslate()
   const reducedMotion = usePrefersReducedMotion()
-  // Read the live binding to reflect rebindings and platform defaults.
-  const shortcut = useShortcutKeyDetails('worktree.palette')
-  // Use platform defaults when the binding is disabled so the demo still has a shortcut cue.
-  const displayShortcut =
-    shortcut.keys.length > 0 ? shortcut : formatShortcutKeyComboDetails('worktree.palette')[0]
-  const displayShortcutKeys = displayShortcut?.keys ?? []
-  const displayShortcutDoubleTap = displayShortcut?.doubleTap === true
+  const shortcut = useFeatureTipShortcut('worktree.palette')
 
   const [phase, setPhase] = useState<CyclePhase>('idle')
   const [typedLength, setTypedLength] = useState(0)
@@ -121,29 +115,7 @@ export function CmdJPaletteFeatureTipVisual(): JSX.Element {
       className="relative flex h-full min-h-[23rem] flex-col items-center justify-center overflow-hidden px-6 py-7"
       aria-hidden="true"
     >
-      {displayShortcutKeys.length > 0 ? (
-        <div className="inline-flex items-center gap-1.5">
-          {displayShortcutKeys.map((key, index) => (
-            <Fragment key={`${key}-${index}`}>
-              {index > 0 && !displayShortcutDoubleTap ? (
-                <span className="text-xs text-muted-foreground" aria-hidden="true">
-                  +
-                </span>
-              ) : null}
-              <span
-                className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md border border-border/80 px-2 text-xs font-semibold text-muted-foreground shadow-xs transition-[transform,background-color] duration-150 ease-out ${
-                  isPressed
-                    ? 'translate-y-[1.5px] bg-foreground/[0.18]'
-                    : 'translate-y-0 bg-foreground/[0.08]'
-                }`}
-                style={isPressed ? { transitionDelay: `${index * 40}ms` } : undefined}
-              >
-                {key}
-              </span>
-            </Fragment>
-          ))}
-        </div>
-      ) : null}
+      <FeatureTipKeycaps shortcut={shortcut} pressed={isPressed} />
 
       <div
         className={`relative mt-3 h-[12.75rem] w-full max-w-[21rem] overflow-hidden rounded-xl border border-border bg-card text-left shadow-lg transition-opacity duration-300 ease-out ${
@@ -156,7 +128,7 @@ export function CmdJPaletteFeatureTipVisual(): JSX.Element {
       >
         {/* Absolute positioning prevents changing results from moving the search bar. */}
         <div className="absolute inset-x-0 top-0 flex h-11 items-center gap-2 border-b border-border bg-muted/20 px-3">
-          <Search className="size-4 shrink-0 text-muted-foreground/70" />
+          <Search className="size-4 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
           <div className="h-5 min-w-0 flex-1 overflow-hidden text-[13px] leading-5 text-foreground/90">
             <span className="block truncate">
               {renderQuery}
@@ -197,8 +169,12 @@ export function CmdJPaletteFeatureTipVisual(): JSX.Element {
               <div
                 className={`mt-0.5 flex shrink-0 items-center gap-2.5 rounded-lg border border-dashed border-border/60 bg-muted/10 px-2.5 py-1.5 ${resultEnterClass}`}
               >
-                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-dashed border-border/60 bg-muted/25 text-muted-foreground/70">
-                  <Plus size={13} aria-hidden="true" />
+                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-dashed border-border/60 bg-muted/25 text-muted-foreground">
+                  <Plus
+                    size={13}
+                    className="opacity-70 forced-colors:opacity-100"
+                    aria-hidden="true"
+                  />
                 </div>
                 <div className="min-w-0 flex-1 truncate text-[12.5px] font-semibold tracking-[-0.01em] text-foreground">
                   {t(

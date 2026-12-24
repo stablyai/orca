@@ -1,7 +1,7 @@
-import type { GhAccountBinding } from '../../../shared/github/account-binding'
-import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github-repo-target-params'
-import { ipcMain } from 'electron'
-import type { GitHubOwnerRepo } from '../../../shared/github/pull-request-types'
+import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import {
   addPRReviewComment,
@@ -14,10 +14,10 @@ import {
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId
 } from './github-repo-routing'
-import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
+import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
-export function registerGitHubPRReviewHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle(
     'gh:setPRFileViewed',
     async (
       event,
@@ -64,7 +64,7 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:addPRReviewCommentReply',
     async (
       event,
@@ -121,7 +121,7 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:addPRReviewComment',
     async (
       event,

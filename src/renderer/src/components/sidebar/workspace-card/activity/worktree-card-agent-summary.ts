@@ -1,7 +1,7 @@
-import type { AgentDotState } from '@/components/AgentStateDot'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/useDashboardData'
+import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentRowDisplayDotState as getAgentDotState } from '@/lib/agent-row-dot-state'
+import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -13,6 +13,7 @@ export type SummaryAgentGroup = {
 export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
   'waiting',
   'blocked',
+  'permission',
   // Failures outrank live work, but pending questions come first.
   'failed',
   'working',
@@ -119,7 +120,7 @@ export function formatStateCount(
 }
 
 // The _one form drops "All" because a lone agent reads "1 agent done".
-function formatAllAgentsInState(
+export function formatAllAgentsInState(
   state: AgentDotState,
   count: number,
   t: Translate = translate
@@ -191,6 +192,15 @@ function formatAllAgentsInState(
   }
 }
 
+/** Unread means an acknowledged-pending completion; live agents are never announced as unread. */
+export function isUnreadDoneAgent(
+  agent: DashboardAgentRowData,
+  isUnread: ((agent: DashboardAgentRowData) => boolean) | undefined
+): boolean {
+  return isUnread !== undefined && getAgentDotState(agent) === 'done' && isUnread(agent)
+}
+
+/** One group per state for the folded pill; unread stays in the label, never a separate glyph. */
 export function buildSummaryAgentGroups(agents: DashboardAgentRowData[]): SummaryAgentGroup[] {
   const groups = new Map<AgentDotState, DashboardAgentRowData[]>()
   for (const agent of agents) {
@@ -208,24 +218,31 @@ export function buildSummaryAgentGroups(agents: DashboardAgentRowData[]): Summar
   })
 }
 
-export function summarizeAgents(
-  agents: DashboardAgentRowData[],
+export function summarizeAgentStates(
+  dotStates: readonly AgentDotState[],
   subjectLabel: string,
   t: Translate = translate
 ): string {
   const counts = new Map<AgentDotState, number>()
-  for (const agent of agents) {
-    const dotState = getAgentDotState(agent)
+  for (const dotState of dotStates) {
     counts.set(dotState, (counts.get(dotState) ?? 0) + 1)
   }
   const states = SUMMARY_STATE_ORDER.filter((state) => (counts.get(state) ?? 0) > 0)
   if (states.length === 1) {
-    return formatAllAgentsInState(states[0], agents.length, t)
+    return formatAllAgentsInState(states[0], dotStates.length, t)
   }
   return t('sidebar.agentSummary.mixedStates', '{{subject}}: {{states}}', {
     subject: subjectLabel,
     states: states.map((state) => formatStateCount(state, counts.get(state) ?? 0, t)).join(', ')
   })
+}
+
+export function summarizeAgents(
+  agents: readonly DashboardAgentRowData[],
+  subjectLabel: string,
+  t: Translate = translate
+): string {
+  return summarizeAgentStates(agents.map(getAgentDotState), subjectLabel, t)
 }
 
 export function summarizeAgentIdentities(

@@ -58,6 +58,21 @@ export function isAgentStatusHeldOpenByChildWork(row: {
   return row.mainAgent?.state === 'done' && row.state !== 'done'
 }
 
+/** The lead ended its turn and only background shells (no agent work) keep the row working, with no task wake-up owed: it takes input again. */
+export function isLeadDoneUnderMonitoring(row: {
+  state: AgentStatusState
+  workingMode?: AgentWorkingMode
+  mainAgent?: Pick<AgentMainAgentStatus, 'state'>
+  claudeTaskWakeupPending?: string
+}): boolean {
+  return (
+    row.state === 'working' &&
+    row.workingMode === 'monitoring' &&
+    row.mainAgent?.state === 'done' &&
+    row.claudeTaskWakeupPending === undefined
+  )
+}
+
 /** Accrue working time except watch loops; waits accrue none. Read combined state for older hosts. Monitoring stays live for lifecycle gates despite accruing no time. */
 export function isAgentTimeAccruing(row: {
   state: AgentStatusState
@@ -72,6 +87,7 @@ export function continueMainAgentStatus(
   next: {
     state: AgentStatusState
     outcome?: AgentMainAgentStatus['outcome']
+    failure?: AgentMainAgentStatus['failure']
     stopping?: true
     stateStartedAt?: number
   },
@@ -83,6 +99,9 @@ export function continueMainAgentStatus(
   return {
     state: next.state,
     ...(next.state === 'done' && next.outcome ? { outcome: next.outcome } : {}),
+    ...(next.state === 'done' && next.outcome === 'failure' && next.failure
+      ? { failure: next.failure }
+      : {}),
     ...(next.state === 'working' && next.stopping ? { stopping: true as const } : {}),
     stateStartedAt
   }

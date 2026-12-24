@@ -1,7 +1,7 @@
 import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent
-} from '../../../../../shared/browser-guest-events'
+} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserClientDownloadRoute } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 
 export type BrowserDownloadDoneState = 'completed' | 'cancelled' | 'interrupted'
@@ -20,6 +20,7 @@ export type ActiveDownload = {
   reservationKey: string | null
   clientRoute: BrowserClientDownloadRoute | null
   remoteDestination: BrowserDownloadFinishedEvent['remoteDestination']
+  claimLabel: string | null
   receivedBytes: number
   transientState: BrowserDownloadProgressEvent['state']
   terminalEvent: BrowserDownloadFinishedEvent | null

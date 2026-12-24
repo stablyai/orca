@@ -1,169 +1,288 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
-import { selectAcpHostAccountHome } from '../acp/launch/acp-launch-command'
-import type { AcpHostBackendSettings } from '../acp/launch/acp-launch-contract'
-import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CommandDiscoveryChild } from '../acp/discovery/testing/acp-command-discovery.test-fixture'
+import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import {
+  agyUsesApiKey,
+  checkAntigravityHostAcp,
+  forgetAntigravityHostAcpChecks,
+  readyAntigravityHostAcpVersion
+} from './antigravity-host-acp'
 
-// agy's own sign-in, read from the host's keyring or token file.
-const agyCredential = vi.hoisted(() => ({ present: true }))
-vi.mock('./native-credential-backend', () => ({
-  createAntigravityHostCredentialBackend: () => ({
-    read: async () => (agyCredential.present ? { contents: '{}' } : null),
-    write: async () => {}
-  }),
-  isAntigravityFileStorageHost: () => false
+let connectHandler: ((launch: ProviderProcessLaunch) => CommandDiscoveryChild) | null = null
+
+vi.mock('../acp/process/acp-agent-connection', () => ({
+  createAcpAgentConnection: (launch: ProviderProcessLaunch) => {
+    if (!connectHandler) {
+      throw new Error('Unexpected ACP connection in test')
+    }
+    return connectHandler(launch)
+  }
 }))
-vi.mock('./native-macos-credentials', () => ({
-  hasAntigravityMacOSCredential: async () => agyCredential.present
-}))
 
-// Trimmed from `agy acp` 1.5.2's initialize response.
-const HOST_INITIALIZE = {
-  protocolVersion: 1,
-  agentCapabilities: {
-    loadSession: true,
-    sessionCapabilities: { resume: {}, close: {}, load: {}, list: {} },
-    auth: { logout: {} }
-  },
-  agentInfo: { name: 'Antigravity ACP Server', version: '1.5.2' },
-  authMethods: [{ id: 'oauth-personal', name: 'Log in with Google' }]
-}
-
-const folders: string[] = []
+const tempDirs: string[] = []
 afterEach(async () => {
-  vi.unstubAllEnvs()
-  await Promise.all(folders.splice(0).map((f) => rm(f, { recursive: true, force: true })))
+  connectHandler = null
+  vi.useRealTimers()
+  forgetAntigravityHostAcpChecks()
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-const SIGNED_IN_LIST = { result: { sessions: [] } }
-// What `agy acp` 1.5.3 answers session requests with when its silent sign-in fails.
-const SIGNED_OUT_LIST = { error: { code: -32000, message: 'Authentication required' } }
-
-/** A PATH folder whose `agy acp` answers initialize with `result`, session/list with `list`. */
-async function fakeAgy(
-  result: unknown,
-  list: unknown = SIGNED_IN_LIST,
-  flags = ['--dangerously-skip-permissions']
-): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), 'orca-agy-host-test-'))
-  folders.push(folder)
-  const agy = join(folder, 'agy')
-  await writeFile(
-    agy,
-    `#!${process.execPath}
-require('node:fs').appendFileSync(${JSON.stringify(join(folder, 'launches'))}, 'x')
-if (process.argv[2] !== 'acp') process.exit(2)
-// agy rejects flags it does not define.
-if (process.argv.slice(3).some((flag) => !${JSON.stringify(flags)}.includes(flag))) process.exit(2)
-const result = ${JSON.stringify(result)}
-const list = ${JSON.stringify(list)}
-require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
-  const { id, method } = JSON.parse(line)
-  const reply = method === 'initialize' ? { result } : method === 'session/list' ? list : null
-  if (reply) process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...reply }) + '\\n')
+it('reads a BOM-prefixed settings.json without a model provider as no API key', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agy-api-key-'))
+  tempDirs.push(home)
+  const settingsDir = join(home, '.gemini', 'antigravity-cli')
+  await mkdir(settingsDir, { recursive: true })
+  await writeFile(join(settingsDir, 'settings.json'), '\uFEFF{"model":"gemini-3-pro"}')
+  expect(await agyUsesApiKey(home)).toBe(false)
 })
-`
-  )
-  await chmod(agy, 0o755)
-  return folder
-}
 
-it.skipIf(process.platform === 'win32')(
-  "new chats pin the host's agy only when it is compatible, signed in, and Orca's Chat is not",
-  async () => {
-    vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-    const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-state-test-'))
-    folders.push(stateDirectory)
-    // An empty home, so agy's settings there select no API-key provider.
-    const home = await mkdtemp(join(tmpdir(), 'orca-agy-home-test-'))
-    folders.push(home)
-    const select = async (result: unknown, list?: unknown, flags?: string[]) =>
-      selectAcpHostAccountHome(
-        ANTIGRAVITY_LAUNCH_SPEC,
-        { PATH: await fakeAgy(result, list, flags), HOME: home },
-        stateDirectory,
-        {}
-      )
-    await expect(select(HOST_INITIALIZE)).resolves.toEqual({
-      variable: 'GEMINI_HOME',
-      path: join(home, '.gemini')
-    })
-    const older = {
-      ...HOST_INITIALIZE,
-      agentInfo: { ...HOST_INITIALIZE.agentInfo, version: '1.5.1' }
+describe('checkAntigravityHostAcp startup auth retry', () => {
+  const initializedReply = {
+    protocolVersion: 1,
+    agentInfo: { name: 'Antigravity ACP Server', version: '1.5.31' },
+    agentCapabilities: {
+      loadSession: true,
+      sessionCapabilities: { list: {}, resume: {} },
+      _meta: { antigravity: { systemPrompt: { append: true } } }
     }
-    await expect(select(older)).resolves.toBeNull()
-    const managed = { ...HOST_INITIALIZE, agentInfo: { name: 'antigravity-acp', version: '1.5.2' } }
-    await expect(select(managed)).resolves.toBeNull()
-    // Full access chats launch with the flag, so a build without it keeps chats on Orca's runtime.
-    await expect(select(HOST_INITIALIZE, SIGNED_IN_LIST, [])).resolves.toBeNull()
-    await expect(
-      selectAcpHostAccountHome(
-        ANTIGRAVITY_LAUNCH_SPEC,
-        { PATH: '', HOME: '/nowhere' },
-        stateDirectory,
-        {}
-      )
-    ).resolves.toBeNull()
-
-    agyCredential.present = false
-    await expect(select(HOST_INITIALIZE)).resolves.toBeNull()
-    agyCredential.present = true
-    // A keychain item agy cannot sign in from silently.
-    await expect(select(HOST_INITIALIZE, SIGNED_OUT_LIST)).resolves.toBeNull()
-
-    // Someone already signed in to Orca's own Chat keeps it.
-    const managedAcp = join(stateDirectory, 'antigravity-chat', 'antigravity-acp')
-    await mkdir(managedAcp, { recursive: true })
-    await expect(select(HOST_INITIALIZE)).resolves.not.toBeNull()
-    await writeFile(join(managedAcp, 'acp_token.json'), '{}')
-    await expect(select(HOST_INITIALIZE)).resolves.toBeNull()
   }
-)
 
-it.skipIf(process.platform === 'win32')(
-  "a saved Gemini Enterprise choice keeps new chats on Orca's runtime",
-  async () => {
-    vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-    const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-state-test-'))
-    folders.push(stateDirectory)
-    const home = await mkdtemp(join(tmpdir(), 'orca-agy-home-test-'))
-    folders.push(home)
-    const shellEnv = { PATH: await fakeAgy(HOST_INITIALIZE), HOME: home }
-    const select = (settings: AcpHostBackendSettings) =>
-      selectAcpHostAccountHome(ANTIGRAVITY_LAUNCH_SPEC, shellEnv, stateDirectory, settings)
-    await expect(
-      select({ antigravityChatAuth: { method: 'oauth-personal' } })
-    ).resolves.not.toBeNull()
-    await expect(
-      select({
-        antigravityChatAuth: { method: 'oauth-business', gcpProject: 'acme', gcpLocation: 'us' }
+  async function probeHost() {
+    const root = await mkdtemp(join(tmpdir(), 'agy-host-probe-'))
+    tempDirs.push(root)
+    await mkdir(join(root, '.gemini', 'antigravity-cli'), { recursive: true })
+    const command = join(root, 'fake-agy')
+    await writeFile(command, 'binary')
+    const envToDelete: string[] = []
+    return {
+      command,
+      homePath: root,
+      stateDirectory: root,
+      env: { HOME: root, USERPROFILE: root },
+      envToDelete
+    }
+  }
+
+  function createCallTracker() {
+    let count = 0
+    const waiters = new Map<number, PromiseWithResolvers<void>>()
+    return {
+      get count() {
+        return count
+      },
+      record() {
+        count += 1
+        waiters.get(count)?.resolve()
+      },
+      waitFor(n: number) {
+        if (count >= n) {
+          return Promise.resolve()
+        }
+        let waiter = waiters.get(n)
+        if (!waiter) {
+          waiter = Promise.withResolvers<void>()
+          waiters.set(n, waiter)
+        }
+        return waiter.promise
+      }
+    }
+  }
+
+  async function waitUntilRetryArmedOrSettled(
+    baselineTimers: number,
+    isSettled: () => boolean
+  ): Promise<boolean> {
+    const deadline = performance.now() + 2_000
+    while (!isSettled() && vi.getTimerCount() <= baselineTimers && performance.now() < deadline) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+    return vi.getTimerCount() > baselineTimers
+  }
+
+  it('retries transient startup -32000 session/list refusals on the open connection and resolves ready', async () => {
+    const input = await probeHost()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let spawns = 0
+    const calls = createCallTracker()
+    let baselineTimers = 0
+    let settled = false
+    connectHandler = (launch) => {
+      spawns += 1
+      const child = new CommandDiscoveryChild(launch, {})
+      child.agent.on('initialize', (frame) => child.agent.reply(frame, initializedReply))
+      child.agent.on('session/list', (frame) => {
+        baselineTimers = vi.getTimerCount()
+        calls.record()
+        if (calls.count <= 2) {
+          child.agent.fail(frame, -32000, 'Authentication required')
+        } else {
+          child.agent.reply(frame, { sessions: [] })
+        }
       })
-    ).resolves.toBeNull()
-    // A saved file can hold an incomplete choice the types rule out.
-    await expect(
-      select(JSON.parse('{"antigravityChatAuth":{"method":"oauth-business"}}'))
-    ).resolves.toBeNull()
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  "agy's API-key mode keeps new chats on Orca's runtime, since host chats drop the key",
-  async () => {
-    vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-    const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-state-test-'))
-    const home = await mkdtemp(join(tmpdir(), 'orca-agy-home-test-'))
-    folders.push(stateDirectory, home)
-    const settingsFolder = join(home, '.gemini', 'antigravity-cli')
-    await mkdir(settingsFolder, { recursive: true })
-    const shellEnv = { PATH: await fakeAgy(HOST_INITIALIZE), HOME: home }
-    const select = async (settings: string) => {
-      await writeFile(join(settingsFolder, 'settings.json'), settings)
-      return selectAcpHostAccountHome(ANTIGRAVITY_LAUNCH_SPEC, shellEnv, stateDirectory, {})
+      return child
     }
-    await expect(select('{"model":"Gemini 4 Argon (Medium)"}')).resolves.not.toBeNull()
-    await expect(select('{"modelProvider":"gemini"}')).resolves.toBeNull()
-  }
-)
+
+    const answer = checkAntigravityHostAcp(input, { sessions: true }).finally(() => {
+      settled = true
+    })
+    for (const attempt of [1, 2]) {
+      await calls.waitFor(attempt)
+      expect(await waitUntilRetryArmedOrSettled(baselineTimers, () => settled)).toBe(true)
+      await vi.advanceTimersToNextTimerAsync()
+    }
+
+    expect(await answer).toBe('ready')
+    expect(spawns).toBe(1)
+    expect(calls.count).toBe(3)
+    expect(readyAntigravityHostAcpVersion({ command: input.command })).toBe('1.5.31')
+  })
+
+  it('returns signedOut after exhausting startup retries on persistent -32000', async () => {
+    const input = await probeHost()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let spawns = 0
+    const calls = createCallTracker()
+    let baselineTimers = 0
+    let settled = false
+    connectHandler = (launch) => {
+      spawns += 1
+      const child = new CommandDiscoveryChild(launch, {})
+      child.agent.on('initialize', (frame) => child.agent.reply(frame, initializedReply))
+      child.agent.on('session/list', (frame) => {
+        baselineTimers = vi.getTimerCount()
+        calls.record()
+        child.agent.fail(frame, -32000, 'Authentication required')
+      })
+      return child
+    }
+
+    const answer = checkAntigravityHostAcp(input, { sessions: true }).finally(() => {
+      settled = true
+    })
+    for (let attempt = 1; attempt <= 10 && !settled; attempt += 1) {
+      await calls.waitFor(attempt)
+      const armed = await waitUntilRetryArmedOrSettled(baselineTimers, () => settled)
+      if (!armed) {
+        break
+      }
+      await vi.advanceTimersToNextTimerAsync()
+    }
+
+    expect(await answer).toBe('signedOut')
+    expect(spawns).toBe(1)
+    expect(calls.count).toBeGreaterThan(1)
+  })
+
+  it('short-circuits retries to unanswered when the ACP log records an OAuth network error', async () => {
+    const input = await probeHost()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const calls = createCallTracker()
+    let baselineTimers = 0
+    let settled = false
+    connectHandler = (launch) => {
+      const geminiDir = launch.args[launch.args.indexOf('--gemini-dir') + 1]!
+      const child = new CommandDiscoveryChild(launch, {})
+      child.agent.on('initialize', (frame) => child.agent.reply(frame, initializedReply))
+      child.agent.on('session/list', (frame) => {
+        baselineTimers = vi.getTimerCount()
+        calls.record()
+        if (calls.count === 2) {
+          const logDir = join(geminiDir, 'antigravity-cli', 'log')
+          void mkdir(logDir, { recursive: true })
+            .then(() =>
+              writeFile(
+                join(logDir, `acp-server-${child.pid}.log`),
+                'Starting ACP server\nkeyringAuth: token validation failed due to network error: dial tcp: no such host\n'
+              )
+            )
+            .then(() => child.agent.fail(frame, -32000, 'Authentication required'))
+          return
+        }
+        child.agent.fail(frame, -32000, 'Authentication required')
+      })
+      return child
+    }
+
+    const answer = checkAntigravityHostAcp(input, { sessions: true }).finally(() => {
+      settled = true
+    })
+    await calls.waitFor(1)
+    expect(await waitUntilRetryArmedOrSettled(baselineTimers, () => settled)).toBe(true)
+    await vi.advanceTimersToNextTimerAsync()
+
+    expect(await answer).toBe('unanswered')
+    expect(calls.count).toBe(2)
+  })
+
+  it('returns unanswered without caching signedOut when the process exits during retry backoff', async () => {
+    const input = await probeHost()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const calls = createCallTracker()
+    let baselineTimers = 0
+    let settled = false
+    let activeChild: CommandDiscoveryChild | null = null
+    connectHandler = (launch) => {
+      const child = new CommandDiscoveryChild(launch, {})
+      activeChild = child
+      child.agent.on('initialize', (frame) => child.agent.reply(frame, initializedReply))
+      child.agent.on('session/list', (frame) => {
+        baselineTimers = vi.getTimerCount()
+        calls.record()
+        child.agent.fail(frame, -32000, 'Authentication required')
+      })
+      return child
+    }
+
+    const answer = checkAntigravityHostAcp(input, { sessions: true }).finally(() => {
+      settled = true
+    })
+    await calls.waitFor(1)
+    expect(await waitUntilRetryArmedOrSettled(baselineTimers, () => settled)).toBe(true)
+    activeChild!.exit()
+
+    expect(await answer).toBe('unanswered')
+    expect(calls.count).toBe(1)
+  })
+
+  it('aborts pending retry timers immediately when the probe deadline expires', async () => {
+    const input = await probeHost()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const calls = createCallTracker()
+    let baselineTimers = 0
+    let settled = false
+    let replyInitialize: (() => void) | null = null
+    const initReceived = Promise.withResolvers<void>()
+    connectHandler = (launch) => {
+      const child = new CommandDiscoveryChild(launch, {})
+      child.agent.on('initialize', (frame) => {
+        replyInitialize = () => child.agent.reply(frame, initializedReply)
+        initReceived.resolve()
+      })
+      child.agent.on('session/list', (frame) => {
+        baselineTimers = vi.getTimerCount()
+        calls.record()
+        child.agent.fail(frame, -32000, 'Authentication required')
+      })
+      return child
+    }
+
+    const answer = checkAntigravityHostAcp(input, { sessions: true }).finally(() => {
+      settled = true
+    })
+    await initReceived.promise
+    // Advance close to the probe deadline before answering initialize so the deadline fires mid-backoff.
+    await vi.advanceTimersByTimeAsync(process.platform === 'win32' ? 14_950 : 4_950)
+    replyInitialize!()
+    await calls.waitFor(1)
+    expect(await waitUntilRetryArmedOrSettled(baselineTimers, () => settled)).toBe(true)
+    await vi.advanceTimersByTimeAsync(50)
+
+    expect(await answer).toBe('unanswered')
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calls.count).toBe(1)
+  })
+})

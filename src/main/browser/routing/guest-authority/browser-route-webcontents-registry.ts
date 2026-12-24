@@ -1,27 +1,32 @@
 import type { WebContents } from 'electron'
-import {
-  browserRoutePageKey,
-  type BrowserRouteGuestLifecycleClaim,
-  type BrowserRoutePageAuthorityRetirement,
-  type BrowserRoutePageGuestIdentity as GuestIdentity
+import { initializeClaimedBrowserRouteGuest } from './browser-route-guest-initialization'
+import type {
+  BrowserRouteGuestLifecycleClaim,
+  BrowserRoutePageAuthorityRetirement,
+  BrowserRoutePageGuestIdentity as GuestIdentity
 } from './browser-route-page-authority'
 import {
   closeRouteGuest,
   browserRouteRegistrationMatchesGuest,
   isBlankRouteGuest,
   isRouteGuestDestroyed,
-  isRouteGuestOwnedByRenderer,
-  isValidBlankRouteGuest,
-  isValidRoutePageRetirement
+  isValidBlankRouteGuest
 } from './browser-route-guest-guard'
-import { claimBrowserRouteGuestLifecycle } from './browser-route-guest-lifecycle-claim'
-import { releaseBrowserRouteGuest } from './browser-route-guest-release'
+import { claimRegisteredBrowserRouteGuestLifecycle } from './browser-route-guest-lifecycle-claim'
+import {
+  releaseBrowserRouteGuest,
+  retireBrowserRoutePageAuthority,
+  retireBrowserRouteRendererGuests,
+  retireObservedBrowserRouteGuest,
+  type DestroyedBrowserRouteGuest
+} from './browser-route-guest-release'
 import {
   grantBrowserRouteGuestNavigation,
   revokeBrowserRouteGuestNavigation
 } from './browser-route-navigation-authority'
 import {
   beginBrowserRouteGuestRetirement,
+  retireBrowserRouteGuestPage,
   createBrowserRouteGuestState,
   installBrowserRouteGuestQuarantine,
   isBrowserRouteGuestNavigationAllowed,
@@ -45,6 +50,7 @@ export class BrowserRouteWebContentsRegistry {
   private readonly maxGuests: number
   private readonly guests = new Map<number, GuestState>()
   private readonly guestsByPage = new Map<string, GuestState>()
+  private readonly destroyedGuests = new Map<number, DestroyedBrowserRouteGuest>()
   private readonly pageAvailability = new BrowserRoutePageAvailability()
   readonly watchPageAvailability = this.pageAvailability.watch
 
@@ -73,6 +79,11 @@ export class BrowserRouteWebContentsRegistry {
         getPartitionForSession: (routeSession) =>
           this.dependencies.getPartitionForSession(routeSession),
         reportBlockedPopup: (blocked) => this.dependencies.reportBlockedPopup?.(blocked),
+        popupReleased: (opener) => this.dependencies.popupReleased?.(opener),
+        openNewTabPopup: this.dependencies.openNewTabPopup,
+        releaseAgentLead: this.dependencies.releaseAgentLead,
+        isAgentCommandShownHere: this.dependencies.isAgentCommandShownHere,
+        isPersonCommandRunning: this.dependencies.isPersonCommandRunning,
         isPopupNavigationAllowed: (url) => this.navigationAllowed(state, url, false)
       })
     } catch {
@@ -97,6 +108,7 @@ export class BrowserRouteWebContentsRegistry {
       return false
     }
 
+    this.destroyedGuests.delete(guest.id)
     this.guests.set(guest.id, state)
     return true
   }
@@ -113,15 +125,11 @@ export class BrowserRouteWebContentsRegistry {
   }
 
   claimGuestLifecycle(registration: GuestIdentity): BrowserRouteGuestLifecycleClaim | null {
-    const state = this.guests.get(registration.webContentsId)
-    return claimBrowserRouteGuestLifecycle(registration, state, () =>
-      Boolean(
-        state &&
-        (!state.registration ||
-          (browserRoutePageKey(state.registration) === browserRoutePageKey(registration) &&
-            this.hasLivePageAuthority(state))) &&
-        this.registrationMatchesGuest(state, registration)
-      )
+    return claimRegisteredBrowserRouteGuestLifecycle(
+      registration,
+      this.guests.get(registration.webContentsId),
+      (state) => this.registrationMatchesGuest(state, registration),
+      (state) => this.hasLivePageAuthority(state)
     )
   }
 
@@ -189,6 +197,21 @@ export class BrowserRouteWebContentsRegistry {
     return navigateBrowserRouteGuest(registration, rawUrl, state, () => isCurrent)
   }
 
+  initializeGuest(
+    claim: BrowserRouteGuestLifecycleClaim,
+    url: string,
+    signal: AbortSignal
+  ): Promise<string> {
+    return initializeClaimedBrowserRouteGuest(
+      claim,
+      url,
+      signal,
+      this.guests,
+      (state) =>
+        this.registrationMatchesGuest(state, claim.registration) && this.hasLivePageAuthority(state)
+    )
+  }
+
   beginGuestRetirement(claim: BrowserRouteGuestLifecycleClaim): Promise<void> | null {
     const registration = claim.registration
     const state = this.guests.get(registration.webContentsId)
@@ -197,48 +220,36 @@ export class BrowserRouteWebContentsRegistry {
       state,
       registrationMatches: () =>
         Boolean(state && this.registrationMatchesGuest(state, registration)),
-      hasPreparedAuthority: () => this.dependencies.getPreparedPageAuthority(registration) !== null,
-      retireRegistered: (guestState) => this.retireGuestPage(guestState),
-      revokeUnregistered: (guestState) => this.revokeGuest(guestState)
+      ...this.retirementCallbacks(registration)
+    })
+  }
+
+  retireObservedGuest(registration: GuestIdentity): Promise<void> | null {
+    return retireObservedBrowserRouteGuest({
+      registration,
+      state: this.guests.get(registration.webContentsId),
+      destroyedGuests: this.destroyedGuests,
+      registrationMatches: (state) => this.registrationMatchesGuest(state, registration),
+      ...this.retirementCallbacks(registration)
     })
   }
 
   retirePageAuthority(retirement: BrowserRoutePageAuthorityRetirement): boolean {
-    if (!isValidRoutePageRetirement(retirement)) {
-      return true
-    }
-    const state = this.guestsByPage.get(browserRoutePageKey(retirement))
-    if (
-      !state?.registration ||
-      state.pageAuthority !== retirement.pageAuthority ||
-      browserRoutePageKey(state.registration) !== browserRoutePageKey(retirement)
-    ) {
-      return true
-    }
-    if (state.retirementCallback) {
-      return false
-    }
-    state.retirementRequested = true
-    state.retirementCallback = retirement.onRetired
-    this.revokeGuest(state)
-    return isRouteGuestDestroyed(state.guest)
+    return retireBrowserRoutePageAuthority(retirement, this.guestsByPage, (state) =>
+      this.revokeGuest(state)
+    )
   }
 
   retireRenderer(rendererWebContentsId: number): void {
-    if (!Number.isInteger(rendererWebContentsId) || rendererWebContentsId <= 0) {
-      return
-    }
-    for (const state of this.guests.values()) {
-      if (isRouteGuestOwnedByRenderer(state.guest, state.registration, rendererWebContentsId)) {
+    retireBrowserRouteRendererGuests({
+      rendererWebContentsId,
+      guests: this.guests.values(),
+      retireGuest: (state) => {
         reportBrowserRoutePageAvailabilityLoss(state, this.pageAvailability)
         this.retireGuestPage(state)
-      }
-    }
-    try {
-      this.dependencies.retirePreparedPagesOwnedByRenderer(rendererWebContentsId)
-    } catch {
-      // Attached guests stay revoked even if logical owner cleanup is unavailable.
-    }
+      },
+      retirePreparedPages: (id) => this.dependencies.retirePreparedPagesOwnedByRenderer(id)
+    })
   }
 
   private createGuestState(guest: WebContents, partition: string): GuestState {
@@ -287,37 +298,18 @@ export class BrowserRouteWebContentsRegistry {
   }
 
   private retireGuestPage(state: GuestState): void {
-    if (state.retirementRequested) {
-      return
-    }
-    state.retirementRequested = true
-    state.navigationGranted = false
-    // Fence popups before the logical retirement round trip.
-    state.popups?.closeAll()
-    const registration = state.registration
-    const pageAuthority = state.pageAuthority
-    if (!registration || pageAuthority === null) {
-      this.revokeGuest(state)
-      return
-    }
-    let started = false
-    try {
-      started = this.dependencies.retirePreparedPage({
-        partition: registration.partition,
-        browserPageId: registration.browserPageId,
-        pageHostGeneration: registration.pageHostGeneration,
-        rendererWebContentsId: registration.rendererWebContentsId,
-        pageAuthority
-      })
-    } catch {
-      // Exact guest stays revoked even if logical retirement cannot start.
-    }
-    if (!started) {
-      this.revokeGuest(state)
+    retireBrowserRouteGuestPage(state, this.dependencies, () => this.revokeGuest(state))
+  }
+
+  private retirementCallbacks(registration: GuestIdentity) {
+    return {
+      hasPreparedAuthority: () => this.dependencies.getPreparedPageAuthority(registration) !== null,
+      retireRegistered: (guestState: GuestState) => this.retireGuestPage(guestState),
+      revokeUnregistered: (guestState: GuestState) => this.revokeGuest(guestState)
     }
   }
 
   private releaseGuest(state: GuestState): void {
-    releaseBrowserRouteGuest(state, this.guests, this.guestsByPage)
+    releaseBrowserRouteGuest(state, this.guests, this.guestsByPage, this.destroyedGuests)
   }
 }

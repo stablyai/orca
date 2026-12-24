@@ -1,11 +1,11 @@
 import { Check, ChevronsUpDown } from 'lucide-react'
 import type { Dispatch, SetStateAction } from 'react'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import { Button } from '../../ui/button'
 import { Command, CommandItem, CommandList } from '../../ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import RepoBadgeLabel from '../../repo/RepoBadgeLabel'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
 export const GLOBAL_SCOPE_KEY = '__global__'
@@ -71,6 +71,10 @@ export function QuickCommandsScopeFilter({
             variant="outline"
             role="combobox"
             aria-expanded={scopePopoverOpen}
+            aria-label={t(
+              'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.c25cf350ef',
+              'Scope'
+            )}
             className="h-8 min-w-52 justify-between px-3 text-xs font-normal"
           >
             <ScopeTriggerLabel
@@ -139,6 +143,7 @@ export function QuickCommandsScopeFilter({
                     <RepoBadgeLabel
                       name={getQuickCommandRepoLabel(repo)}
                       color={repo.badgeColor}
+                      repo={repo}
                       className="max-w-full"
                     />
                   </CommandItem>

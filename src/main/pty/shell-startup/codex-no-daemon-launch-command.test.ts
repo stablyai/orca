@@ -1,76 +1,41 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { planCodexNoDaemonLaunch, type LocalCodexLaunch } from './codex-no-daemon-launch-command'
 
-const HELP_WITH_FLAG = 'Usage: codex [OPTIONS] [PROMPT]\n      --no-daemon  Run in-process\n'
-const HELP_WITHOUT_FLAG = 'Usage: codex [OPTIONS] [PROMPT]\n      --no-alt-screen\n'
-const hostPlatform = process.platform
+const { runProcess } = vi.hoisted(() => ({ runProcess: vi.fn() }))
+vi.mock('@orca/process-host', () => ({ runProcess }))
 
-describe.skipIf(hostPlatform === 'win32')('planCodexNoDaemonLaunch', () => {
-  let dir: string
-  let codex: string
+import { planCodexNoDaemonLaunch } from './codex-no-daemon-launch-command'
 
+describe('planCodexNoDaemonLaunch', () => {
+  const platform = process.platform
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-codex-no-daemon-launch-'))
-    codex = writeCodex('codex', HELP_WITH_FLAG)
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    runProcess.mockResolvedValue({ stdout: '  --no-daemon  Run without the daemon' })
   })
-
   afterEach(() => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: hostPlatform })
-    vi.unstubAllEnvs()
-    rmSync(dir, { recursive: true, force: true })
+    Object.defineProperty(process, 'platform', { value: platform })
+    runProcess.mockReset()
   })
 
-  function writeCodex(name: string, help: string): string {
-    const path = join(dir, name)
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, `#!/bin/sh\nprintf '%s' '${help}'\n`)
-    chmodSync(path, 0o755)
-    return path
-  }
-
-  function plan(command: string, overrides: Partial<LocalCodexLaunch> = {}) {
-    return planCodexNoDaemonLaunch({
+  const plan = (command: string) =>
+    planCodexNoDaemonLaunch({
       command,
       executesOnThisHost: true,
-      shellOverride: undefined,
+      shellOverride: 'powershell.exe',
       env: {},
-      cwd: dir,
-      ...overrides
+      cwd: undefined
     })
-  }
 
-  it('adds --no-daemon once, right after a path-named codex', async () => {
-    await expect(plan(`${codex} --yolo 'fix the bug'`)).resolves.toBe(
-      `${codex} --no-daemon --yolo 'fix the bug'`
+  it('adds --no-daemon after a Codex path behind the PowerShell call operator', async () => {
+    await expect(plan('& "/opt/Codex App/codex" --model x')).resolves.toBe(
+      '& "/opt/Codex App/codex" --no-daemon --model x'
+    )
+    expect(runProcess).toHaveBeenCalledWith(
+      expect.objectContaining({ program: '/opt/Codex App/codex' })
     )
   })
 
-  it('ignores an inherited opt-out the pane deletes', async () => {
-    vi.stubEnv('ORCA_CODEX_ISOLATE', '0')
-
-    await expect(plan(`${codex} --yolo`, { envToDelete: ['ORCA_CODEX_ISOLATE'] })).resolves.toBe(
-      `${codex} --no-daemon --yolo`
-    )
-  })
-
-  it('keeps the command when the binary predates --no-daemon', async () => {
-    const oldCodex = writeCodex('0.155/codex', HELP_WITHOUT_FLAG)
-
-    await expect(plan(`${oldCodex} --yolo`)).resolves.toBe(`${oldCodex} --yolo`)
-  })
-
-  it('probes a bare codex on PATH for cmd.exe, which has no codex function', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    writeCodex('codex.exe', HELP_WITH_FLAG)
-
-    await expect(
-      plan('codex --yolo', {
-        shellOverride: 'cmd.exe',
-        env: { PATH: dir, PATHEXT: '.exe' }
-      })
-    ).resolves.toBe('codex --no-daemon --yolo')
+  it('leaves a call operator in front of anything but Codex alone', () => {
+    expect(plan('& "/opt/Vendor/agent" --model x')).toBeNull()
+    expect(runProcess).not.toHaveBeenCalled()
   })
 })

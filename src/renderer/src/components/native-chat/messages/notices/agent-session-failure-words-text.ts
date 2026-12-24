@@ -13,6 +13,7 @@ import { STOP_FAILURE_PIECES } from './agent-session-failure-stop-words-text'
 import { PROVIDER_EXIT_PIECES } from './agent-session-provider-exit-words-text'
 import { PROVIDER_RETRY_PIECES } from './agent-session-provider-retry-words-text'
 import { USAGE_LIMIT_PIECES } from './agent-session-usage-limit-words-text'
+import { PROVIDER_FAILURE_PIECES } from './agent-session-provider-failure-words-text'
 import { START_FAILURE_PIECES } from './agent-session-start-failure-words-text'
 
 // The pieces a refusal notice says too keep the notice's keys, so each has one translation.
@@ -75,6 +76,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate('components.native-chat.writeNotice.startNewChat', COPY.startNewChat),
     notSignedIn: (values) =>
       translate('components.native-chat.failureWords.notSignedIn', COPY.notSignedIn, values),
+    antigravityAuthUnreachable: () =>
+      translate(
+        'components.native-chat.failureWords.antigravityAuthUnreachable',
+        COPY.antigravityAuthUnreachable
+      ),
     ...AVAILABILITY_PIECES,
     signInFirst: () =>
       translate('components.native-chat.failureWords.signInFirst', COPY.signInFirst),
@@ -124,10 +130,21 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.claudeAccountSetupFailed',
         COPY.claudeAccountSetupFailed
       ),
+    codexSystemHomeMissing: () =>
+      translate(
+        'components.native-chat.failureWords.codexSystemHomeMissing',
+        COPY.codexSystemHomeMissing
+      ),
     agentCommandNotRunnable: (values) =>
       translate(
         'components.native-chat.failureWords.agentCommandNotRunnable',
         COPY.agentCommandNotRunnable,
+        values
+      ),
+    agentCommandFailed: (values) =>
+      translate(
+        'components.native-chat.failureWords.agentCommandFailed',
+        COPY.agentCommandFailed,
         values
       ),
     runtimeNotInstalled: (values) =>
@@ -181,6 +198,7 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.claudeEffortInvalid',
         COPY.claudeEffortInvalid
       ),
+    ...PROVIDER_FAILURE_PIECES,
     providerRejected: (values) =>
       translate(
         'components.native-chat.failureWords.providerRejected',
@@ -278,12 +296,6 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate(
         'components.native-chat.failureWords.previousExitUnverifiable',
         COPY.previousExitUnverifiable,
-        values
-      ),
-    sessionNotRestored: (values) =>
-      translate(
-        'components.native-chat.failureWords.sessionNotRestored',
-        COPY.sessionNotRestored,
         values
       )
   }

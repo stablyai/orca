@@ -1,4 +1,8 @@
-import { retainOpenCodeWriterTopology } from './cli-writer-observation'
+import {
+  retainOpenCodeWriterTopology,
+  retainTmuxHookWriterTopology
+} from './cli-writer-observation'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AgentHookAttributionDiagnostics } from '../../../shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import {
   buildSpoolHookBody,
@@ -8,35 +12,31 @@ import {
   checkHookOwnerPresence,
   restateHookRoot
 } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
-import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
+import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
+import { droidStopTranscriptPath } from '../../../shared/agent-hook-listener/providers/droid/droid-turn-outcome'
 import {
   isAgentHookSource,
   type AgentHookSource
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import {
-  captureClaudeTaskAdmissionState,
-  restoreClaudeTaskAdmissionState
-} from './server-claude-task-notification-admission'
-import { hasClaudeIdlePromptTaskObservation } from '../../../shared/agent-hook-listener/providers/claude-task-notification-reconciliation'
-import { readClaudeTaskNotificationEvidence } from '../../../shared/agent-hook-listener/providers/claude-task-notification-evidence-reader'
-import {
   bindOpenCodeTuiSession,
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
-import { AgentHookServerTmuxStatus } from './server-tmux-status'
-import { getClaudeObservedConfigDirs } from '../../claude-accounts/claude-profile-installed-router'
+import type { AgentHookServerTmuxStatus } from './server-tmux-status'
+import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
+import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
-export abstract class AgentHookServerIngestNormalization extends AgentHookServerTmuxStatus {
+import {
+  ServerHookTranscriptPrefetch,
+  type PrefetchedHookScope
+} from './server-hook-transcript-prefetch'
+
+export abstract class AgentHookServerIngestNormalization extends AgentHookServerHookRowFiling {
+  protected readonly hookTranscriptPrefetch = new ServerHookTranscriptPrefetch()
+
   protected readonly attributionDiagnostics = new AgentHookAttributionDiagnostics()
-  /** Unset in tests and embedders without a process table: every acquisition reads as unknown. */
-  protected readHookRootEvidence: HookRootEvidenceReader | undefined
-
-  setHookRootEvidenceReader(reader: HookRootEvidenceReader): void {
-    this.readHookRootEvidence = reader
-  }
-
   /** Panes whose owner an undecided hook challenged: until that hook is admitted or refused, the
    *  owner's exit neither answers for the pane nor is forgotten. */
   protected readonly undecidedOwnerChallenges = new Map<string, number>()
@@ -108,13 +108,13 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   protected setClaudeBackgroundEvidence(
     paneKey: string,
-    hasRunningTask: boolean,
+    runningTasks: ReturnType<typeof this.state.claudeRunningNonAgentTasksByPaneKey.get>,
     hasActiveCron: boolean
   ): void {
-    if (hasRunningTask) {
-      this.state.claudeRunningNonAgentTaskPaneKeys.add(paneKey)
+    if (runningTasks) {
+      this.state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, runningTasks)
     } else {
-      this.state.claudeRunningNonAgentTaskPaneKeys.delete(paneKey)
+      this.state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
     }
     if (hasActiveCron) {
       this.state.claudeActiveSessionCronPaneKeys.add(paneKey)
@@ -123,13 +123,29 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     }
   }
 
-  protected async normalizeLocalHookPayload(
+  /** Never scans a transcript on the event loop: a skipped Stop-text read comes back as a path. */
+  protected normalizeLocalHookPayload(
     source: AgentHookSource,
     body: unknown,
     isReplay = false
-  ): Promise<NormalizedLocalHook> {
+  ): NormalizedLocalHook {
+    const { value, skipped } = withStopTranscriptReadsSkipped(() =>
+      this.normalizeLocalHookPayloadNow(source, body, isReplay)
+    )
+    const event = this.fileLocalHookRow(value.event, source, body)
+    retainTmuxHookWriterTopology(event, body)
+    const droidVerdictTranscriptPath = droidStopTranscriptPath(source, event, body)
+    return { ...value, event, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }
+  }
+
+  private normalizeLocalHookPayloadNow(
+    source: AgentHookSource,
+    body: unknown,
+    isReplay: boolean
+  ): NormalizedLocalHook {
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
       const event = normalizeHookPayload(this.state, source, body, this.env, {
+        isReplay,
         admitOpenCodeTui: (identity) => {
           const disposition = this.getAgentStatusDisposition(identity.paneKey, {
             ...identity,
@@ -143,12 +159,8 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         }
       })
       retainOpenCodeWriterTopology(event, source, body)
-      if (
-        event &&
-        event.hookEventName === 'SessionStart' &&
-        isOpenCodeSharedServerPost(source, body)
-      ) {
-        this.kickOpenCodeBinder()
+      if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
+        this.kickOpenCodeBinder(source)
       }
       return {
         event,
@@ -159,85 +171,125 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const rawPaneKey = (body as Record<string, unknown>).paneKey
     const paneKey = typeof rawPaneKey === 'string' ? rawPaneKey.trim() : ''
     if (!paneKey) {
-      return { event: normalizeHookPayload(this.state, source, body, this.env) }
+      return { event: normalizeHookPayload(this.state, source, body, this.env, { isReplay }) }
     }
-    const rawHookPayload = readHookPayload(body)
-    const eventName = rawHookPayload['hook_event_name']
-    const transcriptEvidence = await readClaudeTaskNotificationEvidence(
-      this.state,
-      paneKey,
-      eventName,
-      rawHookPayload
-    )
-    const tracksTranscriptObservation =
-      eventName === 'Stop' ||
-      eventName === 'StopFailure' ||
-      eventName === 'SubagentStart' ||
-      eventName === 'SubagentStop'
-    const isIdlePrompt =
-      eventName === 'Notification' && rawHookPayload['notification_type'] === 'idle_prompt'
-    const hasIdlePromptTaskObservation =
-      isIdlePrompt && hasClaudeIdlePromptTaskObservation(this.state, paneKey, rawHookPayload)
-    const admissionOptions = {
-      transcript: tracksTranscriptObservation || hasIdlePromptTaskObservation,
-      idlePrompt: hasIdlePromptTaskObservation
-    }
-    const previousAdmissionState = captureClaudeTaskAdmissionState(
-      this.state,
-      paneKey,
-      admissionOptions
-    )
-    const event = normalizeHookPayload(this.state, source, body, this.env, {
-      claudeTaskTranscriptEvidence: transcriptEvidence
-    })
+    const previousRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
+    const previousActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
+    const event = normalizeHookPayload(this.state, source, body, this.env, { isReplay })
     const transcriptPath = event?.providerSession?.transcriptPath
     if (transcriptPath) {
       // A wrapper's CLAUDE_CONFIG_DIR is only visible here; History scans it too (#23505).
       getClaudeObservedConfigDirs()?.observeTranscriptPath(transcriptPath)
     }
-    const nextAdmissionState = captureClaudeTaskAdmissionState(
-      this.state,
-      paneKey,
-      admissionOptions
-    )
-    restoreClaudeTaskAdmissionState(this.state, paneKey, previousAdmissionState)
+    const nextRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
+    const nextActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
+    this.setClaudeBackgroundEvidence(paneKey, previousRunningTask, previousActiveCron)
     if (!event || event.paneKey !== paneKey) {
       return { event }
     }
     // Nested CLIs inherit pane keys; rejected status must not change the owner's background-work gate.
     return {
       event,
-      onAccepted: () => restoreClaudeTaskAdmissionState(this.state, paneKey, nextAdmissionState)
+      onAccepted: () => this.setClaudeBackgroundEvidence(paneKey, nextRunningTask, nextActiveCron)
     }
+  }
+
+  /** Normalizes and applies one local hook; returns the row that owns its tool call, if any. */
+  protected ingestLocalHook(
+    source: AgentHookSource,
+    aliasedBody: unknown
+  ): NormalizedLocalHook['event'] {
+    if (!this.acceptsHook(source, aliasedBody)) {
+      return null
+    }
+    const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
+    if (source === 'muse' && !normalized.event) {
+      this.rearmIgnoredMuseHook(aliasedBody)
+    }
+    const { disposition: statusDisposition, liftRestartTokenFence } = normalized.event
+      ? this.resolveLocalHookStatusDisposition(
+          source,
+          normalized.event,
+          this.readHookRootEvidence === undefined
+        )
+      : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
+    if (normalized.event && statusDisposition !== 'suppress') {
+      const restartedAuthority =
+        statusDisposition === 'restart' && source === 'omp'
+          ? this.restoreRetiredStatusRestart(normalized.event.paneKey)
+          : undefined
+      const event =
+        statusDisposition === 'restart'
+          ? {
+              ...normalized.event,
+              launchToken: undefined,
+              ...(restartedAuthority
+                ? {
+                    ...restartedAuthority,
+                    tabId: parsePaneKey(restartedAuthority.paneKey)?.tabId
+                  }
+                : {})
+            }
+          : normalized.event
+      if (statusDisposition === 'restart') {
+        // A new session must not inherit the retired one's observation order.
+        this.observations.rebind(event.paneKey)
+      }
+      this.recordCurrentAuthorityObservation(event)
+      const enriched = this.applyLocalHookAndReply(
+        source,
+        aliasedBody,
+        liftRestartTokenFence ? { ...event, liftRestartTokenFence } : event,
+        normalized
+      )
+      if (enriched) {
+        this.checkAgentPresenceAfterHook(event, enriched)
+        this.scheduleTranscriptPoll(source, aliasedBody, enriched)
+        this.firstLocalHook?.(enriched.paneKey)
+      }
+      return event
+    }
+    return null
   }
 
   // Spool records are durable replay evidence, not a live observation.
   protected ingestSpoolRecord(record: SpoolRecord, answerBy?: number): Promise<void> | void {
-    if (!isAgentHookSource(record.source)) {
+    if (!isAgentHookSource(record.source) || !this.acceptsHook(record.source, record)) {
       return
     }
     const token = this.token
     const statusHookGeneration = this.statusHookGeneration
-    const apply = async () => {
-      if (
-        !this.statusHooksEnabled ||
-        this.token !== token ||
-        this.statusHookGeneration !== statusHookGeneration
-      ) {
-        throw new Error('Status hook spool replay interrupted')
+    const apply = (prefetched?: PrefetchedHookScope) => {
+      try {
+        if (
+          !this.statusHooksEnabled ||
+          this.token !== token ||
+          this.statusHookGeneration !== statusHookGeneration
+        ) {
+          throw new Error('Status hook spool replay interrupted')
+        }
+        const run = () => this.applySpoolHook(record, body)
+        ;(prefetched?.run ?? ((fn: () => void) => fn()))(run)
+      } finally {
+        prefetched?.release()
       }
-      await this.applySpoolHook(record, body)
     }
+    const source = record.source
     const body = this.normalizeHookBodyPaneKeyAlias(buildSpoolHookBody(record))
-    const pending = this.checkHookOwner(record.source, body, answerBy)
-    return pending ? pending.then(apply) : apply()
+    const pending = this.checkHookOwner(source, body, answerBy)
+    if (source === 'codex' || source === 'antigravity') {
+      return Promise.resolve(pending)
+        .then(() => this.hookTranscriptPrefetch.prefetchSpool(this.state, source, body))
+        .then(apply)
+    }
+    return pending ? pending.then(() => apply()) : apply()
   }
 
-  private async applySpoolHook(record: SpoolRecord, body: unknown): Promise<void> {
-    if (!isAgentHookSource(record.source)) {
+  private applySpoolHook(record: SpoolRecord, body: unknown): void {
+    if (!isAgentHookSource(record.source) || !this.acceptsHook(record.source, record)) {
       return
     }
-    const normalized = await this.normalizeLocalHookPayload(record.source, body, true)
+    const normalized = this.normalizeLocalHookPayload(record.source, body, true)
     if (!normalized.event) {
       return
     }
@@ -262,20 +314,13 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       this.observations.rebind(event.paneKey)
     }
     this.recordCurrentAuthorityObservation(event)
-    this.applyObservedLocalHook(event, normalized.onAccepted, record.receivedAt)
+    const row = this.applyReplayAndReply(record.source, body, event, normalized, record.receivedAt)
+    // Replay defers children whose rollout path is unresolved; only the poll finds and reads them.
+    if (row && record.source === 'codex') {
+      this.requestReplayTranscriptPoll(body, row)
+    }
     if (event.payload.state !== 'done') {
       this.withdrawReplayObservation(this.resolvePaneKeyAlias(event.paneKey))
     }
   }
-}
-
-function readHookPayload(body: unknown): Record<string, unknown> {
-  if (!isRecord(body) || !isRecord(body.payload)) {
-    return {}
-  }
-  return body.payload
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

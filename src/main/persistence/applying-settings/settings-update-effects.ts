@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { PROTECTED_SECRET_SLOT } from '../../credentials/protected-secret-persistence'
 import { retireAtRestCommandSettings } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { createAgentModelCatalogSettingsExpiry } from '../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
@@ -27,6 +27,10 @@ export function publishSettingsUpdate(
     for (const repoId of new Set(operations.state.repos.map(({ id }) => id))) {
       operations.bumpLocalWorktreeScanGeneration(repoId)
     }
+  }
+  // Turning off a previously enabled rail must not make the profile eligible for its intro.
+  if (previousSettings.experimentalAppRail && sanitizedUpdates.experimentalAppRail === false) {
+    operations.state.ui = { ...operations.state.ui, appRailIntroSeen: true }
   }
   operations.scheduleSave()
   const previousEntries = new Map(Object.entries(previousSettings))

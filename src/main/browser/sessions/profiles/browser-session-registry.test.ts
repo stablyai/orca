@@ -1,276 +1,145 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import {
+  DEFAULT_LOCAL_ORCA_PROFILE_ID,
+  getOrcaProfileBrowserSessionPartition
+} from '../../../../shared/orca-profiles/orca-profiles'
+import { BROWSER_SESSION_META_FILE_NAME } from './browser-session-meta-store'
+import { ensureManagedBrowserProfile } from './browser-managed-session-profiles'
+import { browserSessionRegistry } from './browser-session-registry'
 
-const {
-  sessionFromPartitionMock,
-  askForMediaAccessMock,
-  getMediaAccessStatusMock,
-  removeCertificateRequestGuardMock
-} = vi.hoisted(() => ({
-  sessionFromPartitionMock: vi.fn(),
-  askForMediaAccessMock: vi.fn(),
-  getMediaAccessStatusMock: vi.fn(),
-  removeCertificateRequestGuardMock: vi.fn()
+vi.mock('electron', () => ({ session: { fromPartition: () => ({}) } }))
+vi.mock('../partition-policies/browser-session-partition-policies', () => ({
+  installBrowserSessionPartitionPolicies: async () => {}
 }))
-const forgetBrowserPasswordVaultMock = vi.hoisted(() => vi.fn(() => true))
-const processUserAgentMode = vi.hoisted(() => {
-  const state: { value: 'clean' | 'native' } = { value: 'clean' }
-  return state
+vi.mock('../../extensions/profile-sessions/browser-extension-session-loader', () => ({}))
+vi.mock('../../cookies/session-restore/browser-session-cookie-restore', () => ({
+  trackBrowserSessionCookies: () => {}
+}))
+vi.mock('../../cookies/session-restore/browser-session-cookie-clear', () => ({
+  clearBrowserProfileCookieJar: async () => {}
+}))
+vi.mock('./browser-profile-owned-stores', () => ({
+  forgetBrowserProfileOwnedStores: () => true
+}))
+vi.mock('./browser-session-profile-retirement', () => ({
+  fenceDeletedBrowserSessionProfileSync: () => true,
+  retireDeletedBrowserSessionProfile: async () => {}
+}))
+vi.mock('../proxy/browser-session-proxy', () => ({}))
+vi.mock('../../../network/proxy-settings', () => ({}))
+vi.mock('../requests/browser-session-request-gate', () => ({}))
+
+it('merges a new profile with recovered metadata and preserves concurrent additions', async () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-profile-recovery-'))
+  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
+  const orcaProfileId = DEFAULT_LOCAL_ORCA_PROFILE_ID
+  const profile = (id: string) => ({
+    id,
+    partition: getOrcaProfileBrowserSessionPartition(orcaProfileId, id),
+    label: 'Existing',
+    scope: 'isolated',
+    source: null
+  })
+  const owner = { kind: 'worktree', id: 'workspace' } as const
+  const first = { ...profile('11111111-1111-1111-1111-111111111111'), owner }
+  const second = profile('22222222-2222-2222-2222-222222222222')
+  try {
+    mkdirSync(path)
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    rmSync(path, { recursive: true })
+    writeFileSync(path, JSON.stringify({ profiles: [first] }))
+    expect(await ensureManagedBrowserProfile(owner, 'Recovered')).toEqual(first)
+    expect(JSON.parse(readFileSync(path, 'utf8')).profiles).toEqual([first])
+    const creating = browserSessionRegistry.createProfile('isolated', 'New')
+    writeFileSync(path, JSON.stringify({ profiles: [first, second] }))
+    const created = await creating
+    expect(browserSessionRegistry.getProfile(first.id)).toEqual(first)
+    expect(browserSessionRegistry.isPartitionDeferred(first.partition)).toBe(true)
+    expect(JSON.parse(readFileSync(path, 'utf8')).profiles).toEqual([first, second, created])
+  } finally {
+    rmSync(profileDirectory, { recursive: true, force: true })
+  }
 })
 
-vi.mock('electron', () => ({
-  session: {
-    fromPartition: sessionFromPartitionMock
-  },
-  systemPreferences: {
-    askForMediaAccess: askForMediaAccessMock,
-    getMediaAccessStatus: getMediaAccessStatusMock
-  }
-}))
-
-// Extension loading and cleanup have their own tests (browser-extension-session-loader.test.ts).
-vi.mock('../../extensions/profile-sessions/browser-extension-session-loader', () => ({
-  attachBrowserExtensionsToProfileSession: () => {},
-  detachBrowserExtensionsFromProfileSession: async () => {}
-}))
-
-vi.mock('../../identity/browser-process-user-agent', () => ({
-  getBrowserProcessUserAgentIdentity: () => ({
-    mode: processUserAgentMode.value,
-    userAgent: 'Mozilla/5.0 Chrome/150.0.0.0 Safari/537.36',
-    electronUserAgent: 'Mozilla/5.0 Orca/1.0.0 Chrome/150.0.0.0 Electron/43.0.0 Safari/537.36'
-  })
-}))
-
-vi.mock('../../guest-lifecycle/manager/browser-manager', () => ({
-  browserManager: {
-    notifyPermissionDenied: vi.fn(),
-    handleGuestWillDownload: vi.fn(),
-    installCertificateRequestGuard: vi.fn(),
-    removeCertificateRequestGuard: removeCertificateRequestGuardMock,
-    resolvePagePromptTarget: vi.fn(() => null)
-  }
-}))
-
-vi.mock('../../../browser-passwords/browser-password-vaults', () => ({
-  forgetBrowserPasswordVault: forgetBrowserPasswordVaultMock
-}))
-
-import { browserSessionRegistry } from './browser-session-registry'
-import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
-import {
-  deleteManagedBrowserProfile,
-  ensureManagedBrowserProfile
-} from './browser-managed-session-profiles'
-import {
-  configureBrowserSitePermissionStore,
-  listBrowserSitePermissions,
-  setBrowserSitePermissionDecisions
-} from '../../site-settings/permissions/browser-site-permission-store'
-import { setBrowserNetworkProxySettingsResolver } from '../proxy/browser-session-proxy'
-import { handleElectronProxyLogin } from '../../../network/electron-proxy-credentials'
-import { applyProxySettingsToSession } from '../../../network/proxy-settings'
-import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../../../shared/orca-profiles'
-
-describe('BrowserSessionRegistry', () => {
-  let profileDirectory: string
-
-  afterEach(() => {
-    rmSync(profileDirectory, { recursive: true, force: true })
-  })
-
-  beforeEach(() => {
-    profileDirectory = mkdtempSync(join(tmpdir(), 'orca-session-registry-'))
+it('keeps extensions disabled and unpinned when an older cookie cleanup read completes', async () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-cookie-cleanup-'))
+  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
+  try {
     browserSessionRegistry.configureForOrcaProfile({
       orcaProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID,
       profileDirectory
     })
-    sessionFromPartitionMock.mockReset()
-    askForMediaAccessMock.mockReset()
-    getMediaAccessStatusMock.mockReset()
-    removeCertificateRequestGuardMock.mockClear()
-    processUserAgentMode.value = 'clean'
-    setBrowserNetworkProxySettingsResolver(null)
-    askForMediaAccessMock.mockResolvedValue(true)
-    getMediaAccessStatusMock.mockReturnValue('granted')
-    sessionFromPartitionMock.mockReturnValue({
-      setUserAgent: vi.fn(),
-      webRequest: { onBeforeSendHeaders: vi.fn() },
-      setPermissionRequestHandler: vi.fn(),
-      setPermissionCheckHandler: vi.fn(),
-      setDevicePermissionHandler: vi.fn(),
-      setDisplayMediaRequestHandler: vi.fn(),
-      on: vi.fn(),
-      removeListener: vi.fn(),
-      resolveProxy: vi.fn().mockResolvedValue('DIRECT'),
-      setProxy: vi.fn().mockResolvedValue(undefined),
-      closeAllConnections: vi.fn().mockResolvedValue(undefined),
-      clearStorageData: vi.fn().mockResolvedValue(undefined),
-      clearCache: vi.fn().mockResolvedValue(undefined)
+    browserSessionRegistry.updateEnabledExtensionIds(() => ({ default: ['extension'] }))
+    browserSessionRegistry.updatePinnedExtensionIds(() => ({ default: ['extension'] }))
+    using _read = vi.spyOn(fsPromises, 'readFile').mockImplementationOnce(async () => {
+      const stale = readFileSync(path, 'utf8')
+      browserSessionRegistry.updateEnabledExtensionIds(() => ({}))
+      browserSessionRegistry.updatePinnedExtensionIds(() => ({}))
+      return stale
     })
-  })
-
-  it('does not return a runtime profile until its proxy is ready', async () => {
-    let finishWrite: (() => void) | undefined
-    let proxyReady = false
-    const navigate = vi.fn((_partition: string | undefined) => expect(proxyReady).toBe(true))
-    const proxySession = sessionFromPartitionMock()
-    proxySession.setProxy.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          finishWrite = () => {
-            proxyReady = true
-            resolve()
-          }
-        })
+    await browserSessionRegistry.clearPendingCookieImport(
+      browserSessionRegistry.getDefaultProfile().partition
     )
-    sessionFromPartitionMock.mockReturnValueOnce(proxySession)
-    setBrowserNetworkProxySettingsResolver(() => ({
-      httpProxyUrl: 'socks5://127.0.0.1:1080',
-      httpProxyBypassRules: ''
-    }))
+    expect(browserSessionRegistry.getEnabledExtensionIds('default')).toEqual([])
+    expect(browserSessionRegistry.getPinnedExtensionIds('default')).toEqual([])
+  } finally {
+    rmSync(profileDirectory, { recursive: true, force: true })
+  }
+})
 
-    let ready = false
-    const creation = browserSessionRegistry
-      .createProfile('isolated', 'Proxy Ready')
-      .then((profile) => {
-        ready = true
-        navigate(profile?.partition)
-        return profile
-      })
-    await vi.waitFor(() => expect(proxySession.setProxy).toHaveBeenCalledTimes(1))
-    expect(ready).toBe(false)
-    expect(navigate).not.toHaveBeenCalled()
-
-    finishWrite?.()
-    await expect(creation).resolves.not.toBeNull()
-    expect(ready).toBe(true)
-    expect(navigate).toHaveBeenCalledTimes(1)
-  })
-
-  it('rejects and rolls back a runtime profile when its proxy cannot be applied', async () => {
-    const before = browserSessionRegistry.listProfiles().length
-    const proxySession = sessionFromPartitionMock()
-    proxySession.setProxy.mockRejectedValue(new Error('proxy unavailable'))
-    sessionFromPartitionMock.mockReturnValue(proxySession)
-    setBrowserNetworkProxySettingsResolver(() => ({
-      httpProxyUrl: 'socks5://127.0.0.1:1080',
-      httpProxyBypassRules: ''
-    }))
-
-    await expect(browserSessionRegistry.createProfile('isolated', 'Proxy Failure')).rejects.toThrow(
-      'proxy unavailable'
-    )
-
-    expect(browserSessionRegistry.listProfiles()).toHaveLength(before)
-    expect(proxySession.setPermissionRequestHandler).toHaveBeenLastCalledWith(null)
-    expect(proxySession.setPermissionCheckHandler).toHaveBeenLastCalledWith(null)
-  })
-
-  it('retires credentials when profile creation and proxy rollback both fail', async () => {
-    const proxySession = sessionFromPartitionMock()
-    proxySession.setProxy
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValue(new Error('proxy rollback failed'))
-    proxySession.closeAllConnections.mockRejectedValueOnce(new Error('proxy settlement failed'))
-    proxySession.setPermissionRequestHandler.mockImplementation((handler: unknown) => {
-      if (handler === null) {
-        throw new Error('policy cleanup failed')
-      }
+it('clears both pending import references even if staging missed the metadata', async () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-profile-clear-'))
+  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
+  const staging = vi
+    .spyOn(browserSessionRegistry, 'clearPendingCookieImport')
+    .mockResolvedValueOnce()
+  try {
+    browserSessionRegistry.configureForOrcaProfile({
+      orcaProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID,
+      profileDirectory
     })
-    sessionFromPartitionMock.mockReturnValue(proxySession)
-    setBrowserNetworkProxySettingsResolver(() => ({
-      httpProxyUrl: 'http://alice:secret@proxy.example:8080',
-      httpProxyBypassRules: ''
-    }))
-
-    await expect(
-      browserSessionRegistry.createProfile('isolated', 'Proxy Rollback')
-    ).rejects.toThrow('proxy rollback failed')
-    const callback = vi.fn()
-    handleElectronProxyLogin(
-      { preventDefault: vi.fn() } as never,
-      { session: proxySession } as never,
-      {} as never,
-      { isProxy: true, host: 'proxy.example', port: 8080 },
-      callback
-    )
-
-    expect(callback).not.toHaveBeenCalled()
-    await expect(
-      applyProxySettingsToSession(
-        proxySession,
-        { httpProxyUrl: 'http://later.example:8080' },
-        { env: {} }
-      )
-    ).rejects.toThrow('retired')
-  })
-
-  it('deletes a non-default profile and its remembered site answers', async () => {
-    configureBrowserSitePermissionStore(mkdtempSync(join(tmpdir(), 'orca-site-permissions-')))
-    const profile = await browserSessionRegistry.createProfile('isolated', 'Delete Test')
-    expect(profile).not.toBeNull()
-    expect(browserSessionRegistry.isAllowedPartition(profile!.partition)).toBe(true)
-    setBrowserSitePermissionDecisions(profile!.id, 'https://example.com', ['camera'], 'allow')
-    const deleted = await browserSessionRegistry.deleteProfile(profile!.id)
-    expect(deleted).toBe(true)
-    expect(browserSessionRegistry.isAllowedPartition(profile!.partition)).toBe(false)
-    expect(browserSessionRegistry.getProfile(profile!.id)).toBeNull()
-    expect(listBrowserSitePermissions(profile!.id)).toEqual([])
-  })
-
-  // Electron Sessions outlive deleted profiles; their header hooks must be retired.
-
-  it('creates one managed profile per owner and a fresh one after its owner is removed', async () => {
-    const owner = { kind: 'worktree' as const, id: 'repo-1::/work/feature' }
-    const [first, concurrent] = await Promise.all([
-      ensureManagedBrowserProfile(owner, 'Workspace: feature'),
-      ensureManagedBrowserProfile(owner, 'Workspace: feature')
-    ])
-    const repoProfile = await ensureManagedBrowserProfile({ kind: 'repo', id: 'repo-1' }, 'Repo')
-    if (!first || !repoProfile) {
-      throw new Error('Expected managed profiles')
-    }
-
-    expect(concurrent).toBe(first)
-    expect(repoProfile.partition).not.toBe(first.partition)
-    expect(isValidPersistedBrowserSessionProfile(first, DEFAULT_LOCAL_ORCA_PROFILE_ID)).toBe(true)
-
-    expect(await deleteManagedBrowserProfile(owner)).toBe(true)
-    expect(browserSessionRegistry.isAllowedPartition(first.partition)).toBe(false)
-    expect(browserSessionRegistry.getProfile(repoProfile.id)).not.toBeNull()
-    // A workspace recreated at the same path must not land on the deleted, retired session.
-    const recreated = await ensureManagedBrowserProfile(owner, 'Workspace: feature')
-    expect(recreated?.partition).not.toBe(first.partition)
-  })
-
-  it('announces each profile change after the list reflects it', async () => {
-    const seen: string[][] = []
-    browserSessionRegistry.onProfilesChanged = () =>
-      seen.push(browserSessionRegistry.listProfiles().map((profile) => profile.label))
-    try {
-      const made = await browserSessionRegistry.createProfile('isolated', 'Made by CLI')
-      const managed = await ensureManagedBrowserProfile({ kind: 'repo', id: 'announce' }, 'Repo')
-      if (!made || !managed) {
-        throw new Error('Expected created profiles')
-      }
-      browserSessionRegistry.updateProfileSource(made.id, {
-        browserFamily: 'manual',
-        importedAt: 1
+    const { partition } = browserSessionRegistry.getDefaultProfile()
+    writeFileSync(
+      path,
+      JSON.stringify({
+        pendingCookieDbPath: 'legacy',
+        pendingCookieImports: { [partition]: { format: 'scoped', path: 'staged' }, other: 'kept' }
       })
-      await browserSessionRegistry.deleteProfile(made.id)
-      await browserSessionRegistry.deleteProfile('default')
-      await browserSessionRegistry.createProfile('default', 'Refused')
+    )
+    expect(await browserSessionRegistry.clearProfileSessionCookies('default')).toBe(true)
+    const meta = JSON.parse(readFileSync(path, 'utf8'))
+    expect(meta.pendingCookieDbPath).toBeNull()
+    expect(meta.pendingCookieImports).toEqual({ other: 'kept' })
+  } finally {
+    staging.mockRestore()
+    rmSync(profileDirectory, { recursive: true, force: true })
+  }
+})
 
-      expect(seen).toHaveLength(4)
-      expect(seen[0]).toContain('Made by CLI')
-      expect(seen[1]).toContain('Repo')
-      expect(seen[2]).toContain('Made by CLI')
-      expect(seen[3]).not.toContain('Made by CLI')
-    } finally {
-      browserSessionRegistry.onProfilesChanged = null
-    }
-  })
+it('persists defaultProfileId across reload, rejects unknown ids, and resets when deleted', async () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-default-profile-'))
+  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
+  const opts = { orcaProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID, profileDirectory }
+  const readDefault = () => JSON.parse(readFileSync(path, 'utf8')).defaultProfileId
+  try {
+    browserSessionRegistry.configureForOrcaProfile(opts)
+    const created = await browserSessionRegistry.createProfile('isolated', 'Agent')
+    expect(browserSessionRegistry.setDefaultProfile('missing')).toBeNull()
+    expect(browserSessionRegistry.getDefaultNewTabProfile().id).toBe('default')
+    expect(browserSessionRegistry.setDefaultProfile(created!.id)?.id).toBe(created!.id)
+    expect(readDefault()).toBe(created!.id)
+    browserSessionRegistry.configureForOrcaProfile(opts)
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(true)
+    expect(browserSessionRegistry.getDefaultNewTabProfile().id).toBe(created!.id)
+    expect(await browserSessionRegistry.deleteProfile(created!.id)).toBe(true)
+    expect(browserSessionRegistry.getDefaultProfileId()).toBeNull()
+    expect(readDefault()).toBeNull()
+  } finally {
+    rmSync(profileDirectory, { recursive: true, force: true })
+  }
 })

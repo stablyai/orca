@@ -43,6 +43,9 @@ export type CredentialReservation = RelayIdentity & {
   graceExpiresAt?: number
 }
 
+// A valid invite another try still holds, or that rests after a failed one: retry, never a refusal.
+export const INVITE_BUSY = 'invite-busy'
+
 export type InstallInput = RelayIdentity & {
   relayDeviceId: string
   reqId: string
@@ -207,7 +210,7 @@ export class RelayCredentialStore {
     relayHostId: string,
     token: string,
     reservationId: string = randomUUID()
-  ): Promise<CredentialReservation | null> {
+  ): Promise<CredentialReservation | typeof INVITE_BUSY | null> {
     const tokenHash = hashCredential(token)
     const now = this.now()
     return await this.database.transaction(async (transaction) => {
@@ -235,13 +238,16 @@ export class RelayCredentialStore {
               tokenHash
             ]
           )
-          return null
+          return attempts < maxAttempts ? INVITE_BUSY : null
         }
         const cooldownUntil = optionalNumber(invite, 'cooldown_until') ?? 0
-        if (
-          (state !== 'available' && !(state === 'cooldown' && cooldownUntil <= now)) ||
-          attempts >= maxAttempts
-        ) {
+        if (attempts >= maxAttempts) {
+          return null
+        }
+        if (state === 'reserved' || (state === 'cooldown' && cooldownUntil > now)) {
+          return INVITE_BUSY
+        }
+        if (state !== 'available' && state !== 'cooldown') {
           return null
         }
         const leaseExpiresAt = Math.min(
@@ -286,7 +292,19 @@ export class RelayCredentialStore {
     | { outcome: 'refused' }
     | { outcome: 'resume'; reservation: CredentialReservation }
   > {
-    const tokenHash = hashCredential(token)
+    return await this.lookupResumeHash(relayHostId, hashCredential(token), reservationId)
+  }
+
+  // As lookupResume, from the token's hash (the relay edge is asked with the hash, never the token).
+  async lookupResumeHash(
+    relayHostId: string,
+    tokenHash: string,
+    reservationId: string = randomUUID()
+  ): Promise<
+    | { outcome: 'none' }
+    | { outcome: 'refused' }
+    | { outcome: 'resume'; reservation: CredentialReservation }
+  > {
     const rows = await this.database.query(
       `SELECT * FROM relay_devices
        WHERE relay_host_id = ? AND (current_hash = ? OR grace_hash = ?)`,
@@ -687,7 +705,14 @@ export class RelayCredentialStore {
     relayHostId: string,
     token: string
   ): Promise<{ userId: string; relayDeviceId: string } | null> {
-    const found = await this.lookupResume(relayHostId, token)
+    return await this.resolveResumeHash(relayHostId, hashCredential(token))
+  }
+
+  async resolveResumeHash(
+    relayHostId: string,
+    tokenHash: string
+  ): Promise<{ userId: string; relayDeviceId: string } | null> {
+    const found = await this.lookupResumeHash(relayHostId, tokenHash)
     return found.outcome === 'resume'
       ? { userId: found.reservation.userId, relayDeviceId: found.reservation.relayDeviceId }
       : null
@@ -701,7 +726,14 @@ export class RelayCredentialStore {
     relayHostId: string,
     token: string
   ): Promise<{ userId: string; relayDeviceId: string } | null> {
-    const tokenHash = hashCredential(token)
+    return await this.resolveInviteForMoveHash(relayHostId, hashCredential(token))
+  }
+
+  // Read-only, like resolveResumeHash: the relay edge answers the director's credential check with it.
+  async resolveInviteForMoveHash(
+    relayHostId: string,
+    tokenHash: string
+  ): Promise<{ userId: string; relayDeviceId: string } | null> {
     const rows = await this.database.query(
       `SELECT user_id, relay_device_id, token_hash, state, attempt_count, max_attempts, expires_at
        FROM relay_invites WHERE relay_host_id = ? AND token_hash = ?`,

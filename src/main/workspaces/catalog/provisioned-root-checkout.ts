@@ -1,26 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   CrossStoreInferredSource,
   CrossStoreParentRef
 } from '../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type {
-  AutomationWorkspaceProvenance,
-  CliWorkspaceProvenance,
-  GitWorktreeInfo
-} from '../../../shared/worktree/types'
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { getProjectHostSetupWorktreeMeta } from '../../../shared/project-host-setup-lookup'
+import type { AutomationWorkspaceProvenance, GitWorktreeInfo } from '../../../shared/worktree/types'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { getWorktreeCreationLayout } from '../../ipc/worktree-logic'
+import { getWorktreeCreationLayout } from '../../ipc/worktrees/paths/worktree-logic'
 import {
   resolveWorktreeCreateDisplayNameMeta,
   resolveWorktreeCreateDisplayNameRequest
-} from '../../ipc/worktree-display-name'
+} from '../../ipc/worktrees/creation/worktree-display-name'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 
 export type ProvisionedRootRequest = Pick<
   CreateWorktreeArgs,
@@ -59,7 +56,6 @@ export type ProvisionedRootRequest = Pick<
   crossStoreParentInferredFrom?: CrossStoreInferredSource
   expectedRefHead?: string
   automationProvenance?: AutomationWorkspaceProvenance
-  cliProvenance?: CliWorkspaceProvenance
 }
 
 export function provisionedRootPathsEqual(left: string, right: string): boolean {
@@ -149,13 +145,14 @@ export function buildProvisionedRootMeta(
     orcaCreatedAt: now,
     orcaCreationSource: options.source,
     creatorProvenance: { kind: 'host' },
-    ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
     orcaCreationWorkspaceLayout: getWorktreeCreationLayout(repo, store.getSettings()),
     ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
     ...(args.compareBaseRef || args.baseBranch
       ? { baseRef: args.compareBaseRef ?? args.baseBranch }
       : {}),
-    ...(args.pushTarget ? { pushTarget: args.pushTarget } : {}),
+    ...(args.pushTarget
+      ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
+      : {}),
     ...(args.comment ? { comment: args.comment } : {}),
     ...(isTuiAgent(args.createdWithAgent) ? { createdWithAgent: args.createdWithAgent } : {}),
     ...(args.pendingFirstAgentMessageRename === true && isTuiAgent(args.createdWithAgent)

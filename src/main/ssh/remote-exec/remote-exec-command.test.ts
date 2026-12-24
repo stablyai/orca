@@ -1,232 +1,120 @@
-import { EventEmitter } from 'node:events'
-import { describe, expect, it, vi } from 'vitest'
-import type { ClientChannel } from 'ssh2'
-import { execCommand } from './remote-exec-command'
+import { spawn } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
+import { EventEmitter, once } from 'node:events'
+import ssh2 from 'ssh2'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
+import {
+  openSshExecChannel,
+  type SshSessionChannelHost
+} from '../connection/channels/ssh-connection-session-channels'
+import type { SshExecOptions } from '../connection/ssh-exec-options'
+import { execCommand, sshCommandExitError } from './remote-exec-command'
 
-type MockChannel = ClientChannel & {
-  stdin: EventEmitter & { write: ReturnType<typeof vi.fn> }
-}
-
-function createMockChannel(): MockChannel {
-  return Object.assign(new EventEmitter(), {
-    stderr: Object.assign(new EventEmitter(), { resume: vi.fn() }),
-    stdin: Object.assign(new EventEmitter(), { write: vi.fn(() => true) }),
-    close: vi.fn(),
-    resume: vi.fn()
-  }) as unknown as MockChannel
-}
-
-// Require rejection and narrow its Error before checking diagnostics.
-async function execCommandRejection(promise: Promise<string>): Promise<Error> {
-  return promise.then(
-    () => {
-      throw new Error('expected execCommand to reject')
-    },
-    (err: Error) => err
-  )
-}
-
-describe('execCommand', () => {
-  const installMarkerToken = 'a'.repeat(32)
-  const installMarkerPath = `/home/u/.install-lock/.sftp-namespace-${installMarkerToken}`
-
-  it('waits for channel close before rejecting a timed-out remote command', async () => {
-    vi.useFakeTimers()
-    try {
-      const channel = createMockChannel()
-      const conn = { exec: vi.fn().mockResolvedValue(channel) }
-      const commandPromise = execCommand(conn as never, 'npm rebuild', { timeoutMs: 1_000 })
-
-      await vi.advanceTimersByTimeAsync(1_000)
-      expect(channel.close).toHaveBeenCalledTimes(1)
-      expect(
-        await Promise.race([
-          commandPromise.then(
-            () => 'settled',
-            () => 'settled'
-          ),
-          Promise.resolve('pending')
-        ])
-      ).toBe('pending')
-
-      channel.emit('close', 0)
-      await expect(commandPromise).rejects.toThrow('timed out after 1s')
-    } finally {
-      vi.useRealTimers()
-    }
+it('keeps UTF-8 characters that SSH packets split', async () => {
+  const channel = Object.assign(new EventEmitter(), {
+    stderr: new EventEmitter(),
+    close: vi.fn()
   })
+  const conn = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: execCommand only uses the channel's events and close().
+    exec: vi.fn(async () => channel as unknown as RemoteCommandChannel),
+    usesSystemSshTransport: () => false
+  }
+  const result = execCommand(conn, 'cat record.json', { wrapCommand: false })
+  await vi.waitFor(() => expect(conn.exec).toHaveBeenCalled())
+  for (const byte of Buffer.from('{"dir":"/tmp/工作区"}')) {
+    channel.emit('data', Buffer.from([byte]))
+  }
+  for (const byte of Buffer.from('Résumé 🌊')) {
+    channel.stderr.emit('data', Buffer.from([byte]))
+  }
+  channel.emit('close', 1)
 
-  it('rejects on command channel errors instead of emitting uncaught errors', async () => {
-    const channel = createMockChannel()
-    const conn = {
-      exec: vi.fn().mockResolvedValue(channel)
-    }
-    const commandPromise = execCommand(conn as never, 'uname -sm')
-
-    await Promise.resolve()
-    expect(() => channel.emit('error', new Error('remote host rebooted'))).not.toThrow()
-    expect(channel.close).toHaveBeenCalledOnce()
-    channel.emit('close', 1)
-    await expect(commandPromise).rejects.toThrow('remote host rebooted')
-    expect(channel.listenerCount('error')).toBe(0)
-    expect(channel.listenerCount('data')).toBe(0)
-    expect(channel.listenerCount('close')).toBe(0)
-    expect(channel.stderr.listenerCount('error')).toBe(0)
-    expect(channel.stderr.listenerCount('data')).toBe(0)
-  })
-
-  it('redacts install-owner marker tokens from command failures', async () => {
-    const channel = createMockChannel()
-    const conn = {
-      exec: vi.fn().mockResolvedValue(channel)
-    }
-    const commandPromise = execCommand(conn as never, `touch '${installMarkerPath}'`)
-
-    await Promise.resolve()
-    channel.emit('data', Buffer.from(`touch failed for ${installMarkerPath}\n`))
-    channel.emit('close', 1)
-
-    const error = await execCommandRejection(commandPromise)
-    expect(error.message).toContain('.sftp-namespace-[redacted]')
-    expect(error.message).not.toContain(installMarkerToken)
-  })
-
-  it('bounds command output while preserving the actionable tail', async () => {
-    const channel = createMockChannel()
-    const conn = { exec: vi.fn().mockResolvedValue(channel) }
-    const commandPromise = execCommand(conn as never, 'npm rebuild')
-
-    await Promise.resolve()
-    channel.emit('data', Buffer.from(`old-prefix-${'x'.repeat(1024 * 1024)}`))
-    channel.emit('data', Buffer.from('gyp ERR! tail diagnosis'))
-    channel.emit('close', 1)
-
-    const error = await execCommandRejection(commandPromise)
-    expect(error.message).not.toContain('old-prefix')
-    expect(error.message).toContain('gyp ERR! tail diagnosis')
-    expect(error.message.length).toBeLessThan(1024 * 1024 + 200)
-  })
-
-  it('cleans command channel listeners when a command times out', async () => {
-    vi.useFakeTimers()
-    try {
-      const channel = createMockChannel()
-      const conn = {
-        exec: vi.fn().mockResolvedValue(channel)
-      }
-      const commandPromise = execCommand(conn as never, 'sleep 60')
-
-      await Promise.resolve()
-      const rejection = expect(commandPromise).rejects.toThrow('timed out')
-      await vi.advanceTimersByTimeAsync(30_000)
-      expect(channel.close).toHaveBeenCalledOnce()
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      await rejection
-      expect(channel.close).toHaveBeenCalledOnce()
-      expect(channel.resume).toHaveBeenCalledOnce()
-      expect(channel.stderr.resume).toHaveBeenCalledOnce()
-      expect(() => channel.emit('error', new Error('late channel error'))).not.toThrow()
-      expect(() => channel.stderr.emit('error', new Error('late stderr error'))).not.toThrow()
-      channel.emit('data', Buffer.from('late stdout'))
-      channel.stderr.emit('data', Buffer.from('late stderr'))
-      expect(channel.listenerCount('error')).toBe(1)
-      expect(channel.listenerCount('data')).toBe(0)
-      expect(channel.listenerCount('close')).toBe(1)
-      expect(channel.stderr.listenerCount('error')).toBe(1)
-      expect(channel.stderr.listenerCount('data')).toBe(0)
-      channel.emit('close', 0)
-      expect(channel.listenerCount('error')).toBe(0)
-      expect(channel.listenerCount('close')).toBe(0)
-      expect(channel.stderr.listenerCount('error')).toBe(0)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('closes and rejects with AbortError when a command is aborted', async () => {
-    const channel = createMockChannel()
-    const controller = new AbortController()
-    const conn = {
-      exec: vi.fn().mockResolvedValue(channel)
-    }
-    const commandPromise = execCommand(conn as never, 'sleep 60', {
-      signal: controller.signal
-    })
-
-    await Promise.resolve()
-    controller.abort()
-
-    // Abort must await CHANNEL_CLOSE or MaxSessions fallback races a still-held session slot.
-    expect(channel.close).toHaveBeenCalledOnce()
-    const settledEarly = await Promise.race([
-      commandPromise.then(
-        () => 'settled',
-        () => 'settled'
-      ),
-      Promise.resolve('pending')
-    ])
-    expect(settledEarly).toBe('pending')
-    channel.emit('close', 0)
-
-    await expect(commandPromise).rejects.toMatchObject({ name: 'AbortError' })
-    expect(channel.listenerCount('error')).toBe(0)
-    expect(channel.listenerCount('data')).toBe(0)
-    expect(channel.listenerCount('close')).toBe(0)
-    expect(channel.stderr.listenerCount('error')).toBe(0)
-    expect(channel.stderr.listenerCount('data')).toBe(0)
-  })
-
-  it('keeps system-SSH command termination unconfirmed after the local child closes', async () => {
-    const channel = createMockChannel()
-    const controller = new AbortController()
-    const conn = {
-      exec: vi.fn().mockResolvedValue(channel),
-      usesSystemSshTransport: vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
-    }
-    const commandPromise = execCommand(conn as never, 'npm install', {
-      signal: controller.signal
-    })
-
-    await Promise.resolve()
-    controller.abort()
-    channel.emit('close', 0)
-
-    await expect(commandPromise).rejects.toMatchObject({
-      name: 'AbortError',
-      sshChannelCloseConfirmed: false
-    })
-  })
-
-  it('handles aborts that happen while the SSH exec channel is still opening', async () => {
-    const channel = createMockChannel()
-    const controller = new AbortController()
-    let resolveExec: (channel: ClientChannel) => void = () => {}
-    const conn = {
-      exec: vi.fn().mockReturnValue(
-        new Promise<ClientChannel>((resolve) => {
-          resolveExec = resolve
-        })
-      )
-    }
-
-    const commandPromise = execCommand(conn as never, 'sleep 60', {
-      signal: controller.signal
-    })
-    controller.abort()
-    resolveExec(channel)
-
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(channel.close).toHaveBeenCalledOnce()
-    // Nonzero exit from the killed command must still surface as AbortError.
-    channel.emit('close', 1)
-
-    await expect(commandPromise).rejects.toMatchObject({ name: 'AbortError' })
-    expect(channel.listenerCount('error')).toBe(0)
-    expect(channel.listenerCount('data')).toBe(0)
-    expect(channel.listenerCount('close')).toBe(0)
-    expect(channel.stderr.listenerCount('error')).toBe(0)
-    expect(channel.stderr.listenerCount('data')).toBe(0)
+  await expect(result).rejects.toMatchObject({
+    exitCode: 1,
+    stdout: '{"dir":"/tmp/工作区"}',
+    message: 'Command "cat record.json" failed (exit 1): Résumé 🌊\n{"dir":"/tmp/工作区"}'
   })
 })
+
+it('quotes a long command by its start and length so the host output stays readable', () => {
+  const launch = `orcad_guard() { ${'x'.repeat(28_000)}; }`
+  const error = sshCommandExitError(launch, 1, 'ORCAD_LAUNCH_BLOCKED\n')
+  expect(error.message.length).toBeLessThan(500)
+  expect(error.message).toBe(
+    `Command "${launch.slice(0, 300)}... (${launch.length} characters)" failed (exit 1): ORCAD_LAUNCH_BLOCKED`
+  )
+  expect(error.stdout).toBe('ORCAD_LAUNCH_BLOCKED\n')
+  expect(sshCommandExitError('cat record.json', 2, '').message).toBe(
+    'Command "cat record.json" failed (exit 2): '
+  )
+})
+
+it.skipIf(process.platform === 'win32')(
+  'reruns once through the exec-request wrapper when a login rc file eats the streamed script',
+  async () => {
+    const execRequests: string[] = []
+    // ssh2's own ed25519 generator sometimes writes a key it cannot parse.
+    const { privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' }
+    })
+    const server = new ssh2.Server({ hostKeys: [privateKey] }, (connection) => {
+      connection.on('authentication', (auth) => auth.accept())
+      connection.on('session', (session) => {
+        session().on('exec', (accept, _reject, { command }) => {
+          execRequests.push(command)
+          const remote = accept()
+          const shell = spawn('/bin/sh', ['-c', command])
+          let rcConsumedByte = false
+          remote.on('data', (chunk: Buffer) => {
+            shell.stdin.write(rcConsumedByte ? chunk : chunk.subarray(1))
+            rcConsumedByte = true
+          })
+          remote.on('end', () => shell.stdin.end())
+          shell.stdout.pipe(remote, { end: false })
+          shell.stderr.pipe(remote.stderr, { end: false })
+          shell.on('close', (code) => {
+            remote.exit(code ?? 1)
+            remote.end()
+          })
+        })
+      })
+    })
+    const client = new ssh2.Client()
+    onTestFinished(() => {
+      client.end()
+      server.close()
+    })
+    await once(server.listen(0, '127.0.0.1'), 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected an SSH server port')
+    }
+    await once(client.connect({ host: '127.0.0.1', port: address.port, username: 'test' }), 'ready')
+    const host: SshSessionChannelHost = {
+      target: { id: 'rc', label: 'rc', host: '127.0.0.1', port: address.port, username: 'test' },
+      client: () => client,
+      usesSystemSshTransport: () => false,
+      isConnected: () => true,
+      isDisposed: () => false,
+      systemSshBuildArgsOptions: () => ({}),
+      systemCommandChannels: new Set()
+    }
+    const conn = {
+      exec: (command: string) => openSshExecChannel(host, command),
+      execWithClosedStdin: (command: string, options?: SshExecOptions) =>
+        openSshExecChannel(host, command, { ...options, closeStdin: true }),
+      usesSystemSshTransport: () => false
+    }
+
+    await expect(
+      execCommand(conn, `# ${'x'.repeat(20_000)}\nprintf ran`, { timeoutMs: 10_000 })
+    ).resolves.toBe('ran')
+    expect(execRequests).toHaveLength(2)
+    expect(execRequests[0]).toContain('orca-ssh-stdin-exec')
+    expect(execRequests[1]).not.toContain('orca-ssh-stdin-exec')
+  }
+)

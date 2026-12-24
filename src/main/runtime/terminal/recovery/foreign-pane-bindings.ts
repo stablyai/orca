@@ -2,7 +2,7 @@
 
 import { isPtySessionIdOwnedByWorktree } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 /** An SSH id names its connection, never a workspace, so only a local minted id can be foreign. */
@@ -30,20 +30,36 @@ export function panesBoundToAnotherWorkspace(session: WorkspaceSessionState): Pa
   )
 }
 
-/** Pane keys of the local partition's panes bound to a local terminal `isLive` does not find. */
-export function panesBoundToGoneLocalTerminals(
-  session: WorkspaceSessionState,
-  isLive: (ptyId: string) => boolean
-): string[] {
+function localBoundPanes(session: WorkspaceSessionState): { paneKey: string; ptyId: string }[] {
   return Object.values(session.tabsByWorktree ?? {}).flatMap((rows) =>
     rows.flatMap((row) =>
       Object.entries(session.terminalLayoutsByTabId?.[row.id]?.ptyIdsByLeafId ?? {}).flatMap(
         ([leafId, ptyId]) =>
           // Relay and paired-server terminals live on another host, whose own census answers.
-          ptyId && !isRemoteRuntimePtyId(ptyId) && !parseAppSshPtyId(ptyId) && !isLive(ptyId)
-            ? [`${row.id}:${leafId}`]
+          ptyId && !isRemoteRuntimePtyId(ptyId) && !parseAppSshPtyId(ptyId)
+            ? [{ paneKey: `${row.id}:${leafId}`, ptyId }]
             : []
       )
     )
   )
+}
+
+/** Pane keys of the local partition's panes bound to a local terminal `isLive` does not find. */
+export function panesBoundToGoneLocalTerminals(
+  session: WorkspaceSessionState,
+  isLive: (ptyId: string) => boolean
+): string[] {
+  return localBoundPanes(session)
+    .filter(({ ptyId }) => !isLive(ptyId))
+    .map(({ paneKey }) => paneKey)
+}
+
+/** Pane keys of the local partition's panes bound to a local terminal `isLive` confirms live. */
+export function panesBoundToLiveLocalTerminals(
+  session: WorkspaceSessionState,
+  isLive: (ptyId: string) => boolean
+): string[] {
+  return localBoundPanes(session)
+    .filter(({ ptyId }) => isLive(ptyId))
+    .map(({ paneKey }) => paneKey)
 }

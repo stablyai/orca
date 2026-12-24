@@ -1,9 +1,13 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { SshRepoReadoption, SshTarget } from '../../../shared/ssh-types'
+import type { SshRepoReadoption, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 
-import { normalizeSshConfigAlias } from '../../../shared/ssh-config-alias'
-import { isLegacyConfigImportTarget } from '../../../shared/ssh-target-source'
-import { loadUserSshConfigWithText, sshConfigHostsToTargets } from '../config/ssh-config-parser'
+import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
+import { isLegacyConfigImportTarget } from '../../../shared/remote-runtime/ssh/ssh-target-source'
+import {
+  loadUserSshConfigText,
+  parseUserSshConfig,
+  sshConfigHostsToTargets
+} from '../config/ssh-config-parser'
 
 import type { SshConfigHost } from '../config/ssh-config-parser'
 import { findSshRouteDuplicates, sshRouteSnapshotFingerprint } from './ssh-target-route-resolution'
@@ -119,10 +123,17 @@ export class SshConnectionStore {
       key in updates && existing?.[key] !== updates[key]
     const resetsRuntime =
       changed('remoteRuntime') || changed('host') || changed('port') || changed('configHost')
-    const updated = this.store.updateSshTarget(
-      id,
-      resetsRuntime ? { ...updates, remoteRuntimeResolution: undefined } : updates
-    )
+    const clearsIdentityFileNone =
+      typeof updates.identityFile === 'string' && updates.identityFile.trim().length > 0
+    const nextUpdates =
+      resetsRuntime || clearsIdentityFileNone
+        ? {
+            ...updates,
+            ...(resetsRuntime ? { remoteRuntimeResolution: undefined } : {}),
+            ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {})
+          }
+        : updates
+    const updated = this.store.updateSshTarget(id, nextUpdates)
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.
       this.reclaimAlias(updated.configHost ?? updated.label)
@@ -192,7 +203,7 @@ export class SshConnectionStore {
     const snapshot = this.latestRouteSnapshot
     return snapshot &&
       Date.now() - snapshot.builtAt < ROUTE_SNAPSHOT_TTL_MS &&
-      snapshot.fingerprint === this.routeSnapshotFingerprint(loadUserSshConfigWithText().text)
+      snapshot.fingerprint === this.routeSnapshotFingerprint(loadUserSshConfigText())
       ? snapshot
       : null
   }
@@ -217,8 +228,8 @@ export class SshConnectionStore {
   }
 
   private async buildSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    const config = loadUserSshConfigWithText()
-    const fingerprint = this.routeSnapshotFingerprint(config.text)
+    const configText = loadUserSshConfigText()
+    const fingerprint = this.routeSnapshotFingerprint(configText)
     const latest = this.latestRouteSnapshot
     if (
       latest?.fingerprint === fingerprint &&
@@ -226,7 +237,8 @@ export class SshConnectionStore {
     ) {
       return latest
     }
-    const plan = this.planSshConfigImport(config.hosts)
+    const configHosts = parseUserSshConfig(configText)
+    const plan = this.planSshConfigImport(configHosts)
     const inserts = plan.candidates.filter(({ alias }) => !plan.syncableByAlias.has(alias))
     const duplicateOf = await findSshRouteDuplicates(
       inserts,
@@ -235,7 +247,7 @@ export class SshConnectionStore {
     )
     this.latestRouteSnapshot = {
       fingerprint,
-      configHosts: config.hosts,
+      configHosts,
       duplicateOf,
       builtAt: Date.now()
     }
@@ -302,6 +314,7 @@ export class SshConnectionStore {
           port: candidate.port,
           username: candidate.username,
           identityFile: candidate.identityFile,
+          identityFileNone: candidate.identityFileNone,
           identityAgent: candidate.identityAgent,
           identitiesOnly: candidate.identitiesOnly,
           gssapiAuthentication: candidate.gssapiAuthentication,

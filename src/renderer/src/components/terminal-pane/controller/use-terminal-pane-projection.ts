@@ -1,4 +1,5 @@
 import { resolveTerminalPaneAppearance } from '../appearance/resolve-terminal-pane-appearance'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { useSshReconnectErrorOwnership } from '../errors/use-ssh-reconnect-error-ownership'
 import { useTerminalPaneChatProjection } from '../chat/use-terminal-pane-chat-projection'
 
@@ -22,7 +23,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     isChatEligibleForLeaf,
     isChatViewMode,
     isVisible,
-    managerRef,
+    terminalManager,
     toggleNativeChatForLeaf,
     paneTitles,
     paneTransportsRef,
@@ -40,6 +41,8 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     terminalTab,
     worktreeId
   } = controller
+  // Why: the pane title's surface follows forced colors, so a toggle must re-render it.
+  const forcedColors = useForcedColorsPalette()
 
   const {
     effectiveAppearance,
@@ -53,10 +56,11 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     isVisible,
     settings,
     shouldMeasureHiddenStartup,
-    systemPrefersDark
+    systemPrefersDark,
+    forcedColors
   })
-  const activePane = managerRef.current?.getActivePane()
-  const managedPanes = managerRef.current?.getPanes() ?? []
+  const activePane = terminalManager?.getActivePane()
+  const managedPanes = terminalManager?.getPanes() ?? []
   const activePaneRuntimeEnvironmentId = activePane
     ? (paneTransportsRef.current.get(activePane.id)?.getRuntimeEnvironmentId?.() ?? null)
     : undefined
@@ -78,6 +82,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
 
   const {
     menuAgentSessionId,
+    menuAgentIdAvailable,
     chatLeafStillMounted,
     chatPane,
     chatPanePtyId,
@@ -92,7 +97,9 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   } = useTerminalPaneChatProjection({
     applyNativeChatLeafRoute,
     canToggleChatForLeaf,
@@ -130,7 +137,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     visibleLaunchRefusal,
     visibleTerminalError,
     menuPaneHasCustomTitle,
-    menuAgentSessionId,
+    menuAgentIds: { sessionId: menuAgentSessionId, agentIdAvailable: menuAgentIdAvailable },
     chatLeafStillMounted,
     chatPane,
     chatPanePtyId,
@@ -145,7 +152,9 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   }
 }
 

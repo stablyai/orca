@@ -6,12 +6,12 @@ import { URL } from 'node:url'
 import type {
   LocalhostWorktreeLabelResult,
   LocalhostWorktreeLabelRoute
-} from '../../../shared/localhost-worktree-labels'
+} from '../../../shared/workspace/ports/localhost-worktree-labels'
 import {
   connectableLoopbackHost,
   getLocalhostWorktreeHostLabel,
   getLocalhostWorktreeRouteKey
-} from '../../../shared/localhost-worktree-labels'
+} from '../../../shared/workspace/ports/localhost-worktree-labels'
 
 type RegisteredRoute = LocalhostWorktreeLabelRoute & {
   label: string
@@ -226,6 +226,10 @@ function requestForTarget(
 }
 
 function targetUrlForRequest(target: URL, request: IncomingMessage): URL {
+  // An HTTP request path can start with //, which URL resolution would read as a new host.
+  if (request.url?.startsWith('/')) {
+    return new URL(target.origin + request.url)
+  }
   const url = new URL(target.toString())
   const incomingUrl = new URL(request.url || '/', target)
   url.pathname = incomingUrl.pathname

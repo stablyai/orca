@@ -1,6 +1,7 @@
 import { join, basename } from 'node:path'
-import { mkdirSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { readFile, rm, stat } from 'node:fs/promises'
 import {
   dropInheritedOrcaFishHistory,
   fishHistorySessionName,
@@ -9,7 +10,7 @@ import {
 } from './fish-history-session'
 import { dropInheritedOrcaHistFile } from './worktree-history-file-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { toLinuxPath } from '../../../shared/wsl-paths'
+import { toLinuxPath } from '../../../shared/file-access/wsl-paths'
 import { getHistoryRoot, getHistoryRootWsl } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
 
@@ -77,9 +78,10 @@ function writeMetaFile(
   worktreeId: string,
   fish?: { session: string; historyDir?: string }
 ): void {
+  const metaPath = join(dir, 'meta.json')
+  const tmpPath = `${metaPath}.${process.pid}.${randomUUID()}.tmp`
   try {
-    const metaPath = join(dir, 'meta.json')
-    const existing = existsSync(metaPath) ? readHistoryMeta(dir) : null
+    const existing = readHistoryMeta(dir)
     if (
       existing &&
       (!fish ||
@@ -88,7 +90,7 @@ function writeMetaFile(
       return
     }
     writeFileSync(
-      metaPath,
+      tmpPath,
       JSON.stringify({
         worktreeId,
         createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -100,8 +102,11 @@ function writeMetaFile(
       }),
       { mode: 0o600 }
     )
+    // One attempt: the shared writer's Windows rename retries would block terminal startup.
+    renameSync(tmpPath, metaPath)
   } catch {
     // A metadata failure must not prevent terminal startup.
+    void rm(tmpPath, { force: true }).catch(() => {})
   }
 }
 

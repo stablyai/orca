@@ -1,73 +1,85 @@
 // @vitest-environment happy-dom
-
-import { afterEach, expect, it } from 'vitest'
-import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { JSONContent } from '@tiptap/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
+import { readNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../../drafts/native-chat-draft-reset'
-import {
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '../../../drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
-import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
-import { promptSkillRefs } from '../../../composer/editor/native-chat-prompt-document'
+import { returnMessageToComposer } from './structured-agent-session-message-hand-back'
 
-afterEach(() => clearNativeChatComposerDraftsForTests())
+function collectFileChips(node: JSONContent | undefined): { path?: string; token?: string }[] {
+  if (!node) {
+    return []
+  }
+  const chips: { path?: string; token?: string }[] = []
+  if (node.type === FILE_REFERENCE_NODE) {
+    chips.push({
+      path: typeof node.attrs?.path === 'string' ? node.attrs.path : undefined,
+      token: typeof node.attrs?.token === 'string' ? node.attrs.token : undefined
+    })
+  }
+  for (const child of node.content ?? []) {
+    chips.push(...collectFileChips(child))
+  }
+  return chips
+}
 
-it('returns selected skills and images beside later typing without changing their owners', () => {
-  const scope = structuredAgentSessionDraftScopeKey('session-1')
-  updateNativeChatComposerDraft(
-    scope,
-    {
-      text: 'new task with $audit',
-      document: {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            content: [
-              { type: 'text', text: 'new task with ' },
-              { type: 'nativeChatSkill', attrs: { token: '$audit', path: '/later/audit/SKILL.md' } }
-            ]
-          }
-        ]
-      }
-    },
-    'immediate'
-  )
-  const body = structuredAgentSessionSendBody(
-    'look at these with $audit',
-    [
-      { path: '/remote/a.png', previewUri: '/remote/a.png', connectionId: 'ssh-1' },
-      { path: '/local/b.png', previewUri: '/local/b.png' }
-    ],
-    [{ name: 'audit', path: '/returned/audit/SKILL.md' }]
-  )
-  expect(handBackStructuredAgentSessionMessage('session-1', 'm1', body, ['ssh-1', null])).toBe(true)
-  expect(handBackStructuredAgentSessionMessage('session-1', 'm1', body, ['ssh-1', null])).toBe(true)
-  const draft = readNativeChatComposerDraft(scope)
-  expect(draft.text).toBe('new task with $audit\n\nlook at these with $audit')
-  expect(promptSkillRefs(draft.document)).toEqual([
-    { name: 'audit', path: '/later/audit/SKILL.md' },
-    { name: 'audit', path: '/returned/audit/SKILL.md' }
-  ])
-  expect(draft.images).toEqual([
-    { id: 'returned-m1-1', path: '/remote/a.png', connectionId: 'ssh-1' },
-    { id: 'returned-m1-2', path: '/local/b.png' }
-  ])
-})
+describe('returnMessageToComposer file chip restoration', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    clearNativeChatComposerDraftsForTests()
+  })
 
-it('marks only the expired image of a returned message, so the other can still be sent', () => {
-  const expired = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
-  const fresh = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
-  const store = '/srv/agent-session-attachments'
-  const body = structuredAgentSessionSendBody('look at these', [
-    { path: `${store}/${expired}/old.png`, previewUri: 'a' },
-    { path: `${store}/${fresh}/old.png`, previewUri: 'b' }
-  ])
-  handBackStructuredAgentSessionMessage('session-1', 'm1', body, undefined, new Set([expired]))
-  const draft = readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey('session-1'))
-  expect(draft.images).toEqual([
-    { id: 'returned-m1-1', path: '', unavailableName: 'old.png' },
-    { id: 'returned-m1-2', path: `${store}/${fresh}/old.png` }
-  ])
+  it('restores outside file references as chips while excluding fenced code references', () => {
+    const fencedBlocks = Array.from(
+      { length: 2000 },
+      (_, index) => `\`\`\`ts\nimport x${index} from '@/code/ignored-${index}.ts'\n\`\`\``
+    ).join('\n')
+    const text = `${fencedBlocks}\nplease review @/Users/alex/Downloads/report.pdf`
+
+    expect(
+      returnMessageToComposer('agent-session:hand-back-fences', 'msg-1', [{ type: 'text', text }])
+    ).toBe(true)
+
+    const draft = readNativeChatComposerDraft('agent-session:hand-back-fences')
+    expect(draft.text).toBe(text)
+    expect(collectFileChips(draft.document)).toEqual([
+      { path: '/Users/alex/Downloads/report.pdf', token: '@/Users/alex/Downloads/report.pdf' }
+    ])
+  })
+
+  it('skips chip restoration when returned text contains no @ token', () => {
+    const text = '```\nconst plain = 1\n```\nno attachments here'
+    expect(
+      returnMessageToComposer('agent-session:hand-back-plain', 'msg-2', [{ type: 'text', text }])
+    ).toBe(true)
+
+    const draft = readNativeChatComposerDraft('agent-session:hand-back-plain')
+    expect(draft.text).toBe(text)
+    expect(collectFileChips(draft.document)).toEqual([])
+  })
+
+  it('restores only the non-code occurrence when the same path appears inside and outside a fence or inline code span', () => {
+    const text = '```\n@/tmp/report.pdf\n```\n@/tmp/report.pdf\n`@/tmp/inline.pdf` @/tmp/inline.pdf'
+    expect(
+      returnMessageToComposer('agent-session:hand-back-same-path', 'msg-3', [
+        { type: 'text', text }
+      ])
+    ).toBe(true)
+
+    const draft = readNativeChatComposerDraft('agent-session:hand-back-same-path')
+    expect(draft.text).toBe(text)
+    expect(collectFileChips(draft.document)).toEqual([
+      { path: '/tmp/report.pdf', token: '@/tmp/report.pdf' },
+      { path: '/tmp/inline.pdf', token: '@/tmp/inline.pdf' }
+    ])
+    const paragraphs = draft.document?.content ?? []
+    expect(paragraphs[1]?.content).toEqual([{ type: 'text', text: '@/tmp/report.pdf' }])
+    expect(paragraphs[3]?.content).toEqual([
+      { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/report.pdf', path: '/tmp/report.pdf' } }
+    ])
+    expect(paragraphs[4]?.content).toEqual([
+      { type: 'text', text: '`@/tmp/inline.pdf` ' },
+      { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
+    ])
+  })
 })

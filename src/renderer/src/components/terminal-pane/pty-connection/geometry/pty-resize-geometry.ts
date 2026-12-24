@@ -1,14 +1,25 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ManagedPaneInternal } from '@/lib/pane-manager/pane-manager-types'
-import { safeFit } from '@/lib/pane-manager/pane-fit'
-import { requestStablePaneFit } from '@/lib/pane-manager/pane-fit-resize-observer'
-import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
+import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
+import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import { reconcilePtySizeAcrossFrames } from '../../viewport/pty-size-reconcile'
 import { shouldClaimRemoteDesktopViewport } from '../../viewport/remote-desktop-viewport-claim'
-import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/terminal-scroll-intent-rebuild'
+import { deferTerminalGeometryMutationDuringRebuild } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-rebuild'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+// Hidden (display:none) worktrees collapse panes to 0x0, where fit proposals clamp to 2x1; reporting that would poison desktop restore baselines.
+function readVisibleProposedTerminalGrid(
+  session: ConnectPanePtySession
+): { cols: number; rows: number } | null {
+  const paneSize = session.readPaneSize()
+  if (paneSize && (paneSize.width <= 0 || paneSize.height <= 0)) {
+    return null
+  }
+  return session.readProposedTerminalGrid()
+}
 
 export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
   session.handleObservedPaneGeometry = (): void => {
@@ -30,7 +41,7 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
     const currentPtyId = session.transport.getPtyId()
     if (!currentPtyId) {
       // Initial ResizeObserver measurements can precede binding; retain them so the first focused resize still claims ownership.
-      const proposed = session.readProposedTerminalGrid()
+      const proposed = readVisibleProposedTerminalGrid(session)
       if (proposed) {
         session.lastObservedDesktopGrid = proposed
       }
@@ -53,13 +64,8 @@ export function installPtyResizeGeometry(session: ConnectPanePtySession): void {
       )
       return
     }
-    let proposed: { cols: number; rows: number } | undefined
-    try {
-      proposed = session.pane.fitAddon.proposeDimensions()
-    } catch {
-      proposed = undefined
-    }
-    if (!proposed || proposed.cols <= 0 || proposed.rows <= 0) {
+    const proposed = readVisibleProposedTerminalGrid(session)
+    if (!proposed) {
       return
     }
     const priorProposed = session.lastObservedDesktopGrid

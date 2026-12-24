@@ -3,11 +3,12 @@ import { defineMethod } from '../../../core'
 import {
   ListIssues,
   McpListIssues
-} from '../../../../../../shared/rpc-contract/linear-issue-list-params'
+} from '../../../../../../shared/rpc-contract/linear/linear-issue-list-params'
 
 export const LINEAR_ISSUE_LIST_METHOD = defineMethod({
   name: 'linear.listIssues',
   permission: 'workspace',
+  share: 'not-shared',
   params: ListIssues,
   handler: async (params, { runtime }) => {
     if (isMcpIssueListRequest(params)) {
@@ -22,6 +23,7 @@ export const LINEAR_ISSUE_LIST_METHOD = defineMethod({
 export const LINEAR_MCP_ISSUE_LIST_METHOD = defineMethod({
   name: 'linear.mcpListIssues',
   permission: 'workspace',
+  share: 'not-shared',
   params: McpListIssues,
   handler: async (params, { runtime }) => runtime.linearMcpIssueList(params)
 })

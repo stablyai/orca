@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { MobileDriverOverlay } from './MobileDriverOverlay'
 import { HeldPaneRemoteViewportChip } from './RemoteViewportHeldChip'
 import { getDriverForPty } from '../../../lib/pane-manager/mobile-driver-state'
-import { getFitOverrideForPty } from '../../../lib/pane-manager/mobile-fit-overrides'
+import { getFitOverrideForPty } from '../../../lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { shouldShowMobileDriverOverlay } from './mobile-driver-overlay-visibility'
 import { shouldChatTakeOverMobileSurface } from '../../native-chat/host-access/native-chat-send-eligibility'
 import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
@@ -11,21 +11,27 @@ export function TerminalPaneMobileDriverPortals({
   controller
 }: {
   controller: TerminalPaneController
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const {
     activePane,
     chatLeafId,
     effectiveChatViewMode,
+    isActive,
+    isVisible,
     managedPanes,
     paneTransportsRef,
     restoreAllTerminalFits,
     restorePaneTerminalFit,
     searchOpen
   } = controller
+  if (!isActive && !isVisible) {
+    return null
+  }
   return (
     <>
       {managedPanes.map((pane) => {
-        const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId()
+        const transport = paneTransportsRef.current.get(pane.id)
+        const ptyId = transport?.getPtyId()
         if (!ptyId) {
           return null
         }
@@ -41,7 +47,9 @@ export function TerminalPaneMobileDriverPortals({
             fitMode !== 'remote-desktop-fit' ||
             !fitOverride ||
             paneSurface !== 'terminal' ||
-            (searchOpen && activePane?.id === pane.id)
+            (searchOpen && activePane?.id === pane.id) ||
+            // Why: a fresh pane's auto-claim is answered within a round trip; the hold before it is not a peer's.
+            transport?.isViewportClaimInFlight?.()
           ) {
             return null
           }
@@ -51,7 +59,7 @@ export function TerminalPaneMobileDriverPortals({
               pane={pane}
               ownerGrid={fitOverride}
               onFitHere={(grid) => {
-                paneTransportsRef.current.get(pane.id)?.claimViewport?.(grid.cols, grid.rows)
+                transport?.claimViewport?.(grid.cols, grid.rows)
                 pane.terminal.focus()
               }}
             />,
@@ -69,7 +77,7 @@ export function TerminalPaneMobileDriverPortals({
             hasFitOverride={hasFitOverride}
             rootClassName="mobile-driver-banner"
             onAction={() => restorePaneTerminalFit(pane, ptyId)}
-            onAllAction={() => restoreAllTerminalFits(pane)}
+            onAllAction={() => restoreAllTerminalFits(pane, driver.kind === 'mobile')}
           />,
           pane.container,
           `mobile-driver-banner-${pane.id}`

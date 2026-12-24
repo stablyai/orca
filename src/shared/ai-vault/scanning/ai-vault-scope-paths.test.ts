@@ -1,51 +1,97 @@
 import { describe, expect, it } from 'vitest'
-import type { Worktree } from '../../worktree/types'
-import { deriveAiVaultWorkspaceScopePaths } from './ai-vault-scope-paths'
 
-function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
+import { AI_VAULT_SCOPE_PATHS_MAX_COUNT } from '../contracts/ai-vault-types'
+import { composeWorktreeId } from '../../worktree/id'
+import {
+  deriveAiVaultScopeSessionPaths,
+  deriveAiVaultWorkspaceScopePaths
+} from './ai-vault-scope-paths'
+
+const repoId = 'repo-1'
+
+function workspace(path: string, taskFolderRoot?: string, priorPath?: string) {
   return {
-    id: 'repo-1::/repo/orca',
-    repoId: 'repo-1',
-    displayName: 'orca',
-    path: '/repo/orca',
-    head: 'abc123',
-    branch: 'main',
-    isBare: false,
-    comment: '',
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 1,
-    isMainWorktree: false,
-    ...overrides
+    id: composeWorktreeId(repoId, path),
+    path,
+    repoId,
+    priorWorktreeIds: priorPath ? [composeWorktreeId(repoId, priorPath)] : [],
+    ...(taskFolderRoot !== undefined ? { taskFolderRoot } : {})
   }
 }
 
-describe('deriveAiVaultWorkspaceScopePaths', () => {
-  it('drops a claimed prior path regardless of where the claimant sits in the list', () => {
-    // Exclude the active workspace before indexing owners so duplicates cannot hide later claimants.
-    const active = makeWorktree({
-      id: 'repo-1::/repo/orca-renamed',
-      path: '/repo/orca-renamed',
-      priorWorktreeIds: ['repo-1::/repo/orca']
-    })
-    const claimant = makeWorktree({ id: 'repo-1::/repo/orca', path: '/repo/orca' })
-    // Listing the active workspace at the prior path exposes first-writer-wins ownership bugs.
-    const activeAtPriorPath = makeWorktree({ id: active.id, path: '/repo/orca' })
+describe('deriveAiVaultWorkspaceScopePaths task folder root', () => {
+  it('covers the checkout with its task folder root and keeps a prior checkout', () => {
+    expect(
+      deriveAiVaultWorkspaceScopePaths(workspace('/work/task/repo', '/work/task', '/work/old'), [])
+    ).toEqual(['/work/task', '/work/old'])
+  })
 
-    for (const liveWorktrees of [
-      [active, claimant],
-      [claimant, active],
-      [activeAtPriorPath, claimant],
-      [claimant, activeAtPriorPath]
-    ]) {
-      expect(deriveAiVaultWorkspaceScopePaths(active, liveWorktrees)).toEqual([
-        '/repo/orca-renamed'
-      ])
-    }
+  it('covers the task folder root of another workspace in project scope', () => {
+    expect(
+      deriveAiVaultScopeSessionPaths(
+        workspace('/work/active/repo'),
+        [workspace('/work/other/repo', '/work/other')],
+        { scope: 'project' }
+      )
+    ).toEqual(['/work/active/repo', '/work/other'])
+  })
+})
+
+describe('deriveAiVaultScopeSessionPaths prior checkouts in project scope', () => {
+  it('keeps the prior checkout of another moved workspace', () => {
+    expect(
+      deriveAiVaultScopeSessionPaths(
+        workspace('/new/app-feature'),
+        [workspace('/new/app', undefined, '/old/app'), workspace('/new/app-feature')],
+        { scope: 'project' }
+      )
+    ).toEqual(['/new/app-feature', '/new/app', '/old/app'])
+  })
+
+  it('leaves a prior checkout to the live workspace that now owns it', () => {
+    expect(
+      deriveAiVaultScopeSessionPaths(
+        workspace('/new/app-feature'),
+        [
+          workspace('/new/app', undefined, '/old/app'),
+          {
+            ...workspace('/old/app'),
+            repoId: 'repo-2',
+            id: composeWorktreeId('repo-2', '/old/app')
+          }
+        ],
+        { scope: 'project' }
+      )
+    ).toEqual(['/new/app-feature', '/new/app'])
+  })
+
+  it('adds sibling prior checkouts only into slots left under the host scope cap', () => {
+    const siblings = Array.from({ length: AI_VAULT_SCOPE_PATHS_MAX_COUNT - 4 }, (_, index) =>
+      workspace(`/new/sibling-${index}`)
+    )
+    const scopePaths = (setupPaths: string[]) =>
+      deriveAiVaultScopeSessionPaths(
+        workspace('/new/active'),
+        [workspace('/new/app', undefined, '/old/app'), ...siblings],
+        {
+          scope: 'project',
+          activeProjectKey: 'repo:repo-1',
+          projectHostSetupProjection: {
+            setups: setupPaths.map((path) => ({ projectId: 'repo:repo-1', repoId, path }))
+          }
+        }
+      )
+
+    expect(scopePaths(['/setup/a'])).toEqual([
+      '/new/active',
+      '/new/app',
+      ...siblings.map((sibling) => sibling.path),
+      '/setup/a',
+      '/old/app'
+    ])
+    const full = scopePaths(['/setup/a', '/setup/b'])
+    expect(full).toHaveLength(AI_VAULT_SCOPE_PATHS_MAX_COUNT)
+    expect(full).not.toContain('/old/app')
+    expect(full.at(-1)).toBe('/setup/b')
   })
 })

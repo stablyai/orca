@@ -10,7 +10,7 @@ import {
 const BOT_LOGIN = 'github-actions[bot]'
 const BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
 
-// Bot-authored agent-state prereleases need separate policy because updater follows Latest, which prereleases cannot become.
+// Bot-authored rules prereleases need separate policy because updater follows Latest, which prereleases cannot become.
 export function isPrereleaseTag(tag) {
   return RC_TAG.test(tag) || MOBILE_TAG.test(tag) || isAgentStateRulesTag(tag)
 }
