@@ -158,7 +158,13 @@ it("says when the chat is pinned, so its row names no next account, only to this
   launchedOn('acct-a', 1)
   const line = signedOutTurn('turn-1', 1)
   expect(await read(line, DESKTOP_RPC_CALLER)).not.toHaveProperty('result.accountPinned')
-  installClaudeAccountPins((workspaceId) => (workspaceId === 'bot-home' ? 'acct-a' : null))
+  installClaudeAccountPins({ bot: (workspaceId) => (workspaceId === 'bot-home' ? 'acct-a' : null) })
   expect(await read(line, DESKTOP_RPC_CALLER)).toHaveProperty('result.accountPinned', true)
   expect(await read(line, LOCAL_CLI_RPC_CALLER)).not.toHaveProperty('result.accountPinned')
+  // A chat started with `--account`, as a pinned bot's worker is bound.
+  installClaudeAccountPins({
+    bot: () => null,
+    launch: (sessionId) => (sessionId === SESSION ? 'acct-a' : null)
+  })
+  expect(await read(line, DESKTOP_RPC_CALLER)).toHaveProperty('result.accountPinned', true)
 })
