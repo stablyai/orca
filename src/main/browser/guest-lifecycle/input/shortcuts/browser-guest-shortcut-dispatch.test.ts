@@ -281,8 +281,9 @@ describe('Right sidebar panel shortcuts from a plugin frame', () => {
       isComposing?: boolean
     },
     keybindings: KeybindingOverrides = {}
-  ): { handled: boolean; sent: unknown[][] } {
+  ): { handled: boolean; prevented: boolean; sent: unknown[][] } {
     const sent: unknown[][] = []
+    let prevented = false
     const renderer = { send: (...args: unknown[]) => sent.push(args) }
     const handled = forwardGuestShortcutInput(
       {
@@ -294,15 +295,20 @@ describe('Right sidebar panel shortcuts from a plugin frame', () => {
         forwardBrowserPageZoom: () => {}
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
-      { preventDefault: () => {} } as unknown as Electron.Event,
+      {
+        preventDefault: () => {
+          prevented = true
+        }
+      } as unknown as Electron.Event,
       { type: 'keyDown', meta: mod, control: !mod, alt: false, ...input }
     )
-    return { handled, sent }
+    return { handled, prevented, sent }
   }
 
   it('replays the chord once, consuming repeats', () => {
     expect(forward(explorer)).toEqual({
       handled: true,
+      prevented: true,
       sent: [
         [
           'ui:browserPageTabShortcut',
@@ -316,16 +322,24 @@ describe('Right sidebar panel shortcuts from a plugin frame', () => {
         ]
       ]
     })
-    expect(forward({ ...explorer, isAutoRepeat: true })).toEqual({ handled: true, sent: [] })
+    expect(forward({ ...explorer, isAutoRepeat: true })).toEqual({
+      handled: true,
+      prevented: true,
+      sent: []
+    })
   })
 
   it('leaves the chord with an IME composition', () => {
-    expect(forward({ ...explorer, isComposing: true })).toEqual({ handled: false, sent: [] })
+    expect(forward({ ...explorer, isComposing: true })).toEqual({
+      handled: false,
+      prevented: false,
+      sent: []
+    })
   })
 
   it('leaves a text-input chord when a panel action is rebound to one', () => {
     expect(
       forward({ key: 'c', code: 'KeyC', shift: false }, { 'sidebar.explorer.toggle': ['Mod+C'] })
-    ).toEqual({ handled: false, sent: [] })
+    ).toEqual({ handled: false, prevented: false, sent: [] })
   })
 })
