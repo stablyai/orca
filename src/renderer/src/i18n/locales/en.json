@@ -9044,6 +9044,7 @@
           "folder": "Folder",
           "projectType": "Project type",
           "gitRequiredForGitRepo": "Git is required for a Git repository. Choose Folder to create one without Git.",
+          "insideGitRepo": "This location is in the Git repository {{repo}}. The project will be a separate repository nested inside it. Choose Folder to create one without its own repository.",
           "c7b9f94456": "Create a new project",
           "b100311784": "Name it and Orca will create a real project with sensible defaults.",
           "685b5eefe1": "{{kind}} in {{parent}}",
