@@ -72,7 +72,7 @@ const agentListSessionsResult = lazyZodSchema(() =>
 export const PLUGIN_AGENT_HISTORY_API = {
   'agent.listSessions': spec({
     summary:
-      "Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. From 1.11, pass `includeChatIds: true` with `history:check-deletions` to also receive native chat IDs where known. From 1.11, Pi IDs containing a slash or backslash become opaque keys. See the plugin authoring guide to migrate saved keys locally.",
+      "Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. From 1.11, pass `includeChatIds: true` with `history:check-deletions` to also receive native chat IDs where known. From 1.11, Pi IDs containing a slash or backslash or matching the reserved key format become opaque keys. See the plugin authoring guide to migrate saved keys locally.",
     since: 9,
     scope: 'any-workspace',
     capability: 'history:read',

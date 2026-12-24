@@ -18,19 +18,29 @@ it('keeps Pi bookmarks addressable without exposing paths in IDs or generated ti
     sessions: [
       row,
       { ...row, filePath: '/sessions/pi.jsonl', sessionId: 'pi%42', title: 'Example' },
-      { ...row, filePath: '/sessions/pi.jsonl', sessionId: 'pi/a', title: 'Header' }
+      { ...row, filePath: '/sessions/pi.jsonl', sessionId: 'pi/a', title: 'Header' },
+      {
+        ...row,
+        filePath: '/sessions/literal.jsonl',
+        sessionId: '1bb5a19d64a0f0d48a2290d738a0f2e17763b22f6d45ac0c5607744491a4effd-pi',
+        title: 'Literal'
+      }
     ]
   })
   const { sessions } = await pluginAgentHistory(read, read, null)
   expect(sessions.map(pluginHistoryListIdentity)).toEqual([
     {
-      sessionId: '4233556310c5bb1ec7832659366717575efe4b0e6c0db2ab4ae2959402c5ce00',
+      sessionId: '4233556310c5bb1ec7832659366717575efe4b0e6c0db2ab4ae2959402c5ce00-pi',
       title: 'Pi 42335563'
     },
     { sessionId: 'pi%42', title: 'Example' },
     {
-      sessionId: '1bb5a19d64a0f0d48a2290d738a0f2e17763b22f6d45ac0c5607744491a4effd',
+      sessionId: '1bb5a19d64a0f0d48a2290d738a0f2e17763b22f6d45ac0c5607744491a4effd-pi',
       title: 'Header'
+    },
+    {
+      sessionId: 'c5c68ce17d84fba1880db86f68cc8312afc7d102288d78b26b9f995c42adb566-pi',
+      title: 'Literal'
     }
   ])
   expect(sessions[0]?.sessionId).toBe('/private/sessions/example.jsonl')

@@ -208,22 +208,25 @@ a deleted file cannot confirm chat deletion.
 #### Migrating saved Pi IDs
 
 Starting with host API 1.11, both forms of `agent.listSessions` replace a Pi ID containing
-a slash or backslash with an opaque key. This covers adopted journal paths and literal
-transcript headers. A plugin can migrate an existing Pi bookmark locally, even if the row
-is outside recent history or the file is unavailable.
+a slash or backslash with an opaque key. The host also projects literal headers matching
+the reserved format (64 lowercase hex digits followed by `-pi`) so they cannot alias other
+rows. A plugin can migrate a pre-1.11 bookmark locally without reading the file or list.
 
 ```ts
 import { createHash } from 'node:crypto'
 
 function piHistoryId(savedId: string) {
-  if (!/[\\/]/.test(savedId)) return savedId
-  return createHash('sha256')
+  if (!/[\\/]/.test(savedId) && !/^[a-f0-9]{64}-pi$/.test(savedId)) return savedId
+  const digest = createHash('sha256')
     .update(JSON.stringify(['pi', savedId]), 'utf8')
     .digest('hex')
+  return `${digest}-pi`
 }
 ```
 
-Use the original string exactly, including case, separators and Unicode. Do not normalize
+Apply this once to the original pre-1.11 ID. Track the key version with the bookmark.
+Never run it on a key returned by a 1.11 or later host. Do not infer the version from the
+key itself. Preserve case, separators and Unicode. Do not normalize
 the key or use just the filename. Keep the original key for older hosts. Moving a path-backed
 transcript can change its ID. A migrated key does not prove chat ownership. Never send a
 path or a derived session ID as a `chatId`.
