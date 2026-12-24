@@ -18,7 +18,7 @@ import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 export const MAC_TERMINAL_HOST_BUNDLE = 'Orca Agents.app'
 export const MAC_TERMINAL_HOST_EXECUTABLE = 'Orca Agents'
 export const MAC_DAEMON_COPY_PREFIX = 'terminal-host-'
-/** The launch stops waiting long before this, so a slow Mac still finishes in the background. */
+/** Runs in the background, so a slow Mac may take its time. */
 const BUN_SELF_CHECK_TIMEOUT_MS = 30_000
 
 export type MacDaemonRuntime = 'node' | 'bun-jit'
@@ -48,6 +48,11 @@ export function isMacBunDaemonBundled(): boolean {
     resolveDaemonJitRuntimePath() ===
       join(process.resourcesPath, 'runtime', 'bun-aot', DAEMON_JIT_RUNTIME_NAME)
   )
+}
+
+export function installedBunDaemonExecutable(): string {
+  const directory = join(process.resourcesPath, 'runtime', 'bun-aot', MAC_TERMINAL_HOST_BUNDLE)
+  return join(directory, 'Contents', 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE)
 }
 
 /** Keep signed copies outside paths replaced by the updater. */
@@ -95,6 +100,40 @@ export function isMacDaemonCopyClaimed(directory: string): boolean {
 
 export function releaseMacDaemonCopy(directory: string): void {
   claimedCopies.delete(directory)
+}
+
+async function isReadableFile(path: string, mode: number): Promise<boolean> {
+  const [reachable, regular] = await Promise.all([
+    access(path, mode).then(
+      () => true,
+      () => false
+    ),
+    stat(path).then(
+      (st) => st.isFile(),
+      () => false
+    )
+  ])
+  return reachable && regular
+}
+
+async function isCopyComplete(copy: MacDaemonBundle): Promise<boolean> {
+  const [execOk, requiredOk] = await Promise.all([
+    isReadableFile(copy.execPath, constants.X_OK),
+    isReadableFile(copy.requiredPath, constants.R_OK)
+  ])
+  return execOk && requiredOk
+}
+
+export async function claimReadyMacDaemonCopy(
+  directory: string,
+  runtime: MacDaemonRuntime
+): Promise<MacDaemonBundle | null> {
+  const copy = describeCopy(directory, runtime, 'daemon-entry.js')
+  if (!(await isCopyComplete(copy))) {
+    return null
+  }
+  claimedCopies.add(directory)
+  return copy
 }
 
 function appBundleForMainExecutable(executable: string): string {
@@ -190,31 +229,7 @@ export async function materializeMacDaemonBundle(
       : entryFileName
   const copy = describeCopy(join(root, name), runtime, resolvedEntry)
   claimedCopies.add(copy.directory)
-  const isCopyReady = async (): Promise<boolean> => {
-    const [execOk, entryOk] = await Promise.all([
-      Promise.all([
-        access(copy.execPath, constants.X_OK).then(
-          () => true,
-          () => false
-        ),
-        stat(copy.execPath).then(
-          (st) => st.isFile(),
-          () => false
-        )
-      ]).then(([a, f]) => a && f),
-      Promise.all([
-        access(copy.requiredPath, constants.R_OK).then(
-          () => true,
-          () => false
-        ),
-        stat(copy.requiredPath).then(
-          (st) => st.isFile(),
-          () => false
-        )
-      ]).then(([a, f]) => a && f)
-    ])
-    return execOk && entryOk
-  }
+  const isCopyReady = (): Promise<boolean> => isCopyComplete(copy)
   // Only reuse a published copy when its executable and what it needs beside it are actually present.
   if (await isCopyReady()) {
     return copy

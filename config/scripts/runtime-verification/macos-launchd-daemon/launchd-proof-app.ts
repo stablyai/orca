@@ -1,7 +1,7 @@
 // Stands in for Orca's main process around the real daemon launcher.
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -9,6 +9,10 @@ import {
   getMacDaemonBundleRoot,
   materializeMacDaemonBundle
 } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import {
+  findReadyBunDaemonBundle,
+  prepareBunDaemonBundle
+} from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-preparation'
 import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
 import { getDaemonRuntimeDir } from '../../../../src/main/daemon/launch/daemon-launch-paths'
 import { createOutOfProcessLauncher } from '../../../../src/main/daemon/launch/daemon-out-of-process-launcher'
@@ -71,6 +75,11 @@ export function freshProfile(name: string): void {
 /** Separates a helper's one-time copy, which is slow on Intel runners, from what is being proved. */
 export async function prepareCopy(runtime: Runtime): Promise<void> {
   const root = getMacDaemonBundleRoot(profile.userData)
+  if (runtime === 'bun-jit') {
+    await prepareBunDaemonBundle(root)
+    check(await findReadyBunDaemonBundle(root), 'the Bun copy is ready')
+    return
+  }
   await materializeMacDaemonBundle(root, AbortSignal.timeout(90_000), 'daemon-entry.js', runtime)
 }
 
@@ -95,6 +104,8 @@ export function plantBrokenBunCopy(kind: 'exits' | 'hangs'): void {
     { mode: 0o755 }
   )
   writeFileSync(join(macos, 'orca-terminal-host'), '')
+  const { ino, size, mtimeMs } = statSync(jitPath)
+  writeFileSync(join(macos, '../../../../checked-against'), `${ino}-${size}-${mtimeMs}`)
 }
 
 export function selectRuntime(runtime: Runtime): void {

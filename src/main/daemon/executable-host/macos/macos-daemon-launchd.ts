@@ -19,7 +19,6 @@ import {
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
-import { prepareBunDaemonBundle } from './macos-daemon-bundle-preparation'
 import * as bundleRetire from './macos-daemon-bundle-retirement'
 import * as jobState from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
@@ -37,7 +36,6 @@ const JOB_CHECK_INTERVAL_MS = 250
 const CONNECT_RETRY_INTERVAL_MS = 25
 /** Held back from a Bun attempt so the Node helper can still copy, bootstrap and answer. */
 const NODE_RETRY_BUDGET_MS = BOOTSTRAP_TIMEOUT_MS + STARTUP_TIMEOUT_MS + 5_000
-const BUN_START_BUDGET_MS = 8_000
 const KILLED_JOB_EXIT_WAIT_MS = 2_000
 
 export type MacStableBundleLaunchResult =
@@ -54,11 +52,12 @@ export async function launchMacDaemonJob(
   options: MacDaemonLaunchOptions,
   deadlineMs: number,
   signal: AbortSignal | undefined,
-  runtime: macBundle.MacDaemonRuntime
+  /** A checked copy of the Bun daemon; without one this launches Node. */
+  bunBundle?: macBundle.MacDaemonBundle
 ): Promise<MacStableBundleLaunchResult> {
   signal?.throwIfAborted()
   setLastMacDaemonForkReason(null)
-  const isBun = runtime === 'bun-jit'
+  const isBun = bunBundle !== undefined
   const bunReadyByMs = deadlineMs - NODE_RETRY_BUDGET_MS
   const fallBack = (
     reason: MacStableLaunchFallbackReason,
@@ -100,18 +99,17 @@ export async function launchMacDaemonJob(
   const domain = `gui/${process.getuid?.()}`
   let service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
-  const prepareByMs = isBun ? bunReadyByMs - BUN_START_BUDGET_MS : nodePrepareByMs(deadlineMs)
+  const prepareByMs = isBun ? bunReadyByMs : nodePrepareByMs(deadlineMs)
   const remainingMs = prepareByMs - Date.now()
   const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
   const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal
   const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
-  // Bun gets no blame for slow preparation.
-  const prepareFailure = () => (timeoutSignal.aborted && !isBun ? 'deadline' : 'prepare-failed')
+  const prepareFailure = () => (timeoutSignal.aborted ? 'deadline' : 'prepare-failed')
   let bundle: macBundle.MacDaemonBundle
   try {
-    bundle = isBun
-      ? await prepareBunDaemonBundle(root, prepareSignal)
-      : await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
+    bundle =
+      bunBundle ??
+      (await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName))
   } catch (error) {
     signal?.throwIfAborted()
     return fallBack(prepareFailure(), error)

@@ -2,6 +2,8 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import { findReadyBunDaemonBundle } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-preparation'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
 import { measurePerformance } from './launchd-performance-proof'
@@ -156,40 +158,32 @@ async function measure(): Promise<void> {
   report.samples = samples
 }
 
-/** First launch of an app version: the helper must be copied and verified before it can start. */
-async function measureColdLaunches(): Promise<void> {
-  const cold: Record<Runtime, { readyMs: number; served: Runtime }[]> = { node: [], 'bun-jit': [] }
-  for (let pair = 0; pair < 6; pair++) {
-    const order: Runtime[] = pair % 2 === 0 ? ['node', 'bun-jit'] : ['bun-jit', 'node']
-    for (const runtime of order) {
-      freshProfile(`cold-${runtime}`)
-      selectRuntime(runtime)
-      fallbacks.length = 0
-      const { session, readyMs } = await launch()
-      const served = runtimeOf(session.pid)
-      const skewMs = startTimeSkewMs(
-        session.pid,
-        session.client.getDaemonIdentity()?.startedAtMs ?? 0
-      )
-      check(
-        skewMs < START_TIME_TOLERANCE_MS,
-        `a cold ${served} daemon can be identified by its start time (${Math.round(skewMs)} ms off)`
-      )
-      cold[runtime].push({ readyMs, served })
-      await stop(session)
-      if (served !== runtime) {
-        check(fallbacks.length === 0, 'a slow copy is not blamed on Bun')
-        await delay(30_000)
-        const next = await launch()
-        check(
-          runtimeOf(next.session.pid) === runtime,
-          `the launch after a slow copy uses ${runtime}`
-        )
-        await stop(next.session)
-      }
-    }
+/** An app version's first two daemon starts, with the switch off or on, on the app's own schedule. */
+async function measureColdLaunch(runtime: Runtime): Promise<void> {
+  freshProfile(`cold-${runtime}`)
+  selectRuntime(runtime)
+  const first = await launch()
+  check(runtimeOf(first.session.pid) === 'node', 'the first start of a version uses Node')
+  const skewMs = startTimeSkewMs(
+    first.session.pid,
+    first.session.client.getDaemonIdentity()?.startedAtMs ?? 0
+  )
+  check(skewMs < START_TIME_TOLERANCE_MS, `it can be identified by its start time (${skewMs} ms)`)
+  const root = getMacDaemonBundleRoot(profile.userData)
+  const answeredAt = performance.now()
+  while (runtime === 'bun-jit' && !(await findReadyBunDaemonBundle(root))) {
+    check(performance.now() - answeredAt < 120_000, 'the Bun copy becomes ready by itself')
+    await delay(250)
   }
+  const preparedAfterMs = Math.round(performance.now() - answeredAt)
+  await stop(first.session)
+  const second = await launch()
+  check(runtimeOf(second.session.pid) === runtime, `the second start uses ${runtime}`)
+  await stop(second.session)
+  const { readyMs: firstMs } = first
+  const cold = { runtime, firstMs, secondMs: second.readyMs, preparedAfterMs }
   report.cold = cold
+  console.log(`[cold] ${JSON.stringify(cold)}`)
 }
 
 async function main(): Promise<void> {
@@ -205,6 +199,10 @@ async function main(): Promise<void> {
     await proveOneStrike('hangs')
   } else if (phase === 'strike-planted') {
     await proveOneStrike('planted')
+  } else if (phase === 'cold-node') {
+    await measureColdLaunch('node')
+  } else if (phase === 'cold-bun-jit') {
+    await measureColdLaunch('bun-jit')
   } else if (phase === 'performance') {
     await measurePerformance()
   } else {
@@ -213,7 +211,6 @@ async function main(): Promise<void> {
     await proveFailOpen('exits')
     await proveFailOpen('hangs')
     await measure()
-    await measureColdLaunches()
   }
 }
 

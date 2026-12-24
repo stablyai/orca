@@ -318,9 +318,18 @@ const runPhase = (phase, app = appPath) =>
     phase,
     join(process.env.RUNNER_TEMP, `launchd-proof-${phase}.json`)
   ])
+function measureColdLaunches() {
+  for (let pair = 0; pair < 12; pair++) {
+    const order = pair % 2 === 0 ? ['node', 'bun-jit'] : ['bun-jit', 'node']
+    for (const runtime of order) {
+      runPhase(`cold-${runtime}`)
+    }
+  }
+}
 function proveBehavior() {
   timeHelperCopies(appPath, scratch)
   runPhase('lifecycle')
+  measureColdLaunches()
   runPhase('strike-planted')
   for (const kind of ['exits', 'hangs']) {
     runPhase(`strike-${kind}`, withBrokenJit(kind))
@@ -328,6 +337,8 @@ function proveBehavior() {
 }
 if (process.argv[2] === 'performance') {
   runPhase('performance')
+} else if (process.argv[2] === 'cold') {
+  measureColdLaunches()
 } else {
   if (process.argv[2] !== 'privacy') {
     proveBehavior()

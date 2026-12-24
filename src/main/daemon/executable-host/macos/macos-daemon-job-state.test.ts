@@ -13,6 +13,7 @@ import {
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
 import * as macBundle from './macos-daemon-bundle'
+import * as preparation from './macos-daemon-bundle-preparation'
 import * as launchJob from './macos-daemon-launch-job'
 import { pickStagedMacDaemonLabelSuffix, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { launchMacDaemonFromStableBundle } from './macos-stable-daemon-launch'
@@ -194,9 +195,15 @@ describe('on macOS', () => {
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []
       vi.spyOn(macBundle, 'isMacBunDaemonBundled').mockReturnValue(true)
+      vi.spyOn(preparation, 'findReadyBunDaemonBundle').mockResolvedValue({
+        runtime: 'bun-jit',
+        directory,
+        execPath: join(directory, 'host'),
+        requiredPath: directory,
+        entryArgs: ['bun-jit']
+      })
       vi.spyOn(macBundle, 'materializeMacDaemonBundle').mockImplementation(
         async (_root, _signal, _entry, runtime = 'node') => {
-          runtimes.push(runtime)
           return {
             runtime,
             directory,
@@ -210,7 +217,8 @@ describe('on macOS', () => {
       const kill = vi.spyOn(process, 'kill').mockImplementation(() => (killed = true))
       let nodeOwner = { ...owner }
       vi.spyOn(DaemonClient.prototype, 'getDaemonIdentity').mockImplementation(() => nodeOwner)
-      vi.spyOn(launchJob, 'buildMacDaemonLaunchJob').mockImplementation((options) => {
+      vi.spyOn(launchJob, 'buildMacDaemonLaunchJob').mockImplementation((options, bundle) => {
+        runtimes.push(bundle.runtime)
         nodeOwner = { ...owner, launchNonce: options.launchNonce }
         return {}
       })
