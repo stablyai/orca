@@ -128,7 +128,7 @@ export function useNativeChatSessionOptions(args: {
   ])
 
   useEffect(() => {
-    if (!surface || !reportedModel || !targetPtyId) {
+    if (!surface || (!reportedModel && !reportedEffort) || !targetPtyId) {
       return
     }
     const catalog = getAgentSessionOptionCatalog(agent)
