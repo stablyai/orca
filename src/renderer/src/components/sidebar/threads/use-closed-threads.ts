@@ -5,7 +5,9 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { closedThread } from './closed-thread'
+import { findChatTab } from './use-settled-chat-stops'
 import {
   closedDeadline,
   completionDeadline,
@@ -42,6 +44,19 @@ function createWorkerPaneSelector() {
   }
 }
 
+/** A run whose tab was closed is over, but a workspace whose tabs are not loaded says nothing. */
+function isClosedRun(row: SavedThread, store: Store) {
+  const tabs = store.tabsByWorktree[row.workspace]
+  return (
+    row.automationRun === 'running' &&
+    !row.pendingClose &&
+    !!tabs &&
+    (row.chat
+      ? !findChatTab(row, store.structuredTabs)
+      : !tabs.some((tab) => tab.id === parsePaneKey(row.pane)?.tabId))
+  )
+}
+
 export function useClosedThreads(
   rows: ReadonlyMap<string, SavedThread>,
   visibleKeys: Set<string>,
@@ -52,6 +67,13 @@ export function useClosedThreads(
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
+  const runs = useMemo(
+    () => [...rows.values()].filter((row) => row.automationRun === 'running'),
+    [rows]
+  )
+  const closedRuns = useShallow(stableSet)(
+    new Set(runs.filter((row) => isClosedRun(row, store)).map((row) => row.key))
+  )
   const { agentStatusByPaneKey, runtimeAgentOrchestrationByPaneKey, repos, getKnownWorktreeById } =
     store
   const workerPanes = useMemo(() => createWorkerPaneSelector(), [])
@@ -83,7 +105,8 @@ export function useClosedThreads(
   const eligible = useMemo(() => {
     const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
     const removed: string[] = []
-    for (const row of rows.values()) {
+    for (const saved of rows.values()) {
+      const row = closedRuns.has(saved.key) ? { ...saved, automationRun: 'over' as const } : saved
       if (row.deleted || visible.has(row.key)) {
         continue
       }
@@ -107,7 +130,16 @@ export function useClosedThreads(
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
     return { candidates, removed }
-  }, [rows, visible, excluded, runtimeAgentOrchestrationByPaneKey, hidden, catalog, isBot])
+  }, [
+    rows,
+    closedRuns,
+    visible,
+    excluded,
+    runtimeAgentOrchestrationByPaneKey,
+    hidden,
+    catalog,
+    isBot
+  ])
   // The last deadline passed, so a tick that settles nothing recomputes nothing.
   const due = eligible.candidates.reduce(
     (last, { deadline }) => (deadline <= now ? Math.max(last, deadline) : last),
@@ -119,7 +151,8 @@ export function useClosedThreads(
     const threads: SidebarThread[] = []
     const doneThreads: SidebarThread[] = []
     for (const { row, worktree, deadline } of eligible.candidates) {
-      const record = deadline <= due ? { ...row, done: true, completionAt: due } : row
+      const record =
+        deadline <= due ? { ...row, done: true, completionAt: Math.max(due, row.at) } : row
       // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
       if (completionDeadline(row) <= due) {
         updates.push(record)

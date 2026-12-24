@@ -87,6 +87,8 @@ export type Tab = {
   /** Provider backing a structured agent-session tab. */
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
+  /** The pane (leaf id) or chat an automation run started in this tab; absent from older hosts. */
+  automationRunPane?: string
   /** Chat overlays retain the mounted terminal; missing/legacy mode uses raw xterm. */
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */

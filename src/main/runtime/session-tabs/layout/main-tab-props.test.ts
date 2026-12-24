@@ -287,4 +287,26 @@ describe('main-owned session.tabs.setTabProps', () => {
       isPinned: true
     })
   })
+
+  it('saves the pane or chat an automation run started on its tab', async () => {
+    const fixture = await setupMainOwnedWorkspace({ split: true })
+    const chat = await fixture.runtime.applyLayoutCommand({
+      type: 'openAgentSessionTab',
+      workspace: WORKTREE_ID,
+      tabId: 'tab-chat',
+      sessionId: 'chat-1',
+      agent: 'claude'
+    })
+    expect(chat.ok).toBe(true)
+    await fixture.runtime.markAutomationRunTab({
+      workspaceId: WORKTREE_ID,
+      terminalPaneKey: `${TAB_ID}:${LEAF_A}`
+    })
+    await fixture.runtime.markAutomationRunTab({
+      workspaceId: WORKTREE_ID,
+      chatSessionId: 'chat-1'
+    })
+    expect(layoutTab(fixture, TAB_ID)?.automationRunPane).toBe(LEAF_A)
+    expect(layoutTab(fixture, 'tab-chat')?.automationRunPane).toBe('chat-1')
+  })
 })

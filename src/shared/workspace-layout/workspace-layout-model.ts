@@ -33,7 +33,12 @@ type LayoutTabFields = {
   isPreview?: boolean
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
+  /** The pane (leaf id) or chat an automation run started in this tab; absent from older hosts. */
+  automationRunPane?: string
 }
+
+/** Optional props a `setTabProps` command writes as given. */
+export type LayoutTabProps = Pick<LayoutTabFields, 'isPinned' | 'viewMode' | 'automationRunPane'>
 
 export type LayoutLaunchAgent = NonNullable<TerminalTab['launchAgent']>
 

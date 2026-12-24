@@ -38,13 +38,22 @@ export function useActiveThreadRecords(
       })
     )
   )
+  const automationRuns = useMemo(
+    () =>
+      new Set(
+        Object.values(store.activityTabs).flatMap((tabs) =>
+          tabs.flatMap((tab) => tab.automationRunPane ?? [])
+        )
+      ),
+    [store.activityTabs]
+  )
   const active = useMemo(
     () =>
       live.map((thread, index) => ({
         thread,
-        row: describe(thread, reported[index])
+        row: describe(thread, reported[index], automationRuns)
       })),
-    [live, reported]
+    [live, reported, automationRuns]
   )
   const excluded = useMemo(() => {
     const keys = new Set<string>()

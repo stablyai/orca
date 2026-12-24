@@ -396,6 +396,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
         lookingUp = true
         return new Promise(() => {})
       },
+      markAutomationRunTab: async () => {},
       canOpenRunTerminals: () => true,
       openedAgentSessionRecordStore: () => null,
       setAutomationService: () => {},
@@ -416,4 +417,52 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     expect(run).toMatchObject({ status: 'dispatched', workspaceId: 'r1::wt2' })
     service.stop()
   })
+
+  it.each([
+    [false, ['tab-1:1']],
+    [true, []]
+  ])(
+    'marks the tab of a run unless its automation continues one session (%s)',
+    async (reuseSession, marked) => {
+      const { store, automation } = await storeWith({ reuseSession })
+      const marks: unknown[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an existing-workspace launch reads only these
+      const runtime = {
+        resolveManagedTerminalWorkspaceTarget: async () => ({
+          scope: {},
+          managedWorktree: { id: 'r1::wt1', hostId: 'local', displayName: 'wt1' }
+        }),
+        launchAgentTerminal: async (
+          _selector: string,
+          opts: { onStartupPromptCarry: (carried: boolean) => void }
+        ) => {
+          opts.onStartupPromptCarry(true)
+          return { handle: 'terminal-1', tabId: 'tab-1', paneKey: 'tab-1:1', ptyId: 'pty' }
+        },
+        markAutomationRunTab: async (run: { terminalPaneKey: string }) => {
+          marks.push(run.terminalPaneKey)
+        },
+        showManagedWorktree: async () => ({}),
+        canOpenRunTerminals: () => true,
+        openedAgentSessionRecordStore: () => null,
+        setAutomationService: () => {},
+        notifyAutomationsChanged: () => {}
+      } as unknown as OrcaRuntimeService
+      const service = createRuntimeAutomationService({
+        store,
+        runtime,
+        allowRemoteHostScheduling: false
+      })
+
+      const { id } = await service.runNow(automation.id)
+
+      await vi.waitFor(() =>
+        expect(store.listAutomationRuns(automation.id).find((run) => run.id === id)?.status).toBe(
+          'dispatched'
+        )
+      )
+      expect(marks).toEqual(marked)
+      service.stop()
+    }
+  )
 })

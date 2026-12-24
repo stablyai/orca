@@ -7,7 +7,10 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { createHookListenerState } from '../../../../../shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '../../../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
-import { pickParsedAgentStatusPayload } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  pickParsedAgentStatusPayload,
+  type AgentStatusEntry
+} from '../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -70,7 +73,8 @@ beforeEach(() => {
       ]
     },
     ptyIdsByTabId: { tab: ['pty'] },
-    agentStatusByPaneKey: acceptedAgentStatuses()
+    agentStatusByPaneKey: acceptedAgentStatuses(),
+    refreshGitHubForWorktreeIfStale: () => {}
   })
 })
 
@@ -353,4 +357,193 @@ it('drops an unconfirmed stop when a server that draws the workspace lists anoth
   } finally {
     stopRoutes()
   }
+})
+
+type Outcome = NonNullable<AgentStatusEntry['mainAgent']>['outcome']
+const chatRun = chatPaneKey('run-chat')
+
+/** One terminal or chat, whose tab names the pane a schedule started, as its host saves it. */
+function openRun(automationRunPane: string | undefined, hostId: ExecutionHostId = 'local') {
+  const chat = automationRunPane === 'run-chat'
+  const id = chat ? 'chat-tab' : 'tab'
+  useAppStore.setState({
+    repos: [makeRepo('repo-1', 'Repo 1', hostId)],
+    worktreesByRepo: { 'repo-1': [makeWorktree(worktreeId, 'repo-1', 'main', { hostId })] },
+    tabsByWorktree: { [worktreeId]: chat ? [] : [makeTerminalTab('tab', worktreeId, 'Run')] },
+    unifiedTabsByWorktree: {
+      [worktreeId]: [
+        makeUnifiedTab({
+          id,
+          entityId: chat ? 'run-chat' : id,
+          ...(chat && { contentType: 'agent-session', agentSessionAgent: 'claude' }),
+          worktreeId,
+          groupId: 'group',
+          executionHostId: hostId,
+          label: 'Run',
+          automationRunPane
+        })
+      ]
+    }
+  })
+}
+
+function report(
+  state: AgentStatusEntry['state'],
+  {
+    pane = left,
+    session = 'session-a',
+    outcome,
+    turn = false
+  }: { pane?: string; session?: string; outcome?: Outcome; turn?: boolean } = {}
+) {
+  vi.advanceTimersByTime(1_000)
+  const now = Date.now()
+  const chat = pane === chatRun
+  useAppStore.getState().setAgentStatus(
+    pane,
+    {
+      state,
+      prompt: 'Run',
+      agentType: 'claude',
+      mainAgent: { state: turn ? 'done' : state, outcome, stateStartedAt: now }
+    },
+    undefined,
+    { updatedAt: now, stateStartedAt: now, ...(state === 'working' && { turnStartedAt: now }) },
+    { tabId: chat ? 'chat-tab' : 'tab', worktreeId },
+    chat
+      ? { terminalResumeEligible: false }
+      : { providerSession: { key: 'session_id', id: session } }
+  )
+}
+
+function closeRunTab() {
+  useAppStore.setState({
+    tabsByWorktree: { [worktreeId]: [] },
+    unifiedTabsByWorktree: { [worktreeId]: [] }
+  })
+  useAppStore.getState().removeAgentStatus(left)
+}
+
+/** Where the thread stands after `change`. */
+function placed(list: ReturnType<typeof showThreads>, change: () => void) {
+  list.after(change)
+  // The list saves what it settled in an effect of that render.
+  list.after(() => {})
+  const { threads, doneThreads, closed } = list.history()
+  const listed = threads.length + closed.threads.length
+  const done = doneThreads.length + closed.doneThreads.length
+  return [...Array(listed).fill('list'), ...Array(done).fill('done')].join()
+}
+
+const leaf = left.split(':')[1]!
+
+it.each([
+  ['terminal', leaf, left],
+  ['chat', 'run-chat', chatRun]
+])('moves a finished %s run to Done until a person writes in it', (_kind, mark, pane) => {
+  openRun(mark)
+  const list = showThreads()
+  expect(placed(list, () => report('working', { pane }))).toBe('list')
+  expect(placed(list, () => report('waiting', { pane }))).toBe('list')
+  expect(placed(list, () => report('blocked', { pane }))).toBe('list')
+  expect(placed(list, () => report('done', { pane, outcome: 'success' }))).toBe('done')
+  expect(placed(list, () => report('working', { pane }))).toBe('list')
+  expect(placed(list, () => report('done', { pane, outcome: 'success' }))).toBe('list')
+  expect(placed(list, () => vi.advanceTimersByTime(60 * 60 * 1000))).toBe('list')
+})
+
+it.each(['failure', 'cancellation'] as const)('moves a run that ended in %s to Done', (outcome) => {
+  openRun(leaf)
+  const list = showThreads()
+  placed(list, () => report('working'))
+  expect(placed(list, () => report('done', { outcome }))).toBe('done')
+})
+
+it('keeps a run in the list while its background work runs', () => {
+  openRun(leaf)
+  const list = showThreads()
+  placed(list, () => report('working'))
+  expect(placed(list, () => report('working', { outcome: 'success', turn: true }))).toBe('list')
+  expect(placed(list, () => report('done', { outcome: 'success' }))).toBe('done')
+})
+
+it('does not take a run whose agent has only started for a finished one', () => {
+  openRun(leaf)
+  const list = showThreads()
+  expect(placed(list, () => start(left, 'session-a', 'resume'))).toBe('list')
+  placed(list, () => report('working'))
+  expect(placed(list, () => report('done'))).toBe('done')
+})
+
+it('keeps a finished run the person reopened by hand in the list', async () => {
+  openRun(leaf)
+  const list = showThreads()
+  placed(list, () => report('done'))
+  await act(() => list.history().setDone(left, false))
+  expect(placed(list, () => {})).toBe('list')
+})
+
+it('moves a run to Done when its terminal closes, but not while its computer lists no tabs', async () => {
+  openRun(leaf)
+  const list = showThreads()
+  placed(list, () => report('working'))
+  const { tabsByWorktree, unifiedTabsByWorktree } = useAppStore.getState()
+  const away = () => {
+    useAppStore.setState({ tabsByWorktree: {}, unifiedTabsByWorktree: {} })
+    useAppStore.getState().removeAgentStatus(left)
+  }
+  expect(placed(list, away)).toBe('list')
+  placed(list, () => {
+    useAppStore.setState({ tabsByWorktree, unifiedTabsByWorktree })
+    report('working')
+  })
+  expect(placed(list, closeRunTab)).toBe('done')
+  const key = list.history().closed.doneThreads[0]!.paneKey
+  await act(() => list.history().setDone(key, false))
+  expect(placed(list, () => {})).toBe('list')
+})
+
+it('keeps a finished run in Done when its terminal closes', () => {
+  openRun(leaf)
+  const list = showThreads()
+  placed(list, () => report('done'))
+  expect(placed(list, closeRunTab)).toBe('done')
+})
+
+it.each([
+  ['the person started', undefined],
+  ['in another pane of a run’s tab', right.split(':')[1]]
+])('leaves a finished thread %s in the list', (_name, mark) => {
+  openRun(mark)
+  const list = showThreads()
+  placed(list, () => report('working'))
+  expect(placed(list, () => report('done', { outcome: 'success' }))).toBe('list')
+})
+
+it('leaves a later conversation in the run’s pane in the list', () => {
+  openRun(leaf)
+  const list = showThreads()
+  placed(list, () => report('done'))
+  placed(list, () => report('working', { session: 'session-b' }))
+  expect(placed(list, () => report('done', { session: 'session-b' }))).toBe('list,done')
+})
+
+it('shows the same in two windows', () => {
+  openRun(leaf)
+  const windows = [showThreads(), showThreads()]
+  const both = (change: () => void) => windows.map((list, i) => placed(list, i ? () => {} : change))
+  both(() => report('working'))
+  expect(both(() => report('done'))).toEqual(['done', 'done'])
+  expect(both(() => report('working'))).toEqual(['list', 'list'])
+  expect(both(() => report('done'))).toEqual(['list', 'list'])
+})
+
+it.each([
+  [leaf, 'done'],
+  [undefined, 'list']
+])('follows the mark a paired computer sends (%s)', (mark, expected) => {
+  openRun(mark, toRuntimeExecutionHostId('server'))
+  const list = showThreads()
+  placed(list, () => report('working'))
+  expect(placed(list, () => report('done'))).toBe(expected)
 })

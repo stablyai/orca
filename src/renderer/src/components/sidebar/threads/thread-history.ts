@@ -5,6 +5,7 @@ import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
+  firstInPane,
   pendingLaunchForPane,
   migrateThreadKeys,
   mergeThread,
@@ -117,7 +118,7 @@ export function useThreadHistory(
         removed.push(provisional)
       }
       let record = mergeThread(
-        row,
+        old || prior ? row : firstInPane(row, migrated.rows, recent),
         old,
         prior,
         now,

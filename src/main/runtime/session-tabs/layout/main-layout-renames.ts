@@ -9,6 +9,8 @@ import type {
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { structuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { paneTitlesForDesktopWindow } from '../publication/desktop-pane-title-forwarding'
 import { botHomeChatPinRefusal, botHomeSessionId } from '../chat/bot-home-snapshot'
@@ -194,6 +196,28 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       }
     }
     return true
+  }
+
+  /** Saves on its tab which pane or chat an automation run started, so every window knows its thread. */
+  async markAutomationRunTab(run: {
+    workspaceId: string
+    terminalPaneKey?: string | null
+    chatSessionId?: string | null
+  }): Promise<void> {
+    const pane = parsePaneKey(run.terminalPaneKey ?? '')
+    const automationRunPane = run.chatSessionId ?? pane?.leafId
+    const rowId = run.chatSessionId
+      ? structuredAgentSessionHostTabId(run.chatSessionId)
+      : pane?.tabId
+    const tab = rowId && startedMainTerminalSurfaces(this)?.ownedTabOf(run.workspaceId, rowId)
+    if (tab && automationRunPane) {
+      await this.applyLayoutCommand({
+        type: 'setTabProps',
+        workspace: run.workspaceId,
+        tabId: tab.id,
+        automationRunPane
+      })
+    }
   }
 
   /** Rename only client-declared changed panes; resent maps may predate host names. Return remaining edits. */

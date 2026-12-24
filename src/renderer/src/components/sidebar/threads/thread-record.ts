@@ -9,6 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -27,6 +28,8 @@ export type SavedThread = {
   /** When its idle CLI last reopened the session; a resume opens no turn. */
   resumedAt?: number
   protectedFromCompletion?: boolean
+  /** Set on the thread of an automation run: `over` moves it to Done once; then it is `spent`. */
+  automationRun?: 'running' | 'over' | 'spent'
   key: string
   host: ExecutionHostId
   workspace: string
@@ -74,7 +77,11 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
-export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
+export function describe(
+  thread: SidebarThread,
+  reported: string | undefined,
+  automationRuns?: ReadonlySet<string>
+): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
@@ -113,7 +120,11 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
       !entry ||
       ['working', 'blocked', 'waiting'].includes(entry.state)
     ),
-
+    automationRun: automationRuns?.has(chat ?? parsePaneKey(pane)?.leafId ?? '')
+      ? entry?.state === 'done' && !entry.sessionBoundary && !entry.restoredUnconfirmed
+        ? 'over'
+        : 'running'
+      : undefined,
     at: thread.latestTimestamp || tab.createdAt
   }
 }
@@ -121,6 +132,9 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
 export function completionDeadline(row: SavedThread) {
+  if (row.automationRun === 'over' && !row.done && !row.completionAt) {
+    return 0
+  }
   return row.done || row.archived || row.protectedFromCompletion || row.at <= 0
     ? Infinity
     : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
@@ -131,11 +145,29 @@ export function closedDeadline(row: SavedThread) {
   return completionDeadline(row.pendingClose ? row : { ...row, protectedFromCompletion: false })
 }
 
+/** Only a run's own first work counts: a thread that left or reached Done before is a normal one. */
+function automationRunOf(row: SavedThread, prior: SavedThread | undefined) {
+  const run = row.automationRun ?? prior?.automationRun
+  return run && (prior?.completionAt || prior?.automationRun === 'spent') ? 'spent' : run
+}
+
+/** A later conversation in a run's pane is the person's own. */
+export function firstInPane(row: SavedThread, ...saved: ReadonlyMap<string, SavedThread>[]) {
+  return row.automationRun &&
+    saved.some((rows) =>
+      [...rows.values()].some(
+        (other) => other.pane === row.pane && other.automationRun !== 'running'
+      )
+    )
+    ? { ...row, automationRun: 'spent' as const }
+    : row
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, done: true, completionAt: now }
+  return { ...row, done: true, completionAt: Math.max(now, row.at) }
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -213,6 +245,7 @@ export function mergeThread(
   const title = (keepsTitle && prior?.title) || row.title
   const untitled = title === row.title ? row.untitled : prior?.untitled
   const reopenedAt = newTurn ? now : prior?.reopenedAt
+  const automationRun = automationRunOf(row, prior)
   if (
     old &&
     old.at === at &&
@@ -228,6 +261,7 @@ export function mergeThread(
     old.turn === turn &&
     old.reopenedAt === reopenedAt &&
     old.resumedAt === row.resumedAt &&
+    old.automationRun === automationRun &&
     old.protectedFromCompletion === row.protectedFromCompletion
   ) {
     return settleInactive(old, now)
@@ -245,7 +279,8 @@ export function mergeThread(
       done,
       completionAt,
       turn,
-      reopenedAt
+      reopenedAt,
+      automationRun
     },
     now
   )
