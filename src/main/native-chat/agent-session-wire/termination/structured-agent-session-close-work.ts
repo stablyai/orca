@@ -34,7 +34,7 @@ export async function admitClosingStructuredAgentSession(
   host: StructuredAgentSessionConversationLifetimeHost,
   sessionId: string,
   admit: (work: StructuredAgentSessionCloseWork) => boolean,
-  { keepPersonInputAfter, evictedBy }: StructuredAgentSessionHostCloseOptions = {}
+  keepPersonInputAfter?: number
 ): Promise<void> {
   const session = host.sessions.get(sessionId)
   const child = session?.child
@@ -132,17 +132,11 @@ export async function admitClosingStructuredAgentSession(
             record: authority.record,
             child: child && { fence: child.fence }
           }) &&
-          (!authority.replaced ||
-            authority.record.currentFence > authority.replaced.fence ||
-            // Loading a settled chat after restart keeps its replaced fence. For an explicit
-            // close, recheck the released owner after the input read before trusting that fence.
-            (evictedBy === 'bot-chat-close-requested' &&
-              !child &&
+          (!(authority.replaced && authority.record.currentFence <= authority.replaced.fence) ||
+            // A released claim left no owner for the replaced run's fence to stand for.
+            (!child &&
               !authority.replaced.kept &&
-              authority.record.currentFence === authority.replaced.fence &&
               authority.record.ownerObservation.claimStatus === 'released' &&
-              !authority.record.ownerObservation.unreconciled &&
-              authority.record.ownerObservation.handoffStage === null &&
               journalSqlWorkAnswerIsCurrent(journal, capture, authority, answer))) &&
           !(child && session.lastEndedChild && sameProviderChild(child, session.lastEndedChild))
         ) {

@@ -203,39 +203,54 @@ describe('orca bot chats close', () => {
     expect(r.host.hasSession(TASK_CHAT)).toBe(true)
   })
 
-  it('says it cannot tell yet about a chat a crash left without an answer', async () => {
+  it.each([
+    ['unloaded', false],
+    ['loaded', true]
+  ])('says it cannot tell yet about an %s chat a crash left without an answer', async (_, load) => {
     const { r, close, place } = await setup()
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
+    if (load) {
+      await r.host.conversation(TASK_CHAT)
+    }
     expect(await close([TASK_CHAT])).toEqual([
       'Orca cannot tell yet whether it is working. Try again.'
     ])
     expect(place(TASK_CHAT)).toBe('tab')
   })
 
-  it.each([true, false])('closes an idle chat after restart (loaded %s)', async (loaded) => {
+  it.each([
+    ['that left it unloaded', false],
+    ['once it is loaded again', true]
+  ])('closes a settled chat after a restart %s', async (_, load) => {
     const { r, close, place } = await setup()
     await r.host.close(TASK_CHAT, 'evict')
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
-    if (loaded) {
+    if (load) {
       await r.host.conversation(TASK_CHAT)
     }
+    expect(r.host.hasSession(TASK_CHAT)).toBe(load)
     expect(await close([TASK_CHAT])).toEqual(['closed'])
     expect(place(TASK_CHAT)).toBe('closed')
   })
 
-  it('keeps a restarted chat open if its owner record disappears during the input read', async () => {
+  it('leaves a loaded chat open when an owner claims it during the close read', async () => {
     const { r, close, place } = await setup()
     await r.host.close(TASK_CHAT, 'evict')
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
     await r.host.conversation(TASK_CHAT)
-    const reads = r.journal(TASK_CHAT).reads
-    const input = reads.input
-    vi.spyOn(reads, 'input').mockImplementationOnce((request) => {
-      vi.spyOn(r.store, 'getConversation').mockReturnValueOnce(null)
-      return input(request)
+    const { reads } = r.host.collaboratorsForTests().sessions.get(TASK_CHAT)!.journal
+    const readInput = reads.input
+    vi.spyOn(reads, 'input').mockImplementationOnce(async (...args) => {
+      const answer = await readInput(...args)
+      const settled = r.store.getConversation(TASK_CHAT)!
+      vi.spyOn(r.store, 'getConversation').mockReturnValue({
+        ...settled,
+        ownerObservation: { ...settled.ownerObservation, claimStatus: 'live' }
+      })
+      return answer
     })
     expect(await close([TASK_CHAT])).toEqual([
       'Orca cannot tell yet whether it is working. Try again.'

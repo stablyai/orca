@@ -130,7 +130,6 @@ export async function closeBotChatOnRequest(
   } catch {
     return refused('Orca could not read its items. Try again.')
   }
-  // Check unloaded chats without opening them. Loaded chats check the journal during admission.
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return refused(WORKING)
   }
