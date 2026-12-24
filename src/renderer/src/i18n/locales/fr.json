@@ -1805,6 +1805,7 @@
         "chatFrom": "{{chat}} · depuis {{source}}",
         "kept": "Orca · {{chat}} l'a écrasée",
         "owner": "Vous, dans les paramètres",
+        "cli": "Depuis la CLI d’Orca",
         "bot": "Oubli, depuis {{chat}}",
         "undo": "Annuler",
         "tidyUp": "Rangement · Annuler remet MEMORY.md dans son état d’avant le rangement",

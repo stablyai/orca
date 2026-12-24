@@ -1108,6 +1108,7 @@
         "chatFrom": "{{chat}} · 출처: {{source}}",
         "kept": "Orca · {{chat}}에서 덮어씀",
         "owner": "나(설정에서)",
+        "cli": "Orca CLI에서",
         "bot": "{{chat}}에서 잊음",
         "undo": "실행 취소",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
