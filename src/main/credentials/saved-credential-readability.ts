@@ -47,7 +47,7 @@ export async function savedCredentialUnreadable(
   if (kind === 'plaintext') {
     return undefined
   }
-  if (kind !== 'encrypted') {
+  if (kind !== 'encrypted' && kind !== 'os-sealed') {
     return 'unreadable'
   }
   const payload = rest.slice(separator + 1).trim()

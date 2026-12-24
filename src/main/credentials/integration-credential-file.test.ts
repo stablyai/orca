@@ -1,7 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  CredentialProtectionRefusedError,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../shared/secure-storage/credential-protection-requirement'
 import {
   _resetSecretStoreForTests,
   setSecretStore,
@@ -20,6 +25,7 @@ import {
   readStoredCredentialToken,
   writeEncryptedCredential
 } from './integration-credential-file'
+import { TelegramCredentialStore } from '../telegram/telegram-credential-store'
 import { createIntegrationTokenFileCache } from './integration-token-file-cache'
 
 describe('integration-credential-file async secret sealing', () => {
@@ -40,6 +46,7 @@ describe('integration-credential-file async secret sealing', () => {
   })
 
   afterEach(() => {
+    _resetRequireOsBackedCredentialProtectionForTests()
     _resetSecretStoreForTests()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -152,5 +159,99 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(readStoredCredentialToken('Jira', sealed)).rejects.toBeInstanceOf(
       CredentialDecryptionError
     )
+  })
+
+  it('refuses integration saves when required OS-backed protection is unavailable, leaving the file intact; plaintext fallback stays when not required', async () => {
+    const tokenPath = join(dir, 'jira-token.enc')
+    await writeEncryptedCredential('Jira', tokenPath, 'jira_existing_token')
+    const before = readFileSync(tokenPath)
+
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      encryptString: () => {
+        throw new Error('unavailable')
+      },
+      decryptString: () => {
+        throw new Error('unavailable')
+      },
+      describeProtectionGap: () => 'no OS keyring',
+      describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await expect(writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')).rejects.toThrow(
+      'OS-backed protection is required'
+    )
+    await expect(
+      writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')
+    ).rejects.toBeInstanceOf(CredentialProtectionRefusedError)
+    const afterRefusal = readFileSync(tokenPath)
+    expect(afterRefusal.length).toBe(before.length)
+    expect(afterRefusal.equals(before)).toBe(true)
+
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')
+    expect(readFileSync(tokenPath, 'utf8')).toBe('jira_new_token')
+    warnSpy.mockRestore()
+  })
+
+  it('makes one sealing decision at write time: a backend flipping unavailable after the decision never falls back to plaintext', async () => {
+    const tokenPath = join(dir, 'jira-token.enc')
+    await writeEncryptedCredential('Jira', tokenPath, 'jira_existing_token')
+    const before = readFileSync(tokenPath)
+
+    let probes = 0
+    setSecretStore({
+      isEncryptionAvailable: () => {
+        probes += 1
+        return probes === 1
+      },
+      encryptString: () => {
+        throw new Error('secrets_unavailable: keyring went away mid-save')
+      },
+      decryptString: () => {
+        throw new Error('unavailable')
+      },
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')).rejects.toThrow(
+      'keyring went away'
+    )
+    expect(probes).toBe(1)
+    const afterFailure = readFileSync(tokenPath)
+    expect(afterFailure.length).toBe(before.length)
+    expect(afterFailure.equals(before)).toBe(true)
+    expect(warnSpy).not.toHaveBeenCalled()
+    warnSpy.mockRestore()
+  })
+
+  it('never re-seals the other bots weakly when a removal is refused', async () => {
+    const store = new TelegramCredentialStore(join(dir, 'bots.enc'))
+    let trusted = true
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      describeSealing: () =>
+        trusted ? { kind: 'os-keychain' } : { kind: 'none', reason: 'basic_text' },
+      describeProtectionGap: () => null,
+      encryptString: (text) => Buffer.from(`${trusted ? 'keyring' : 'weak'}(${text})`),
+      decryptString: (cipher) => cipher.toString().replace(/^\w+\((.*)\)$/s, '$1')
+    })
+    for (const id of ['100001001', '100002002']) {
+      await store.saveBot({
+        telegramBotId: id,
+        botToken: `${id}:${'a'.repeat(35)}`,
+        botUsername: `bot_${id}`,
+        botId: id
+      })
+    }
+    const saved = readFileSync(join(dir, 'bots.enc'))
+    trusted = false
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await expect(store.deleteBot('100001001')).rejects.toThrow(CredentialProtectionRefusedError)
+    expect(readFileSync(join(dir, 'bots.enc')).equals(saved)).toBe(true)
   })
 })

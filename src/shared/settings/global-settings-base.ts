@@ -154,6 +154,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting & {
+    /** Opt-in: refuse to save integration tokens and provider API keys unless OS-backed sealing is active. Absent means off. */
+    requireOsBackedCredentialProtection?: boolean
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     /** Off by default: prepare context summaries while an agent works where supported. */

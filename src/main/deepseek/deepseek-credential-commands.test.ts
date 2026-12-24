@@ -26,6 +26,16 @@ import {
   saveDeepSeekApiKeyCredential
 } from './deepseek-credential-commands'
 
+function writeEnvelope(kind: string, payload: string): void {
+  const { path } = deepSeekApiKeyEnvelopeFile()
+  mkdirSync(join(homeState.dir, '.orca'), { recursive: true })
+  writeFileSync(
+    path,
+    `orca-deepseek-api-key:v1:${kind}:${Buffer.from(payload, 'utf8').toString('base64')}`,
+    'utf8'
+  )
+}
+
 describe('deepseek-credential-commands', () => {
   beforeEach(() => {
     homeState.dir = mkdtempSync(join(tmpdir(), 'orca-deepseek-cred-'))
@@ -39,7 +49,8 @@ describe('deepseek-credential-commands', () => {
         }
         return text.slice('sealed:'.length)
       },
-      describeProtectionGap: () => null
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
     })
   })
 
@@ -72,5 +83,13 @@ describe('deepseek-credential-commands', () => {
       apiKeyUnreadable: undefined
     })
     expect(await readSavedDeepSeekApiKey()).toBe('sk-local-replacement')
+  })
+
+  it('accepts a decryptable os-sealed key and refuses a foreign one', async () => {
+    writeEnvelope('os-sealed', 'sealed:fixture-key')
+    await expect(assertDeepSeekApiKeyOpensHere()).resolves.toBeUndefined()
+
+    writeEnvelope('os-sealed', 'other-app-seal')
+    await expect(assertDeepSeekApiKeyOpensHere()).rejects.toThrow('saved by another Orca app')
   })
 })

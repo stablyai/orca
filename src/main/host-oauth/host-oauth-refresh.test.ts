@@ -1,3 +1,8 @@
+import {
+  setRequireOsBackedCredentialProtectionResolver,
+  _resetRequireOsBackedCredentialProtectionForTests
+} from '../../shared/secure-storage/credential-protection-requirement'
+import { setSecretStore, _resetSecretStoreForTests } from '../../shared/secure-storage/secret-store'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import {
@@ -12,6 +17,8 @@ const NOW = 1_800_000_000_000
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
 afterEach(() => {
+  _resetRequireOsBackedCredentialProtectionForTests()
+  _resetSecretStoreForTests()
   setMainHttpClient(null)
 })
 
@@ -59,6 +66,20 @@ function setup(options: { rotates: boolean; endedErrors?: string[]; login?: Part
 }
 
 describe('a login refreshed on this host', () => {
+  it('does not send a rotating refresh when saving credentials is refused', async () => {
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      encryptString: () => Buffer.alloc(0),
+      decryptString: () => '',
+      describeProtectionGap: () => null
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const { refresher, deps, forms, saved } = setup({ rotates: true })
+    await expect(refresher.refresh('a', deps)).rejects.toThrow('OS-backed protection is required')
+    expect(forms).toHaveLength(0)
+    expect(saved).toHaveLength(0)
+  })
+
   it('leaves a login that is not due, and shares one refresh between concurrent callers', async () => {
     const fresh = setup({ rotates: true, login: { expiresAt: NOW + 60 * 60_000 } })
     expect(await fresh.refresher.refresh('a', fresh.deps)).toBe('fresh')

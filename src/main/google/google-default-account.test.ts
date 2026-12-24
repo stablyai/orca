@@ -16,6 +16,12 @@ const {
   saveGoogleAccount,
   saveGoogleDefaultAccount
 } = await import('./google-credential-store')
+const {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  setRequireOsBackedCredentialProtectionResolver
+} = await import('../../shared/secure-storage/credential-protection-requirement')
+const { _resetSecretStoreForTests, getSecretStore, hasSecretStore, setSecretStore } =
+  await import('../../shared/secure-storage/secret-store')
 const { resolveGoogleAccount } = await import('./google-api-client')
 
 async function connect(email: string, connectedAt: number): Promise<void> {
@@ -103,6 +109,40 @@ describe('the Google account used without --account', () => {
     // With one account left there is nothing to mix up.
     await removeGoogleAccount('b@acme.com')
     expect(await resolveGoogleAccount(undefined)).toBe('a@acme.com')
+  })
+
+  it('reads remaining accounts when the default-repair write is refused by the requirement', async () => {
+    const previous = hasSecretStore() ? getSecretStore() : null
+    try {
+      // Install the unavailable store before the fixtures so they save as readable plaintext;
+      // the shared sealing store's prefix would make the saved default unparseable here and
+      // the read would shortcut before ever attempting the repair.
+      setSecretStore({
+        isEncryptionAvailable: () => false,
+        describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' }),
+        describeProtectionGap: () => 'no OS keyring',
+        encryptString: (plaintext: string) => Buffer.from(plaintext, 'utf-8'),
+        decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8')
+      })
+      await connect('a@acme.com', 1_000)
+      await connect('b@acme.com', 2_000)
+      await saveGoogleDefaultAccount('b@acme.com')
+      await removeGoogleAccount('b@acme.com')
+      setRequireOsBackedCredentialProtectionResolver(() => true)
+      // The email-only repair is refused, but the remaining account still resolves.
+      await expect(resolveGoogleDefaultAccount()).resolves.toBe('a@acme.com')
+      // An explicit pick is a credential save and stays refused.
+      await expect(saveGoogleDefaultAccount('a@acme.com')).rejects.toThrow(
+        'OS-backed protection is required'
+      )
+    } finally {
+      _resetRequireOsBackedCredentialProtectionForTests()
+      if (previous) {
+        setSecretStore(previous)
+      } else {
+        _resetSecretStoreForTests()
+      }
+    }
   })
 
   it('keeps a default whose account file is damaged instead of promoting another', async () => {

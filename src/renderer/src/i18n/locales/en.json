@@ -10765,6 +10765,11 @@
               "help": "Show OpenCode Go usage in the status bar. Only legacy OpenCode Black accounts need a session cookie.",
               "checking": "Checking…",
               "unavailable": "Status unavailable",
+              "savedSealed": "Saved · OS keychain sealed",
+              "savedPlaintext": "Saved · unencrypted",
+              "savedUnknown": "Saved · protection unknown",
+              "retry": "Retry",
+              "cancel": "Cancel",
               "9447604f08": "OpenCode Go API key"
             }
           },
@@ -11704,6 +11709,8 @@
           "a2b3505c77": "Review file created"
         },
         "PrivacyPane": {
+          "requireOsBackedTitle": "Require OS-backed protection for credentials",
+          "requireOsBackedDescription": "On this desktop, refuse to save these unless an OS keychain can seal them: Linear, Jira, Bitbucket, Google, Telegram and Lark credentials, and DeepSeek, MiniMax, OpenCode Go, Composio and OpenAI-compatible speech API keys. Existing values stay unchanged when a save is refused. Not covered: other secrets, including the ZCode plan key, OpenAI speech key, Antigravity chat key and session cookies, and remote orcad/server hosts.",
           "36e0e2e63b": "environment variable. Unset it and restart to re-enable.",
           "79a0f3c16c": "Telemetry is disabled by the",
           "e3970bbbf5": "Telemetry is disabled because a CI environment variable is set. Unset it and restart.",
@@ -13945,6 +13952,14 @@
         "privacy": {
           "search": {
             "3922051573": "data",
+            "requireOsBackedTitle": "Require OS-backed protection for credentials",
+            "requireOsBackedDescription": "Refuse to save some integration tokens and API keys unless an OS keychain can seal them.",
+            "requireOsBackedKeywordKeychain": "keychain",
+            "requireOsBackedKeywordCredential": "credential",
+            "requireOsBackedKeywordEncryption": "encryption",
+            "requireOsBackedKeywordKeyring": "keyring",
+            "requireOsBackedKeywordToken": "token",
+            "requireOsBackedKeywordApiKey": "api key",
             "e8bc614a18": "disable",
             "d8191ae5ca": "environment variable",
             "94e04427f6": "env",

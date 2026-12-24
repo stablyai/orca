@@ -1,8 +1,9 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { OpenCodeGoCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/opencode-go-credentials-status'
 import {
   clearOpenCodeGoApiKey,
-  hasOpenCodeGoApiKey,
+  getOpenCodeGoApiKeyStatus,
   saveOpenCodeGoApiKey
 } from '../../opencode/accounts/opencode-go-api-key-store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -13,8 +14,15 @@ type CredentialRateLimits = Pick<
   'invalidateOpenCodeGoCredentialState' | 'refresh'
 >
 
-async function getOpenCodeGoCredentialsStatus(): Promise<{ apiKeyConfigured: boolean }> {
-  return { apiKeyConfigured: await hasOpenCodeGoApiKey() }
+async function getOpenCodeGoCredentialsStatus(): Promise<OpenCodeGoCredentialsStatus> {
+  // One locked snapshot: configured, protection, and os-sealed status agree.
+  const status = await getOpenCodeGoApiKeyStatus()
+  return {
+    apiKeyConfigured: status.configured,
+    apiKeyProtection: status.protection,
+    apiKeyOsSealed: status.osSealed,
+    apiKeyCurrentBackendOsSealed: status.currentBackendOsSealed
+  }
 }
 
 function refreshAfterOpenCodeGoCredentialChange(

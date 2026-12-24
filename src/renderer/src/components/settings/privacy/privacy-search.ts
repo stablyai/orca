@@ -5,6 +5,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 export const PRIVACY_SETTING_ANCHORS = {
   overview: 'privacy-overview',
   usageData: 'privacy-usage-data',
+  credentials: 'privacy-credentials',
   diagnostics: 'privacy-diagnostics'
 } as const
 
@@ -45,6 +46,43 @@ export const getPrivacyPaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.privacy.search.27a27b2f63', 'opt out'],
       ['auto.components.settings.privacy.search.ead1deded2', 'share']
     ])
+  },
+  {
+    targetSectionId: PRIVACY_SETTING_ANCHORS.credentials,
+    title: translate(
+      'auto.components.settings.privacy.search.requireOsBackedTitle',
+      'Require OS-backed protection for credentials'
+    ),
+    description: translate(
+      'auto.components.settings.privacy.search.requireOsBackedDescription',
+      'Refuse to save some integration tokens and API keys unless an OS keychain can seal them.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.privacy.search.requireOsBackedKeywordKeychain',
+        'keychain'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.privacy.search.requireOsBackedKeywordCredential',
+        'credential'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.privacy.search.requireOsBackedKeywordEncryption',
+        'encryption'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.privacy.search.requireOsBackedKeywordKeyring',
+        'keyring'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.privacy.search.requireOsBackedKeywordToken',
+        'token'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.privacy.search.requireOsBackedKeywordApiKey',
+        'api key'
+      )
+    ]
   },
   {
     targetSectionId: PRIVACY_SETTING_ANCHORS.diagnostics,

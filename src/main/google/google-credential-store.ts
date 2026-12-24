@@ -17,6 +17,7 @@ import {
   readStoredCredentialToken,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { CredentialProtectionRefusedError } from '../../shared/secure-storage/credential-protection-requirement'
 import { googleAccountWritten } from './google-connect-slot'
 
 const ServiceReadinessSchema = lazyZodSchema(() =>
@@ -213,11 +214,18 @@ export async function readGoogleDefaultAccount(): Promise<GoogleDefaultAccount> 
     const saved = read.value?.email.toLowerCase()
     const picked = emails.find((email) => email.toLowerCase() === saved) ?? emails[0] ?? null
     if (picked && picked.toLowerCase() !== saved) {
-      await writeEncryptedCredential(
-        'Google',
-        defaultAccountPath(),
-        JSON.stringify({ email: picked })
-      )
+      try {
+        await writeEncryptedCredential(
+          'Google',
+          defaultAccountPath(),
+          JSON.stringify({ email: picked })
+        )
+      } catch (error) {
+        // A refused metadata repair must not block reading the accounts that remain.
+        if (!(error instanceof CredentialProtectionRefusedError)) {
+          throw error
+        }
+      }
     }
     return { email: picked }
   })
