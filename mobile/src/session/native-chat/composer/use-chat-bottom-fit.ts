@@ -12,6 +12,7 @@ export type ChatWidthToggle = { expanded: boolean; onToggle: () => void }
  * corners, and offers to keep the chat clear of the column.
  */
 export function useChatBottomFit(keyboardInset: number): {
+  bottomInset: number
   bottomPad: number
   composerFit: { fitScreenCorners: boolean; widthToggle: ChatWidthToggle | null }
   /** Collapsed, the transcript keeps clear of the column; the composer keeps its width. */
@@ -24,6 +25,7 @@ export function useChatBottomFit(keyboardInset: number): {
   const reservedByRow = useSideStripReservedByRow()
   const bottomInset = sideRail ? 0 : insets.bottom
   return {
+    bottomInset,
     bottomPad: keyboardInset > 0 ? keyboardInset + bottomInset : bottomInset,
     composerFit: {
       fitScreenCorners: sideRail && keyboardInset === 0,

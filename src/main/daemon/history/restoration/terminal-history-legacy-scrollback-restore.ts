@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
 import type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
 import { getHistorySessionDirName } from '../storage/history-paths'
@@ -41,6 +42,28 @@ export async function detectColdRestoreFromLegacyScrollback(
     }
   } catch {
     return null
+  }
+}
+
+/** True for a legacy-only session dir whose scrollback.bin holds just an unfinished alternate-screen frame. */
+export async function legacyScrollbackIsAltScreenOnly(
+  basePath: string,
+  sessionId: string
+): Promise<boolean> {
+  const dir = join(basePath, getHistorySessionDirName(sessionId))
+  try {
+    const entries = await readdir(dir)
+    if (entries.some((entry) => entry !== 'meta.json' && entry !== 'scrollback.bin')) {
+      return false
+    }
+    const scrollback = await readTerminalHistoryTextAsync(
+      join(dir, 'scrollback.bin'),
+      TERMINAL_HISTORY_LEGACY_SCROLLBACK_MAX_BYTES
+    )
+    // Any exit may be followed by real output, which callers must not discard.
+    return scrollback.startsWith(ALT_SCREEN_ON) && !scrollback.includes(ALT_SCREEN_OFF)
+  } catch {
+    return false
   }
 }
 

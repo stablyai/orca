@@ -26,6 +26,13 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minHeight: 0
   },
+  liveRegion: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0
+  },
   terminalFrame: {
     flex: 1,
     minHeight: 0,

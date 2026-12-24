@@ -1,5 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { delimiter, isAbsolute, posix, win32 } from 'node:path'
+import { isAbsolute, posix, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -14,6 +14,7 @@ import {
   resolveExecutableCommandAsync
 } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
+import { allowedAgentCommandPlan } from '../../../shared/agent-launch/startup/allowed-agent-command-plan'
 import {
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
@@ -35,6 +36,7 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
@@ -46,10 +48,9 @@ export function resolutionSignal(
   signal?: AbortSignal,
   operation?: StructuredAgentResolutionOperation
 ): AbortSignal | undefined {
-  if (signal && operation?.signal && signal !== operation.signal) {
-    return AbortSignal.any([signal, operation.signal])
-  }
-  return signal ?? operation?.signal
+  return signal && operation?.signal && signal !== operation.signal
+    ? AbortSignal.any([signal, operation.signal])
+    : (signal ?? operation?.signal)
 }
 
 export function assertStructuredAgentResolutionCurrent(
@@ -76,10 +77,7 @@ function resolveOverride(
   settings: CommandSettings | null | undefined,
   options: CommandOptions
 ) {
-  const plan = structuredAgentCommandPlan(
-    settings?.agentCmdOverrides?.[agent] ?? '',
-    options.platform ?? process.platform
-  )
+  const plan = allowedAgentCommandPlan(agent, settings, options.platform)
   const overlay = settings?.agentDefaultEnv?.[agent]
   const command = plan
     ? resolveExecutableCommand(plan.program, {
@@ -108,10 +106,7 @@ async function resolveOverrideAsync(
   settings: CommandSettings | null | undefined,
   options: CommandOptions
 ) {
-  const plan = structuredAgentCommandPlan(
-    settings?.agentCmdOverrides?.[agent] ?? '',
-    options.platform ?? process.platform
-  )
+  const plan = allowedAgentCommandPlan(agent, settings, options.platform)
   if (!plan) {
     return null
   }
@@ -159,10 +154,10 @@ function finalizeOverride(
         )
       : refusal
   }
-  const { program, ...resolved } = invocation
   return {
-    ...resolved,
-    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program)
+    command: invocation.command,
+    prefixArgs: invocation.prefixArgs,
+    configuredProgram: (platform === 'win32' ? win32 : posix).basename(invocation.program)
   }
 }
 
@@ -262,10 +257,11 @@ async function foundNothing<T extends { command: string }>(
     return false
   }
   const env = search.env(resolved)
-  const relative = (env?.PATH ?? env?.Path ?? '')
-    .split(delimiter)
+  const pathApi = process.platform === 'win32' ? win32 : posix
+  const relative = (readWindowsDiscoveryPath(env) ?? env?.PATH ?? env?.Path ?? '')
+    .split(pathApi.delimiter)
     .map((entry) => entry.trim())
-    .filter((entry) => entry && !isAbsolute(entry))
+    .filter((entry) => entry && !pathApi.isAbsolute(entry))
   if (relative.length === 0) {
     return true
   }
@@ -274,7 +270,12 @@ async function foundNothing<T extends { command: string }>(
     (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), signal)) ?? process.cwd()
   assertStructuredAgentResolutionCurrent(operation)
   return waitForPromiseWithSignal(
-    bareCommandAbsentFromSpawnPath(resolved.command, relative.join(delimiter), from, signal),
+    bareCommandAbsentFromSpawnPath(
+      resolved.command,
+      relative.join(pathApi.delimiter),
+      from,
+      signal
+    ),
     signal
   )
 }

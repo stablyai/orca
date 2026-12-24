@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 vi.mock('electron', async (original) => ({
@@ -36,10 +36,23 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import {
+  hasFullTrustWindow,
   registerAppWindow,
   resetAppWindowRegistryForTests,
+  windowOfSender,
   type AppWindowKind
 } from '../../window/app-window-registry'
+import type { SessionSenderResolver } from '../../ipc/session-write-trace'
+
+const resolveTestSender: SessionSenderResolver = (event) => {
+  const s = event?.sender ? windowOfSender(event.sender) : null
+  if (s) {
+    return s.trust === 'full'
+      ? { windowKey: s.windowKey, windowKind: s.kind, webContentsId: s.webContentsId }
+      : null
+  }
+  return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
+}
 import { installDesktopWindowRehydrationLifecycle } from '../../window/ownership/desktop-window-rehydration-lifecycle'
 import { teammateViewHostId } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
@@ -316,7 +329,12 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
+    registerSessionHandlers(
+      store,
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
 
     // 1. Pop out the shared-bot folder workspace into a bot window.
     const claimed = await ownership.claim(
@@ -547,7 +565,12 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
+    registerSessionHandlers(
+      store,
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
 
     barrier.noteOwnershipChanges([
       { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
