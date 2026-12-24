@@ -30891,6 +30891,7 @@
       "scrcpyDownloadFailed": "无法下载 scrcpy 服务器：{{detail}}",
       "scrcpyServerInvalid": "下载的 scrcpy 服务器无效或不完整",
       "simulatorNotResponding": "模拟器已停止响应（simctl {{command}} 超时）。请重新启动模拟器，然后重试",
+      "simulatorChanged": "此工作区已不再使用该模拟器，因此未做任何更改。请在当前模拟器上重试",
       "noAppForUrl": "此设备上没有可以打开该链接的应用",
       "foldersUnsupported": "无法将文件夹添加到设备",
       "uninstallableFile": "无法在此安装 {{extension}} 文件",
@@ -30977,6 +30978,14 @@
       "recent": "最近的链接",
       "clearRecent": "清除",
       "invalid": "请输入不含空格的完整链接，例如 https://example.com 或 myapp://path"
+    },
+    "keyboard": {
+      "menu": "键盘",
+      "failed": "无法更改模拟器的键盘",
+      "sendEscape": "发送 Escape",
+      "toggleSoftware": "切换软件键盘",
+      "simulateHardware": "模拟硬件键盘",
+      "capture": "键盘捕获"
     },
     "frame": {
       "label": "设备边框",

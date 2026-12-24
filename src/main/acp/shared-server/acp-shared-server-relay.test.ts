@@ -431,7 +431,7 @@ describe('acp-shared-server-relay', () => {
     expect(await exists(join(dataDirectory, 'acp-kept-temp'))).toBe(false)
   })
 
-  it('Finding 3A: keeps aborted in-flight spawn fenced in the account gate until exact-close proof', async () => {
+  it('keeps aborted in-flight spawn fenced in the account gate until exact-close proof', async () => {
     const [dataDirectory, home] = await makeDirs('orca-relay-f3a')
     const [spawnReceived, releaseSpawn] = [defer(), defer()]
     const daemon = createFakeRelayDaemon({
@@ -495,7 +495,7 @@ describe('acp-shared-server-relay', () => {
     expect(accountChangeStarted).toBe(true)
   })
 
-  it('Finding 3B & 3C: fences same credential store across login revisions while allowing locally owned draining siblings', async () => {
+  it('fences same credential store across login revisions while allowing locally owned draining siblings', async () => {
     const dataDirectory = await makeTempDir('orca-relay-f3bc-')
     const home = await makeTempDir('orca-relay-f3bc-home-')
     expect(
@@ -548,7 +548,7 @@ describe('acp-shared-server-relay', () => {
     await pool2.closeAll()
   })
 
-  it('Finding 4: protects Antigravity attempt from mixed-provider acting inventory before first attach and during transient reconnect, then releases claim on exit', async () => {
+  it('protects Antigravity attempt from mixed-provider acting inventory before first attach and during transient reconnect, then releases claim on exit', async () => {
     const dataDirectory = await makeTempDir('orca-relay-f4-')
     const home = await makeTempDir('orca-relay-f4-home-')
     const attachReached = Promise.withResolvers<void>()
@@ -605,7 +605,7 @@ describe('acp-shared-server-relay', () => {
     expect(daemon.closeCalls).toContain('r-stale')
   })
 
-  it('Finding 5: uses targeted per-relay close proof (no full daemon list), recovers missed exit events, sweeps 100 and 1,000 attempts in <= D full lists past blocked prefix, and releases gate/account registries', async () => {
+  it('uses targeted per-relay close proof (no full daemon list), recovers missed exit events, sweeps 100 and 1,000 attempts in <= D full lists past blocked prefix, and releases gate/account registries', async () => {
     const dataDirectory = await makeTempDir('orca-relay-f5-')
     const home = await makeTempDir('orca-relay-f5-home-')
 
