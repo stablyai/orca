@@ -1398,6 +1398,7 @@
         "goneDetail": "Richte es über die Werkzeuge des Bots erneut ein.",
         "readyAs": "Als {{label}}. Deine App-Anmeldungen werden von Composio verwaltet.",
         "custody": "Deine App-Anmeldungen werden von Composio verwaltet.",
+        "browseOnComputer": "Durchsuche weitere Apps über die Werkzeuge des Bots in Orca auf deinem Computer.",
         "browse": "Weitere Apps durchsuchen"
       },
       "webhookSetup": {

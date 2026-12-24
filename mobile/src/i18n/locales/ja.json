@@ -1393,6 +1393,7 @@
         "goneDetail": "ボットのツールからもう一度設定してください。",
         "readyAs": "{{label}} として接続しました。アプリのサインイン情報は Composio が保管しています。",
         "custody": "アプリのサインイン情報は Composio が保管しています。",
+        "browseOnComputer": "その他のアプリは、コンピュータの Orca でボットのツールから探してください。",
         "browse": "その他のアプリを見る"
       },
       "webhookSetup": {
