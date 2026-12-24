@@ -46,7 +46,7 @@ export type UseNativeChatComposerKeyDownArgs = {
   dispatchPickerCommand: (item: Extract<NativeChatPickerItem, { kind: 'command' }>) => void
   dismissPicker: (triggerKey: string) => void
   /** Unset while Escape may not stop the turn; the Stop button still does. */
-  interrupt: (() => void) | undefined
+  interrupt: ((repeated?: boolean) => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
   steerHead?: (() => boolean) | undefined
@@ -175,7 +175,7 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         // With no picker open, Esc first drops a reply the message box holds, then interrupts.
         if (!cancelNativeChatReplyFrom(event.target)) {
-          interrupt?.()
+          interrupt?.(event.repeat)
         }
         return
       }
