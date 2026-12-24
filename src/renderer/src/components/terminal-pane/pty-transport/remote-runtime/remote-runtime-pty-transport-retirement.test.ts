@@ -137,6 +137,32 @@ it.each([
   }
 )
 
+it.each(['terminal.create', 'status.get'])(
+  'spends one Reconnect on one %s, so its later retries never wake the host',
+  async (retried) => {
+    const { transport } = await createPane(wsl)
+    onTestFinished(() => transport.destroy?.())
+    const calls: string[] = []
+    // A timeout, not a refusal: the host may still be starting, so the retries go on.
+    bridge.runtimeCall.mockImplementation(async ({ method, wake, background }) => {
+      if (method === 'status.get' && retried !== method) {
+        return { ok: true, result: { capabilities: ['terminal.create-idempotency.v2'] } }
+      }
+      if (method === retried) {
+        calls.push(wake ? 'wake' : background ? 'background' : 'first open')
+      }
+      return { ok: false, error: { code: 'runtime_timeout', message: 'timed out' } }
+    })
+    void transport.connect({ url: '', callbacks: {} })
+    await vi.waitFor(() => expect(calls).toContain('background'), 5_000)
+    calls.length = 0
+
+    transport.retryRecovery?.(true)
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(1), 5_000)
+    expect(calls).toEqual(['wake', 'background'])
+  }
+)
+
 it('still lets a newer open wake the host after the create it replaced fails', async () => {
   const { transport } = await createPane(wsl)
   onTestFinished(() => transport.destroy?.())
