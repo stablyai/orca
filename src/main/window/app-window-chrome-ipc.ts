@@ -6,11 +6,27 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent
 } from 'electron'
+import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 import type { AppMenuItem } from '../../preload/api/window-ui/ui-window-api'
+
+const AppMenuClickSchema = lazyZodSchema(() =>
+  z.object({
+    path: z.array(
+      z.object({
+        index: z.number().int().nonnegative(),
+        label: z.string(),
+        id: z.string().optional()
+      })
+    ),
+    ctrlKey: z.boolean(),
+    shiftKey: z.boolean()
+  })
+)
 
 let installed = false
 let openSettingsHandler: (() => void) | null = null
@@ -36,6 +52,7 @@ function snapshotMenu(menu: Electron.Menu): AppMenuItem[] {
       .map((item: Electron.MenuItem & { getDefaultRoleAccelerator?: () => string | undefined }) => {
         const accelerator = item.accelerator ?? item.getDefaultRoleAccelerator?.()
         return {
+          id: item.id,
           type: item.type,
           label: item.label,
           enabled: item.enabled,
@@ -119,28 +136,26 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     return menu ? snapshotMenu(menu) : []
   })
 
-  // Runs the item as a native click would (roles included). Each step must still carry its expected label,
-  // so a rebuilt menu either still has the same item at that position or the stale selection is dropped.
-  ipcMain.on('menu:activate-app-menu-item', (event, path: unknown) => {
+  // Runs the item as a native click would, roles included. A menu rebuilt meanwhile must still hold the
+  // same item there: ids tell same-titled windows apart, labels the items without one.
+  ipcMain.on('menu:activate-app-menu-item', (event, value: unknown) => {
     const entry = fullSenderWindow(event)
+    const click = AppMenuClickSchema.safeParse(value)
     // macOS keeps the native menu bar; handlers act on the focused window, so only it may activate.
     if (
       !entry ||
+      !click.success ||
       process.platform === 'darwin' ||
-      !Array.isArray(path) ||
       BrowserWindow.getFocusedWindow() !== entry.window
     ) {
       return
     }
+    const { path, ctrlKey, shiftKey } = click.data
     let items = Menu.getApplicationMenu()?.items ?? []
     let item: Electron.MenuItem | undefined
     for (const step of path) {
-      // Indexes count visible items, like the snapshot; labels alone are ambiguous (same-titled windows).
-      item =
-        Array.isArray(step) && Number.isInteger(step[0])
-          ? items.filter((candidate) => candidate.visible)[step[0]]
-          : undefined
-      if (!item || item.label !== step[1]) {
+      item = items.filter((candidate) => candidate.visible)[step.index]
+      if (!item || item.label !== step.label || item.id !== step.id) {
         return
       }
       items = item.submenu?.items ?? []
@@ -148,12 +163,12 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     if (!item || item.submenu || !item.enabled) {
       return
     }
-    // Edit roles target the focused WebContents; keep Paste off embedded guest pages.
-    if (webContents.getFocusedWebContents() !== entry.window.webContents) {
-      entry.window.webContents.focus()
-    }
-    // No renderer-chosen modifiers: they select exceptional variants (prerelease update checks).
-    item.click({ triggeredByAccelerator: false }, entry.window, entry.window.webContents)
+    // The renderer refocused the pane first, so a focused browser page is the target, as in a native menu.
+    item.click(
+      { triggeredByAccelerator: false, ctrlKey, shiftKey },
+      entry.window,
+      webContents.getFocusedWebContents() ?? entry.window.webContents
+    )
   })
 
   ipcMain.on('ui:open-settings', (event) => {

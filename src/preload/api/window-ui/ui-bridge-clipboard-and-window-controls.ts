@@ -3,7 +3,7 @@ import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { AppMenuItem } from './ui-window-api'
+import type { AppMenuClick, AppMenuItem } from './ui-window-api'
 import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
@@ -247,8 +247,8 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.send('window:request-close')
   },
   getAppMenu: (): Promise<AppMenuItem[]> => ipcRenderer.invoke('menu:get-app-menu'),
-  activateAppMenuItem: (path: [number, string][]): void => {
-    ipcRenderer.send('menu:activate-app-menu-item', path)
+  activateAppMenuItem: (click: AppMenuClick): void => {
+    ipcRenderer.send('menu:activate-app-menu-item', click)
   },
   openSettings: (): void => {
     ipcRenderer.send('ui:open-settings')

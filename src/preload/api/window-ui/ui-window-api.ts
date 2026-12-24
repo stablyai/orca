@@ -12,6 +12,7 @@ import type {
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
 
 export type AppMenuItem = {
+  id?: string
   type: string
   label: string
   enabled: boolean
@@ -19,6 +20,12 @@ export type AppMenuItem = {
   accelerator?: string
   submenu?: AppMenuItem[]
 }
+
+/** Where an item was in the snapshot; `index` counts visible items. */
+export type AppMenuStep = { index: number; label: string; id?: string }
+
+/** `path` runs from the top-level menu down to the item; the keys are those held during the click. */
+export type AppMenuClick = { path: AppMenuStep[]; ctrlKey: boolean; shiftKey: boolean }
 
 export type UiWindowApi = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
@@ -106,8 +113,8 @@ export type UiWindowApi = {
   requestClose: () => void
   /** Native application menu for the themed titlebar "⋯" dropdown (Windows/Linux). */
   getAppMenu: () => Promise<AppMenuItem[]>
-  /** [visible index, label] from the top-level menu down to the item; main ignores steps that no longer match. */
-  activateAppMenuItem: (path: [number, string][]) => void
+  /** Main drops a click whose path no longer matches the menu. */
+  activateAppMenuItem: (click: AppMenuClick) => void
   openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
