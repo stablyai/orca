@@ -4,6 +4,7 @@ import {
   type AgentBrowserOfflineState
 } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
+import { toInterceptList } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
 import {
@@ -139,8 +140,6 @@ export function externalChromiumCommandArguments(
       return ['set', 'viewport', text('width'), text('height')]
     case 'browserCookieSet':
       return agentBrowserCookieSetArguments(params)
-    case 'browserInterceptEnable':
-      return ['network', 'route', (params.patterns as string[] | undefined)?.[0] ?? '**/*']
     default:
       return null
   }
@@ -152,6 +151,10 @@ export function normalizeExternalChromiumCommandResult(
   result: unknown
 ): unknown {
   switch (method) {
+    case 'browserInterceptList':
+      return toInterceptList(result)
+    case 'browserInterceptDisable':
+      return { disabled: true }
     case 'browserClick':
       return { clicked: String(params.element) }
     case 'browserScroll':
