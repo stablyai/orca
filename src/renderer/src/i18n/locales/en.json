@@ -24764,7 +24764,9 @@
         "comments": "{{count}} comments",
         "unavailable": "Preview unavailable.",
         "retry": "Retry",
-        "retryKeyHint": "Preview unavailable. Press {{key}} to retry."
+        "retryKeyHint": "Preview unavailable. Press {{key}} to retry.",
+        "bareReferencesStopped": "Orca won't link numbers like #123 anymore",
+        "stopLinkingBareReferences": "Stop showing this preview for numbers like #123"
       },
       "webPeek": {
         "unavailable": "No preview for this page."
@@ -25111,7 +25113,9 @@
       "cardKindHidden": {
         "description": "You can change this anytime in",
         "settingsLink": "Settings > Chat UI > Turn activity",
-        "failed": "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity."
+        "failed": "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity.",
+        "behaviorSettingsLink": "Settings > Chat UI > Behavior",
+        "behaviorFailed": "Couldn't save that. You can turn it off in Settings > Chat UI > Behavior."
       },
       "ciResultLine": {
         "failingLead": "CI failing on",
@@ -26238,7 +26242,12 @@
         "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
         "backgroundCompactionSearchCompact": "compact",
         "backgroundCompactionSearchBackground": "background",
-        "backgroundCompactionSearchContext": "context"
+        "backgroundCompactionSearchContext": "context",
+        "bareGitHubReferencesTitle": "Link #123 to GitHub in chat",
+        "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
+        "bareGitHubReferencesSearchNumber": "issue number",
+        "bareGitHubReferencesSearchAutolink": "autolink",
+        "bareGitHubReferencesSearchPreview": "preview"
       },
       "voice": {
         "dictationLanguage": {
