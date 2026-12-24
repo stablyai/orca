@@ -147,6 +147,7 @@ function worker({ id, title, repo: owner }: Line): Worktree {
     id,
     displayName: title,
     repoId: owner.id,
+    hostId: owner.executionHostId ?? undefined,
     path: `${owner.path}/${id}`,
     branch: id,
     head: 'abc123',
