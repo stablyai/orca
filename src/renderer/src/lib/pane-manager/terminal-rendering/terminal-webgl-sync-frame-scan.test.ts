@@ -251,6 +251,9 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
       frames.push(terminal.buffer.active.getLine(0)?.translateToString(true) ?? '')
     )
     await write('\x1b[?2026hwaking')
+    // xterm paints the rows queued by open() before the frame starts.
+    expect(frames).toEqual([''])
+    frames.length = 0
     presentPaneViewport(pane, true)
     presentPaneViewport(pane, true)
     expect(frames).toEqual([])
