@@ -25,6 +25,7 @@ import { createPdfPageNavigation } from './pdf-page-navigation'
 import { watchUserScrollInput } from './pdf-viewer-session-input'
 import { attachPdfWheelZoom } from './pdf-viewer-wheel-zoom'
 import { handleAnnotationLayerRendered } from './pdf-viewer-session-annotations'
+import { observePdfLinkNavigation } from './pdf-link-navigation'
 
 export function createPdfViewerSession({
   container,
@@ -133,6 +134,8 @@ export function createPdfViewerSession({
     detachInputWatcher?.()
     recorder?.arm()
   }
+
+  observePdfLinkNavigation(linkService, markUserMoved, () => !cancelled)
 
   const ensureInputWatcher = (): void => {
     if (!detachInputWatcher) {

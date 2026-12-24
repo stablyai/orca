@@ -186,11 +186,16 @@ it('cancels a delayed restore when an internal PDF link is activated', async () 
     link.href = '#nameddest=section'
     layer.append(link)
     container.append(layer)
+    link.addEventListener('click', (event) => {
+      event.preventDefault()
+      void viewer.linkService.goToDestination('section')
+    })
     link.dispatchEvent(
       keyboard
         ? new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
         : new Event('pointerdown', { bubbles: true })
     )
+    link.click()
     requests[0].resolve()
     await settle()
     expect(viewer.destinations).toEqual([3])
@@ -212,4 +217,14 @@ it('cancels a waiting citation when Find moves the reader', async () => {
   session.eventBus.dispatch('find', {})
   expect(pending.request.canApply()).toBe(false)
   session.dispose()
+})
+
+it('ignores an old link service after session disposal', async () => {
+  let navigations = 0
+  const { session, viewer } = await setup(20, true, () => {
+    navigations += 1
+  })
+  session.dispose()
+  await viewer.linkService.goToDestination('section')
+  expect(navigations).toBe(0)
 })

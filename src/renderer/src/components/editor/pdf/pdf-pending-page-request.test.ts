@@ -106,30 +106,3 @@ it('invalidates a waiting citation when a later link starts, even if it never op
   expect(cleared).toBe(true)
   expect(pending.request.canApply()).toBe(false)
 })
-
-it('cancels a waiting citation when a PDF internal link is activated', () => {
-  for (const keyboard of [false, true]) {
-    const container = document.createElement('div')
-    const layer = document.createElement('section')
-    layer.className = 'linkAnnotation'
-    layer.setAttribute('data-internal-link', '')
-    const link = document.createElement('a')
-    link.href = '#nameddest=section'
-    layer.append(link)
-    container.append(layer)
-    const original = {
-      fileId: 'file',
-      viewStateId: 'view',
-      page: 14,
-      canApply: beginLinkOpenRequest()
-    }
-    requestPdfPage(original)
-    const pending = createPendingPdfPageRequest(original, container, () => {})
-    link.dispatchEvent(
-      keyboard
-        ? new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
-        : new Event('pointerdown', { bubbles: true })
-    )
-    expect(pending.request.canApply()).toBe(false)
-  }
-})

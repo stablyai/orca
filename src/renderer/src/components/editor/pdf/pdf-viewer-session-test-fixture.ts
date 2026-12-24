@@ -26,6 +26,11 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => ({
   PDFLinkService: class {
     setViewer() {}
     setDocument() {}
+    goToDestination(_destination: string) {
+      return Promise.resolve()
+    }
+    goToPage(_page: number | string) {}
+    executeNamedAction(_action: string) {}
   },
   PDFFindController: class {
     setDocument() {}
@@ -45,7 +50,11 @@ const boundaries = vi.hoisted(() => {
     currentPageNumber = 1
     destinations: number[] = []
     views = new Map<number, PageView>()
-    constructor() {
+    linkService: { goToDestination: (destination: string) => Promise<void> }
+    constructor(options: {
+      linkService: { goToDestination: (destination: string) => Promise<void> }
+    }) {
+      this.linkService = options.linkService
       viewers.push(this)
     }
     setDocument(doc: pdfjs.PDFDocumentProxy | null) {

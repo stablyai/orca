@@ -3,16 +3,10 @@ const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown
 export function watchUserScrollInput(container: HTMLElement, onInput: () => void): () => void {
   const handle = (event: Event): void => {
     const target = event.target
-    const link =
-      target instanceof Element && target.closest('.linkAnnotation[data-internal-link] a')
-    if (event.type === 'pointerdown' && event.target !== container && !link) {
+    if (event.type === 'pointerdown' && event.target !== container) {
       return
     }
     if (event instanceof KeyboardEvent) {
-      if (event.key === 'Enter' && link) {
-        onInput()
-        return
-      }
       if (
         target instanceof HTMLElement &&
         (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
