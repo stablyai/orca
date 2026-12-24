@@ -422,7 +422,8 @@
     "workspaceDelete": {
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
-    }
+    },
+    "workspaceChangeNotSaved": "Couldn't save the change. Try again."
   },
   "app": {
     "saving": {
@@ -3958,7 +3959,8 @@
           "pendingRemovalRefused": "The server kept a project you removed while it was offline",
           "removeProjectHostUnreachable": "Its server can’t be reached. Remove it from this desktop now, and Orca removes it from the server when it reconnects.",
           "removeProjectLocallyNow": "Remove from this desktop now",
-          "removeProjectHostDisconnected": "Its server is disconnected. Remove it from this desktop now, and Orca removes it from the server when you reconnect."
+          "removeProjectHostDisconnected": "Its server is disconnected. Remove it from this desktop now, and Orca removes it from the server when you reconnect.",
+          "actionNotLoaded": "Try again. If that fails, restart Orca."
         },
         "settings": {
           "e12dab333b": "Failed to switch servers"
@@ -28805,6 +28807,9 @@
         "keyring": "API key saved by Vibe in the system keyring",
         "oidc": "Vibe browser sign-in"
       }
+    },
+    "switchSessions": {
+      "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
     }
   },
   "fileSearch": {
@@ -36435,5 +36440,8 @@
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"
+  },
+  "links": {
+    "openRequestFailed": "Orca couldn't open that. Try again."
   }
 }
