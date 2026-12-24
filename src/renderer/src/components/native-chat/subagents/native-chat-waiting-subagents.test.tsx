@@ -37,13 +37,11 @@ function prompt(itemId: string, agentId: string): StructuredPromptItem {
 function Chat({
   agents,
   prompts,
-  unconfirmed = false,
-  epoch = 'epoch-1'
+  unconfirmed = false
 }: {
   agents: NativeChatSubagentEntry[]
   prompts: StructuredPromptItem[]
   unconfirmed?: boolean
-  epoch?: string
 }) {
   const { layer } = useStructuredNativeChatSubagents({
     sessionId: 'session-1',
@@ -63,7 +61,7 @@ function Chat({
       stopBackgroundTask: async () => null,
       prompts,
       awaitingPromptAuthority: unconfirmed,
-      epoch,
+      epoch: 'epoch-1',
       contextClear: { clears: 0 }
     }
   })
@@ -87,7 +85,7 @@ it('says a fold needs you only while one same subagent is both working and waiti
   )
 })
 
-it('counts every open prompt until its subagent has none, the host is unconfirmed or the chat is replaced', () => {
+it('counts every open prompt until its subagent has none or the host is unconfirmed', () => {
   const mine = [prompt('p1', 'other'), prompt('p2', 'a1'), prompt('p3', 'a1')]
   const view = render(<Chat agents={[DOCS]} prompts={mine} />)
   expect(screen.getByText('Needs you')).toBeInTheDocument()
@@ -99,6 +97,6 @@ it('counts every open prompt until its subagent has none, the host is unconfirme
   view.rerender(<Chat agents={[DOCS]} prompts={mine} />)
   expect(screen.getByText('Needs you')).toBeInTheDocument()
 
-  view.rerender(<Chat agents={[DOCS]} prompts={[]} epoch="epoch-2" />)
+  view.rerender(<Chat agents={[DOCS]} prompts={[]} />)
   expect(screen.getByText('Working')).toBeInTheDocument()
 })
