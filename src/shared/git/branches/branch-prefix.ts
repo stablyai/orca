@@ -57,7 +57,8 @@ export function getBranchPrefixIssue(
     normalized.includes('..') ||
     normalized.includes('@{') ||
     normalized.startsWith('-') ||
-    ((hostPlatform === 'win32' || hostPlatform === null) && normalized.endsWith('.')) ||
+    ((hostPlatform === 'win32' || hostPlatform === null) &&
+      normalized.split('/').some((seg) => seg.endsWith('.'))) ||
     normalized.split('/').some((seg) => seg.startsWith('.') || seg.endsWith('.lock'))
   ) {
     return 'invalid-characters'
