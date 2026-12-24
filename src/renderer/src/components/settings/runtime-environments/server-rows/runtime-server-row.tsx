@@ -21,9 +21,11 @@ import {
   isRemoteServerUpdateInFlight
 } from './runtime-server-row-presentation'
 import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
+import { RuntimeServerAddresses } from './runtime-server-addresses'
 import { RuntimeServerRowDetails } from './runtime-server-row-details'
 import { RuntimeServerRowMenuItems } from './runtime-server-row-menu'
 import { useRuntimeServerRowState } from './runtime-server-row-state'
+import { useServerAddresses } from './use-server-addresses'
 import {
   ServerListRow,
   ServerRowDetailsToggle,
@@ -123,6 +125,7 @@ export function RuntimeServerRow({
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const row = useRuntimeServerRowState(environment, details)
+  const addresses = useServerAddresses(environment)
   const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
@@ -176,7 +179,9 @@ export function RuntimeServerRow({
     environment.endpoints[0]?.endpoint ??
     null
   const sshRoute = getRuntimeServerRoute(environment, sshTargets, t)
-  const address = formatRuntimeEndpointAddress(endpoint ?? undefined)
+  const address =
+    addresses?.addresses.find(({ id }) => id === addresses.activeId)?.host ??
+    formatRuntimeEndpointAddress(endpoint ?? undefined)
   const problemLine = getRuntimeServerProblemLine(
     {
       environment,
@@ -294,6 +299,7 @@ export function RuntimeServerRow({
             unreachable={row.probeFailed}
           >
             {managed ? <ManagedServerDetailLines lifecycle={managed} /> : null}
+            {addresses ? <RuntimeServerAddresses server={addresses} /> : null}
           </RuntimeServerRowDetails>
         ) : null}
       </>

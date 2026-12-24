@@ -1,5 +1,6 @@
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
+import { resolveDialEndpoint } from '../pairing/remote-runtime-dial-endpoint'
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
 import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
@@ -36,7 +37,8 @@ export function openRemoteRuntimeWebSocket(
   // Override for connect-bound tests without waiting the production timeout.
   connectTimeoutMs?: number
 ): { ok: true; socket: RemoteRuntimeWebSocket } | { ok: false; error: RemoteRuntimeClientError } {
-  const opened = createSocket(connection, connectTimeoutMs)
+  const dialedEndpoint = resolveDialEndpoint(connection)
+  const opened = createSocket(connection, dialedEndpoint, connectTimeoutMs)
   if (!opened.ok) {
     return opened
   }
@@ -50,7 +52,7 @@ export function openRemoteRuntimeWebSocket(
   const onError = (error: Error): void => {
     callbacks.onError(
       ws,
-      remoteRuntimeUnavailableError(remoteRuntimeConnectFailureMessage(error, connection.endpoint))
+      remoteRuntimeUnavailableError(remoteRuntimeConnectFailureMessage(error, dialedEndpoint))
     )
   }
   const onClose = (code: number, reason: Buffer): void => callbacks.onClose(ws, code, reason)
@@ -89,6 +91,7 @@ function ignoreLateSocketError(): void {}
 
 function createSocket(
   connection: PairedRuntimeConnection,
+  dialedEndpoint: string,
   connectTimeoutMs?: number
 ):
   | { ok: true; ws: WebSocket; handshake: PairedE2EEClientHandshake }
@@ -115,7 +118,7 @@ function createSocket(
       ok: true,
       // Why: no runtime frame exceeds this, so a larger one is a broken peer, not a payload to buffer.
       ws: new WebSocket(
-        connection.endpoint,
+        dialedEndpoint,
         remoteRuntimeConnectOptions(
           { maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES },
           connectTimeoutMs

@@ -57,6 +57,7 @@ export async function resolveSubscriptionEnvironment(
 export type RetainedRemoteRuntimeSubscription = RemoteRuntimeTransportSubscription & {
   setupController: AbortController
   environmentId: string
+  method: string
   ownerWebContentsId: number
   disposeRendererLifetime: () => void
   notifyClosed: () => void

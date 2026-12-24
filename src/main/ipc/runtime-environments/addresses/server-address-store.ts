@@ -1,0 +1,98 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import * as z from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import {
+  getPreferredPairedRuntimeConnection,
+  type KnownRuntimeEnvironment
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  MAX_SERVER_ADDRESSES,
+  PAIRED_ADDRESS_ID
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
+import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { writeFileDurable } from '../../../filesystem/durable-file-write'
+
+// Its own file: shipped builds drop fields they don't know when they rewrite the server records.
+const ADDRESSES_FILE = 'orca-environment-addresses.json'
+
+const SavedServerAddressesSchema = lazyZodSchema(() =>
+  z
+    .object({
+      /** The server these belong to; one paired again as another server starts over. */
+      hostPublicKeyB64: z.string().min(1),
+      /** Best first. The paired address stays in the server record, so its entry has no endpoint. */
+      addresses: z
+        .array(z.object({ id: z.string().min(1), endpoint: z.string().min(1).optional() }))
+        .max(MAX_SERVER_ADDRESSES),
+      pinnedId: z.string().nullable()
+    })
+    .refine(({ addresses, pinnedId }) => {
+      const ids = new Set(addresses.map(({ id }) => id))
+      return (
+        ids.size === addresses.length &&
+        ids.has(PAIRED_ADDRESS_ID) &&
+        (pinnedId === null || ids.has(pinnedId)) &&
+        addresses.every(({ id, endpoint }) => (id === PAIRED_ADDRESS_ID) === !endpoint)
+      )
+    })
+)
+
+const AddressesFileSchema = lazyZodSchema(() =>
+  z.object({ version: z.literal(1), servers: z.record(z.string(), z.unknown()) })
+)
+
+export type SavedServerAddresses = z.infer<typeof SavedServerAddressesSchema>
+
+/** A server nobody has given another address. */
+export function onlyPairedAddress(environment: KnownRuntimeEnvironment): SavedServerAddresses {
+  return {
+    hostPublicKeyB64: getPreferredPairedRuntimeConnection(environment).hostPublicKeyB64,
+    addresses: [{ id: PAIRED_ADDRESS_ID }],
+    pinnedId: null
+  }
+}
+
+/** An unreadable file or entry only loses extra addresses; the server keeps its paired one. */
+export async function readServerAddresses(
+  userDataPath: string
+): Promise<Map<string, SavedServerAddresses>> {
+  const saved = new Map<string, SavedServerAddresses>()
+  let servers: Record<string, unknown>
+  try {
+    const text = await readFile(join(userDataPath, ADDRESSES_FILE), 'utf8')
+    servers = AddressesFileSchema.parse(JSON.parse(text)).servers
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      console.warn('[runtime-environments] saved server addresses are unreadable:', error)
+    }
+    return saved
+  }
+  for (const [environmentId, value] of Object.entries(servers)) {
+    const entry = SavedServerAddressesSchema.safeParse(value)
+    if (entry.success) {
+      saved.set(environmentId, entry.data)
+    }
+  }
+  return saved
+}
+
+/** Saves one server's addresses, and drops those of servers no longer saved. */
+export async function saveServerAddresses(
+  userDataPath: string,
+  environmentId: string,
+  addresses: SavedServerAddresses
+): Promise<void> {
+  const environments = new Set((await listEnvironments(userDataPath)).map(({ id }) => id))
+  const saved = await readServerAddresses(userDataPath)
+  saved.set(environmentId, addresses)
+  const servers = Object.fromEntries([...saved].filter(([id]) => environments.has(id)))
+  const path = join(userDataPath, ADDRESSES_FILE)
+  // An address can carry a proxy's secret path.
+  await writeFileDurable(
+    `${path}.${process.pid}.tmp`,
+    path,
+    JSON.stringify({ version: 1, servers }, null, 2),
+    0o600
+  )
+}

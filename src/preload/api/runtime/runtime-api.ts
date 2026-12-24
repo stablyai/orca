@@ -28,6 +28,11 @@ import type {
   BrowserClientHostViewer,
   BrowserClientHostViewerChangedEvent
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
+import type {
+  RuntimeEnvironmentAddressChange,
+  RuntimeEnvironmentAddressChangeResult,
+  RuntimeEnvironmentAddresses
+} from '../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { WslOrcadAccountNotAppliedEvent } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 
@@ -169,6 +174,13 @@ export type RuntimeApi = {
     onBrowserClientHostLost?: (callback: (event: BrowserClientHostLostEvent) => void) => () => void
     // Resume/online events advance only pending shared-control reconnect timers.
     retryConnectionsNow?: () => Promise<void>
+    // Absent in the web client, which only reaches the server it was opened from.
+    getAddresses?: (args: { selector: string }) => Promise<RuntimeEnvironmentAddresses | null>
+    changeAddresses?: (args: {
+      selector: string
+      change: RuntimeEnvironmentAddressChange
+    }) => Promise<RuntimeEnvironmentAddressChangeResult>
+    onAddressesChanged?: (callback: (addresses: RuntimeEnvironmentAddresses) => void) => () => void
     call: (args: {
       selector: string
       method: string

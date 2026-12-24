@@ -2,6 +2,7 @@ import WebSocket from 'ws'
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
+import { resolveDialEndpoint } from '../pairing/remote-runtime-dial-endpoint'
 import {
   formatRemoteRuntimeCloseMessage,
   ignoreSettledRemoteRuntimeSocketError
@@ -206,8 +207,9 @@ export function dialRemoteRuntimeSubscription<TResult>({
       },
       options?.connectTimeoutMs
     )
+    const dialedEndpoint = resolveDialEndpoint(connection)
     try {
-      ws = new WebSocket(connection.endpoint, connectOptions)
+      ws = new WebSocket(dialedEndpoint, connectOptions)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       fail(new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`))
@@ -222,7 +224,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
       fail(
         new RemoteRuntimeClientError(
           'remote_runtime_unavailable',
-          remoteRuntimeConnectFailureMessage(error, connection.endpoint)
+          remoteRuntimeConnectFailureMessage(error, dialedEndpoint)
         )
       )
     }

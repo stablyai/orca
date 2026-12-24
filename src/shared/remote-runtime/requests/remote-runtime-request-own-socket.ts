@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
+import { resolveDialEndpoint } from '../pairing/remote-runtime-dial-endpoint'
 import type { RuntimeCapability } from '../protocol/protocol-version'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import {
@@ -235,7 +236,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         }
         try {
           ws = new WebSocket(
-            connection.endpoint,
+            resolveDialEndpoint(connection),
             remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
           )
         } catch (error) {
@@ -274,7 +275,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         finishError(
           new RemoteRuntimeClientError(
             'remote_runtime_unavailable',
-            remoteRuntimeConnectFailureMessage(error, connection.endpoint),
+            remoteRuntimeConnectFailureMessage(error, ws?.url ?? connection.endpoint),
             { pairingStage: router.pairingStage }
           )
         )

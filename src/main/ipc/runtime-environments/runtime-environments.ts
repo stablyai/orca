@@ -55,6 +55,9 @@ import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
+import { closeRetainedSubscriptions } from './subscriptions/runtime-environment-subscription-close'
+import { reloadServerAddresses, startServerAddresses } from './addresses/server-addresses'
+import { registerServerAddressHandlers } from './addresses/server-address-handlers'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
 const getUserDataPath = getRuntimeEnvironmentRegistryRoot
@@ -68,29 +71,11 @@ function closeSubscriptionsForEnvironment(environmentId: string): void {
   closeEstablishedSubscriptionsForEnvironment(environmentId)
 }
 
-function closeEstablishedSubscriptionsForEnvironment(environmentId: string): number {
-  let closed = 0
-  // Removed runtimes must release terminal/browser sockets before renderer teardown.
-  for (const [subscriptionId, subscription] of remoteRuntimeSubscriptions) {
-    if (subscription.environmentId !== environmentId) {
-      continue
-    }
-    closed += 1
-    remoteRuntimeSubscriptions.delete(subscriptionId)
-    // Isolate close and notification failures so neither strands this environment's sibling subscriptions.
-    try {
-      subscription.close()
-    } catch (error) {
-      console.warn('[runtime-environments] subscription close failed during retirement:', error)
-    }
-    try {
-      // Shared-control logical close does not call back.
-      subscription.notifyClosed()
-    } catch (error) {
-      console.warn('[runtime-environments] subscription close notice failed:', error)
-    }
-  }
-  return closed
+function closeEstablishedSubscriptionsForEnvironment(
+  environmentId: string,
+  method?: string
+): number {
+  return closeRetainedSubscriptions(remoteRuntimeSubscriptions, environmentId, method)
 }
 // A retired generation's frames are discarded (runtime-environment-subscription-handlers.ts), so its
 // streams must close and tell their renderers, which resubscribe from where they left off. Streams
@@ -238,6 +223,7 @@ export async function startSavedRuntimeEnvironments(
     }
     reconciler.request()
     try {
+      await reloadServerAddresses()
       // CLI and recipe removals skip the Settings path; drop their session partitions here too.
       await retireStateOfRemovedEnvironments(store)
       if (!isCurrent()) {
@@ -255,6 +241,16 @@ export async function startSavedRuntimeEnvironments(
     }
   })
   await launchReady
+  if (!isCurrent()) {
+    return
+  }
+  // Before any dial, so a server pinned to another address never tries the paired one.
+  await startServerAddresses({
+    userDataPath: getUserDataPath(),
+    // A window reopens a closed terminal stream where it left off.
+    reopenTerminalStreams: (environmentId) =>
+      void closeEstablishedSubscriptionsForEnvironment(environmentId, 'terminal.multiplex')
+  })
   if (!isCurrent()) {
     return
   }
@@ -292,6 +288,7 @@ export async function registerRuntimeEnvironmentHandlers(
     getUserDataPath,
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
+  registerServerAddressHandlers()
   registerRuntimeEnvironmentPortForwardHandlers({
     getUserDataPath,
     store,

@@ -248,6 +248,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
         setupController,
         requestId: subscription.requestId,
         environmentId: environment.id,
+        method: args.method,
         ownerWebContentsId,
         disposeRendererLifetime,
         notifyClosed,

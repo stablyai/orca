@@ -128,11 +128,12 @@ export class RemoteRuntimeSharedControlConnection {
   }
   getDiagnostics = (): SharedControlTypes.RemoteRuntimeSharedConnectionDiagnostics =>
     this.diagnostics.get()
-  reconnectNow(): void {
-    refreshRemoteRuntimeSharedControl({
+  /** `replaceReady` also leaves a working socket, for a caller that changed where it dials. */
+  reconnectNow(options: { replaceReady?: true } = {}): void {
+    refreshRemoteRuntimeSharedControl(options, {
       intentionallyClosed: this.intentionallyClosed,
       ready: this.isReady(),
-      close: (error) => this.closeSocket(error, { preserveReadyWaitersAndPendingRequests: true }),
+      close: (error, closeOptions) => this.closeSocket(error, closeOptions),
       open: () => this.open()
     })
   }

@@ -63,6 +63,7 @@ export function openTeammateViewSubscription(
     requestId,
     setupController: new AbortController(),
     environmentId: args.selector,
+    method: args.method,
     ownerWebContentsId: document.hostId,
     disposeRendererLifetime: () => lifetime.dispose(),
     notifyClosed: () => {

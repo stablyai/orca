@@ -17074,6 +17074,24 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "serverAddresses": {
+          "invalid": "Enter an address like 192.168.1.20:6768 or wss://orca.example.com.",
+          "duplicate": "This server already has that address.",
+          "tooMany": "Remove an address before adding another.",
+          "differentServer": "A different Orca server answers there, so it wasn’t added.",
+          "unreachable": "Orca couldn’t reach this server there, so it wasn’t added.",
+          "connectOver": "Connect over",
+          "automatic": "Automatic",
+          "current": "Current",
+          "moveUp": "Move {{host}} up",
+          "moveDown": "Move {{host}} down",
+          "remove": "Remove {{host}}",
+          "addLabel": "Add another address",
+          "add": "Add",
+          "automaticHelp": "Automatic uses the highest address in the list that answers, and switches when that changes.",
+          "pinnedHelp": "Only the chosen address is used, even when it doesn’t answer.",
+          "addHelp": "Orca can switch between addresses, such as a local one at home and a public one elsewhere."
         }
       },
       "right": {
