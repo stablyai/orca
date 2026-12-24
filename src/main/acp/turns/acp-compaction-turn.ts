@@ -17,13 +17,14 @@ import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-d
 import {
   acpProviderFailed,
   acpStopReasonFailed,
-  mergeAcpTurnFailureEvidence,
-  type AcpTurnFailureEvidence,
   type AcpTurnFailureReport
 } from './acp-turn-failure-evidence'
 import type { AcpTurnFailures } from '../timeline/acp-turn-failures'
-import { AcpAgentError } from '../transport/acp-errors'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import {
+  mergeCompactionFailure,
+  recordCompactionFailure,
+  type AcpCompactionFailures
+} from './acp-compaction-failures'
 import { acpUsedEstimate } from '../timeline/acp-context-usage'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 
@@ -31,18 +32,16 @@ export function acpCompactPrompt(instructions?: string, command?: string): Conte
   return [{ type: 'text', text: agentSessionCompactCommandText(instructions, command) }]
 }
 
-export type AcpCompaction = {
+export type AcpCompaction = AcpCompactionFailures & {
   reply: string
-  failure?: AcpTurnFailureEvidence
   startedId?: string
   completedId?: string
   cancelledIds?: Set<string>
-  statusOnly429?: true
-  onRejection?: AcpTurnFailureEvidence
   // null means the notice preceded the first completion.
   completionAtNotice?: string | null
   messageOrder?: Map<string, number>
   completedThrough?: number
+  continuedReply?: true
   noticeOrder?: number
   /** The agent restated context usage during the compaction. */
   usageReported?: true
@@ -53,16 +52,6 @@ export type AcpCompactionFrame = {
   failure?: AcpTurnFailureReport
   end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
   usage?: AgentSessionContextUsage
-}
-
-/** Older OMP sends the 429 status on the RPC and the provider's words in a reply. */
-export function isAcpStatusOnly429(error: Error): boolean {
-  return (
-    error instanceof AcpAgentError &&
-    error.message.endsWith('Provider request failed') &&
-    isRecord(error.data) &&
-    error.data.httpStatus === 429
-  )
 }
 
 /** A late chunk can continue its original reply, but cannot quote a newer diagnostic. */
@@ -91,6 +80,16 @@ export function consumeEarlierCompactionChunk(
     messages.set(id, order)
   }
   if (order < (compaction.completedThrough ?? 0)) {
+    // A later start can invalidate the completion. Remember visible output without retaining replays.
+    if (
+      !compaction.continuedReply &&
+      dialect.compactCommandIsOptional &&
+      update.sessionUpdate === 'agent_message_chunk' &&
+      update.content.type === 'text' &&
+      update.content.text.trim()
+    ) {
+      compaction.continuedReply = true
+    }
     return true
   }
   if (order < (compaction.noticeOrder ?? 0)) {
@@ -100,34 +99,6 @@ export function consumeEarlierCompactionChunk(
     compaction.noticeOrder = order
   }
   return false
-}
-
-/** The status-only 429 path sees the same later reports, in the same order. */
-function recordCompactionFailure(compaction: AcpCompaction, report: AcpTurnFailureReport): void {
-  if (compaction.onRejection && !compaction.statusOnly429) {
-    compaction.onRejection = mergeAcpTurnFailureEvidence(compaction.onRejection, report)
-  }
-  compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, report)
-}
-
-/** A later start can prove the first completion belonged to a different command. */
-export function prependAcpCompactionFailure(
-  compaction: AcpCompaction,
-  first?: AcpTurnFailureReport | AcpTurnFailureEvidence
-): void {
-  if (!first) {
-    return
-  }
-  const later = compaction.failure
-  const earlier = 'text' in first ? first : mergeAcpTurnFailureEvidence(undefined, first)
-  compaction.failure = later
-    ? mergeAcpTurnFailureEvidence(earlier, {
-        ...later,
-        stopReason: later.usageLimited ? 'rate_limit' : 'error',
-        failureDetail: later.text,
-        failureFrame: later.frame
-      })
-    : earlier
 }
 
 /** Returns true when the update belongs to the compaction. */
@@ -259,10 +230,7 @@ export function acpCompactionEnd(
   const failed = acpStopReasonFailed(stopReason)
   if (failed) {
     // After a matched cancellation only the RPC itself can establish a provider failure.
-    compaction.failure = mergeAcpTurnFailureEvidence(
-      cancelled ? undefined : compaction.failure,
-      input
-    )
+    compaction.failure = mergeCompactionFailure(cancelled ? undefined : compaction.failure, input)
   }
   // A provider can report a failure in-band and still acknowledge the command normally.
   if (
@@ -287,7 +255,8 @@ export function acpCompactionEnd(
   const unconfirmed =
     endedNormally &&
     !completed &&
-    ((input.dialect.compactCommandIsOptional && compaction.reply !== '') ||
+    ((input.dialect.compactCommandIsOptional &&
+      (compaction.reply !== '' || compaction.continuedReply)) ||
       (compaction.completionAtNotice !== undefined && !tokens))
   const verdict = structuredCompactionOutcome({
     compacted: endedNormally && !unconfirmed,

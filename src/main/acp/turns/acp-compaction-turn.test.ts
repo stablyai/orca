@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { AcpAgentError } from '../transport/acp-errors'
 
@@ -41,14 +42,34 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
     content: { type: 'text', text: 'Retry later.' }
   }
   expect(finish([start, completed, warning, prose])[0]).toMatchObject(unconfirmed)
-  expect(finish([warning, completed, { ...start, compactionId: 'new' }])).toMatchObject(refusal)
   expect(finish([start, warning, completed, warning]).at(-1)).toMatchObject(success)
   const next = { ...warning, messageId: 'step-6' }
   const replay = { ...prose, messageId: warning.messageId }
+  const newStart = { ...start, compactionId: 'new' }
+  const thought = { ...replay, sessionUpdate: 'agent_thought_chunk' }
+  expect(finish([start, thought, completed, replay, newStart])[0]).toMatchObject(unconfirmed)
+  const later = {
+    ...next,
+    content: { type: 'text', text: warning.content.text.replace('30s', '60s') }
+  }
+  expect(finish([warning, later, completed, newStart])[0]).toMatchObject({
+    body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 60_002 } } }
+  })
   expect(finish([replay, next, replay])).toMatchObject(refusal)
   expect(
     finish([start, warning, prose, completed, next, replay, warning, completed])
   ).toMatchObject(refusal)
+
+  const denied = {
+    ...warning,
+    content: {
+      type: 'text',
+      text: "\n⚠ agent executor error: Error 403, Message: Permission 'aiplatform.endpoints.predict' denied, Status: PERMISSION_DENIED\n"
+    }
+  }
+  expect(finish([denied])[0]).toMatchObject({
+    body: { providerFrame: { kind: 'antigravity-prediction-permission-denied' } }
+  })
 
   const stopped = [start, warning, cancelled, stale]
   const cancellation = [{ type: 'turn.end', outcome: 'cancellation' }]
@@ -57,4 +78,26 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
   expect(finish(stopped, new AcpAgentError(-32603, 'admitted_turn_failed'))).toMatchObject(
     cancellation
   )
+})
+
+it('replaces a resetting quota with a later OMP billing refusal on a status-only 429', () => {
+  const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OMP_ACP_DIALECT })
+  lane.openPrompt('c', 1, 'compact:1')
+  const billing =
+    '429 OpenAI: insufficient_quota, please add or update your payment method to continue'
+  for (const [messageId, text] of [
+    ['m1', '429 ChatGPT: usage limit reached retry-after-ms=30000'],
+    ['m2', billing]
+  ]) {
+    const update = {
+      sessionUpdate: 'agent_message_chunk',
+      messageId,
+      content: { type: 'text', text }
+    }
+    lane.notification('session/update', { sessionId: 's', update }, 2)
+  }
+  const error = new AcpAgentError(-32603, 'Provider request failed', { httpStatus: 429 })
+  expect(lane.promptFailed('c', error, 3)[0]).toMatchObject({
+    body: { failure: { kind: 'compactionFailed', detail: { text: billing } } }
+  })
 })
