@@ -114,8 +114,21 @@ describe('rich markdown round trip', () => {
         'Toggle',
         'Switch'
       )
-    ).toBe(
-      '<details class="orca-details">\n<summary>Switch ![i](x.png)</summary>\n\nBody\n\n</details>'
+    ).toBe('<details>\n<summary>Switch ![i](x.png)</summary>\n\nBody\n\n</details>')
+  })
+
+  it('writes the Orca class on a toggle only when its source has it', () => {
+    const toggle = (tag: string, body: string): string =>
+      `${tag}\n<summary>Logs</summary>\n\n${body}\n\n</details>`
+    const styled = '<details class="orca-details" data-orca-toggle="heading-2" open>'
+    const source = toggle(
+      '<details>',
+      `${toggle(styled, 'Body')}\n\n${toggle('<details open>', 'More')}`
+    )
+
+    expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
+    expect(markdownAfterTextReplace(source, 'Body', 'Edited')).toBe(
+      source.replace('Body', 'Edited')
     )
   })
 
@@ -610,6 +623,33 @@ describe('rich markdown table cell pipes', () => {
     const once = roundTripMarkdown(table('x \\| y'))
     expect(once.split('\n').at(-1)).toBe('| x   | x \\| y |')
     expect(roundTripMarkdown(once)).toBe(once)
+  })
+})
+
+describe('rich markdown merged table cells', () => {
+  it('keeps every value under its heading', () => {
+    const editor = createTestEditor('x')
+    try {
+      editor.commands.setContent(
+        `<table>
+          <tr><th rowspan="2">Region</th><th colspan="3">Sales</th></tr>
+          <tr><th>2023</th><th colspan="2">2024</th></tr>
+          <tr><td colspan="2">Total</td><td colspan="2">32</td></tr>
+        </table>`
+      )
+      expect(editor.getMarkdown()).toBe(
+        [
+          '',
+          '| Region | Sales |      |',
+          '| ------ | ----- | ---- |',
+          '|        | 2023  | 2024 |',
+          '| Total  |       | 32   |',
+          ''
+        ].join('\n')
+      )
+    } finally {
+      editor.destroy()
+    }
   })
 })
 

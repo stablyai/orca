@@ -211,9 +211,9 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     examples: [
       'orca linear comment add ENG-123 --body "Implementation is ready for review."',
-      'orca linear comment add --current --body-file - --json'
+      'orca linear comment add --current --body-file <path> --json'
     ],
-    notes: ['Use --body-file - to read multiline comment bodies from stdin.']
+    notes: ['Put multiline or non-ASCII text in a UTF-8 file; --body-file - reads stdin.']
   },
   {
     path: ['linear', 'comment', 'edit'],
@@ -224,7 +224,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     examples: [
       'orca linear comment edit <commentId> --body "Updated: ready for review."',
-      'orca linear comment edit <commentId> --body-file - --json'
+      'orca linear comment edit <commentId> --body-file <path> --json'
     ],
     notes: [
       'Comment ids come from `comment add` output or `orca linear issue <id> --comments --json`.',
@@ -286,10 +286,10 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['no-labels'],
     examples: [
       'orca linear create --title "Investigate flaky login" --team ENG --project "Launch"',
-      'orca linear create --title "Follow-up bug" --parent-current --body-file - --json'
+      'orca linear create --title "Follow-up bug" --parent-current --body-file <path> --json'
     ],
     notes: [
-      'Use --body-file - to read multiline issue bodies from stdin.',
+      'Put multiline or non-ASCII text in a UTF-8 file; --body-file - reads stdin.',
       'The team default template is applied automatically; supplied fields override its defaults, except labels, which Linear merges with template labels. Use --template for a specific template or --no-default-template to skip it. Pass the literal null to --project, --assignee, --estimate, or --due-date to clear that field instead of inheriting the template value. Use --no-labels to create with no labels; it also skips the default template and cannot be combined with --template or --label (a blank --label value is rejected).'
     ]
   }

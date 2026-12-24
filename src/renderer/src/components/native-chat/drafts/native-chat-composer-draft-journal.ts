@@ -21,6 +21,7 @@ import {
   readPaneJournal,
   writeDraftJournal
 } from './native-chat-pane-draft-quota'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
 // Cap whole drafts and additions separately to protect localStorage quota; always retain removals including the text a transfer cleared to prevent sent drafts returning.
@@ -37,10 +38,6 @@ type DraftEntry = EntryBase & {
 }
 type AdditionEntry = EntryBase & { readonly addition: NativeChatComposerDraftAddition }
 type JournalEntry = DraftEntry | AdditionEntry
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function isAddition(entry: JournalEntry): entry is AdditionEntry {
   return 'addition' in entry
@@ -59,7 +56,7 @@ function draftCost(entry: JournalEntry): number {
 }
 
 function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
-  if (!isRecord(entry)) {
+  if (!isPlainRecord(entry)) {
     return []
   }
   const { scopeKey, draft, at, addition } = entry
@@ -67,7 +64,7 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
     return []
   }
   const run = typeof entry.run === 'string' ? entry.run : undefined
-  if (pane || !isRecord(addition)) {
+  if (pane || !isPlainRecord(addition)) {
     const parsed = parseStoredNativeChatComposerDraft(draft)
     const transfer = pane ? parsePaneTransfer(scopeKey, entry.transfer) : undefined
     if (pane && (!transfer || (!parsed && draft !== null))) {

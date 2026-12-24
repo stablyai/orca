@@ -51,8 +51,6 @@ export function browserExtensionsBannerStyle(look: BrowserExtensionsBannerLook):
 }
 
 export const BROWSER_EXTENSIONS_WEB_STORE_SOURCES = ['banner', 'toolbar_menu', 'settings'] as const
-export type BrowserExtensionsWebStoreSource = (typeof BROWSER_EXTENSIONS_WEB_STORE_SOURCES)[number]
-
 export const browserExtensionsEventSchemas = {
   browser_extensions_banner_assigned: lazyZodSchema(() =>
     z.object({ banner: browserExtensionsBannerSchema, had_extensions: z.boolean() }).strict()

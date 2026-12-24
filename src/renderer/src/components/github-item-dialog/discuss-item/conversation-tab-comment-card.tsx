@@ -35,7 +35,7 @@ export type ConversationCommentCardContext = {
   headSha: string | undefined
   baseSha: string | undefined
   markdownGitHubRepo: GitHubOwnerRepo | null
-  resolvedReplyingTo: number | null
+  isReplying: boolean
   setReplyingTo: React.Dispatch<React.SetStateAction<number | null>>
   handleReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }
@@ -157,7 +157,7 @@ export function renderCommentCard(
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        {ctx.resolvedReplyingTo === comment.id && (
+        {ctx.isReplying && (
           <CommentReplyForm
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: ctx.repoPath ?? '',
@@ -196,13 +196,13 @@ export type ConversationTabCommentCardProps = {
   headSha: string | undefined
   baseSha: string | undefined
   markdownGitHubRepo: GitHubOwnerRepo | null
-  resolvedReplyingTo: number | null
+  isReplying: boolean
   onToggleReply: (commentId: number) => void
   onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
   onCancelReply: () => void
 }
 
-export function ConversationTabCommentCard({
+export const ConversationTabCommentCard = React.memo(function ConversationTabCommentCard({
   comment,
   isReply = false,
   onToggleReply,
@@ -231,4 +231,4 @@ export function ConversationTabCommentCard({
     t,
     intlLocale
   )
-}
+})

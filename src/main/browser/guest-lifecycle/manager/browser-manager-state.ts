@@ -266,7 +266,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
       this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       const browserTabId = this.tabIdByWebContentsId.get(guest.id)
       if (browserTabId) {
-        this.recordAppliedViewportOverride(browserTabId, guest.id, null)
+        this.recordDetachedViewport(browserTabId, guest)
       }
       this.invalidateGuestMemoryProtection(guest)
     }

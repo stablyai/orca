@@ -4,9 +4,25 @@ import {
   type LinearIssueWriteRecord
 } from '../../../linear/issues/linear-issue-write-support'
 
-const { createIssueForAgentMock, getIssueByUuidForAgentMock } = vi.hoisted(() => ({
+const {
+  createIssueForAgentMock,
+  getIssueByUuidForAgentMock,
+  resolveLinearCreateTeamMock,
+  resolveLinearCreateFieldsMock
+} = vi.hoisted(() => ({
   createIssueForAgentMock: vi.fn(),
-  getIssueByUuidForAgentMock: vi.fn()
+  getIssueByUuidForAgentMock: vi.fn(),
+  resolveLinearCreateTeamMock: vi.fn(),
+  resolveLinearCreateFieldsMock: vi.fn()
+}))
+
+vi.mock('./linear-team-resolution', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveLinearCreateTeam: resolveLinearCreateTeamMock
+}))
+
+vi.mock('./linear-create-fields', () => ({
+  resolveLinearCreateFields: resolveLinearCreateFieldsMock
 }))
 
 vi.mock('../../../linear/issues/linear-issue-mutations', async (importOriginal) => ({
@@ -21,7 +37,12 @@ vi.mock('../../../linear/issues/linear-issue-lookups', async (importOriginal) =>
 
 import { OMITTED_LABELS_RETRY_REQUEST } from '../../../../shared/linear/linear-create-retry.test-fixture'
 import { linearCreateTemplateApplied } from './linear-create-field-intent'
-import { RuntimeLinearCreateCommands } from './runtime-linear-create-commands'
+import type * as CreateFields from './linear-create-fields'
+import { linearCreatedIssueMatchesIntent } from './linear-write-dedupe'
+import { RuntimeLinearSaveCommands } from './runtime-linear-save-commands'
+
+const { resolveLinearCreateFields } =
+  await vi.importActual<typeof CreateFields>('./linear-create-fields')
 
 const WRITE_ID = '11111111-1111-4111-8111-111111111111'
 
@@ -38,11 +59,11 @@ function createdIssue(labelIds: string[], id = 'issue-1'): LinearIssueWriteRecor
   }
 }
 
-function createCommands(): RuntimeLinearCreateCommands {
+function createCommands(): RuntimeLinearSaveCommands {
   const unused = (): never => {
     throw new Error('not used by create tests')
   }
-  return new RuntimeLinearCreateCommands({
+  return new RuntimeLinearSaveCommands({
     runtimeAvailable: () => true,
     showTerminal: unused,
     resolveWorkspaceSelector: unused,
@@ -52,14 +73,14 @@ function createCommands(): RuntimeLinearCreateCommands {
   })
 }
 
-function stubCreateResolution(commands: RuntimeLinearCreateCommands): void {
-  vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+function stubCreateResolution(): void {
+  resolveLinearCreateTeamMock.mockResolvedValue({
     id: 'team-1',
     key: 'ENG',
     name: 'Engineering',
     workspaceId: 'workspace-1'
   })
-  vi.spyOn(commands, 'resolveLinearCreateFields').mockImplementation(async (params) => ({
+  resolveLinearCreateFieldsMock.mockImplementation(async (params) => ({
     labelIds: ['manual'],
     templateApplied: linearCreateTemplateApplied(params)
   }))
@@ -74,15 +95,17 @@ function failUnconfirmedCreate(): void {
   })
 }
 
-describe('RuntimeLinearCreateCommands label confirmation', () => {
+describe('RuntimeLinearSaveCommands label confirmation', () => {
   beforeEach(() => {
     createIssueForAgentMock.mockReset()
     getIssueByUuidForAgentMock.mockReset()
+    resolveLinearCreateTeamMock.mockReset()
+    resolveLinearCreateFieldsMock.mockReset().mockImplementation(resolveLinearCreateFields)
   })
 
   it('confirms a created issue when Linear merges template labels with manual labels', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
+    stubCreateResolution()
     createIssueForAgentMock.mockResolvedValue(createdIssue(['manual', 'template']))
 
     const result = await commands.linearIssueCreate({
@@ -108,7 +131,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('deduplicates a same-write-ID retry when Linear added template labels', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
+    stubCreateResolution()
     getIssueByUuidForAgentMock.mockResolvedValue(createdIssue(['manual', 'template'], 'existing-1'))
 
     const result = await commands.linearIssueCreate({
@@ -126,11 +149,11 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('rejects a matching write when requested manual labels are missing', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
+    stubCreateResolution()
     getIssueByUuidForAgentMock.mockResolvedValue(createdIssue(['template']))
 
     expect(
-      commands.linearCreatedIssueMatchesIntent(createdIssue(['template']), {
+      linearCreatedIssueMatchesIntent(createdIssue(['template']), {
         labelIds: ['manual'],
         templateApplied: true
       })
@@ -149,15 +172,15 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('requires exact labels when templates were opted out', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
+    stubCreateResolution()
     expect(
-      commands.linearCreatedIssueMatchesIntent(createdIssue(['manual', 'template']), {
+      linearCreatedIssueMatchesIntent(createdIssue(['manual', 'template']), {
         labelIds: ['manual'],
         templateApplied: false
       })
     ).toBe(false)
     expect(
-      commands.linearCreatedIssueMatchesIntent(createdIssue(['manual']), {
+      linearCreatedIssueMatchesIntent(createdIssue(['manual']), {
         labelIds: ['manual'],
         templateApplied: false
       })
@@ -176,21 +199,18 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
   })
 
   it('preserves an explicit empty label set in create fields while omitted labels stay unset', async () => {
-    const commands = createCommands()
     const team = { id: 'team-1', workspaceId: 'workspace-1' }
 
-    await expect(commands.resolveLinearCreateFields({ labels: [] }, team)).resolves.toMatchObject({
+    await expect(resolveLinearCreateFields({ labels: [] }, team)).resolves.toMatchObject({
       labelIds: []
     })
-    await expect(commands.resolveLinearCreateFields({}, team)).resolves.not.toHaveProperty(
-      'labelIds'
-    )
+    await expect(resolveLinearCreateFields({}, team)).resolves.not.toHaveProperty('labelIds')
   })
 
   it('rejects a same-write-ID retry bearing extra labels when the requested set is explicitly empty', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
-    vi.spyOn(commands, 'resolveLinearCreateFields').mockResolvedValue({
+    stubCreateResolution()
+    resolveLinearCreateFieldsMock.mockResolvedValue({
       labelIds: [],
       templateApplied: false
     })
@@ -210,7 +230,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('accepts a same-write-ID CLI retry that gained a label when labels were omitted with templates opted out', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -227,7 +247,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('pins --no-labels for an explicit empty label set and no label token when labels are omitted', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -265,13 +285,13 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('omits the label token when replaying an empty manual label set with a template', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
       workspaceId: 'workspace-1'
     })
-    vi.spyOn(commands, 'resolveLinearCreateFields').mockResolvedValue({
+    resolveLinearCreateFieldsMock.mockResolvedValue({
       labelIds: [],
       templateApplied: true
     })
@@ -300,7 +320,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('pins an explicit template ID into the unconfirmed retry command', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
+    stubCreateResolution()
     failUnconfirmedCreate()
 
     await expect(
@@ -321,7 +341,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('forwards explicit null clears to the create mutation', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -355,7 +375,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('forwards an explicit empty body to the create mutation', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -376,7 +396,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('treats a whitespace-only body as omitted for the mutation', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -397,7 +417,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('pins --body= for an explicit empty body and --body-file - for a supplied body on unconfirmed retry', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
+    stubCreateResolution()
     failUnconfirmedCreate()
 
     const capture = async (body: string | undefined) => {
@@ -437,7 +457,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('leaves clearable fields unset on create so template defaults can apply', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -457,7 +477,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('pins explicit null clears into the unconfirmed retry command', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -490,7 +510,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('leaves omitted clearable fields out of the unconfirmed retry command', async () => {
     const commands = createCommands()
-    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+    resolveLinearCreateTeamMock.mockResolvedValue({
       id: 'team-1',
       key: 'ENG',
       name: 'Engineering',
@@ -518,7 +538,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
   it('pins --no-default-template into the unconfirmed retry command', async () => {
     const commands = createCommands()
-    stubCreateResolution(commands)
+    stubCreateResolution()
     failUnconfirmedCreate()
 
     let error: unknown
