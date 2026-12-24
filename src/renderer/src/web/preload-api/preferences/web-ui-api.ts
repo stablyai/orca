@@ -4,6 +4,7 @@ import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
+import { WEB_INDEX_SHORTCUT_API } from './web-index-shortcut-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
@@ -238,9 +239,7 @@ export function createWebUiApi(): WebUiApi {
     onOpenNewWorkspace: () => noopUnsubscribe,
     onOpenWorkspaceBoard: () => noopUnsubscribe,
     onToggleAgentDashboard: () => noopUnsubscribe,
-    onJumpToWorktreeIndex: () => noopUnsubscribe,
-    onJumpToTabIndex: () => noopUnsubscribe,
-    onMainKeyInput: () => noopUnsubscribe,
+    ...WEB_INDEX_SHORTCUT_API,
     onWorktreeHistoryNavigate: () => noopUnsubscribe,
     onHistorySwipe: () => noopUnsubscribe,
     setHistorySwipeAvailability: () => {},

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { useIndexShortcutHintVisible } from '@/lib/keyboard/index-shortcut-hints'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   getVisibleWorktreeShortcutTargets,
@@ -14,7 +14,7 @@ export function useWorktreeShortcutDigit(
 ): string | undefined {
   const visible = useIndexShortcutHintVisible('workspace.selectByIndex')
   // The jump runs only in the terminal view (workspace-shortcut-ipc-bridge), so no digit elsewhere.
-  const terminalView = useAppStateValue((state) => state.activeView === 'terminal')
+  const terminalView = useAppStoreKey('activeView', (view) => view === 'terminal')
   const shown = visible && terminalView
   const digit = useCallback((): string | undefined => {
     if (!shown) {
