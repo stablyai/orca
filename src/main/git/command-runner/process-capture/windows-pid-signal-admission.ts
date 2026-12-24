@@ -90,7 +90,12 @@ export function liveWorkerRootPid(root?: StoppedCommandChild): number | null {
 }
 
 export function killFallbackRoot(root: StoppedCommandChild, pidOffLimits = false): void {
-  if (root.kill() || pidOffLimits) {
+  try {
+    if (root.kill() || pidOffLimits) {
+      return
+    }
+  } catch {
+    // Windows can throw EBADF on a closed child handle. Never retry it by PID.
     return
   }
   const pid = liveWorkerRootPid(root)

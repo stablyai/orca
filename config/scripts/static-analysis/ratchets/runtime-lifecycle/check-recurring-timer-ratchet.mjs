@@ -2,7 +2,10 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { isTestOnlySourcePath } from '../../process-boundaries/test-only-source-path.mjs'
 
 // Fixed-cadence polls that never back off, settle or pause while hidden were the most common perf fix class (#39734, #38902, #33829, #39650).
@@ -128,7 +131,12 @@ export function countRecurringTimers(rel, source) {
 
 export function collectRecurringTimerCounts(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
+  for (const [rel, source] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    ['setInterval'],
+    isScannedPath
+  )) {
     const count = countRecurringTimers(rel, source)
     if (count > 0) {
       counts.set(rel, count)

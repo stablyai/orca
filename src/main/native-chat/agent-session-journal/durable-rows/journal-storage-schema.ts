@@ -12,16 +12,12 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
-import { storedRefusalReference } from './journal-storage-refusal-schema'
 import {
-  storedAutomationSaved,
-  storedBotStatusNotes,
-  storedWaitEnded,
-  storedConnectorAsker,
-  storedAutomationRun,
-  storedAutomationRunNotStarted,
-  storedBotItemNote
-} from '../journal-storage-bot-schema'
+  AgentJournalHarnessSwitchSchema,
+  AgentSessionChangeOriginSchema
+} from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
+import { storedRefusalReference } from './journal-storage-refusal-schema'
+import * as botSchema from '../journal-storage-bot-schema'
 
 // What saved outcomes declare beyond the wire's open schemas, which read only the keys their
 // readers use: the shared definitions are reused and completed here. A persisted type gaining a key
@@ -66,8 +62,9 @@ export const storedFailureFact = lazyZodSchema(() =>
     retry: z
       .object({ error: text, status: count, cause: text, attempt: count, maxRetries: count })
       .optional(),
-    usageLimit: z.object({ window: text, resetsAt: count }).optional(),
+    usageLimit: z.object({ window: text, resetsAt: count, blockers: salvaged }).optional(),
     neverReachedAgent: z.literal(true).optional(),
+    startFinal: z.literal(true).optional(),
     backgroundStop: text,
     requestTimeout: z.object({ method: z.string(), timeoutMs: z.number() }).optional()
   })
@@ -85,9 +82,13 @@ const sender = lazyZodSchema(() =>
     agent: salvaged,
     relation: salvaged,
     toConversation: salvaged,
+    answerDeliveryId: salvaged,
     bot: salvaged,
     host: salvaged,
-    botAvatar: salvaged
+    botAvatar: salvaged,
+    botId: salvaged,
+    botHostId: salvaged,
+    teammate: salvaged
   })
 )
 const orchestration = lazyZodSchema(() =>
@@ -105,7 +106,8 @@ const orchestration = lazyZodSchema(() =>
             content: z
               .object({ subject: salvaged, body: salvaged, payload: salvaged })
               .nullable()
-              .optional()
+              .optional(),
+            ownerSourced: salvaged
           })
         )
         .nullable()
@@ -133,7 +135,13 @@ const storedConnectorDelivery = lazyZodSchema(() =>
     account: z.string(),
     conversation: z.object({ source: z.string(), externalId: z.string() }),
     deliveryId: z.string(),
-    carried: z.array(z.string()).optional()
+    bindingId: text,
+    carried: z.array(z.string()).optional(),
+    directedSlack: z
+      .array(
+        z.object({ deliveryId: z.string(), messageRef: z.string().min(1).max(2048).optional() })
+      )
+      .optional()
   })
 )
 
@@ -148,7 +156,7 @@ const block = lazyZodSchema(() =>
       ciResultAt: z.number().optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
-      ...storedBotStatusNotes,
+      ...botSchema.storedBotStatusNotes,
       automationResultCleared: z.literal(true).optional(),
       forkedFrom: z
         .object({
@@ -157,13 +165,7 @@ const block = lazyZodSchema(() =>
           sourceMissing: z.literal(true).optional()
         })
         .optional(),
-      harnessSwitch: z
-        .object({
-          fromAgent: z.string(),
-          toAgent: z.string(),
-          toModel: z.string().optional()
-        })
-        .optional(),
+      harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),
       compaction: z
         .object({
           tokensBefore: z.number().optional(),
@@ -221,19 +223,21 @@ export const storedMessageBody = lazyZodSchema(() =>
         })
       ])
       .optional(),
+    quoted: z.array(z.tuple([z.number(), z.number()])).optional(),
     origin: text,
-    asker: storedConnectorAsker.optional(),
+    asker: botSchema.storedConnectorAsker.optional(),
     connectorConversation: z.object({ source: z.string(), externalId: z.string() }).optional(),
     leaveEligible: z.literal(true).optional(),
     connectorDelivery: storedConnectorDelivery.optional(),
     carriedCards: z.array(z.object({ messageId: z.string(), fingerprint: z.string() })).optional(),
-    carriedAskers: z.array(storedConnectorAsker.nullable()).optional(),
+    carriedAskers: z.array(botSchema.storedConnectorAsker.nullable()).optional(),
     connectorClaim: z
       .object({
         cutTurnId: z.string(),
         cutKind: z.enum(['restart', 'usage_limit']),
         origin: z.array(storedConnectorDelivery),
-        reportConversation: z.object({ source: z.string(), externalId: z.string() }).optional()
+        reportConversation: z.object({ source: z.string(), externalId: z.string() }).optional(),
+        reportAnswerDeliveryId: text
       })
       .optional(),
     tookOver: z
@@ -243,7 +247,7 @@ export const storedMessageBody = lazyZodSchema(() =>
     triggeredBy: z
       .object({ source: z.string(), event: text, actor: text, actorId: text, place: text })
       .optional(),
-    automationRun: storedAutomationRun.optional(),
+    automationRun: botSchema.storedAutomationRun.optional(),
     itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
   })
 )
@@ -262,16 +266,16 @@ export const storedItemBody = lazyZodSchema(() =>
     approvalBody,
     questionBody,
     statusBody.extend({
-      ...storedBotStatusNotes,
+      ...botSchema.storedBotStatusNotes,
       failure: storedFailureFact.optional(),
       turnLifecycle: turnBody.omit({ kind: true }).optional()
     }),
     turnBody,
-    automationSavedBody.extend(storedAutomationSaved),
+    automationSavedBody.extend(botSchema.storedAutomationSaved),
     toolAddedBody,
-    waitEndedBody.extend(storedWaitEnded),
-    automationRunNotStartedBody.extend(storedAutomationRunNotStarted),
-    botItemNoteBody.extend(storedBotItemNote)
+    waitEndedBody.extend(botSchema.storedWaitEnded),
+    automationRunNotStartedBody.extend(botSchema.storedAutomationRunNotStarted),
+    botItemNoteBody.extend(botSchema.storedBotItemNote)
   ])
 )
 
@@ -296,7 +300,9 @@ export const storedSubmission = lazyZodSchema(() =>
       .object({
         agent: z.string(),
         options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional()
+        permissionMode: z.string().optional(),
+        modelLabel: z.string().optional(),
+        changedBy: AgentSessionChangeOriginSchema.optional()
       })
       .optional()
   })

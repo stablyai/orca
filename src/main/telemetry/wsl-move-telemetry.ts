@@ -8,7 +8,11 @@ import {
   WSL_MOVE_REFUSAL_VALUES,
   WSL_MOVE_RESET_REASON_VALUES
 } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
-import type { WslMoveRefusalCode, WslMoveResult } from '../../shared/wsl-move/wsl-move-driver-types'
+import type {
+  WslMoveRefusal,
+  WslMoveRefusalCode,
+  WslMoveResult
+} from '../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
@@ -49,6 +53,13 @@ function bytesBucket(bytes: number): Props['bytes_bucket'] {
   return bytes < 100 * mb ? '10mb_100mb' : 'gte_100mb'
 }
 
+function unprovenChatsProps(count: number): Pick<Props, 'unproven_chats_bucket'> {
+  if (count === 0) {
+    return {}
+  }
+  return { unproven_chats_bucket: count === 1 ? '1' : count <= 5 ? '2_5' : 'gte_6' }
+}
+
 function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
   switch (phase) {
     case null:
@@ -87,6 +98,13 @@ export function wslMoveResetReason(detail: string): Props['reset_reason'] {
   return pick(WSL_MOVE_RESET_REASON_VALUES, match?.[1] ?? 'other', 'other')
 }
 
+/** Why a `pause_failed` move could not pause; nothing for any other refusal. */
+export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
+  return refusal.code === 'wsl_move_pause_failed'
+    ? { pause_reason: refusal.pauseReason ?? 'other' }
+    : {}
+}
+
 export function wslMoveOutcomeProps(
   result: WslMoveResult,
   observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
@@ -111,6 +129,7 @@ export function wslMoveOutcomeProps(
         phase: phaseValue(observed.phase),
         // A pause refusal after a reset carries the reason in its detail.
         reset_reason: result.detail ? wslMoveResetReason(result.detail) : 'none',
+        ...wslMovePauseReasonProps(result),
         ...base
       }
     case 'reset':
@@ -148,13 +167,24 @@ export async function runTrackedWslMove(
     phase: null,
     bytesTotal: 0
   }
+  // By id: a move sleeps its chats twice, and again after a failure.
+  const unprovenChats = new Set<string>()
   const tracked: WslMoveDriverDeps = {
     ...deps,
     initiator,
+    quiesce: {
+      ...deps.quiesce,
+      sleepWorkspaces: async (workspaceIds, pausedIds) => {
+        const slept = await deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
+        slept.unprovenChatIds?.forEach((id) => unprovenChats.add(id))
+        return slept
+      }
+    },
     progress: (event) => {
       observed.phase = event.phase ?? observed.phase
       observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
-      deps.progress(event)
+      // The window keeps Orca's own move out of the move dialog.
+      deps.progress({ ...event, initiator })
     }
   }
   safeTrack({
@@ -177,6 +207,7 @@ export async function runTrackedWslMove(
       reset_reason: 'other',
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
+      ...unprovenChatsProps(unprovenChats.size),
       initiator
     })
     throw error
@@ -186,6 +217,7 @@ export async function runTrackedWslMove(
       ...observed,
       durationMs: Math.max(0, deps.now().getTime() - startedAt)
     }),
+    ...unprovenChatsProps(unprovenChats.size),
     initiator
   })
   return result

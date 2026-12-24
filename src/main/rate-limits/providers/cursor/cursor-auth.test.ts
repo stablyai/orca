@@ -1,15 +1,42 @@
+import type * as ChildProcess from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createCipheriv, randomBytes } from 'node:crypto'
+import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { readCursorDesktopProfile } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import type * as Keychain from '../../../macos-keychain/generic-password'
+import { CursorKeychainPrompt } from './cursor-keychain-prompt'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '../../../../shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
+import { fetchCursorRateLimits } from './cursor-fetcher'
+import { clearRejectedCursorTokens } from './cursor-session-token'
+import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
+
+/** Fake the Windows DPAPI key read (native addon) so it returns `plaintext` for any blob. */
+function fakeWindowsDpapi(plaintext: Buffer): void {
+  const fake = createFakeWindowsSecurity()
+  fake.dpapiUnprotectData = () => plaintext
+  setWindowsSecurityForTests(fake)
+}
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
   readCursorDesktopProfile: vi.fn(async () => ({ status: 'missing' }))
+}))
+const execFile = vi.hoisted(() => vi.fn())
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof ChildProcess>()),
+  execFile
+}))
+vi.mock('../../../macos-keychain/generic-password', async (importOriginal) => ({
+  ...(await importOriginal<typeof Keychain>()),
+  readKeychainPassword: vi.fn(async () => null)
 }))
 
 // Payload {"sub":"auth0|user_1"}; no exp, so it never expires.
@@ -18,12 +45,20 @@ let dir: string
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'cursor-auth-'))
+  resetCursorSafeStorageCacheForTests()
+  clearRejectedCursorTokens()
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   vi.mocked(runProcess).mockReset()
+  execFile.mockReset().mockImplementation(() => {
+    throw new Error('Unexpected Keychain prompt')
+  })
+  vi.mocked(readCursorDesktopProfile).mockClear()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   rmSync(dir, { recursive: true, force: true })
+  resetWindowsSecurityLoadForTests()
   vi.restoreAllMocks()
 })
 
@@ -33,13 +68,7 @@ it('reads the cursor-agent token from auth.dpapi when auth.json points to the Wi
   writeFileSync(join(dir, 'auth.json'), JSON.stringify({ storedIn: 'os-secret-store' }))
   writeFileSync(join(dir, 'auth.dpapi'), JSON.stringify({ version: 1, dpapi: blob }))
   const plaintext = JSON.stringify({ accessToken: jwt, refreshToken: 'r' })
-  vi.mocked(runProcess).mockResolvedValue({
-    code: 0,
-    signal: null,
-    stdout: `${Buffer.from(plaintext).toString('base64')}\r\n`,
-    stderr: '',
-    timedOut: false
-  })
+  fakeWindowsDpapi(Buffer.from(plaintext))
 
   const result = await readCursorAuthSession({
     cliAuthPath: join(dir, 'auth.json'),
@@ -51,10 +80,30 @@ it('reads the cursor-agent token from auth.dpapi when auth.json points to the Wi
     status: 'ok',
     session: { source: 'cli', token: { raw: jwt, subject: 'auth0|user_1' } }
   })
-  // The encrypted credential travels over stdin, never argv.
-  const spec = vi.mocked(runProcess).mock.calls[0]?.[0]
-  expect(spec?.input).toBe(blob)
-  expect(spec?.args?.join(' ')).not.toContain(blob)
+})
+
+it('reads auth.json and cli-config.json saved with a UTF-8 BOM', async () => {
+  writeFileSync(join(dir, 'auth.json'), `\uFEFF${JSON.stringify({ accessToken: jwt })}`)
+  writeFileSync(
+    join(dir, 'cli-config.json'),
+    `\uFEFF${JSON.stringify({ authInfo: { email: 'bom@example.com', displayName: 'BOM User' } })}`
+  )
+
+  const result = await readCursorAuthSession({
+    cliAuthPath: join(dir, 'auth.json'),
+    cliConfigPath: join(dir, 'cli-config.json'),
+    desktopStateDbPath: join(dir, 'state.vscdb')
+  })
+
+  expect(result).toMatchObject({
+    status: 'ok',
+    session: {
+      source: 'cli',
+      token: { raw: jwt, subject: 'auth0|user_1' },
+      email: 'bom@example.com',
+      displayName: 'BOM User'
+    }
+  })
 })
 
 // Cursor 3.x encrypts the IDE token at rest: `cursor-safe-storage:v1:` + v10 + AES-256-GCM under the
@@ -103,13 +152,7 @@ it('decrypts the Cursor IDE token encrypted at rest via the DPAPI-wrapped os_cry
   const wrappedKey = Buffer.concat([Buffer.from('DPAPI'), randomBytes(29)])
   writeLocalState(dir, wrappedKey)
   ideProfile(safeStorageEncrypt(jwt, key))
-  vi.mocked(runProcess).mockResolvedValue({
-    code: 0,
-    signal: null,
-    stdout: `${key.toString('base64')}\r\n`,
-    stderr: '',
-    timedOut: false
-  })
+  fakeWindowsDpapi(key)
 
   expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
     status: 'ok',
@@ -124,7 +167,8 @@ it('reports a failed encryption-key read instead of expired-login guidance', asy
     'base64url'
   )}.sig`
   writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: expired }))
-  vi.mocked(runProcess).mockRejectedValue(new Error('PowerShell DPAPI decryption did not finish'))
+  // The native DPAPI addon is unavailable, so the key read throws rather than returning a key.
+  setWindowsSecurityForTests(null, 'addon unavailable for test')
 
   expect(await readCursorAuthSession(desktopSessionOptions())).toEqual({
     status: 'error',
@@ -179,4 +223,237 @@ it('reuses a cached Linux keyring error on normal reads but recovers on retryLin
   const afterUnlock = await readCursorAuthSession(options)
   expect(afterUnlock).toEqual(retried)
   expect(vi.mocked(runProcess)).toHaveBeenCalledTimes(2)
+})
+
+function safeStorageCbcEncrypt(
+  token: string,
+  version: 'v10' | 'v11',
+  password: string,
+  iterations: number
+): string {
+  const key = pbkdf2Sync(password, 'saltysalt', iterations, 16, 'sha1')
+  const cipher = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '))
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()])
+  return `cursor-safe-storage:v1:${Buffer.concat([Buffer.from(version), ciphertext]).toString('base64')}`
+}
+
+// 3 s limit plus the 250 ms grace for pending output.
+const SHORT_LOOKUP_MS = 3_250
+
+function nextKeychainPrompt() {
+  const started = Promise.withResolvers<{
+    finish: (error: Error | null, stdout?: string) => void
+    kill: () => void
+  }>()
+  execFile.mockImplementationOnce((_file, _args, _options, finish) => {
+    const kill = vi.fn(() => queueMicrotask(() => finish(new Error('killed'))))
+    started.resolve({ finish, kill })
+    return { kill }
+  })
+  return started.promise
+}
+
+function macIde() {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'fixture', 1003))
+  const options = desktopSessionOptions()
+  const click = (prompt = new CursorKeychainPrompt(new AbortController().signal)) =>
+    readCursorAuthSession({ ...options, prompt })
+  return { options, click }
+}
+
+it('recovers once when an overlapping short lookup times out', async () => {
+  const { options, click } = macIde()
+  const first = nextKeychainPrompt()
+  const poll = readCursorAuthSession(options)
+  const short = await first
+  const replacement = nextKeychainPrompt()
+  const refresh = Promise.all([click(), click()])
+  await vi.waitFor(() => expect(readCursorDesktopProfile).toHaveBeenCalledTimes(3))
+  await vi.advanceTimersByTimeAsync(SHORT_LOOKUP_MS)
+  expect(short.kill).toHaveBeenCalledOnce()
+  expect(await poll).toMatchObject({ status: 'error' })
+  const long = await replacement
+  await vi.advanceTimersByTimeAsync(SHORT_LOOKUP_MS)
+  expect(long.kill).not.toHaveBeenCalled()
+  expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })).toMatchObject({
+    status: 'error'
+  })
+  long.finish(null, 'fixture')
+  expect(await refresh).toMatchObject([{ status: 'ok' }, { status: 'ok' }])
+  expect(await readCursorAuthSession(options)).toMatchObject({ status: 'ok' })
+  expect(execFile).toHaveBeenCalledTimes(2)
+})
+
+it('joins a pending desktop prompt through timeout without replacing it', async () => {
+  const { click } = macIde()
+  const started = nextKeychainPrompt()
+  const first = click()
+  const child = await started
+  const second = click()
+  await vi.waitFor(() => expect(readCursorDesktopProfile).toHaveBeenCalledTimes(2))
+  await vi.runAllTimersAsync()
+  expect(child.kill).toHaveBeenCalledOnce()
+  expect(await Promise.all([first, second])).toMatchObject([
+    { status: 'error', failureKind: 'keychain-unavailable' },
+    { status: 'error', failureKind: 'keychain-unavailable' }
+  ])
+  expect(execFile).toHaveBeenCalledOnce()
+})
+
+it('honors denial across overlap, forced full and RPC reads until another desktop click', async () => {
+  const { options, click } = macIde()
+  const started = nextKeychainPrompt()
+  const poll = readCursorAuthSession(options)
+  const child = await started
+  const overlap = click()
+  child.finish(new Error('denied'))
+  expect(await poll).toMatchObject({ status: 'error' })
+  expect(await overlap).toMatchObject({ status: 'error' })
+  for (const retryLinuxKeyringError of [false, true]) {
+    expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError })).toMatchObject({
+      status: 'error'
+    })
+  }
+  expect(execFile).toHaveBeenCalledOnce()
+  const retry = nextKeychainPrompt()
+  const fresh = click()
+  ;(await retry).finish(new Error('denied'))
+  expect(await fresh).toMatchObject({ status: 'error' })
+  expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })).toMatchObject({
+    status: 'error'
+  })
+  expect(execFile).toHaveBeenCalledTimes(2)
+})
+
+it('keeps a rotated IDE login retryable after denial without prompting on Refresh All', async () => {
+  const { click, options } = macIde()
+  const initial = nextKeychainPrompt()
+  const first = click()
+  ;(await initial).finish(null, 'fixture')
+  expect(await first).toMatchObject({ status: 'ok' })
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'rotated', 1003))
+  const refreshAll = async () => {
+    const authReadResult = await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })
+    return fetchCursorRateLimits({ authReadResult })
+  }
+  const retryable = {
+    provider: 'cursor',
+    status: 'error',
+    usageMetadata: { failureKind: 'keychain-unavailable' }
+  }
+  expect(await refreshAll()).toMatchObject(retryable)
+  expect(execFile).toHaveBeenCalledOnce()
+  const denied = nextKeychainPrompt()
+  const attempt = click()
+  ;(await denied).finish(new Error('denied'))
+  expect(await attempt).toMatchObject({ status: 'error' })
+  expect(await refreshAll()).toMatchObject(retryable)
+  expect(execFile).toHaveBeenCalledTimes(2)
+  const replacement = nextKeychainPrompt()
+  const recovery = click()
+  ;(await replacement).finish(null, 'rotated')
+  expect(await recovery).toMatchObject({ status: 'ok' })
+  expect(await readCursorAuthSession(options)).toMatchObject({ status: 'ok' })
+  expect(execFile).toHaveBeenCalledTimes(3)
+  vi.mocked(readCursorDesktopProfile).mockResolvedValueOnce({ status: 'missing' })
+  expect(await refreshAll()).toMatchObject({
+    status: 'unavailable',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
+})
+
+it('keeps a fresh key for this click, then replaces it only within the remaining budget', async () => {
+  const { click, options } = macIde()
+  const initial = nextKeychainPrompt()
+  const first = click()
+  ;(await initial).finish(null, 'old')
+  expect(await first).toMatchObject({ status: 'error' })
+  const prompt = new CursorKeychainPrompt(new AbortController().signal)
+  await vi.advanceTimersByTimeAsync(prompt.deadline - performance.now() - 0.5)
+  expect(await click(prompt)).toMatchObject({ status: 'error' })
+  expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })).toMatchObject({
+    status: 'error'
+  })
+  expect(execFile).toHaveBeenCalledOnce()
+  const replacement = nextKeychainPrompt()
+  const rotation = new CursorKeychainPrompt(new AbortController().signal)
+  await vi.advanceTimersByTimeAsync(1.5)
+  const reading = click(rotation)
+  const child = await replacement
+  // The lookup limit is the next timer; it must expire on the click's deadline.
+  await vi.advanceTimersToNextTimerAsync()
+  expect(Math.ceil(rotation.deadline - performance.now())).toBe(1)
+  child.finish(null, 'fixture')
+  expect(await reading).toMatchObject({ status: 'ok' })
+  expect(execFile).toHaveBeenCalledTimes(2)
+})
+
+it('retains the forced IDE key retry on Linux', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v11', 'fixture', 1))
+  vi.mocked(runProcess).mockRejectedValueOnce(new Error('locked'))
+  const options = desktopSessionOptions()
+  expect(await readCursorAuthSession(options)).toMatchObject({ status: 'error' })
+  vi.mocked(runProcess).mockResolvedValue({
+    code: 0,
+    signal: null,
+    stdout: 'secret = fixture\n',
+    stderr: '',
+    timedOut: false
+  })
+  expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })).toMatchObject({
+    status: 'ok'
+  })
+})
+
+it('decrypts cursor-safe-storage:v1: IDE tokens on macOS and Linux (#37785)', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+  const prompt = nextKeychainPrompt()
+  const read = readCursorAuthSession(desktopSessionOptions())
+  ;(await prompt).finish(null, 'mac-safe-storage-secret\n')
+  expect(await read).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  // Cached macOS key avoids spawning security again on subsequent polls.
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  expect(execFile).toHaveBeenCalledTimes(1)
+
+  // Linux v10 uses the static peanuts key with zero subprocesses.
+  resetCursorSafeStorageCacheForTests()
+  vi.mocked(runProcess).mockReset()
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'peanuts', 1))
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  expect(vi.mocked(runProcess)).not.toHaveBeenCalled()
+})
+
+it('skips excluded tokens so a live IDE session can serve as 401 fallback (#30244)', async () => {
+  const cliJwt = `e30.${Buffer.from(JSON.stringify({ sub: 'auth0|user_cli' })).toString('base64url')}.sig`
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: cliJwt }))
+  ideProfile(jwt)
+
+  const primary = await readCursorAuthSession(desktopSessionOptions())
+  expect(primary).toMatchObject({
+    status: 'ok',
+    session: { source: 'cli', token: { raw: cliJwt } }
+  })
+
+  const fallback = await readCursorAuthSession({
+    ...desktopSessionOptions(),
+    excludeTokens: new Set([cliJwt])
+  })
+  expect(fallback).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
 })

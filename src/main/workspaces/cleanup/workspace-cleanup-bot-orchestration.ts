@@ -6,7 +6,10 @@ import {
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { readWorkerTerminalHostScope } from '../../../shared/orchestration/workers/worker-terminal-host-scope'
-import { WORKER_SETTLED_STATES } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
+import {
+  SETTLED_DISPATCH_CONTEXT_STATUSES,
+  WORKER_SETTLED_STATE_SET
+} from '../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { dispatchCompletionEpoch } from '../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
 import { parseWorkerTerminalPriorOwnerIds } from '../../runtime/orchestration/db/pane-key-match'
@@ -15,10 +18,12 @@ import {
   resolveCreatedWorkerStartedAt
 } from '../../runtime/orchestration/terminal-authority/release/terminal-less-worker-release'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { releasedChatPanesOf } from './workspace-cleanup-bot-open-agents'
 import {
   queryBotOrchestrationRows,
   type BotOrchestrationRawRows
@@ -33,6 +38,8 @@ export type BotOrchestrationWorktreeEvidence = {
   settled: boolean
   /** Any unsettled dispatch or unreleased/retained terminal on this worktree (blocks general cleanup too). */
   hasActiveOrRetainedWorker: boolean
+  /** True when any dispatch touching this worktree originated from a bot (even without creating the worktree). */
+  hasBotDispatch?: boolean
   /** Any pending question_threads or remote_questions for a dispatch on this worktree. */
   hasPendingQuestion: boolean
   /** Any unread worker report/escalation/question or unacked federation relay for a dispatch on this worktree. */
@@ -46,7 +53,12 @@ export type BotOrchestrationWorktreeEvidence = {
 export type BotOrchestrationSnapshot =
   | { status: 'absent' }
   | { status: 'unverified' }
-  | { status: 'ok'; byWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence> }
+  | {
+      status: 'ok'
+      byWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence>
+      /** Release time by chat pane: a released chat worker's chat stays open but is finished. */
+      releasedChatPanes?: ReadonlyMap<string, number>
+    }
 
 export function hasBotOrchestrationHold(
   evidence: BotOrchestrationWorktreeEvidence | undefined
@@ -58,19 +70,10 @@ export function hasBotOrchestrationHold(
   )
 }
 
-const SETTLED_STATE_SET = new Set<string>(WORKER_SETTLED_STATES)
-const SETTLED_DISPATCH_CONTEXT_STATUSES = new Set([
-  'completed',
-  'failed',
-  'cancelled',
-  'abandoned',
-  'circuit_broken'
-])
-
 type BotOrchestrationSnapshotArgs = {
   getOrchestrationDb: () => OrchestrationDb | null
   worktreeIds: readonly string[]
-  bots: readonly Pick<Bot, 'folderWorkspaceId'>[]
+  bots: readonly Pick<Bot, 'folderWorkspaceId'>[] | ReadonlySet<string>
   records?: AgentSessionRecordReader | null
 }
 
@@ -93,20 +96,26 @@ export function readBotOrchestrationSnapshot(
 /** The same snapshot with its queries on the reader thread, for reads spanning many workspaces. */
 export async function readBotOrchestrationSnapshotOffThread(
   args: Omit<BotOrchestrationSnapshotArgs, 'bots'> & {
-    /** Called once the rows arrive, so a bot created during the read is counted. */
+    /** Called once the rows arrive; callers may return precomputed bot home keys for pass-level reuse. */
     readBots: () => BotOrchestrationSnapshotArgs['bots']
+    signal?: AbortSignal
   }
 ): Promise<BotOrchestrationSnapshot> {
+  throwIfWorkspaceCleanupScanAborted(args.signal)
   const opened = openForBotOrchestrationSnapshot(args)
   if ('settled' in opened) {
     return opened.settled
   }
   try {
-    const raw = await orchestrationReader().read(opened.db, 'botOrchestrationRows', {
-      worktreeIds: args.worktreeIds
-    })
+    const raw = await orchestrationReader().read(
+      opened.db,
+      'botOrchestrationRows',
+      { worktreeIds: args.worktreeIds },
+      args.signal
+    )
     return botOrchestrationSnapshotOf(raw, { ...args, bots: args.readBots() })
   } catch (error) {
+    throwIfWorkspaceCleanupScanAborted(args.signal)
     console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
     return { status: 'unverified' }
   }
@@ -136,20 +145,15 @@ function botOrchestrationSnapshotOf(
 ): BotOrchestrationSnapshot {
   return {
     status: 'ok',
-    byWorktreeId: raw
-      ? aggregateBotOrchestrationRows(
-          raw,
-          args.bots,
-          args.records === undefined ? readAgentSessionRecordStore() : args.records
-        )
-      : new Map()
+    byWorktreeId: raw ? aggregateBotOrchestrationRows(raw, args.bots, args.records) : new Map(),
+    ...(raw ? { releasedChatPanes: releasedChatPanesOf(raw) } : {})
   }
 }
 
 function aggregateBotOrchestrationRows(
   raw: BotOrchestrationRawRows,
-  bots: readonly Pick<Bot, 'folderWorkspaceId'>[],
-  records: AgentSessionRecordReader | null
+  bots: BotOrchestrationSnapshotArgs['bots'],
+  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): Map<string, BotOrchestrationWorktreeEvidence> {
   const terminalOrigins = new Set<string>()
   const startedAtByOrigin = new Map<string, number>()
@@ -174,16 +178,21 @@ function aggregateBotOrchestrationRows(
       handedOffDispatches.add(prior)
     }
     if (row.release_state !== 'released') {
-      heldDispatches.add(row.owner_dispatch_id)
-      if (row.worktree_id !== null) {
-        heldWorktrees.add(row.worktree_id)
+      if (!raw.unheldExternalTerminalIds.has(row.id)) {
+        heldDispatches.add(row.owner_dispatch_id)
+        if (row.worktree_id !== null) {
+          heldWorktrees.add(row.worktree_id)
+        }
       }
     } else if (row.worktree_id !== null) {
       releasedWorktrees.add(row.worktree_id)
     }
   }
 
-  const botHomeKeys = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
+  const botHomeKeys =
+    'has' in bots
+      ? bots
+      : new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const isBotSession = (sessionId: string | null | undefined): boolean => {
     if (!sessionId || botHomeKeys.size === 0 || !records) {
       return false
@@ -197,6 +206,7 @@ function aggregateBotOrchestrationRows(
     {
       createdWorkerStartedAt: number | null
       botOwnedDispatch: boolean
+      hasBotDispatch: boolean
       unsettledDispatch: boolean
       hasRemoteCoordinatorDispatch: boolean
       handles: Set<string>
@@ -208,6 +218,7 @@ function aggregateBotOrchestrationRows(
       entry = {
         createdWorkerStartedAt: null,
         botOwnedDispatch: false,
+        hasBotDispatch: false,
         unsettledDispatch: false,
         hasRemoteCoordinatorDispatch: false,
         handles: new Set<string>()
@@ -250,6 +261,7 @@ function aggregateBotOrchestrationRows(
       (meta.origin_ref?.startsWith('bot-item:') ||
         isBotSession(meta.creator_orca_session_id) ||
         isBotSession(meta.coordinator_orca_session_id))
+    entry.hasBotDispatch ||= isBotCreator
     if (startedAt !== undefined) {
       if (entry.createdWorkerStartedAt === null || startedAt > entry.createdWorkerStartedAt) {
         entry.createdWorkerStartedAt = startedAt
@@ -262,7 +274,7 @@ function aggregateBotOrchestrationRows(
     const handedOff = handedOffDispatches.has(row.dispatch_id)
     const dispatchHeld =
       heldDispatches.has(row.dispatch_id) ||
-      !SETTLED_STATE_SET.has(row.state) ||
+      !WORKER_SETTLED_STATE_SET.has(row.state) ||
       (!terminalOwners.has(row.dispatch_id) &&
         !handedOff &&
         (row.terminal_handle !== null || (createdEffect !== null && row.stage !== 'released'))) ||
@@ -299,6 +311,7 @@ function aggregateBotOrchestrationRows(
     result.set(worktreeId, {
       createdWorkerStartedAt: entry.createdWorkerStartedAt,
       botOwnedDispatch: entry.botOwnedDispatch,
+      hasBotDispatch: entry.hasBotDispatch,
       settled,
       hasActiveOrRetainedWorker,
       hasPendingQuestion,

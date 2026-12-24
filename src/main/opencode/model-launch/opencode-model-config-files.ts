@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import { agentMcpProjectConfigLocations } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { ancestry } from '../../native-chat/agent-model-catalog/agent-project-model-override'
 
 type ModelConfigFilesInput = {
@@ -14,6 +14,8 @@ export type OpenCodeConfigLayout = {
   app: string
   names: readonly string[]
   homeFolders: readonly string[]
+  /** A fork's own override of the XDG config directory, when its env sets one. */
+  globalDirectory?: (env: Readonly<Record<string, string>>) => string | undefined
 }
 
 const OPENCODE_LAYOUT: OpenCodeConfigLayout = {
@@ -25,12 +27,13 @@ const OPENCODE_LAYOUT: OpenCodeConfigLayout = {
 /** The user-level config files the layout's agent merges, in any folder. */
 export function openCodeUserConfigFiles(
   { env, homePath, directory }: ModelConfigFilesInput,
-  { app, names, homeFolders }: OpenCodeConfigLayout
+  { app, names, homeFolders, globalDirectory: forkGlobalDirectory }: OpenCodeConfigLayout
 ): string[] {
   const prefix = app.toUpperCase()
-  const configDirectory = env[`${prefix}_CONFIG_DIR`]?.trim()
-  const explicit = env[`${prefix}_CONFIG`]?.trim()
-  const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath, app)
+  const configDirectory = readEnvironmentVariable(env, `${prefix}_CONFIG_DIR`)?.trim()
+  const explicit = readEnvironmentVariable(env, `${prefix}_CONFIG`)?.trim()
+  const globalDirectory =
+    forkGlobalDirectory?.(env) ?? resolveOpenCodeConfigDirectory(env, homePath, app)
   const files = [
     // 1.x also reads config.json here, and keeps reading it when <APP>_CONFIG_DIR is set.
     ...['config.json', ...names].map((name) => join(globalDirectory, name)),
@@ -44,14 +47,26 @@ export function openCodeUserConfigFiles(
   return [...new Set(files)]
 }
 
-/** Config files OpenCode 1.x or 2.x merges in `directory`; their providers decide what it lists. */
+/** Config files OpenCode 1.x or 2.x merges in `directory`, ordered lowest to highest precedence. */
 export function openCodeModelConfigFiles(input: ModelConfigFilesInput): string[] {
+  const { env, homePath, directory } = input
+  const configDirectory = readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')?.trim()
+  const explicit = readEnvironmentVariable(env, 'OPENCODE_CONFIG')?.trim()
+  const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath, OPENCODE_LAYOUT.app)
+  // Root-to-leaf matches upstream merge precedence: direct project files first, then `.opencode` dirs.
+  const ancestors = ancestry(directory).toReversed()
+  const names = OPENCODE_LAYOUT.names
   const files = [
-    ...openCodeUserConfigFiles(input, OPENCODE_LAYOUT),
-    // 2.x reads every ancestor; 1.x stops at the git root.
-    ...ancestry(input.directory).flatMap((directory) =>
-      agentMcpProjectConfigLocations('opencode', directory).map(({ path }) => path)
-    )
+    ...['config.json', ...names].map((name) => join(globalDirectory, name)),
+    ...(explicit ? [resolve(directory, explicit)] : []),
+    ...OPENCODE_LAYOUT.homeFolders.flatMap((folder) =>
+      names.map((name) => join(homePath, folder, name))
+    ),
+    ...ancestors.flatMap((dir) => names.map((name) => join(dir, name))),
+    ...ancestors.flatMap((dir) =>
+      OPENCODE_LAYOUT.homeFolders.flatMap((folder) => names.map((name) => join(dir, folder, name)))
+    ),
+    ...(configDirectory ? names.map((name) => join(resolve(directory, configDirectory), name)) : [])
   ]
-  return [...new Set(files)]
+  return [...new Set(files.toReversed())].toReversed()
 }

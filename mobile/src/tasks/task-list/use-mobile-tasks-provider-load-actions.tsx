@@ -1,5 +1,5 @@
-import type { ClassifiedError } from '../../../../src/shared/errors/classified-error'
-import { getWorkItemPageErrorTypes } from '../../../../src/shared/github/work-items/work-item-page-errors'
+import { useQueryClient } from '@tanstack/react-query'
+import { translate } from '../../i18n/mobile-i18n'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import {
   readJiraConnection,
@@ -13,38 +13,36 @@ import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
   getTaskPagePerRepoLimit,
-  getWorkItemCountedTotalPages,
-  taskPageToGitHubApiPage
+  getWorkItemCountedTotalPages
 } from '../../../../src/shared/work-items/work-item-pagination'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../src/shared/github/work-items/work-item-ssh-error'
-import {
-  type GitHubIssueSourceError,
-  type GitHubIssueSourceFallback,
-  extractGitHubIssueSourceError,
-  extractGitHubIssueSourceFallback
-} from '../hosted-review/github-work-item-source-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useCallback } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
-import type {
-  GitHubRepoSources,
-  GitHubWorkItem,
-  LinearTeam,
-  RepoSummary
-} from '../mobile-tasks-provider-detail-types'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import { createGitHubTask, mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
+import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
+import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
 import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
-import { sortWorkItemsByRecency } from '../../../../src/shared/work-items/work-item-order'
 import {
   githubWorkItemCountRead,
   linearAccountStatusRead,
   linearWorkspaceTeamListRead
 } from './mobile-task-list-operations'
-import { githubWorkItemSearchRead } from '../providers/mobile-task-source-search-operations'
 import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
+import {
+  resolveLinearStatusWorkspaceId,
+  syncTaskHydrationLinearWorkspace
+} from '../screen-state/task-queries'
+import {
+  fetchGitHubItemsBatchRequest,
+  fetchGitHubItemsPageRequest,
+  shouldWakeWslForRepo,
+  type GitHubItemsPageResult,
+  type TasksWslWake
+} from './github-work-item-list-fetch'
+
+export { shouldWakeWslForRepo, type GitHubItemsPageResult, type TasksWslWake }
 
 export type ProviderLoadActionsInput = Pick<
   RuntimeHydrationModel,
@@ -93,6 +91,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     taskUiReady,
     tasksSupported
   } = model
+  const queryClient = useQueryClient()
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
@@ -129,7 +128,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       }
       const result = jiraAccountConnect.interpret(reply)
       if (result.ok === false) {
-        throw new Error(result.error ?? 'Failed to connect Jira')
+        throw new Error(
+          result.error ?? translate('tasks.listErrors.connectJiraFailed', 'Failed to connect Jira')
+        )
       }
       if (clientRef.current !== client) {
         return
@@ -162,13 +163,14 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       setLinearTeams([])
       setSelectedLinearTeamIds(new Set())
       setSelectedLinearWorkspaceId(null)
+      syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
       return
     }
     const workspaces = status.workspaces ?? []
-    const workspaceId =
-      status.selectedWorkspaceId ?? status.activeWorkspaceId ?? workspaces[0]?.id ?? null
+    const workspaceId = resolveLinearStatusWorkspaceId(status)
     setLinearWorkspaces(workspaces)
     setSelectedLinearWorkspaceId(workspaceId)
+    syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
 
     const teamsReply = await linearWorkspaceTeamListRead.request(client, {
       workspaceId: workspaceId ?? undefined
@@ -176,7 +178,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
     setLinearTeams(teams)
     setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
-  }, [client, connState, tasksSupported])
+  }, [client, connState, hostId, queryClient, tasksSupported])
 
   const persistLinearTeamSelection = useCallback(
     (teamIds: Set<string>, allTeams: LinearTeam[]) => {
@@ -200,102 +202,46 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       requestClient: RpcClient,
       queriedRepos: RepoSummary[],
       taskPage = 0,
-      isCurrent: () => boolean = () => true
-    ): Promise<{
-      items: Array<Extract<TaskItem, { provider: 'github' }>>
-      failedCount: number
-      errorTypes: ClassifiedError['type'][]
-      sourcesByRepoId: Record<string, GitHubRepoSources>
-      sourceErrors: GitHubIssueSourceError[]
-      sourceFallbacks: GitHubIssueSourceFallback[]
-    }> => {
-      const perRepoLimit = getTaskPagePerRepoLimit(
-        queriedRepos.length,
-        PER_REPO_FETCH_LIMIT,
-        CROSS_REPO_DISPLAY_LIMIT
-      )
-      const results = await mapWithConcurrency(
+      isCurrent: () => boolean = () => true,
+      options?: { wakeWslDistro?: TasksWslWake; query?: string; perRepoLimit?: number }
+    ): Promise<GitHubItemsPageResult> =>
+      fetchGitHubItemsPageRequest(
+        requestClient,
         queriedRepos,
-        GITHUB_REPO_CONCURRENCY,
-        async (repo) => {
-          if (!isCurrent()) {
-            return { items: [], repoId: repo.id }
-          }
-          try {
-            const reply = await githubWorkItemSearchRead.request(requestClient, {
-              repo: `id:${repo.id}`,
-              limit: perRepoLimit,
-              query: scopeGitHubTaskSearch(appliedQuery, githubKind),
-              page: taskPageToGitHubApiPage(taskPage)
-            })
-            const decoded = githubWorkItemSearchRead.interpret(reply)
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and each row's `labels`, and types the other eight (`id`, `type`, `number`, `title`, `state`, `url`, `updatedAt`, `author`). Two gaps keep the cast: the salvaged members type as `T | undefined` where GitHubWorkItem declares them required, and `sources`/`errors`/`issueSourceFellBack` are deliberately `z.unknown()` because the two banner extractors below read them member by member with their own guards.
-            const envelope = decoded as {
-              items: Array<Omit<GitHubWorkItem, 'repoId' | 'repoName'>>
-              sources?: GitHubRepoSources
-              errors?: { issues?: { message: string } }
-              issueSourceFellBack?: true
-            }
-            return {
-              items: envelope.items.map((item) => createGitHubTask(repo, item)),
-              sources: envelope.sources,
-              errorTypes: getWorkItemPageErrorTypes(decoded.errors),
-              sourceError: extractGitHubIssueSourceError(repo, envelope),
-              sourceFallback: extractGitHubIssueSourceFallback(repo, envelope),
-              repoId: repo.id
-            }
-          } catch (err) {
-            const isExpectedSshSkip = isGitHubWorkItemsSshRemoteRequiredError(err)
-            const logWorkItemFetchFailure = isExpectedSshSkip ? console.log : console.warn
-            logWorkItemFetchFailure(
-              '[mobile tasks] failed to fetch github work items',
-              repo.id,
-              isExpectedSshSkip && err instanceof Error ? err.message : err
-            )
-            return {
-              items: [] as Array<Extract<TaskItem, { provider: 'github' }>>,
-              repoId: repo.id,
-              error: err instanceof Error ? err.message : 'Failed to load GitHub tasks'
-            }
-          }
-        }
-      )
-
-      const sourcesByRepoId: Record<string, GitHubRepoSources> = {}
-      const sourceErrors: GitHubIssueSourceError[] = []
-      const sourceFallbacks: GitHubIssueSourceFallback[] = []
-      for (const result of results) {
-        if (result.sources) {
-          sourcesByRepoId[result.repoId] = result.sources
-        }
-        if (result.sourceError) {
-          sourceErrors.push(result.sourceError)
-        }
-        if (result.sourceFallback) {
-          sourceFallbacks.push(result.sourceFallback)
-        }
-      }
-
-      return {
-        items: sortWorkItemsByRecency(
-          results.flatMap((result) => result.items),
-          (item) => item.source
-        ),
-        failedCount: results.filter((result) => result.error).length,
-        errorTypes: results.flatMap((result) => result.errorTypes ?? []),
-        sourcesByRepoId,
-        sourceErrors,
-        sourceFallbacks
-      }
-    },
+        options?.query ?? scopeGitHubTaskSearch(appliedQuery, githubKind),
+        taskPage,
+        isCurrent,
+        options
+      ),
     [appliedQuery, githubKind]
+  )
+
+  const fetchGitHubItemsBatch = useCallback(
+    async (
+      requestClient: RpcClient,
+      queriedRepos: RepoSummary[],
+      queries: readonly string[],
+      taskPage = 0,
+      isCurrent: () => boolean = () => true,
+      options?: { wakeWslDistro?: TasksWslWake; perRepoLimit?: number }
+    ): Promise<GitHubItemsPageResult[]> =>
+      fetchGitHubItemsBatchRequest(
+        requestClient,
+        queriedRepos,
+        queries,
+        taskPage,
+        isCurrent,
+        options
+      ),
+    []
   )
 
   const countGitHubItemPages = useCallback(
     async (
       requestClient: RpcClient,
       queriedRepos: RepoSummary[],
-      isCurrent: () => boolean = () => true
+      isCurrent: () => boolean = () => true,
+      options?: { wakeWslDistro?: TasksWslWake }
     ): Promise<number> => {
       const counts = await mapWithConcurrency(
         queriedRepos,
@@ -309,7 +255,10 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
               requestClient,
               {
                 repo: `id:${repo.id}`,
-                query: scopeGitHubTaskSearch(appliedQuery, githubKind)
+                query: scopeGitHubTaskSearch(appliedQuery, githubKind),
+                ...(shouldWakeWslForRepo(options?.wakeWslDistro, repo.path)
+                  ? { wakeWslDistro: true }
+                  : {})
               },
               { timeoutMs: 30_000 }
             )
@@ -340,6 +289,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     loadLinearContext,
     persistLinearTeamSelection,
     fetchGitHubItemsPage,
+    fetchGitHubItemsBatch,
     countGitHubItemPages
   }
 }

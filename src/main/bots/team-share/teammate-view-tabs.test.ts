@@ -20,7 +20,7 @@ import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../ipc/runtime-
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -342,7 +342,7 @@ describe('another person’s chats in a watched list', () => {
           tabId,
           person
         })
-      ).toEqual({ closed: true, refused: true, refusalReason: 'missing-intent' })
+      ).toMatchObject({ closed: true, refused: true, refusalReason: 'missing-intent' })
     }
     await chatTabCommandsSettled()
     expect(heard()).toEqual(quiet)
@@ -436,7 +436,7 @@ describe('another person’s chats in a watched list', () => {
     const owner = await r.ownerView()
 
     // Local desktop IPC uses DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES (no browser.clientHost*).
-    const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    const dispatcher = new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
     const desktopSend = (method: string, params: unknown) =>
       dispatcher.dispatch(
         { id: `${method}-desktop`, authToken: 'desktop-ipc', method, params },
@@ -492,7 +492,7 @@ describe('another person’s chats in a watched list', () => {
     const owner = await r.ownerView()
     const matesStream = await r.subscribe('mate-desk')
 
-    const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    const dispatcher = new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
     const desktopSend = (method: string, params: unknown) =>
       dispatcher.dispatch(
         { id: `${method}-desktop`, authToken: 'desktop-ipc', method, params },

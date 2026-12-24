@@ -1,3 +1,4 @@
+import type { TargetAccount } from '../agent-session/launch/structured-agent-account-route'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import type { paneAgentIdentity } from '../../agent-hooks/server/pane-agent-identity'
 import type {
@@ -72,11 +73,15 @@ export type RuntimeConstructionDependencies = {
     connectionId: string | null
     terminalProvenance: 'current_runtime' | 'restored'
   }) => AgentHookAuthorityAttestation | null
-  /** `launchRetired`: a command finished after an earlier mark already retired the launch. */
+  /** `launchRetired`: a command finished after an earlier mark already retired the launch.
+   *  `userEnded`: the mark's status (0 or 130) says the user quit, ahead of what it retires; its
+   *  value is when the finished command started (0 when the shell did not say). */
   retireAgentHookCompatibilityAuthority?: (
     paneKey: string,
-    options?: { confirmedExit?: boolean; launchRetired?: true }
+    options?: { confirmedExit?: boolean; launchRetired?: true; userEnded?: number }
   ) => void
+  /** Main committed the user's close of this split pane; retire its resume before teardown. */
+  retireUserClosedPaneResume?: (paneKey: string) => void
   readHookCliWriterObservation?: (row: AgentStatusIpcPayload) => CliWriterObservation | null
   /** `exitedSince`: also answer `exited` for an exit the hook store proved at or after it. */
   /** `settleForSleep`: only settle the pane's exit proofs for a sleep capture (a fresh one for a
@@ -103,7 +108,12 @@ export type RuntimeConstructionDependencies = {
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
+    targetAccount?: TargetAccount
+    onVerified?: (check: (path: string | null) => Promise<void>) => void
+    assertHome?: (home: string | null) => void | Promise<void>
+    reusePreparedLaunch?: boolean
     launchEnv: NodeJS.ProcessEnv
+    pollWindowsSandboxMarker?: boolean
   }) => string | null | Promise<string | null>
   resolveCodexStructuredLaunchHome?: (input: {
     launchEnv: NodeJS.ProcessEnv

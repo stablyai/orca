@@ -8,19 +8,43 @@ import { forgetUnregisteredWslDistro } from './distro-catalog'
 export type ReadWslDistroRegistrations = () => Promise<WslDistroRegistration[] | null>
 
 const SHARED_READ_TTL_MS = 15_000
-let shared: { at: number; registrations: Promise<WslDistroRegistration[] | null> } | null = null
+let shared: {
+  at: number
+  registrations: Promise<WslDistroRegistration[] | null>
+  /** Set once the read settled unreadable (null). */
+  failed: boolean
+} | null = null
 
-/** One registry read shared by every caller within the TTL; a failed read is shared as unknown. */
+/**
+ * One registry read shared by every caller (and every window) within `maxAgeMs`; a failed read is
+ * shared as unknown. `maxAgeMs: 0` reads now, and that fresh read serves later callers too.
+ * `retryFailed`: a settled failed read is reused only for SHARED_READ_TTL_MS, not the whole `maxAgeMs`.
+ */
 export function readWslDistroRegistrationsShared(
   now: () => number = Date.now,
-  read: ReadWslDistroRegistrations = readWslDistroRegistrations
+  read: ReadWslDistroRegistrations = readWslDistroRegistrations,
+  maxAgeMs: number = SHARED_READ_TTL_MS,
+  { retryFailed = false }: { retryFailed?: boolean } = {}
 ): Promise<WslDistroRegistration[] | null> {
-  if (shared && now() - shared.at < SHARED_READ_TTL_MS) {
+  const age = shared ? now() - shared.at : Number.POSITIVE_INFINITY
+  // A failed read lives SHARED_READ_TTL_MS for retryFailed callers: long enough that focus can't
+  // spawn reg.exe each time with WSL missing, short enough that the cards don't wait a minute.
+  const failedTooLong = retryFailed && shared?.failed === true && age >= SHARED_READ_TTL_MS
+  if (shared && age < maxAgeMs && !failedTooLong) {
     return shared.registrations
   }
-  const registrations = read().catch(() => null)
-  shared = { at: now(), registrations }
-  return registrations
+  const entry: NonNullable<typeof shared> = {
+    at: now(),
+    registrations: read()
+      .catch(() => null)
+      .then((registrations) => {
+        entry.failed = registrations === null
+        return registrations
+      }),
+    failed: false
+  }
+  shared = entry
+  return entry.registrations
 }
 
 /** Unregistered only on a read that lists distros without it; an unreadable or empty read is unknown. */

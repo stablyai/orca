@@ -1,7 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import { parentPort, workerData } from 'node:worker_threads'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
-import { writeVersionedProfileStateExport } from '../legacy-json/profile-state-versioned-export'
 import {
   encodeProfileStateWriterError,
   ProfileStateWriterError
@@ -24,7 +23,8 @@ if (!parentPort) {
   throw new Error('Profile state writer requires a worker thread')
 }
 const port = parentPort
-const IDLE_SHRINK_MS = 30_000
+// Run incremental vacuum before the desktop writer retires.
+const IDLE_SHRINK_MS = 15_000
 const IDLE_FORGET_DOMAINS_MS = 5 * 60_000
 const IDLE_RECLAIM_MIN_FREE_PAGES = 64
 const IDLE_RECLAIM_PAGES = 256
@@ -140,7 +140,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
   if (!authority) {
     throw new Error('Profile state writer is not initialized')
   }
-  let exportedRevision: number | null | undefined
   switch (request.command) {
     case 'write-state':
       forgetCommittedProfileStateDomains()
@@ -176,18 +175,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'assert-revision':
       authority.assertCurrentRevision()
       break
-    case 'export-json':
-      authority.assertCurrentRevision()
-      exportedRevision = authority.writeJsonExport(request.targetPath)
-      break
-    case 'export-latest':
-      authority.assertCurrentRevision()
-      exportedRevision =
-        writeVersionedProfileStateExport(
-          request.targetPath,
-          authority.writeJsonExport.bind(authority)
-        ) ?? null
-      break
     case 'close':
       if (request.compactOnClose) {
         compactLegacyProfileStateOnClose(authority.openDatabase)
@@ -199,8 +186,7 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
   return {
     id: request.id,
     ok: true,
-    revision: authority.revision,
-    ...(exportedRevision === undefined ? {} : { exportedRevision })
+    revision: authority.revision
   }
 }
 
