@@ -15,7 +15,10 @@ import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layo
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
-import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
+import {
+  writeWslMoveCutover,
+  wslMoveJournalDirectory
+} from '../cutover-recovery/wsl-move-cutover-journal'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import {
   keepWslMoveUnsavedEdits,
@@ -97,13 +100,14 @@ function keepEdits(
   partitions: RemoteServerPureClientPartitions,
   migrationId: string,
   files: PersistedOpenFile[],
-  repoId = 'app'
+  repoId = 'app',
+  rewrittenStores: string[] = []
 ): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope and paths read only these.
   const cutover = {
     migrationId,
     destinationEnvironmentId: ENV,
-    rewrittenStores: [],
+    rewrittenStores,
     manifest: {
       source: { distro: 'Ubuntu', scopeRepoIds: [repoId], scopeFolderWorkspaceIds: [] },
       payload: {
@@ -369,4 +373,55 @@ it("seeds the host's own copy of a file with the texts of both spellings it was 
       strandedDrafts: [{ dirtyDraftContent: 'two' }]
     }
   ])
+})
+
+it('tells a move the journal no longer has from one it cannot read', () => {
+  const readNow = (): unknown =>
+    readKeptWslMoveUnsavedEdits({ getWorkspaceSession: localSession }, profileDir, 'move-1')
+  expect(readNow()).toBe('put-back')
+  seedWslMoveCutover(profileDir, wslMoveCutoverFixture('move-1', 'prepared'))
+  writeFileSync(join(wslMoveJournalDirectory(profileDir), 'broken.json'), '{')
+  expect(readNow()).toBeNull()
+})
+
+it('writes nothing over the edits the windows already have', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('one')])
+  commit(partitions, 'move-1')
+  read(partitions)
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  keepEdits(partitions, 'move-1', [draft('one')], 'app', ['host-session-seed'])
+  expect(read(partitions)).toEqual([])
+})
+
+it('takes up text first typed during the commit when another workspace was removed meanwhile', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [])
+  partitions.overlay.removeWorkspaces(ENV, ['other::/home/dev/other'])
+  localFiles = [draft('late')]
+  commit(partitions, 'move-1')
+  expect(read(partitions)).toEqual([[HOST_FILE, 'late']])
+})
+
+it('remembers across restarts which moves handed their edits over', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('one')])
+  commit(partitions, 'move-1')
+  read(partitions)
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  partitions.dispose()
+  const after = await launch()
+  after.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: draft('new') } })
+  after.dispose()
+  const file = readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
+  expect(JSON.parse(file).servers[ENV].movesWithEditsHandled).toEqual(['move-1'])
+})
+
+it('replaces an unread edit of an earlier move when the same project moves again', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('old')])
+  committed.add('move-1')
+  keepEdits(partitions, 'move-2', [draft('new')])
+  commit(partitions, 'move-2')
+  expect(read(partitions)).toEqual([[HOST_FILE, 'new']])
 })

@@ -32,6 +32,8 @@ export type PersistedServerOverlay = {
   byWindow: Record<string, WindowOverlayBucket>
   /** Shared by windows: only the one drawing a workspace reports it, so the latest report wins. */
   tabSelection: Record<string, PureClientTabSelection>
+  /** Moves whose unsaved edits reached the windows, so a later recovery must not offer them again. */
+  movesWithEditsHandled?: string[]
 }
 
 export function emptyOverlayBucket(): WindowOverlayBucket {
@@ -50,7 +52,8 @@ export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
   return (
     !entry.draftsInitialized &&
     Object.keys(entry.byWindow).length === 0 &&
-    Object.keys(entry.tabSelection).length === 0
+    Object.keys(entry.tabSelection).length === 0 &&
+    !entry.movesWithEditsHandled?.length
   )
 }
 
@@ -147,7 +150,15 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
         }
       }
     }
-    const entry = { draftsInitialized, byWindow, tabSelection }
+    const handled = Array.isArray(serverRaw.movesWithEditsHandled)
+      ? serverRaw.movesWithEditsHandled.filter((id): id is string => typeof id === 'string')
+      : []
+    const entry: PersistedServerOverlay = {
+      draftsInitialized,
+      byWindow,
+      tabSelection,
+      ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
+    }
     if (!isOverlayEntryEmpty(entry)) {
       out.set(envId, entry)
     }

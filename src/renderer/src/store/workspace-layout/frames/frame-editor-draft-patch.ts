@@ -95,21 +95,18 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   let editorBuffers = state.editorBuffers
   let baselines = state.frameEditorDraftsByFileId
 
+  const siblingIdsOf = (fileId: string): readonly string[] => {
+    const { editorBufferIdOf, editorBufferViews } = state
+    return editorBufferIdOf && editorBufferViews
+      ? editorBufferSiblingViewIds({ editorBufferIdOf, editorBufferViews }, fileId)
+      : []
+  }
+
   const setDraftEntry = (fileId: string, content: string | undefined): void => {
     if (editorDrafts === undefined) {
       return
     }
-    const siblingIds =
-      state.editorBufferIdOf && state.editorBufferViews
-        ? editorBufferSiblingViewIds(
-            {
-              editorBufferIdOf: state.editorBufferIdOf,
-              editorBufferViews: state.editorBufferViews
-            },
-            fileId
-          )
-        : []
-    const viewIds = [fileId, ...siblingIds]
+    const viewIds = [fileId, ...siblingIdsOf(fileId)]
     for (const id of viewIds) {
       if (content === undefined) {
         if (id in editorDrafts) {
@@ -140,11 +137,20 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   }
 
   let stranded = state.strandedEditorDrafts
+  // Views of one file share its text, so one that stays open, or was stranded already, holds it.
+  const holdingIds = new Set(openFiles.map((file) => file.id))
   for (const file of droppedFiles) {
     const fileId = file.id
     const lost = localDraftBaselineOf(file, state.editorDrafts ?? {})
     // The server closed the tab; a tab closed here has saved or discarded its text by now.
-    if (lost && stranded && file.runtimeEnvironmentId && isWorkspaceShown(file.worktreeId)) {
+    if (
+      lost &&
+      stranded &&
+      file.runtimeEnvironmentId &&
+      isWorkspaceShown(file.worktreeId) &&
+      !siblingIdsOf(fileId).some((id) => holdingIds.has(id))
+    ) {
+      holdingIds.add(fileId)
       const { worktreeId, filePath, relativePath, language, runtimeEnvironmentId } = file
       const draft = { filePath, relativePath, worktreeId, language, runtimeEnvironmentId, ...lost }
       stranded = { ...stranded, [worktreeId]: [...(stranded[worktreeId] ?? []), draft] }

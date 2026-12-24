@@ -104,13 +104,17 @@ export function releaseStagedDrafts(
   for (const [key, bucket] of Object.entries(entry.byWindow)) {
     const migrationId = isStagedDraftsKey(key) ? key.slice(STAGED_KEY_PREFIX.length) : null
     const latest = migrationId ? readMovedDrafts(migrationId) : null
-    if (!latest) {
+    if (!migrationId || !latest) {
       continue
     }
     delete entry.byWindow[key]
     changed = true
-    const released = latest === 'put-back' ? null : withNewerDrafts(bucket, latest)
-    if (released && !isOverlayBucketEmpty(released)) {
+    if (latest === 'put-back') {
+      continue
+    }
+    entry.movesWithEditsHandled = [...(entry.movesWithEditsHandled ?? []), migrationId]
+    const released = withNewerDrafts(bucket, latest)
+    if (!isOverlayBucketEmpty(released)) {
       entry.byWindow[`${MOVED_KEY_PREFIX}${migrationId}`] = released
     }
   }
