@@ -114,7 +114,3 @@ export function classifyEvictionCandidate(
     expiresAt: isUnconfirmed ? -Infinity : evidenceAt + AGENT_STATUS_STALE_AFTER_MS
   }
 }
-
-export function countLiveAgentStatuses(entries: ReadonlyMap<string, AgentStatusEntry>): number {
-  return entries.size
-}

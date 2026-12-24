@@ -47,6 +47,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
+  const statusRevision = useAppStoreKey('rateLimits', (state) => state.cursorStatusRevision ?? 0)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -57,7 +58,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const loadStatus = useCallback(async (): Promise<void> => {
     const generation = latestLoad.current + 1
     latestLoad.current = generation
-    const apply = (next: CursorAccountStatus): void => {
+    const apply = (next: CursorAccountStatus | null): void => {
       if (latestLoad.current !== generation) {
         return
       }
@@ -80,12 +81,12 @@ export function CursorAccountsSection(): React.JSX.Element {
     }
   }, [])
 
-  // Background usage updates can change sign-in state; reload status on arrival.
+  // Another window can refresh sign-in while the usage timestamp stays unchanged.
+  const usageUpdatedAt = cursorUsage?.updatedAt ?? 0
   useEffect(() => {
     void loadStatus()
-  }, [loadStatus, cursorUsage?.updatedAt])
+  }, [loadStatus, usageUpdatedAt, statusRevision])
 
-  // Let the snapshot effect reload status once; each extra read touches an externally owned keychain item.
   const handleRefreshUsage = async (): Promise<void> => {
     setRefreshing(true)
     try {
@@ -155,6 +156,10 @@ export function CursorAccountsSection(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
             </p>
+          ) : status === null ? (
+            <p className="text-xs text-muted-foreground">
+              {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
+            </p>
           ) : signedIn ? (
             <>
               <p className="truncate text-xs font-medium">
@@ -180,7 +185,7 @@ export function CursorAccountsSection(): React.JSX.Element {
                     )}
               </p>
             </>
-          ) : (
+          ) : status.error ? null : (
             <>
               <p className="text-xs font-medium">
                 {t(

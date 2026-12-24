@@ -71,7 +71,14 @@ export class RuntimeRepositoryRefQueries {
       ? []
       : await (
           await import('../../git/refs/resolution/repo-base-ref-search')
-        ).searchBaseRefDetails(repo.path, query, probeLimit, includeQualifiedRefs)
+        ).searchBaseRefDetails(
+          repo.path,
+          query,
+          probeLimit,
+          includeQualifiedRefs,
+          {},
+          { rejectOnFailure: true }
+        )
     const page = await forClient(refDetails.slice(0, effectiveLimit))
     return {
       refs: page.map((entry) => entry.refName),
@@ -94,10 +101,10 @@ export class RuntimeRepositoryRefQueries {
     if (getRepoRoutingConnectionId(repo)) {
       return { defaultBaseRef: null, remoteCount: 0 }
     }
-    // A client's Settings pane must not start this host's stopped distro over `\\wsl.localhost` (E9).
+    // A client's Settings pane must not start this host's stopped distro over `\\wsl.localhost`.
     const blocked = await blockedWslGitForPath(repo.path)
     if (blocked?.state === 'offline') {
-      // An offline bridge project (slice 10): unknown for good this run, so nothing re-asks.
+      // An offline bridge project: unknown for good this run, so nothing re-asks.
       return { defaultBaseRef: null, remoteCount: 0 }
     }
     if (blocked && !wake) {

@@ -17,9 +17,10 @@ export async function listRunningAdbDevices(
  * failed census never reads as every device gone. */
 export async function listConfirmedAdbDevices(
   runner: AndroidCommandRunner,
-  sdk: AndroidSdkPaths
+  sdk: AndroidSdkPaths,
+  timeoutMs?: number
 ): Promise<AndroidAdbDevice[] | null> {
-  const result = await runner(sdk.adb, adbDevicesArgs)
+  const result = await runner(sdk.adb, adbDevicesArgs, { timeoutMs })
   return result.code === 0 ? parseAdbDevices(result.stdout) : null
 }
 
@@ -33,15 +34,18 @@ export async function listConfirmedAdbSerials(
 export async function resolveRunningAvdNames(
   runner: AndroidCommandRunner,
   sdk: AndroidSdkPaths,
-  running: AndroidAdbDevice[]
+  running: AndroidAdbDevice[],
+  timeoutMs?: number
 ): Promise<Map<string, string>> {
   const names = new Map<string, string>()
   await Promise.all(
     running
       .filter((device) => device.isEmulator)
       .map(async (device) => {
-        const out = await runner(sdk.adb, ['-s', device.serial, 'emu', 'avd', 'name'])
-        const name = firstNonStatusLine(out.stdout)
+        const out = await runner(sdk.adb, ['-s', device.serial, 'emu', 'avd', 'name'], {
+          timeoutMs
+        })
+        const name = out.code === 0 ? firstNonStatusLine(out.stdout) : null
         if (name) {
           names.set(device.serial, name)
         }
