@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export function createPerfNoticeSearchEntries(): SettingsSearchEntry[] {
   return [
@@ -10,10 +10,10 @@ export function createPerfNoticeSearchEntries(): SettingsSearchEntry[] {
         'settings.notifications.perfNotices.disk.description',
         'Suggest cleaning up workspaces when your disk is almost full.'
       ),
-      keywords: [
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk'),
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.warning', 'warning')
-      ]
+      keywords: searchKeywords([
+        ['settings.notifications.perfNotices.search.disk', 'disk'],
+        ['settings.notifications.perfNotices.search.warning', 'warning']
+      ])
     },
     {
       title: translate('settings.notifications.perfNotices.memory.label', 'Memory pressure'),
@@ -21,11 +21,11 @@ export function createPerfNoticeSearchEntries(): SettingsSearchEntry[] {
         'settings.notifications.perfNotices.memory.description',
         'Warn when this machine is low on available memory or swap.'
       ),
-      keywords: [
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.memory', 'memory'),
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.pressure', 'pressure'),
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.swap', 'swap')
-      ]
+      keywords: searchKeywords([
+        ['settings.notifications.perfNotices.search.memory', 'memory'],
+        ['settings.notifications.perfNotices.search.pressure', 'pressure'],
+        ['settings.notifications.perfNotices.search.swap', 'swap']
+      ])
     },
     {
       title: translate(
@@ -36,10 +36,10 @@ export function createPerfNoticeSearchEntries(): SettingsSearchEntry[] {
         'settings.notifications.perfNotices.hiddenTabs.description',
         'Suggest Memory Saver when many hidden browser tabs stay loaded.'
       ),
-      keywords: [
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.tabs', 'tabs'),
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.memory', 'memory')
-      ]
+      keywords: searchKeywords([
+        ['settings.notifications.perfNotices.search.tabs', 'tabs'],
+        ['settings.notifications.perfNotices.search.memory', 'memory']
+      ])
     },
     {
       title: translate(
@@ -50,11 +50,11 @@ export function createPerfNoticeSearchEntries(): SettingsSearchEntry[] {
         'settings.notifications.perfNotices.orcaChatHistory.description',
         'Suggest deleting chats with their workspace when history takes up too much space.'
       ),
-      keywords: [
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.chat', 'chat'),
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.history', 'history'),
-        ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk')
-      ]
+      keywords: searchKeywords([
+        ['settings.notifications.perfNotices.search.chat', 'chat'],
+        ['settings.notifications.perfNotices.search.history', 'history'],
+        ['settings.notifications.perfNotices.search.disk', 'disk']
+      ])
     }
   ]
 }

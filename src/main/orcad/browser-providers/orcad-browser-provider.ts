@@ -11,6 +11,7 @@ import {
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
+import { windowsRegisteredInstallDirectories } from '../../windows/windows-registered-install-directories'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
 import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
 import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
@@ -40,6 +41,8 @@ export type OrcadBrowserProvider = {
   createEngineSessionTabsReader?(): (
     worktreeId: string
   ) => readonly RuntimeMobileSessionBrowserTab[]
+  /** Owning workspace of a live tab registered in this browser provider. */
+  getWorktreeIdForTab?(browserPageId: string): string | undefined
   identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
@@ -111,6 +114,7 @@ export function installedElectronCandidates(
   }
   if (platform === 'win32') {
     return [
+      ...windowsRegisteredInstallDirectories().map((dir) => joinPath(dir, 'Orca.exe')),
       ...(environment.LOCALAPPDATA
         ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Orca', 'Orca.exe')]
         : []),
@@ -170,6 +174,7 @@ async function startProvider(
   return {
     kind: launch.provider,
     factory: (host) => processHandle.createCommands(host),
+    getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
     isAvailable: () => processHandle.isAvailable(),
     stop: () => processHandle.stop()
   }
@@ -220,6 +225,7 @@ async function startElectronServeProvider(
     getEngineDefaultProfileId: () => processHandle.getEngineDefaultProfileId(),
     listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
     createEngineSessionTabsReader: () => processHandle.createSessionTabsReader(),
+    getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
     identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),

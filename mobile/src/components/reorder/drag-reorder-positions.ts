@@ -18,14 +18,6 @@ export function orderedKeysFromDragReorderPositions(positions: DragReorderPositi
   return keys
 }
 
-export function clampDragReorderIndex(index: number, count: number): number {
-  'worklet'
-  if (count <= 0) {
-    return 0
-  }
-  return Math.min(Math.max(index, 0), count - 1)
-}
-
 export function moveDragReorderKey(
   positions: DragReorderPositions,
   key: string,

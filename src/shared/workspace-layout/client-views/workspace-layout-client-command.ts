@@ -222,6 +222,13 @@ export function clientLayoutCommand(
     case 'openAgentSessionTab':
     case 'openRoomTab':
       return placement(model.workspaces[command.workspace], command, visible, mintId)
+    case 'movePaneToTab': {
+      const workspace = model.workspaces[command.workspace]
+      const hidden = workspace?.tabs.some(
+        (tab) => (tab.id === command.tabId || tab.id === command.targetTabId) && !visible.tab(tab)
+      )
+      return hidden ? HIDDEN_GROUP : command
+    }
     case 'movePaneToNewTab': {
       const workspace = model.workspaces[command.workspace]
       const groupId =

@@ -64,10 +64,8 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
     located = locateCodexPane(state, ptyId)
     if (!located) {
       // Wake migrates sleeping unbound IDs; resolve missing ownership only when an extant notice still blocks input.
-      if (state.codexRestartNoticeByPtyId[ptyId]) {
-        if (state.consumePendingPaneAccountRestart(ptyId)) {
-          state.clearCodexRestartNotice(ptyId)
-        }
+      if (state.codexRestartNoticeByPtyId[ptyId] && state.consumePendingPaneAccountRestart(ptyId)) {
+        state.clearCodexRestartNotice(ptyId)
       }
       return
     }
@@ -199,7 +197,7 @@ async function executeDetachedCodexPaneRestart(
   const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
   if (
     paneOwner === 'held' &&
-    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen))
+    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen, agent))
   ) {
     return
   }

@@ -1,10 +1,10 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
-import type { Bot } from '../../shared/bot-types'
-import { canActOnLocalConversation, LocalConnectorAdmission } from '../local-connectors/admission'
+import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { localSenderRole } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
-import { buildResolvedPromptCard } from './lark-cards'
+import { larkToast as toast, openLarkQuestionCard, staleLarkCard } from './lark-card-tap-responses'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
@@ -13,8 +13,10 @@ import {
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
+import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
+import { larkConnectionNow, larkRoleNow } from './lark-role-now'
+import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
@@ -35,14 +37,8 @@ export {
   MAX_PAIRING_ATTEMPTS_PER_SENDER
 } from './lark-pairing-codes'
 
-const toast = (type: 'info' | 'success' | 'warning', content: string): LarkCardActionResponse => ({
-  toast: { type, content }
-})
-
-const staleCardResponse = (title: string, content: string): LarkCardActionResponse => ({
-  toast: { type: 'info', content },
-  card: { type: 'raw', data: buildResolvedPromptCard({ title, resolutionText: content }) }
-})
+const mentionsApp = (app: LarkAppCredential, event: LarkInboundMessageEvent): boolean =>
+  Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId))
 
 export class LarkRouter {
   private readonly deps: LarkRouterDeps
@@ -82,44 +78,71 @@ export class LarkRouter {
     const app = this.deps.getApp(event.appId)
     const bot = app ? this.deps.getBot(app.botId) : null
     const author = { id: event.senderOpenId, fromBot: event.senderType !== 'user' }
-    if (!app || !bot || this.admission.isIgnoredSender(author, app.botOpenId)) {
+    if (!app || !bot) {
       return
     }
-    this.deps.stateStore.recordSeenPerson(
-      app.appId,
-      event.senderOpenId,
-      '',
-      this.now(),
-      event.chatType === 'p2p' ? event.chatId : undefined
-    )
+    if (author.fromBot) {
+      // Another bot is only heard when it tags this one.
+      if (event.chatType !== 'group' || !mentionsApp(app, event)) {
+        return
+      }
+    } else if (this.admission.isIgnoredSender(author, app.botOpenId)) {
+      return
+    } else {
+      this.deps.stateStore.recordSeenPerson(
+        app.appId,
+        event.senderOpenId,
+        '',
+        this.now(),
+        event.chatType === 'p2p' ? event.chatId : undefined
+      )
+    }
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     if (event.chatType === 'p2p') {
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
         return
       }
-      await this.routeAdmitted(app, bot, event, author, text, false)
+      await this.inTopicOrder(event, () => this.routeAdmitted(app, event, author, text, false))
       return
     }
     if (event.chatType !== 'group') {
       return
     }
-    const run = () => this.routeAdmitted(app, bot, event, author, text, true)
-    await (event.threadId
-      ? runSerializedByKey(this.topicQueues, `${app.appId}:${event.threadId}`, run)
-      : run())
+    // Started on arrival, so the lookups of one topic overlap; awaited in its queue to keep the order.
+    const asking = this.deps.asAsker?.(event)
+    const run = async (): Promise<void> => {
+      const asked = (await asking) ?? event
+      const from = asked.writtenFor && this.deps.getApp(asked.writtenFor.appId)
+      // An assistant never asks itself through another app of its own.
+      if (from?.botId !== app.botId) {
+        await this.routeAdmitted(app, asked, author, text, true)
+      }
+    }
+    await this.inTopicOrder(event, run)
   }
 
+  private inTopicOrder(event: LarkInboundMessageEvent, run: () => Promise<void>): Promise<void> {
+    return event.threadId
+      ? runSerializedByKey(this.topicQueues, `${event.appId}:${event.threadId}`, run)
+      : run()
+  }
+
+  roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
+
   private async routeAdmitted(
-    app: LarkAppCredential,
-    bot: Bot,
+    receivedBy: LarkAppCredential,
     event: LarkInboundMessageEvent,
     author: { id: string; fromBot: boolean },
     text: string | null,
     isGroup: boolean
   ): Promise<void> {
-    const mentionedBot = Boolean(
-      app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
-    )
+    // Read once its turn comes: people, a pause or the connection may have changed while it waited.
+    const now = larkConnectionNow(this.deps, receivedBy)
+    if (!now) {
+      return
+    }
+    const { app, bot } = now
+    const mentionedBot = mentionsApp(app, event)
     let thread =
       isGroup && event.threadId
         ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
@@ -153,7 +176,9 @@ export class LarkRouter {
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
       addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
-      bufferTeammate: Boolean(thread)
+      bufferTeammate: Boolean(thread),
+      conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
+      writtenFor: event.writtenFor?.openId
     })
     if (decision.kind === 'notice') {
       if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
@@ -174,7 +199,18 @@ export class LarkRouter {
       await this.deps.onAuthorizedMessage({
         app,
         bot,
-        event,
+        ...(event.writtenFor
+          ? {
+              event: { ...event, senderOpenId: event.writtenFor.openId, senderType: 'user' },
+              via: { userId: author.id, name: event.writtenFor.botName }
+            }
+          : { event }),
+        senderName:
+          findLarkPersonName(app.appId, event.writtenFor?.openId ?? author.id, {
+            app,
+            bots: [bot],
+            stateStore: this.deps.stateStore
+          }) ?? undefined,
         text: text ?? '',
         role: decision.role,
         isGroup,
@@ -197,15 +233,9 @@ export class LarkRouter {
       return toast('warning', 'This bot is no longer connected.')
     }
     const action = asLarkString(event.actionValue.action)
-    const allowed = canActOnLocalConversation(
-      bot,
-      'lark',
-      app.appId,
-      app.ownerOpenId,
-      event.operatorOpenId
-    )
+    const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId)
     if (action === 'stop') {
-      if (!allowed) {
+      if (!role) {
         return toast('warning', `Only authorized members can stop ${bot.name}.`)
       }
       const externalId = asLarkString(event.actionValue.externalId)
@@ -229,23 +259,41 @@ export class LarkRouter {
     if (action !== 'answer') {
       return toast('info', 'Action received.')
     }
-    if (!allowed) {
+    if (!role) {
       return toast('warning', `Only authorized members can answer ${bot.name}.`)
     }
     const mapKey = `${event.appId}:${event.openMessageId}`
     const prompt = this.promptCards.find(mapKey)
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
-      return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
+      if (this.promptCards.isSettled(mapKey)) {
+        return toast('info', 'This prompt is no longer pending.')
+      }
+      const promptId = asLarkString(event.actionValue.promptId)
+      const externalId =
+        asLarkString(event.actionValue.externalId) ??
+        larkConversationExternalId(event.appId, event.openChatId)
+      const open = promptId
+        ? await this.deps.onStalePromptTap?.(event.appId, externalId, promptId).catch(() => null)
+        : null
+      this.promptCards.markSettled(mapKey)
+      return open
+        ? openLarkQuestionCard(externalId, open)
+        : staleLarkCard(prompt?.title ?? bot.name, 'This prompt is no longer pending.')
     }
-    const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
+    const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, {
+      role,
+      bindingId: app.installationId
+    })
     if (settled) {
       this.promptCards.drop(prompt)
       return toast('success', 'Response sent.')
     }
-    return this.promptCards.find(mapKey)
-      ? toast('info', 'This prompt is no longer pending.')
-      : staleCardResponse(prompt.title, 'This prompt is no longer pending.')
+    if (this.promptCards.find(mapKey) || this.promptCards.isSettled(mapKey)) {
+      return toast('info', 'This prompt is no longer pending.')
+    }
+    this.promptCards.markSettled(mapKey)
+    return staleLarkCard(prompt.title, 'This prompt is no longer pending.')
   }
 
   private async tryManualOwnerPairing(

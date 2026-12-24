@@ -32,6 +32,8 @@ import {
 } from './bot-item-activity-fold'
 import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
 import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItemActivityEventLine'
+import { botItemUnansweredComment } from '../../../../src/shared/bots/bot-item-comment-wait'
+import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
@@ -90,6 +92,8 @@ export function MobileBotItemActivity({
   const [expandedAsks, setExpandedAsks] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingReveal, setPendingReveal] = useState<{ id: string; at: number } | null>(null)
   const endFlash = useCallback(() => setFlash(null), [])
+  const unanswered = pending.shown.at(-1)?.event ?? botItemUnansweredComment(events)
+  const [openedOn] = useState(unanswered?.id)
   const entries = botItemActivity(item, events)
   // Its move shows as the Status row's subtitle while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
@@ -285,6 +289,16 @@ export function MobileBotItemActivity({
           />
         )
       })}
+      {unanswered ? (
+        <MobileBotItemCommentWaitCard
+          key={unanswered.id}
+          client={attachments.client}
+          item={item}
+          comment={unanswered}
+          botAvatar={botAvatar}
+          held={unanswered.id !== openedOn}
+        />
+      ) : null}
       {entries.length > 0 || pending.shown.length > 0 ? null : (
         <Text style={[styles.line, styles.none]}>
           {t('bots.items.activity.noComments', 'No comments yet.')}

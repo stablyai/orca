@@ -218,8 +218,10 @@ export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSav
 export function fitSavedDrafts<Encoded>(
   value: unknown,
   encode: (value: unknown) => Encoded,
-  fits: (encoded: Encoded) => boolean
+  fits: (encoded: Encoded) => boolean,
+  omittedText: Set<string>
 ): Encoded {
+  omittedText.clear()
   const drafts = parseSavedDrafts(value)
   const whole = encode(savedDraftsValue(drafts))
   if (drafts.size === 0 || fits(whole)) {
@@ -230,6 +232,9 @@ export function fitSavedDrafts<Encoded>(
     kept.set(tabId, draft)
     if (!fits(encode(savedDraftsValue(kept)))) {
       kept.delete(tabId)
+      if (draft.text) {
+        omittedText.add(tabId)
+      }
     }
   }
   return encode(savedDraftsValue(kept))

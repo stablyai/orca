@@ -334,7 +334,7 @@ describe('closeFinishedBotChat', () => {
     {
       name: 'central admission refusal and explicit worker opt-out',
       run: async ({ runtime }) => {
-        const options = { runtime, admitClose: () => true }
+        const options = { evictedBy: 'worker-release' as const, runtime, admitClose: () => true }
         expect(await closeStructuredAgentSessionChild(TASK_CHAT, options)).toMatchObject({
           stopped: false
         })
