@@ -29796,10 +29796,11 @@
       "openChats_other": "{{count}} open chats in this project will be closed.",
       "openTerminals_one": "{{count}} open terminal in this project will be closed.",
       "openTerminals_other": "{{count}} open terminals in this project will be closed.",
-      "addConfirm": "This opens the same folder as a new project on the {{distro}} host, and starts {{distro}} if it’s stopped. Its chats and history stay on this computer and don’t come along. The copy here stays until you remove it, but can’t move to the host any more.",
-      "addFolderConfirm": "This opens the same folder as a new folder project on the {{distro}} host, outside its group here, and starts {{distro}} if it’s stopped. Its chats and history stay on this computer and don’t come along. The copy here stays until you remove it.",
+      "addConfirm": "This opens the same folder as a new project on the {{distro}} host, and starts {{distro}} if it’s stopped. Its chats, history and automations stay on this computer and don’t come along. The copy here stays until you remove it, but can’t move to the host any more.",
+      "addFolderConfirm": "This opens the same folder as a new folder project on the {{distro}} host, outside its group here, and starts {{distro}} if it’s stopped. Its chats, history and automations stay on this computer and don’t come along. The copy here stays until you remove it.",
       "removeFailed": "Couldn’t remove {{name}} from Orca",
-      "removeLeavesHistory": "The project on the {{distro}} host stays. This copy’s tabs and terminal history are removed from Orca, and its chats no longer show under a project. None of them go to the host."
+      "removeLeavesHistory": "Nothing changes on the {{distro}} host. This copy’s tabs and terminal history are removed from Orca, and its chats no longer show under a project. Its automations stay listed but stop running. None of this goes to the host.",
+      "nowInHostProject": "On the {{distro}} host, its folder opens in the project at {{path}}."
     }
   },
   "onboarding": {
