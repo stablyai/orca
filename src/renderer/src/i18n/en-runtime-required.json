@@ -3696,6 +3696,7 @@
         "changedMany": "Changed {{count}} lines",
         "chat": "Chat “{{title}}”",
         "chatFrom": "{{chat}} · from {{source}}",
+        "cli": "From the Orca CLI",
         "edited": "Edited: {{fact}}",
         "forgot": "Forgot: {{fact}}",
         "forgotMany": "Forgot {{count}} lines",
