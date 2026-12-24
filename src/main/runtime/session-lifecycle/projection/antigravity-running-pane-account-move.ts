@@ -220,8 +220,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   private async restartAgyTerminal(
     ptyId: string,
     session: AgentProviderSessionMetadata | null,
-    wanted: () => boolean,
-    keepsUnsentText: boolean
+    wanted = () => true,
+    keepsUnsentText = false
   ) {
     try {
       const r = await this.restartAgentPaneInPlace(
