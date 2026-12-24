@@ -1,3 +1,7 @@
+import {
+  duplicateEditorTabKey,
+  foldOrderedDuplicateEditorTabs
+} from '../editor-tabs/duplicate-editor-tab-key'
 import type { Tab } from '../tab-groups/tab-types'
 import type { TerminalTab } from '../terminal-tab-types'
 import type {
@@ -66,21 +70,25 @@ export function loadTerminalTab(
   }
 }
 
-/** Fold duplicate editor tabs within a group into the first tab in strip order, matching dedupeEditorTabsWithinGroups. */
-export function duplicateEditorTabAliases(entries: readonly Tab[]): Map<string, string> {
-  const aliases = new Map<string, string>()
-  const kept = new Map<string, string>()
-  const editors = entries
-    .filter((entry) => entry.contentType === 'editor')
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
-  for (const entry of editors) {
-    const key = `${entry.groupId}\0${entry.entityId}`
-    const first = kept.get(key)
-    if (first === undefined) {
-      kept.set(key, entry.id)
-    } else if (first !== entry.id) {
-      aliases.set(entry.id, first)
-    }
-  }
-  return aliases
+/** Fold copies in a group into the first in strip order; pass hasTransientView to also fold transient copies. */
+export function foldDuplicateEditorTabs(
+  entries: readonly Tab[],
+  hasTransientView?: (tab: Tab) => boolean
+): { aliases: Map<string, string>; aliasedEntries: Set<Tab> } {
+  const foldable = entries.filter((entry) =>
+    hasTransientView ? duplicateEditorTabKey(entry) !== null : entry.contentType === 'editor'
+  )
+  const viewless = (tab: Tab): number =>
+    hasTransientView && tab.contentType !== 'editor' && !hasTransientView(tab) ? 1 : 0
+  foldable.sort(
+    (a, b) => viewless(a) - viewless(b) || a.sortOrder - b.sortOrder || a.createdAt - b.createdAt
+  )
+  return foldOrderedDuplicateEditorTabs(foldable)
+}
+
+export function duplicateEditorTabAliases(
+  entries: readonly Tab[],
+  hasTransientView?: (tab: Tab) => boolean
+): Map<string, string> {
+  return foldDuplicateEditorTabs(entries, hasTransientView).aliases
 }

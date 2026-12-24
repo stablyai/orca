@@ -122,41 +122,58 @@ export function buildLoneEmptyGroupWorkspace(
   return workspace
 }
 
+export type BesideOverlay = {
+  groups?: LoadedWorkspaceLayoutRead['desktopView']['groups']
+  lastFocusedAt?: LoadedWorkspaceLayoutRead['desktopView']['lastFocusedAt']
+  tabLabels?: LoadedWorkspaceLayoutRead['facts']['tabLabels']
+}
+
+function patchedEntry<T>(
+  base: Record<string, T>,
+  patched: Record<string, T> | undefined,
+  key: string,
+  next: T | undefined
+): Record<string, T> | undefined {
+  if (next === base[key]) {
+    return patched
+  }
+  const record = patched ?? { ...base }
+  if (next) {
+    record[key] = next
+  } else {
+    delete record[key]
+  }
+  return record
+}
+
 export function patchBesideOverlay(
   base: LoadedWorkspaceLayoutRead,
   key: string,
-  outcome: OverlayWorkspaceOutcome,
-  lastFocusedAt: LoadedWorkspaceLayoutRead['desktopView']['lastFocusedAt'] | null,
-  tabLabels: LoadedWorkspaceLayoutRead['facts']['tabLabels'] | null
-): {
-  lastFocusedAt: LoadedWorkspaceLayoutRead['desktopView']['lastFocusedAt'] | null
-  tabLabels: LoadedWorkspaceLayoutRead['facts']['tabLabels'] | null
-} {
-  const nextFocused = outcome.sliceLoaded
-    ? outcome.sliceLoaded.desktopView.lastFocusedAt[key]
-    : outcome.prunedTabIds?.size
-      ? omitRecordKeys(base.desktopView.lastFocusedAt[key], outcome.prunedTabIds)
-      : base.desktopView.lastFocusedAt[key]
-  if (nextFocused !== base.desktopView.lastFocusedAt[key]) {
-    lastFocusedAt ??= { ...base.desktopView.lastFocusedAt }
-    if (nextFocused) {
-      lastFocusedAt[key] = nextFocused
-    } else {
-      delete lastFocusedAt[key]
-    }
+  { sliceLoaded, groupViews, removedTabIds }: OverlayWorkspaceOutcome,
+  patched: BesideOverlay
+): BesideOverlay {
+  const { groups, lastFocusedAt } = base.desktopView
+  const { tabLabels } = base.facts
+  const withoutRemoved = <T>(record: Record<string, T> | undefined) =>
+    removedTabIds?.size ? omitRecordKeys(record, removedTabIds) : record
+  return {
+    groups: patchedEntry(
+      groups,
+      patched.groups,
+      key,
+      sliceLoaded ? sliceLoaded.desktopView.groups[key] : (groupViews ?? groups[key])
+    ),
+    lastFocusedAt: patchedEntry(
+      lastFocusedAt,
+      patched.lastFocusedAt,
+      key,
+      sliceLoaded ? sliceLoaded.desktopView.lastFocusedAt[key] : withoutRemoved(lastFocusedAt[key])
+    ),
+    tabLabels: patchedEntry(
+      tabLabels,
+      patched.tabLabels,
+      key,
+      sliceLoaded ? sliceLoaded.facts.tabLabels[key] : withoutRemoved(tabLabels[key])
+    )
   }
-  const nextLabels = outcome.sliceLoaded
-    ? outcome.sliceLoaded.facts.tabLabels[key]
-    : outcome.prunedTabIds?.size
-      ? omitRecordKeys(base.facts.tabLabels[key], outcome.prunedTabIds)
-      : base.facts.tabLabels[key]
-  if (nextLabels !== base.facts.tabLabels[key]) {
-    tabLabels ??= { ...base.facts.tabLabels }
-    if (nextLabels) {
-      tabLabels[key] = nextLabels
-    } else {
-      delete tabLabels[key]
-    }
-  }
-  return { lastFocusedAt, tabLabels }
 }
