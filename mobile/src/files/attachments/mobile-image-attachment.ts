@@ -3,10 +3,14 @@ import {
   buildMobileTerminalImagePastePayload,
   saveMobileClipboardImageAsTempFile
 } from './mobile-clipboard-image'
-import type {
+import {
+  MobileUploadCancelledError,
+  type MobileGalleryPick,
   MobileImageSource,
+  PickedMobileFile,
   PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
+import { uploadMobileTerminalFile } from './mobile-terminal-file-upload'
 import { nativeChatTerminalWrite } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
@@ -27,6 +31,9 @@ export type AttachMobileImageDeps = {
   readonly onUploadStart?: () => void
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
   readonly beforeTerminalSend?: (terminal: string) => Promise<boolean>
+  // True once the user stops the transfer; checked between chunks and before each paste.
+  readonly shouldCancel?: () => boolean
+  // False once the tab, terminal or scope that started the attach is gone; nothing more is sent.
   readonly isCurrent?: () => boolean
 }
 
@@ -44,19 +51,19 @@ export class PartialMobileImageAttachmentError extends Error {
 
 export async function attachMobileImageToTerminal(
   source: MobileImageSource,
-  {
+  deps: AttachMobileImageDeps
+): Promise<boolean> {
+  const {
     client,
-    agent,
     terminal,
-    deviceToken,
     getConnectionId,
     pickImages,
     onUploadStart,
     fitImage,
     beforeTerminalSend,
+    shouldCancel,
     isCurrent = () => true
-  }: AttachMobileImageDeps
-): Promise<boolean> {
+  } = deps
   const picked = await pickImages(source)
   if (!isCurrent()) {
     return false
@@ -69,6 +76,9 @@ export async function attachMobileImageToTerminal(
     for await (const pickedImage of picked) {
       if (!isCurrent()) {
         return false
+      }
+      if (shouldCancel?.()) {
+        throw new MobileUploadCancelledError()
       }
       if (!uploadStarted) {
         uploadStarted = true
@@ -89,6 +99,9 @@ export async function attachMobileImageToTerminal(
       imagePaths.push(imagePath)
     }
   } catch (error) {
+    if (error instanceof MobileUploadCancelledError) {
+      throw error
+    }
     // Completed uploads are already on the host; paste them first, then surface the failure.
     uploadFailure = { error }
   }
@@ -107,14 +120,111 @@ export async function attachMobileImageToTerminal(
     }
     return false
   }
+  // The lease wait can outlast a cancel tap or a tab switch.
+  if (shouldCancel?.()) {
+    throw new MobileUploadCancelledError()
+  }
   if (!isCurrent()) {
     return false
   }
-  // Always bracket injected image paths atomically and separate following typing with a space.
+  const pastedCount = await writeTerminalPaste(imagePaths, deps)
+  if (pastedCount === false) {
+    return false
+  }
+  if (uploadFailure) {
+    throw new PartialMobileImageAttachmentError(pastedCount, uploadFailure.error)
+  }
+  return true
+}
+
+type TerminalPasteDeps = Omit<AttachMobileImageDeps, 'pickImages'>
+
+// Picks may hold many files; each is uploaded and pasted in order, stopping at the first failure.
+export async function attachMobileFilesToTerminal(
+  deps: TerminalPasteDeps & {
+    readonly pickFiles: () => AsyncIterable<PickedMobileFile>
+  }
+): Promise<boolean> {
+  let sentAny = false
+  for await (const file of deps.pickFiles()) {
+    if (!(await pasteMobileFileIntoTerminal(file, deps))) {
+      return sentAny
+    }
+    sentAny = true
+  }
+  return sentAny
+}
+
+// One gallery pick: photos paste as images, videos as streamed files; cache copies of unsent videos go when it ends.
+export async function attachMobileGalleryToTerminal(
+  deps: TerminalPasteDeps & { readonly pickGallery: () => Promise<MobileGalleryPick> }
+): Promise<boolean> {
+  const { images, videos } = await deps.pickGallery()
+  let sentAny = false
+  try {
+    if (images.length > 0) {
+      if (!(await attachMobileImageToTerminal('library', { ...deps, pickImages: () => images }))) {
+        return sentAny
+      }
+      sentAny = true
+    }
+    for (const video of videos) {
+      if (!(await pasteMobileFileIntoTerminal(video, deps))) {
+        return sentAny
+      }
+      sentAny = true
+    }
+    return sentAny
+  } finally {
+    videos.forEach((video) => video.dispose?.())
+  }
+}
+
+async function pasteMobileFileIntoTerminal(
+  file: PickedMobileFile,
+  deps: TerminalPasteDeps
+): Promise<boolean> {
+  deps.onUploadStart?.()
+  const connectionId = await deps.getConnectionId()
+  if (deps.isCurrent?.() === false) {
+    file.dispose?.()
+    return false
+  }
+  const path = await uploadMobileTerminalFile(deps.client, file, {
+    connectionId,
+    shouldCancel: deps.shouldCancel
+  }).finally(() => file.dispose?.())
+  return pastePathIntoTerminal(path, deps)
+}
+
+async function pastePathIntoTerminal(path: string, deps: TerminalPasteDeps): Promise<boolean> {
+  const { terminal, beforeTerminalSend, shouldCancel, isCurrent = () => true } = deps
+  if (shouldCancel?.()) {
+    throw new MobileUploadCancelledError()
+  }
+  if (!isCurrent() || (beforeTerminalSend && !(await beforeTerminalSend(terminal)))) {
+    return false
+  }
+  // The lease wait can outlast a cancel tap or a tab switch.
+  if (shouldCancel?.()) {
+    throw new MobileUploadCancelledError()
+  }
+  if (!isCurrent()) {
+    return false
+  }
+  return (await writeTerminalPaste([path], deps)) !== false
+}
+
+// Brackets each path atomically and separates following typing with a space so it cannot glue onto a filename.
+// Returns how many writes landed, or false once the scope that started the attach is gone.
+async function writeTerminalPaste(
+  paths: readonly string[],
+  { client, agent, terminal, deviceToken, isCurrent = () => true }: TerminalPasteDeps
+): Promise<number | false> {
   const normalizedAgent = agent?.trim()
   const writes = agentImagePasteWrites(
     normalizedAgent,
-    imagePaths.map((path) => buildMobileTerminalImagePastePayload(path, normalizedAgent)),
+    paths.map((path) => buildMobileTerminalImagePastePayload(path, normalizedAgent)),
     true
   )
   let pastedCount = 0
@@ -140,8 +250,5 @@ export async function attachMobileImageToTerminal(
       throw error
     }
   }
-  if (uploadFailure) {
-    throw new PartialMobileImageAttachmentError(pastedCount, uploadFailure.error)
-  }
-  return true
+  return pastedCount
 }

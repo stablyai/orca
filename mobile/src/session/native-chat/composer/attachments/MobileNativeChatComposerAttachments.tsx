@@ -1,27 +1,20 @@
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
+import { isRenderableImageUri } from '../../visual/mobile-native-chat-image-preview'
 import { useMobileComposerImagePreview } from './use-mobile-composer-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View
-} from 'react-native'
-import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
-import {
-  concentricRadius,
-  radii,
-  spacing,
-  pressedStyle,
-  type
-} from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native'
+import { Image as ImageIcon, X } from 'lucide-react-native'
+import { pressedStyle } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { composerAttachmentStyles } from './mobile-native-chat-composer-attachment-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import {
+  mobileAttachmentExtension,
+  mobileAttachmentFileKind
+} from '../../../../files/attachments/mobile-attachment-file-kind'
+import { MobileAttachmentFileIcon } from '../../../../files/attachments/MobileAttachmentFileIcon'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
@@ -32,26 +25,96 @@ import { MobileImageViewer } from '../../../../files/media/presentation/MobileIm
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 
-const THUMB_SIZE = 58
-// Items sit 12pt in from the composer box's edge (box padding plus strip padding).
-const ITEM_RADIUS = concentricRadius(radii.floating, 12)
-
 function composerFileMeta(
-  file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength'>,
+  file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength' | 'path' | 'sentBytes'>,
   t: Translate,
   locale: SupportedUiLocale
 ) {
   const extension = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1]
   const subtype = /^[^/]+\/([a-z0-9]{1,8})$/i.exec(file.mime)?.[1]
   const type = (extension ?? subtype ?? t('chat.composerAttachments.file', 'File')).toUpperCase()
-  return t('chat.composerAttachments.fileMeta', '{{type}} · {{size}}', {
-    type,
-    size: formatPreviewByteLength(file.byteLength, t, locale)
-  })
+  const size = formatPreviewByteLength(file.byteLength, t, locale)
+  if (file.path === null && file.sentBytes !== undefined && file.byteLength > 0) {
+    return t('chat.composerAttachments.uploadMeta', '{{type}} · {{percent}}% of {{size}}', {
+      type,
+      size,
+      percent: Math.min(100, Math.floor((file.sentBytes / file.byteLength) * 100))
+    })
+  }
+  return t('chat.composerAttachments.fileMeta', '{{type}} · {{size}}', { type, size })
 }
 
 function imageLabel(path: string, t: Translate): string {
   return path.split(/[\\/]/).at(-1) || t('chat.composerAttachments.attachedImage', 'Attached image')
+}
+
+function imageName(image: PendingNativeChatImage): string {
+  return image.upload?.name || image.path.split(/[\\/]/).at(-1) || ''
+}
+
+// A video, archive or document has no thumbnail: show it as a named file card, not a bare square.
+function isFileCardImage(image: PendingNativeChatImage): boolean {
+  if (isRenderableImageUri(image.previewUri)) {
+    return false
+  }
+  return image.upload !== undefined || mobileAttachmentFileKind(imageName(image)) !== 'image'
+}
+
+function ComposerImageFileCard({
+  image,
+  index,
+  numbered,
+  onRemove
+}: {
+  image: PendingNativeChatImage
+  index: number
+  numbered: boolean
+  onRemove?: (id: string) => void
+}): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(composerAttachmentStyles)
+  const t = useMobileTranslation()
+  const locale = useMobileUiLocale()
+  const name = imageName(image) || t('chat.composerAttachments.attachedImage', 'Attached image')
+  return (
+    <View style={styles.fileCard}>
+      <View style={styles.fileIcon}>
+        <MobileAttachmentFileIcon name={name} size={17} color={colors.textSecondary} />
+      </View>
+      <View style={styles.fileText}>
+        <Text style={styles.fileName} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={styles.fileMeta} numberOfLines={1}>
+          {image.upload
+            ? composerFileMeta({ ...image.upload, path: null }, t, locale)
+            : (
+                mobileAttachmentExtension(name) ?? t('chat.composerAttachments.file', 'File')
+              ).toUpperCase()}
+        </Text>
+      </View>
+      {image.path ? null : (
+        <View
+          style={styles.uploading}
+          pointerEvents="none"
+          accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
+        >
+          <ActivityIndicator size="small" color={colors.onAccent} />
+        </View>
+      )}
+      {numbered ? (
+        <View style={styles.number} pointerEvents="none">
+          <Text style={styles.numberText}>{index + 1}</Text>
+        </View>
+      ) : null}
+      {onRemove ? (
+        <RemoveBadge
+          label={t('chat.composerAttachments.removeImage', 'Remove image')}
+          onPress={() => onRemove(image.id)}
+        />
+      ) : null}
+    </View>
+  )
 }
 
 function ComposerImageThumb({
@@ -70,7 +133,7 @@ function ComposerImageThumb({
   onRemove?: (id: string) => void
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStyles)
   const t = useMobileTranslation()
   const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
   const label = imageLabel(image.path, t)
@@ -135,7 +198,7 @@ export function MobileNativeChatComposerAttachments({
   numbered?: boolean
 }): React.JSX.Element | null {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStyles)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
@@ -175,21 +238,36 @@ export function MobileNativeChatComposerAttachments({
         style={styles.strip}
         contentContainerStyle={styles.stripContent}
       >
-        {images.map((image, index) => (
-          <ComposerImageThumb
-            key={image.id}
-            image={image}
-            index={index}
-            numbered={numbered}
-            imageSource={resolvedImageSource}
-            onOpen={(uri, label) => openPreview(image.id, uri, label)}
-            onRemove={onRemoveImage}
-          />
-        ))}
+        {images.map((image, index) =>
+          isFileCardImage(image) ? (
+            <ComposerImageFileCard
+              key={image.id}
+              image={image}
+              index={index}
+              numbered={numbered}
+              onRemove={onRemoveImage}
+            />
+          ) : (
+            <ComposerImageThumb
+              key={image.id}
+              image={image}
+              index={index}
+              numbered={numbered}
+              imageSource={resolvedImageSource}
+              onOpen={(uri, label) => openPreview(image.id, uri, label)}
+              onRemove={onRemoveImage}
+            />
+          )
+        )}
         {files.map((file) => (
           <View key={file.id} style={styles.fileCard}>
             <View style={styles.fileIcon}>
-              <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
+              <MobileAttachmentFileIcon
+                name={file.name}
+                mime={file.mime}
+                size={17}
+                color={colors.textSecondary}
+              />
             </View>
             <Pressable
               style={styles.fileText}
@@ -241,7 +319,7 @@ export function MobileNativeChatComposerAttachments({
 
 function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStyles)
   return (
     <Pressable
       accessibilityRole="button"
@@ -255,113 +333,3 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  strip: {
-    flexGrow: 0,
-    marginBottom: 10
-  },
-  stripContent: {
-    gap: spacing.sm,
-    // Room for the remove badges, which overhang their item's top-right corner.
-    paddingTop: 5,
-    paddingLeft: 2,
-    paddingRight: 5
-  },
-  thumb: {
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: ITEM_RADIUS,
-    backgroundColor: colors.composerControl
-  },
-  thumbButton: {
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: ITEM_RADIUS,
-    overflow: 'hidden'
-  },
-  thumbImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: ITEM_RADIUS
-  },
-  thumbFallback: {
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: ITEM_RADIUS,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  fileCard: {
-    height: THUMB_SIZE,
-    minWidth: 140,
-    maxWidth: 220,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    paddingLeft: 10,
-    paddingRight: spacing.md,
-    borderRadius: ITEM_RADIUS,
-    backgroundColor: colors.composerControl
-  },
-  fileIcon: {
-    width: 32,
-    height: 36,
-    borderRadius: concentricRadius(ITEM_RADIUS, 10),
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised
-  },
-  fileText: {
-    flexShrink: 1,
-    minWidth: 0
-  },
-  fileName: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '500'
-  },
-  fileMeta: {
-    color: colors.textMuted,
-    fontSize: type.badge.fontSize,
-    marginTop: 1
-  },
-  uploading: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: ITEM_RADIUS,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)'
-  },
-  number: {
-    position: 'absolute',
-    left: 4,
-    bottom: 4,
-    minWidth: 16,
-    height: 16,
-    paddingHorizontal: 4,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.6)'
-  },
-  numberText: {
-    color: colors.onAccent,
-    ...type.badge,
-    fontVariant: ['tabular-nums']
-  },
-  // Keep most of the badge inside its item for Android touch delivery; strip padding protects the overhang.
-  remove: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 20,
-    height: 20,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: 2,
-    borderColor: colors.composerSurface
-  }
-}))

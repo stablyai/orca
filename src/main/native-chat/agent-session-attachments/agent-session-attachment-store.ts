@@ -68,28 +68,26 @@ export class AgentSessionAttachmentStore {
     return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
-  async startUpload(
-    args: UploadRequest & { sessionId: string }
-  ): Promise<AgentSessionAttachmentUploadStartResult> {
-    if (!this.options.hasSession(args.sessionId)) {
+  async startUpload(args: UploadRequest): Promise<AgentSessionAttachmentUploadStartResult> {
+    const { sessionId } = args
+    if (sessionId !== undefined && !this.options.hasSession(sessionId)) {
       throw new Error('This chat is not on this host')
     }
-    if (args.pasteId) {
+    if (args.pasteId && sessionId !== undefined) {
       // The prior commit may still be renaming its file when the phone reconnects.
       const releasing = this.uploads.retireMatching(
         (u) =>
-          u.pasteId === args.pasteId &&
-          u.callerKey === args.callerKey &&
-          u.sessionId === args.sessionId
+          u.pasteId === args.pasteId && u.callerKey === args.callerKey && u.sessionId === sessionId
       )
       if (releasing) {
         await releasing
-        if (!this.options.hasSession(args.sessionId)) {
+        if (!this.options.hasSession(sessionId)) {
           throw new Error('This chat is not on this host')
         }
       }
     }
-    const prior = args.pasteId ? this.uploadedFor.replay(args) : undefined
+    const prior =
+      args.pasteId && sessionId !== undefined ? this.uploadedFor.replay(args) : undefined
     return prior ?? this.stageUpload(args)
   }
 

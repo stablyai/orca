@@ -1309,8 +1309,6 @@
       "pastedText": "붙여넣은 텍스트",
       "textAttachment": "텍스트 첨부 파일",
       "byteSize": "{{size}}바이트",
-      "saveUpdate": "저장 기능은 휴대폰 업데이트에서 제공될 예정입니다.",
-      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대폰 업데이트에서 제공될 예정입니다.",
       "hostUpdateFeature": "텍스트 첨부 파일을 사용하려면 더 최신 버전이 필요합니다."
     },
     "agentMessage": {
@@ -4334,7 +4332,6 @@
       "plan": "먼저 계획 세우기",
       "goal": "목표 설정",
       "files": "파일",
-      "photos": "사진",
       "skills": "스킬",
       "workspaceFile": "워크스페이스 파일"
     },

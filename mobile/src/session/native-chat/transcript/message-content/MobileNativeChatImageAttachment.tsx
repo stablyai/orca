@@ -19,6 +19,8 @@ import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, typography } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { shortAttachmentDisplayName } from '../../../../files/attachments/mobile-attachment-display-name'
+import { nonImageFileRef, SentFileRef } from './MobileNativeChatSentFileRef'
 
 export function ImageAttachment({
   block,
@@ -84,9 +86,11 @@ function ImageAttachmentContent({
   const direct = block.url ?? block.path
   const [failedDirect, setFailedDirect] = useState<string | null>(null)
   const [round, setRound] = useState(0)
-  const renderable = isRenderableImageUri(direct) && direct !== failedDirect ? direct : null
+  const fileRef = nonImageFileRef(direct)
+  const renderable =
+    !fileRef && isRenderableImageUri(direct) && direct !== failedDirect ? direct : null
   const hostPath =
-    !renderable && imageSource && block.path && !isRenderableImageUri(block.path)
+    !fileRef && !renderable && imageSource && block.path && !isRenderableImageUri(block.path)
       ? block.path
       : null
   const { fallbackPath } = block
@@ -155,6 +159,9 @@ function ImageAttachmentContent({
     () => (viewed ? registerImage?.(viewed, () => thumb.current) : undefined),
     [viewed, registerImage]
   )
+  if (fileRef) {
+    return <SentFileRef path={fileRef} />
+  }
   // Never the host's path (another person's folders on a shared agent): the desktop's label.
   const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
   if (hostPath && !read) {
@@ -226,7 +233,8 @@ function ImageAttachmentContent({
     }
   }
 
-  return (
+  const caption = shortAttachmentDisplayName(block.path ?? block.url)
+  const image = (
     <Pressable
       ref={thumb}
       style={({ pressed }) => pressed && pressedStyle}
@@ -238,5 +246,15 @@ function ImageAttachmentContent({
     >
       <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" onError={onError} />
     </Pressable>
+  )
+  return caption ? (
+    <View style={styles.imageWithCaption}>
+      {image}
+      <Text style={styles.imageCaption} numberOfLines={1}>
+        {caption}
+      </Text>
+    </View>
+  ) : (
+    image
   )
 }
