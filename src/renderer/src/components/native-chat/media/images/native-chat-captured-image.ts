@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import type { ImageRef } from './transcript-image-source'
 
 // A tile that moves to its saved copy is still the same image.
-const sourceOf = (block: ImageRef): string => block.fallbackPath ?? block.path ?? block.url ?? ''
+const sourceOf = (block: ImageRef): string => block.originalPath ?? block.path ?? block.url ?? ''
 
 /** Where an image captured earlier (by the chat's image set) is among a message's images now: the same
  *  block, or else the one image with its source. -1 when it is gone, or when several images share its

@@ -39,6 +39,7 @@ import {
   TRANSCRIPT_IMAGE_ACCESS,
   transcriptImageTiles,
   transcriptImageLocalRawSrc,
+  transcriptImageOriginalCacheKey,
   useTranscriptImageSrc,
   type ImageRef
 } from './transcript-image-source'
@@ -142,7 +143,13 @@ export function NativeChatImageViewer({
       refreshingSrc={read.originalSrc ? undefined : read.displaySrc}
       validatedPreviewSrc={read.displaySrc === validatedSrc ? validatedSrc : undefined}
       imageKey={
-        read.cacheKey ? JSON.stringify([sessionId, stagedScope, read.cacheKey]) : read.source
+        read.cacheKey
+          ? JSON.stringify([
+              sessionId,
+              stagedScope,
+              transcriptImageOriginalCacheKey(block, effectiveContext) ?? read.cacheKey
+            ])
+          : read.source
       }
       imageFailed={failed}
       onRetryImage={read.retry}

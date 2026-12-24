@@ -6,7 +6,12 @@ import { useTranscriptImageSrc, type ImageRef } from './transcript-image-source'
 
 function savedCopyOf(block: ImageRef | undefined): ImageRef | undefined {
   return block?.path && block.fallbackPath && block.fallbackPath !== block.path
-    ? { ...block, path: block.fallbackPath, alt: block.alt ?? getRuntimePathBasename(block.path) }
+    ? {
+        ...block,
+        path: block.fallbackPath,
+        originalPath: block.path,
+        alt: block.alt ?? getRuntimePathBasename(block.path)
+      }
     : undefined
 }
 

@@ -61,6 +61,24 @@ function toolBody(
   throw new Error('no tool-call event')
 }
 
+function expectKeptFromSweep(body: AgentJournalToolCallItem, path: string): void {
+  const journal = openTestJournalHostDatabase(stateDirectory)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only target.sessionId, operation.kind and savedAt
+  const command = {
+    target: { sessionId: 'session-1', epoch: 'epoch', ownerToken: 'owner' },
+    operation: { kind: 'item' },
+    savedAt: 1
+  } as unknown as JournalWriterCommand
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only items[].body
+  const publication = { items: [{ body }] } as unknown as JournalWriterPublication
+  journal.transaction((db) => claimJournalSqlItemInputs(db, stateDirectory, command, publication))
+  expect(
+    journal.writeAutocommit((db) =>
+      markUnclaimedUploadForSweep(db, dirname(path).split(/[\\/]/).pop()!, 1)
+    )
+  ).toBe(false)
+}
+
 it('keeps a pathless tool image once, by reference, through journal, wire, preview and sweep', async () => {
   const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OPENCODE_ACP_DIALECT })
   lane.openPrompt('p', 1)
@@ -95,21 +113,7 @@ it('keeps a pathless tool image once, by reference, through journal, wire, previ
     nativeChatToolRunViewedImages([structuredAgentSessionToolCallBlock(completed, 'item')])
   ).toEqual([{ type: 'image-ref', path }])
 
-  const journal = openTestJournalHostDatabase(stateDirectory)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only target.sessionId, operation.kind and savedAt
-  const command = {
-    target: { sessionId: 'session-1', epoch: 'epoch', ownerToken: 'owner' },
-    operation: { kind: 'item' },
-    savedAt: 1
-  } as unknown as JournalWriterCommand
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only items[].body
-  const publication = { items: [{ body: completed }] } as unknown as JournalWriterPublication
-  journal.transaction((db) => claimJournalSqlItemInputs(db, stateDirectory, command, publication))
-  expect(
-    journal.writeAutocommit((db) =>
-      markUnclaimedUploadForSweep(db, dirname(path!).split(/[\\/]/).pop()!, 1)
-    )
-  ).toBe(false)
+  expectKeptFromSweep(completed, path!)
 })
 
 it('keeps each file a read named, with the newest picture it returned as the fallback', async () => {
@@ -149,6 +153,9 @@ it('keeps each file a read named, with the newest picture it returned as the fal
     call('twin', read('/agent-host/copy.png'), PNG)
   ])
   const saved = images[1]?.fallbackPath
+  // Released clients draw `outputImagePaths` instead of the file, so a read must not use it.
+  const again = call('again', read('/agent-host/diagram.png'), PNG)
+  expect([again.readImagePaths, again.outputImagePaths]).toEqual([[saved], undefined])
   // Two files with the same bytes stay two images, each under its own name.
   expect(images).toEqual([
     { type: 'image-ref', path: shotPath },
@@ -198,9 +205,11 @@ it('keeps one saved image in the first read slot when the file path arrives afte
   if (!isAdmissibleAgentJournalItemBody(saved) || saved.kind !== 'tool-call') {
     throw new Error('expected a saved tool call')
   }
-  const paths = saved.outputImagePaths ?? []
+  expect(saved.outputImagePaths).toBeUndefined()
+  const paths = saved.readImagePaths ?? []
   expect(paths).toHaveLength(2)
   await Promise.all(paths.map((path) => store.whenWritten(path)))
+  expectKeptFromSweep(saved, paths[0]!)
   await expect(readFile(source)).rejects.toMatchObject({ code: 'ENOENT' })
   const savedImage = await readFile(paths[0]!)
   expect(savedImage).toHaveLength(PNG.length)

@@ -35,6 +35,19 @@ function nativeChatToolImageReadPath(
   return path !== null && isRuntimePathAbsolute(path) && isRasterImagePath(path) ? path : null
 }
 
+/** Files a call's saved images under the field for its kind, however they were filed before its path arrived. */
+export function nativeChatToolSavedImages(
+  call: Parameters<typeof nativeChatToolImageReadPath>[0],
+  paths: string[] | undefined
+): Pick<NativeChatToolCallBlock, 'outputImagePaths' | 'readImagePaths'> {
+  if (!paths?.length) {
+    return {}
+  }
+  return nativeChatToolImageReadPath(call) === null
+    ? { outputImagePaths: paths }
+    : { readImagePaths: paths }
+}
+
 /** Keep one slot per successful raster read path, with the latest saved result for when that file cannot be read. */
 export function nativeChatToolRunViewedImages(
   blocks: readonly NativeChatBlock[]
@@ -58,7 +71,9 @@ export function nativeChatToolRunViewedImages(
     if (path === null) {
       call.outputImagePaths?.forEach((stored) => slots.set(stored, slots.get(stored)))
     } else if (nativeChatToolLineLabel(call, result).verb === 'read') {
-      slots.set(path, call.outputImagePaths?.find(Boolean) ?? slots.get(path))
+      // Rows saved before `readImagePaths` hold a read's copy in `outputImagePaths`.
+      const saved = (call.readImagePaths ?? call.outputImagePaths)?.find(Boolean)
+      slots.set(path, saved ?? slots.get(path))
     }
   }
   return Array.from(slots, ([path, saved]) => ({

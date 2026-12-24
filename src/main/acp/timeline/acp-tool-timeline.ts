@@ -15,6 +15,7 @@ import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { nativeChatToolSavedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
 import {
   AcpToolBackgroundHandoff,
@@ -217,13 +218,11 @@ export class AcpToolTimeline {
     // A read's image is saved too: its file may be on the agent's own machine, or deleted later.
     const imagePaths =
       update.content == null
-        ? previous?.body.outputImagePaths
+        ? (previous?.body.readImagePaths ?? previous?.body.outputImagePaths)
         : this.storeImages
           ? acpToolImagePaths(update.content)
           : undefined
-    if (imagePaths?.length) {
-      body.outputImagePaths = imagePaths
-    }
+    Object.assign(body, nativeChatToolSavedImages(body, imagePaths))
     if (turn !== undefined) {
       this.owners.remember(`tool:${update.toolCallId}`, turn)
     }
