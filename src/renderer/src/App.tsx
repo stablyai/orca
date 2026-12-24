@@ -54,6 +54,8 @@ import { AddToChatPointMenuHost } from './components/native-chat/selection-quote
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
+import { useHoldQuitActivity } from './app-shell/use-hold-quit-activity'
+import { HoldQuitNotice } from './components/HoldQuitNotice'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -125,6 +127,7 @@ function App(): React.JSX.Element {
     recordRendererCrashBreadcrumb('renderer_app_mounted')
   }, [])
   useAppShellServices()
+  useHoldQuitActivity()
   // Load drafts before the startup chain so no failed step can skip them.
   useEffect(startNativeChatDraftLoad, [])
   // Committed WSL moves only: the list is empty otherwise, and always with the internal gate closed.
@@ -224,6 +227,7 @@ function App(): React.JSX.Element {
           document.body
         )}
       </TooltipProvider>
+      <HoldQuitNotice />
       {!managedAuthBlocked && (
         <>
           <LazyBackgroundService boundaryId="app.background.skill-freshness-nudge">

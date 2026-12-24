@@ -1,3 +1,4 @@
+import { registerHoldQuit } from './register-hold-quit'
 import { app, BrowserWindow } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
@@ -112,6 +113,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   registerAppMenu({
     appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
     ...getAppMenuQuitHandlers(),
+    ...registerHoldQuit(settingsSource),
     onCheckForUpdates: (options) => {
       runUserInitiatedUpdateCheck(options)
     },

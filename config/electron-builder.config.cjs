@@ -696,6 +696,13 @@ module.exports = {
         'History swipe lift monitor',
         context.packager
       )
+      const holdQuitAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-hold-quit',
+        'orca_hold_quit.node'
+      )
+      await signMacStandaloneHelper(holdQuitAddon, 'Hold-to-quit monitor', context.packager)
       const version = context.packager.appInfo.version
       let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
