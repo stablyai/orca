@@ -10,7 +10,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotGroup } from '@/lib/bot-group-catalog'
+import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -26,6 +26,7 @@ import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
+import { isBotHomeOpenableHere } from '@/lib/workspace/ownership/route-bot-open'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getSidebarWorkspaceMarkerWindowKey,
@@ -108,10 +109,12 @@ export function BotGroupRow({
       beginRename={beginRename}
       onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
+        const opensHere = isBotHomeOpenableHere(group)
         void openBotGroup(group)
           .then((roomId) => {
             // Another window shows the room then, so this one stays as it is.
-            if (roomId !== null && !windowMarkerKey) {
+            const front = selectActiveBotGroupRoomId(useAppStore.getState())
+            if (roomId !== null && opensHere && front === roomId) {
               onOpen()
             }
           })

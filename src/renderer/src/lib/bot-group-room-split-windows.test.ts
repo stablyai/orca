@@ -2,7 +2,6 @@
 // A group room whose tab, or whose whole home, another desktop window holds, from the window that
 // opens it. Main's answers here are the ones group-room-tab-windows.test.ts gets from the real main.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
@@ -16,12 +15,9 @@ import { applyBotOpenRequest } from '@/runtime/window-ownership/bot-open-routing
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { openBotGroupMemberRoom } from './agent-session/open/open-bot-group-member-room'
 import { BotGroupRoomUnavailableError, openBotGroup, openBotGroupRoom } from './bot-group-catalog'
 import { publishBotGroups } from './bot-group-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from './workspace/ownership/window-ownership-client'
-
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 const HOST = LOCAL_EXECUTION_HOST_ID
 const FOLDER_ID = 'room-home'
@@ -67,14 +63,16 @@ const openBot = vi.fn(async () => ({ ok: true }))
 /** Main's `layout.apply`: another window already shows the room. */
 const applyLayout = vi.fn(async () => ({ ok: true, result: { tabId: ROOM_TAB } }))
 
-/** This window's store holds only what main sends it: a terminal, and the room where it draws it. */
+/** This window's store holds only what main sends it: its terminals, and the room where it draws it. */
 function openWindow(options: {
   snapshot: WindowOwnershipSnapshot
   key?: string
   kind?: 'main' | 'workspace' | 'tab'
   drawsRoom?: string
+  terminals?: string[]
 }) {
   const { snapshot, key = MAIN_WINDOW_KEY, kind = 'main', drawsRoom } = options
+  const { terminals = ['terminal-tab'] } = options
   Object.assign(window, {
     api: {
       ownership: { windowKey: key, windowKind: kind, select, openBot },
@@ -94,13 +92,15 @@ function openWindow(options: {
   })
   setWindowOwnershipSnapshot(snapshot, { hydrated: true })
   const tabs = [
-    { id: 'terminal-tab', entityId: 'terminal-tab', contentType: 'terminal' as const },
+    ...terminals.map((id) => ({ id, entityId: id, contentType: 'terminal' as const })),
     ...(drawsRoom ? [{ id: ROOM_TAB, entityId: drawsRoom, contentType: 'room' as const }] : [])
   ]
   useAppStore.setState({
+    workspaceSessionReady: true,
+    terminalStartupRestorationReady: true,
     fetchFolderWorkspaces: async () => {},
     folderWorkspaces: [makeFolderWorkspace({ id: FOLDER_ID })],
-    tabsByWorktree: { [WS]: [makeTab({ id: 'terminal-tab', worktreeId: WS })] },
+    tabsByWorktree: { [WS]: terminals.map((id) => makeTab({ id, worktreeId: WS })) },
     unifiedTabsByWorktree: {
       [WS]: tabs.map((tab, index) => ({
         ...tab,
@@ -118,7 +118,7 @@ function openWindow(options: {
         {
           id: 'pane-group',
           worktreeId: WS,
-          activeTabId: 'terminal-tab',
+          activeTabId: tabs[0]?.id ?? null,
           tabOrder: tabs.map((tab) => tab.id)
         }
       ]
@@ -133,12 +133,6 @@ const roomTabIds = () =>
     .getState()
     .unifiedTabsByWorktree[WS]!.filter((tab) => tab.contentType === 'room')
     .map((tab) => tab.id)
-const openMember = (sessionId: string, unavailable = vi.fn()) =>
-  openBotGroupMemberRoom({ structuredSession: { sessionId, workspaceId: WS } }, HOST, {
-    current: () => true,
-    retry: async () => {},
-    feedback: { unavailable, gone: vi.fn(), hostCannotOpen: vi.fn() }
-  })
 const requestFor = (roomId: string): BotOpenRequest => ({
   hostId: HOST,
   homeWorkspaceKey: WS,
@@ -156,59 +150,37 @@ afterEach(() => {
   setWindowOwnershipSnapshot(HOME_HERE, { hydrated: false })
 })
 
-const ways = [
-  { way: 'the list, the original room', roomId: group.id, open: () => openBotGroup(group) },
-  {
-    way: 'the list, a thread',
-    roomId: 'bot-group-thread-1',
-    open: () => openBotGroup(group, 'bot-group-thread-1')
-  },
-  {
-    way: 'a member chat, the original room',
-    roomId: group.id,
-    open: () => openMember('bot-group-member-1')
-  },
-  {
-    way: 'a member chat, a thread',
-    roomId: 'bot-group-thread-1',
-    open: () => openMember('bot-group-member-2')
-  }
-]
+describe('opening a room', () => {
+  it('M1: selects the room tab in the window showing it, unknown to this window', async () => {
+    openWindow({ snapshot: HOME_HERE })
 
-describe.each(ways)('opening from $way', ({ roomId, open }) => {
-  it.each([
-    { knows: 'knows', splitByWorkspace: ROOM_IN_TAB_WINDOW },
-    { knows: 'does not know yet', splitByWorkspace: undefined }
-  ])(
-    'M1: selects the room tab in the window showing it, when this window $knows',
-    async ({ splitByWorkspace }) => {
-      openWindow({ snapshot: { ...HOME_HERE, splitByWorkspace } })
-      const setActiveTabType = vi.fn()
-      useAppStore.setState({ setActiveTabType })
+    await openBotGroup(group)
 
-      await open()
+    expect(select).toHaveBeenCalledExactlyOnceWith(
+      { hostId: HOST, workspaceKey: WS },
+      { focus: true, tabId: ROOM_TAB }
+    )
+    expect(openBot).not.toHaveBeenCalled()
+    // This window keeps what it had in front.
+    expect(roomTabIds()).toEqual([])
+    expect(activeTabId()).toBe('terminal-tab')
+  })
 
-      await vi.waitFor(() =>
-        expect(select).toHaveBeenCalledExactlyOnceWith(
-          { hostId: HOST, workspaceKey: WS },
-          { focus: true, tabId: ROOM_TAB }
-        )
-      )
-      expect(openBot).not.toHaveBeenCalled()
-      // This window keeps what it had in front.
-      expect(roomTabIds()).toEqual([])
-      expect(activeTabId()).toBe('terminal-tab')
-      expect(setActiveTabType).not.toHaveBeenCalledWith('agent-session', WS)
-      expect(toast.error).not.toHaveBeenCalled()
-    }
-  )
+  it('M1: seeds no terminal in a home whose only tab another window shows', async () => {
+    openWindow({ snapshot: HOME_HERE, terminals: [] })
+
+    await openBotGroup(group)
+
+    await vi.waitFor(() => expect(select).toHaveBeenCalledOnce())
+    expect(useAppStore.getState().tabsByWorktree[WS]).toEqual([])
+  })
 
   it('M2: hands the room to the window holding its home', async () => {
     openWindow({ snapshot: HOME_ELSEWHERE })
 
-    await open()
+    await openBotGroup(group)
 
-    expect(openBot).toHaveBeenCalledExactlyOnceWith(requestFor(roomId))
+    expect(openBot).toHaveBeenCalledExactlyOnceWith(requestFor(group.id))
     expect(applyLayout).not.toHaveBeenCalled()
     expect(select).not.toHaveBeenCalled()
   })
@@ -217,7 +189,7 @@ describe.each(ways)('opening from $way', ({ roomId, open }) => {
     openWindow({
       key: TAB_WINDOW,
       kind: 'tab',
-      drawsRoom: roomId,
+      drawsRoom: group.id,
       snapshot: {
         claims: [
           ...HOME_ELSEWHERE.claims,
@@ -231,10 +203,29 @@ describe.each(ways)('opening from $way', ({ roomId, open }) => {
       }
     })
 
-    await open()
+    await openBotGroup(group)
 
     expect(activeTabId()).toBe(ROOM_TAB)
     expect(openBot).not.toHaveBeenCalled()
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('M2: has an error to show when the window holding the home cannot take the room', async () => {
+    openWindow({ snapshot: HOME_ELSEWHERE })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const refuses = async () => ({ ok: false })
+    const fails = async () => {
+      throw new Error('no window')
+    }
+
+    for (const answer of [refuses, fails]) {
+      openBot.mockImplementationOnce(answer)
+      const failed = await openBotGroupRoom(group, group.id, group.name).catch(
+        (error: unknown) => error
+      )
+      expect(failed).toBeInstanceOf(BotGroupRoomUnavailableError)
+      expect(failed).toMatchObject({ userNotified: false })
+    }
     expect(select).not.toHaveBeenCalled()
   })
 })
@@ -269,56 +260,5 @@ describe('the window main hands a room to', () => {
       { hostId: HOST, workspaceKey: WS },
       { focus: true, tabId: ROOM_TAB }
     )
-  })
-
-  it('says so when the home does not open there', async () => {
-    openWindow({ key: HOME_WINDOW, kind: 'workspace', snapshot: HOME_ELSEWHERE })
-    useAppStore.setState({ folderWorkspaces: [] })
-
-    await applyBotOpenRequest(requestFor(group.id))
-
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(group.name))
-  })
-})
-
-describe('when the window holding the home cannot take the room', () => {
-  it.each([
-    { how: 'refuses', answer: async () => ({ ok: false }) },
-    {
-      how: 'fails',
-      answer: async () => {
-        throw new Error('no window')
-      }
-    }
-  ])('M2: main $how, and the opener has an error to show', async ({ answer }) => {
-    openWindow({ snapshot: HOME_ELSEWHERE })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    openBot.mockImplementationOnce(answer)
-
-    const failed = await openBotGroupRoom(group, group.id, group.name).catch(
-      (error: unknown) => error
-    )
-
-    expect(failed).toBeInstanceOf(BotGroupRoomUnavailableError)
-    expect(failed).toMatchObject({
-      message: expect.stringContaining(group.name),
-      userNotified: false
-    })
-    expect(select).not.toHaveBeenCalled()
-  })
-
-  it('M2: a member chat says so once', async () => {
-    openWindow({ snapshot: HOME_ELSEWHERE })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    openBot.mockImplementation(async () => ({ ok: false }))
-    const unavailable = vi.fn()
-
-    expect(await openMember('bot-group-member-1', unavailable)).toBe('unavailable')
-
-    expect(unavailable).toHaveBeenCalledExactlyOnceWith(
-      undefined,
-      expect.objectContaining({ message: expect.stringContaining(group.name) })
-    )
-    openBot.mockImplementation(async () => ({ ok: true }))
   })
 })

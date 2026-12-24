@@ -6,7 +6,8 @@ import {
   isCurrentTabWindowWorkspace,
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
-  routeWorkspaceSelectionToOwner
+  routeWorkspaceSelectionToOwner,
+  workspaceRefForRenderer
 } from './window-ownership-client'
 
 export type RoutableBotHome = {
@@ -109,6 +110,25 @@ export function routeGroupRoomToOwner(
     settle = resolve
   })
   return routeBotOpen(group, { kind: 'groupRoom', roomId }, settle) ? taken : null
+}
+
+/** Raise the window showing a group's room tab: whether main did, or null when this client has no windows. */
+export function raiseGroupRoomTab(
+  group: Omit<RoutableBotHome, 'id'>,
+  tabId: string
+): Promise<boolean> | null {
+  const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
+  if (!select) {
+    return null
+  }
+  const home = workspaceRefForRenderer(folderWorkspaceKey(group.folderWorkspaceId), group.hostId)
+  return select(home, { focus: true, tabId }).then(
+    (result) => result.ok,
+    (error: unknown) => {
+      console.warn('[ownership] Failed to select the window showing a group room:', error)
+      return false
+    }
+  )
 }
 
 /** True when this window owns the bot's home workspace (and known Home tab) and can open it locally without awaiting cross-window routing. */

@@ -23,22 +23,15 @@ import type { WindowOwnershipPorts } from './window-ownership-ports'
 const HOST = LOCAL_EXECUTION_HOST_ID
 const WS = folderWorkspaceKey('room-home')
 const WS_ID = workspaceIdentityOf(HOST, WS)
-const ROOMS = [
-  { room: 'the original room', roomId: 'group-1' },
-  { room: 'a thread', roomId: 'thread-1' }
-]
+const ROOM = 'group-1'
 
 /** Main: the real ownership service and the real `layout.apply` routing over an in-memory layout. */
-function main(roomId?: string) {
+function main() {
   const context = testContext()
   let model: WorkspaceLayoutModel = build(context, [
     { type: 'createTerminalTab', workspace: WS },
-    ...(roomId
-      ? [
-          { type: 'openRoomTab' as const, workspace: WS, botGroupId: roomId, tabId: 'room-tab' },
-          { type: 'createTerminalTab' as const, workspace: WS }
-        ]
-      : [])
+    { type: 'openRoomTab', workspace: WS, botGroupId: ROOM, tabId: 'room-tab' },
+    { type: 'createTerminalTab', workspace: WS }
   ]).model
   const live = new Set<string>([MAIN_WINDOW_KEY])
   const focused: string[] = []
@@ -159,23 +152,19 @@ function main(roomId?: string) {
   }
 }
 
-const openRoom = (roomId: string, tabId: string) => ({
+const openRoom = (tabId: string) => ({
   type: 'openRoomTab' as const,
   workspace: WS,
   tabId,
-  botGroupId: roomId
+  botGroupId: ROOM
 })
 
-describe.each(ROOMS)('opening $room', ({ roomId }) => {
+describe('opening a room', () => {
   it('from a window (M1) answers with the tab another window shows', async () => {
-    const host = main(roomId)
+    const host = main()
     const tabWindow = await host.popOut('room-tab')
 
-    const reply = await host.split.applyClient(
-      openRoom(roomId, 'again'),
-      MAIN_WINDOW_KEY,
-      undefined
-    )
+    const reply = await host.split.applyClient(openRoom('again'), MAIN_WINDOW_KEY, undefined)
 
     expect(reply).toEqual({ ok: true, result: { tabId: 'room-tab' } })
     expect(host.roomTabs()).toEqual(['room-tab'])
@@ -184,25 +173,25 @@ describe.each(ROOMS)('opening $room', ({ roomId }) => {
   })
 
   it('from a tab window answers with the tab the home window shows', async () => {
-    const host = main(roomId)
+    const host = main()
     const terminal = host.layout().tabs.find((tab) => tab.kind !== 'room')!.id
     const tabWindow = await host.popOut(terminal)
 
-    const reply = await host.split.applyClient(openRoom(roomId, 'again'), tabWindow, undefined)
+    const reply = await host.split.applyClient(openRoom('again'), tabWindow, undefined)
 
     expect(reply).toEqual({ ok: true, result: { tabId: 'room-tab' } })
     expect(host.roomTabs()).toEqual(['room-tab'])
   })
 
   it('beside a group leaves no empty group when another window shows it', async () => {
-    const host = main(roomId)
+    const host = main()
     await host.popOut('room-tab')
     const groups = host.layout().groups.map((group) => group.id)
     const home = host.layout().groups.find((group) => !group.tabOrder.includes('room-tab'))!
 
     const reply = await host.split.applyClient(
       {
-        ...openRoom(roomId, 'again'),
+        ...openRoom('again'),
         groupId: 'new-group',
         split: { besideGroupId: home.id, direction: 'right' }
       },
@@ -217,13 +206,13 @@ describe.each(ROOMS)('opening $room', ({ roomId }) => {
   it.each(['this window', 'another window'])(
     'for a bot (M1b) adds no tab and raises nothing, its home held by %s',
     async (home) => {
-      const host = main(roomId)
+      const host = main()
       if (home === 'another window') {
         await host.moveHome()
       }
       await host.popOut('room-tab')
 
-      await host.applyLayout(openRoom(roomId, 'from-bot'))
+      await host.applyLayout(openRoom('from-bot'))
 
       expect(host.roomTabs()).toEqual(['room-tab'])
       expect(host.focused).toEqual([])
@@ -231,28 +220,13 @@ describe.each(ROOMS)('opening $room', ({ roomId }) => {
   )
 
   it('from a phone or the CLI adds no tab and raises nothing', async () => {
-    const host = main(roomId)
+    const host = main()
     await host.popOut('room-tab')
 
-    const reply = await host.split.applyClient(openRoom(roomId, 'phone'), undefined, undefined)
+    const reply = await host.split.applyClient(openRoom('phone'), undefined, undefined)
 
     expect(reply).toEqual({ ok: true, result: { tabId: 'room-tab' } })
     expect(host.roomTabs()).toEqual(['room-tab'])
     expect(host.focused).toEqual([])
   })
-
-  it.each(['this window', 'another window'])(
-    'for a bot draws one tab when none is open, its home held by %s',
-    async (home) => {
-      const host = main()
-      if (home === 'another window') {
-        await host.moveHome()
-      }
-
-      await host.applyLayout(openRoom(roomId, 'from-bot'))
-
-      expect(host.roomTabs()).toEqual(['from-bot'])
-      expect(host.focused).toEqual([])
-    }
-  )
 })

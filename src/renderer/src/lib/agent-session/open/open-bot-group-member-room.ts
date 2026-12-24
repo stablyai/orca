@@ -231,14 +231,7 @@ async function openResolvedRoom(
 ): Promise<{ kind: BotGroupMemberRoomOpenOutcome } | { kind: 'revalidate'; message: string }> {
   try {
     return {
-      kind: (await openBotGroupRoom(
-        room.group,
-        room.roomId,
-        room.label,
-        isCurrent,
-        signal,
-        signal ? 'shown' : 'submitted'
-      ))
+      kind: (await openBotGroupRoom(room.group, room.roomId, room.label, isCurrent, signal))
         ? 'opened'
         : 'superseded'
     }

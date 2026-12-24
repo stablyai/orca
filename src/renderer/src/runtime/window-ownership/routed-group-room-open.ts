@@ -1,43 +1,56 @@
 import { toast } from 'sonner'
 import { botErrorText } from '@/components/bots/bot-presentation'
-import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { translate } from '@/i18n/i18n'
+import {
+  botThreadOpenRevision,
+  cancelPendingBotThreadOpen
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
-/** Opens the group room another window routed here, never sending it back; false when it is gone or superseded. */
+/** Opens the group room another window routed here, never sending it back; false when something newer came first. */
 export async function openRoutedGroupRoom(
   request: BotOpenRequest,
   roomId: string,
   signal?: AbortSignal
 ): Promise<boolean> {
   cancelPendingBotThreadOpen()
+  const links = botThreadOpenRevision()
+  // A window main just opened takes this at boot: watch only afterwards, so its session restore is no navigation.
+  const ready = await waitForWorkspaceSessionReady()
+  if (signal?.aborted || botThreadOpenRevision() !== links) {
+    return false
+  }
   const intent = watchChatOpenIntent()
   try {
     const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], roomId)
-    if (!find()) {
+    if (ready && !find()) {
       await refreshBotHostGroups(request.hostId)
     }
     const room = find()
+    if (signal?.aborted || intent.moved()) {
+      return false
+    }
     if (
+      !ready ||
       !room ||
       room.group.id !== request.botId ||
-      folderWorkspaceKey(room.group.folderWorkspaceId) !== request.homeWorkspaceKey ||
-      signal?.aborted ||
-      intent.moved()
+      folderWorkspaceKey(room.group.folderWorkspaceId) !== request.homeWorkspaceKey
     ) {
-      return false
+      throw new Error(translate('bots.errors.generic', 'Something went wrong. Try again.'))
     }
     const label = botGroupRoomLabel(room.group, room.threadId)
     const current = () => !intent.moved()
     return await runFromOwnerRouting(() =>
-      openBotGroupRoom(room.group, roomId, label, current, signal, 'shown')
+      openBotGroupRoom(room.group, roomId, label, current, signal)
     )
   } finally {
     intent.stop()

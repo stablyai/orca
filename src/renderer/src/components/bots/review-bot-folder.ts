@@ -171,8 +171,7 @@ export async function folderDecisions(
             roomId,
             botGroupRoomLabel(group, threadId),
             () => !signal.aborted,
-            signal,
-            'shown'
+            signal
           )
         })
       }
