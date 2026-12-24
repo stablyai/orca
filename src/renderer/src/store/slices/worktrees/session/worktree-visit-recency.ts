@@ -56,7 +56,7 @@ export function stampWorktreeVisit(
   if (isPersonWorkspaceKey(worktreeId)) {
     return s.lastVisitedAtByWorktreeId
   }
-  // Cmd+J needs user-focus recency independent of PTY activity; racing CLI/IPC timestamps must not regress (cmd-j-empty-query-ordering.md).
+  // Cmd+J needs user-focus recency independent of PTY activity; racing CLI/IPC timestamps must not regress.
   const now = visitedAt ?? Date.now()
   const ownerHostId =
     executionHostId ??
