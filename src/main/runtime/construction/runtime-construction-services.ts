@@ -210,15 +210,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     worktreesById: Map<string, ResolvedWorktree>
   ): RuntimeTerminalSummary
   protected abstract getTerminalTopologyRevision(worktreeId: string): number
-  protected abstract buildTerminalListHostScope(
-    targetWorktreeId: string | null,
-    terminals: readonly RuntimeTerminalSummary[],
-    worktrees: Iterable<ResolvedWorktree>,
-    queriedHostIds: ReadonlySet<ExecutionHostId>
-  ): {
-    hostIds: ExecutionHostId[]
-    omittedHostIds: ExecutionHostId[]
-  }
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   protected abstract selectReposBySelector(selector: string): Repo[]
   protected abstract listRepoWorktreesForListing(
@@ -226,10 +217,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
     options?: { claimsHygiene?: boolean }
   ): Promise<RuntimeWorktreeScanResult>
-  protected abstract listKnownExecutionHostIds(
-    additionalHostIds?: Iterable<ExecutionHostId>,
-    includeConfiguredHosts?: boolean
-  ): Set<ExecutionHostId>
+  protected abstract tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
   protected abstract touchMobileSessionSnapshotsForPty(
     ptyId: string,
     options?: {
