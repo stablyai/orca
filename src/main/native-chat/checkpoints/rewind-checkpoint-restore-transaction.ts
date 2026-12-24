@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import type { AgentSessionRewindPartlyRestored } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -16,6 +17,11 @@ import {
   type RewindCheckpointWorkspaceBusyCheck,
   type RewindFileRestoreOutcome
 } from './rewind-checkpoint-budget'
+import {
+  readRewindCheckpointFolderTarget,
+  rewindCheckpointFolderRefusal,
+  rewindCheckpointPathOffLetter
+} from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
 
 async function resolveSameDeviceBackupRoot(row: RewindCheckpointRow): Promise<string> {
@@ -59,6 +65,17 @@ export async function executeRewindCheckpointRestore(input: {
   logger: StructuredAgentSessionLogger
 }): Promise<RewindFileRestoreOutcome> {
   const { row, logger } = input
+  const folderTarget = await readRewindCheckpointFolderTarget(row.cwd)
+  const refusal = rewindCheckpointFolderRefusal(row.cwd, row.folderTarget, folderTarget)
+  if (refusal) {
+    return { ok: false, reason: refusal }
+  }
+  const folderHolds = async (): Promise<boolean> =>
+    rewindCheckpointFolderRefusal(
+      row.cwd,
+      row.folderTarget,
+      await readRewindCheckpointFolderTarget(row.cwd)
+    ) === null
   if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId)) {
     return { ok: false, reason: 'workspace-busy' }
   }
@@ -72,9 +89,18 @@ export async function executeRewindCheckpointRestore(input: {
   }
   const backupRoot = await resolveSameDeviceBackupRoot(row)
   let backup: RawWorkspaceBackup | null = null
+  let mayHaveWritten = false
   try {
     backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
-    const restored = await restoreGitCheckpoint(target, row.checkpointRef, { backup })
+    const restored = await restoreGitCheckpoint(target, row.checkpointRef, {
+      backup,
+      assertFolderHolds: async () => {
+        if (!(await folderHolds())) {
+          throw new Error('The drive letter may lead to another folder now.')
+        }
+        mayHaveWritten = true
+      }
+    })
     if (!restored) {
       throw new Error('checkpoint ref became unavailable during restore')
     }
@@ -90,26 +116,30 @@ export async function executeRewindCheckpointRestore(input: {
       itemId: input.itemId,
       error
     })
-    let rollbackIncomplete = false
+    let partlyRestored: AgentSessionRewindPartlyRestored | undefined
     if (backup) {
-      const outcome = await backup.rollback()
+      // A letter that leads elsewhere now would put the saved files into that other folder.
+      const outcome = (await folderHolds())
+        ? await backup.rollback()
+        : { failed: mayHaveWritten ? 1 : 0, errors: [error] }
       if (outcome.failed === 0) {
         await backup.cleanup()
       } else {
-        rollbackIncomplete = true
+        partlyRestored = {
+          folder: rewindCheckpointPathOffLetter(row.cwd, row.cwd, folderTarget),
+          backupDir: rewindCheckpointPathOffLetter(backup.backupDir, row.cwd, folderTarget)
+        }
         // Keep the raw backup directory on disk as the only copy of the user's pre-rewind files.
         logger.warn('failed to roll back workspace after rewind failure; raw backup kept', {
           scope: 'rewind-checkpoint-rollback',
           sessionId: input.sessionId,
           cwd: target.cwd,
-          backupDir: backup.backupDir,
+          backupDir: partlyRestored.backupDir,
           failedEntries: outcome.failed,
           error: outcome.errors[0]
         })
       }
     }
-    return rollbackIncomplete
-      ? { ok: false, reason, rollbackIncomplete: true }
-      : { ok: false, reason }
+    return { ok: false, reason, ...(partlyRestored ? { partlyRestored } : {}) }
   }
 }

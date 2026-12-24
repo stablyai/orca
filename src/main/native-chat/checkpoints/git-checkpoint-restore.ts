@@ -33,6 +33,8 @@ export async function hasGitCheckpointRef(
 export type RestoreGitCheckpointOptions = {
   includeSubmodules?: boolean
   backup?: RawWorkspaceBackup
+  /** Throws when the folder is no longer the checkpoint's; run right before each round of writes. */
+  assertFolderHolds?: () => Promise<void>
 }
 
 async function restoreGitCheckpointWithContext(
@@ -156,10 +158,7 @@ async function restoreGitCheckpointWithContext(
         effectiveLfsFilters = resolved.lfsFilters
         worktreeGitArgs = worktreeArgsFor(effectiveLfsFilters)
       }
-      const allRestorePaths = [
-        ...diffEntries.map((entry) => entry.relFromTop),
-        ...manualEntries.map((entry) => entry.relFromTop)
-      ]
+      const allRestorePaths = [...diffEntries, ...manualEntries].map((entry) => entry.relFromTop)
       // Preflight both diffEntries and sparse manual paths BEFORE any disk mutation.
       const approvedDirs = await preflightRestoreTargets({
         target,
@@ -188,22 +187,28 @@ async function restoreGitCheckpointWithContext(
         protectedLfsPaths,
         liveAttrsTracker
       })
-      if (options.backup) {
-        for (const entry of diffEntries) {
-          await options.backup.capturePath(
-            topLevel,
-            entry.relFromTop,
-            wslDistro,
-            entry.expectedBlobOid,
-            commitOid,
-            false,
-            approvedDirs
-          )
+      const backUp = async (entries: typeof diffEntries | typeof manualEntries) => {
+        if (options.backup) {
+          // Backing up moves replaced directories away, so it is a write too.
+          await options.assertFolderHolds?.()
+          for (const entry of entries) {
+            await options.backup.capturePath(
+              topLevel,
+              entry.relFromTop,
+              wslDistro,
+              entry.expectedBlobOid,
+              commitOid,
+              false,
+              approvedDirs
+            )
+          }
+          await options.backup.verifyPreRestoreUnchanged()
         }
-        await options.backup.verifyPreRestoreUnchanged()
       }
-      const restorePaths = (paths: readonly string[], ignoreSkipWorktree: boolean) =>
-        runCheckpointGit(
+      await backUp(diffEntries)
+      const restorePaths = async (paths: readonly string[], ignoreSkipWorktree: boolean) => {
+        await options.assertFolderHolds?.()
+        await runCheckpointGit(
           target,
           [
             ...worktreeGitArgs,
@@ -223,6 +228,7 @@ async function restoreGitCheckpointWithContext(
             terminationBarrier: true
           }
         )
+      }
       const applyTrackedRestore = async () => {
         if (diffEntries.length > 0) {
           // Restrict restore strictly to backed-up paths so concurrent saves to untouched files are never clobbered.
@@ -232,20 +238,7 @@ async function restoreGitCheckpointWithContext(
           )
         }
         if (manualEntries.length > 0) {
-          if (options.backup) {
-            for (const entry of manualEntries) {
-              await options.backup.capturePath(
-                topLevel,
-                entry.relFromTop,
-                wslDistro,
-                entry.expectedBlobOid,
-                commitOid,
-                false,
-                approvedDirs
-              )
-            }
-            await options.backup.verifyPreRestoreUnchanged()
-          }
+          await backUp(manualEntries)
           await restorePaths(
             manualEntries.map((entry) => entry.relFromTop),
             true
@@ -266,6 +259,7 @@ async function restoreGitCheckpointWithContext(
         applyTrackedRestore
       )
     }
+    await options.assertFolderHolds?.()
     await runRestoreCleanPasses({
       target,
       longPaths,
@@ -284,7 +278,7 @@ async function restoreGitCheckpointWithContext(
       const subRestored = await restoreGitCheckpointWithContext(
         { ...target, cwd: sub.cwd },
         checkpointRef,
-        { includeSubmodules: false, ...(options.backup ? { backup: options.backup } : {}) },
+        { ...options, includeSubmodules: false },
         seededSubmodules.get(sub.cwd)
       )
       if (!subRestored && sub.required) {

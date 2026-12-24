@@ -29,20 +29,37 @@ export async function readWindowsDriveConnections(
   letters: readonly string[],
   timeoutMs = TIMEOUT_MS
 ): Promise<ReadonlyMap<string, WindowsDriveConnection>> {
-  const all = (connection: WindowsDriveConnection): ReadonlyMap<string, WindowsDriveConnection> =>
-    new Map(letters.map((letter) => [letter, connection]))
   if (letters.length === 0) {
     return new Map()
   }
+  const found = await askWindows(letters, timeoutMs)
+  return new Map(
+    letters.map((letter, index) => [
+      letter,
+      typeof found === 'string' ? found : connectionOf(found[index])
+    ])
+  )
+}
+
+/** The share or local folder the letter leads to (its own `D:` for a disk); null when Windows can't say. */
+export async function readWindowsDriveTarget(letter: string): Promise<string | null> {
+  const found = await askWindows([letter], TIMEOUT_MS)
+  return typeof found === 'string' ? null : found[0] || null
+}
+
+async function askWindows(
+  letters: readonly string[],
+  timeoutMs: number
+): Promise<(string | null)[] | 'unavailable' | 'unanswered'> {
   const loaded = await loadWindowsSecurityAsync()
   if ('error' in loaded || !loaded.addon.hasNativeExport('driveConnectionsAsync')) {
-    return all('unavailable')
+    return 'unavailable'
   }
   const deadline = performance.now() + timeoutMs
   while (pending) {
     const settled = pending.settled.then(() => true)
     if (pending.overdue || !(await withTimeout(settled, deadline - performance.now(), false))) {
-      return all('unanswered')
+      return 'unanswered'
     }
   }
   const lookup = loaded.addon.driveConnectionsAsync(letters.join('')).catch((error: unknown) => {
@@ -54,9 +71,9 @@ export async function readWindowsDriveConnections(
   const found = await withTimeout(lookup, deadline - performance.now(), null)
   if (!found) {
     entry.overdue = true
-    return all('unanswered')
+    return 'unanswered'
   }
-  return new Map(letters.map((letter, index) => [letter, connectionOf(found[index])]))
+  return found
 }
 
 function connectionOf(answer: string | null | undefined): WindowsDriveConnection {
