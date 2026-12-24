@@ -273,6 +273,13 @@ export type ProviderTerminalBufferWait = {
   late: Promise<PtyProviderBufferSnapshot | null> | null
 }
 
+export type ProviderBufferWaitOptions = {
+  timeoutMs?: number
+  retireOnTimeout?: boolean
+  /** The reader is this app's own window, which may take more than the default depth. */
+  localWindow?: true
+}
+
 export type ProviderBufferAcquisition = {
   generation: number
   scrollbackRows: number

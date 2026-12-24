@@ -4,6 +4,7 @@ import {
   windowTabCreateReply,
   windowTabStartOptions
 } from '../../../terminal/launch/window-tab-start-inputs'
+import { coldRestoreAtDefaultDepth } from '../../../../daemon/history/restoration/cold-restore-payload-cache'
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -157,6 +158,9 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       }
       const publicTerminal = { ...terminal }
       delete publicTerminal.savedStartupCwd
+      if (pairedViewer && publicTerminal.coldRestore) {
+        publicTerminal.coldRestore = await coldRestoreAtDefaultDepth(publicTerminal.coldRestore)
+      }
       return { terminal: publicTerminal }
     }
   }),

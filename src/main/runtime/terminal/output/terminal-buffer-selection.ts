@@ -6,8 +6,12 @@ import type {
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../../daemon/sessions/daemon-session-scrollback-window'
-import type { ProviderTerminalBufferWait } from '../records/runtime-terminal-state-records'
+import type {
+  ProviderBufferWaitOptions,
+  ProviderTerminalBufferWait
+} from '../records/runtime-terminal-state-records'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 
 const AGENT_RESTART_SEED_READ_TIMEOUT_MS = 5_000
@@ -65,20 +69,21 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
 
   protected async serializePreferredRestoredTerminalBuffer(
     ptyId: string,
-    opts: { scrollbackRows?: number } = {}
+    opts: { scrollbackRows?: number } = {},
+    wait: ProviderBufferWaitOptions = {}
   ) {
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       if (
         (opts.scrollbackRows ?? 0) > 0 &&
         this.headlessTerminals.get(ptyId)?.providerOwnsScrollback
       ) {
-        return this.serializeProviderTerminalBuffer(ptyId, opts)
+        return this.serializeProviderTerminalBuffer(ptyId, opts, wait)
       }
       return null
     }
     // Pre-attach bytes are only a suffix; older providers can fall back to the renderer.
     return (
-      (await this.serializeProviderTerminalBuffer(ptyId, opts)) ??
+      (await this.serializeProviderTerminalBuffer(ptyId, opts, wait)) ??
       (await this.serializeRendererTerminalBuffer(ptyId, opts))
     )
   }
@@ -137,7 +142,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
   protected async serializeProviderTerminalBuffer(
     ptyId: string,
     opts: PtyProviderBufferSnapshotOptions = {},
-    wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
+    wait: ProviderBufferWaitOptions = {}
   ): Promise<PtyProviderBufferSnapshot | null> {
     return (await this.awaitProviderTerminalBuffer(ptyId, opts, wait)).snapshot
   }
@@ -146,18 +151,25 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
   protected async awaitProviderTerminalBuffer(
     ptyId: string,
     opts: PtyProviderBufferSnapshotOptions = {},
-    wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
+    wait: ProviderBufferWaitOptions = {}
   ): Promise<ProviderTerminalBufferWait> {
     const generation = this.getPtyLifecycleGeneration(ptyId)
+    const deep =
+      wait.localWindow === true &&
+      (opts.scrollbackRows ?? 0) > DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+    // Phones and paired viewers have byte budgets that a deeper capture would blow.
+    const depthLimit = deep ? Infinity : DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
     const scrollbackRows = opts.visibleProjection
       ? 0
-      : Math.max(0, Math.floor(opts.scrollbackRows ?? 0))
+      : Math.max(0, Math.min(depthLimit, Math.floor(opts.scrollbackRows ?? 0)))
     const acquisitions = this.providerBufferAcquisitionsByPtyId.get(ptyId) ?? {}
     // Replay readers need ANSI even while a visible projection is pending.
     const kind =
       opts.visibleProjection && this.ptyController?.supportsVisibleProjectionSnapshot?.(ptyId)
         ? 'visible'
-        : 'ansi'
+        : deep
+          ? 'deep'
+          : 'ansi'
     let acquisition = acquisitions[kind]
     const ansi = acquisitions.ansi
     if (
@@ -173,8 +185,17 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
       (!acquisition.timedOut && acquisition.scrollbackRows < scrollbackRows)
     ) {
       const captureOptions =
-        opts.visibleProjection && kind === 'ansi' ? { scrollbackRows: 0 } : opts
-      const promise = this.captureProviderTerminalBuffer(ptyId, captureOptions, generation)
+        opts.visibleProjection && kind === 'ansi'
+          ? { scrollbackRows: 0 }
+          : { ...opts, scrollbackRows: Math.min(depthLimit, opts.scrollbackRows ?? depthLimit) }
+      const capture = (): Promise<PtyProviderBufferSnapshot | null> =>
+        this.captureProviderTerminalBuffer(ptyId, captureOptions, generation)
+      // The provider answers overlapping deep and default captures with only its live rows, so take turns.
+      const other = kind === 'visible' ? undefined : acquisitions[deep ? 'ansi' : 'deep']
+      const promise =
+        other?.generation === generation && !other.timedOut
+          ? other.promise.then(capture)
+          : capture()
       acquisition = { generation, scrollbackRows, promise, timedOut: false }
       acquisitions[kind] = acquisition
       this.providerBufferAcquisitionsByPtyId.set(ptyId, acquisitions)
@@ -184,6 +205,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
           if (
             !acquisitions.ansi &&
             !acquisitions.visible &&
+            !acquisitions.deep &&
             this.providerBufferAcquisitionsByPtyId.get(ptyId) === acquisitions
           ) {
             this.providerBufferAcquisitionsByPtyId.delete(ptyId)

@@ -1,6 +1,6 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { historyRestoreScrollbackRows } from '../../history/restoration/history-restore-scrollback-rows'
 import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
@@ -129,7 +129,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     emulator = new DurableHistoryReplayEmulator({
       cols: restoreInfo?.cols ?? liveSnapshot.cols,
       rows: restoreInfo?.rows ?? liveSnapshot.rows,
-      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      scrollback: historyRestoreScrollbackRows(),
       windowsPty: historyReplayWindowsPty(opts.resizeModel)
     })
     replay = new ColdRestoreReplayWriter(emulator)
@@ -176,7 +176,9 @@ async function rebaseLiveOnReplay(
   }
   // Bottom-relative row counts require both buffers to wrap on the same grid.
   await replay.resize(liveSnapshot.cols, liveSnapshot.rows)
-  const head = emulator.serializeNormalBufferHead(liveSnapshot.scrollbackLines + liveSnapshot.rows)
+  const head = await emulator.serializeNormalBufferHead(
+    liveSnapshot.scrollbackLines + liveSnapshot.rows
+  )
   return {
     ...rebaseOnOlderRows(liveSnapshot, head),
     ...(!liveSnapshot.cwd && baseCwd ? { cwd: baseCwd } : {})
@@ -247,7 +249,8 @@ function rebaseOnOlderRows(live: TerminalSnapshot, head: NormalBufferHead): Term
     return live
   }
   // Scroll older rows off-screen, then leave a blank, homed screen for live replay.
-  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${'\r\n'.repeat(live.rows)}\x1b[H`
+  const seam = `${OLDER_ROWS_SEAM}${'\r\n'.repeat(live.rows)}\x1b[H`
+  const prefix = head.ansiParts.map((ansi) => ansi + seam).join('')
   const scrollbackLines = live.scrollbackLines + head.rowCount
   if (live.modes.alternateScreen) {
     // Alternate-screen links are unaffected by older normal-buffer rows.

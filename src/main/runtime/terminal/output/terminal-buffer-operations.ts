@@ -1,6 +1,7 @@
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type {
   HeadlessSeedMetadata,
+  ProviderBufferWaitOptions,
   ProviderTerminalBufferWait,
   RuntimeHeadlessTerminal
 } from '../records/runtime-terminal-state-records'
@@ -28,7 +29,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
   protected abstract serializePreferredRestoredTerminalBuffer(
     ptyId: string,
-    opts?: { scrollbackRows?: number }
+    opts?: { scrollbackRows?: number },
+    wait?: ProviderBufferWaitOptions
   ): ReturnType<
     OrcaRuntimeWithSerializeTerminalBufferFromAvailableState['serializePreferredRestoredTerminalBuffer']
   >
@@ -70,12 +72,12 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   protected abstract serializeProviderTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number },
-    wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
+    wait?: ProviderBufferWaitOptions
   ): Promise<PtyProviderBufferSnapshot | null>
   protected abstract awaitProviderTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number },
-    wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
+    wait?: ProviderBufferWaitOptions
   ): Promise<ProviderTerminalBufferWait>
   abstract resolveLeafForHandle(handle: string): { ptyId: string | null } | null
   abstract clearHeadlessTerminalBuffer(ptyId: string): Promise<void>
@@ -125,7 +127,9 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     pendingEscapeTailAnsi?: string
     terminalOwner?: 'shell'
   } | null> {
-    const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
+    const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts, {
+      localWindow: true
+    })
     if (restoredSnapshot) {
       return restoredSnapshot
     }
@@ -138,7 +142,9 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     }
     // Before headless state exists, use the mounted xterm for desktop recovery instead of falsely reporting no snapshot.
     const rendererSnapshot = await this.serializeRendererTerminalBuffer(ptyId, opts)
-    return rendererSnapshot ?? this.serializeProviderTerminalBuffer(ptyId, opts)
+    return (
+      rendererSnapshot ?? this.serializeProviderTerminalBuffer(ptyId, opts, { localWindow: true })
+    )
   }
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {

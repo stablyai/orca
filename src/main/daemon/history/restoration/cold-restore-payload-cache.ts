@@ -2,6 +2,10 @@ import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or
 import type { TerminalColdRestore } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { buildDefaultTabStopSequence } from '../../../../shared/terminal/replay/terminal-tab-stop-restore'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
+import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
+import { historyRestoreScrollbackRows } from './history-restore-scrollback-rows'
 import type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
 
 export type ColdRestorePayload = TerminalColdRestore & { cols: number; rows: number }
@@ -24,6 +28,51 @@ export function coldRestorePayloadFromInfo(
     rows: restoreInfo.rows,
     oscLinks: restoreInfo.oscLinks
   }
+}
+
+/** A paired client gets this in one RPC reply, which must not outgrow what the default depth sends. */
+export async function coldRestoreAtDefaultDepth(
+  payload: TerminalColdRestore
+): Promise<TerminalColdRestore> {
+  const cols = payload.cols ?? 80
+  const rows = payload.rows ?? 24
+  // History saved before the setting was lowered stays deep until its next save.
+  if (
+    historyRestoreScrollbackRows() <= DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT &&
+    !hasMoreLinesThan(payload.scrollback, DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT + 2 * rows)
+  ) {
+    return payload
+  }
+  const { HeadlessEmulator } = await loadHeadlessEmulator()
+  const emulator = new HeadlessEmulator({
+    cols,
+    rows,
+    scrollback: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+  })
+  try {
+    if (!(await new ColdRestoreReplayWriter(emulator).write(payload.scrollback))) {
+      return payload
+    }
+    const { rehydrateSequences, snapshotAnsi, oscLinks } = emulator.getSnapshot()
+    return {
+      ...payload,
+      scrollback: `${rehydrateSequences}${snapshotAnsi}${PROCESS_BOUNDARY_GROUND}${buildDefaultTabStopSequence(cols)}`,
+      oscLinks
+    }
+  } finally {
+    emulator.dispose()
+  }
+}
+
+function hasMoreLinesThan(text: string, limit: number): boolean {
+  let at = -1
+  for (let lines = 0; lines <= limit; lines += 1) {
+    at = text.indexOf('\n', at + 1)
+    if (at === -1) {
+      return false
+    }
+  }
+  return true
 }
 
 // Keep remount-safe payloads sticky while bounding their aggregate main-process footprint.
