@@ -13,7 +13,7 @@ afterEach(() => {
 it('says a removed relayed WSL host is offline, with no Reconnect, instead of reconnecting', () => {
   vi.useFakeTimers()
   const host: RelayedWslHostView = {
-    environmentId: 'relayed-wsl:win:wsl%3AUbuntu',
+    environmentId: 'relayed-wsl:win:wsl%3Aubuntu',
     pairedEnvironmentId: 'win',
     pairedName: 'Desk PC',
     label: 'Ubuntu',

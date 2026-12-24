@@ -82,7 +82,7 @@ it('shows a host asleep as its machine lists it, unrelayable until woken, while 
 })
 
 it('names a host its machine removed by distro and machine, and stops calling it connecting', () => {
-  const hostId = toRuntimeExecutionHostId('relayed-wsl:win:wsl%3AUbuntu')
+  const hostId = toRuntimeExecutionHostId('relayed-wsl:win:wsl%3Aubuntu')
   const label = () => {
     const host = buildExecutionHostRegistry({
       repos: [{ executionHostId: hostId }],
@@ -92,7 +92,7 @@ it('names a host its machine removed by distro and machine, and stops calling it
     return [host?.label, host?.health]
   }
   // Its machine hasn't answered a list yet: it may still come.
-  expect(label()).toEqual(['Ubuntu on Desk PC', 'connecting'])
+  expect(label()).toEqual(['ubuntu on Desk PC', 'connecting'])
   setRelayedWslHosts([], ['win'])
-  expect(label()).toEqual(['Ubuntu on Desk PC', 'disconnected'])
+  expect(label()).toEqual(['ubuntu on Desk PC', 'disconnected'])
 })
