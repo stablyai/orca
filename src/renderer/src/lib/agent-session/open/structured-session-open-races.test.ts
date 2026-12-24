@@ -450,9 +450,12 @@ it('reuses a new thread opened from the group before its first layout frame arri
 
   layoutApplyTestTransport.answerWith('pending')
   const sent = layoutApplyTestTransport.sent.length
+  selectWorkspace(WT)
   // Each open waits for main, so both are under way before it answers.
   const opens: Promise<unknown>[] = [startBotGroupThread(room)]
   await vi.waitFor(() => expect(layoutApplyTestTransport.sent).toHaveLength(sent + 1))
+  // With one window, the home does not wait.
+  expect(useAppStore.getState().activeWorktreeId).toBe(home)
   opens.push(openBotGroup(saved, 'fresh'))
   await vi.waitFor(() => expect(layoutApplyTestTransport.sent).toHaveLength(sent + 2))
   layoutApplyTestTransport.answerWith('apply')

@@ -3,10 +3,12 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
+  hasWindowOwnershipSnapshotHydrated,
   isCurrentTabWindowWorkspace,
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
   routeWorkspaceSelectionToOwner,
+  splitWindowsElsewhere,
   workspaceRefForRenderer
 } from './window-ownership-client'
 
@@ -94,6 +96,21 @@ export function isBotHomeOpenableHere(home: Omit<RoutableBotHome, 'id'>): boolea
   return (
     isCurrentTabWindowWorkspace(homeWorkspaceKey, home.hostId) ||
     isWorkspaceOwnedByThisWindow(homeWorkspaceKey, home.hostId)
+  )
+}
+
+/** True when no other window can show a tab of this home: this one holds it, with no tab window. */
+export function isBotHomeOnlyHere(home: Omit<RoutableBotHome, 'id'>): boolean {
+  // Until main's first snapshot lands, a client with windows can't tell.
+  const hasWindows = typeof window !== 'undefined' && window.api?.ownership !== undefined
+  if (hasWindows && !hasWindowOwnershipSnapshotHydrated()) {
+    return false
+  }
+  const homeWorkspaceKey = folderWorkspaceKey(home.folderWorkspaceId)
+  // Both: a tab window never lists itself as split off, but the home is not its own.
+  return (
+    isWorkspaceOwnedByThisWindow(homeWorkspaceKey, home.hostId) &&
+    splitWindowsElsewhere(homeWorkspaceKey, home.hostId).length === 0
   )
 }
 

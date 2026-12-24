@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A group room whose tab, or whose whole home, another desktop window holds, from the window that
 // opens it. Main's answers here are the ones group-room-tab-windows.test.ts gets from the real main.
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -57,6 +58,7 @@ const HOME_ELSEWHERE: WindowOwnershipSnapshot = {
   ownerByWorkspace: { [WS_ID]: HOME_WINDOW }
 }
 const ROOM_IN_TAB_WINDOW = { [WS_ID]: [{ windowKey: TAB_WINDOW, tabIds: [ROOM_TAB] }] }
+const SPLIT_HOME_HERE = { ...HOME_HERE, splitByWorkspace: ROOM_IN_TAB_WINDOW }
 
 const select = vi.fn(async () => ({ ok: true }))
 const openBot = vi.fn(async () => ({ ok: true }))
@@ -127,6 +129,13 @@ function openWindow(options: {
   })
 }
 
+function drawRoomTab(): void {
+  const { unifiedTabsByWorktree } = useAppStore.getState()
+  const tabs = unifiedTabsByWorktree[WS]!
+  const drawn = { ...tabs[0]!, id: ROOM_TAB, entityId: group.id, contentType: 'room' as const }
+  useAppStore.setState({ unifiedTabsByWorktree: { [WS]: [...tabs, drawn] } })
+}
+
 const activeTabId = () => useAppStore.getState().groupsByWorktree[WS]![0]!.activeTabId
 const roomTabIds = () =>
   useAppStore
@@ -152,7 +161,7 @@ afterEach(() => {
 
 describe('opening a room', () => {
   it('M1: selects the room tab in the window showing it, unknown to this window', async () => {
-    openWindow({ snapshot: HOME_HERE })
+    openWindow({ snapshot: SPLIT_HOME_HERE })
 
     await openBotGroup(group)
 
@@ -164,10 +173,27 @@ describe('opening a room', () => {
     // This window keeps what it had in front.
     expect(roomTabIds()).toEqual([])
     expect(activeTabId()).toBe('terminal-tab')
+    expect(useAppStore.getState().activeWorktreeId).not.toBe(WS)
+  })
+
+  it('leaves the home down when the person moves on before main answers', async () => {
+    openWindow({ snapshot: SPLIT_HOME_HERE })
+    const answer = Promise.withResolvers<Awaited<ReturnType<typeof applyLayout>>>()
+    applyLayout.mockImplementationOnce(() => answer.promise)
+
+    const opening = openBotGroup(group)
+    await vi.waitFor(() => expect(applyLayout).toHaveBeenCalledOnce())
+    useAppStore.setState({ activeWorktreeId: 'repo::/moved-on' })
+    // Main's frame adds the tab here, then main answers.
+    drawRoomTab()
+    answer.resolve({ ok: true, result: { tabId: ROOM_TAB } })
+
+    expect(await opening).toBeNull()
+    expect(useAppStore.getState().activeWorktreeId).toBe('repo::/moved-on')
   })
 
   it('M1: seeds no terminal in a home whose only tab another window shows', async () => {
-    openWindow({ snapshot: HOME_HERE, terminals: [] })
+    openWindow({ snapshot: SPLIT_HOME_HERE, terminals: [] })
 
     await openBotGroup(group)
 
@@ -224,7 +250,10 @@ describe('opening a room', () => {
         (error: unknown) => error
       )
       expect(failed).toBeInstanceOf(BotGroupRoomUnavailableError)
-      expect(failed).toMatchObject({ userNotified: false })
+      expect(failed).toMatchObject({
+        message: 'Something went wrong. Try again.',
+        userNotified: false
+      })
     }
     expect(select).not.toHaveBeenCalled()
   })
@@ -244,6 +273,29 @@ describe('the window main hands a room to', () => {
     expect(openBot).not.toHaveBeenCalled()
     expect(select).not.toHaveBeenCalled()
     expect(activeTabId()).toBe(ROOM_TAB)
+  })
+
+  it('opens it after its own session restore, and reports a room it cannot find', async () => {
+    openWindow({
+      key: HOME_WINDOW,
+      kind: 'workspace',
+      snapshot: HOME_ELSEWHERE,
+      drawsRoom: group.id
+    })
+    const reported = vi.spyOn(toast, 'error').mockReturnValue('toast')
+    useAppStore.setState({ workspaceSessionReady: false })
+
+    const opening = applyBotOpenRequest(requestFor(group.id))
+    // The restore selects a workspace; that is no newer navigation.
+    useAppStore.setState({ activeWorktreeId: 'repo::/restored' })
+    useAppStore.setState({ workspaceSessionReady: true })
+    await opening
+    expect(useAppStore.getState().activeWorktreeId).toBe(WS)
+    expect(activeTabId()).toBe(ROOM_TAB)
+    expect(reported).not.toHaveBeenCalled()
+
+    await applyBotOpenRequest(requestFor('deleted-thread'))
+    expect(reported).toHaveBeenCalledExactlyOnceWith('Something went wrong. Try again.')
   })
 
   it('selects the room tab in the third window showing it', async () => {
