@@ -119,6 +119,10 @@ export class EmulatorSessionRegistry {
     return [...this.sessions.values()]
   }
 
+  worktreesOf(key: string): string[] {
+    return [...this.activeByWorktree].flatMap(([id, active]) => (active === key ? [id] : []))
+  }
+
   /** Returns the worktrees whose active session it ended. */
   clearSessionAndWorktrees(key: string): string[] {
     this.sessions.delete(key)

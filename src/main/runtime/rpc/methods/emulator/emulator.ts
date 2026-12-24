@@ -6,6 +6,7 @@ import {
   AttachParams,
   AxParams,
   ButtonParams,
+  CloseEmulatorTabParams,
   EmulatorAvailabilityParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
@@ -13,6 +14,7 @@ import {
   EmulatorUnregisterActiveParams,
   ExecParams,
   GestureParams,
+  KeyParams,
   KillParams,
   LaunchParams,
   ListParams,
@@ -79,6 +81,13 @@ export const EMULATOR_METHODS = [
     handler: async (params, { runtime }) => runtime.emulatorType(params)
   }),
   defineMethod({
+    name: 'emulator.key',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: KeyParams,
+    handler: async (params, { runtime }) => runtime.emulatorKey(params)
+  }),
+  defineMethod({
     name: 'emulator.button',
     permission: 'workspace',
     share: 'not-shared',
@@ -125,7 +134,26 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: KillParams,
-    handler: async (params, { runtime }) => runtime.emulatorKill(params)
+    handler: async (params, context) =>
+      context.runtime.emulatorKill({
+        ...params,
+        // The tabs are the host's; a teammate's kill leaves them open.
+        closeTab: params.closeTab && emulatorViewerOf(context).showsHostWindow
+      })
+  }),
+  defineMethod({
+    name: 'emulator.listTabs',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ListParams,
+    handler: async (params, { runtime }) => runtime.emulatorListTabs(params)
+  }),
+  defineMethod({
+    name: 'emulator.closeTab',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: CloseEmulatorTabParams,
+    handler: async (params, { runtime }) => runtime.emulatorCloseTab(params)
   }),
   defineMethod({
     name: 'emulator.shutdown',
@@ -134,7 +162,10 @@ export const EMULATOR_METHODS = [
     params: ShutdownParams,
     handler: async (params, context) =>
       context.runtime.emulatorShutdown(
-        params,
+        {
+          ...params,
+          closeTab: params.closeTab && emulatorViewerOf(context).showsHostWindow
+        },
         emulatorViewerOf(context),
         context.windowKey ? { callerWindowKey: context.windowKey } : undefined
       )
