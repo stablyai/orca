@@ -248,3 +248,21 @@ it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, an
   expect(syncRedrive.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('leaves a mailbox to the ordinary delivery that took it while it waited', () => {
+  vi.useFakeTimers()
+  const delivered: string[] = []
+  const redrive = new RestoredMailRedrive({
+    agent: () => 'running',
+    deliver: (handle) => {
+      delivered.push(handle)
+    },
+    stopped: () => false,
+    now: () => Date.now()
+  })
+  redrive.start(['dispatch:new-mail', 'dispatch:quiet'])
+  redrive.cancel('dispatch:new-mail')
+  vi.runAllTimers()
+  expect(delivered).toEqual(['dispatch:quiet'])
+  expect(redrive.pending).toBe(0)
+})

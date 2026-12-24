@@ -26,10 +26,12 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
+  chatMayHoldMailbox,
   structuredMailboxCustody,
   structuredSessionIdleEdgeMailboxes,
   type StructuredMailboxCustody
 } from './structured-session-mail-target'
+import { scanRestoredMailboxes } from './restored-mailbox-scan'
 import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
@@ -178,6 +180,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    this.restoredMailRedrive.cancel(handle)
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
 
@@ -293,38 +296,26 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     return structuredMailboxCustody(mailboxHandle, this._orchestrationDb)
   }
 
+  /** Chats get this mail through the restored-mail redrive, which paces it and starts no agent that
+   *  must stay stopped; the timers are for terminals. */
   protected scheduleRestoredMessageRepoints(): void {
-    let handles: Set<string>
-    try {
-      const db = this._orchestrationDb
-      // Pointer-phase rows are excluded from the undelivered scan, so they need their own.
-      handles = new Set([
-        ...(db?.getUndeliveredUnreadMailboxHandles?.() ?? []),
-        ...(db?.getPendingMailboxPointerHandles?.() ?? []),
-        // Delivered mail a chat still holds: what became of it is read on this pass.
-        ...(db?.getStructuredMailSendMailboxes?.() ?? [])
-      ])
-    } catch (error) {
-      console.warn('[orchestration] failed to scan restored mailboxes', error)
+    const restored = scanRestoredMailboxes(this._orchestrationDb, this.orchestrationMailboxOwner)
+    if (!restored) {
       return
     }
-    for (const handle of handles) {
-      try {
-        if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-          this.mailPointerRepointScheduler.schedule(handle)
-          continue
-        }
-        const routed = this.orchestrationMailboxOwner.routeDetachedDirectMessages(handle)
-        for (const mailbox of routed.mailboxes) {
-          this.mailPointerRepointScheduler.schedule(mailbox.mailboxHandle)
-        }
-        if (!routed.hasMore) {
-          this.mailPointerRepointScheduler.schedule(handle)
-        }
-      } catch (error) {
-        console.warn(`[orchestration] failed to restore mailbox ${handle}`, error)
-        this.mailPointerRepointScheduler.schedule(handle)
+    const { mailboxes, settling } = restored
+    mailboxes.forEach((mailbox) => this.mailPointerRepointScheduler.scheduleRestored(mailbox))
+    this.restoredMailRedrive.start([...mailboxes].filter(chatMayHoldMailbox), settling)
+  }
+
+  protected repointRestoredMessagesForHandle(handle: string): void {
+    try {
+      // A chat's, or one no store can place yet, is the redrive's.
+      if (this.structuredMailboxCustody(handle) === 'elsewhere') {
+        this.deliverPendingMessagesForHandle(handle)
       }
+    } catch {
+      // The unref'd repair can outlive a test/runtime-owned database during shutdown.
     }
   }
 

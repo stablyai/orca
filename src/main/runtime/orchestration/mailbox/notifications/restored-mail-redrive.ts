@@ -16,9 +16,11 @@ export const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
 export const RESTORED_MAIL_TICK_MS = 500
 const RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS = 3
 
-export type RestoredChatAgent = 'running' | 'unknown' | 'none'
+/** `cold`: a chat owns the mailbox, but recovery may not start its agent. `none`: no chat owns it. */
+export type RestoredChatAgent = 'running' | 'unknown' | 'cold' | 'none'
 
-type Entry = { handle: string; dueAt: number }
+/** `settles`: a chat still holds earlier mail of it, so even a cold chat's pass reads what that became. */
+type Entry = { handle: string; dueAt: number; settles: boolean }
 
 /** Mailboxes waiting for one recheck stage, oldest first: one stage adds a fixed delay, so each stays in
  *  due order and a tick reads only its heads. */
@@ -55,7 +57,8 @@ class StageQueue {
 
 export class RestoredMailRedrive {
   private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new StageQueue())
-  private readonly queued = new Set<string>()
+  /** Each mailbox's current entry: a cancelled or replaced one left in a stage is passed over. */
+  private readonly queued = new Map<string, Entry>()
   private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private ticking = false
@@ -72,19 +75,30 @@ export class RestoredMailRedrive {
     }
   ) {}
 
-  start(handles: Iterable<string>): void {
+  /** Offers these mailboxes from now; one already waiting starts over, now that more may be known. */
+  start(handles: Iterable<string>, settling?: ReadonlySet<string>): void {
     if (this.isStopped()) {
       this.clearPending()
       return
     }
     const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
     for (const handle of handles) {
-      if (!this.queued.has(handle) && !this.inFlight.has(handle)) {
-        this.queued.add(handle)
-        this.stages[0].push({ handle, dueAt })
+      if (!this.inFlight.has(handle)) {
+        const settles = settling?.has(handle) || this.queued.get(handle)?.settles === true
+        this.push(0, { handle, dueAt, settles })
       }
     }
     this.arm()
+  }
+
+  /** An ordinary delivery takes the whole mailbox: offering it as restored would hold its new mail too. */
+  cancel(handle: string): void {
+    this.queued.delete(handle)
+  }
+
+  private push(stage: number, entry: Entry): void {
+    this.queued.set(entry.handle, entry)
+    this.stages[stage].push(entry)
   }
 
   stop(): void {
@@ -159,7 +173,11 @@ export class RestoredMailRedrive {
   private next(): { stage: number; entry: Entry } | null {
     let next: { stage: number; entry: Entry } | null = null
     for (const [stage, queue] of this.stages.entries()) {
-      const entry = queue.peek()
+      let entry = queue.peek()
+      while (entry && this.queued.get(entry.handle) !== entry) {
+        queue.shift()
+        entry = queue.peek()
+      }
       if (entry && (!next || entry.dueAt < next.entry.dueAt)) {
         next = { stage, entry }
       }
@@ -259,14 +277,11 @@ export class RestoredMailRedrive {
           break
         }
         if (agent === 'unknown' && stage + 1 < this.stages.length) {
-          this.stages[stage + 1].push({
-            handle: entry.handle,
-            dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
-          })
+          this.push(stage + 1, { ...entry, dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1] })
           continue
         }
         this.queued.delete(entry.handle)
-        if (agent === 'running') {
+        if (agent === 'running' || (agent !== 'none' && entry.settles)) {
           this.launch(entry.handle)
         }
       }
@@ -309,7 +324,7 @@ export function createRuntimeRestoredMailRedrive(deps: {
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
-        return 'none'
+        return 'cold'
       }
       // A saved process identity proves nothing until reconciliation has checked it.
       return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'

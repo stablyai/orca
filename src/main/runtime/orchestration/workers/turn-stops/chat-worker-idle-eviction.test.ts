@@ -21,6 +21,7 @@ import {
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { releaseStoredAgentSessionOwnerAfterSurfaceClose } from '../../../agent-session/ownership/agent-session-surface-release-transition'
+import { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { sessionWorkerActivity } from '../../../rpc/methods/orchestration/worker/session-worker-projection'
 import { sessionWorkerState } from '../../../rpc/methods/orchestration/worker/session-worker-state'
@@ -54,9 +55,23 @@ const HANDLE = mintStructuredWorkerHandle()
 let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
 let lane: AcpStructuredLane | undefined
+let runtime: MailRuntime | undefined
 let activeMailboxes: string[] = []
 
+class MailRuntime extends OrcaRuntimeService {
+  passSettled(mailbox: string): Promise<void> {
+    return this.orchestrationStructuredMailboxPointerDelivery.afterPass(mailbox, async () => {})
+  }
+
+  stopMail(): void {
+    this.mailPointerRepointScheduler.clear()
+    this.stopRestoredMailRedrive()
+  }
+}
+
 async function cleanup() {
+  runtime?.stopMail()
+  runtime = undefined
   vi.useRealTimers()
   for (const mailbox of activeMailboxes.splice(0)) {
     offerMailToAnyAgent(mailbox)
@@ -605,6 +620,50 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
   expect(asleep.record().lease.deathEvidence?.evictedIdle).toBe(true)
   await assertRefusedAtLaunch(asleep)
   await assertRefusedAtLaunch(asleep, `run:${asleep.run.id}`)
+})
+
+it('starts at launch only the chats restored mail may start when the database opens after the chat host', async () => {
+  const openDatabase = async (worker: Awaited<ReturnType<typeof startWorker>>) => {
+    await worker.current.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(worker.current.host)
+    structuredWorkerIdentities.forget(HANDLE)
+    const starts = worker.current.starts.mock.calls.length
+    const started = Promise.withResolvers<void>()
+    worker.current.starts.mockImplementation(started.resolve)
+    runtime = new MailRuntime()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    runtime.setOrchestrationDb(worker.database)
+    vi.advanceTimersByTime(RESTORED_MAIL_RECHECK_MS[0] + RESTORED_MAIL_TICK_MS)
+    vi.useRealTimers()
+    await Promise.race([runtime.passSettled(worker.mailbox), started.promise])
+    return () => worker.current.starts.mock.calls.length - starts
+  }
+
+  const userStopped = await startWorker()
+  await userStopped.finishTurn('success')
+  await userStopped.current.host.serialize(SESSION, () =>
+    userStopped.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
+  )
+  userStopped.insertMail('Sent before restart')
+  expect((await openDatabase(userStopped))()).toBe(0)
+
+  const asleep = await startWorker({ asleep: true })
+  await asleep.finishTurn('success')
+  await asleep.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  asleep.insertMail('Sent before restart')
+  expect((await openDatabase(asleep))()).toBe(0)
+
+  const idle = await startWorker()
+  idle.current.adapter.steeringMode = () => 'queue'
+  idle.insertMail('Queued before restart')
+  await new Promise<void>((resolve) => {
+    idle.createDelivery().deliverForHandle(idle.mailbox, undefined, resolve)
+  })
+  idle.current.host.deps.queuedAgentMessageOwed = () => 'unavailable'
+  await idle.finishTurn('success')
+  await idle.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  const idleStarts = await openDatabase(idle)
+  await eventually(() => expect(idleStarts()).toBe(1))
 })
 
 it('does not set evictedIdle when a person-typed message is queued, edit-held, stopped-paused, or sent during quit', async () => {
