@@ -35,6 +35,9 @@ import {
   type OrcadTunnelStartChecks
 } from './orcad-managed-tunnel-target'
 
+type CurrentEnvironment = KnownRuntimeEnvironment | null
+type ResolveCurrentEnvironment = () => CurrentEnvironment | Promise<CurrentEnvironment>
+
 type OrcadManagedTunnelDependencies = {
   getConnectionManager: () => SshConnectionManager | null
   getTargetStore: () => ReturnType<typeof getSshTargetRegistryStore>
@@ -86,10 +89,7 @@ export class OrcadManagedTunnelManager {
 
   ensure(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment,
+    resolveCurrent: ResolveCurrentEnvironment = () => environment,
     retryJoined = true
   ): Promise<void> {
     if (!getRuntimeSshAccess(environment)) {
@@ -115,12 +115,13 @@ export class OrcadManagedTunnelManager {
 
   async rebuild(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment
+    resolveCurrent: ResolveCurrentEnvironment = () => environment,
+    mayRebuild?: () => boolean
   ): Promise<void> {
     await this.inFlight.get(environment.id)?.catch(() => undefined)
+    if (mayRebuild && !mayRebuild()) {
+      return
+    }
     const active = this.active.get(environment.id)
     if (active) {
       await dropActiveOrcadTunnel(this.active, this.forwards, environment.id, active)
@@ -244,7 +245,7 @@ export class OrcadManagedTunnelManager {
 
   private async ensureManagedTunnel(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () => KnownRuntimeEnvironment | null | Promise<KnownRuntimeEnvironment | null>,
+    resolveCurrent: ResolveCurrentEnvironment,
     rebound = false
   ): Promise<void> {
     const { deployment, targetStore, connectionManager, target } = resolveManagedTunnelBinding(

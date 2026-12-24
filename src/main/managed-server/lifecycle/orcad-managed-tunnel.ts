@@ -79,14 +79,16 @@ export async function ensureOrcadManagedTunnel(
 
 export async function rebuildOrcadManagedTunnel(
   userDataPath: string,
-  selector: string
+  selector: string,
+  mayRebuild?: () => boolean
 ): Promise<'built' | 'repaired'> {
   const { id } = await resolveEnvironment(userDataPath, selector)
   return buildOnBindableLocalPort(userDataPath, id, () =>
     buildWithPairingRepair(pairingRecovery(userDataPath), id, (environment) =>
       managedTunnels.rebuild(
         environment,
-        async () => await resolveEnvironmentOrNull(userDataPath, id)
+        async () => await resolveEnvironmentOrNull(userDataPath, id),
+        mayRebuild
       )
     )
   )

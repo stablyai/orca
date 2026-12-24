@@ -1,10 +1,23 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OrcadDeployOptions } from '../install/orcad-remote-deploy'
+import {
+  clearSshUserDisconnected,
+  recordSshUserDisconnected
+} from '../../ssh/connection/ssh-user-disconnect'
+import { managedOrcadDisconnectRevision } from './orcad-managed-update-disconnect'
+import {
+  currentOrcadUpdateTransportRepair,
+  finishOrcadUpdateTransportRepair
+} from './orcad-update-transport-repair'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 
 const mocks = vi.hoisted(() => ({
   deployOrcad: vi.fn(),
+  rebuildOrcadManagedTunnel: vi.fn(),
+  withManagedOrcadLifecycle: vi.fn(),
+  resolveLinkedOrcadContext: vi.fn(),
   execCommand: vi.fn(),
   spawnProcess: vi.fn(),
   listConfirmedRunningWslDistros: vi.fn(),
@@ -40,7 +53,7 @@ vi.mock('./orcad-managed-runtime-context', () => ({
   isForceableOrcadDeferral: () => false,
   managedOrcadSlot: () => ({}),
   probeManagedOrcadReadiness: async () => ({ ready: true }),
-  resolveLinkedOrcadContext: vi.fn()
+  resolveLinkedOrcadContext: mocks.resolveLinkedOrcadContext
 }))
 vi.mock('./orcad-managed-version-gc', () => ({
   pruneManagedOrcadVersions: vi.fn(),
@@ -57,11 +70,15 @@ vi.mock('./orcad-maintenance-pairing-refresh', () => ({
   refreshMaintainedOrcadPairing: async () => ({ id: 'env-1' })
 }))
 vi.mock('./orcad-managed-lifecycle', () => ({
-  withManagedOrcadLifecycle: vi.fn(),
+  withManagedOrcadLifecycle: mocks.withManagedOrcadLifecycle,
   followLaunchedServerPort: vi.fn()
 }))
 
-import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
+vi.mock('./orcad-managed-tunnel', () => ({
+  rebuildOrcadManagedTunnel: mocks.rebuildOrcadManagedTunnel
+}))
+
+import { runManagedOrcadUpdate, updateManagedOrcadEnvironment } from './orcad-runtime-maintenance'
 
 const WSL_PROBE =
   '5.15.0-microsoft-standard-WSL2\n0d9a2c84-3a1f-4f0e-9b7e-2c5d6e7f8a9b\npid:[4026531836]\n'
@@ -98,14 +115,19 @@ function contextFor(host: string, overrides: TargetOverrides): OrcadRemoteContex
   } as unknown as OrcadRemoteContext
 }
 
-function runUpdate(host: string, overrides: TargetOverrides = {}, signal?: AbortSignal) {
+function runUpdate(
+  host: string,
+  overrides: TargetOverrides = {},
+  signal?: AbortSignal,
+  trackTransportRepair?: boolean
+) {
   const managed = { environment: { id: 'env-1' }, deployment: { remotePort: 1 } }
   return runManagedOrcadUpdate(
     '/tmp/user-data',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only environment.id and deployment.remotePort are read.
     managed as unknown as Parameters<typeof runManagedOrcadUpdate>[1],
     contextFor(host, overrides),
-    { localOrcadDir: '/tmp/orcad', signal }
+    { localOrcadDir: '/tmp/orcad', signal, trackTransportRepair }
   )
 }
 
@@ -125,6 +147,56 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: platform })
     vi.clearAllMocks()
+  })
+
+  it.each(['target replaced', 'disconnected and reconnected'])(
+    'rejects a queued offer after the host %s',
+    async (change) => {
+      const offer = {
+        sshTargetId: 't1',
+        sshTargetGeneration: 1,
+        pairingRevision: 1,
+        disconnectRevision: managedOrcadDisconnectRevision('env-1', 't1'),
+        incumbentVersion: 'v1'
+      }
+      mocks.withManagedOrcadLifecycle.mockImplementation(async (_path, _selector, work) => {
+        if (change === 'disconnected and reconnected') {
+          recordSshUserDisconnected('t1')
+          clearSshUserDisconnected('t1')
+        }
+        return work({
+          environment: { id: 'env-1', pairingRevision: 1 },
+          deployment: {
+            sshTargetId: 't1',
+            sshTargetGeneration: change === 'target replaced' ? 2 : 1
+          }
+        })
+      })
+      mocks.resolveLinkedOrcadContext.mockRejectedValue(new Error('reached host discovery'))
+      await expect(
+        updateManagedOrcadEnvironment('/tmp/user-data', { selector: 'env-1', offer })
+      ).rejects.toThrow(change === 'target replaced' ? 'server changed' : 'server was disconnected')
+      expect(mocks.resolveLinkedOrcadContext).not.toHaveBeenCalled()
+    }
+  )
+
+  it('retries forwarding for a committed update whose first attempt lost contact', async () => {
+    mocks.deployOrcad.mockImplementationOnce(async (options: OrcadDeployOptions) => {
+      options.onActivationCommitted?.('v2')
+      throw new Error('Lost the activation lock release reply.')
+    })
+    mocks.deployOrcad.mockResolvedValueOnce({ outcome: 'already-active', fullVersion: 'v2' })
+    const update = () => runUpdate('build-box.example.com', {}, undefined, true)
+    try {
+      await expect(update()).rejects.toThrow('Lost the activation lock release reply.')
+      await expect(update()).resolves.toMatchObject({ outcome: 'already-current' })
+      expect(mocks.rebuildOrcadManagedTunnel).toHaveBeenCalledOnce()
+    } finally {
+      const repair = currentOrcadUpdateTransportRepair('/tmp/user-data', 'env-1', 'v2')
+      if (repair) {
+        finishOrcadUpdateTransportRepair('/tmp/user-data', 'env-1', repair)
+      }
+    }
   })
 
   it('holds a loopback WSL distro for the deploy and releases it afterwards', async () => {

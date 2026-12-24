@@ -1,4 +1,5 @@
 import type { OrcadManagedRuntimeStatus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { managedOrcadDisconnectRevision } from './orcad-managed-update-disconnect'
 import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import type { OrcadActivationTransaction } from '../activation/orcad-activation-transaction'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
@@ -13,6 +14,7 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
 import { installedFormOfOrcad } from './orcad-bun-deploy'
+import { currentOrcadUpdateTransportRepair } from './orcad-update-transport-repair'
 import { availableManagedOrcadUpdate } from './orcad-managed-update-decision'
 
 /** Read host records without repairing them. */
@@ -24,6 +26,10 @@ export async function getManagedOrcadRuntimeStatus(
 ): Promise<OrcadManagedRuntimeStatus> {
   const { environment, deployment } = await requireManagedOrcadEnvironment(userDataPath, selector)
   const { status, record, context } = await runTargetLifecycle(deployment.sshTargetId, async () => {
+    const disconnectRevision = managedOrcadDisconnectRevision(
+      environment.id,
+      deployment.sshTargetId
+    )
     const context = await resolveLinkedOrcadContext(environment, deployment, signal)
     const record = context.activationRecord
     const transaction = await readOrcadActivationTransaction({
@@ -35,6 +41,13 @@ export async function getManagedOrcadRuntimeStatus(
     const status: OrcadManagedRuntimeStatus = {
       environmentId: environment.id,
       sshTargetId: context.target.id,
+      updateOffer: {
+        sshTargetId: deployment.sshTargetId,
+        sshTargetGeneration: deployment.sshTargetGeneration,
+        pairingRevision: environment.pairingRevision ?? environment.createdAt,
+        disconnectRevision,
+        incumbentVersion: record.active
+      },
       activeVersion: record.active,
       activeAppVersion: record.active ? (record.activeAppVersion ?? null) : null,
       previousVersion: record.previous,
@@ -57,12 +70,14 @@ export async function getManagedOrcadRuntimeStatus(
     .catch(() => null)
   return {
     ...status,
-    availableUpdate: availableManagedOrcadUpdate({
-      record,
-      candidateVersion,
-      appVersion: getAppEnvironment().getVersion(),
-      deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
-    })
+    availableUpdate: currentOrcadUpdateTransportRepair(userDataPath, environment.id, record.active)
+      ? record.active
+      : availableManagedOrcadUpdate({
+          record,
+          candidateVersion,
+          appVersion: getAppEnvironment().getVersion(),
+          deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
+        })
   }
 }
 

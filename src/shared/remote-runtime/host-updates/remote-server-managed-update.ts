@@ -69,7 +69,12 @@ async function checkManagedRemoteServer(
     return {
       status,
       entry: orcadManagedStatusOffersUpdate(status)
-        ? { ...entry, phase: 'available', targetVersion: entry.clientVersion ?? null }
+        ? {
+            ...entry,
+            phase: 'available',
+            targetVersion: entry.clientVersion ?? null,
+            managedOffer: status.updateOffer
+          }
         : null
     }
   } catch (error) {
@@ -149,10 +154,12 @@ export async function runManagedRemoteServerUpdate(
   const pastLiveTerminals = options.pastLiveTerminals
   try {
     // The build the user saw running; Update anyway is refused if the host moved past it.
-    const incumbentVersion = pastLiveTerminals
-      ? null
-      : (managedStatus ?? (await transport.getManagedStatus(id))).activeVersion
-    const result = await transport.updateManaged(id, pastLiveTerminals)
+    const offer = entry.managedOffer
+    const incumbentVersion =
+      offer || pastLiveTerminals
+        ? (offer?.incumbentVersion ?? null)
+        : (managedStatus ?? (await transport.getManagedStatus(id))).activeVersion
+    const result = await transport.updateManaged(id, pastLiveTerminals, offer)
     if (result.outcome !== 'deferred') {
       // Already current can mean another desktop updated the host since this row was checked.
       const status = await transport.getRuntimeStatus(id, 10_000, { force: true }).catch(() => null)

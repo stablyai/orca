@@ -79,7 +79,7 @@ export function createRemoteServerUpdateObserver(entry: Entry, base: Transport) 
     ),
     install: (id, o) => ((phase = 'downloaded'), base.install(id, o)),
     ...(base.updateManaged && {
-      updateManaged: (id, past) => ((mgdCalled = true), base.updateManaged!(id, past))
+      updateManaged: (...args) => ((mgdCalled = true), base.updateManaged!(...args))
     })
   }
   const onSettled = (s: Entry, owned: boolean) => {

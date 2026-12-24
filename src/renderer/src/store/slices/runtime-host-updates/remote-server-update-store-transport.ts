@@ -103,10 +103,11 @@ export function createTransport(
             managed(() =>
               managedOrcad.getStatus({ selector: environmentId, terminalCensus: false })
             ),
-          updateManaged: (environmentId, pastLiveTerminals) =>
+          updateManaged: (environmentId, pastLiveTerminals, offer) =>
             managed(() =>
               managedOrcad.update({
                 selector: environmentId,
+                ...(offer ? { offer } : {}),
                 ...(pastLiveTerminals ? { pastLiveTerminals } : {})
               })
             ),

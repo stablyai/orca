@@ -1,8 +1,19 @@
+import {
+  assertManagedOrcadConnected,
+  assertManagedOrcadOffer
+} from './orcad-managed-update-disconnect'
+import { getRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+import {
+  currentOrcadUpdateTransportRepair,
+  recordOrcadUpdateTransportRepair
+} from './orcad-update-transport-repair'
+import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { redactRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
   OrcadManagedDeployResult,
-  OrcadManagedPastLiveTerminals
+  OrcadManagedPastLiveTerminals,
+  OrcadManagedUpdateOffer
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { track } from '../../telemetry/client'
 import { observeManagedUpdatePromise } from '../../telemetry/remote-outcome-rollup'
@@ -52,12 +63,25 @@ export async function updateManagedOrcadEnvironment(
     force?: boolean
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
+    offer?: OrcadManagedUpdateOffer
   }
 ): Promise<OrcadManagedDeployResult> {
-  const { pastLiveTerminals } = args
+  const { pastLiveTerminals, offer } = args
   // Update anyway keeps Update's version admission even if a caller also passed force.
   const intent = args.force && !pastLiveTerminals ? 'force' : 'update'
   const run = withManagedOrcadLifecycle(userDataPath, args.selector, async (managed) => {
+    const checkConnection = offer
+      ? () =>
+          assertManagedOrcadConnected(
+            managed.environment.id,
+            offer.sshTargetId,
+            offer.disconnectRevision
+          )
+      : undefined
+    if (offer) {
+      assertManagedOrcadOffer(managed, offer)
+      checkConnection?.()
+    }
     const admitIntent = admitOrcadRecordForIntent(intent, getAppEnvironment().getVersion())
     // Checked under the host fence: another desktop may have activated a build since the confirm.
     const admitRecord: NonNullable<OrcadDeployOptions['admitRecord']> = pastLiveTerminals
@@ -73,6 +97,8 @@ export async function updateManagedOrcadEnvironment(
         signal: args.signal,
         force,
         admitRecord,
+        checkConnection,
+        trackTransportRepair: true,
         assessChatRestart: !args.endInProcessTerminals || !!pastLiveTerminals
       }
     )
@@ -92,6 +118,8 @@ export async function runManagedOrcadUpdate(
   { environment, deployment }: Awaited<ReturnType<typeof requireManagedOrcadEnvironment>>,
   context: OrcadRemoteContext,
   args: {
+    checkConnection?: () => void
+    trackTransportRepair?: boolean
     assessChatRestart?: boolean
     force?: OrcadUpdateForce
     signal?: AbortSignal
@@ -110,16 +138,29 @@ export async function runManagedOrcadUpdate(
         assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0
       })
     )
+    args.checkConnection?.()
     const census = await countFirst()
     const localOrcadDir =
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
+    args.checkConnection?.()
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
+    let generation = getRuntimeEnvironmentTransportGeneration(environment.id)
+    const recordRepair = (version: string): void => {
+      if (args.trackTransportRepair) {
+        recordOrcadUpdateTransportRepair(userDataPath, environment.id, { version, generation })
+      }
+    }
     const { result, localOrcadDir: deployedDir } = await deployOrcadForHost({
       ...slot,
       localOrcadDir,
       target: context.serverTarget,
       census,
       ...recount,
+      beforeIncumbentStop: () => {
+        args.checkConnection?.()
+        generation = getRuntimeEnvironmentTransportGeneration(environment.id)
+      },
+      onActivationCommitted: recordRepair,
       censusRecord: context.activationRecord,
       force: args.force,
       appVersion: getAppEnvironment().getVersion(),
@@ -149,7 +190,20 @@ export async function runManagedOrcadUpdate(
     clearManagedOrcadUpdateDeferral(environment.id)
     const alreadyActive = result.outcome === 'already-active'
     const managed = { environmentId: environment.id, hostLabel: context.target.label }
-    const started = alreadyActive && (await wakeAlreadyActiveOrcad(slot, managed))
+    args.checkConnection?.()
+    const started =
+      alreadyActive &&
+      (await wakeAlreadyActiveOrcad(
+        {
+          ...slot,
+          beforeLaunchDispatch: () => {
+            args.checkConnection?.()
+            generation = getRuntimeEnvironmentTransportGeneration(environment.id)
+            recordRepair(result.fullVersion)
+          }
+        },
+        managed
+      ))
     const readiness = await probeManagedOrcadReadiness(
       context,
       deployedDir,
@@ -163,7 +217,15 @@ export async function runManagedOrcadUpdate(
       readiness
     })
     const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
-    if (started || result.outcome !== 'already-active') {
+    const pendingRepair = () =>
+      currentOrcadUpdateTransportRepair(userDataPath, environment.id, result.fullVersion)
+    const repair = pendingRepair()
+    if (repair) {
+      await rebuildOrcadManagedTunnel(userDataPath, environment.id, () => {
+        args.checkConnection?.()
+        return pendingRepair() === repair
+      })
+    } else if (started || result.outcome !== 'already-active') {
       await followLaunchedServerPort(userDataPath, environment.id)
     }
     return {

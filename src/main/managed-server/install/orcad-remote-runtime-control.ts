@@ -56,6 +56,7 @@ export type OrcadRemoteExecTarget = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   signal?: AbortSignal
+  beforeLaunchDispatch?: () => void
   /** Locates the runtime store for host-record scripts; required on Windows, unused elsewhere. */
   remoteHome?: string
 }
@@ -152,11 +153,14 @@ export async function launchOrcadAndAwaitReadiness(
     )
     const slotRuntime = readWindowsOrcadSlotRuntime(slotAnswer)
     const slotEntry = readWindowsOrcadSlotEntry(slotAnswer, target.host, spec.remoteInstallDir)
-    target.onLaunchOwnership?.('launched')
     readWindowsOrcadLaunchReport(
       await windowsLaunchReportOutput(
         target,
-        windowsOrcadLaunchCommand(target.host, spec, slotRuntime, slotEntry)
+        windowsOrcadLaunchCommand(target.host, spec, slotRuntime, slotEntry),
+        () => {
+          target.beforeLaunchDispatch?.()
+          target.onLaunchOwnership?.('launched')
+        }
       )
     )
   } else {
@@ -171,7 +175,12 @@ export async function launchOrcadAndAwaitReadiness(
     )
     let launchOutput: string
     try {
-      launchOutput = await execOrcadRemote(target, launchCommand)
+      launchOutput = await execOrcadRemote(
+        target,
+        launchCommand,
+        target.signal,
+        target.beforeLaunchDispatch
+      )
     } catch (error) {
       if (
         isSshCommandExitError(error) &&
@@ -283,10 +292,11 @@ export async function launchOrcadAndAwaitReadiness(
 /** The launcher writes its report before exiting nonzero, so a failed launch still names its cause. */
 async function windowsLaunchReportOutput(
   target: OrcadRemoteExecTarget,
-  command: string
+  command: string,
+  beforeDispatch: () => void
 ): Promise<string> {
   try {
-    return await execOrcadRemote(target, command)
+    return await execOrcadRemote(target, command, target.signal, beforeDispatch)
   } catch (error) {
     // Without a report the command error carries the better diagnostic.
     if (isSshCommandExitError(error) && hasWindowsOrcadLaunchReport(error.stdout)) {

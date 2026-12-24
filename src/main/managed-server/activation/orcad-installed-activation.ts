@@ -220,6 +220,7 @@ export async function activateInstalledOrcad(
           'The terminal count went stale before the current server could be stopped, so nothing ' +
             'was stopped. Orca will try the update again.'
         ),
+      beforeStop: options.beforeIncumbentStop,
       stop: (stillFenced) => {
         beginMutating()
         // A stop that signalled a live process proves the incumbent was serving after all.
