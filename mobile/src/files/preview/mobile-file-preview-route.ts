@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export type MobileFilePreviewParamValue = string | string[] | undefined
@@ -51,6 +54,7 @@ type RawPreviewRouteParams = {
   column?: MobileFilePreviewParamValue
   name?: MobileFilePreviewParamValue
   worktreeName?: MobileFilePreviewParamValue
+  executionHost?: MobileFilePreviewParamValue
 }
 
 function singleParam(value: MobileFilePreviewParamValue): string | null {
@@ -77,6 +81,8 @@ export function normalizeMobileFilePreviewRouteParams(
       message: 'Unable to load preview'
     }
   }
+  const executionHost = parseExecutionHostId(optionalSingleParam(params.executionHost))?.id
+  const relayedHost = executionHost ? { executionHost } : {}
   if (source === 'chatAttachment') {
     return absolutePath
       ? {
@@ -87,7 +93,8 @@ export function normalizeMobileFilePreviewRouteParams(
             source,
             absolutePath,
             ...(singleParam(params.confined) === '1' ? { confined: '1' as const } : {}),
-            name: optionalSingleParam(params.name)
+            name: optionalSingleParam(params.name),
+            ...relayedHost
           }
         }
       : {
@@ -119,7 +126,8 @@ export function normalizeMobileFilePreviewRouteParams(
         line: optionalSingleParam(params.line),
         column: optionalSingleParam(params.column),
         name: optionalSingleParam(params.name),
-        worktreeName: optionalSingleParam(params.worktreeName)
+        worktreeName: optionalSingleParam(params.worktreeName),
+        ...relayedHost
       }
     }
   }
@@ -140,7 +148,8 @@ export function normalizeMobileFilePreviewRouteParams(
       line: optionalSingleParam(params.line),
       column: optionalSingleParam(params.column),
       name: optionalSingleParam(params.name),
-      worktreeName: optionalSingleParam(params.worktreeName)
+      worktreeName: optionalSingleParam(params.worktreeName),
+      ...relayedHost
     }
   }
 }

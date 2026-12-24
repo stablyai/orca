@@ -134,7 +134,7 @@ export function MobileBotItemCommentBox({
   const inputStyles = useThemedStyles(inputStylesSheet)
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
-  const key = botItemCommentDraftKey(hostId, item.uid)
+  const key = botItemCommentDraftKey(hostKey, item.uid)
   const [text, setTextState] = useState(() => drafts.get(key) ?? '')
   const quote = question && !replyMark.hidden ? question : null
   const [error, setError] = useState<string | null>(null)
@@ -220,7 +220,7 @@ export function MobileBotItemCommentBox({
   })
   const photos = useBotDraftImages({
     client,
-    draftKey: item.uid,
+    draftKey: key,
     sessionId: attachTo,
     editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
     showToast

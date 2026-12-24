@@ -16,8 +16,8 @@ import {
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { useChatBottomFit } from './composer/use-chat-bottom-fit'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import { stylesSheet } from './mobile-native-chat-view-styles'
@@ -42,6 +42,7 @@ import {
   useMobileWorkerApprovalReceiptPlacement
 } from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
 import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
+import { DuoRailComposerTop } from '../duo-rail-jump-controls'
 import {
   NO_COMPOSER_TRAY,
   type ComposerTrayProps
@@ -153,9 +154,8 @@ export function MobileNativeChatView({
 }: Props): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
-  const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
-  const rootStyle = [styles.root, liveKeyboardBottomPadStyle(bottomPad, insets.bottom)]
+  const { bottomInset, bottomPad, composerFit, transcriptInset } = useChatBottomFit(keyboardInset)
+  const rootStyle = [styles.root, liveKeyboardBottomPadStyle(bottomPad, bottomInset)]
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
 
@@ -270,6 +270,7 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
+  const composerHidden = promptOwnsInput || offlineQueue.composerHidden
   const { list } = useMobileBotUpdateList(turns, renderItem, {
     workerReceipts,
     workerDock,
@@ -336,12 +337,12 @@ export function MobileNativeChatView({
         {...{ questionAttachTo, onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
+      <DuoRailComposerTop keyboardInset={keyboardInset} hidden={composerHidden}>
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
-          draftScopeKey={composerScopeKey}
+          {...composerFit}
           structured={structuredActivityUi ? structured : null}
-          {...{ draftKey, sendSurfaceId, readOnly: member }}
+          {...{ draftScopeKey: composerScopeKey, draftKey, sendSurfaceId, readOnly: member }}
           {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
@@ -356,7 +357,7 @@ export function MobileNativeChatView({
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
         />
-      </View>
+      </DuoRailComposerTop>
     </>
   )
 
@@ -371,13 +372,12 @@ export function MobileNativeChatView({
         title={t('session.nativeChatView.loading', 'Loading conversation…')}
       />
     ) : firstScreen ? (
-      <MobileBotFirstScreen firstScreen={firstScreen} />
+      <MobileBotFirstScreen firstScreen={firstScreen} pad={transcriptInset} />
     ) : (
-      <View style={styles.listWrap}>
+      <View style={[styles.listWrap, transcriptInset]}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardContexts
-            typed={handleSend}
-            {...{ sessionId, fontScale }}
+            {...{ typed: handleSend, sessionId, fontScale }}
             answering={questionAnswer.control}
           >
             <MobileNativeChatScrollRootsBoundary
