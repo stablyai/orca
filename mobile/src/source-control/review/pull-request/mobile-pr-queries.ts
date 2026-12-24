@@ -14,6 +14,7 @@ import {
   matchesGitHubWorkItemTarget,
   resolveGitHubWorkItemTarget
 } from '../../../../../src/shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '../../../../../src/shared/github/work-items/keep-loaded-description'
 import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../src/shared/worktree/id'
@@ -234,6 +235,7 @@ export const prChecksQuery = defineHostQuery({
 export const prDetailsQuery = defineHostQuery({
   family: 'pr.details',
   staleTime: Infinity,
+  keepCached: keepLoadedDescription,
   fetch: async (
     client,
     target,
@@ -253,13 +255,8 @@ export const prDetailsQuery = defineHostQuery({
     if (!outcome.ok) {
       throw new Error(outcome.error)
     }
-    if (
-      !matchesGitHubWorkItemTarget(outcome.result?.item, {
-        repository,
-        type: 'pr',
-        number: input.number
-      })
-    ) {
+    const requested = { repository, type: 'pr' as const, number: input.number }
+    if (!matchesGitHubWorkItemTarget(outcome.result?.item, requested)) {
       throw new Error('Unable to load pull request details.')
     }
     // matchesGitHubWorkItemTarget rejects a null result.

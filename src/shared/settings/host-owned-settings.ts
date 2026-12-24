@@ -3,7 +3,10 @@ import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
-import { mergeAutomaticAccountSwitchHandledCuts } from './automatic-switch-walk-cuts'
+import {
+  finiteTimestamp,
+  mergeAutomaticAccountSwitchHandledCuts
+} from './automatic-switch-walk-cuts'
 export * from './automatic-switch-walk-cuts'
 import {
   ProviderAccountOrderSchema,
@@ -11,6 +14,7 @@ import {
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import * as promptSuggestionsHost from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -60,9 +64,6 @@ export function automaticAccountSwitchAfter(
     finiteTimestamp(settings.automaticAccountSwitchHistory?.[provider]?.through),
     finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
   )
-}
-function finiteTimestamp(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 /** A person decided what the host runs: quota stops that ended by `now` no longer move it. */
 export function dismissAutomaticAccountSwitchCuts(
@@ -150,10 +151,13 @@ const HostOwnedSettingsSchema = z.object({
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
   nativeChatAutoName: z.boolean(),
+  antigravityChatNaming: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
+  nativeChatBackgroundCompaction: z.boolean(),
   nativeChatClaudeArtifactTool: z.boolean(),
+  ...promptSuggestionsHost.PROMPT_SUGGESTIONS_HOST_SETTING_SCHEMA,
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: z.array(z.string()),
@@ -196,10 +200,13 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoName: true,
+  antigravityChatNaming: false,
   nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
+  nativeChatBackgroundCompaction: false,
   nativeChatClaudeArtifactTool: false,
+  ...promptSuggestionsHost.PROMPT_SUGGESTIONS_HOST_SETTING_FALLBACKS,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',

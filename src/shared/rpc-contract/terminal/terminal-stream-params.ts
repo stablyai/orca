@@ -57,7 +57,9 @@ export const TerminalSubscribe = lazyZodSchema(() =>
      * Optional for legacy raw-byte trimming; never infer from client.type because mobile socket clients have no frame cap. */
     snapshotByteBudget: z.number().int().positive().optional(),
     /** Explicit mobile user open/switch: clears a desktop Restore hold without overriding an explicit desktop pin. */
-    intent: z.enum(['user']).optional()
+    intent: z.enum(['user']).optional(),
+    /** Installation id of the paired desktop opening this stream, so same-row desktops stay distinct. */
+    clientInstanceId: z.string().min(1).max(128).optional()
   })
 )
 
@@ -69,4 +71,6 @@ export const TerminalAckOutput = lazyZodSchema(() =>
   })
 )
 
-export const TerminalMultiplex = lazyZodSchema(() => z.object({}))
+export const TerminalMultiplex = lazyZodSchema(() =>
+  z.object({ clientInstanceId: z.string().min(1).max(128).optional() })
+)

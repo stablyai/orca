@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import type * as DistroCatalog from '../discovery/distro-catalog'
 import { acquireInstallLock } from '../../managed-server/install/remote-install-lock'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
@@ -13,6 +14,19 @@ import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import type { WslOrcadDeployOptions, WslOrcadLaunch } from './wsl-orcad-launch-contract'
+
+const wsl = vi.hoisted((): { listed: string[] } => ({ listed: [] }))
+
+// Only `wsl -l --running` is faked: each background wsl.exe first reads it.
+vi.mock('../discovery/distro-catalog', async (importOriginal) => {
+  const { resolveRunningWslDistros } = await import('../discovery/wsl-running-distro-cache')
+  return {
+    ...(await importOriginal<typeof DistroCatalog>()),
+    listRunningWslDistrosAsync: (
+      options: Parameters<typeof DistroCatalog.listRunningWslDistrosAsync>[0]
+    ) => resolveRunningWslDistros(async () => [...wsl.listed], options)
+  }
+})
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 const running = async (): Promise<boolean> => true
@@ -47,6 +61,7 @@ afterEach(() => {
 describeOnPosix('a no-boot reconnect waiting on the install lock when the distro stops', () => {
   it('fails at once, and the user connect queued behind it runs its own deploy', async () => {
     const distro = 'LockWaitStop'
+    wsl.listed = [distro]
     const slot = heldLockSlot()
     const { spawn, spawns } = localWsl()
     const deploys: ('no-boot' | 'user')[] = []
@@ -80,6 +95,7 @@ describeOnPosix('a no-boot reconnect waiting on the install lock when the distro
     const user = manager.ensure(distro)
     // `wsl --terminate`: the no-boot connect's fence refuses every later command.
     noteWslDistroMayHaveStopped(distro)
+    wsl.listed = []
     const spawnsAtStop = spawns()
     await expect(reconnect).rejects.toBeInstanceOf(WslDistroNotRunningError)
     // E9: the refused reconnect starts no wsl.exe after the stop.

@@ -230,7 +230,10 @@ export type ProviderRelaySpawnResult =
     }
   | { spawnError: { code: string; message: string } }
   /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
-  | { refused: 'stale-bundle' | 'unavailable' | 'chat-running' }
+  | {
+      refused: 'stale-bundle' | 'unavailable' | 'chat-running'
+      noSpawn?: 'daemon-pre-spawn-refusal' | 'no-control-socket'
+    }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,
@@ -335,6 +338,8 @@ export type ProviderRelayExit = {
   stderrTail?: string
   /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
   ownerLost?: true
+  /** Stopped by a close request on this relay (chat close, idle/cap stop, lost output, shutdown). */
+  closed?: true
 }
 
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */

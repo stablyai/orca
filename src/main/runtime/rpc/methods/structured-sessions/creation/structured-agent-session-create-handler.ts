@@ -121,6 +121,8 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       }
       return prepareStructuredAgentSessionCreateForWorktree({
         runtime: ctx.runtime,
+        seedSource:
+          params.resumeFrom || params.forkFrom || params.options?.model ? 'configured' : 'chat',
         ensureHost: async () => {
           await ensureHostInstalled(ctx)
           return requireHost(ctx)
@@ -237,12 +239,13 @@ export async function handleStructuredAgentSessionCreateSupport(
       return { supported: false, reason: 'hostUnsupported' } as const
     }
     // Validate the handoff before the client closes the terminal or opens the chat.
+    // Check active workers and live writers first so a refusal never reads or caches transcripts.
+    await ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
+      params.agent,
+      params.resumeFrom.providerSessionId,
+      params.resumeFrom.closingPaneKeys
+    )
     await Promise.all([
-      ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
-        params.agent,
-        params.resumeFrom.providerSessionId,
-        params.resumeFrom.closingPaneKeys
-      ),
       ctx.runtime.assertStructuredAdoptionFolder(
         params.worktree,
         params.agent,
@@ -262,7 +265,10 @@ export async function handleStructuredAgentSessionCreateSupport(
     void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
   }
   const seedOptions = support.supported
-    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
+    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(
+        params.agent,
+        params.resumeFrom ? 'configured' : 'chat'
+      )
     : undefined
   return seedOptions ? { ...support, seedOptions } : support
 }

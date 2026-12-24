@@ -38,6 +38,7 @@ import { useDocPreviewZoom } from './use-doc-preview-zoom'
 import { useDocPreviewReload } from './use-doc-preview-reload'
 import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { subscribeDocPreviewExternalLinkConfirmation } from './doc-preview-external-link-confirmation'
@@ -334,14 +335,14 @@ export function HtmlDocPreview({
         onReload={handleReload}
         onHardReload={handleHardReload}
         onCopyPath={() =>
-          void window.api.ui.writeClipboardText(
+          void copyPathText(
             formatClipboardFilePath(
               identity.absolutePath,
               getOpenFileRevealOwner(useAppStore.getState(), previewDocument)
             )
           )
         }
-        onCopyRelativePath={() => void window.api.ui.writeClipboardText(relativePath)}
+        onCopyRelativePath={() => void copyPathText(relativePath)}
         onOpenSource={handleOpenSource}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
         elementTools={guestTools.elementTools}

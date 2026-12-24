@@ -10,6 +10,7 @@ import type { GitStatusEntry } from '../../../../../../shared/git/status/git-sta
 import {
   getDiscardAllPaths,
   runDiscardAllForArea,
+  type BulkDiscardResult,
   type DiscardAllArea
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { discardDeletesEntryFile } from './discard-confirmation'
@@ -42,7 +43,7 @@ export function useSourceControlDiscardConfirmation({
   isExecutingBulk: boolean
   setIsExecutingBulk: (value: boolean) => void
   clearSelection: () => void
-  discardMany: (paths: string[]) => Promise<void>
+  discardMany: (paths: string[]) => Promise<BulkDiscardResult>
   discardSingle: (path: string) => Promise<void>
   refreshActiveGitStatusAfterMutation: () => Promise<void>
 }) {

@@ -32,6 +32,9 @@ import {
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
+import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
+import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
+import { createRemoteTargetClassifier } from './terminal-remote-target'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -59,10 +62,12 @@ const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
 const UNC_ROOT_SEGMENT = String.raw`[\p{L}\p{N}\p{M}._-]+(?:\$(?=[\\/]|(?!${LOCAL_PATH_CHAR})))?`
 const WINDOWS_UNC_ROOT = String.raw`[\\/]{2}${UNC_ROOT_SEGMENT}[\\/]${UNC_ROOT_SEGMENT}`
+// Why: Rust tools (Codex, cargo) print canonicalized Win32 verbatim paths (`\\?\C:\a.rs`, `\\?\UNC\srv\share`).
+const WINDOWS_VERBATIM_ROOT = String.raw`\\\\\?\\(?:UNC\\${UNC_ROOT_SEGMENT}\\${UNC_ROOT_SEGMENT}|[A-Za-z]:\\)`
 
 const LOCAL_PATH_REGEX = new RegExp(`(?:${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`, 'gu')
 const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
-  `(?:${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
+  `(?:${WINDOWS_VERBATIM_ROOT}|${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
   'gu'
 )
 
@@ -70,6 +75,17 @@ const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
 const GIT_DIFF_PATH_PREFIX_PATTERN = /^[abciow12]\//
 // Why: git's rename/copy headers (`-M`/`-C`) name repo-root paths with no a/ or b/ prefix.
 const GIT_RENAME_COPY_HEADER_PATTERN = /^(?:rename|copy) (?:from|to) /
+// Why: a `Binary files a/old and b/new differ` line names both repo-root paths with the a/ b/ prefix.
+const GIT_BINARY_FILES_PREFIX = 'Binary files '
+const GIT_BINARY_FILES_PATH_JOINER = ' and '
+const isGitBinaryFilesPath = (lineText: string, startIndex: number): boolean =>
+  lineText.startsWith(GIT_BINARY_FILES_PREFIX) &&
+  (startIndex === GIT_BINARY_FILES_PREFIX.length ||
+    (startIndex >= GIT_BINARY_FILES_PATH_JOINER.length &&
+      lineText.startsWith(
+        GIT_BINARY_FILES_PATH_JOINER,
+        startIndex - GIT_BINARY_FILES_PATH_JOINER.length
+      )))
 
 function readGitDiffUnprefixedRange(
   lineText: string,
@@ -81,7 +97,7 @@ function readGitDiffUnprefixedRange(
   }
   const header = /^[-+]{3} /.test(lineText)
     ? range.startIndex === 4
-    : lineText.startsWith('diff --git ')
+    : lineText.startsWith('diff --git ') || isGitBinaryFilesPath(lineText, range.startIndex)
   return header && GIT_DIFF_PATH_PREFIX_PATTERN.test(range.text)
     ? { text: range.text.slice(2), startIndex: range.startIndex + 2, endIndex: range.endIndex }
     : null
@@ -123,6 +139,7 @@ function detectLocalPathLinks(
     return { paths, spacedPaths, repoRootPaths }
   }
   const hasDollar = lineText.includes('$')
+  const isInsideRemoteTarget = createRemoteTargetClassifier(lineText)
   let grownWordEndIndex = 0
   let matchEndIndex = 0
   let dollarPathEndIndex = 0
@@ -131,6 +148,9 @@ function detectLocalPathLinks(
     const rawStart = match.index ?? 0
     const previousMatchEndIndex = matchEndIndex
     matchEndIndex = rawStart + match[0].length
+    if (isInsideRemoteTarget(rawStart)) {
+      continue
+    }
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
     const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
     const range = parenthesizedRange ?? literalRange
@@ -140,6 +160,10 @@ function detectLocalPathLinks(
     const link = toParsedTerminalFileLink(range)
     if (link) {
       paths.push(link)
+    }
+    // Why: grep prints the path first on a context line, so only a line-start word is read as one.
+    if (rawStart === 0) {
+      spacedPaths.push(...readGrepContextLineLinks(match[0]))
     }
     // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
     const dollarPaths =
@@ -207,13 +231,14 @@ export type TerminalFileLinkReadings = {
   links: ParsedTerminalFileLink[]
   /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
-  /** Guesses git printed relative to the repository root (diff headers), not the cwd. */
+  /** Guesses git printed relative to the repository root (diff headers, `{old => new}` renames), not the cwd. */
   repoRootGuesses: ParsedTerminalFileLink[]
 }
 
 export function extractTerminalFileLinkReadings(
   lineText: string,
-  windowsHost = false
+  windowsHost = false,
+  options?: { trimmedLineStart?: boolean }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
@@ -225,7 +250,12 @@ export function extractTerminalFileLinkReadings(
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
-  const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const bare = detectBareFilenameLinks(
+    markdown.remainingText,
+    claimed,
+    lineText,
+    options?.trimmedLineStart !== true
+  )
   const withLine = createTerminalLineSuffixReader(markdown.remainingText)
   // Growth already reads a quoted path whose first word has a separator.
   const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
@@ -240,7 +270,9 @@ export function extractTerminalFileLinkReadings(
           : (toParsedTerminalFileLink(range) ?? [])
       )
     ].map(withLine),
-    repoRootGuesses: repoRootPaths.map(withLine)
+    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
+      withLine
+    )
   }
 }
 

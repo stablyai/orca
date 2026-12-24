@@ -21,7 +21,7 @@ import {
   notifyMainWindowHidden,
   trackMainWindowShown
 } from '../../window/visibility/main-window-visibility'
-import { setTrayAttention } from '../../tray/system-tray'
+import { clearTrayAttentionOnFocus, setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
@@ -32,6 +32,7 @@ import {
   mainWindow
 } from '../../window/app-window-registry'
 import { abortMainProcessQuit } from '../quit/main-process-quit'
+import { freezeWindowOwnershipForQuit } from '../../window/ownership/window-ownership-quit'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -55,7 +56,7 @@ import {
   applyBackgroundActivationPolicy,
   applyServeDesktopWindowActivationPolicy
 } from '../../window/activation/foreground-activation-policy'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { installedBundleRestart } from '../quit/installed-bundle-restart'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
@@ -70,7 +71,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const revealInBackground =
     options.revealInBackground ??
     (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
-  const backendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+  const backendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
   const keybindings = backendOwned
     ? null
     : requireMainWindowServices({
@@ -117,8 +118,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
     onSessionEnd: () => {
-      state.core.runtime?.windowOwnership.freezeForQuit()
-      state.store?.markQuitPending()
+      freezeWindowOwnershipForQuit()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(
@@ -133,9 +133,15 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
       }
-      // Only unplanned deaths: clean exits and expected reload teardown are not bundle mismatches.
+      // On macOS a renderer started after a bundle swap can exit with code 3 before loading, even as "clean-exit".
+      const failedMacReopen =
+        process.platform === 'darwin' &&
+        app.isPackaged &&
+        details.reason === 'clean-exit' &&
+        details.exitCode === 3 &&
+        !liveness.rendererDocumentLoaded
       if (
-        isCrashReportReason(details.reason) &&
+        (isCrashReportReason(details.reason) || failedMacReopen) &&
         getExpectedTeardownScope(webContentsId, false) === 'none'
       ) {
         void installedBundleRestart.onRendererExit()
@@ -284,6 +290,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('minimize', notifyMainWindowHidden)
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
+  app.off('browser-window-focus', clearTrayAttentionOnFocus)
+  app.on('browser-window-focus', clearTrayAttentionOnFocus)
   installMainWindowAgentStatusListeners({
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({

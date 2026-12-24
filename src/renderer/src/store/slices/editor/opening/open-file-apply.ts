@@ -100,13 +100,16 @@ export function applyOpenFileToState(
       }
     }
   )
-  const existing =
-    matched ??
-    (aliasInState &&
-    isLocalEditorFile(s, aliasInState) &&
-    isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
-      ? aliasInState
-      : undefined)
+  // Why: same-path diffs (staged vs unstaged, two commits) are separate tabs, so a reopened diff reuses only its own saved id.
+  const reopenDiffId = file.mode === 'diff' ? options?.reopenId : undefined
+  const existing = reopenDiffId
+    ? s.openFiles.find((candidate) => candidate.id === reopenDiffId)
+    : (matched ??
+      (aliasInState &&
+      isLocalEditorFile(s, aliasInState) &&
+      isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
+        ? aliasInState
+        : undefined))
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
   const id = existing
     ? existing.id

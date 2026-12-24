@@ -2,6 +2,7 @@ import { createContext, useLayoutEffect, useMemo, useState, useSyncExternalStore
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   buildMobileSessionTabSummary,
+  mobileSessionTabStatus,
   type MobileSessionTabSummary
 } from './mobile-session-tab-rows'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
@@ -36,29 +37,58 @@ export function useMobileSessionTabSummaries(
 ): MobileSessionTabSummary[] {
   const t = useMobileTranslation()
   const { visibleTabs, terminals, activeSessionTabId, activeSessionTab, client } = controller
-  const { baseSummaries, activeIndex } = useMemo(() => {
-    let activeIndex = -1
-    const baseSummaries = visibleTabs.map((tab, index) => {
-      if (tab.id === activeSessionTabId) {
-        activeIndex = index
+  const identitiesByHandle = useMemo(() => {
+    const byHandle = new Map<string, string | undefined>()
+    for (const terminal of terminals) {
+      // Preserve the first match, including a terminal with no agent.
+      if (!byHandle.has(terminal.handle)) {
+        byHandle.set(terminal.handle, terminal.agentIdentity)
       }
-      const built = buildMobileSessionTabSummary(tab, terminals, now, t)
-      // A teammate's Home comes titled from the host's records; only the viewer's own is "Home".
-      const summary =
-        homeBot && tab.type === 'agent-session' && isOwnBotHome(homeBot, tab.sessionId)
+    }
+    return byHandle
+  }, [terminals])
+  const hasAgingStatus = useMemo(
+    () =>
+      visibleTabs.some((tab) => {
+        const status = mobileSessionTabStatus(tab)
+        return status && status.state !== 'done'
+      }),
+    [visibleTabs]
+  )
+  // A missing or finished status has no freshness deadline.
+  const statusTime = hasAgingStatus ? now : 0
+  const summaries = useMemo(
+    () =>
+      visibleTabs.map((tab) => {
+        const built = buildMobileSessionTabSummary(tab, identitiesByHandle, statusTime, t)
+        // A teammate's Home comes titled from the host's records; only the viewer's own is "Home".
+        return homeBot && tab.type === 'agent-session' && isOwnBotHome(homeBot, tab.sessionId)
           ? {
               ...built,
               title: t('bots.tabs.homeTitle', 'Home'),
               botAvatar: mobileBotAvatarSource(homeBot)
             }
           : built
-      // The tab on screen is being read (useMarkViewedAgentRead), so it never rings.
-      return summary.unread && tab.id === activeSessionTabId
-        ? { ...summary, unread: false }
-        : summary
-    })
-    return { baseSummaries, activeIndex }
-  }, [visibleTabs, terminals, now, activeSessionTabId, homeBot, t])
+      }),
+    [visibleTabs, identitiesByHandle, statusTime, homeBot, t]
+  )
+  const { baseSummaries, activeIndex } = useMemo(() => {
+    let activeIndex = -1
+    let read: MobileSessionTabSummary[] | undefined
+    for (let i = 0; i < summaries.length; i++) {
+      const summary = summaries[i]
+      if (summary.tab.id !== activeSessionTabId) {
+        continue
+      }
+      activeIndex = i
+      // The tab on screen is being read. Switching between read tabs leaves the list untouched.
+      if (summary.unread) {
+        read ??= summaries.slice()
+        read[i] = { ...summary, unread: false }
+      }
+    }
+    return { baseSummaries: read ?? summaries, activeIndex }
+  }, [summaries, activeSessionTabId])
 
   const sessionId =
     preWorkAgent && activeSessionTab?.type === 'agent-session' ? activeSessionTab.sessionId : null
@@ -101,9 +131,9 @@ export function useMobileSessionTabSummaries(
     if (!active || (agentId === active.agentId && title === active.title)) {
       return baseSummaries
     }
-    const summaries = baseSummaries.slice()
-    summaries[activeIndex] = { ...active, title, agentId }
-    return summaries
+    const staged = baseSummaries.slice()
+    staged[activeIndex] = { ...active, title, agentId }
+    return staged
   }, [baseSummaries, activeIndex, active, agentId, title])
 }
 

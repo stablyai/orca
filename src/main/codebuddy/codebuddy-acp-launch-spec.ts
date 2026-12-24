@@ -28,7 +28,12 @@ function parseCodeBuddyResumeArgs(args: readonly string[]): StructuredAgentResum
     markers: ['--session-id']
   })
   if (!folded.includes('--fork-session')) {
-    return sessionId ?? parseClaudeResumeArgs(folded)
+    if (sessionId) {
+      return sessionId
+    }
+    const parsed = parseClaudeResumeArgs(folded)
+    // CodeBuddy's lossy project-bucket layout differs from Claude's; keep targetless resumes global.
+    return parsed ? { target: parsed.target } : null
   }
   const resumeId = resumeInvocationFromOptions(folded, {
     targetless: [],

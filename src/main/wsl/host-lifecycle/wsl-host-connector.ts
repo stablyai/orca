@@ -18,6 +18,7 @@ import { resolveWslDistroName } from '../discovery/wsl-distro-registry-id'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import { readWslDistroOrcadPublicKey } from './wsl-host-ssh-orcad-conflict'
 import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
+import { connectWslHostLiveness } from './wsl-host-liveness-connect'
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
@@ -185,6 +186,11 @@ export function createWslHostConnector(options: {
     readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions
+      // Before the join below, which launches without liveness: every background launch is gated.
+      const held = options.background ? liveness.heldLaunchRefusal(distro) : null
+      if (held) {
+        return Promise.reject(held)
+      }
       const key = wslDistroHolderKey(distro)
       const pending = livenessConnects.get(key)
       // Why join: a second plain connect re-armed the liveness watch (an identity read and a watch
@@ -214,7 +220,7 @@ export function createWslHostConnector(options: {
           if (switchedOff) {
             throw new Error(switchedOff.message)
           }
-          return liveness.connect(distro, options)
+          return connectWslHostLiveness(liveness, distro, options, Boolean(noBoot))
         })
         .finally(() => {
           if (livenessConnects.get(key)?.promise === connected) {
@@ -229,10 +235,13 @@ export function createWslHostConnector(options: {
       return connected
     },
     forgetPairingFailures: (environmentId) => pairingRecovery.repairs.forgetFailures(environmentId),
+    forgetLaunchRefusal: (distro) => liveness.forgetLaunchRefusal(distro),
     get: (distro) => manager.get(distro),
     isReachable: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId)) ||
       (await coldReachability(distro, environmentId)) === 'available',
+    isConnecting: (distro) =>
+      livenessConnects.has(wslDistroHolderKey(distro)) || manager.isConnecting(distro),
     isSettling: (distro) => liveness.isSettling(distro),
     reachability: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId))
