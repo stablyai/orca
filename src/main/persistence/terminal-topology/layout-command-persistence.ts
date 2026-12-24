@@ -5,6 +5,7 @@ import type {
   CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutEffects,
   LayoutRefusalCode
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -111,7 +112,7 @@ export class LayoutCommandPersistence {
       live?: LayoutLiveContext
       visibility?: LayoutClientVisibility
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
-      onEffects?: (effects: LayoutEffects) => void
+      onEffects?: (effects: LayoutEffects, result: LayoutCommandResult) => void
       onApplied?: LayoutCommandRun['onApplied']
       /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
       durable?: boolean
@@ -161,7 +162,7 @@ export class LayoutCommandPersistence {
     }
     return applied.then((outcome) => {
       if (outcome.ok && effects) {
-        run.onEffects?.(effects)
+        run.onEffects?.(effects, outcome.result)
       }
       return outcome
     })

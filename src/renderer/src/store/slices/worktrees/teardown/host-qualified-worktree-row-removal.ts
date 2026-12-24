@@ -37,24 +37,15 @@ export function resolveSameIdSurvivingHostId(
   if (ignoreWorkspaceCleanupScanSurvivors) {
     return null
   }
-  return (
-    state.workspaceCleanupScan?.candidates
-      .map((candidate) => ({ candidate, hostId: resolveWorkspaceCleanupRemovalHostId(candidate) }))
-      .find(
-        ({ candidate, hostId }) =>
-          candidate.worktreeId === worktreeId &&
-          hostId !== null &&
-          hostId !== requiredExecutionHostId
-      )?.hostId ?? null
-  )
-}
-
-export function preservesSameIdRendererState(
-  state: ReturnType<WorktreeSliceGet>,
-  worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId | null
-): boolean {
-  return resolveSameIdSurvivingHostId(state, worktreeId, requiredExecutionHostId) !== null
+  for (const candidate of state.workspaceCleanupScan?.candidates ?? []) {
+    if (candidate.worktreeId === worktreeId) {
+      const hostId = resolveWorkspaceCleanupRemovalHostId(candidate)
+      if (hostId && hostId !== requiredExecutionHostId) {
+        return hostId
+      }
+    }
+  }
+  return null
 }
 
 export function dropConfirmedHostRow(

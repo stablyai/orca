@@ -40,8 +40,8 @@ export type MobileNativeChatSendPin<
   layout: (s: S) => boolean
   /** The reader asked for the latest. */
   easeToEnd: (s: S) => void
-  /** Reader input stops any ease where it is; true if that was a sent row's glide. */
-  interrupt: () => boolean
+  /** Reader input stops any ease where it is; returns which glide was stopped, if any. */
+  interrupt: () => 'row' | 'end' | null
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
@@ -312,12 +312,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       }
     },
     interrupt: () => {
-      const gliding = ease?.kind === 'row'
+      const stopped = ease?.kind ?? null
       if (ease) {
         ease = null
         stopFrames()
       }
-      return gliding
+      return stopped
     },
     easing: () => ease !== null,
     dropRoom,

@@ -8,7 +8,6 @@ import {
   canWriteJiraReadResult,
   createJiraAbortError,
   currentJiraMutationGeneration,
-  evictStaleJiraCacheEntries,
   getJiraReadScope,
   getSelectedJiraSiteId,
   inflightListRequests,
@@ -21,6 +20,7 @@ import {
   type InflightJiraReadRequest,
   type JiraReadScope
 } from './jira-read-coordination'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 type JiraCollectionReadActions = Pick<JiraSlice, 'searchJiraIssues' | 'listJiraIssues'>
 
@@ -98,7 +98,7 @@ export function createJiraCollectionReadActions(
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
             set((state) => ({
-              jiraSearchCache: evictStaleJiraCacheEntries({
+              jiraSearchCache: evictStaleEntries({
                 ...state.jiraSearchCache,
                 [cacheKey]: { data: issues, fetchedAt: Date.now() }
               })
@@ -111,6 +111,12 @@ export function createJiraCollectionReadActions(
             throw error
           }
           console.warn('[jira] searchJiraIssues failed:', error)
+          if (
+            options?.rejectCredentialError &&
+            (isIntegrationCredentialDecryptionError(error) || looksLikeJiraAuthError(error))
+          ) {
+            throw error
+          }
           return handleJiraCollectionReadError(
             error,
             scope,
@@ -192,7 +198,7 @@ export function createJiraCollectionReadActions(
             canWriteCollectionResult(scope, requestMutationGeneration, get)
           ) {
             set((state) => ({
-              jiraSearchCache: evictStaleJiraCacheEntries({
+              jiraSearchCache: evictStaleEntries({
                 ...state.jiraSearchCache,
                 [cacheKey]: { data: issues, fetchedAt: Date.now() }
               })

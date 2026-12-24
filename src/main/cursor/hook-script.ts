@@ -2,13 +2,11 @@ import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
-  buildCmdInlinePaneGuardPrefix,
-  buildWindowsGuardedCmdHookCommand
-} from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
-import {
-  isSafeUnicodeWindowsBatchHookPath,
-  wrapWindowsHookCommand
+  buildWindowsHookPowerShellCommand,
+  isSafeUnicodeWindowsBatchHookPath
 } from '../agent-hooks/installation/commands/windows-hook-command'
+import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import {
   createManagedCommandMatcher,
   hasNonEmptySiblingArgs,
@@ -16,7 +14,6 @@ import {
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
@@ -30,6 +27,7 @@ import {
 } from '../agent-hooks/installation/scripts/grok-replay-guard'
 import { quoteStartupArg } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getCursorHookResponse, type CursorEvent } from './hook-events'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export const CURSOR_HOOK_RESPONSE_ENV = 'ORCA_CURSOR_HOOK_RESPONSE'
 // Only beforeSubmitPrompt replies differently from {}; one wrapper avoids per-event PowerShell startup.
@@ -78,7 +76,7 @@ export function hasStaleManagedCursorCommand(
     }
     const expected = expectedByEvent.get(eventName)
     return definitions.some((definition) => {
-      if (!isPlainObject(definition)) {
+      if (!isPlainRecord(definition)) {
         return false
       }
       const commands = [
@@ -87,7 +85,7 @@ export function hasStaleManagedCursorCommand(
           : [definition.command, definition.bash, definition.powershell]),
         ...(Array.isArray(definition.hooks)
           ? definition.hooks.map((hook) =>
-              isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) ? hook.command : undefined
+              isPlainRecord(hook) && !hasNonEmptySiblingArgs(hook) ? hook.command : undefined
             )
           : [])
       ]
@@ -115,23 +113,20 @@ export function getPosixManagedCommand(scriptPath: string, eventName: CursorEven
 export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   const response = getCursorHookResponse(eventName)
   const entryPath = response === '{}' ? scriptPath : getWindowsPromptWrapperScriptPath(scriptPath)
-  const guarded = buildWindowsGuardedCmdHookCommand(entryPath, {
-    quoting: 'cmd-inline',
-    fallbackStdout: response
-  })
-  if (guarded) {
-    return guarded
+  const direct = wrapWindowsDirectCmdHookCommand(entryPath)
+  if (direct) {
+    return direct
   }
-  const encoded = wrapWindowsHookCommand(
+  const command = buildWindowsHookPowerShellCommand(
     scriptPath,
     { [CURSOR_HOOK_RESPONSE_ENV]: response },
-    {
-      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath),
-      fallbackStdout: response,
-      utf8: true
-    }
+    { fallbackStdout: response }
   )
-  return `${buildCmdInlinePaneGuardPrefix(response)}${encoded}`
+  // PowerShell 5.1 defaults to the ANSI code page when translating hook stdin.
+  return wrapWindowsPowerShellEncodedCommand(
+    `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${command}`,
+    { useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath) }
+  )
 }
 
 export function getPosixShellManagedCommand(scriptPath: string, eventName: CursorEvent): string {

@@ -3,6 +3,10 @@ import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
 import type { AlignType, Image, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
 import { forEachGitHubCallout } from '../../../../../src/shared/github/markdown/github-callouts'
+import {
+  CLAUDE_INSIGHT_TITLE,
+  takeClaudeInsightHeading
+} from '../../../../../src/shared/markdown/claude-insight-quotes'
 import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
 import { numberChatListItem, readTaskMarker } from './mobile-markdown-list-item-markers'
@@ -243,6 +247,13 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
   forEachGitHubCallout(root, (quote, kind) => {
     quote.data = { ...quote.data, callout: kind }
   })
+  if (env.chatMath) {
+    for (const node of root.children) {
+      if (takeClaudeInsightHeading(node)) {
+        node.data = { ...node.data, callout: 'tip', calloutTitle: CLAUDE_INSIGHT_TITLE }
+      }
+    }
+  }
   return root
 }
 
@@ -282,6 +293,15 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
   })
 }
 
+/** Whether `source` parses a GFM table starting at `line` (block rules only, no inline parse). */
+function hasBlockTableAt(source: string, line: number): boolean {
+  const tokens: Token[] = []
+  markdown.block.parse(source, markdown, {}, tokens)
+  return tokens.some(
+    (token) => token.type === 'table_open' && token.map !== null && token.map[0] === line
+  )
+}
+
 /** `growing`: the text is still arriving, so markup its end leaves open is closed first, instead
  *  of flashing raw markers and half-written links. `chatMath`: chat's `\(` and `\[` math too.
  *  `parsed`: the source's tokens and their env, when the caller has read them already.
@@ -297,7 +317,7 @@ export function parseMobileMarkdownTree(
   let tokens = parsed?.tokens ?? markdown.parse(source, env)
   let text = source
   if (growing) {
-    text = withLastBlockClosed(source, tokens, chatMath)
+    text = withLastBlockClosed(source, tokens, chatMath, hasBlockTableAt)
     tokens = text === source ? tokens : markdown.parse(text, env)
   }
   const root = toTree(tokens, text, env)

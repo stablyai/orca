@@ -16,6 +16,7 @@ import {
 } from './mobile-native-chat-send-pin'
 import { drawnStateFor } from './mobile-native-chat-windowing'
 import type { MobileNativeChatDrawn } from './use-mobile-native-chat-place-keeper'
+import { AT_TAIL_SLOP } from './use-mobile-native-chat-tail-follow'
 
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 type Committed = {
@@ -38,9 +39,14 @@ export function useMobileNativeChatSendPin(
     write: (s: MobileNativeChatScrollNode, to: number) => void
     resting: () => boolean
     notePlace: (s: Scroller) => void
+    forgetPlace: () => void
     setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
   },
-  tail: { pinnedTurn?: () => boolean; onSendPinned?: () => void }
+  tail: {
+    pinnedTurn?: () => boolean
+    onSendPinned?: () => void
+    onEndDistance: (fromEnd: number, byReader: boolean) => void
+  }
 ): MobileNativeChatSendPin<Scroller> {
   const args = { ...list, ...tail }
   const deps = useRef(args)
@@ -58,7 +64,11 @@ export function useMobileNativeChatSendPin(
       write: (s, to) => deps.current.write(s, to),
       resting: () => deps.current.resting(),
       turnLive: () => deps.current.pinnedTurn?.() ?? false,
-      onPinned: () => deps.current.onSendPinned?.(),
+      onPinned: () => {
+        // Pinning takes ownership of this chat's position so a deferred initial restore cannot jump to the end.
+        deps.current.forgetPlace()
+        deps.current.onSendPinned?.()
+      },
       onSettled: (s) => deps.current.notePlace(s),
       anchorWindow: () => {
         const { rowKeys, keys, first, n } = deps.current.latest.current
@@ -72,11 +82,23 @@ export function useMobileNativeChatSendPin(
     if (!s) {
       return
     }
-    // A tap may not scroll, so save where the glide stopped or the next layout restores the old place.
+    // A tap may not scroll, so reconcile follow state and place where the glide stopped.
     const stop = () => {
-      if (pin.interrupt()) {
-        deps.current.notePlace(s)
+      const stopped = pin.interrupt()
+      if (!stopped) {
+        return
       }
+      if (stopped === 'end') {
+        const fromEnd = Math.max(0, -s.scrollTop)
+        if (fromEnd <= AT_TAIL_SLOP) {
+          // Inside tail slop the jump button stays hidden, so finish landing at the end to keep following.
+          deps.current.write(s, 0)
+          deps.current.onEndDistance(0, true)
+        } else {
+          deps.current.onEndDistance(fromEnd, true)
+        }
+      }
+      deps.current.notePlace(s)
     }
     INPUT.forEach((type) => s.addEventListener(type, stop, { passive: true }))
     return () => {

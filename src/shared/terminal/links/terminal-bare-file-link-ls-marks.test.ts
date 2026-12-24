@@ -125,21 +125,25 @@ describe('bare filename links in `ls -F` output', () => {
     })
   })
 
-  it('does not split unquoted spaced filenames or strip misplaced marks in long ls -F listings', () => {
+  it('does not split unquoted spaced filenames in recognized long ls -F listings or strip misplaced marks', () => {
     for (const lineText of [
       '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 my run*',
       '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 my run.sh*',
       '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 my Makefile*',
       '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 2026 run*',
       '-rwxr-xr-x 1 user staff 10 Dec 21 10:00 Dec 21 10:00 run*',
-      '-rwxr-xr-x 1 user staff 10 1734800000 my run.sh*',
+      '-rwxr-xr-x 1 user staff 10 1734800000 run*',
       '-rwxr-xr-x 1 user.name@ staff 10 Dec 21 10:00 app',
       '-rwxr-xr-x 1 user.name@ staff 10 1734800000 app',
+      '-rwxr-xr-x 1 user.name* staff 10 1734800000 app',
       '-rw-r--r-- 1 user staff 10 Dec 21 10:00 run.sh*',
+      '-rw-r--r-- 1 user staff 10 1734800000 run.sh*',
       'lrwxr-xr-x 1 user staff 9 Dec 21 10:00 my deploy@ -> target',
       'lrwxr-xr-x 1 user staff 9 Dec 21 10:00 my deploy@',
       'lrwxrwxrwx 1 user user  6 Dec 22 09:13 foo* -> target',
+      'lrwxrwxrwx 1 user user  6 1734800000 foo.sh* -> target',
       'lrwxrwxrwx 1 user user  9 Dec 21 10:00 deploy -> my run.sh*',
+      'lrwxrwxrwx 1 user user  9 1734800000 deploy -> my run.sh*',
       'lrwxrwxrwx - user 1734800000 deploy@ -> 22 Dec 09:12 target@'
     ]) {
       expect(extractTerminalFileLinkReadings(lineText), lineText).toEqual({
@@ -169,6 +173,19 @@ describe('bare filename links in `ls -F` output', () => {
         }
       )
     ).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+  })
+
+  it('keeps linking marked dotted and known names when a long listing uses an unrecognized time format', () => {
+    expect(readLinks('-rwxr-xr-x 1 user group 123 1700000000 run.sh*')).toEqual([
+      'run.sh:-:- 39-45'
+    ])
+    expect(readLinks('-rwxr-xr-x 1 user group 123 1700000000 Makefile*')).toEqual([
+      'Makefile:-:- 39-47'
+    ])
+    expect(readLinks('lrwxr-xr-x 1 user group 9 1700000000 link.txt@ -> target')).toEqual([
+      'link.txt:-:- 37-45'
+    ])
+    expect(readLinks('.rwxr-xr-x 10 user run.sh*')).toContain('run.sh:-:- 19-25')
   })
 
   it('does not link extensionless * or @ next to inline comments, paths, markdown links, or macOS dir modes', () => {
