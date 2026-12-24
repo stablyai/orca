@@ -1,6 +1,7 @@
 import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-question-answered-intent'
 import {
   normalizeAgentStatusPayload,
+  type AgentStatusState,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
 import {
@@ -11,10 +12,13 @@ import { readMuseStartingEffort, settleMuseEffortChange } from './muse-live-effo
 import {
   applyMuseChildHook,
   hideMuseChildApprovals,
+  isMuseChildPollReplay,
   museChildApproval,
   museChildOfHook,
   museChildWorkLiveness,
   noteMuseMainHook,
+  publishMuseChildHook,
+  retireStoppedMuseChildren,
   startMuseChild,
   stopMuseChild
 } from './muse-child-hooks'
@@ -59,26 +63,92 @@ export function normalizeMuseEvent(
   }
 
   const pane = getMusePaneState(state, paneKey)
-  if (eventName === 'SubagentStart') {
-    return normalizeMuseChildEvent(state, pane, eventName, paneKey, (mustRebuild) =>
-      startMuseChild(pane, hookPayload, mustRebuild)
-    )
-  }
   if (eventName === 'SubagentStop') {
     stopMuseChild(pane, hookPayload)
     return null
   }
-  const childId = museChildOfHook(pane, hookPayload)
-  if (childId) {
-    return normalizeMuseChildEvent(state, pane, eventName, paneKey, (mustRebuild) =>
-      applyMuseChildHook(pane, childId, eventName, hookPayload, mustRebuild)
+  const childId = eventName === 'SubagentStart' ? undefined : museChildOfHook(pane, hookPayload)
+  const isChildHook = eventName === 'SubagentStart' || childId !== undefined
+  const step = isChildHook
+    ? readMuseChildStep(state, pane, eventName, paneKey, hookPayload, childId)
+    : readMuseMainStep(pane, eventName, hookPayload)
+  if (!step) {
+    return null
+  }
+  let { stateName, toolEventName, toolPayload } = step
+
+  if (stateName === 'working' && pane.log) {
+    // Muse emits no request_user_input hook; only the session log proves its wait.
+    const turnId = isChildHook ? pane.lastMainHook?.turnId : readString(hookPayload, 'turn_id')
+    const pendingInput = readMusePendingUserInput(pane.log, turnId)
+    if (!isChildHook) {
+      void settleMuseEffortChange(pane.log.effort, readString(hookPayload, 'model'))
+    }
+    if (pendingInput) {
+      stateName = 'waiting'
+      toolEventName = 'PreToolUse'
+      toolPayload = {
+        tool_name: 'request_user_input',
+        tool_input: { questions: pendingInput.questions }
+      }
+    } else if (eventName === 'UserPromptSubmit' && museRunCompleted(pane.log, turnId)) {
+      // Muse answers a session's opening greeting itself: no model call and no Stop.
+      stateName = 'done'
+    }
+  }
+
+  if (!isChildHook) {
+    noteMuseMainHook(pane, eventName, hookPayload, stateName)
+  } else if (pane.mainAgent?.state === 'waiting' && stateName !== 'waiting') {
+    retireStoppedMuseChildren(pane)
+  }
+  const interrupted =
+    eventName === 'Interrupt' || (eventName === 'Stop' && hookPayload['is_interrupt'] === true)
+      ? true
+      : undefined
+  if (!isChildHook || pane.mainAgent?.state !== stateName) {
+    pane.mainAgent = continueMainAgentStatus(
+      pane.mainAgent,
+      {
+        state: stateName,
+        outcome: interrupted ? 'cancellation' : eventName === 'StopFailure' ? 'failure' : undefined
+      },
+      Date.now()
     )
   }
+  return buildMuseRow(state, pane, pane.mainAgent, paneKey, {
+    eventName,
+    promptText: isChildHook ? '' : promptText,
+    model: step.model,
+    toolEventName,
+    toolPayload,
+    interrupted
+  })
+}
+
+/** What a hook says about the main agent, before the session log is read. */
+type MuseStep = {
+  stateName: AgentStatusState
+  model: string | undefined
+  toolEventName: unknown
+  toolPayload: Record<string, unknown>
+}
+
+function readMuseMainStep(
+  pane: MusePaneState,
+  eventName: unknown,
+  hookPayload: Record<string, unknown>
+): MuseStep | null {
   if (eventName === 'SessionStart' || eventName === 'SessionEnd') {
     // Why: the session was replaced; the transcript poll's replay of a held Stop then reaches done.
     pane.runningChildren.clear()
   }
   const sessionId = readString(hookPayload, 'session_id')
+  if (eventName === 'SessionEnd') {
+    pane.endedSessionId = sessionId
+  } else if (eventName === 'SessionStart' && sessionId === pane.endedSessionId) {
+    pane.endedSessionId = undefined
+  }
   if (sessionId && pane.log?.sessionId !== sessionId) {
     pane.log = createMuseSessionLogState(sessionId)
   }
@@ -107,9 +177,8 @@ export function normalizeMuseEvent(
       stateName = isAskUserQuestionTool(toolName) ? 'waiting' : 'working'
       break
     case 'Interrupt': {
-      const turnId = pane.lastMainHook?.turnId
-      if (turnId && turnId !== readString(hookPayload, 'turn_id')) {
-        // Muse sends this hook without waiting for it, so the next turn can already be running.
+      if ((readString(hookPayload, 'turn_id') ?? '') < (pane.lastMainHook?.turnId ?? '')) {
+        // Muse does not wait for this hook, so a newer turn can already be running. Turn ids sort by age.
         return null
       }
       const isPollReplay = pane.mainAgent?.outcome === 'cancellation'
@@ -150,58 +219,18 @@ export function normalizeMuseEvent(
       return null
   }
 
-  if (stateName === 'working' && pane.log) {
-    // Muse emits no request_user_input hook; only the session log proves its wait.
-    const pendingInput = readMusePendingUserInput(pane.log, readString(hookPayload, 'turn_id'))
-    void settleMuseEffortChange(pane.log.effort, readString(hookPayload, 'model'))
-    if (pendingInput) {
-      stateName = 'waiting'
-      toolEventName = 'PreToolUse'
-      toolPayload = {
-        ...hookPayload,
-        tool_name: 'request_user_input',
-        tool_input: { questions: pendingInput.questions }
-      }
-    } else if (
-      eventName === 'UserPromptSubmit' &&
-      museRunCompleted(pane.log, readString(hookPayload, 'turn_id'))
-    ) {
-      // Muse answers a session's opening greeting itself: no model call and no Stop.
-      stateName = 'done'
-    }
-  }
-
-  noteMuseMainHook(pane, eventName, hookPayload, stateName)
-  const interrupted =
-    eventName === 'Interrupt' || (eventName === 'Stop' && hookPayload['is_interrupt'] === true)
-      ? true
-      : undefined
-  pane.mainAgent = continueMainAgentStatus(
-    pane.mainAgent,
-    {
-      state: stateName,
-      outcome: interrupted ? 'cancellation' : eventName === 'StopFailure' ? 'failure' : undefined
-    },
-    Date.now()
-  )
-  return buildMuseRow(state, pane, pane.mainAgent, paneKey, {
-    eventName,
-    promptText,
-    model: readString(hookPayload, 'model'),
-    toolEventName,
-    toolPayload,
-    interrupted
-  })
+  return { stateName, model: readString(hookPayload, 'model'), toolEventName, toolPayload }
 }
 
-/** A child's hook never changes the main agent's status; `apply` says whether the row must be rebuilt from it. */
-function normalizeMuseChildEvent(
+/** A child's hook never changes the main agent's status; null when the row need not be rebuilt from it. */
+function readMuseChildStep(
   state: HookListenerState,
   pane: MusePaneState,
   eventName: unknown,
   paneKey: string,
-  apply: (mustRebuild: boolean) => boolean
-): ParsedAgentStatusPayload | null {
+  hookPayload: Record<string, unknown>,
+  childId: string | undefined
+): MuseStep | null {
   const previous = state.lastStatusByPaneKey.get(paneKey)?.payload
   const row = previous?.agentType === 'muse' ? previous : undefined
   // A restart loses the pane's copy, and an inferred interrupt settles the row without a hook.
@@ -211,17 +240,26 @@ function normalizeMuseChildEvent(
       row?.mainAgent ??
       continueMainAgentStatus(pane.mainAgent, { state: row?.state ?? 'working' }, Date.now())
   }
-  const { mainAgent } = pane
-  if (!apply(mustRebuild) || !mainAgent || mainAgent.state === 'waiting') {
+  const isPollReplay = isMuseChildPollReplay(pane, eventName, hookPayload)
+  const applied = childId
+    ? applyMuseChildHook(pane, childId, eventName, hookPayload, mustRebuild)
+    : startMuseChild(pane, hookPayload, mustRebuild)
+  const mainState = pane.mainAgent?.state
+  if (
+    !applied ||
+    !mainState ||
+    (mainState === 'waiting' && !isPollReplay) ||
+    !publishMuseChildHook(pane, eventName, hookPayload)
+  ) {
     return null
   }
-  return buildMuseRow(state, pane, mainAgent, paneKey, {
-    eventName,
-    promptText: '',
+  return {
+    // Only an open question makes a replayed child hook wait, and the session log is about to settle that.
+    stateName: mainState === 'waiting' ? 'working' : mainState,
     model: row?.model,
     toolEventName: undefined,
     toolPayload: {}
-  })
+  }
 }
 
 function buildMuseRow(

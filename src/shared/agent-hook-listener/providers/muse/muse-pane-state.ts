@@ -21,6 +21,8 @@ export type MusePaneState = {
   /** The main agent's last hook, and the child hook the row was last built from; the transcript poll replays their bodies. */
   lastMainHook?: { key: string; turnId?: string }
   publishedChildHook?: string
+  /** A child's hook can arrive after its session ended; it must not hold the row again. */
+  endedSessionId?: string
   /** Main-agent status as last derived, so restatements keep its clock. */
   mainAgent?: AgentMainAgentStatus
   log?: MuseSessionLogState

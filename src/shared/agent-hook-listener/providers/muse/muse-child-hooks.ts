@@ -5,6 +5,7 @@ import {
 import type { AgentStatusState } from '../../../agent-status/contracts/agent-status-types'
 import { readString } from '../../tool-input-preview'
 import type { MuseApproval, MusePaneState } from './muse-pane-state'
+import { museIdCreatedAt } from './muse-session-log'
 
 // Reminders use role names (skill-reminder); spawned children use UUIDs.
 const SPAWNED_CHILD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -33,17 +34,26 @@ function museHookKey(eventName: unknown, hookPayload: Record<string, unknown>): 
   ].join(':')
 }
 
-/** True when the pane's row may be built from this child's hook. */
-function publishChildHook(
+/** True when the transcript poll is replaying the child hook the row was last built from. */
+export function isMuseChildPollReplay(
   pane: MusePaneState,
-  hookKey: string,
+  eventName: unknown,
+  hookPayload: Record<string, unknown>
+): boolean {
+  return museHookKey(eventName, hookPayload) === pane.publishedChildHook
+}
+
+/** True when the pane's row may be built from this child's hook. */
+export function publishMuseChildHook(
+  pane: MusePaneState,
+  eventName: unknown,
   hookPayload: Record<string, unknown>
 ): boolean {
   // A 1.3 child's hook names its own session, which must not become the pane's.
   if (pane.childIds.has(readString(hookPayload, 'session_id') ?? '')) {
     return false
   }
-  pane.publishedChildHook = hookKey
+  pane.publishedChildHook = museHookKey(eventName, hookPayload)
   return true
 }
 
@@ -53,8 +63,7 @@ export function startMuseChild(
   hookPayload: Record<string, unknown>,
   mustRebuild: boolean
 ): boolean {
-  const hookKey = museHookKey('SubagentStart', hookPayload)
-  if (hookKey === pane.publishedChildHook) {
+  if (isMuseChildPollReplay(pane, 'SubagentStart', hookPayload)) {
     return true
   }
   const { childId, spawned } = readStartedChild(pane, hookPayload)
@@ -62,7 +71,7 @@ export function startMuseChild(
     return false
   }
   pane.runningChildren.set(childId, { lastHookAt: Date.now() })
-  return mustRebuild && publishChildHook(pane, hookKey, hookPayload)
+  return mustRebuild
 }
 
 export function stopMuseChild(pane: MusePaneState, hookPayload: Record<string, unknown>): void {
@@ -82,7 +91,16 @@ export function stopMuseChild(pane: MusePaneState, hookPayload: Record<string, u
   child.lastHookAt = Date.now()
 }
 
-/** Retires stopped children once the main agent has their results: it took another step, or finished the run they woke. */
+/** Retires children that stopped before `before`, whose results the main agent now has. */
+export function retireStoppedMuseChildren(pane: MusePaneState, before = Infinity): void {
+  for (const [childId, child] of pane.runningChildren) {
+    if (child.stopped && child.lastHookAt < before) {
+      pane.runningChildren.delete(childId)
+    }
+  }
+}
+
+/** Retires stopped children once the main agent took another step, or finished a run started after they stopped. */
 export function noteMuseMainHook(
   pane: MusePaneState,
   eventName: unknown,
@@ -90,22 +108,16 @@ export function noteMuseMainHook(
   state: AgentStatusState
 ): void {
   const key = museHookKey(eventName, hookPayload)
-  const previous = pane.lastMainHook
+  const isPollReplay = key === pane.lastMainHook?.key
   const turnId = readString(hookPayload, 'turn_id')
   pane.lastMainHook = { key, turnId }
   // An answered question sends no hook, but the run takes another step.
   const answered = pane.mainAgent?.state === 'waiting' && state !== 'waiting'
-  const isPollReplay = key === previous?.key
-  // They stopped during this run's last step, so Muse starts another run for them.
-  const endsSameRun =
-    (eventName === 'Stop' || eventName === 'StopFailure') && turnId === previous?.turnId
-  if (!answered && (isPollReplay || endsSameRun)) {
-    return
-  }
-  for (const [childId, child] of pane.runningChildren) {
-    if (child.stopped) {
-      pane.runningChildren.delete(childId)
-    }
+  if (!answered && (eventName === 'Stop' || eventName === 'StopFailure')) {
+    // Muse starts another run for a child that stopped during this one's last step.
+    retireStoppedMuseChildren(pane, museIdCreatedAt(turnId) ?? 0)
+  } else if (answered || !isPollReplay) {
+    retireStoppedMuseChildren(pane)
   }
 }
 
@@ -138,8 +150,7 @@ export function applyMuseChildHook(
   hookPayload: Record<string, unknown>,
   mustRebuild: boolean
 ): boolean {
-  const hookKey = museHookKey(eventName, hookPayload)
-  const isPollReplay = hookKey === pane.publishedChildHook
+  const isPollReplay = isMuseChildPollReplay(pane, eventName, hookPayload)
   let child = pane.runningChildren.get(childId)
   let approvalSettled = false
   if (eventName === 'Notification') {
@@ -153,7 +164,12 @@ export function applyMuseChildHook(
     }
   } else if (!isPollReplay) {
     // Why: its SubagentStart can be lost, or it can outlive an interrupt or the inactivity limit.
-    if (!child && SPAWNED_CHILD_ID.test(childId) && readString(hookPayload, 'agent_id')) {
+    if (
+      !child &&
+      hookPayload.session_id !== pane.endedSessionId &&
+      SPAWNED_CHILD_ID.test(childId) &&
+      readString(hookPayload, 'agent_id')
+    ) {
       child = { lastHookAt: 0 }
       pane.runningChildren.set(childId, child)
     }
@@ -178,7 +194,7 @@ export function applyMuseChildHook(
       return false
     }
   }
-  return publishChildHook(pane, hookKey, hookPayload)
+  return true
 }
 
 /** Muse's approval prompt holds the keyboard, so a submitted prompt proves none is open. */

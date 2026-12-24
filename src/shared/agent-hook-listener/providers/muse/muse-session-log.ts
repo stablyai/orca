@@ -27,16 +27,21 @@ function dayParts(date: Date, utc: boolean): string[] {
   return [String(year), String(month).padStart(2, '0'), String(day).padStart(2, '0')]
 }
 
+/** When Muse created a session or main-agent run, read from its UUIDv7 id. */
+export function museIdCreatedAt(id: string | undefined): number | undefined {
+  const match = UUID_V7.exec(id ?? '')
+  return match ? Number.parseInt(`${match[1]}${match[2]}`, 16) : undefined
+}
+
 /** Locates a live session's log from its UUIDv7 id, whose timestamp names the date shard. */
 export function findMuseSessionLogPath(
   sessionId: string,
   sessionsDir = resolveMuseSessionsDir()
 ): string | undefined {
-  const match = UUID_V7.exec(sessionId)
-  if (!match) {
+  const startedAt = museIdCreatedAt(sessionId)
+  if (startedAt === undefined) {
     return undefined
   }
-  const startedAt = Number.parseInt(`${match[1]}${match[2]}`, 16)
   const candidates = new Set<string>()
   // Why: the shard uses Muse's local zone, which can differ from ours (relay, TZ env), so probe neighbors.
   for (const offset of [0, -DAY_MS, DAY_MS]) {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -47,9 +47,19 @@ it('ignores a 1.5.5 reminder child that reports the main session id after the tu
 describe('a pane with a Muse 1.5.5 child agent', () => {
   const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
   const AGENT = '01a2a55b-f01b-7ce2-9820-a197a74564d5'
+  const SIBLING = '01a2a55b-f01b-7ce2-9820-a197a74564d6'
+  const SESSION = '00000000-0000-7000-8000-000000000002'
   const MINUTE = 60_000
 
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  // Muse ids are UUIDv7: they start with their creation time.
+  function runAt(ms: number): string {
+    return `00000000-${ms.toString(16).padStart(4, '0')}-7000-8000-000000000001`
+  }
 
   // Children report the main session id. A workflow agent's turn_id differs from its child_session_id; a plain subagent's does not.
   function openPane(agentTurn = 'agent-turn', agent_type = 'workflow-subagent') {
@@ -62,7 +72,7 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
         {
           paneKey: PANE_KEY,
           env: 'env-1',
-          payload: JSON.stringify({ session_id: 's1', turn_id: 't1', ...fields })
+          payload: JSON.stringify({ session_id: SESSION, turn_id: runAt(0), ...fields })
         },
         'env-1'
       )
@@ -71,21 +81,21 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
       }
       return row?.payload.state
     }
-    const agent = (hook_event_name: string, tool_use_id: string) =>
+    const agent = (hook_event_name: string, tool_use_id: string, agent_id = AGENT) =>
       send({
         hook_event_name,
         turn_id: agentTurn,
-        agent_id: AGENT,
+        agent_id,
         agent_type,
         tool_name: 'bash',
         tool_use_id
       })
-    const boundary = (hook_event_name: string) =>
+    const boundary = (hook_event_name: string, subagent_id = AGENT) =>
       send({
         hook_event_name,
         turn_id: agentTurn,
-        subagent_id: AGENT,
-        child_session_id: 'agent-session'
+        subagent_id,
+        child_session_id: subagent_id === AGENT ? 'agent-session' : 'sibling-session'
       })
     const notify = (turn_id: string) =>
       send({ hook_event_name: 'Notification', notification_type: 'permission_prompt', turn_id })
@@ -99,7 +109,7 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
   it('keeps the main approval prompt waiting while the agent uses tools', () => {
     const { send, agent, notify, shown } = openPane()
     send({ hook_event_name: 'PermissionRequest', tool_name: 'bash', tool_use_id: 'm1' })
-    expect(notify('t1')).toBe('waiting')
+    expect(notify(runAt(0))).toBe('waiting')
     agent('PreToolUse', 'a1')
     agent('PostToolUse', 'a1')
     expect(shown()).toBe('waiting')
@@ -121,7 +131,7 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
     expect(send(stop)).toBe('working')
     boundary('SubagentStop')
     expect(send(stop)).toBe('working')
-    expect(send({ ...stop, turn_id: 't2' })).toBe('done')
+    expect(send({ ...stop, turn_id: runAt(1) })).toBe('done')
   })
 
   it('shows the agent approval prompt, then restores the held turn', () => {
@@ -169,9 +179,63 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
 
     const answered = openPane('agent-session', 'general-purpose')
     answered.send({ hook_event_name: 'PermissionRequest', tool_name: 'bash', tool_use_id: 'm1' })
-    answered.notify('t1')
+    answered.notify(runAt(0))
     answered.boundary('SubagentStop')
     expect(answered.send(stop)).toBe('done')
+  })
+
+  it('holds a subagent that stops during the run another one woke', () => {
+    const { send, boundary } = openPane('agent-session', 'general-purpose')
+    boundary('SubagentStart', SIBLING)
+    send(stop)
+    vi.setSystemTime(1000)
+    boundary('SubagentStop')
+    vi.setSystemTime(3000)
+    boundary('SubagentStop', SIBLING)
+    expect(send({ ...stop, turn_id: runAt(2000) })).toBe('working')
+    expect(send({ ...stop, turn_id: runAt(4000) })).toBe('done')
+  })
+
+  it('ends a woken run on its interrupt but ignores an older one', () => {
+    const { send, boundary, shown } = openPane('agent-session', 'general-purpose')
+    send({ ...stop, turn_id: runAt(1000) })
+    boundary('SubagentStop')
+    send({ hook_event_name: 'Interrupt' })
+    expect(shown()).toBe('working')
+    expect(send({ hook_event_name: 'Interrupt', turn_id: runAt(2000) })).toBe('done')
+  })
+
+  it('ignores a late hook from a child of a replaced session', () => {
+    const { send, agent, shown } = openPane()
+    send(stop)
+    send({ hook_event_name: 'SessionEnd' })
+    send({ hook_event_name: 'SessionStart', session_id: 's2' })
+    expect(send(stop)).toBe('done')
+    agent('PostToolUse', 'a1')
+    expect(shown()).toBe('done')
+  })
+
+  it('shows the main question after a child approval rebuilt the row', () => {
+    using data = mkdtempDisposableSync(join(tmpdir(), 'muse-log-'))
+    vi.stubEnv('XDG_DATA_HOME', data.path)
+    const dir = join(data.path, 'muse', 'sessions', '1970', '01', '01', SESSION)
+    mkdirSync(dir, { recursive: true })
+    const log = (kind: string) =>
+      appendFileSync(
+        join(dir, 'session.jsonl'),
+        `${JSON.stringify({ payload: { run_id: runAt(0), event: { kind, prompt_id: 'q1', questions: [] } } })}\n`
+      )
+    const { send, agent, boundary, notify } = openPane('agent-session', 'general-purpose')
+    agent('PermissionRequest', 'a1')
+    expect(notify('agent-session')).toBe('waiting')
+    const poll = () => agent('PostToolUse', 'a1')
+    expect(poll()).toBe('working')
+    log('user_input_prompt_requested')
+    expect(poll()).toBe('waiting')
+    boundary('SubagentStop')
+    log('user_input_prompt_settled')
+    expect(poll()).toBe('working')
+    expect(send(stop)).toBe('done')
   })
 })
 
