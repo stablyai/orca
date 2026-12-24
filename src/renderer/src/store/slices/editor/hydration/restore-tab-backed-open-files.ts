@@ -1,6 +1,6 @@
 import { savedMarkdownPreviewViews } from '../../../../../../shared/workspace-layout/editor-tabs/saved-markdown-preview-view'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import { isSameEditorOwner } from '../file-ids/editor-file-ids'
+import { withMarkdownPreviewSource } from '../file-ids/editor-file-ids'
 import {
   buildRestoredPullRequestOpenFile,
   legacyPullRequestOwnerHost,
@@ -41,14 +41,7 @@ export function restoreTabBackedOpenFiles(args: {
       usedOpenFileIds.add(tab.entityId)
       if (previewView) {
         const file = openFileOfLayoutEditorView(previewView, { ...tab, worktreeId })
-        // Why by owner: an id migration would match the same path open from another host.
-        const source = openFiles.find(
-          (open) =>
-            open.mode === 'edit' &&
-            open.filePath === file.filePath &&
-            isSameEditorOwner(open, file.worktreeId, file.runtimeEnvironmentId)
-        )
-        openFiles.push({ ...file, ...(source ? { markdownPreviewSourceFileId: source.id } : {}) })
+        openFiles.push(withMarkdownPreviewSource(file, openFiles))
         continue
       }
       const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)

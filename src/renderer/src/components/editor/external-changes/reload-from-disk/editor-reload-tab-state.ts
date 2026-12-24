@@ -4,7 +4,8 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   canReuseLocalWslAlias,
   canReuseWindowsPathSpellingAlias,
-  isSameEditorOwner
+  isSameEditorOwner,
+  withMarkdownPreviewSource
 } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import {
@@ -57,7 +58,10 @@ export function liveTab(state: AppState, fileId: string): OpenFile | undefined {
 
 /** A preview renders its source tab's draft, so the source decides dirtiness, baseline and banner. */
 export function decisionTab(state: AppState, file: OpenFile): OpenFile {
-  const sourceId = file.mode === 'markdown-preview' ? file.markdownPreviewSourceFileId : undefined
+  const sourceId =
+    file.mode === 'markdown-preview'
+      ? withMarkdownPreviewSource(file, state.openFiles).markdownPreviewSourceFileId
+      : undefined
   const source = sourceId ? liveTab(state, sourceId) : undefined
   if (!source) {
     return file

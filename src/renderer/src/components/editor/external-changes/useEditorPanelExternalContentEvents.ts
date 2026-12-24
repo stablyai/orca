@@ -2,6 +2,7 @@ import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateA
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
+import { withMarkdownPreviewSource } from '@/store/slices/editor/file-ids/editor-file-ids'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
@@ -248,7 +249,8 @@ function updateSavedPreviewTabs(
   const sources = new Set<string | undefined>([detail.fileId, ...(detail.recordViewIds ?? [])])
   const previewTabs = openFiles.filter(
     (openFile) =>
-      openFile.mode === 'markdown-preview' && sources.has(openFile.markdownPreviewSourceFileId)
+      openFile.mode === 'markdown-preview' &&
+      sources.has(withMarkdownPreviewSource(openFile, openFiles).markdownPreviewSourceFileId)
   )
   if (previewTabs.length === 0) {
     return

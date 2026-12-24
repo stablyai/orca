@@ -4,6 +4,7 @@ import {
   isRuntimePathAbsolute,
   relativePathInsideRoot
 } from '../../file-access/cross-platform-path'
+import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../worktree/id'
 import { parseOwnedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
 import { pickStoredFields } from '../persistence/stored-record-fields'
@@ -17,7 +18,7 @@ const PREVIEW_LABEL_SUFFIX = ' (preview)'
 
 type SavedTab = Pick<Tab, 'id' | 'contentType' | 'entityId' | 'label' | 'markdownPreviewSource'>
 
-/** What a preview's tab saves beside its id; undefined for any other view. */
+/** What a preview's tab saves beside its id, even if empty: with it, the id no longer names the owner. */
 export function savedMarkdownPreviewSource(
   editorView: LayoutEditorView | undefined,
   placementWorktreeId: string
@@ -26,7 +27,7 @@ export function savedMarkdownPreviewSource(
     return undefined
   }
   const { file } = editorView
-  const source = {
+  return {
     ...(file.worktreeId && file.worktreeId !== placementWorktreeId
       ? { worktreeId: file.worktreeId }
       : {}),
@@ -34,7 +35,6 @@ export function savedMarkdownPreviewSource(
     ...(file.relativePath !== file.filePath ? { relativePath: file.relativePath } : {}),
     ...pickStoredFields(file, ['runtimeEnvironmentId', 'externalSshTargetId', 'readOnly'])
   }
-  return Object.keys(source).length > 0 ? source : undefined
 }
 
 function savedRelativePath(label: string, filePath: string, worktreeId: string): string {
@@ -71,11 +71,15 @@ export function savedMarkdownPreviewViews(
     if (!isRuntimePathAbsolute(filePath)) {
       continue
     }
-    const ownedRuntime = owned && owned.runtimeKey !== 'local' ? owned.runtimeKey : undefined
+    const saved = entry.markdownPreviewSource
+    // Why only older saves: the id keeps a paired desktop's own server id, unknown on that server.
+    const idRuntime = !saved && owned?.runtimeKey !== 'local' ? owned?.runtimeKey : undefined
     // Null is this computer; undefined is the workspace's host.
-    const runtimeEnvironmentId = source ? source.runtimeEnvironmentId : ownedRuntime
-    const ownerWorktreeId =
-      entry.markdownPreviewSource?.worktreeId ?? owned?.worktreeId ?? worktreeId
+    const runtimeEnvironmentId = source ? source.runtimeEnvironmentId : idRuntime
+    // The placement follows a move; an id's copy does not, and only a folder shows another's file.
+    const idWorktreeId =
+      !saved && parseWorkspaceKey(worktreeId)?.type === 'folder' ? owned?.worktreeId : undefined
+    const ownerWorktreeId = saved?.worktreeId ?? idWorktreeId ?? worktreeId
     views ??= {}
     views[entry.id] = {
       view: { mode: 'markdown-preview', markdownPreviewSourceFileId: sourceFileId },
@@ -88,7 +92,7 @@ export function savedMarkdownPreviewViews(
         ...(runtimeEnvironmentId !== undefined ? { runtimeEnvironmentId } : {}),
         ...(source?.externalSshTargetId ? { externalSshTargetId: source.externalSshTargetId } : {}),
         ...(source?.readOnly ? { readOnly: true } : {}),
-        ...entry.markdownPreviewSource
+        ...saved
       }
     }
   }

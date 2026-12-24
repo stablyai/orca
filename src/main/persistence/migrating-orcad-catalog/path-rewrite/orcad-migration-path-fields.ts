@@ -109,6 +109,10 @@ export const ORCAD_MIGRATION_PATH_FIELDS: readonly {
     at: 'dormantState.workspaceSession.unifiedTabs{}[].markdownPreviewSource.worktreeId',
     kind: 'worktree-id'
   },
+  {
+    at: 'dormantState.workspaceSession.unifiedTabs{}[].markdownPreviewSource.relativePath',
+    kind: 'relative'
+  },
   { at: 'dormantState.workspaceSession.tabGroups{key}', kind: 'owner-key' },
   { at: 'dormantState.workspaceSession.tabGroups{}[].worktreeId', kind: 'worktree-id' },
   { at: 'dormantState.workspaceSession.tabGroups{}[].activeTabId', kind: 'editor-file-id' },

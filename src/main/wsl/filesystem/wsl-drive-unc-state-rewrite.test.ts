@@ -197,6 +197,20 @@ describe('rewriteWslDriveUncState', () => {
     })
   })
 
+  it("rewrites a markdown preview's id without taking it for a worktree id", () => {
+    const before = persisted(heavyWslMoverProfile(unc))
+    const { worktreeIds } = convert(before, ['repo-a', 'repo-b'])
+    const file = '/home/dev/app/a.md'
+    before.workspaceSession.activeFileIdByWorktree = {
+      [`repo-a::${unc.at('/home/dev/app')}`]: `markdown-preview::${unc.at(file)}`
+    }
+    const converted = convert(before, ['repo-a', 'repo-b'])
+    expect(converted.state.workspaceSession.activeFileIdByWorktree).toEqual({
+      [`repo-a::${drive.at('/home/dev/app')}`]: `markdown-preview::${drive.at(file)}`
+    })
+    expect(converted.worktreeIds).toEqual(worktreeIds)
+  })
+
   it('leaves an SSH project path alone when it shares the converted repo id', () => {
     const before = persisted(heavyWslMoverProfile(unc))
     before.repos = [

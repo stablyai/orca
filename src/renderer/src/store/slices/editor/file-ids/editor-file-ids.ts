@@ -292,3 +292,30 @@ export function resolveEditorFileIdForOwner(
     ? buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
     : filePath
 }
+
+/** Why not by id alone: another host's file at the same path can hold a bare id, and a save would reach it. */
+export function withMarkdownPreviewSource(file: OpenFile, openFiles: OpenFile[]): OpenFile {
+  if (file.mode !== 'markdown-preview') {
+    return file
+  }
+  const named = openFiles.find((open) => open.id === file.markdownPreviewSourceFileId)
+  // An undefined host is the workspace's own, which an open preview already resolved.
+  const isSource =
+    named &&
+    (isSameEditorOwner(named, file.worktreeId, file.runtimeEnvironmentId) ||
+      (named.worktreeId === file.worktreeId && named.runtimeEnvironmentId === undefined))
+  if (isSource) {
+    return file
+  }
+  const sourceFileId = resolveEditorFileIdForOwner(
+    { openFiles },
+    file.filePath,
+    file.worktreeId,
+    file.runtimeEnvironmentId,
+    ['edit']
+  )
+  // With no source open and nothing else under its id, the saved id stays.
+  return named || openFiles.some((open) => open.id === sourceFileId)
+    ? { ...file, markdownPreviewSourceFileId: sourceFileId }
+    : file
+}

@@ -8,7 +8,10 @@ import { nameBasedLoadContext } from '../persistence/workspace-layout-minted-ids
 import { saveWorkspaceLayout } from '../persistence/workspace-layout-save'
 import type { LayoutEditorFile } from '../workspace-layout-model'
 import type { LayoutEditorView } from './layout-editor-view'
-import { savedMarkdownPreviewViews } from './saved-markdown-preview-view'
+import {
+  savedMarkdownPreviewSource,
+  savedMarkdownPreviewViews
+} from './saved-markdown-preview-view'
 
 const WORKTREE = 'repo::/work/app'
 
@@ -45,6 +48,23 @@ it('rebuilds a preview on its own host and path when its source tab is closed', 
     restoredFile('C:\\work\\app\\docs\\a.md', 'docs/a.md (preview)', [], 'repo::C:\\work\\app')
   ).toMatchObject({ filePath: 'C:\\work\\app\\docs\\a.md', relativePath: 'docs/a.md' })
   expect(restoredFile('docs/a.md', 'docs/a.md (preview)')).toBeUndefined()
+})
+
+it('takes a saved preview’s host and workspace from its tab, never from the id’s older copy', () => {
+  // A paired desktop's id keeps that desktop's server id; the renamed worktree's id keeps its old name.
+  const entityId = `markdown-preview::${ownedEditorFileId('/etc/n.md', 'repo::/old', 'laptop-env')}`
+  const view = { mode: 'markdown-preview' as const }
+  const file = { filePath: '/etc/n.md', relativePath: '/etc/n.md', language: 'markdown' }
+  const markdownPreviewSource = savedMarkdownPreviewSource({ view, file }, WORKTREE)
+  const tab = { id: 'tab', contentType: 'editor' as const, entityId, label: '' }
+  expect(
+    savedMarkdownPreviewViews([{ ...tab, markdownPreviewSource }], WORKTREE, [])?.tab?.file
+  ).toEqual(file)
+  // An older build's save has only the id for its host.
+  expect(savedMarkdownPreviewViews([tab], WORKTREE, [])?.tab?.file).toEqual({
+    ...file,
+    runtimeEnvironmentId: 'laptop-env'
+  })
 })
 
 it('reads with the open source tab’s host, never a same-path file on another server', () => {

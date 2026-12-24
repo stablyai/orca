@@ -43,6 +43,7 @@ import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
 import { appStoreActions } from '@/store/actions'
+import { withMarkdownPreviewSource } from '@/store/slices/editor/file-ids/editor-file-ids'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -63,7 +64,10 @@ function EditorPanelInner({
     (activeFileId) => activeFileIdProp ?? activeFileId
   )
   const activeViewStateId = activeViewStateIdProp ?? activeFileId
-  const activeFile = openFiles.find((f) => f.id === activeFileId) ?? null
+  const activeFile = useMemo(() => {
+    const file = openFiles.find((f) => f.id === activeFileId)
+    return file ? withMarkdownPreviewSource(file, openFiles) : null
+  }, [openFiles, activeFileId])
   const markdownDocumentStateFileId = activeFile
     ? activeFile.mode === 'markdown-preview'
       ? (activeFile.markdownPreviewSourceFileId ?? activeFile.filePath)
