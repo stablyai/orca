@@ -66,6 +66,18 @@ export type DrawnBotEntry = {
 /** A host's name and down word by id, for worker lines on another computer than their bot's. */
 export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline?: string }>
 
+export function botHostNames(listings: readonly HostBotListing[]): BotHostNames {
+  return new Map(
+    listings.map((listing) => [
+      listing.hostId,
+      {
+        label: listing.hostLabel,
+        ...(listing.kind === 'listed' && listing.offline ? { offline: listing.offline } : {})
+      }
+    ])
+  )
+}
+
 /** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
 export function isLiveStatus(status: WorktreeStatus): boolean {
   return status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)

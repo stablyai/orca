@@ -24,11 +24,11 @@ import {
 import {
   drawSearchedHostBots,
   hostGroupHomeIdentities,
-  type BotHostNames,
   type DrawnBotEntry,
   type HostBotSectionInputs
 } from './host-bot-entries'
 import { lazyHostBotLineage } from './host-bot-worker-lines'
+import { botHostNames } from './host-bot-entries-shared'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 
@@ -132,15 +132,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       0
     )
   )
-  const hosts: BotHostNames = new Map(
-    listings.map((listing) => [
-      listing.hostId,
-      {
-        label: listing.hostLabel,
-        ...(listing.kind === 'listed' && listing.offline ? { offline: listing.offline } : {})
-      }
-    ])
-  )
+  const hosts = botHostNames(listings)
   let rowsByHost: Map<ExecutionHostId, Worktree[]> | undefined
   const drawn: DrawnBotEntry[] = []
   let total = 0
