@@ -35,18 +35,6 @@ export function useOtherPairedHostBotListings(args: {
 
   useEffect(() => clients.subscribeAllHosts(() => setClientTick((n) => n + 1)), [clients])
 
-  useEffect(() => {
-    let active = true
-    void loadHosts().then((hosts) => {
-      if (active) {
-        setHostNames(new Map(hosts.map((host) => [host.id, host.name])))
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [currentPairedHostId])
-
   const otherClients = useMemo(() => {
     return recomputeOn([clientTick], () =>
       !currentPairedHostId || paused
@@ -54,6 +42,25 @@ export function useOtherPairedHostBotListings(args: {
         : clients.getAllClients().filter((entry) => entry.hostId !== currentPairedHostId)
     )
   }, [clients, clientTick, currentPairedHostId, paused])
+
+  useEffect(() => {
+    if (otherClients.length === 0) {
+      return
+    }
+    let active = true
+    void loadHosts()
+      .then((hosts) => {
+        if (active) {
+          setHostNames(new Map(hosts.map((host) => [host.id, host.name])))
+        }
+      })
+      .catch(() => {
+        // The listings still use each host's id when its saved label is unavailable.
+      })
+    return () => {
+      active = false
+    }
+  }, [otherClients])
 
   useEffect(() => {
     const unsubscribes = otherClients.map(({ hostId }) =>

@@ -19,6 +19,14 @@ import { hostBotFoldKey } from './host-bot-fold-key'
 import type { HostBotListing } from './host-bot-listing'
 import { useHostBotChatTrees } from './use-host-bot-chat-trees'
 
+vi.mock('../transport/connection/client-context', () => {
+  const context = {
+    getAllClients: () => [],
+    subscribeAllHosts: () => () => {}
+  }
+  return { useRpcClientContext: () => context }
+})
+
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
 }))

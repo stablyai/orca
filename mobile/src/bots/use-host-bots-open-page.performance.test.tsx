@@ -20,6 +20,14 @@ import {
 import type { PhoneBot } from './host-bots-operations'
 import { useHostBots } from './use-host-bots'
 
+vi.mock('../transport/connection/client-context', () => {
+  const context = {
+    getAllClients: () => [],
+    subscribeAllHosts: () => () => {}
+  }
+  return { useRpcClientContext: () => context }
+})
+
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
   Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }

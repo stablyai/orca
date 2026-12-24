@@ -21,11 +21,11 @@ const group = (id: string, createdAt: number): BotGroup => ({
   members: [{ botId: 'idle', sessionId: `room-${id}` }]
 })
 
-it("ranks groups in Agent Activity by their home's unread and their room's turns", () => {
+it('ranks groups in Agent Activity by live turns and recency', () => {
   useAppStore.setState({
     botSidebarView: { ...useAppStore.getState().botSidebarView, sortBy: 'smart' }
   })
-  // Saved and recency order is the reverse of the expected rank.
+  // Unread alone does not promote a group ahead of more recent activity.
   const entries = [
     {
       kind: 'bot' as const,
@@ -55,7 +55,7 @@ it("ranks groups in Agent Activity by their home's unread and their room's turns
       new Map()
     )
   )
-  expect(result.current.map(({ id }) => id)).toEqual(['local:unread', 'local:idle', 'local:room'])
+  expect(result.current.map(({ id }) => id)).toEqual(['local:idle', 'local:room', 'local:unread'])
 
   act(() => {
     useAppStore
@@ -66,5 +66,5 @@ it("ranks groups in Agent Activity by their home's unread and their room's turns
         'Claude'
       )
   })
-  expect(result.current.map(({ id }) => id)).toEqual(['local:unread', 'local:room', 'local:idle'])
+  expect(result.current.map(({ id }) => id)).toEqual(['local:room', 'local:idle', 'local:unread'])
 })
