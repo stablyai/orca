@@ -54,6 +54,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     openerId: string
     query: string
     selectedId: string
+    keyboard: boolean
   } | null>(null)
   const openerId = search?.openerId ?? null
   const query = search?.query.trim() ?? ''
@@ -151,9 +152,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     setTarget({ ...target, reply: rail.previewReply })
     onPreview(null)
   }
-  const startSearch = (id: string): void => {
+  const startSearch = (id: string, keyboard: boolean): void => {
     resetWheel()
-    setSearch({ openerId: id, query: '', selectedId: id })
+    setSearch({ openerId: id, query: '', selectedId: id, keyboard })
   }
   const move = (next: number): void => {
     const item = results[next]
@@ -161,7 +162,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
       return
     }
     if (search) {
-      setSearch({ ...search, selectedId: item.id })
+      setSearch((current) => current && { ...current, selectedId: item.id })
       onPreview(item.id)
     } else if (open) {
       if (railRef.current?.contains(document.activeElement)) {
@@ -244,7 +245,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             enabled
           ) {
             event.preventDefault()
-            startSearch(tabId)
+            startSearch(tabId, true)
             return
           }
           if (open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
@@ -277,7 +278,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             open={expanded}
             index={previewIndex}
             total={results.length}
-            onSearch={!search && target ? () => startSearch(target.id) : undefined}
+            onSearch={!search && target ? () => startSearch(target.id, false) : undefined}
           />
         )}
         {(hiddenOpener ? [...ticks, hiddenOpener] : ticks).map((item, slot) => {
@@ -372,12 +373,17 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             search && {
               panelId,
               query: search.query,
+              keyboard: search.keyboard,
               positions,
               onQuery: (query) => {
                 resetWheel()
                 setSearch({ ...search, query, selectedId: search.openerId })
               },
               onMove: stepTo,
+              onArrow: (next) => {
+                setSearch((current) => current && { ...current, keyboard: true })
+                stepTo(next)
+              },
               onClose: returnToRail,
               onFocusLeave: endSearch
             }
