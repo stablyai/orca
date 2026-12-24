@@ -1,22 +1,32 @@
-import { describe, expect, it } from 'vitest'
-import { normalizeJiraAttachmentFilename } from './normalize-filename'
+import { expect, it } from 'vitest'
+import { selectPreferredAttachmentIds } from './discovery'
+import { createMediaMarkdownResolver } from './images'
 
-describe('jira attachment filename folding (NFC vs NFD)', () => {
-  const NFC_CAFE = 'caf\u00e9.png'
-  const NFD_CAFE = 'cafe\u0301.png'
+const NFC_CAFE = 'caf\u00e9.png'
+const NFD_CAFE = 'cafe\u0301.png'
 
-  it('folds NFD spellings onto their NFC equivalent', () => {
-    expect(normalizeJiraAttachmentFilename(NFD_CAFE)).toBe(
-      normalizeJiraAttachmentFilename(NFC_CAFE)
-    )
-    expect(normalizeJiraAttachmentFilename(NFD_CAFE)).toBe('caf\u00e9.png')
+it.each([
+  [NFC_CAFE, NFD_CAFE],
+  [NFD_CAFE, NFC_CAFE]
+])('pairs attachment %j with alt text %j instead of the next image', (filename, alt) => {
+  const attachments = [
+    { id: '1', filename: 'other.png', mimeType: 'image/png', size: 10 },
+    { id: '2', filename, mimeType: 'image/png', size: 10 }
+  ]
+  const { preferredIds } = selectPreferredAttachmentIds({
+    renderedHtmlIds: [],
+    attachmentField: attachments,
+    mediaAttrs: [{ id: 'media-1', alt }]
   })
+  expect(preferredIds).toEqual(['2'])
 
-  it('still folds case and surrounding whitespace', () => {
-    expect(normalizeJiraAttachmentFilename('  Screenshot.PNG ')).toBe('screenshot.png')
-  })
-
-  it('leaves plain ASCII filenames untouched', () => {
-    expect(normalizeJiraAttachmentFilename('other.png')).toBe('other.png')
-  })
+  // Without preferred IDs the resolver has only the filename to pair by.
+  const resolve = createMediaMarkdownResolver(
+    attachments.map(({ size, ...image }) => ({
+      ...image,
+      byteSize: size,
+      dataUrl: `data:${image.id}`
+    }))
+  )
+  expect(resolve({ id: 'media-1', alt })).toBe(`![${filename}](data:2)`)
 })
