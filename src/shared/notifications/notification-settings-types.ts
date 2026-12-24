@@ -10,7 +10,13 @@ import {
 import type { AgentStatusState, AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  getRepoExecutionHostId,
+  getRepoSshConnectionId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../execution-host/execution-host'
 import type { NotificationSourceId } from './notification-source'
 
 export type NotificationSettings = {
@@ -37,6 +43,7 @@ export type NotificationSettings = {
   customSoundVolume: number
   /** Desktop opt-outs stored only on this client, per configured source and work reached through it; new sources notify. */
   mutedNotificationSourceIds: NotificationSourceId[]
+  mutedNotificationProjectKeys: string[]
   /** Off silences every notification from a workspace the sidebar's Filters switches hide. Local only. */
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
@@ -57,6 +64,59 @@ export function getEffectiveNotificationSoundId(
   settings: Pick<NotificationSettings, 'customSoundId' | 'customSoundPath'>
 ): NotificationSettings['customSoundId'] {
   return settings.customSoundId ?? (settings.customSoundPath ? 'custom' : 'system')
+}
+
+export function toNotificationProjectKeyForParts(
+  repoId: string,
+  executionHostId: ExecutionHostId,
+  nestedSshTargetId?: string | null
+): string {
+  const hostId = canonicalExecutionHostId(executionHostId) ?? executionHostId
+  const nested = hostId.startsWith('runtime:') ? nestedSshTargetId?.trim() : null
+  return nested ? `${hostId}\0${toSshExecutionHostId(nested)}\0${repoId}` : `${hostId}\0${repoId}`
+}
+
+export function toNotificationProjectKey(repo: {
+  id: string
+  connectionId?: string | null
+  executionHostId?: ExecutionHostId | null
+}): string {
+  const hostId = getRepoExecutionHostId(repo)
+  return toNotificationProjectKeyForParts(
+    repo.id,
+    hostId,
+    hostId.startsWith('runtime:') ? getRepoSshConnectionId(repo) : null
+  )
+}
+
+export function normalizeMutedNotificationProjectKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const normalized = new Set<string>()
+  for (const entry of raw) {
+    if (typeof entry !== 'string') {
+      continue
+    }
+    const [rawHost, second, third] = entry.split('\0')
+    const hostId = canonicalExecutionHostId(rawHost)
+    if (!hostId || !second) {
+      continue
+    }
+    if (third === undefined) {
+      normalized.add(`${hostId}\0${second}`)
+    } else if (
+      hostId.startsWith('runtime:') &&
+      third &&
+      !entry.includes('\0', rawHost.length + second.length + 2)
+    ) {
+      const nestedHostId = canonicalExecutionHostId(second)
+      if (nestedHostId?.startsWith('ssh:')) {
+        normalized.add(`${hostId}\0${nestedHostId}\0${third}`)
+      }
+    }
+  }
+  return [...normalized]
 }
 
 /** Main asks the trusted renderer to play a sound it muted a banner for. */
@@ -103,6 +163,7 @@ export type NotificationDispatchRequest = {
   workspaceExecutionHostId?: ExecutionHostId | null
   /** Configured notification source; independent of physical execution location. */
   notificationSourceId?: NotificationSourceId
+  notificationProjectKey?: string
   /** The server the workspace runs on, so a paired phone opens it there; absent for this desktop's own work. */
   executionHost?: `runtime:${string}`
   /** Stable `${tabId}:${leafId}` terminal pane key for click-to-focus routing. */
@@ -149,6 +210,7 @@ export type NotificationDispatchResult = {
     | 'disabled'
     | 'source-disabled'
     | 'host-muted'
+    | 'project-muted'
     | 'suppressed-focus'
     | 'cooldown'
     | 'not-supported'

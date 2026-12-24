@@ -165,7 +165,10 @@ export function createNotificationDeliveryService(
       const hostMuted =
         request.notificationSourceId !== undefined &&
         settings.mutedNotificationSourceIds.includes(request.notificationSourceId)
-      // Machine mutes leave mobile eligibility and its cooldown unchanged.
+      const projectMuted =
+        request.notificationProjectKey !== undefined &&
+        settings.mutedNotificationProjectKeys.includes(request.notificationProjectKey)
+      // Machine and project mutes leave mobile eligibility and its cooldown unchanged.
       const desktopAllowed = isNotificationSourceEnabled(
         settings,
         request.source,
@@ -256,10 +259,16 @@ export function createNotificationDeliveryService(
         }
       }
 
-      if (!desktopAllowed || hostMuted) {
+      if (!desktopAllowed || hostMuted || projectMuted) {
         return {
           delivered: false,
-          reason: !settings.enabled ? 'disabled' : hostMuted ? 'host-muted' : 'source-disabled'
+          reason: !settings.enabled
+            ? 'disabled'
+            : hostMuted
+              ? 'host-muted'
+              : projectMuted
+                ? 'project-muted'
+                : 'source-disabled'
         }
       }
 

@@ -29,6 +29,7 @@ const TERMINAL_REFUSALS: ReadonlySet<NotificationDispatchResult['reason']> = new
   'disabled',
   'source-disabled',
   'host-muted',
+  'project-muted',
   'not-supported',
   'blocked-by-system',
   'invalid-request'
