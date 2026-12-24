@@ -2,7 +2,8 @@ import type { AcpInFlightTurn } from './acp-structured-turn-settlement'
 import type { AcpStructuredTurns } from './acp-structured-turns'
 
 /** The newest prompt sent behind a yielded one, on an agent that takes overlapping prompts. Cancelling
- *  ends the running step, so every older one must already have yielded to it. */
+ *  ends the running step, so every older one must already have yielded to it. One adopted after a
+ *  restart carries no text to write again. */
 function sendNowEntry(turns: AcpStructuredTurns): AcpInFlightTurn | null {
   const { active, steering } = turns.flight
   const entry = steering.at(-1)
@@ -10,7 +11,9 @@ function sendNowEntry(turns: AcpStructuredTurns): AcpInFlightTurn | null {
     turns.deps.dialect?.promptSteers === true &&
     !turns.stopped &&
     [active, ...steering.slice(0, -1)].every((earlier) => earlier?.settled?.ok === true)
-  return ready && entry?.sent && !entry.settled && !entry.resend ? entry : null
+  return ready && entry?.sent && !entry.send.adopted && !entry.settled && !entry.resend
+    ? entry
+    : null
 }
 
 export function acpSendNowId(turns: AcpStructuredTurns): string | undefined {

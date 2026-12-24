@@ -2,7 +2,10 @@ import type { StructuredAgentSessionMutationContext } from './structured-agent-s
 
 /** Send now on a waiting message. In the chat's lane, so a Stop cannot land halfway through. */
 export function sendStructuredAgentSessionMessageNow(
-  context: Pick<StructuredAgentSessionMutationContext, 'serialize' | 'sessions' | 'deps'>,
+  context: Pick<
+    StructuredAgentSessionMutationContext,
+    'serialize' | 'sessions' | 'deps' | 'publishWorkChanged'
+  >,
   sessionId: string,
   clientMessageId: string
 ): Promise<{ sent: boolean }> {
@@ -19,6 +22,8 @@ export function sendStructuredAgentSessionMessageNow(
         fence: child.fence
       })) ?? false
     session.workChanged?.()
+    // Clients drop the button now, not at the next unrelated publication.
+    context.publishWorkChanged(sessionId)
     return { sent }
   })
 }

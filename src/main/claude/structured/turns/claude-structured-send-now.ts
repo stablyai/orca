@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
+import { claudeLeftUnanswered } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import {
   createStructuredAgentSessionLogger,
@@ -66,8 +68,23 @@ export async function sendClaudeMessageNow(
     if (!session.dispatchWaiters.includes(waiter)) {
       return true
     }
+    // A compaction that began meanwhile keeps the message queued: a `now` write would restart it.
+    if (session.compacting) {
+      return false
+    }
     waiter.sendingNow = 'withdrawing'
-    if (!(await session.connection.cancelAsyncMessage(waiter.sentUuid))) {
+    let withdrawn: boolean
+    try {
+      withdrawn = await session.connection.cancelAsyncMessage(waiter.sentUuid)
+    } catch (error) {
+      // Unanswered, the CLI may still drop it and its frame for that is ignored above.
+      if (claudeLeftUnanswered(error)) {
+        const reason = dispatchWriteOutcomeUnknownReason(error)
+        releaseClaudeDispatchWaitersInDoubt(session, [waiter], reason, onSettledLate)
+      }
+      return false
+    }
+    if (!withdrawn) {
       return true
     }
     // The CLI drops a second write under a uuid it has seen.
@@ -75,8 +92,16 @@ export async function sendClaudeMessageNow(
     delete waiter.commandLifecycle
     waiter.sendingNow = 'started'
     try {
-      await session.connection.send({ ...held, uuid: waiter.sentUuid, priority: 'now' })
+      const priority =
+        session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+          ? 'next'
+          : 'now'
+      await session.connection.send({ ...held, uuid: waiter.sentUuid, priority })
     } catch (error) {
+      // Its echo arrived before the write settled.
+      if (waiter.settledUuid) {
+        return true
+      }
       // Withdrawn and not re-written: say so, unless the write may have reached the CLI.
       if (claudeUserMessageWasProvablyUnwritten(error)) {
         const unwritten = agentSessionFailureFact('writeFailed')

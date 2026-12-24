@@ -40,20 +40,34 @@ async function sendPiMessageNow(session: PiRpcSession, clientMessageId: string):
   // Pi reads its queue oldest first, so what it handed back is the newest of what is unread.
   const returned = count > 0 ? turns.delivery.unread().slice(-count) : []
   const target = returned.find((prompt) => prompt.id === clientMessageId)
+  // Pi no longer holds these, so from here every one is written again or settled.
+  let aborted = false
   if (target) {
     turns.stop()
     session.dialogs.cancelAll()
-    await connection.request('abort', {}, { timeoutMs: 2_000 })
-    await turnClosed(session)
-    turns.delivery.readsFirst(clientMessageId)
+    try {
+      await connection.request('abort', {}, { timeoutMs: 2_000 })
+      await turnClosed(session)
+      turns.delivery.readsFirst(clientMessageId)
+      aborted = true
+    } catch {
+      // The run goes on, so all of them queue again in their old order.
+    }
   }
-  const ordered = target ? [target, ...returned.filter((prompt) => prompt !== target)] : returned
+  const ordered = aborted ? [target!, ...returned.filter((prompt) => prompt !== target)] : returned
+  let sent = aborted
   for (const prompt of ordered) {
     const { type: _type, streamingBehavior: _behavior, ...params } = prompt.frame
-    const behavior = prompt === target ? {} : { streamingBehavior: 'steer' }
-    await connection.request('prompt', { ...params, ...behavior }, { timeoutMs: 10_000 })
+    const first = aborted && prompt === target
+    const behavior = first ? {} : { streamingBehavior: 'steer' }
+    try {
+      await connection.request('prompt', { ...params, ...behavior }, { timeoutMs: 10_000 })
+    } catch (error) {
+      turns.delivery.abandon(prompt.id, error)
+      sent &&= !first
+    }
   }
-  return Boolean(target)
+  return sent
 }
 
 /** The next run opens its own turn only once the aborted one has closed. */
