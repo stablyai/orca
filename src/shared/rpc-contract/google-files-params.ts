@@ -33,6 +33,7 @@ export const DriveSearchParams = lazyZodSchema(() =>
   z.object({
     ...Call,
     query: z.string().trim().max(500).optional(),
+    trashed: z.boolean().optional(),
     in: Ref.optional(),
     pageToken: PageToken,
     limit: z.number().int().min(1).max(50).optional()

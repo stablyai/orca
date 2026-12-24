@@ -1,5 +1,5 @@
 // `orca drive search|list|upload|mkdir|move|share`: finding files and filing them. Uploads are
-// capped to what one request carries. No delete: nothing here can lose a file.
+// capped to what one request carries. Explicit trash/restore actions live in google-drive-actions.
 import type { DriveListView, DriveWriteView } from '../../shared/google/google-files-types'
 import { formatMegabytes, TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-limits'
 import { DRIVE_UPLOAD_MAX_BYTES } from '../../shared/rpc-contract/google-files-params'
@@ -36,7 +36,7 @@ const ListSchema = lazyZodSchema(() =>
 
 export async function searchDrive(
   api: GoogleApi,
-  args: { query?: string; in?: string; pageToken?: string; limit?: number }
+  args: { query?: string; in?: string; pageToken?: string; limit?: number; trashed?: boolean }
 ): Promise<DriveListView> {
   const folder = args.in ? await resolveFolder(api, args.in, 'search') : undefined
   const words = args.query?.trim()
@@ -45,7 +45,7 @@ export async function searchDrive(
       ? [`(name contains ${driveQuoted(words)} or fullText contains ${driveQuoted(words)})`]
       : []),
     ...(folder ? [`${driveQuoted(folder.id)} in parents`] : []),
-    'trashed = false'
+    `trashed = ${args.trashed === true ? 'true' : 'false'}`
   ]
   const url = allDrives(new URL(`${DRIVE}/files`))
   url.searchParams.set('q', terms.join(' and '))
