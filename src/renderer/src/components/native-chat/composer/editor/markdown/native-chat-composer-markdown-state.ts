@@ -183,12 +183,14 @@ export function changedChunks(
   for (let grown = true; grown;) {
     grown = false
     for (const chunk of [...old, ...afterChunks]) {
-      if (chunk.to > range.from && chunk.from < range.to) {
-        if (chunk.from < range.from || chunk.to > range.to) {
-          range.from = Math.min(range.from, chunk.from)
-          range.to = Math.max(range.to, chunk.to)
-          grown = true
-        }
+      if (
+        chunk.to > range.from &&
+        chunk.from < range.to &&
+        (chunk.from < range.from || chunk.to > range.to)
+      ) {
+        range.from = Math.min(range.from, chunk.from)
+        range.to = Math.max(range.to, chunk.to)
+        grown = true
       }
     }
   }

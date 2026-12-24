@@ -373,7 +373,7 @@ describe('runAgentCliUpdate', () => {
 
     const failed = await runAgentCliUpdate('claude', {})
 
-    expect(failed).toMatchObject({ ok: false })
+    expect(failed).toMatchObject({ ok: false, latestVersion: '2.0.0' })
     expect(failed.ok ? '' : failed.output).toContain(
       'Orca reads Claude Code 1.0.0 from /npm/bin/claude; the latest release is 2.0.0.'
     )

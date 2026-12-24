@@ -66,9 +66,6 @@ export const orcadNodeRuntimeRelativePath = (
   ...orcadNodeRuntimeExecutable(target).split('/')
 ]
 
-/** N-API level the slot addons are built for; equals SLOT_NAPI_VERSION in the prebuild script. */
-export const ORCAD_ADDON_NAPI_VERSION = 8
-
 export const ORCAD_NODE_PTY_DIR = 'node_modules/node-pty'
 export const ORCAD_CLI_ENTRY_FILENAME = 'out/cli/index.js'
 export const ORCAD_CLI_PACKAGE_FILENAME = 'out/package.json'
