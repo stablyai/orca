@@ -22,9 +22,10 @@ import { readMuseVersionFile, resolveMuseInstall } from './muse-install-layout'
 // `muse usage --json` reads the subscription allowance without a model turn (Muse 1.4.13+).
 const MUSE_USAGE_ARGS: readonly string[] = ['usage', '--json']
 const MUSE_HELP_ARGS: readonly string[] = ['--help']
-// The shared fetch queue waits for Muse, so cap the whole probe near 8s. Warm reads take ~1s.
+// The shared fetch queue waits for Muse, so cap the whole probe near 10s. Warm reads take ~1s.
 const MUSE_USAGE_TIMEOUT_MS = 6_000
 const MUSE_HELP_TIMEOUT_MS = 2_000
+const MUSE_ACCOUNT_TIMEOUT_MS = 2_000
 const MUSE_MAX_OUTPUT_BYTES = 64 * 1024
 // The launcher must not self-update or start a device sign-in from a background poll.
 const MUSE_PROBE_ENV = {
@@ -180,13 +181,7 @@ export async function fetchMuseRateLimits(
       }
     }
 
-    const [result, authProvenance] = await Promise.all([
-      runMuseCommand(MUSE_USAGE_ARGS, MUSE_USAGE_TIMEOUT_MS),
-      runMuseCommand(MUSE_ACCOUNT_ARGS, MUSE_USAGE_TIMEOUT_MS, MUSE_ACCOUNT_INPUT).then(
-        (account) => parseMuseLoginIdentity(account.stdout),
-        () => undefined
-      )
-    ])
+    const result = await runMuseCommand(MUSE_USAGE_ARGS, MUSE_USAGE_TIMEOUT_MS)
     if (options.signal?.aborted) {
       return cancelled()
     }
@@ -234,16 +229,35 @@ export async function fetchMuseRateLimits(
         now()
       )
     }
+    if (reading.kind === 'no-allowance' && reading.failureKind !== 'usage-not-reported') {
+      return failure(
+        'unavailable',
+        reading.failureKind,
+        reading.message,
+        now(),
+        reading.apiKeyBilling
+      )
+    }
+    // Without a weekly reset time nothing is kept, so the login does not matter.
+    if (reading.kind === 'ok' && !reading.limits.weekly?.resetsAt) {
+      return reading.limits
+    }
     const limits =
       reading.kind === 'ok'
         ? reading.limits
-        : failure(
-            reading.failureKind === 'usage-not-reported' ? 'error' : 'unavailable',
-            reading.failureKind,
-            reading.message,
-            now(),
-            reading.apiKeyBilling
-          )
+        : failure('error', reading.failureKind, reading.message, now())
+    // Why after usage: `muse usage` rewrites the saved login, so two Muse processes must not share it.
+    const authProvenance = await runMuseCommand(
+      MUSE_ACCOUNT_ARGS,
+      MUSE_ACCOUNT_TIMEOUT_MS,
+      MUSE_ACCOUNT_INPUT
+    ).then(
+      (account) => parseMuseLoginIdentity(account.stdout),
+      () => undefined
+    )
+    if (options.signal?.aborted) {
+      return cancelled()
+    }
     return authProvenance
       ? { ...limits, usageMetadata: { ...limits.usageMetadata, authProvenance } }
       : limits
