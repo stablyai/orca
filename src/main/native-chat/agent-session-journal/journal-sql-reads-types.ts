@@ -1,3 +1,4 @@
+import type { CodexRepliesRead, readCodexReplies } from './journal-domain-codex-replies'
 import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
@@ -95,6 +96,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** The newest accepted send whose provider id or opener row is this row. */
   acceptedSendOfRow(itemId: string | null): Promise<AgentJournalSubmission | null>
   historySourceItems(clientMessageIds: readonly string[]): Promise<AgentJournalRenderItem[]>
+  codexReplies(
+    input: CodexRepliesRead,
+    signal?: AbortSignal
+  ): Promise<ReturnType<typeof readCodexReplies>>
   codexHistory(read: CodexHistoryRead, signal: AbortSignal): Promise<CodexHistoryJournalView>
   piHistory(
     lineage: ReadonlySet<string>,
