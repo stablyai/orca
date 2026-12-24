@@ -49,10 +49,6 @@ export {
   showWindowsCodexRestartRefusal,
   windowsCodexRestartRefusalText
 } from './windows-codex-restart-refusal'
-export {
-  createAccountRestartStartupLookupCache,
-  type AccountRestartStartupLookupCache
-} from './account-restart-lookup-cache'
 
 /** An in-place pane restart's startup: the pane's shell runs `command` once it is ready. */
 export type PaneAgentRestartStartup = {

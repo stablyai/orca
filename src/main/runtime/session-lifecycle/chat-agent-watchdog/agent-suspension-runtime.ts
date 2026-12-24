@@ -117,7 +117,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
    *  process and the job's own conversation: anything else may be another agent's end, and a lost hold runs it twice. */
   override observeWorkerAgentExit(paneKey: string, endedProcess?: AgentProcessIdentity): void {
     const endedSession = this.paneConversation(paneKey)
-    super.observeWorkerAgentExit(paneKey, endedProcess)
+    super.observeWorkerAgentExit(paneKey)
     const handle = this.getTerminalHandleForPaneKey(paneKey)
     const ptyId = handle ? this.resolveLeafForHandle(handle)?.ptyId : undefined
     const jobs = ptyId ? this.stoppedJobs(ptyId) : []

@@ -3,11 +3,11 @@ import {
   resolveCodexBulkRuntimeLaneKey,
   selectCodexBulkRestartPeerCount
 } from '@/components/status-bar/accounts/codex-restart-status-summary'
+import { resolveAgentAccountRestartResumeStartup } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import {
   createAccountRestartStartupLookupCache,
-  resolveAgentAccountRestartResumeStartup,
   type AccountRestartStartupLookupCache
-} from '@/lib/agent-session/accounts/agent-account-restart-startup'
+} from '@/lib/agent-session/accounts/account-restart-lookup-cache'
 import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import {
   collectHostPtyEvidence,
