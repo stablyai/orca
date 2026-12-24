@@ -1,6 +1,7 @@
 /** Answer DA1 when ConPTY startup or shell-ready gating prevents a renderer reply; bypass queued stdin. */
 import type { Terminal } from '@xterm/headless'
 import { PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES } from '../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
 
 type DeviceAttributesParser = Pick<Terminal['parser'], 'registerCsiHandler'>
 
@@ -66,4 +67,18 @@ export function installDeviceAttributesResponder(deps: {
     return true
   })
   return () => handler.dispose()
+}
+
+const conptyDa1OverrideParsers = new WeakSet<DeviceAttributesParser>()
+
+/** ConPTY 1.22+ blocks at spawn awaiting a DA1 reply; answer it, once per emulator. */
+export function installConptyPrimaryDeviceAttributesOverride(
+  parser: DeviceAttributesParser,
+  reply: (data: string) => void
+): void {
+  if (conptyDa1OverrideParsers.has(parser)) {
+    return
+  }
+  conptyDa1OverrideParsers.add(parser)
+  installDeviceAttributesResponder({ parser, response: CONPTY_DA1_RESPONSE, reply })
 }

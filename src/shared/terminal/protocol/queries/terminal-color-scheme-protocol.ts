@@ -78,12 +78,13 @@ export function scanMode2031Sequences(previousTail: string, data: string): Mode2
     tail,
     tailMayResolveToMode2031: tailCouldStillBeMode2031(tail)
   }
+  // RIS (ESC c) and DECSTR (CSI ! p) reset 2031, as xterm does, so a reset or crashed TUI stops being reported subscribed.
   // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
-  const privateModeRe = /\x1b\[\?([0-9;]+)([hl])|\x9b\?([0-9;]+)([hl])/g
+  const privateModeRe = /\x1b\[\?([0-9;]+)([hl])|\x9b\?([0-9;]+)([hl])|\x1bc|\x1b\[!p|\x9b!p/g
   let match: RegExpExecArray | null
   while ((match = privateModeRe.exec(input)) !== null) {
     const params = match[1] ?? match[3]
-    if (!hasMode2031(params)) {
+    if (params !== undefined && !hasMode2031(params)) {
       continue
     }
     if ((match[2] ?? match[4]) === 'h') {
@@ -137,7 +138,15 @@ function hasMode2031(params: string): boolean {
 
 function extractPrivateModeScanTail(input: string): string {
   const tail = terminalModeScanTail(input, MODE_2031_SCAN_TAIL_LIMIT)
-  if (!tail || tail === '\x1b' || tail === '\x1b[' || tail === '\x9b') {
+  // A split DECSTR (`CSI !` then `p`) must carry too, or its withdrawal is lost.
+  if (
+    !tail ||
+    tail === '\x1b' ||
+    tail === '\x1b[' ||
+    tail === '\x9b' ||
+    tail === '\x1b[!' ||
+    tail === '\x9b!'
+  ) {
     return tail
   }
   const paramsStart = tail.startsWith('\x1b[?') ? 3 : tail.startsWith('\x9b?') ? 2 : 0

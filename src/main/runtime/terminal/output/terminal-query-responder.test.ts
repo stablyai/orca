@@ -484,6 +484,62 @@ describe('mode 2031 subscriber leaving the foreground', () => {
     expect(facts).not.toContain('2031-retired')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
   })
+
+  it('answers reset after a retirement that lands while the model holds an unfinished escape', async () => {
+    const foreground: ForegroundStub = { current: TUI }
+    const { runtime, replies, facts } = watchedRuntime('pty-mid-escape', foreground)
+    runtime.onPtyData('pty-mid-escape', '\x1b[?2031h', Date.now())
+    await settleReads()
+
+    // The shell's prompt color arrives split right after its command mark.
+    foreground.current = SHELL
+    runtime.onPtyData('pty-mid-escape', '\x1b]133;D;137\x07\x1b[31', Date.now())
+    await settleReads()
+    expect(facts).toContain('2031-retired')
+
+    runtime.onPtyData('pty-mid-escape', `m$ ${DECRQM_2031}`, Date.now())
+    await settle(runtime, 'pty-mid-escape')
+    // A program that subscribes after the retirement is answered set again.
+    runtime.onPtyData('pty-mid-escape', `\x1b[?2031h${DECRQM_2031}`, Date.now())
+    await settle(runtime, 'pty-mid-escape')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;2$y', '\x1b[?2031;1$y'])
+  })
+
+  it('does not let a DECSET deferred on an unfinished tail re-subscribe after the retirement', async () => {
+    const foreground: ForegroundStub = { current: TUI }
+    const { runtime, facts } = watchedRuntime('pty-deferred', foreground)
+    runtime.onPtyData('pty-deferred', '\x1b[?2031h', Date.now())
+    await settleReads()
+
+    // The program's last write repeats the DECSET; the shell's split prompt color defers its decision.
+    foreground.current = SHELL
+    runtime.onPtyData('pty-deferred', '\x1b[?2031h\x1b]133;D;137\x07\x1b[', Date.now())
+    await settleReads()
+    runtime.onPtyData('pty-deferred', '31m$ ', Date.now())
+    await settleReads()
+    expect(facts.filter((kind) => kind.startsWith('2031'))).toEqual([
+      '2031-subscribe',
+      '2031-retired'
+    ])
+  })
+
+  it('still resolves a 2031 sequence split across the retirement', async () => {
+    const foreground: ForegroundStub = { current: TUI }
+    const { runtime, facts } = watchedRuntime('pty-split', foreground)
+    runtime.onPtyData('pty-split', '\x1b[?2031h', Date.now())
+    await settleReads()
+
+    foreground.current = SHELL
+    runtime.onPtyData('pty-split', '\x1b]133;D;137\x07\x1b[?20', Date.now())
+    await settleReads()
+    runtime.onPtyData('pty-split', '31h', Date.now())
+    await settleReads()
+    expect(facts.filter((kind) => kind.startsWith('2031'))).toEqual([
+      '2031-subscribe',
+      '2031-retired',
+      '2031-subscribe'
+    ])
+  })
 })
 
 describe('per-PTY OSC color SET layering', () => {

@@ -93,6 +93,9 @@ export type TerminalTitleTracker = {
   setTransientFactScanningSuppressed: (suppressed: boolean) => void
   /** Enable consumer-only bell, PR-link, and mode-2031 scans without resetting title state. */
   setTransientSideEffectScanningEnabled: (enabled: boolean) => void
+  /** The subscriber was retired: a DECSET 2031 still deferred on an unfinished tail must not resolve later.
+   *  The tail stays, so a 2031 sequence split across chunks still resolves. */
+  cancelPendingMode2031Subscribe: () => void
   /** Cancel the stale-title timer and clear accumulated tracker state. */
   dispose: () => void
 }
@@ -319,6 +322,9 @@ export function createTerminalTitleTracker(
       bellDetector = enabled && onBell ? createBellDetector() : null
       prLinkDetector = enabled && onPrLink ? createTerminalGitHubPRLinkDetector() : null
       mode2031ReplyScanState = INITIAL_MODE_2031_REPLY_SCAN_STATE
+    },
+    cancelPendingMode2031Subscribe(): void {
+      mode2031ReplyScanState = { ...mode2031ReplyScanState, pendingSubscribe: false }
     },
     dispose(): void {
       clearStaleTitleTimer()

@@ -56,18 +56,14 @@ export async function readMode2031Subscriber(
   return mode2031SubscriberFromObservation(ptyId, inspection.foregroundObservation)
 }
 
-/** DECRST 2031 for main's model, behind the bytes already queued so DECRQM answers in parse order up to here. */
+/** DECRST 2031 for main's model, behind the bytes already queued so DECRQM answers in parse order up to here.
+ *  Set directly, not written: bytes would break an escape the stream left unfinished, and a later DECSET still wins. */
 export function retireHeadlessMode2031(state: RuntimeHeadlessTerminal | undefined): void {
   if (!state) {
     return
   }
   state.writeChain = state.writeChain
-    .then(() => {
-      // Injected mid-escape it would corrupt the live parse; the model then keeps its (stale) answer.
-      if (state.emulator.partialEscapeTailAnsi === '') {
-        state.emulator.writeSync('\x1b[?2031l')
-      }
-    })
+    .then(() => state.emulator.setColorSchemeUpdatesMode(false))
     .catch(() => {})
 }
 

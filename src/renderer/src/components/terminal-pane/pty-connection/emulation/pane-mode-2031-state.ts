@@ -6,6 +6,9 @@ import {
   INITIAL_MODE_2031_REPLY_SCAN_STATE
 } from '../../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { maybePushMode2031Flip } from '../../emulation/terminal-mode-2031-replies'
+import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
+import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function bindLivePaneMode2031Observation(session: ConnectPanePtySession): void {
@@ -48,7 +51,31 @@ export function bindPaneMode2031Reset(session: ConnectPanePtySession): void {
   }
 }
 
+/** Bytes main read before it retired the subscriber can still wait in this pane's writer; a ?2031h among them would
+ *  re-arm DECRQM when parsed. Clear the answer again once they have, unless a fact has set it since. */
+function retireMode2031StatusAfterQueuedOutput(session: ConnectPanePtySession): void {
+  const terminal = session.pane.terminal
+  if (!terminal || isTerminalWritePipelineCertifiedDead(terminal)) {
+    return
+  }
+  const ptyId = session.transport.getPtyId()
+  const factsAtRetirement = session.mode2031StatusFacts
+  flushTerminalOutput(terminal)
+  // A synchronous barrier callback, so live bytes written after the retirement parse after it.
+  writeXtermParseBarrier(terminal, () => {
+    if (
+      !session.disposed &&
+      session.transport.getPtyId() === ptyId &&
+      session.mode2031StatusFacts === factsAtRetirement
+    ) {
+      session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
+    }
+  })
+}
+
 export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): void {
+  // Facts that subscribed this pane's DECRQM answer outside its parser; a deferred retirement must not undo a newer one.
+  session.mode2031StatusFacts = 0
   // Gated panes see no subscription bytes; record the fact for later theme flips without replying to subscribe (#9993).
   session.handleHiddenMode2031SubscribeFact = (): void => {
     const ptyId = session.transport.getPtyId()
@@ -64,6 +91,7 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     )
     session.deps.recordPaneMode2031Subscription?.(session.pane.id, mode)
     // This xterm never parses gated bytes, so its DECRQM answer learns the subscription from the fact.
+    session.mode2031StatusFacts += 1
     session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(true)
   }
   // Report a mode change skipped while the stream was down or another viewer held the grid (#10913).
@@ -96,6 +124,10 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     }
     session.deps.paneMode2031Ref.current.delete(session.pane.id)
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+    // Its DECSET may still wait on an unfinished tail; resolved after this it would re-subscribe the pane.
+    // The tail stays, so a 2031 sequence split across chunks still resolves.
+    session.mode2031ReplyScanState = { ...session.mode2031ReplyScanState, pendingSubscribe: false }
     session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
+    retireMode2031StatusAfterQueuedOutput(session)
   }
 }

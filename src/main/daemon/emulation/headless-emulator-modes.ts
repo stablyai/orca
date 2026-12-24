@@ -68,6 +68,14 @@ export function readColorSchemeUpdatesMode(terminal: Terminal): boolean {
   return asModeCore(terminal)?.coreService?.decPrivateModes?.colorSchemeUpdates === true
 }
 
+/** DECSET/DECRST 2031 without parsing bytes, which would break an escape the live stream left unfinished. */
+export function writeColorSchemeUpdatesMode(terminal: Terminal, subscribed: boolean): void {
+  const modes = asModeCore(terminal)?.coreService?.decPrivateModes
+  if (modes) {
+    modes.colorSchemeUpdates = subscribed
+  }
+}
+
 // xterm lacks XTMODKEYS state; retain explicit zero after disarm to correct clients that missed it.
 const modifyOtherKeysByTerminal = new WeakMap<Terminal, { level: number; armed: boolean }>()
 const protectedContentByTerminal = new WeakMap<Terminal, boolean>()

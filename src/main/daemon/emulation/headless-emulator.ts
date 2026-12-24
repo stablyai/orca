@@ -5,7 +5,6 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { loadXtermHeadless, loadXtermSerialize } from './headless-xterm-lazy'
 import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
 import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
-import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import { resizeLikeOwnPty } from './conpty-reflow-viewport'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
@@ -14,6 +13,7 @@ import {
   flushHeadlessParseBarrier,
   trackModifyOtherKeys,
   trackProtectedContent,
+  writeColorSchemeUpdatesMode,
   writeHeadlessParseBarrier
 } from './headless-emulator-modes'
 import {
@@ -30,7 +30,7 @@ import {
   installTerminalViewAttributeResponder,
   type TerminalViewAttributeResponder
 } from './terminal-view-attribute-responder'
-import { installDeviceAttributesResponder } from './startup-device-attributes-responder'
+import { installConptyPrimaryDeviceAttributesOverride } from './startup-device-attributes-responder'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
@@ -71,7 +71,6 @@ export class HeadlessEmulator {
   private disposed = false
   private pendingAsyncWrites = 0
   private onQueryReply: ((reply: string) => void) | null
-  private conptyDa1OverrideInstalled = false
   private viewAttributeResponder: TerminalViewAttributeResponder | null = null
   // Scope replies to their live chunk so replayed queries cannot reach the PTY.
   private queryReplyForwardingDepth = 0
@@ -122,15 +121,9 @@ export class HeadlessEmulator {
 
   /** ConPTY 1.22+ blocks at spawn awaiting a DA1 reply. */
   installConptyPrimaryDeviceAttributesOverride(): void {
-    if (this.conptyDa1OverrideInstalled) {
-      return
-    }
-    this.conptyDa1OverrideInstalled = true
-    installDeviceAttributesResponder({
-      parser: this.terminal.parser,
-      response: CONPTY_DA1_RESPONSE,
-      reply: (data) => this.emitQueryReply(data)
-    })
+    installConptyPrimaryDeviceAttributesOverride(this.terminal.parser, (data) =>
+      this.emitQueryReply(data)
+    )
   }
 
   /** Responder installers own disposal of handlers registered here. */
@@ -163,6 +156,11 @@ export class HeadlessEmulator {
   /** OSC 4/10/11/12 state a restore must apply; snapshots drop palette mutations. */
   get colorState(): ReturnType<TerminalViewAttributeResponder['exportColorState']> {
     return this.viewAttributeResponder?.exportColorState()
+  }
+
+  /** Mode 2031 for DECRQM, set outside the byte stream so an unfinished escape stays intact. */
+  setColorSchemeUpdatesMode(subscribed: boolean): void {
+    writeColorSchemeUpdatesMode(this.terminal, subscribed)
   }
 
   /** Restore kitty flags without allowing query replies. */
