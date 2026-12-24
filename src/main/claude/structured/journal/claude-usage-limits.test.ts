@@ -140,22 +140,51 @@ it('preserves a plain punctuated session limit line without a wrapper', () => {
   ).toEqual(expected)
 })
 
+it('reads wrapped limits followed by a slash-command hint', () => {
+  const spendHint =
+    "API Error: Request rejected (429) · You've hit your monthly spend limit · /usage-credits to raise it"
+  expect(
+    new ClaudeUsageLimits().assistant(limitAssistant(spendHint), JAN)?.failure.usageLimit
+  ).toEqual({})
+  expect(
+    new ClaudeUsageLimits().result({ ...pooledResult, result: spendHint }, JAN, true, null)?.failure
+      .usageLimit
+  ).toEqual({})
+
+  const sessionHint =
+    "API Error: Request rejected (429) · Example Gateway: You've hit your session limit · resets 1:30pm (UTC) · /upgrade for higher limits (HTTP 429, rate_limit_error)"
+  expect(
+    new ClaudeUsageLimits().assistant(limitAssistant(sessionHint), JAN)?.failure.usageLimit
+  ).toEqual(fiveHourLimit)
+  expect(
+    new ClaudeUsageLimits().result({ ...pooledResult, result: sessionHint }, JAN, true, null)
+      ?.failure.usageLimit
+  ).toEqual(fiveHourLimit)
+})
+
 it.each([
   "Proxy: You've hit your weekly limit (HTTP 503)",
   `Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
   'Example Gateway: Claude Code: Relay: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)',
   "API Error: Request rejected (429) · Proxy: You've hit your weekly limit (HTTP 503)",
   `API Error: Request rejected (429) · Proxy: ${FIVE_HOUR_LINE} (HTTP 503)`,
+  "API Error: Request rejected (429) · Example Gateway: You've hit your rate limit. (HTTP 429, rate_limit_error)",
+  "API Error: Request rejected (429) · You've hit your daily request limit.",
+  "API Error: Request rejected (429) · Gateway (HTTP 503): You've hit your weekly limit",
+  "API Error: Request rejected (429) · Overloaded, last error: You've hit your weekly limit",
   'API Error: Request rejected (429) · Example Gateway: Claude Code: overloaded',
   "API Error: Request rejected (429) · You've hit your 5-hour limit? No, this request was overloaded.",
   `API Error: Request rejected (429) · A: B: C: D: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
   "API Error: Request rejected (429) · A: B: C: You've hit your gateway: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)"
-])('rejects gateway-only text, non-429 trailers, prose, and >3 labels (%s)', (text) => {
-  expect(new ClaudeUsageLimits().assistant(limitAssistant(text), JAN)).toBeNull()
-  expect(
-    new ClaudeUsageLimits().result({ ...pooledResult, result: text }, JAN, true, null)
-  ).toBeNull()
-})
+])(
+  'rejects throttles, bad labels, gateway-only text, non-429 trailers, prose, and >3 labels (%s)',
+  (text) => {
+    expect(new ClaudeUsageLimits().assistant(limitAssistant(text), JAN)).toBeNull()
+    expect(
+      new ClaudeUsageLimits().result({ ...pooledResult, result: text }, JAN, true, null)
+    ).toBeNull()
+  }
+)
 
 it('ignores wrapped limit lines quoted by a person, tool, or typed non-quota error', () => {
   const wrapped = `API Error: Request rejected (429) · ${FIVE_HOUR_LINE}`

@@ -11,9 +11,9 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
-// Inside a CLI 429 wrapper, the remainder must read as the whole limit sentence, not prose.
+// Inside a CLI 429 wrapper, the remainder must read as a named limit sentence, not prose or throttles.
 const WRAPPED_HIT_LINE =
-  /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit(?:\.| ?· ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?\.?)?$/i
+  /^You(?:'|\u2019)ve hit your (?:(?:session|5-hour|weekly|fable|opus|sonnet|usage|(?:monthly )?spend) )?limit(?: ?· ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?)?(?: ?· ?\/[a-z][\w-]*(?: [^\n·]+)?)?\.?$/i
 const LIMIT_METERS = new Map([
   ['session', 'five_hour'],
   ['5-hour', 'five_hour'],
@@ -26,7 +26,7 @@ const LIMIT_METERS = new Map([
 // colon-delimited labels and append an HTTP 429 error trailer.
 const CLI_429_PREFIX = /^API Error: Request rejected \(429\) · */
 const GATEWAY_LABELS =
-  /^(?:[^\s:\n][^:\n]{0,63}: ){1,3}(?=You(?:'|\u2019)ve hit your |Claude AI usage limit reached\|)/i
+  /^(?:[^\s:\n(),][^:\n(),]{0,63}: ){1,3}(?=You(?:'|\u2019)ve hit your |Claude AI usage limit reached\|)/i
 const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)$/
 type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
 export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
