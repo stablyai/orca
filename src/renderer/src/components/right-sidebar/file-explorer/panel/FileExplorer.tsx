@@ -45,7 +45,6 @@ import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pan
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { EmptyFileExplorer } from './EmptyFileExplorer'
-import { translate } from '@/i18n/i18n'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
 
@@ -134,8 +133,7 @@ function FileExplorerFiles(): React.JSX.Element {
     isLocalHost
   })
   const repoName = botFolderScope.showsBotManagedFolders
-    ? (botFolderScope.managedFolderDisplayName ??
-      translate('bots.files.botFilesTitle', 'Bot files'))
+    ? botFolderScope.folderDisplayTitle
     : (activeRepo?.displayName ?? (worktreePath ? basename(worktreePath) : ''))
   const activeRepoSupportsGit =
     !botFolderScope.browsingManagedFolder && activeRepo ? isGitRepoKind(activeRepo) : false

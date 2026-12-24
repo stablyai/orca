@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import {
   acquireSharedLocalWatchRoot,
@@ -18,7 +19,7 @@ export type BotExplorerFolderScope = {
   selectedManagedFolder: string | null
   setSelectedManagedFolder: (folderPath: string | null) => void
   effectiveWorktreePath: string | null
-  managedFolderDisplayName: string | null
+  folderDisplayTitle: string
   hasExpandedInRoot: (expanded: ReadonlySet<string>) => boolean
 }
 
@@ -36,7 +37,8 @@ export function useBotExplorerFolderScope({
   readOnly: boolean
   rightSidebarOpen: boolean
 }): BotExplorerFolderScope {
-  const pendingExplorerReveal = useAppStore((s) => s.pendingExplorerReveal)
+  const t = useTranslate()
+  const pendingExplorerReveal = useAppStoreKey('pendingExplorerReveal')
   const activeBot = useBotForWorkspace(activeWorktreeId)
   const showsBotManagedFolders = activeBot !== null && isLocalHost && !readOnly
   const botManagedFolders = useMemo(
@@ -119,9 +121,9 @@ export function useBotExplorerFolderScope({
     selectedManagedFolder: activeSelectedFolder,
     setSelectedManagedFolder,
     effectiveWorktreePath,
-    managedFolderDisplayName: activeSelectedFolder
+    folderDisplayTitle: activeSelectedFolder
       ? basename(activeSelectedFolder) || activeSelectedFolder
-      : null,
+      : t('bots.files.botFilesTitle', 'Bot files'),
     hasExpandedInRoot
   }
 }

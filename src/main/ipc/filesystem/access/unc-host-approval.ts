@@ -2,11 +2,17 @@ import { extractUncShareHost, normalizeUncHostKey } from '../../../../shared/fil
 import { usesWindowsPaths } from '../../../filesystem/windows-entry-name'
 
 const sessionApprovedUncHosts = new Set<string>()
+let uncHostApprovalRevision = 0
+
+export function getUncHostApprovalRevision(): number {
+  return uncHostApprovalRevision
+}
 
 export function approveUncHostForSession(host: string): void {
   const key = normalizeUncHostKey(host)
-  if (key) {
+  if (key && !sessionApprovedUncHosts.has(key)) {
     sessionApprovedUncHosts.add(key)
+    uncHostApprovalRevision += 1
   }
 }
 
@@ -44,5 +50,8 @@ export function isApprovedUncHost(host: string, persistedHosts?: readonly string
 }
 
 export function clearApprovedUncHostsForTest(): void {
-  sessionApprovedUncHosts.clear()
+  if (sessionApprovedUncHosts.size > 0) {
+    sessionApprovedUncHosts.clear()
+    uncHostApprovalRevision += 1
+  }
 }

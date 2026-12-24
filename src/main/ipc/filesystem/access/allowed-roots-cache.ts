@@ -1,6 +1,7 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
 import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
+import { getUncHostApprovalRevision } from './unc-host-approval'
 
 const ALLOWED_ROOT_DOMAINS = new Set([
   'repos',
@@ -17,6 +18,7 @@ export type CachedAllowedRoots = {
   platform: NodeJS.Platform
   cwd: string
   wslRevision: number
+  uncApprovalRevision: number
   wslHomes: readonly (readonly [string, string])[]
   roots: readonly string[]
 }
@@ -60,7 +62,8 @@ export function readValidCachedAllowedRoots(
   settings: ReturnType<RuntimeStore['getSettings']>,
   platform: NodeJS.Platform,
   cwd: string,
-  wslRevision: number
+  wslRevision: number,
+  uncApprovalRevision: number
 ): readonly string[] | null {
   const cached = cache?.cached
   if (
@@ -71,6 +74,7 @@ export function readValidCachedAllowedRoots(
     cached.platform !== platform ||
     cached.cwd !== cwd ||
     cached.wslRevision !== wslRevision ||
+    cached.uncApprovalRevision !== uncApprovalRevision ||
     !cached.wslHomes.every(([distro, home]) => getCachedWslHome(distro) === home)
   ) {
     return null
@@ -87,6 +91,7 @@ export function storeCachedAllowedRoots(
     platform: NodeJS.Platform
     cwd: string
     wslRevision: number
+    uncApprovalRevision: number
     wslHomes: ReadonlyMap<string, string>
     roots: readonly string[]
   }
@@ -97,7 +102,8 @@ export function storeCachedAllowedRoots(
     store.getSettings() !== snapshot.settings ||
     process.platform !== snapshot.platform ||
     process.cwd() !== snapshot.cwd ||
-    getWslDiscoveryRevision() !== snapshot.wslRevision
+    getWslDiscoveryRevision() !== snapshot.wslRevision ||
+    getUncHostApprovalRevision() !== snapshot.uncApprovalRevision
   ) {
     return
   }
@@ -107,6 +113,7 @@ export function storeCachedAllowedRoots(
     platform: snapshot.platform,
     cwd: snapshot.cwd,
     wslRevision: snapshot.wslRevision,
+    uncApprovalRevision: snapshot.uncApprovalRevision,
     wslHomes: Array.from(snapshot.wslHomes.entries()),
     roots: snapshot.roots
   }

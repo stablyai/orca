@@ -31,7 +31,7 @@ import { getLocalTaskFolderRoots } from './local-task-folder-roots'
 import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path-text'
 import { isWindowsReservedDeviceName } from '../../../filesystem/windows-entry-name'
 import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
-import { isApprovedUncHost } from './unc-host-approval'
+import { getUncHostApprovalRevision, isApprovedUncHost } from './unc-host-approval'
 
 type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
   Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
@@ -171,7 +171,15 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
   const platform = process.platform
   const cwd = process.cwd()
   const wslRevision = getWslDiscoveryRevision()
-  const cachedRoots = readValidCachedAllowedRoots(cache, settings, platform, cwd, wslRevision)
+  const uncApprovalRevision = getUncHostApprovalRevision()
+  const cachedRoots = readValidCachedAllowedRoots(
+    cache,
+    settings,
+    platform,
+    cwd,
+    wslRevision,
+    uncApprovalRevision
+  )
   if (cachedRoots) {
     return cachedRoots
   }
@@ -264,6 +272,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
       platform,
       cwd,
       wslRevision,
+      uncApprovalRevision,
       wslHomes: mirroredWslHomes,
       roots: frozenRoots
     })
