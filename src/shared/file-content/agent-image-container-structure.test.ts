@@ -54,7 +54,8 @@ describe('agent image container structure', () => {
     const compression = words([259, 2], [3, 2], [1, 4], [5 << 16, 4])
     expect(tiffFirstPage(view(tiff(compression, 0)))).toEqual({
       compression: 5,
-      severalPages: false
+      severalPages: false,
+      nextOffset: 22
     })
     expect(tiffFirstPage(view(tiff(compression, 26)))?.severalPages).toBe(true)
     // 100 million LONG strip offsets stored at offset 8: far past the end of a 26-byte file.
