@@ -82,6 +82,19 @@ export function installPtySnapshotIpcHandlers(deps: {
     }
   )
 
+  ipcMain.handle(
+    'pty:getPlaceholderImages',
+    (_event, args: { id?: unknown; imageIds?: unknown }): string[] => {
+      if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
+        return []
+      }
+      return runtime.readPlaceholderImageCommands(
+        args.id,
+        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId)))
+      )
+    }
+  )
+
   // Restore title only; replay must not repeat historical attention effects.
   ipcMain.handle('pty:sideEffectSnapshot', (_event, args: { id: string }) => {
     if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
