@@ -206,7 +206,11 @@ export default function HostChatSettingsScreen({
       if (!previous) {
         return
       }
-      const pending = { key, value: value as unknown, hostValue: previous[key] as unknown }
+      const pending: NonNullable<typeof inFlight.current> = {
+        key,
+        value,
+        hostValue: previous[key]
+      }
       inFlight.current = pending
       showSettings({ ...previous, [key]: value })
       try {

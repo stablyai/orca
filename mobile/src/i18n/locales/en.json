@@ -313,7 +313,8 @@
       "value": "Value",
       "variableNamePlaceholder": "Variable name",
       "variableNameTitle": "Environment variable name",
-      "variableValueTitle": "Value for {{name}}"
+      "variableValueTitle": "Value for {{name}}",
+      "readFailed": "Couldn’t load this computer’s agent settings."
     },
     "hostAgentBehavior": {
       "codexHistoryFooter": "Lets each Codex account, and your own ~/.codex, resume conversations started on the others. Turn off to keep every account's history separate. Turning it off removes nothing already shared.",
