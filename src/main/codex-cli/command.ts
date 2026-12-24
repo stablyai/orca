@@ -126,23 +126,46 @@ export async function resolveCodexCommandForDelete(): Promise<string> {
   return orUseManagedCopy('codex', resolved ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/codex`)
 }
 
+function* findPosixCommand(name: string, dirs: string[]): CliFsReads<string | null> {
+  // execvp keeps whitespace and walks symlinks before "..". A normalized path can run a different CLI.
+  for (const dir of dirs) {
+    if (!dir) {
+      continue
+    }
+    const path = `${dir}/${name}`
+    if (yield { kind: 'runnable', platform: process.platform, path }) {
+      return dir.split('/').includes('..') ? path : resolve(path)
+    }
+  }
+  return null
+}
+
+function* findOpenCodeCommand(name: string): CliFsReads<string | null> {
+  if (process.platform === 'win32') {
+    const hit = yield* findCliCommand(name, withDefaultWindowsDiscoveryPath({}))
+    return hit && resolve(hit)
+  }
+  // Keep padded absolute installs in discovery order, but prefer the literal folder.
+  const dirs = (process.env.PATH ?? process.env.Path ?? '').split(':').flatMap((dir) => {
+    const trimmed = dir.trim()
+    return dir !== trimmed && isAbsolute(trimmed) ? [dir, trimmed] : [dir]
+  })
+  return (yield* findPosixCommand(name, dirs)) ?? (yield* findCliCommand(name, { pathEnv: '' }))
+}
+
 /** Async guest-native OpenCode 2 CLI lookup; prefers `opencode2` when installed alongside v1 `opencode`. */
 export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
-  const lookupOptions = withDefaultWindowsDiscoveryPath({})
   const allowed = mounts.length
     ? (path: string) => !isUnderWindowsDriveMount(resolve(path), mounts)
     : undefined
-  // A hit in "." can look exactly like the bare command returned on a miss.
-  const lookup = (name: string) =>
-    runCliFsReadsAsync(findCliCommand(name, lookupOptions), {}, allowed)
+  const lookup = (name: string) => runCliFsReadsAsync(findOpenCodeCommand(name), {}, allowed)
   const opencode2 = await lookup('opencode2')
   if (opencode2) {
-    return resolve(opencode2)
+    return opencode2
   }
-  const found = await lookup('opencode')
-  if (found) {
-    const opencode = resolve(found)
+  const opencode = await lookup('opencode')
+  if (opencode) {
     // A 1.x `opencode` cannot delete 2.x sessions, so Orca's copy is used then.
     const useManagedCopy =
       installedManagedAgentCommand('opencode2') !== null &&
@@ -156,24 +179,15 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   if (managed || !allowed) {
     return managed ?? 'opencode'
   }
-  return (
-    (await runCliFsReadsAsync(guestOpenCodeFallback(), {}, allowed)) ??
-    `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
-  )
-}
-
-// execvp preserves empty entries, whitespace and symlink/.. traversal that trim and join can lose.
-function* guestOpenCodeFallback(): CliFsReads<string | null> {
-  for (const dir of process.env.PATH?.split(':') ?? []) {
-    if (dir && dir.trim() === dir && !dir.split('/').includes('..')) {
-      continue
-    }
-    const path = `${dir || '.'}/opencode`
-    if (yield { kind: 'runnable', platform: process.platform, path }) {
-      return path
+  // Empty entries search "." only on the last-resort PATH lookup, after the managed copy.
+  const fallback = process.env.PATH === undefined ? ['/bin', '/usr/bin'] : ['.']
+  if (process.env.PATH === undefined || process.env.PATH.split(':').includes('')) {
+    const hit = await runCliFsReadsAsync(findPosixCommand('opencode', fallback), {}, allowed)
+    if (hit) {
+      return hit
     }
   }
-  return null
+  return `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
