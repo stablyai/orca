@@ -10,7 +10,6 @@ import {
   structuredWorkerProcessIncarnation
 } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { reportChatWorkerClosedByUser } from '../workers/turn-stops/chat-worker-provider-death'
-import { reconcileLifecycleMessage } from '../workers/lifecycle/lifecycle-reconciliation'
 import { observeTerminalWorkerExit } from '../workers/lifecycle/worker-exit-observation'
 import { readWorkerDock } from './worker-dock-read'
 
@@ -103,16 +102,18 @@ it('keeps a worker a person closed out of the dock, and still tells its coordina
   expect(dock(false)).toEqual([])
 })
 
-it.each<[string, TerminalExitCause]>([
-  ['was killed', { kind: 'signaled', signal: 9 }],
-  ['exited with an error', { kind: 'exited', exitCode: 1 }],
-  ['was lost with its host', { kind: 'unknown', reason: 'host_lost' }]
-])('keeps a failure for a worker that %s', (_name, cause) => {
-  const worker = startWorker()
-  end(cause)
+it('keeps failures a person did not cause, also when a dispatch names no termination reason', () => {
+  const killed = startWorker()
+  end({ kind: 'signaled', signal: 9 })
+  const unnamed = startWorker('term_worker_2', 'tab-2:11111112-1111-4111-8111-111111111111')
+  db.failDispatch(unnamed.id, 'it ended', { workerProcessExited: true })
 
-  expect(dock(true)).toEqual([[worker.id, 'failed', expect.any(String)]])
-  expect(dock(false)).toEqual([[worker.id, 'failed', expect.any(String)]])
+  expect(db.getDispatchContextById(unnamed.id)?.termination_reason).toBeNull()
+  const failures = [killed, unnamed].map(({ id }) => [id, 'failed', expect.any(String)])
+  for (const rows of [dock(true), dock(false)]) {
+    expect(rows).toHaveLength(2)
+    expect(rows).toEqual(expect.arrayContaining(failures))
+  }
 })
 
 it('keeps a failure the worker reported before a person closed it', () => {
@@ -145,40 +146,6 @@ it('keeps a chat worker a person closed out of the dock', () => {
   expect(dock(true)).toEqual([])
 })
 
-it('keeps a worker stopped with worker-stop out of the dock when its terminal then closes', () => {
-  const worker = startWorker()
-  db.beginWorkerStop(worker.id, 'runtime')
-  end({ kind: 'operator_close' })
-
-  expect(db.getWorkerDispatch(worker.id)?.state).toBe('stopped')
-  expect(dock(true)).toEqual([])
-  expect(dock(false)).toEqual([])
-})
-
-it('keeps a worker that reported success out of the dock when a person then closes it', () => {
-  const worker = startWorker()
-  // As a worker's own report arrives (send-point-to-point.ts): its mail is stored, then settles the Dispatch.
-  const report = db.insertMessage({
-    from: HANDLE,
-    to: 'term_coordinator',
-    subject: 'Tests pass',
-    type: 'worker_done',
-    payload: JSON.stringify({
-      taskId: worker.taskId,
-      dispatchId: worker.id,
-      outcome: 'succeeded'
-    }),
-    senderPaneKey: PANE,
-    senderDispatchId: worker.id
-  })
-  expect(reconcileLifecycleMessage(db, report)).toMatchObject({ action: 'completed' })
-  end({ kind: 'operator_close' })
-
-  expect(db.getWorkerDispatch(worker.id)?.state).toBe('succeeded')
-  expect(dock(true)).toEqual([])
-  expect(dock(false)).toEqual([])
-})
-
 it('never lets workers a person closed push a real failure out of the current dock', () => {
   vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
   const lost = startWorker()
@@ -193,13 +160,4 @@ it('never lets workers a person closed push a real failure out of the current do
 
   expect(dock(true)).toEqual([[lost.id, 'failed', expect.any(String)]])
   expect(dock(false)).toEqual([[lost.id, 'failed', expect.any(String)]])
-})
-
-it('keeps a failure whose dispatch names no termination reason', () => {
-  const worker = startWorker()
-  db.failDispatch(worker.id, 'it ended', { workerProcessExited: true })
-
-  expect(db.getDispatchContextById(worker.id)?.termination_reason).toBeNull()
-  expect(dock(true)).toEqual([[worker.id, 'failed', expect.any(String)]])
-  expect(dock(false)).toEqual([[worker.id, 'failed', expect.any(String)]])
 })

@@ -5,7 +5,7 @@ import {
   TERMINAL_HANDLE,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
-export const SESSION_ID = 'claude-session-1'
+const SESSION_ID = 'claude-session-1'
 
 export function seedReadyWorker(
   db: OrchestrationDb,

@@ -1,6 +1,6 @@
 import {
   isDeliberateTerminalExit,
-  resolveUnreportedExitCause,
+  resolveProcessExitCause,
   type TerminalExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS } from '../../../ipc/pty/delivery/visibility-state'
@@ -13,7 +13,7 @@ export function isReplacedIntentionalStop(stops: readonly TerminalIntentionalSto
 }
 
 /** Why a worker's process ended, for its Dispatch: a stop Orca made to replace the terminal is no
- *  close someone asked for, so it reads as what the host saw. */
+ *  close someone asked for, so it reads as what the host saw, or as the end its exit code proves. */
 export function workerExitCause(
   stops: readonly TerminalIntentionalStopKind[],
   cause: TerminalExitCause,
@@ -23,7 +23,7 @@ export function workerExitCause(
   if (!isDeliberateTerminalExit(cause) || !isReplacedIntentionalStop(stops)) {
     return cause
   }
-  return isDeliberateTerminalExit(observed) ? resolveUnreportedExitCause(exitCode) : observed
+  return isDeliberateTerminalExit(observed) ? resolveProcessExitCause({ exitCode }) : observed
 }
 
 type IntentionalStopOwners = { inFlight: number; stopped: boolean }
