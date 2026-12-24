@@ -31931,6 +31931,7 @@
       "sortSmartDescription": "Bots, die dich brauchen, dann die zuletzt aktiven.",
       "manualSortSwitchDescription": "Bei „Manuell“ bleiben Bots dort, wo du sie ablegst.",
       "hidePaused": "Pausierte Bots ausblenden",
+      "workerDisplay": "Worker-Anzeige",
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
       "hideShared": "Geteilte Agenten ausblenden",
