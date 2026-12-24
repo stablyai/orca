@@ -101,7 +101,7 @@ export type StructuredAgentLaunchBasis = Pick<
   commandSettings(): StructuredAgentCommandSettings
   /** Re-read before handing a prepared launch to a child process. */
   currentCommandSettings?: StructuredAgentLaunchSources['resolveCommandSettings']
-  /** After a missing program, refresh both environment reads together; absent means no retry. */
+  /** A retry refreshes the base and agent environments, plus the overlay for DSH's live settings. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** The permission mode the host decided this start runs with; absent asks. */
   permissionMode?: AgentChatPermissionChoice
@@ -170,7 +170,6 @@ async function composedPart<L>(
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
-  const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !relayFront.takeProviderRelayFrontRefused(record.sessionId)
@@ -178,6 +177,7 @@ async function composedPart<L>(
     !read && relayFront.pinProviderRelayFront({ chatKey: record.sessionId, spawnToken }, front)
   const readEnvironments = () => ({
     base: once(sources.resolveBaseEnvironment),
+    launch: once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {}),
     agent: once(() => sources.resolveAgentEnvironment(definition.agent))
   })
   let environments = readEnvironments()
@@ -191,7 +191,7 @@ async function composedPart<L>(
     ...(input.targetAccount ? { targetAccount: input.targetAccount } : {}),
     launchDirectory,
     baseEnvironment: () => environments.base(),
-    launchEnv,
+    launchEnv: definition.agent === 'dsh' ? () => environments.launch() : environments.launch,
     sessionEnv: sources.resolveSessionEnv,
     environment: () => environments.agent(),
     // A read-only session gets no visuals folder, which is a place it could write.
@@ -257,7 +257,7 @@ async function composedPart<L>(
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
     inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
     cwd: await basis.launchDirectory(),
-    explicitLaunchEnv: launchEnv()
+    explicitLaunchEnv: basis.launchEnv()
   }
 }
 

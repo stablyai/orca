@@ -5,6 +5,7 @@ import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { type Cleanups, listen } from '../network/node-env-proxy-fetch.test-fixture'
 import type { SettingsAppliedListener } from '../persistence/loading-store/profile-preferences/settings-applied-listeners'
 import * as loginShell from '../startup/shell-environment/login-shell-environment'
+import * as shellCache from '../startup/shell-environment/login-shell-environment-cache'
 import { checkDshGateway } from './check-dsh-gateway'
 
 const cleanups: Cleanups = []
@@ -78,6 +79,28 @@ it('revokes a pending confirmation even when the same gateway is re-enabled', as
   expect(listeners.size).toBe(0)
   expect((await check(first?.configKey))?.status).toBe('connected')
   expect(received).toEqual(['Bearer gateway-test-only'])
+})
+
+it('requires fresh approval if the shell key rotates during HTTP confirmation', async () => {
+  const { check, settings, received } = await gatewayFixture()
+  settings.agentDefaultEnv = {}
+  settings.nativeChatInheritShellEnvironment = true
+  let key = 'shell-test-a'
+  vi.spyOn(loginShell, 'resolveLoginShellEnvironment').mockImplementation(async () => ({
+    ORCA_DSH_GATEWAY_API_KEY: key
+  }))
+  vi.spyOn(shellCache, 'cachedLoginShellVariable').mockImplementation(() => key)
+
+  const first = await check()
+  expect(first?.status).toBe('manual')
+  const stale = await check(first?.configKey, async () => {
+    key = 'shell-test-b'
+    return true
+  })
+  expect(received).toEqual([])
+  expect(stale?.status).toBe('manual')
+  expect((await check(first?.configKey))?.status).toBe('connected')
+  expect(received).toEqual(['Bearer shell-test-b'])
 })
 
 it('revokes shell key access during a pending check and honors an empty override', async () => {

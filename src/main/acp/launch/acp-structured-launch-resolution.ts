@@ -85,10 +85,7 @@ async function readAcpLaunchInvocation(
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
-  const isSettingsCurrent =
-    deps.resolveCommandSettings && commandSettings
-      ? acpLaunchSettingsCheck(baseSpec.agent, commandSettings, deps.resolveCommandSettings)
-      : undefined
+  const isSettingsCurrent = acpLaunchSettingsCheck(baseSpec.agent, env, commandSettings, deps)
   const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }

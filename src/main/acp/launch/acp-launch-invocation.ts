@@ -7,8 +7,12 @@ import type {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { DSH_GATEWAY_KEY_ENV, dshGatewayInheritsShellKey } from '#shared/settings/dsh-local-gateway'
-import { cachedLoginShellVariable } from '../../startup/shell-environment/login-shell-environment-cache'
+import {
+  DSH_GATEWAY_KEY_ENV,
+  dshGatewayInheritsShellKey,
+  readDshGatewayKey
+} from '#shared/settings/dsh-local-gateway'
+import { currentDshGatewayKey } from '../../dsh/dsh-gateway-key'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
 import {
@@ -151,7 +155,8 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
 }
 
 function acpLaunchSettingsKey(agent: string, settings: AcpLaunchSettings): string {
-  const cmd = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
+  // The DSH command override launches the terminal UI only.
+  const cmd = agent === 'dsh' ? '' : (settings.agentCmdOverrides?.[agent]?.trim() ?? '')
   const agentEnv = settings.agentDefaultEnv?.[agent] ?? {}
   const env = Object.entries(agentEnv).sort(([a], [b]) => a.localeCompare(b))
   const gateway = agent === 'dsh' ? settings.dshLocalGateway : undefined
@@ -162,31 +167,26 @@ function acpLaunchSettingsKey(agent: string, settings: AcpLaunchSettings): strin
   return JSON.stringify([cmd, env, gateway, inheritsKey])
 }
 
-function inheritedGatewayKey(settings: AcpLaunchSettings): string | undefined {
-  if (
-    !settings.dshLocalGateway?.enabled ||
-    readEnvironmentVariable(settings.agentDefaultEnv?.dsh ?? {}, DSH_GATEWAY_KEY_ENV) !== undefined
-  ) {
-    return undefined
-  }
-  const shellKey = dshGatewayInheritsShellKey(settings, process.platform)
-    ? cachedLoginShellVariable(DSH_GATEWAY_KEY_ENV)
-    : undefined
-  return shellKey ?? readEnvironmentVariable(process.env, DSH_GATEWAY_KEY_ENV)
-}
-
 export function acpLaunchSettingsCheck(
   agent: string,
-  settings: AcpLaunchSettings,
-  read: () => AcpLaunchSettings
-): () => boolean {
+  env: Readonly<Record<string, string>>,
+  settings: AcpLaunchSettings | undefined,
+  {
+    resolveCommandSettings: read,
+    inheritedEnv = process.env
+  }: Pick<AcpLaunchInvocationDeps, 'resolveCommandSettings' | 'inheritedEnv'>
+): (() => boolean) | undefined {
+  if (!settings || !read) {
+    return undefined
+  }
   const settingsKey = acpLaunchSettingsKey(agent, settings)
-  const gatewayKey = agent === 'dsh' ? inheritedGatewayKey(settings) : undefined
+  const useGateway = agent === 'dsh' && settings.dshLocalGateway?.enabled
+  const preparedKey = useGateway ? readDshGatewayKey(env, inheritedEnv) : undefined
   return () => {
     const latest = read()
     return (
       acpLaunchSettingsKey(agent, latest) === settingsKey &&
-      (agent !== 'dsh' || inheritedGatewayKey(latest) === gatewayKey)
+      (!useGateway || currentDshGatewayKey(latest, inheritedEnv) === preparedKey)
     )
   }
 }

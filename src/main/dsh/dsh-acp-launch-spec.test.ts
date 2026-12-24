@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as shellCache from '../startup/shell-environment/login-shell-environment-cache'
 import type { DshLocalGateway } from '#shared/settings/dsh-local-gateway'
 import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
@@ -35,6 +36,7 @@ import { DSH_LAUNCH_SPEC, scrubDshAcpEnvironment } from './dsh-acp-launch-spec'
 
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   folders.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 })
 
@@ -124,6 +126,37 @@ describe('DSH ACP environment isolation (#58846)', () => {
 })
 
 describe('DSH local gateway', () => {
+  it('drops a key cleared while retrying a missing DSH command', async () => {
+    const root = tempDir('dsh-retry-')
+    let refreshed = false
+    const input: Parameters<typeof resolveDshLaunch>[0] = {
+      root,
+      sessionId: 'retry',
+      inheritedEnv: {},
+      baseEnv: { PATH: root },
+      launchEnv: { ORCA_DSH_GATEWAY_API_KEY: 'before-refresh' },
+      gateway: {
+        enabled: true,
+        baseUrl: 'http://127.0.0.1:8080/v1',
+        api: 'openai-completions',
+        model: 'test'
+      },
+      resolveCommand: () => (refreshed ? join(root, 'dsh') : 'dsh'),
+      refreshAfterMissingProgram: async () => {
+        input.launchEnv = { ORCA_DSH_GATEWAY_API_KEY: '' }
+        refreshed = true
+      }
+    }
+    const launch = await resolveDshLaunch(input)
+    try {
+      expect(refreshed).toBe(true)
+      expect(resolveProviderChildEnv(launch, {}).ORCA_DSH_GATEWAY_API_KEY).toBe('local')
+      expect(() => assertAcpLaunchAllowed(launch)).not.toThrow()
+    } finally {
+      await launch.release?.()
+    }
+  })
+
   it('refuses a prepared launch after the gateway or its credentials change', async () => {
     const gateway: DshLocalGateway = {
       enabled: true,
@@ -153,7 +186,26 @@ describe('DSH local gateway', () => {
     }
   })
 
+  it('rejects a child prepared from a shell snapshot that was replaced during resolution', async () => {
+    vi.spyOn(shellCache, 'cachedLoginShellVariable').mockReturnValue('replacement-test')
+    await expect(
+      resolveDshLaunch({
+        root: tempDir('dsh-replaced-'),
+        sessionId: 'replaced',
+        inheritedEnv: {},
+        baseEnv: { ORCA_DSH_GATEWAY_API_KEY: 'retired-test' },
+        gateway: {
+          enabled: true,
+          baseUrl: 'http://localhost:8080/v1',
+          api: 'openai-responses',
+          model: 'test'
+        }
+      })
+    ).rejects.toThrow('DeepSeek Harness settings changed')
+  })
+
   it('refuses a pending launch when inheritance of its shell key is revoked', async () => {
+    vi.spyOn(shellCache, 'cachedLoginShellVariable').mockReturnValue('shell-test')
     const input = {
       root: tempDir('dsh-shell-'),
       sessionId: 'inherited',
@@ -223,6 +275,7 @@ describe('DSH local gateway', () => {
   })
 
   it('uses the same additive route for new chats and discovery without writing either key', async () => {
+    vi.spyOn(shellCache, 'cachedLoginShellVariable').mockReturnValue('gateway-test-only')
     const root = tempDir('dsh-local-')
     const gateway: DshLocalGateway = {
       enabled: true,
@@ -544,6 +597,8 @@ async function openSavedDshSession(
 
 function resolveDshLaunch(input: {
   root: string
+  resolveCommand?: () => string
+  refreshAfterMissingProgram?: () => Promise<void>
   gateway?: DshLocalGateway
   nativeChatInheritShellEnvironment?: boolean
   inheritedEnv: NodeJS.ProcessEnv
@@ -560,7 +615,6 @@ function resolveDshLaunch(input: {
     sessionId,
     permissionMode = 'ask',
     baseEnv,
-    launchEnv,
     sessionEnv,
     readOnly
   } = input
@@ -614,7 +668,8 @@ function resolveDshLaunch(input: {
         ...baseEnv
       }),
       resolveAgentEnvironment: async () => ({}),
-      resolveAgentLaunchEnv: () => launchEnv ?? {},
+      resolveAgentLaunchEnv: () => input.launchEnv ?? {},
+      refreshAfterMissingProgram: input.refreshAfterMissingProgram,
       resolveCommandSettings: () => ({
         dshLocalGateway: input.gateway,
         agentDefaultEnv: { dsh: input.launchEnv ?? {} },
@@ -625,7 +680,7 @@ function resolveDshLaunch(input: {
     },
     acpStructuredLaunchPart(DSH_LAUNCH_SPEC, {
       savedSession: { hasProviderTurn: async () => false },
-      resolveCommand: () => '/usr/local/bin/dsh',
+      resolveCommand: input.resolveCommand ?? (() => '/usr/local/bin/dsh'),
       resolveLaunchArgs: () => [],
       probeVersion: async () => ({ version: '0.2.2' }),
       inheritedEnv,

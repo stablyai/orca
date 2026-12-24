@@ -12,8 +12,8 @@ import {
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { directFetchWithOsTrust } from '../network/node-system-ca'
 import type { Store } from '../persistence/loading-store/store'
-import { structuredAgentSettingsEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { resolveLoginShellEnvironment } from '../startup/shell-environment/login-shell-environment'
+import { currentDshGatewayKey, gatewayKeyOverride } from './dsh-gateway-key'
 
 export type DshGatewayStore = Pick<Store, 'getSettings' | 'onSettingsApplied'>
 
@@ -22,9 +22,7 @@ type ManualGatewayCheck = {
   confirm: (gateway: DshLocalGateway, signal: AbortSignal) => Promise<boolean>
 }
 
-function gatewayKeyOverride(settings: GlobalSettings): string | undefined {
-  return readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
-}
+const GATEWAY_KEY_CHANGED = new Error('DeepSeek gateway key changed before sending')
 
 export async function checkDshGateway(
   store: DshGatewayStore,
@@ -119,6 +117,9 @@ async function probeGateway(
         if (!pending.isCurrent()) {
           throw new Error('DeepSeek gateway settings changed before sending')
         }
+        if (currentDshGatewayKey(settings, process.env) !== key) {
+          throw GATEWAY_KEY_CHANGED
+        }
       }
     )
     if (!response.ok) {
@@ -134,6 +135,9 @@ async function probeGateway(
     }
     return result.data.some((entry) => entry?.id === gateway.model) ? 'connected' : 'model-missing'
   } catch (error) {
+    if (error === GATEWAY_KEY_CHANGED) {
+      return gateway.baseUrl.startsWith('http:') ? 'manual' : 'unverified'
+    }
     return error instanceof SyntaxError ? 'unverified' : 'unreachable'
   }
 }
