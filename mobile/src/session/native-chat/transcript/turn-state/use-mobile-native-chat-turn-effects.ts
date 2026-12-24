@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { mobileNativeChatEarlierSetupRows } from '../bot-cards/mobile-native-chat-setup-run'
 import { mobileNativeChatTurnEffects } from '../projection/mobile-native-chat-turn-effects'
 import { mobileNativeChatSettledReplyActions } from './mobile-native-chat-reply-actions'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
@@ -59,9 +60,13 @@ export function useMobileNativeChatTurnEffects(
       ),
     [rows, turnKeys, replyActionIndices, undrawn, quietIds, receipts]
   )
+  const earlierSetupRows = useMemo(() => mobileNativeChatEarlierSetupRows(rows), [rows])
   const undrawnRows = useMemo(
-    () => (effects.hidden.size > 0 ? new Set([...undrawn, ...effects.hidden]) : undrawn),
-    [undrawn, effects]
+    () =>
+      effects.hidden.size + earlierSetupRows.size > 0
+        ? new Set([...undrawn, ...effects.hidden, ...earlierSetupRows])
+        : undrawn,
+    [undrawn, effects, earlierSetupRows]
   )
   const othersInReply = useMemo(
     () =>

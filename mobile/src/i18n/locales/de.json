@@ -1247,64 +1247,29 @@
         "openMemory": "Gedächtnis öffnen"
       },
       "google": {
-        "ended": "Diese Google-Einrichtung wurde beendet.",
         "receipt": {
-          "change": "Ändern",
-          "dismissed": "✓ Verworfen",
-          "imported": "✓ Du hast die Datei deines Teams hinzugefügt",
-          "chose": "✓ Gewählt: {{what}}",
-          "signedInAs": "✓ Angemeldet als {{email}}",
-          "signedIn": "✓ Angemeldet",
-          "done": "✓ Erledigt",
-          "takeOver": "✓ {{bot}} übernimmt ab hier",
-          "stopped": "Einrichtung gestoppt"
+          "change": "Ändern"
         },
-        "heading": "Google verbinden",
         "path": {
           "title": "Wie sollen wir es einrichten?",
-          "why": "Du erstellst deine eigene Google-App, damit deine Anmeldung auf deinem Computer bleibt.",
           "doIt": "Für mich erledigen",
           "guideHere": "Mich hier anleiten",
           "guideBrowser": "Mich im Browser anleiten",
-          "doItNote": "{{bot}} klickt sich durch",
-          "guideHereNote": "Du klickst, in Orca",
-          "guideBrowserNote": "Du klickst, in deinem Browser"
+          "doItNote": "{{bot}} klickt sich durch"
         },
-        "notNow": "Nicht jetzt",
         "progress": {
           "heading": "Google wird eingerichtet",
-          "done": "Erledigt",
-          "waiting": "Wartet auf dich",
-          "working": "In Arbeit",
-          "stopped": "Gestoppt",
-          "doneCount": "{{count}} Schritte erledigt",
-          "more": "+ {{count}} weitere Schritte"
-        },
-        "account": {
-          "title": "Welches Google-Konto soll ich verwenden?",
-          "personal": "Privates Konto",
-          "work": "Arbeitskonto",
-          "note": "Jede Google-Cloud-Seite öffnet sich mit dem Konto, das du auswählst."
-        },
-        "services": {
-          "title": "Welche Google-Dienste soll ich verwenden?",
-          "note": "Mit jedem davon kann ich Personen anhand ihres Namens finden. Du kannst später weitere hinzufügen."
+          "waiting": "Wartet auf dich"
         },
         "continue": "Fortfahren",
         "connect": {
-          "titleAccount": "Anmelden, um {{email}} zu verbinden",
-          "title": "Anmelden, um zu verbinden",
-          "onComputer": "Melde dich in Orca auf deinem Computer bei Google an.",
           "signIn": "Bei Google anmelden"
         },
-        "movedDown": "Weiter unten fortgesetzt.",
         "connected": {
-          "heading": "Google verbunden",
-          "canUse": "{{bot}} kann {{services}} verwenden."
+          "heading": "Google verbunden"
         },
         "copied": "Kopiert. Sende es an deinen Google-Administrator.",
         "action": {
-          "onComputer": "Für „{{action}}“ nutze Orca auf deinem Computer.",
           "makeNewKey": "Neuen Schlüssel erstellen",
           "importKey": "Schlüsseldatei importieren",
           "allow": "{{services}} erlauben",
@@ -1321,9 +1286,6 @@
         "otherAccount": "Konto wechseln",
         "letMe": "Das mache ich selbst",
         "step": {
-          "headingCount": "Du bist dran · {{n}} von {{total}}",
-          "watching": "Beobachtet die Seite",
-          "onComputer": "Erledige das in Google Cloud auf deinem Computer.",
           "account": "Bei Google anmelden",
           "project": "Projekt erstellen",
           "apis": "{{services}} aktivieren",
@@ -1334,14 +1296,10 @@
           "connect": "Verbinden und prüfen"
         },
         "done": "Fertig",
-        "takeOver": "Ab hier übernehmen",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Kalender",
-          "files": "Drive, Docs und Tabellen",
-          "gmailDescription": "E-Mails suchen und lesen, Entwürfe schreiben, senden, wenn du es sagst",
-          "calendarDescription": "Termine ansehen, erstellen und verschieben",
-          "filesDescription": "Dateien finden, lesen und bearbeiten"
+          "files": "Drive, Docs und Tabellen"
         },
         "notes": {
           "project": {
@@ -1351,15 +1309,6 @@
           "apis": {
             "project": "Prüfe, ob oben das Projekt ausgewählt ist, das du gerade erstellt hast.",
             "enable": "Klicke auf <b>Weiter</b> und dann auf <b>Aktivieren</b>."
-          },
-          "branding": {
-            "start": "Klicke auf <b>Jetzt starten</b>.",
-            "name": "App-Name <b>Orca</b> und deine E-Mail-Adresse als Support-E-Mail.",
-            "external": "Zielgruppe: <b>Extern</b>.",
-            "internal": "Zielgruppe: <b>Intern</b>.",
-            "either": "Zielgruppe: <b>Extern</b> für ein Gmail-Konto, <b>Intern</b> für ein Arbeitskonto.",
-            "contact": "Deine E-Mail-Adresse als Kontakt-E-Mail.",
-            "agree": "Setze ein Häkchen bei <b>Ich akzeptiere die Richtlinie zu Nutzerdaten für Google API-Dienste</b> und klicke dann auf <b>Erstellen</b>."
           },
           "links": {
             "domain": "Füge unter <b>App-Domain</b> die Links zur Startseite und zur Datenschutzerklärung ein.",
@@ -1379,7 +1328,6 @@
         "blocker": {
           "stoppedWhy": "Einrichtung gestoppt: {{reason}}",
           "stopped": "Einrichtung gestoppt.",
-          "paused": "Die Einrichtung wurde bei „{{step}}“ pausiert. Alles Bisherige ist gespeichert.",
           "yourTurn": "Du bist dran: {{step}}.",
           "noKey": "Orca braucht zuerst den Schlüssel der App.",
           "keyGone": "Der Schlüssel dieser App funktioniert nicht mehr: Er wurde in Google Cloud entfernt.",
@@ -1391,7 +1339,6 @@
           "adminBlocked": "Der Google-Administrator deines Unternehmens hat {{services}} blockiert.",
           "checkFailed": "Orca konnte {{services}} nicht prüfen."
         },
-        "ownerStep": "Schritt {{step}} von 3",
         "adminRequest": "Bitte markiere diese Google-App in der Admin-Konsole als „Vertrauenswürdig“ (Sicherheit › API-Steuerung › Zugriff von Drittanbieter-Apps verwalten): {{clientId}}"
       },
       "importDone": {
@@ -2373,6 +2320,8 @@
         "sentAsGoal": "Als Ziel gesendet"
       },
       "connectorAsker": {
+        "captionPlace": "über {{place}}",
+        "caption": "{{name}} über {{place}}",
         "directMessage": "{{source}}-DM",
         "groupMessage": "{{source}}-Gruppen-DM",
         "you": "Du",
@@ -2386,6 +2335,10 @@
         "via": "{{name}} über {{bot}}"
       },
       "slackMirror": {
+        "copyText": "Text kopieren",
+        "reasonEmpty": "Es gab nichts zu posten.",
+        "reasonTooLong": "Die Nachricht ist zu lang für Slack.",
+        "reasonFile": "Eine Datei ist zu groß für Slack.",
         "switch": "Diesen Chat in Slack posten",
         "delete": "Aus Slack löschen",
         "channel": "Wird auch im Thread in {{channel}} gepostet",

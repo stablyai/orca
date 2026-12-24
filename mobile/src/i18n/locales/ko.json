@@ -504,64 +504,29 @@
         "openMemory": "메모리 열기"
       },
       "google": {
-        "ended": "이 Google 설정은 종료되었습니다.",
         "receipt": {
-          "change": "변경",
-          "dismissed": "✓ 나중에 설정",
-          "imported": "✓ 팀의 파일을 추가함",
-          "chose": "✓ {{what}} 선택함",
-          "signedInAs": "✓ {{email}}(으)로 로그인함",
-          "signedIn": "✓ 로그인함",
-          "done": "✓ 완료",
-          "takeOver": "✓ 여기서부터 {{bot}}이(가) 맡습니다",
-          "stopped": "설정 중지됨"
+          "change": "변경"
         },
-        "heading": "Google 연결",
         "path": {
           "title": "어떻게 설정할까요?",
-          "why": "내 Google 앱을 직접 만들기 때문에 로그인 정보가 내 컴퓨터에 남습니다.",
           "doIt": "대신 해 주기",
           "guideHere": "여기서 안내받기",
           "guideBrowser": "브라우저에서 안내받기",
-          "doItNote": "{{bot}}이(가) 대신 클릭합니다",
-          "guideHereNote": "Orca에서 직접 클릭합니다",
-          "guideBrowserNote": "브라우저에서 직접 클릭합니다"
+          "doItNote": "{{bot}}이(가) 대신 클릭합니다"
         },
-        "notNow": "나중에",
         "progress": {
           "heading": "Google 설정 중",
-          "done": "완료",
-          "waiting": "내 차례",
-          "working": "작업 중",
-          "stopped": "중지됨",
-          "doneCount": "{{count}}단계 완료",
-          "more": "+ {{count}}단계 더"
-        },
-        "account": {
-          "title": "어떤 Google 계정을 사용할까요?",
-          "personal": "개인 계정",
-          "work": "직장 계정",
-          "note": "모든 Google Cloud 페이지가 선택한 계정으로 열립니다."
-        },
-        "services": {
-          "title": "어떤 Google 서비스를 사용할까요?",
-          "note": "어느 것을 골라도 이름으로 사람을 찾을 수 있습니다. 나중에 더 추가할 수 있습니다."
+          "waiting": "내 차례"
         },
         "continue": "계속",
         "connect": {
-          "titleAccount": "로그인하여 {{email}} 연결",
-          "title": "로그인하여 연결",
-          "onComputer": "컴퓨터의 Orca에서 Google에 로그인하세요.",
           "signIn": "Google에 로그인"
         },
-        "movedDown": "아래에서 이어집니다.",
         "connected": {
-          "heading": "Google 연결됨",
-          "canUse": "{{bot}}이(가) {{services}}을(를) 사용할 수 있습니다."
+          "heading": "Google 연결됨"
         },
         "copied": "복사했습니다. Google 관리자에게 보내세요.",
         "action": {
-          "onComputer": "“{{action}}”은(는) 컴퓨터의 Orca에서 진행하세요.",
           "makeNewKey": "새 키 만들기",
           "importKey": "키 파일 가져오기",
           "allow": "{{services}} 허용",
@@ -578,9 +543,6 @@
         "otherAccount": "계정 전환",
         "letMe": "이 단계는 직접 하기",
         "step": {
-          "headingCount": "내 차례 · {{n}}/{{total}}단계",
-          "watching": "페이지 확인 중",
-          "onComputer": "컴퓨터의 Google Cloud에서 진행하세요.",
           "account": "Google에 로그인",
           "project": "프로젝트 만들기",
           "apis": "{{services}} 사용 설정",
@@ -591,14 +553,10 @@
           "connect": "연결 및 확인"
         },
         "done": "완료",
-        "takeOver": "여기서부터 맡기기",
         "choice": {
           "gmail": "Gmail",
           "calendar": "캘린더",
-          "files": "드라이브, 문서, 스프레드시트",
-          "gmailDescription": "메일 검색 및 읽기, 초안 작성, 요청할 때 보내기",
-          "calendarDescription": "일정 보기, 만들기, 옮기기",
-          "filesDescription": "파일 찾기, 읽기, 편집"
+          "files": "드라이브, 문서, 스프레드시트"
         },
         "notes": {
           "project": {
@@ -608,15 +566,6 @@
           "apis": {
             "project": "맨 위의 프로젝트가 방금 만든 프로젝트인지 확인하세요.",
             "enable": "<b>다음</b>을 클릭한 뒤 <b>사용 설정</b>을 클릭하세요."
-          },
-          "branding": {
-            "start": "<b>시작하기</b>를 클릭하세요.",
-            "name": "앱 이름에 <b>Orca</b>를 입력하고 지원 이메일로 내 주소를 선택하세요.",
-            "external": "대상: <b>외부</b>.",
-            "internal": "대상: <b>내부</b>.",
-            "either": "대상: Gmail 계정은 <b>외부</b>, 직장 계정은 <b>내부</b>.",
-            "contact": "연락처 이메일은 내 이메일로 입력하세요.",
-            "agree": "<b>Google API 서비스: 사용자 데이터 정책에 동의합니다</b>를 선택한 뒤 <b>만들기</b>를 클릭하세요."
           },
           "links": {
             "domain": "<b>앱 도메인</b>에 홈페이지 링크와 개인정보처리방침 링크를 붙여넣으세요.",
@@ -636,7 +585,6 @@
         "blocker": {
           "stoppedWhy": "설정이 중지되었습니다: {{reason}}",
           "stopped": "설정이 중지되었습니다.",
-          "paused": "‘{{step}}’ 단계에서 설정이 일시 중지되었습니다. 지금까지 진행한 내용은 저장되어 있습니다.",
           "yourTurn": "내 차례: {{step}}.",
           "noKey": "Orca에 먼저 앱 키가 있어야 합니다.",
           "keyGone": "이 앱의 키가 더 이상 작동하지 않습니다. Google Cloud에서 삭제되었습니다.",
@@ -648,7 +596,6 @@
           "adminBlocked": "회사의 Google 관리자가 {{services}}을(를) 차단했습니다.",
           "checkFailed": "Orca가 {{services}}을(를) 확인하지 못했습니다."
         },
-        "ownerStep": "3단계 중 {{step}}단계",
         "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}"
       },
       "importDone": {
@@ -2361,6 +2308,10 @@
         "files": "파일"
       },
       "slackMirror": {
+        "copyText": "텍스트 복사",
+        "reasonEmpty": "게시할 내용이 없었습니다.",
+        "reasonTooLong": "메시지가 너무 길어 Slack에 게시할 수 없습니다.",
+        "reasonFile": "파일이 너무 커서 Slack에 게시할 수 없습니다.",
         "switch": "이 채팅을 Slack에 게시",
         "delete": "Slack에서 삭제",
         "channel": "{{channel}} 스레드에도 게시",
@@ -2398,6 +2349,8 @@
         "sentAsGoal": "목표로 보냄"
       },
       "connectorAsker": {
+        "captionPlace": "{{place}} 경유",
+        "caption": "{{name}} · {{place}} 경유",
         "directMessage": "{{source}} DM",
         "groupMessage": "{{source}} 그룹 DM",
         "you": "나",
