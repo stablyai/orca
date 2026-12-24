@@ -45,7 +45,7 @@ type WslMovePlanState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
-  /** This computer's saved session. */
+  /** This computer's saved tabs, of workspaces the user can still open. */
   savedTabs: WslMoveSessionTabs
 }
 
