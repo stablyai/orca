@@ -39,13 +39,16 @@ export function listenMarkdownPreviewUserScroll(
   let hasInput = false
   let isPressed = false
   const onInput = (event: Event): void => {
-    if (event.type === 'pointerdown') {
+    const isContentPress =
+      event instanceof PointerEvent &&
+      !(event.target === container && event.offsetX >= container.clientWidth)
+    if (isContentPress) {
       isPressed = true
     } else {
       hasInput = true
     }
   }
-  // A finished click moves nothing itself; a scrollbar drag has already scrolled by its release.
+  // A content click scrolls nothing itself, but a held press can drag-scroll or grab an overlay scrollbar.
   const onRelease = (): void => {
     isPressed = false
   }
