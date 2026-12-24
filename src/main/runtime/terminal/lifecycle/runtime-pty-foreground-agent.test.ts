@@ -33,6 +33,7 @@ function pane(opts: {
     getController: () => controller,
     getPty: () => pty,
     touchSnapshot: () => {},
+    releaseScreenIdle: () => {},
     finishDelayedSnapshot: () => {},
     pendingAttach: opts.pendingAttach ?? (() => undefined)
   })

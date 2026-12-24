@@ -24,7 +24,7 @@ import {
   submissionOf
 } from './connector-reply-matrix.test-fixture'
 
-// Phase 1 restart matrix, desktop side: a real journal file reopened on every "restart", the real
+// Restart matrix, desktop side: a real journal file reopened on every "restart", the real
 // admission writer, recovery and fill, a fake clock. Each case asserts the rows' durable outcome.
 
 installReplyMatrix()
@@ -320,7 +320,7 @@ describe('a usage-limit pause', () => {
     })
   })
 
-  it('fails the request when the continue’s send went unconfirmed and it never claimed (U4)', async () => {
+  it('fails the request when the continue’s send went unconfirmed and it never claimed', async () => {
     const p = start({
       continuationsSettled: Promise.resolve(),
       usageLimitDisposition: async () => 'ambiguous'
@@ -338,7 +338,7 @@ describe('a usage-limit pause', () => {
     })
   })
 
-  it('cuts a restart continuation’s claim again when its own turn hits the limit (A12)', async () => {
+  it('cuts a restart continuation’s claim again when its own turn hits the limit', async () => {
     const p = start({
       continuationsSettled: Promise.resolve(),
       usageLimitDisposition: async () => 'pending'

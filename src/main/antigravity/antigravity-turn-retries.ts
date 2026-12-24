@@ -7,7 +7,6 @@ import type { AcpTurnRetryObserverFactory } from '../acp/launch/acp-launch-obser
 import {
   antigravityTranscriptPath,
   emptyFileTail,
-  isMissingFsError,
   isSafeAntigravityConversationId,
   readAppendedLinesResult,
   resolveAntigravityBrainDir
@@ -17,6 +16,7 @@ import {
   parseAntigravityTranscriptRetryBatch,
   toAntigravityRetryTurnActivity
 } from './antigravity-turn-retry-parser'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const CHANGE_DEBOUNCE_MS = 150
 const MISSING_POLL_INITIAL_MS = 1_000
@@ -163,7 +163,7 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = (input
     const gen = s.progressGeneration
     let missing = false
     const st = await stat(transcriptPath).catch((error: unknown) => {
-      missing = isMissingFsError(error)
+      missing = isFileMissing(error)
       return null
     })
     if (s.disposed || s.watchDisabled) {

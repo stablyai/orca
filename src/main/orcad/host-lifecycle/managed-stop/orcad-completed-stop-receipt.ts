@@ -7,7 +7,6 @@ import {
   readNodeFileWithinLimit
 } from '../../../../shared/file-content/node-bounded-file-reader'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
-import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   ORCAD_STOP_RECEIPTS_DIRNAME,
   OrcadCompletedStopReceiptSchema,
@@ -20,6 +19,7 @@ import {
   type OrcadManagedStopDecision,
   type OrcadManagedStopRequest
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const RECEIPT_MAX_BYTES = 64 * 1024
 
@@ -47,7 +47,7 @@ export function readOrcadStopReceipt<T extends { request: OrcadManagedStopReques
       throw new Error('orcad_stop_receipt_unverifiable')
     }
   } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error
@@ -68,7 +68,7 @@ export async function pollOrcadStopDecision(
     })
     return parseReceipt(request, OrcadManagedStopDecisionSchema, buffer).decision
   } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error

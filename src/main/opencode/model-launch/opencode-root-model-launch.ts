@@ -1,5 +1,5 @@
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { resolveOpenCodeLaunchModelConfig } from './opencode-launch-model-config'
 import { probeOpenCodeLaunchModelContext } from './opencode-launch-model-context'
 import { isVerifiedOpenCodeConfigModelVersion } from './opencode-model-version-policy'
