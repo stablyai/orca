@@ -22,18 +22,30 @@ import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
 import { indexWorktreesByIdentity, overlayWindowSectionRows } from './window-record-overlay'
 
 export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
-  const { filterState, sortBy, repoMap, repos, defaultHostId, projectWindowScope } = args
-  const folderWorkspaces = useFolderWorkspaceOrder(args.folderWorkspaces, sortBy)
+  const {
+    filterState,
+    sortBy,
+    repoMap,
+    repos,
+    defaultHostId,
+    folderWorkspaces: unsortedFolderWorkspaces,
+    projectWindowScope
+  } = args
+  const folderWorkspaces = useFolderWorkspaceOrder(unsortedFolderWorkspaces, sortBy)
   const isTabScope = projectWindowScope?.kind === 'tab'
   const skipBotHiddenFilter = shouldSkipBotHiddenFilter(projectWindowScope)
   const effectiveFilterState = useMemo(
     () => getWindowSidebarFilters(filterState, projectWindowScope),
     [filterState, projectWindowScope]
   )
-  const sortedIds = useOrderHeldWhileEngaged(
-    useSidebarWorktreeSortOrder({ repoMap, sortBy }),
-    sortBy
-  )
+  const sortOrder = useSidebarWorktreeSortOrder({
+    repoMap,
+    sortBy,
+    groupBy: args.groupBy,
+    workspaceStatuses: args.workspaceStatuses
+  })
+  const sortedIds = useOrderHeldWhileEngaged(sortOrder.sortedIds, sortBy)
+  const doneLaneOrder = useOrderHeldWhileEngaged(sortOrder.doneLaneOrder, sortBy)
   const {
     visibleWorktrees: rawVisibleWorktrees,
     pairedDeviceIdsByEnvironment,
@@ -124,6 +136,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     pinnedDisplayPolicy: args.pinnedDisplayPolicy,
     defaultHostId,
     worktrees: worktreesForRows,
+    doneLaneOrder,
     repos,
     repoMap,
     worktreeMap: args.worktreeMap,

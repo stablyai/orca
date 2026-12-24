@@ -46,7 +46,7 @@ import {
   worktreeCatalogHygienePlan
 } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
 import type { Store } from '../../../persistence/loading-store/store'
-import { SUPERSEDED_SCAN_RESCANS } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
+import { SUPERSEDED_SCAN_RESCANS } from '../../../workspaces/catalog/overtaken-scan-rerun'
 
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 const FAILURE_BACKOFF_DURATION_MULTIPLIER = 4

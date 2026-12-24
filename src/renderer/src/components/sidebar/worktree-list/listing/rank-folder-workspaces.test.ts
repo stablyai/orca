@@ -15,7 +15,7 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-function setAgent(folderId: string, state: 'working' | 'blocked'): void {
+function setAgent(folderId: string, state: 'working' | 'blocked', stateStartedAt: number): void {
   const worktreeId = `folder:${folderId}`
   useAppStore
     .getState()
@@ -23,7 +23,7 @@ function setAgent(folderId: string, state: 'working' | 'blocked'): void {
       `tab-${folderId}:1`,
       { state, prompt: 'Go', agentType: 'claude' },
       undefined,
-      undefined,
+      { updatedAt: NOW, stateStartedAt },
       { tabId: `tab-${folderId}`, worktreeId }
     )
 }
@@ -65,8 +65,9 @@ it('orders folder workspaces by every Sort by mode', () => {
     groupBy: 'repo',
     showSleepingWorkspaces: true
   })
-  setAgent('blocked', 'blocked')
-  setAgent('working', 'working')
+  // Turns as old as the rows' own activity, so Recent and Agent activity differ.
+  setAgent('blocked', 'blocked', NOW - 8 * HOUR)
+  setAgent('working', 'working', NOW - 6 * HOUR)
 
   const orderFor = (sortBy: WorkspaceSortBy): string[] => {
     useAppStore.setState({ sortBy })
