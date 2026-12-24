@@ -1,8 +1,13 @@
 import type { MobileWorktreeForkMode } from '../../mobile-structured-chat-worktree-fork'
 import { useEffect, useSyncExternalStore } from 'react'
 
-/** The chat screen a request is for; a screen kept mounted under another must not take it. */
-export type MobileWorktreeForkRequestTarget = { hostId: string; worktreeId: string }
+/** The chat a request is for; a screen kept mounted under another, or a tab switch while the menu
+ *  closes, must not take it. */
+export type MobileWorktreeForkRequestTarget = {
+  hostId: string
+  worktreeId: string
+  tabId: string | undefined
+}
 
 // The header's "…" menu sits outside the chat's fork provider; it asks the provider instead.
 let pending: (MobileWorktreeForkRequestTarget & { mode: MobileWorktreeForkMode }) | null = null
@@ -39,15 +44,15 @@ export function useMobileWorktreeForkRequest(
   onNothing: () => void
 ): void {
   const current = useSyncExternalStore(subscribe, () => version)
-  const { hostId, worktreeId } = target
+  const { hostId, worktreeId, tabId } = target
   useEffect(() => {
     const request = pending
     if (!request || request.hostId !== hostId || request.worktreeId !== worktreeId) {
       return
     }
     pending = null
-    if (!forkLatest(request.mode)) {
+    if (request.tabId === tabId && !forkLatest(request.mode)) {
       onNothing()
     }
-  }, [current, forkLatest, hostId, onNothing, worktreeId])
+  }, [current, forkLatest, hostId, onNothing, tabId, worktreeId])
 }

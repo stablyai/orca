@@ -268,6 +268,17 @@ export function MobileNativeChatForkProvider({
   // The header's and tab sheet's fork items open the sheet at their own preset, never a weaker one.
   const openLatestForkSheet = useCallback(
     (mode: MobileWorktreeForkMode): boolean => {
+      // A subagent works on an exact copy; a recap-only chat says so rather than opening a plain fork.
+      if (mode === 'subagent' && !fork.copyOffered()) {
+        latestController.current.showToast(
+          translate(
+            'chat.fork.subagent.noCopy',
+            'This chat can’t be copied exactly, so it can’t fork as a background subagent.'
+          ),
+          3500
+        )
+        return true
+      }
       const honoured =
         fork.worktreeForkOffered() &&
         (mode !== 'subagent' ||
@@ -290,7 +301,7 @@ export function MobileNativeChatForkProvider({
     []
   )
   useMobileWorktreeForkRequest(
-    { hostId: controller.hostId, worktreeId },
+    { hostId: controller.hostId, worktreeId, tabId: controller.activeSessionTab?.id },
     openLatestForkSheet,
     showNothingToFork
   )

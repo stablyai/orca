@@ -4753,7 +4753,8 @@
         "start": "Start",
         "started": "Subagent started in {{name}}",
         "menu": "Fork as Background Subagent",
-        "menuHint": "A copy of this chat works on a task and reports back"
+        "menuHint": "A copy of this chat works on a task and reports back",
+        "noCopy": "This chat can’t be copied exactly, so it can’t fork as a background subagent."
       },
       "sheet": {
         "hostOffline": "Not connected",
