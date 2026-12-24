@@ -286,7 +286,7 @@ export function refreshLocalAgentInventory(
   return pending
 }
 
-/** Records whether a context's failed probe was an E9 refusal: a stopped distro, not a missing agent. */
+/** Records whether a context's failed probe was refused because its distro is stopped, not a missing agent. */
 export function markLocalAgentRefusal(
   lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys' | 'stoppedContextKeys'>,
   contextKey: string,

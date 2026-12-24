@@ -494,6 +494,64 @@ describe('orca telegram actions via connector.act', () => {
     })
   })
 
+  // The two dropped polls wait out the real 1 s and 2 s retry pauses.
+  it('is not connected only when Telegram refuses the token, and says when it can only send', async () => {
+    const link = () => telegramChatActions.capabilities(bot, runtime)
+    const until = (state: string) =>
+      vi.waitFor(() => expect(host.listBotStatuses()[0]?.pollState).toBe(state), { timeout: 8_000 })
+    const failPolls = (status: number, times = 1) => {
+      for (let i = 0; i < times; i += 1) {
+        const fault = { status, errorCode: status, description: 'fault', drop: status === 0 }
+        fake.injectNextError(SCOUT_TOKEN, 'getUpdates', fault)
+      }
+      fake.pushUpdate(SCOUT_TOKEN, {})
+    }
+    await until('connected')
+    const healthy = await link()
+    expect(healthy).toMatchObject({ available: true })
+    failPolls(0, 2)
+    await until('reconnecting')
+    expect(await link()).toEqual(healthy)
+    await until('connected')
+
+    failPolls(409)
+    await until('conflict')
+    expect(await link()).toEqual({
+      ...healthy,
+      restrictions: [
+        ...(healthy?.restrictions ?? []),
+        '@scout_bot can send but not receive: another app, computer or webhook gets its messages. Ask your owner to stop it, then click Retry under Connectors → Telegram.'
+      ]
+    })
+    expect(await act('post', 'owner', { text: 'Still here.' })).toMatchObject({
+      result: { ok: true }
+    })
+    host.retryPoller(SCOUT)
+    await until('connected')
+    expect(await link()).toEqual(healthy)
+
+    const refused =
+      'Telegram rejected the token for @scout_bot. Ask your owner to reconnect it under Connectors → Telegram.'
+    failPolls(401)
+    await until('auth_error')
+    expect(await link()).toMatchObject({ available: false, unavailableReason: refused })
+
+    // A second link that works keeps the row connected, and the refused one is named.
+    bot.telegramBots = [
+      ...(bot.telegramBots ?? []),
+      { telegramBotId: RELAY, botUsername: 'relay_bot' }
+    ]
+    await host.attachBot({
+      ...host.getCredential(SCOUT)!,
+      telegramBotId: RELAY,
+      botToken: RELAY_TOKEN,
+      botUsername: 'relay_bot'
+    })
+    const both = await link()
+    expect(both).toMatchObject({ available: true })
+    expect(both?.restrictions).toContain(refused)
+  }, 20_000)
+
   it('shows earlier media placeholders, downloads admitted files, refuses unauthorized/evicted/oversized, and never leaks tokens', async () => {
     setAgentSessionAttachmentStore(
       new AgentSessionAttachmentStore(join(dir, AGENT_SESSION_ATTACHMENTS_DIR_NAME), {

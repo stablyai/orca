@@ -20,6 +20,7 @@ import {
   type TelegramBotCredential
 } from './telegram-credential-store'
 import { applyTelegramDefaultSettings } from './telegram-group-privacy'
+import { unclaimedTelegramUpdate } from './telegram-message-claims'
 import { TelegramPollerManager } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -95,9 +96,10 @@ export class TelegramHostService {
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
       onStateChange: () => deps.onStateChanged?.(),
-      onUpdate: async (target, update, signal) => {
-        const cred = this.botsCache.get(target.telegramBotId)
-        if (!cred) {
+      onUpdate: async ({ telegramBotId }, received, signal) => {
+        const cred = this.botsCache.get(telegramBotId)
+        const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
+        if (!cred || !update) {
           return
         }
         let d: TelegramRouteDecision | undefined
