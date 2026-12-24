@@ -215,6 +215,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     this.applyTeamPolicyBeforeQuit()
     // MacUpdater ignores quitAndInstall arguments; only the surviving CLI supervisor may relaunch serve.
     autoUpdater.autoRunAppAfterInstall = this.updateInstallMode === 'interactive'
+    // MacUpdater asks this once macOS is ready; policy may have refused the Restart since.
+    Object.assign(autoUpdater, { shouldInstallPreparedUpdate: () => this.quitAndInstallInProgress })
     // Keep native updater diagnostics visible through local logging.
     autoUpdater.logger = createUpdaterDiagnosticLogger() as never
     const installDirectory = resolveWindowsUpdateInstallDirectory(
