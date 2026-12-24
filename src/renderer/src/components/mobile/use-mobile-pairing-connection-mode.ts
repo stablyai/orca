@@ -1,26 +1,45 @@
-import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
+  nextMobilePairingConnectionMode,
   resolveMobilePairingConnectionMode,
   type MobilePairingConnectionMode
-} from '../../../../shared/mobile-pairing-connection-mode'
+} from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 
-/**
- * Selected pairing path, seeded from the persisted preference and re-synced
- * when it changes. Anywhere is the default; an explicit saved `local-only`
- * means the user already chose same-network only. Shared by MobilePage and
- * MobilePane so the two surfaces cannot resolve the saved value differently.
- */
+/** Resolve persisted mode and sign-in consistently across MobilePage and MobilePane. */
 export function useMobilePairingConnectionMode(): [
   MobilePairingConnectionMode,
   React.Dispatch<React.SetStateAction<MobilePairingConnectionMode>>
 ] {
-  const savedConnectionMode = useAppStore((s) => s.settings?.mobilePairingConnectionMode)
-  const [connectionMode, setConnectionMode] = useState<MobilePairingConnectionMode>(() =>
-    resolveMobilePairingConnectionMode(savedConnectionMode)
+  const savedConnectionMode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobilePairingConnectionMode
   )
-  useEffect(() => {
-    setConnectionMode(resolveMobilePairingConnectionMode(savedConnectionMode))
-  }, [savedConnectionMode])
-  return [connectionMode, setConnectionMode]
+  const signedIn = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'connected'
+  )
+  const relayBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
+  const [connectionMode, setConnectionMode] = useState<MobilePairingConnectionMode>(() =>
+    resolveMobilePairingConnectionMode(savedConnectionMode, { signedIn })
+  )
+  const [resolvedFrom, setResolvedFrom] = useState({ savedConnectionMode, signedIn })
+  if (
+    resolvedFrom.savedConnectionMode !== savedConnectionMode ||
+    resolvedFrom.signedIn !== signedIn
+  ) {
+    const previousSaved = resolvedFrom.savedConnectionMode
+    setResolvedFrom({ savedConnectionMode, signedIn })
+    setConnectionMode((current) =>
+      nextMobilePairingConnectionMode({
+        current,
+        previousSaved,
+        saved: savedConnectionMode,
+        signedIn
+      })
+    )
+  }
+  return [relayBlocked ? 'local-only' : connectionMode, setConnectionMode]
 }

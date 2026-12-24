@@ -1,20 +1,19 @@
 import { realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, posix } from 'node:path'
-import { isPlainObject, readHooksJson, writeHooksJson } from '../agent-hooks/installer-utils'
-import { parseHooksJsonText } from '../agent-hooks/hooks-json-read'
-import { isENOENT } from '../ipc/filesystem-path-containment'
-import type { IFilesystemProvider } from '../providers/types'
+import { join } from 'node:path'
+import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { qoderUserConfigDir } from './qoder-config-dir'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
-// Qoder 1.1.64 writes this exact shape after accepting its folder-trust prompt.
-export function withQoderTrustedWorkspace(
+// permissions.trustDirectories shape shared by Qoder 1.1.64 (written on folder-trust accept) and Qwen Code 1.0.
+export function withTrustDirectory(
   config: Record<string, unknown>,
   workspacePath: string
 ): Record<string, unknown> | null {
-  if (config.permissions !== undefined && !isPlainObject(config.permissions)) {
+  if (config.permissions !== undefined && !isPlainRecord(config.permissions)) {
     return null
   }
-  const permissions = isPlainObject(config.permissions) ? config.permissions : {}
+  const permissions = isPlainRecord(config.permissions) ? config.permissions : {}
   if (permissions.trustDirectories !== undefined && !Array.isArray(permissions.trustDirectories)) {
     return null
   }
@@ -28,51 +27,25 @@ export function withQoderTrustedWorkspace(
   }
 }
 
-export function markQoderWorkspaceTrusted(workspacePath: string): void {
+export function markQoderWorkspaceTrusted(
+  workspacePath: string,
+  env: Readonly<Record<string, string | undefined>>,
+  home: string,
+  configDirName: '.qoder' | '.qoder-cn'
+): void {
   let canonicalPath = workspacePath
   try {
     canonicalPath = realpathSync.native(workspacePath)
   } catch {
-    /* Keep the supplied path when absent. */
+    // Missing paths retain their supplied spelling.
   }
-  const configPath = join(homedir(), '.qoder', 'settings.json')
+  const configPath = join(qoderUserConfigDir(env, home, configDirName), 'settings.json')
   const config = readHooksJson(configPath)
   if (!config) {
     return
   }
-  const updated = withQoderTrustedWorkspace(config, canonicalPath)
+  const updated = withTrustDirectory(config, canonicalPath)
   if (updated && updated !== config) {
     writeHooksJson(configPath, updated)
   }
-}
-
-export async function markRemoteQoderWorkspaceTrusted(
-  fsProvider: IFilesystemProvider,
-  remoteHome: string,
-  workspacePath: string
-): Promise<void> {
-  const configDir = posix.join(remoteHome, '.qoder')
-  const configPath = posix.join(configDir, 'settings.json')
-  let config: Record<string, unknown> | null
-  try {
-    const result = await fsProvider.readFile(configPath)
-    if (result.isBinary) {
-      return
-    }
-    config = parseHooksJsonText(result.content)
-  } catch (error) {
-    if (!isENOENT(error)) {
-      return
-    }
-    config = {}
-  }
-  if (!config) {
-    return
-  }
-  const updated = withQoderTrustedWorkspace(config, workspacePath)
-  if (!updated || updated === config) {
-    return
-  }
-  await fsProvider.createDir(configDir)
-  await fsProvider.writeFile(configPath, `${JSON.stringify(updated, null, 2)}\n`)
 }

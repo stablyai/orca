@@ -1,15 +1,28 @@
-import { normalizeHookPayload } from '../../../shared/agent-hook-listener'
+import { ClaudeHelperKillPoller } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-helper-kill-poller'
+import { retainTmuxHookWriterTopology } from './cli-writer-observation'
+import {
+  pollCodexTranscriptStatus,
+  readCodexTranscriptPoll,
+  type CodexTranscriptPollReads
+} from '../../../shared/agent-hook-listener/providers/codex/codex-transcript-poll'
+import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import {
   hasPendingAgentResultText,
   preparePendingGrokResultDiscovery
 } from '../../../shared/agent-hook-listener/grok-result-discovery'
-import type { AgentHookSource } from '../../../shared/agent-hook-relay'
+import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
+  museHookPollPane,
+  museLogOffset,
+  nextMusePollDelay,
   shouldPollHookTranscript,
+  hookTranscriptWatchPath,
   transcriptPollUpdate
 } from '../../../shared/agent-hook-listener/transcript-poll-policy'
-import { CodexSubagentPollScheduler } from '../../../shared/codex-subagent-poll-scheduler'
-import type { EnrichedAgentHookEventPayload } from './server-types'
+import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
+import type { EnrichedAgentHookEventPayload, IncomingAgentHookEvent } from './server-types'
+import { codexReplayLeftTranscriptWork } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
 import {
   ASSISTANT_MESSAGE_RETRY_ATTEMPTS,
   ASSISTANT_MESSAGE_RETRY_MS,
@@ -21,66 +34,222 @@ type TranscriptPoll = {
   source: AgentHookSource
   body: unknown
   original: EnrichedAgentHookEventPayload
+  delayMs?: number
 }
 
 export abstract class AgentHookServerStatusRetries extends AgentHookServerStatusUpdate {
-  private readonly transcriptPollScheduler = new CodexSubagentPollScheduler<TranscriptPoll>(
+  protected abstract acceptsHook(source: AgentHookSource, body: unknown, paneKey?: string): boolean
+
+  private observedLocalHook?: { accepted: boolean; receivedAt?: number }
+  protected readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
+    current: (paneKey) => {
+      const row = this.state.lastStatusByPaneKey.get(paneKey)
+      const body = { payload: { transcript_path: row?.providerSession?.transcriptPath } }
+      return this.acceptsHook('claude', body, paneKey) ? row : undefined
+    },
+    publish: (event) => this.applyRestatedStatus(event),
+    listening: () =>
+      this.server?.listening === true && this.statusHooksEnabled && this.ownerStateInitialized
+  })
+
+  protected readonly transcriptPollScheduler = new AgentTranscriptPollScheduler<TranscriptPoll>(
     CODEX_SUBAGENT_POLL_MS,
-    (paneKey, poll) => this.runTranscriptPoll(paneKey, poll)
+    (_key, poll, owner) => this.runTranscriptPoll(owner, poll)
   )
 
+  protected readonly replayTranscriptPolls = new Map<
+    string,
+    Pick<TranscriptPoll, 'body' | 'original'>
+  >()
+
+  protected applyObservedLocalHook(
+    incoming: IncomingAgentHookEvent,
+    onAccepted?: () => void,
+    receivedAt?: number
+  ): EnrichedAgentHookEventPayload | undefined {
+    const previous = this.observedLocalHook
+    const context = { accepted: false, receivedAt }
+    const isLocalClaude = incoming.payload.agentType === 'claude' && incoming.connectionId === null
+    this.observedLocalHook = isLocalClaude ? context : undefined
+    const accept = () => (onAccepted?.(), (context.accepted = true))
+    try {
+      return this.applyNormalizedStatus(incoming, accept, 'hook', receivedAt)
+    } finally {
+      this.observedLocalHook = previous
+    }
+  }
+
+  protected override commitStatusRowMutation(
+    before: EnrichedAgentHookEventPayload | null | undefined,
+    after: EnrichedAgentHookEventPayload | null | undefined,
+    emit = true
+  ): boolean {
+    const hook = this.observedLocalHook
+    // Held/restated rows retain their stamp; only a newly admitted typed hook owns observation.
+    if (hook?.accepted) {
+      hook.accepted = false
+      if (after?.observation?.origin === 'hook' && after.observation !== before?.observation) {
+        this.claudeHelperKills.schedule(after, hook.receivedAt)
+      }
+    }
+    return super.commitStatusRowMutation(before, after, emit)
+  }
+
+  protected activateClaudeHelperObservations(): void {
+    this.claudeHelperKills.activate()
+  }
+
   protected clearAllTranscriptPolls(): void {
+    this.replayTranscriptPolls.clear()
     this.transcriptPollScheduler.clearAll()
+    this.claudeHelperKills.clearAll()
+    this.clearAllClaudeTerminalEvidence()
   }
 
   protected clearAssistantMessageRetry(paneKey: string): void {
-    const timer = this.assistantMessageRetryTimers.get(paneKey)
-    if (!timer) {
-      return
-    }
-    clearTimeout(timer)
+    clearTimeout(this.assistantMessageRetryTimers.get(paneKey))
     this.assistantMessageRetryTimers.delete(paneKey)
   }
 
   protected clearTranscriptPoll(paneKey: string): void {
     this.transcriptPollScheduler.clear(paneKey)
+    this.claudeHelperKills.clear(paneKey)
+    this.clearClaudePermissionDismissalCheck(paneKey)
+  }
+
+  protected replaceTranscriptPollRow(
+    previous: EnrichedAgentHookEventPayload,
+    next: EnrichedAgentHookEventPayload
+  ): void {
+    // Identity settlement replaces rows, including replayed ones still waiting for the server to bind.
+    for (const poll of [
+      this.transcriptPollScheduler.peek(previous.paneKey),
+      this.replayTranscriptPolls.get(previous.paneKey)
+    ]) {
+      if (poll?.original === previous) {
+        poll.original = next
+        if (previous.paneKey !== next.paneKey && poll.body && typeof poll.body === 'object') {
+          poll.body = { ...poll.body, paneKey: next.paneKey, tabId: next.tabId }
+        }
+      }
+    }
+  }
+
+  /** Replay drains before the server binds, and a poll that runs then is dropped, so these wait for it to listen. */
+  protected requestReplayTranscriptPoll(
+    body: unknown,
+    original: EnrichedAgentHookEventPayload
+  ): void {
+    if (!codexReplayLeftTranscriptWork(this.state, original.paneKey)) {
+      return
+    }
+    if (this.server) {
+      this.scheduleTranscriptPoll('codex', body, original)
+    } else {
+      this.replayTranscriptPolls.set(original.paneKey, { body, original })
+    }
+  }
+
+  protected scheduleReplayTranscriptPolls(): void {
+    for (const { body, original } of this.replayTranscriptPolls.values()) {
+      this.scheduleTranscriptPoll('codex', body, original)
+    }
+    this.replayTranscriptPolls.clear()
   }
 
   protected scheduleTranscriptPoll(
     source: AgentHookSource,
     body: unknown,
-    original: EnrichedAgentHookEventPayload
+    original: EnrichedAgentHookEventPayload,
+    delayMs?: number
   ): void {
-    // Why: a nested CLI of another kind inherits ORCA_PANE_KEY, so clearing here would silently end a live poll.
+    // Nested CLIs inherit pane keys; another provider must not clear this transcript poll.
     if (source !== 'codex' && source !== 'muse') {
       return
     }
-    this.transcriptPollScheduler.clear(original.paneKey)
     if (!shouldPollHookTranscript(this.state, source, original)) {
+      this.transcriptPollScheduler.clear(original.paneKey)
       return
     }
-    this.transcriptPollScheduler.schedule(original.paneKey, { source, body, original })
+    // Codex keeps the scheduler's cadence; a Muse poll without a delay is a fresh hook's 1s poll.
+    const museDelayMs = source === 'muse' ? (delayMs ?? nextMusePollDelay()) : undefined
+    this.transcriptPollScheduler.schedule(
+      original.paneKey,
+      { source, body, original, delayMs: museDelayMs },
+      hookTranscriptWatchPath(this.state, source, original.paneKey),
+      museDelayMs
+    )
   }
 
-  private runTranscriptPoll(paneKey: string, poll: TranscriptPoll): void {
-    const { source, body, original } = poll
-    // Keep the identity check at callback time: a newer event supersedes this
-    // payload even when its pane still has transcript children.
-    if (
-      paneKey !== original.paneKey ||
-      !this.server ||
-      this.state.lastStatusByPaneKey.get(original.paneKey) !== original
-    ) {
+  protected rearmIgnoredMuseHook(body: unknown): void {
+    const paneKey = museHookPollPane(this.state, body, this.env)
+    if (!paneKey) {
       return
     }
-    const normalized = normalizeHookPayload(this.state, source, body, this.env)
+    const poll = this.transcriptPollScheduler.peek(paneKey)
+    if (poll?.source === 'muse' && this.state.lastStatusByPaneKey.get(paneKey) === poll.original) {
+      this.scheduleTranscriptPoll('muse', poll.body, poll.original)
+    }
+  }
+
+  private runTranscriptPoll(
+    owner: { readonly key: string },
+    poll: TranscriptPoll
+  ): void | Promise<void> {
+    const paneKey = owner.key
+    if (!this.ownsTranscriptPoll(paneKey, poll)) {
+      return
+    }
+    if (poll.source !== 'codex') {
+      this.applyTranscriptPoll(paneKey, poll, undefined)
+      return
+    }
+    // Why: rollout reads stay off the main thread (#43539); the next tick waits for this one.
+    return readCodexTranscriptPoll(this.state, paneKey).then((reads) => {
+      // A hook that replaced the row mid-read owns the pane's poll now; its reads still apply.
+      const current = this.transcriptPollScheduler.peek(owner.key)
+      try {
+        if (current?.source === 'codex' && this.ownsTranscriptPoll(owner.key, current)) {
+          this.applyTranscriptPoll(owner.key, current, reads)
+        }
+      } finally {
+        reads.batch.release()
+      }
+    })
+  }
+
+  // Recheck ownership at callback time; newer events supersede this payload even if children remain.
+  private ownsTranscriptPoll(paneKey: string, { original, source, body }: TranscriptPoll): boolean {
+    return (
+      paneKey === original.paneKey &&
+      Boolean(this.server) &&
+      this.statusHooksEnabled &&
+      this.acceptsHook(source, body, paneKey) &&
+      this.state.lastStatusByPaneKey.get(original.paneKey) === original
+    )
+  }
+
+  private applyTranscriptPoll(
+    paneKey: string,
+    poll: TranscriptPoll,
+    codexReads: CodexTranscriptPollReads | undefined
+  ): void {
+    const { source, body, original } = poll
+    const logOffset = source === 'muse' ? museLogOffset(this.state, paneKey) : undefined
+    const normalized = codexReads
+      ? pollCodexTranscriptStatus(this.state, original, body, this.env, codexReads)
+      : normalizeHookPayload(this.state, source, body, this.env)
     if (!normalized) {
       return
     }
+    // A poll's Stop is read from the hook body too, so a tmux host keeps its shared topology.
+    retainTmuxHookWriterTopology(normalized, body)
     const update = transcriptPollUpdate(source, original, normalized)
     const next = update ? this.applyNormalizedStatus(update) : original
     if (next) {
-      this.scheduleTranscriptPoll(source, body, next)
+      const quiet = !update && museLogOffset(this.state, paneKey) === logOffset
+      const delayMs = source === 'muse' ? nextMusePollDelay(poll.delayMs, quiet) : undefined
+      this.scheduleTranscriptPoll(source, body, next, delayMs)
     }
   }
 
@@ -93,7 +262,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   ): void {
     if (
       original.payload.lastAssistantMessage ||
-      !hasPendingAgentResultText(source, body) ||
+      !hasPendingAgentResultText(source, body, original.payload.state) ||
       attempt > ASSISTANT_MESSAGE_RETRY_ATTEMPTS
     ) {
       return
@@ -102,7 +271,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     if (!discoveryReady) {
       const discovery = preparePendingGrokResultDiscovery(source, body)
       if (discovery) {
-        // Why: slug-group discovery can outlive the bounded flush timers; its completion must drive the first retry deterministically.
+        // Discovery may outlast flush timers; retry as soon as it completes.
         void discovery
           .then(() => {
             if (this.server) {
@@ -124,9 +293,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       }
     }, ASSISTANT_MESSAGE_RETRY_MS)
     this.assistantMessageRetryTimers.set(original.paneKey, timer)
-    if (typeof timer.unref === 'function') {
-      timer.unref()
-    }
+    timer.unref?.()
   }
 
   protected applyAssistantMessageRetry(
@@ -140,6 +307,8 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       | EnrichedAgentHookEventPayload
       | undefined
     if (
+      !this.statusHooksEnabled ||
+      !this.acceptsHook(source, body, original.paneKey) ||
       !current ||
       (requireExactOriginal && current !== original) ||
       current.payload.agentType !== original.payload.agentType ||
@@ -153,7 +322,10 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       this.scheduleAssistantMessageRetry(source, body, original, nextAttempt, requireExactOriginal)
       return
     }
-    // Why: some agents POST Stop before their transcript line is flushed; discovery is event-driven, later content retries stay timed.
-    this.applyNormalizedStatus(normalized.event, normalized.onAccepted)
+    // Stop can precede transcript flush; retries add text while preserving the same turn end.
+    this.applyNormalizedStatus(
+      { ...normalized.event, ...pickHostTurnEnd(current) },
+      normalized.onAccepted
+    )
   }
 }

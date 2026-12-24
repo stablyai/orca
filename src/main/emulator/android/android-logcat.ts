@@ -1,10 +1,4 @@
-// Pure arg-building and line parsing for `adb logcat`. No process execution
-// here: the caller prepends the resolved adb binary path to every arg array.
-
-// `adb -s <serial> logcat` with `-d` to dump-and-exit (vs. follow), the
-// `threadtime` format always (gives pid/tid and matches the parser), an optional
-// `-t <lines>` tail, and trailing filterspec tokens (e.g. ['MyTag:D', '*:S'])
-// that must come last on the adb command line.
+// Filters must follow all logcat options; threadtime matches the line parser below.
 export function logcatArgs(
   serial: string,
   options?: { dump?: boolean; lines?: number; filters?: readonly string[] }
@@ -23,11 +17,18 @@ export function logcatArgs(
   return args
 }
 
-export type LogcatEntry = { timestamp?: string; level?: string; tag?: string; message: string }
+export type LogcatEntry = {
+  timestamp?: string
+  pid?: number
+  tid?: number
+  level?: string
+  tag?: string
+  message: string
+}
 
-// Matches `MM-DD HH:MM:SS.mmm <pid> <tid> <level> <tag>: <message>`. The tag is
-// every non-colon char up to the first colon, so colons in the message survive.
-const LOGCAT_LINE = /^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\s+\d+\s+\d+\s+([A-Z])\s+([^:]+):(.*)$/
+// Tags may contain colons; threadtime always ends the tag with ": ".
+const LOGCAT_LINE =
+  /^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([A-Z])\s(.*?):(?=\s|$)(.*)$/
 
 export function parseLogcatLine(line: string): LogcatEntry {
   const trimmed = line.trim()
@@ -35,10 +36,13 @@ export function parseLogcatLine(line: string): LogcatEntry {
   if (!match) {
     return { message: trimmed }
   }
+  const [, timestamp, pid, tid, level, tag, message] = match
   return {
-    timestamp: match[1],
-    level: match[2],
-    tag: match[3].trim(),
-    message: match[4].trim()
+    timestamp,
+    pid: Number(pid),
+    tid: Number(tid),
+    level,
+    tag: tag.trim(),
+    message: message.trim()
   }
 }

@@ -1,14 +1,14 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { getVisibleWorkspaceHostIdSet } from '../sidebar/visible-worktree-host-scope'
-import { resolveWorktreeFilterHostId, type PaletteFilterModel } from './palette-filter-options'
+import {
+  resolveWorktreeFilterHostId,
+  type PaletteFilterModel,
+  type PaletteSettingsFilterIndex
+} from './palette-filter-options'
 
 export type PaletteFilterField = 'host' | 'repository'
 
-/**
- * Sorted arrays rather than Sets: identity is stable across renders and the
- * serialized form is a cheap memo dependency for the palette's search passes.
- */
+/** Sorted arrays keep identity and serialized memo dependencies stable across renders. */
 export type PaletteFilterState = {
   hostIds: readonly string[]
   repoIds: readonly string[]
@@ -57,7 +57,6 @@ function addValues(values: readonly string[], ids: readonly string[]): readonly 
   return [...merged].sort()
 }
 
-/** Bulk-add for "Select all matching"; de-dupes while preserving stable no-ops. */
 export function addPaletteFilterValues(
   filter: PaletteFilterState,
   field: PaletteFilterField,
@@ -81,26 +80,8 @@ export function clearPaletteFilterField(
   return field === 'host' ? { ...filter, hostIds: [] } : { ...filter, repoIds: [] }
 }
 
-type SidebarScopeForPaletteFilter = Parameters<typeof getVisibleWorkspaceHostIdSet>[0] & {
-  filterRepoIds: readonly string[]
-}
-
 function sortedUnique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort()
-}
-
-/** Seeds the palette from the sidebar's exact host and repository scope. */
-export function buildPaletteFilterFromSidebarScope(
-  scope: SidebarScopeForPaletteFilter
-): PaletteFilterState {
-  const visibleHostIds = getVisibleWorkspaceHostIdSet(scope)
-  const hostIds = visibleHostIds ? sortedUnique(visibleHostIds) : []
-  const repoIds = sortedUnique(scope.filterRepoIds)
-
-  if (hostIds.length === 0 && repoIds.length === 0) {
-    return EMPTY_PALETTE_FILTER
-  }
-  return { hostIds, repoIds }
 }
 
 export type PaletteFilterPredicate = {
@@ -111,27 +92,32 @@ export type PaletteFilterPredicate = {
   matchesGroupHostId: (hostId: ExecutionHostId) => boolean
 }
 
-/**
- * Returns null when no filter is active so callers can skip the pass entirely
- * rather than paying an identity-predicate call per row.
- */
-export function buildPaletteFilterPredicate(
-  filter: PaletteFilterState,
-  model: PaletteFilterModel
-): PaletteFilterPredicate | null {
-  if (!isPaletteFilterActive(filter)) {
-    return null
-  }
+/** Selected host ids plus their merged-host aliases, sorted so callers can key memos on them. */
+export function expandPaletteFilterHostIds(
+  hostIds: readonly string[],
+  equivalentHostIdsById: PaletteFilterModel['equivalentHostIdsById']
+): string[] {
+  return sortedUnique(
+    hostIds.flatMap((hostId) => [hostId, ...(equivalentHostIdsById?.get(hostId) ?? [])])
+  )
+}
 
-  const selectedHostIds = filter.hostIds.length > 0 ? new Set(filter.hostIds) : null
-  const selectedRepoIds = filter.repoIds.length > 0 ? new Set(filter.repoIds) : null
-  const repoMatchesSelectedHost = (repoId: string): boolean => {
+/** `selectedHostIds` must already include merged-host aliases. */
+function buildRepoIdMatcher(
+  selectedHostIds: ReadonlySet<string> | null,
+  selectedRepoIds: ReadonlySet<string> | null,
+  { hostIdsByRepoId, defaultHostId }: Pick<PaletteFilterModel, 'hostIdsByRepoId' | 'defaultHostId'>
+): (repoId: string) => boolean {
+  return (repoId) => {
+    if (selectedRepoIds && !selectedRepoIds.has(repoId)) {
+      return false
+    }
     if (!selectedHostIds) {
       return true
     }
-    const repoHostIds = model.hostIdsByRepoId.get(repoId)
+    const repoHostIds = hostIdsByRepoId.get(repoId)
     if (!repoHostIds) {
-      return selectedHostIds.has(model.defaultHostId)
+      return selectedHostIds.has(defaultHostId)
     }
     for (const hostId of repoHostIds) {
       if (selectedHostIds.has(hostId)) {
@@ -140,14 +126,29 @@ export function buildPaletteFilterPredicate(
     }
     return false
   }
+}
+
+/** Return null for inactive filtering so callers can skip per-row predicate calls. */
+export function buildPaletteFilterPredicate(
+  filter: PaletteFilterState,
+  model: PaletteFilterModel
+): PaletteFilterPredicate | null {
+  if (!isPaletteFilterActive(filter)) {
+    return null
+  }
+
+  // Why expand: a merged host row matches workspaces owned by either of its ids.
+  const selectedHostIds =
+    filter.hostIds.length > 0
+      ? new Set(expandPaletteFilterHostIds(filter.hostIds, model.equivalentHostIdsById))
+      : null
+  const selectedRepoIds = filter.repoIds.length > 0 ? new Set(filter.repoIds) : null
+  const matchesRepoId = buildRepoIdMatcher(selectedHostIds, selectedRepoIds, model)
 
   return {
     matchesProjectRowKey: (rowKey) => {
       const rowRepoIds = model.repoIdsByProjectKey.get(rowKey) ?? []
-      return rowRepoIds.some(
-        (repoId) =>
-          (!selectedRepoIds || selectedRepoIds.has(repoId)) && repoMatchesSelectedHost(repoId)
-      )
+      return rowRepoIds.some(matchesRepoId)
     },
     matchesWorktree: (worktree) => {
       if (selectedRepoIds && !selectedRepoIds.has(worktree.repoId)) {
@@ -156,15 +157,48 @@ export function buildPaletteFilterPredicate(
       if (!selectedHostIds) {
         return true
       }
-      // Why: worktree.hostId wins over the repo fallback — a runtime-owned
-      // workspace can live on a different host than the repo it came from.
+      // A worktree’s host stamp overrides its repo; runtime-owned workspaces can live elsewhere.
       return selectedHostIds.has(
         resolveWorktreeFilterHostId(worktree, model.repoById, model.defaultHostId)
       )
     },
-    // Why: a group header has no repository, so a repository selection
-    // excludes every group row; only the host axis can keep one.
+    // Group headers belong to no repository; only host-only filters may retain them.
     matchesGroupHostId: (hostId) =>
       selectedRepoIds === null && (!selectedHostIds || selectedHostIds.has(hostId))
   }
+}
+
+/** A per-project Settings page matches when any host setup of its project does; null when inactive.
+ *  `filter.hostIds` must already include merged-host aliases (see expandPaletteFilterHostIds). */
+export function buildPaletteSettingsFilterPredicate(
+  filter: PaletteFilterState,
+  index: PaletteSettingsFilterIndex
+): ((representativeRepoId: string) => boolean) | null {
+  if (!isPaletteFilterActive(filter)) {
+    return null
+  }
+  const matchesRepoId = buildRepoIdMatcher(
+    filter.hostIds.length > 0 ? new Set(filter.hostIds) : null,
+    filter.repoIds.length > 0 ? new Set(filter.repoIds) : null,
+    index
+  )
+  return (representativeRepoId) =>
+    (index.projectRepoIdsByRepoId.get(representativeRepoId) ?? [representativeRepoId]).some(
+      matchesRepoId
+    )
+}
+
+/** Project Settings rows follow the chip like their project's setups; global Settings stay searchable. */
+export function filterPaletteSettingsResults<T extends { sectionId: string }>(
+  results: readonly T[],
+  matchesProjectSettingsRepoId: ((representativeRepoId: string) => boolean) | null
+): readonly T[] {
+  if (!matchesProjectSettingsRepoId) {
+    return results
+  }
+  return results.filter(
+    (result) =>
+      !result.sectionId.startsWith('repo-') ||
+      matchesProjectSettingsRepoId(result.sectionId.slice('repo-'.length))
+  )
 }

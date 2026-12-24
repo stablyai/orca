@@ -1,55 +1,44 @@
-import { useAppStore } from '../store'
-import { useClosedEditorTabCleanup } from '../components/editor/useClosedEditorTabCleanup'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useClosedEditorTabCleanup } from '../components/editor/model-lifetime/retention/useClosedEditorTabCleanup'
 import { useIpcEvents } from '../hooks/useIpcEvents'
-import { useAutomationDispatchEvents } from '../hooks/useAutomationDispatchEvents'
-import { useAutoAckViewedAgent } from '../hooks/useAutoAckViewedAgent'
-import { useEditorExternalWatch } from '../hooks/useEditorExternalWatch'
-import { useGlobalFileDrop } from '../hooks/useGlobalFileDrop'
-import { useAppMenuPaste } from '../hooks/useAppMenuPaste'
-import { useAppMenuSelectionActions } from '../hooks/useAppMenuSelectionActions'
-import { useLargeTextControlPaste } from '../hooks/useLargeTextControlPaste'
+import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
+import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
+import { useMouseHistoryButtons } from '../hooks/app-commands/mouse-history-buttons'
+import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
 import {
   resolvePrimarySelectionMiddleClickPaste,
   usePrimarySelectionPaste
-} from '../hooks/usePrimarySelectionPaste'
-import { useRadixBodyPointerEventsRecovery } from '../hooks/useRadixBodyPointerEventsRecovery'
-import { useGitStatusPolling } from '../components/right-sidebar/useGitStatusPolling'
-import { useOsc52ClipboardDefaultOnNotice } from '../components/terminal-pane/osc52-clipboard-default-on-notice'
-import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync'
-import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync'
-import { useRemoteRuntimeRecoveryTriggers } from '../runtime/use-remote-runtime-recovery-triggers'
-import { useBrowserIdentityMigrationNotice } from '../components/browser-pane/browser-user-agent-migration-notice'
+} from '../hooks/clipboard/primary-selection/usePrimarySelectionPaste'
+import { useRadixBodyPointerEventsRecovery } from './useRadixBodyPointerEventsRecovery'
+import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync/use-local-structured-session-tabs-sync'
+import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-lifetime'
+import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
+import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
+import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
+import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
+import { useBotHomeTabPlacement } from '../components/bots/bot-home-tab-placement'
+import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved-editor-host-report'
 
-/**
- * App-level subscriptions that must outlive any individual surface. Each one is here because
- * the component that consumes its result unmounts (right sidebar, explorer, terminal) or is
- * absent entirely on the landing path.
- */
-export function useAppShellServices(options: { floatingPanelVisible: boolean }): void {
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const primarySelectionMiddleClickPaste = useAppStore((s) =>
-    resolvePrimarySelectionMiddleClickPaste(s.settings?.primarySelectionMiddleClickPaste)
+/** Keep subscriptions above surfaces that unmount or never appear on Landing. */
+export function useAppShellServices(): void {
+  const primarySelectionMiddleClickPaste = useAppStoreKey('settings', (settings) =>
+    resolvePrimarySelectionMiddleClickPaste(settings?.primarySelectionMiddleClickPaste)
   )
 
   useClosedEditorTabCleanup()
   useRadixBodyPointerEventsRecovery()
-  useWebSessionTabsSync()
   useLocalStructuredSessionTabsSync()
-  // Subscribe to IPC push events
+  useTeammateViewLifetime()
+  useBotHomeTabPlacement()
+  useHostStructuredAgentsSync()
+  useHostModelCatalogSnapshotsSync()
   useIpcEvents()
+  useUnsavedEditorHostReport()
   useRemoteRuntimeRecoveryTriggers()
-  useAutomationDispatchEvents()
-  // Why: git polling lives at App level (RightSidebar unmounts when closed, stranding stale Rebasing/Merging badges); gate on workspaceSessionReady so it doesn't compete with first paint.
-  useGitStatusPolling({ enabled: workspaceSessionReady })
-  // Why: wire file-change watching at App level so the editor keeps hearing FS changes when Explorer unmounts (right-sidebar switches to Source Control/Checks).
-  useEditorExternalWatch()
-  useGlobalFileDrop()
-  useAutoAckViewedAgent(options.floatingPanelVisible)
+  useTerminalViewerColorPublication()
   useAppMenuPaste()
   useAppMenuSelectionActions()
+  useMouseHistoryButtons()
   useLargeTextControlPaste()
   usePrimarySelectionPaste(primarySelectionMiddleClickPaste)
-  useOsc52ClipboardDefaultOnNotice(persistedUIReady)
-  useBrowserIdentityMigrationNotice()
 }

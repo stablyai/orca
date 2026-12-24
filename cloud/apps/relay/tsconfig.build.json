@@ -6,5 +6,5 @@
     "outDir": "dist",
     "rootDir": "src"
   },
-  "exclude": ["src/**/*.test.ts", "src/test-fixtures/**"]
+  "exclude": ["src/**/*.test.ts"]
 }
