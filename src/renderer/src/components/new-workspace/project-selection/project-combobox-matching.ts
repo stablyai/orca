@@ -170,7 +170,8 @@ export function rankProjectOptions(
   const scored: ScoredProjectOption[] = []
   for (const option of options) {
     const recentAt = recentIds.indexOf(option.id)
-    const recency = recentAt === -1 ? 0 : 32 - recentAt * 4
+    // Stays above 0 at any age, so a used project never ranks below an equal match that was never used.
+    const recency = recentAt === -1 ? 0 : 256 / (8 + recentAt)
     if (lower.length === 0) {
       scored.push({ option, score: recency, nameHits: [], detailHits: [] })
       continue
