@@ -11,10 +11,15 @@ describe('Maki non-interactive command classification', () => {
     ['maki --output-format json hi', true],
     ['maki --settings models -- hi', true],
     ['maki --system-prompt Use models wisely', true],
+    ['maki --system-prompt Use models wisely -- hi', true],
     ['maki acp', false],
     ['maki --yolo session list', false],
     ['maki -m anthropic/claude-sonnet-5 models', false],
     ['maki --model=anthropic/claude-sonnet-5 acp', false],
+    ['maki --effort high models', false],
+    ['maki --append-system-prompt "Be concise" acp', false],
+    ['maki --append-system-prompt="Be concise" acp', false],
+    ['maki index -- README.md', false],
     ['maki fix this bug --print', false]
   ])('%s is an interactive TUI: %s', (commandLine, interactive) => {
     expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(
