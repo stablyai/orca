@@ -13,10 +13,12 @@ import { imageSourcePathFromText } from '../../../shared/native-chat/transcript/
 import { claudeContentBlocks } from './transcript-record-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isKnownRasterImageMimeType } from '../../../shared/file-preview/raster-image-preview-limits'
+import { dropClaudeLeadingSystemReminders } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
 import { unwrapClaudePastedContentBlock } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-pasted-content'
 import { unwrapClaudeBashInputBlock } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input'
 import { claudeInterruptedMessageId } from './transcript-turn-markers'
 import { claudeStopHookFeedbackRow } from '../../claude/structured/journal/claude-stop-hook-feedback'
+import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import {
   claudeMessageWithoutSyntheticText,
@@ -111,6 +113,15 @@ function decodeClaudeTranscriptRecord(
       ...parent
     }
   }
+  if (role === 'system' && record.subtype === 'compact_boundary' && record.isSidechain !== true) {
+    return {
+      id: recordMessageId,
+      role: 'system',
+      blocks: [structuredAgentSessionStatusBlock(claudeCompactionRow(record))],
+      timestamp,
+      source: 'transcript'
+    }
+  }
   if (role !== 'user' && role !== 'assistant') {
     return null
   }
@@ -154,7 +165,9 @@ function decodeClaudeTranscriptRecord(
     // Decode ! command echoes so harness filtering cannot hide them and strand the local echo.
     blocks:
       role === 'user'
-        ? blocks.map((block) => unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block)))
+        ? dropClaudeLeadingSystemReminders(blocks).map((block) =>
+            unwrapClaudeBashInputBlock(unwrapClaudePastedContentBlock(block))
+          )
         : blocks,
     timestamp,
     source: 'transcript',

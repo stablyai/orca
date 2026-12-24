@@ -11,8 +11,9 @@ import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-t
 
 // A live dialog ends on its key footer; quoted dialog text in a reply does not.
 // Codex's startup trust ends `enter continue · esc back`; its mid-session pickers end `enter confirm · esc back`.
+// OMP's setup wizard ends on its default-keybinding row; custom bindings relabel it, so those panes get no card.
 const TRUST_DIALOG_FOOTER_RE =
-  /^(?:enter to confirm \u00b7 esc to cancel|space to select \u00b7 esc to reject all|enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit)|(?<escBack>enter continue \u00b7 esc back))$/
+  /^(?:enter to confirm \u00b7 esc to (?:cancel|start without it)|space to select \u00b7 esc to reject all|enter(?:\/esc)? (?:continue|confirm) \u00b7 (?:esc (?:quit|skip)|ctrl\+c quit)|(?<escBack>enter continue \u00b7 esc back)|up\/down select \u00b7 enter confirm \u00b7 esc skip \u00b7 ctrl\+c exit setup)$/
 const TRUST_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
   'agent-trust-workspace',
   'codex-trust-workspace'
@@ -22,8 +23,7 @@ const STARTUP_MENU_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new 
   'agent-update-prompt',
   'agent-hooks-review-prompt',
   'codex-model-migration-prompt',
-  'agent-startup-menu-prompt',
-  'agent-code-mode-opt-in'
+  'agent-startup-menu-prompt'
 ])
 // Claude's Ink select: two-space margin, then the cursor or a space, then the label.
 const INK_CHOICE_ROW_RE = /^ {2}([\u276f ]) (\S.*?)\s*$/
@@ -32,7 +32,8 @@ const CLAUDE_MENU_CHOICE_COUNTS: readonly (readonly [RegExp, number])[] = [
   [/new mcp server found/, 3],
   [/detected a custom api key/, 2],
   [/running in bypass permissions mode/, 2],
-  [/allow external claude\.md file imports/, 2]
+  [/allow external claude\.md file imports/, 2],
+  [/^code mode \(experimental\)/, 2]
 ]
 // Claude's multi-select for several new .mcp.json servers (2.1.322): ticked rows, then the submit row.
 const CLAUDE_MCP_SERVERS_HEADING_RE = /^(\d+) new mcp servers found/
@@ -57,16 +58,7 @@ export function startupDialogReason(
 }
 
 function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null {
-  const footer = lines.at(-1) ?? ''
-  if (
-    footer === 'tell us how it goes with /feedback' ||
-    footer.endsWith('yes, turn on code mode') ||
-    footer.endsWith('no, start without it')
-  ) {
-    const signal = findTerminalWaitBlockedSignal(lines.join('\n'))
-    return signal?.reason === 'agent-code-mode-opt-in' ? signal.reason : null
-  }
-  if (!TRUST_DIALOG_FOOTER_RE.test(footer)) {
+  if (!TRUST_DIALOG_FOOTER_RE.test(lines.at(-1) ?? '')) {
     return null
   }
   // The live footer is the last line, so the whole grid can be read; a tall dialog's heading sits above the tail window.
@@ -198,11 +190,6 @@ export function startupDialogPrompt(
     const keys = trustChoiceKeys(lines)
     const escBack = TRUST_DIALOG_FOOTER_RE.exec(lines.at(-1) ?? '')?.groups?.escBack !== undefined
     return { prompt: buildNativeChatFolderTrustPrompt(keys, escBack), aimed: keys !== null }
-  }
-  if (reason === 'agent-code-mode-opt-in') {
-    return agent === 'claude'
-      ? { prompt: buildNativeChatStartupMenuPrompt({ choices: [] }), aimed: false }
-      : null
   }
   // Only Claude's menu keys are verified (2.1.316); other agents' menus get a card without answers.
   if (agent !== 'claude' || reason !== 'agent-startup-menu-prompt') {

@@ -6,8 +6,8 @@ import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import { startupDialogPrompt, startupDialogReason } from './startup-dialog-screen'
 
 // Cell-diff painters (Claude's Ink) replace spaces with cursor moves, so match one key-row word, not the phrase.
-const TRUST_KEYWORD_RE = /trust|confirm|continue|skip|reject|code[ \t]*mode|\/feedback/i
-const TRUST_KEYWORD_CARRY_CHARS = '/feedback'.length - 1
+const TRUST_KEYWORD_RE = /trust|confirm|continue|skip|reject/i
+const TRUST_KEYWORD_CARRY_CHARS = 'continue'.length - 1
 const TRUST_DIALOG_PAINT_BYTES = 4096
 /** Screen reads while our row is up are throttled to this; a working agent's output cannot hold the row. */
 const TRUST_DIALOG_READ_INTERVAL_MS = 400
@@ -20,7 +20,7 @@ type PaneScan = {
   pendingBytes: number
   resolvingAgent?: boolean
   /** The waiting row we published, identified by its receipt stamp like hook-silence rechecks. */
-  owned?: { agent: 'claude' | 'codex'; receivedAt: number }
+  owned?: { agent: 'claude' | 'codex' | 'omp'; receivedAt: number }
   /** The card we published; republished when the terminal moves the cursor. */
   prompt?: string
   /** An unaimable card seen once; it replaces ours only if the next read still shows it. */
@@ -41,7 +41,7 @@ type TrustDialogStatusDeps = {
   publish: (ptyId: string, payload: ParsedAgentStatusPayload) => void
 }
 
-/** Projects a Claude/Codex startup dialog (folder trust, MCP servers, updates…) into the pane's status row; hooks only start after it. */
+/** Projects a Claude/Codex/OMP startup dialog into the pane's status row; hooks only start after it. */
 export class TrustDialogStatusObserver {
   private readonly panes = new Map<string, PaneScan>()
   /** The received-output sequence each pane's last card choice was written at. */
@@ -134,8 +134,8 @@ export class TrustDialogStatusObserver {
     emulator: HeadlessEmulator,
     read?: { prompt: string }
   ): void {
-    // Only Claude's and Codex's dialogs are verified to precede their hooks and repaint without flicker.
-    if (agent !== 'claude' && agent !== 'codex') {
+    // Only Claude's, Codex's, and OMP's startup dialogs are verified to precede their hooks and repaint without flicker.
+    if (agent !== 'claude' && agent !== 'codex' && agent !== 'omp') {
       return
     }
     const before = this.deps.readStatus(ptyId)

@@ -1,7 +1,7 @@
 import { useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
 import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -23,15 +23,31 @@ type Place = {
   color?: string
   badge?: number
   current: boolean
+  /** True when tapping pushes a page rather than docking beside the session. */
+  opensPage: boolean
   onPress: () => void
 }
 
-/** The workspace's places: a bot's Items, else Source control; then Files and Checks. */
+export type MobileSessionSidebarPlacesController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'isFloatingWorkspaceRoute'
+  | 'itemsOnPhone'
+  | 'routeBot'
+  | 'openBotPanel'
+  | 'showChecksAction'
+  | 'canDockPanel'
+  | 'activePanel'
+  | 'handlePanelTap'
+>
+
+/** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
 export function MobileSessionSidebarPlaces({
   controller,
   sidebar
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionSidebarPlacesController
   sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()
@@ -43,9 +59,9 @@ export function MobileSessionSidebarPlaces({
     isFloatingWorkspaceRoute,
     itemsOnPhone,
     routeBot,
-    botPanel,
     openBotPanel,
     showChecksAction,
+    canDockPanel,
     activePanel,
     handlePanelTap
   } = controller
@@ -56,9 +72,9 @@ export function MobileSessionSidebarPlaces({
     [worktrees, worktreeId]
   )
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
-  // Docked, the place opens beside the column; otherwise the session comes back first.
+  // An overlay sidebar closes for a place that docks beside the session; a pushed page slides over it.
   const go = (open: () => void) => () => {
-    if (!sidebar.docked) {
+    if (!sidebar.docked && canDockPanel) {
       sidebar.close()
     }
     open()
@@ -67,20 +83,24 @@ export function MobileSessionSidebarPlaces({
     key,
     label,
     icon,
-    current: sidebar.docked && activePanel === key,
+    current: canDockPanel && activePanel === key,
+    opensPage: !canDockPanel,
     onPress: go(() => handlePanelTap(key))
   })
+  // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
+  const botItems = itemsOnPhone && routeBot
   const places: Place[] = [
-    // A bot's home isn't a repository: its Items take Source control's place.
-    ...(itemsOnPhone && routeBot
+    ...(botItems
       ? [
           {
-            key: 'items',
-            label: t('session.header.items', 'Items'),
-            icon: ListChecks,
+            ...panel('items', t('session.header.items', 'Items'), ListChecks),
             badge: routeBot.needsYou,
-            current: botPanel !== null,
-            onPress: go(() => openBotPanel({ tab: 'items' }))
+            // Its list, read afresh; a docked one closes again as Files does.
+            onPress: go(() =>
+              canDockPanel && activePanel === 'items'
+                ? handlePanelTap('items')
+                : openBotPanel({ tab: 'items' })
+            )
           }
         ]
       : !isFloatingWorkspaceRoute
@@ -95,7 +115,7 @@ export function MobileSessionSidebarPlaces({
             }
           ]
         : []),
-    ...(!isFloatingWorkspaceRoute
+    ...(!isFloatingWorkspaceRoute && !botItems
       ? [panel('files', t('session.sidebar.files', 'Files'), Folder)]
       : []),
     ...(showChecksAction
@@ -116,6 +136,7 @@ export function MobileSessionSidebarPlaces({
               : item.label
           }
           current={item.current}
+          opensPage={item.opensPage}
           onPress={item.onPress}
         >
           <View style={styles.icon}>
@@ -128,14 +149,7 @@ export function MobileSessionSidebarPlaces({
           <Text style={styles.label} numberOfLines={1}>
             {item.label}
           </Text>
-          {item.badge ? (
-            <NavBarBadge
-              count={item.badge}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
-          ) : null}
+          {item.badge ? <CountBadge count={item.badge} /> : null}
         </SidebarRow>
       ))}
     </View>
@@ -143,10 +157,8 @@ export function MobileSessionSidebarPlaces({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  places: { paddingTop: spacing.md },
+  places: { paddingTop: spacing.xs },
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
   // The tab rows' size at the settings weight: a place to go, not a thing in the list.
-  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },
-  // In the row's trailing slot, where the tab rows' × sits.
-  badge: { position: 'relative', top: 0, right: 0, marginRight: spacing.md }
+  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary }
 }))

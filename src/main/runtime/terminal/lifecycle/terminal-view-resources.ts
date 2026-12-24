@@ -1,5 +1,9 @@
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
+import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
+import type { PendingSoftLeaverEntry } from '../layout/terminal-layout-state'
+import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
@@ -14,8 +18,12 @@ import type {
   ProviderBufferAcquisition,
   RuntimeHeadlessTerminal,
   RuntimePtyTitleTrackerEntry,
+  RuntimePtyWorktreeRecord,
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
+import { isOwnerPty, isTeammatePty, ptysVisibleTo, teammateOfPtyId } from '../records/pty-audience'
+import type { PersonWorkspaceRef } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { createAgentStatusOscProcessor } from '../../../../shared/agent-status/transport/agent-status-osc'
@@ -32,8 +40,42 @@ import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-esc
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
+  hasLocalAgentPty(agent: string): boolean {
+    for (const pty of this.ptysById.values()) {
+      if (
+        !pty.connectionId &&
+        !pty.isWsl &&
+        pty.connected &&
+        ((pty.launchAgent && optionCatalogAgent(pty.launchAgent) === agent) ||
+          (pty.foregroundAgent && optionCatalogAgent(pty.foregroundAgent) === agent))
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
+  /** The live terminals `viewer` sees (`ptysVisibleTo`): an owner-facing reader's view of the
+   *  registry, by id. */
+  ptysVisibleTo(viewer: TabPerson): ReadonlyMap<string, RuntimePtyWorktreeRecord> {
+    return ptysVisibleTo(viewer, this.ptysById)
+  }
+  /** Whether a terminal is the owner's, by its record or else its minted id (`isOwnerPty`). */
+  isOwnerPtyId(ptyId: string): boolean {
+    return isOwnerPty(ptyId, this.ptysById.get(ptyId))
+  }
+  /** Whether a terminal is known to be a teammate's own (`isTeammatePty`). */
+  isTeammatePtyId(ptyId: string): boolean {
+    return isTeammatePty(ptyId, this.ptysById.get(ptyId))
+  }
+  /** The teammate whose own terminal a handle names (`teammateOfPtyId`). Its PTY binding outlives a
+   *  window graph reload, so no reload hides it. */
+  teammateOfTerminalHandle(handle: string): PersonWorkspaceRef | null {
+    const ptyId = this.handles.get(handle)?.ptyId ?? this.terminalIdentity.firstReversePtyId(handle)
+    return ptyId ? teammateOfPtyId(ptyId, this.ptysById.get(ptyId)) : null
+  }
   protected readonly handleByLeafKey = this.terminalIdentity.leafHandles
   protected readonly handleByPtyId = this.terminalIdentity.reverse
   protected readonly handleByPtyIncarnation = this.terminalIdentity.incarnations
@@ -118,6 +160,9 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected providerSequenceInitializedPtys = new Set<string>()
 
   protected providerSequenceOffsetByPtyId = new Map<string, number>()
+
+  /** PTYs awaiting provider-offset re-anchor after endpoint loss, oldest loss first. */
+  protected providerSequenceEndpointLossesByPtyId = new Map<string, EndpointLoss[]>()
 
   /** The daemon's output count when main reattached to a running process, in the daemon's numbering. */
   protected reattachedProviderSequenceByPtyId = new Map<string, number>()
@@ -235,7 +280,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected terminalFileUriHostnameByPtyId = new Map<string, string>()
 
-  // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts (docs/mobile-prefer-renderer-scrollback.md).
+  // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts.
   protected headlessHydrationState = new Map<string, 'pending' | 'done'>()
 
   // Key transient fit overrides by stable PTY, not reissued handle; restart must drop them.
@@ -252,25 +297,11 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     }
   >()
 
-  // Desktop mode prevents mobile fit until a deliberate gesture; absent mode uses the host default, and restart clears modes.
-  protected mobileDisplayModes = new Map<string, 'auto' | 'desktop'>()
+  // Desktop mode prevents mobile fit until a deliberate gesture; 'desktop-restore-hold' is cleared by explicit mobile open.
+  protected mobileDisplayModes = new Map<string, 'auto' | 'desktop' | 'desktop-restore-hold'>()
 
-  // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport (docs/mobile-presence-lock.md).
-  protected mobileSubscribers = new Map<
-    string,
-    Map<
-      string,
-      {
-        clientId: string
-        viewport: { cols: number; rows: number } | null
-        wasResizedToPhone: boolean
-        previousCols: number | null
-        previousRows: number | null
-        subscribedAt: number
-        lastActedAt: number
-      }
-    >
-  >()
+  // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport.
+  protected mobileSubscribers = new Map<string, Map<string, PendingSoftLeaverEntry['record']>>()
 
   protected readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {
@@ -289,6 +320,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     getController: () => this.ptyController,
     getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
+    releaseScreenIdle: (ptyId, inFront) => this.releaseScreenIdle(ptyId, inFront),
     pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
     finishDelayedSnapshot: (ptyId, changed) => {
       if (this.mobileSessionTabListeners.size > 0) {
@@ -300,10 +332,17 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     }
   })
 
-  // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace (terminal-query-authority.md).
+  // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace.
   protected readonly terminalViewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: (ptyId) => this.notifyRemoteTerminalViewPresenceChanged(ptyId),
     hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
     ensureProviderAttach: (ptyId) => this.mainDaemonAttachments.ensure(ptyId)
   })
+
+  /** The window hears of a terminal's driver only for a terminal it shows. */
+  protected notifyWindowOfTerminalDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
+    if (this.isOwnerPtyId(ptyId)) {
+      this.notifier?.terminalDriverChanged(ptyId, next)
+    }
+  }
 }

@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -16,12 +17,21 @@ export type AutomationRunStatus =
 
 export type AutomationRunTrigger = 'scheduled' | 'manual' | 'event'
 
+export type AutomationRunWaitingOn = 'permission' | 'question' | 'quiet'
+
+/** Derived at read time for a non-final run; never persisted. */
+export type AutomationRunWaiting = {
+  on: AutomationRunWaitingOn
+  since: number
+  what?: string
+}
+
+/** The error a cancelled run records; a later completion of its agent does not replace it. */
+export const AUTOMATION_RUN_CANCELLED_ERROR = AUTOMATION_RUN_FAILURE_COPY.runCancelled
+
 /** Statuses a run can never leave; only these are safe to evict from history. */
-/**
- * The time a run is listed under everywhere (list, detail, rail, run tables): its scheduled
- * slot. A folded run (repeated identical refusals) is listed under its latest occurrence.
- */
-export function getAutomationRunListedAt(
+/** The occurrence a run stands for: its scheduled slot, or a folded run's latest occurrence. */
+export function getAutomationRunOccurrenceAt(
   run: Pick<AutomationRun, 'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt'>
 ): number {
   return (run.occurrenceCount ?? 1) > 1 &&
@@ -29,6 +39,19 @@ export function getAutomationRunListedAt(
     run.lastOccurrenceAt > run.scheduledFor
     ? run.lastOccurrenceAt
     : run.scheduledFor
+}
+
+/**
+ * The time a run is listed under everywhere (list, detail, rail, run tables): its occurrence.
+ * A Rerun keeps the occurrence it retries, so it is listed under when it was started.
+ */
+export function getAutomationRunListedAt(
+  run: Pick<
+    AutomationRun,
+    'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt' | 'rerun' | 'createdAt'
+  >
+): number {
+  return run.rerun ? run.createdAt : getAutomationRunOccurrenceAt(run)
 }
 
 export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean {
@@ -40,6 +63,11 @@ export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean
     status === 'skipped_unavailable' ||
     status === 'skipped_needs_interactive_auth'
   )
+}
+
+/** The run's agent ended its turn, cleanly or on an error, and rests at its composer. */
+export function automationRunTurnEnded(run: Pick<AutomationRun, 'status' | 'errorCode'>): boolean {
+  return run.status === 'completed' || run.errorCode === 'agentStoppedOnError'
 }
 
 /** Folded runs keep their first occurrence's timestamps, so the latest occurrence is when it last ran. */
@@ -110,6 +138,10 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+export type AutomationRunStarter = {
+  sessionId: string
+}
+
 export type AutomationRun = {
   id: string
   automationId: string
@@ -117,6 +149,10 @@ export type AutomationRun = {
   sourceContext?: TaskSourceContext | null
   title: string
   scheduledFor: number
+  /** The automation's timezone when the run was made; older records omit it. */
+  scheduledTimezone?: string
+  /** Set on a Rerun: the run it was started from, and the first run of that chain. */
+  rerun?: { sourceRunId: string; originalRunId: string }
   status: AutomationRunStatus
   trigger: AutomationRunTrigger
   workspaceId: string | null
@@ -136,6 +172,8 @@ export type AutomationRun = {
   /** Localizes `error`; old records omit it and clients show `error` as stored. */
   errorCode?: string
   errorParams?: Record<string, string | number>
+  /** Redacted one-line provider error behind a failure's Details; older hosts omit it. */
+  providerDetail?: string
   startedAt: number | null
   dispatchedAt: number | null
   /**
@@ -157,14 +195,22 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
+  /** The chat that manually started this run, notified once if it blocks or goes quiet. */
+  startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
   eventKeys?: readonly string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */
   handledInTurn?: true
+  /** The run failed before any agent turn started (for example a pre-start refusal after admission). */
+  notStarted?: true
+  /** A transient pre-start failure that a one-time wait may retry with bounded backoff. */
+  retryableStartFailure?: true
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
   setupSkippedContent?: SetupTrustMismatch
+  /** Derived on read for non-final runs (never stored); older hosts omit it. */
+  waiting?: AutomationRunWaiting
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
@@ -184,8 +230,15 @@ export type AutomationRunsPage = {
   nextCursor: string | null
 }
 
-export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
+export type AutomationDispatchResult = Pick<
+  AutomationRun,
+  'handledInTurn' | 'notStarted' | 'retryableStartFailure'
+> & {
   runId: string
+  /** When set, the update requires the target run to belong to this automation. */
+  expectedAutomationId?: string
+  /** Cancel semantics: already-final runs are ignored; non-dispatched active runs throw. */
+  cancel?: true
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
   status: AutomationRunStatus
@@ -200,10 +253,27 @@ export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   error?: string | null
   errorCode?: string | null
   errorParams?: Record<string, string | number> | null
+  providerDetail?: string | null
   /** With `dispatched`: when the agent was handed the run, if not now. */
   dispatchedAt?: number
   /** Dispatch-start time, set once the launch produced a terminal or session; kept once recorded. */
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+}
+
+/** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */
+export function runStartFailureFlags(
+  result: Pick<AutomationDispatchResult, 'notStarted' | 'retryableStartFailure'>,
+  current: Pick<AutomationRun, 'error' | 'notStarted' | 'retryableStartFailure'>
+): Pick<AutomationRun, 'notStarted' | 'retryableStartFailure'> {
+  const cancelled = current.error === AUTOMATION_RUN_CANCELLED_ERROR
+  return {
+    ...((!cancelled && result.notStarted) || current.notStarted
+      ? { notStarted: true as const }
+      : {}),
+    ...((!cancelled && result.retryableStartFailure) || current.retryableStartFailure
+      ? { retryableStartFailure: true as const }
+      : {})
+  }
 }

@@ -1,9 +1,11 @@
-import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import type { AgentMessageSenderView } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
-import type { AgentSenderPublication } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+import type {
+  AgentSenderPublication,
+  AgentSenderRevision
+} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
 import {
   agentSenderPublicationPatch,
+  deliveredAgentSenderRevision,
   type AgentSenderPublications
 } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
 import {
@@ -11,100 +13,77 @@ import {
   type AgentSenderResolution
 } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
-import { resolveMobileTerminalTabAgentId } from '../../../tabs/mobile-terminal-tab-agent'
 import {
   createMobileAgentSenderIndexCache,
   isAgentSenderPublication,
+  isAgentSenderRevision,
+  isSafeSenderScope,
   mobileSenderPairKey,
-  sameMobileAgentSenderLocation,
-  type MobileLocatedAgentSender
+  type MobileLiveTabScope,
+  type MobileLocatedAgentSender,
+  type MobileTerminalIdentity
 } from './mobile-agent-sender-index'
+import {
+  createMobileAgentSenderOmissionTracker,
+  isSameEpochAtMost
+} from './mobile-agent-sender-omission-tracker'
+import {
+  createMobileAgentLiveScopes,
+  createMobileAgentSenderScopeOwners,
+  createMobileAgentSenderSubscriptions,
+  matchesMobileSenderHostId,
+  notifyAll
+} from './mobile-agent-sender-subscriptions'
 
-export type { MobileLocatedAgentSender }
-export type MobileTerminalIdentity = { handle: string; agentIdentity?: string }
-export type MobileIndexedTab = {
-  tab: MobileSessionTab
-  agentType: AgentMessageSenderView['agentType']
-}
-export type MobileLiveTabScope = {
-  owner: symbol
-  tabs: readonly MobileSessionTab[]
-  terminals: readonly MobileTerminalIdentity[]
-  now: number
-  byPaneKey: ReadonlyMap<string, MobileIndexedTab>
-  bySessionId: ReadonlyMap<string, MobileIndexedTab>
-  legacy: ReadonlyMap<string, MobileIndexedTab>
-}
-
-function indexLiveTabs(
-  tabs: readonly MobileSessionTab[],
-  terminals: readonly MobileTerminalIdentity[]
-): Pick<MobileLiveTabScope, 'byPaneKey' | 'bySessionId' | 'legacy'> {
-  const identities = new Map(terminals.map((t) => [t.handle, t.agentIdentity]))
-  const byPaneKey = new Map<string, MobileIndexedTab>()
-  const bySessionId = new Map<string, MobileIndexedTab>()
-  const legacy = new Map<string, MobileIndexedTab>()
-  for (const tab of tabs) {
-    if (tab.type === 'agent-session') {
-      const entry: MobileIndexedTab = { tab, agentType: tab.agent }
-      byPaneKey.set(chatPaneKey(tab.sessionId), entry)
-      bySessionId.set(tab.sessionId, entry)
-      legacy.set(`chat:${tab.sessionId}`, entry)
-    } else if (tab.type === 'terminal') {
-      const hostIdentity = tab.terminal ? identities.get(tab.terminal) : undefined
-      const entry: MobileIndexedTab = {
-        tab,
-        agentType: resolveMobileTerminalTabAgentId(tab, hostIdentity) ?? undefined
-      }
-      if (tab.agentStatus?.paneKey) {
-        byPaneKey.set(tab.agentStatus.paneKey, entry)
-      }
-      if (tab.leafId) {
-        byPaneKey.set(`${tab.parentTabId ?? tab.id}:${tab.leafId}`, entry)
-      }
-      if (tab.terminal) {
-        legacy.set(`terminal:${tab.terminal}`, entry)
-      }
-    }
-  }
-  return { byPaneKey, bySessionId, legacy }
-}
-
-function addSetEntry<K, V>(map: Map<K, Set<V>>, id: K, value: V): void {
-  let set = map.get(id)
-  if (!set) {
-    set = new Set()
-    map.set(id, set)
-  }
-  set.add(value)
-}
-
-function removeSetEntry<K, V>(map: Map<K, Set<V>>, id: K, value: V): void {
-  const set = map.get(id)
-  if (!set) {
-    return
-  }
-  set.delete(value)
-  if (set.size === 0) {
-    map.delete(id)
-  }
-}
-
-function notifyAll(targets: Iterable<() => void>): void {
-  for (const listener of targets) {
-    listener()
-  }
-}
+export type {
+  MobileIndexedTab,
+  MobileLiveTabScope,
+  MobileLocatedAgentSender,
+  MobileTerminalIdentity
+} from './mobile-agent-sender-index'
 
 export function createMobileAgentSenderStore() {
   let publications: AgentSenderPublications = Object.freeze({})
   const indexCache = createMobileAgentSenderIndexCache()
-  const liveScopes = new Map<string, MobileLiveTabScope>()
-  const channelListeners = new Map<string, Set<() => void>>()
-  const hostListeners = new Map<string, Set<() => void>>()
-  const tabScopeListeners = new Map<string, Set<() => void>>()
+  const subscriptions = createMobileAgentSenderSubscriptions(indexCache)
+  const scopeOwners = createMobileAgentSenderScopeOwners()
+  const liveScopes = createMobileAgentLiveScopes(subscriptions)
+  const omissionTracker = createMobileAgentSenderOmissionTracker()
 
-  function applyPublication(
+  function storedScope(host: string, scope: string): AgentSenderPublication | undefined {
+    const scopes = Object.hasOwn(publications, host) ? publications[host] : undefined
+    return scopes && Object.hasOwn(scopes, scope) ? scopes[scope] : undefined
+  }
+
+  function hasStoredRevisionAtLeast(
+    host: string,
+    scope: string,
+    revision: AgentSenderRevision
+  ): boolean {
+    const whole = storedScope(host, '*')
+    if (whole && isSameEpochAtMost(revision, deliveredAgentSenderRevision(whole))) {
+      return true
+    }
+    const current = storedScope(host, scope)
+    return Boolean(current && isSameEpochAtMost(revision, deliveredAgentSenderRevision(current)))
+  }
+
+  function commitPublications(
+    next: AgentSenderPublications,
+    affectedHosts: Iterable<string>,
+    extraPending?: Iterable<() => void>
+  ): void {
+    const previous = publications
+    publications = next
+    subscriptions.notifyPublicationChange(previous, next, affectedHosts, extraPending)
+    for (const host of affectedHosts) {
+      if (!Object.hasOwn(next, host)) {
+        indexCache.clearHost(host)
+      }
+    }
+  }
+
+  function patchPublication(
     host: string,
     scope: string,
     publication: AgentSenderPublication | undefined,
@@ -122,49 +101,108 @@ export function createMobileAgentSenderStore() {
     if (!next || next === previous) {
       return false
     }
-    publications = next
-    const pending = new Set<() => void>()
-    if (Object.hasOwn(previous, host) !== Object.hasOwn(next, host)) {
-      for (const listener of hostListeners.get(host) ?? []) {
-        pending.add(listener)
-      }
+    if (removed && !publication) {
+      omissionTracker.clearPublicationToken(host, scope, mobileSenderPairKey(host, scope))
     }
-    if (channelListeners.size > 0) {
-      const before = indexCache.forPublications(previous)
-      const after = indexCache.forPublications(next)
-      for (const [channel, listeners] of channelListeners) {
-        const [subHost, subIdentity]: [string, string] = JSON.parse(channel)
-        if (
-          !sameMobileAgentSenderLocation(
-            indexCache.lookup(before, subHost, subIdentity),
-            indexCache.lookup(after, subHost, subIdentity)
-          )
-        ) {
-          for (const listener of listeners) {
-            pending.add(listener)
-          }
-        }
-      }
-    }
-    notifyAll(pending)
+    commitPublications(next, [host])
     return true
   }
 
+  function applyPublication(
+    host: string,
+    scope: string,
+    publication: AgentSenderPublication | undefined,
+    removed = false
+  ): boolean {
+    const scopeKey = mobileSenderPairKey(host, scope)
+    if (removed) {
+      omissionTracker.clearScope(scopeKey)
+    } else if (publication) {
+      if (omissionTracker.isOlderThanOmitted(scopeKey, publication.revision)) {
+        return false
+      }
+      omissionTracker.acceptPublication(scopeKey, publication.revision)
+    }
+    const prevPub = scope !== '*' ? storedScope(host, scope) : undefined
+    const beforeRev = prevPub && deliveredAgentSenderRevision(prevPub)
+    const changed = patchPublication(host, scope, publication, removed)
+    if (publication && scope !== '*') {
+      const nextPub = storedScope(host, scope)
+      const afterRev = nextPub && deliveredAgentSenderRevision(nextPub)
+      if (changed || (afterRev && afterRev !== beforeRev)) {
+        omissionTracker.notePublication(scopeKey)
+      }
+    }
+    return changed
+  }
+
   return {
+    captureListFence: omissionTracker.captureListFence,
     applyPublication,
     applySessionTabsResult(
       host: string,
-      result: { worktree: string; agentSenderAssociations?: unknown; removed?: true }
+      result: {
+        worktree: string
+        agentSenderAssociations?: unknown
+        agentSenderAssociationsOmitted?: unknown
+        removed?: true
+      },
+      source: 'list' | 'superseded-list' | 'stream' = 'stream',
+      listFence?: number
     ): boolean {
+      if (!isSafeSenderScope(result.worktree)) {
+        return false
+      }
       const publication = result.agentSenderAssociations
       if (publication !== undefined) {
-        return isAgentSenderPublication(publication)
-          ? applyPublication(host, result.worktree, publication, result.removed === true)
+        if (isAgentSenderPublication(publication)) {
+          return applyPublication(host, result.worktree, publication, result.removed === true)
+        }
+        if (source === 'list' || source === 'superseded-list') {
+          return (
+            omissionTracker.recordSyncFailure(mobileSenderPairKey(host, result.worktree)) &&
+            patchPublication(host, result.worktree, undefined, true)
+          )
+        }
+        return false
+      }
+      if (result.removed === true) {
+        return applyPublication(host, result.worktree, undefined, true)
+      }
+      const scopeKey = mobileSenderPairKey(host, result.worktree)
+      const omitted = result.agentSenderAssociationsOmitted
+      if (omitted !== undefined) {
+        if (
+          !isAgentSenderRevision(omitted) ||
+          hasStoredRevisionAtLeast(host, result.worktree, omitted)
+        ) {
+          return false
+        }
+        const outcome = omissionTracker.recordOmission(
+          scopeKey,
+          omitted,
+          source === 'stream' ? 'stream' : 'list'
+        )
+        // Keep current senders while a list sync is pending; clear once list also omits (unsatisfiable).
+        return outcome === 'unsatisfiable'
+          ? patchPublication(host, result.worktree, undefined, true)
           : false
       }
-      return result.removed === true
-        ? applyPublication(host, result.worktree, undefined, true)
-        : false
+      if (source === 'list' || source === 'superseded-list') {
+        return omissionTracker.shouldClearMarkerlessList(scopeKey, source, listFence)
+          ? patchPublication(host, result.worktree, undefined, true)
+          : false
+      }
+      return false
+    },
+    noteSenderSyncFailure(host: string, scope: string): boolean {
+      return (
+        omissionTracker.recordSyncFailure(mobileSenderPairKey(host, scope)) &&
+        patchPublication(host, scope, undefined, true)
+      )
+    },
+    needsSenderSync(host: string, scope: string): boolean {
+      return omissionTracker.needsSync(mobileSenderPairKey(host, scope))
     },
     hasPublication(host: string): boolean {
       return Object.hasOwn(publications, host)
@@ -184,7 +222,7 @@ export function createMobileAgentSenderStore() {
       )
     },
     readLiveTabScope(host: string, worktreeId: string): MobileLiveTabScope | undefined {
-      return liveScopes.get(mobileSenderPairKey(host, worktreeId))
+      return liveScopes.read(host, worktreeId)
     },
     updateLiveTabs(
       host: string,
@@ -194,81 +232,60 @@ export function createMobileAgentSenderStore() {
       terminals: readonly MobileTerminalIdentity[],
       now: number
     ): void {
-      const scopeId = mobileSenderPairKey(host, worktreeId)
-      const previous = liveScopes.get(scopeId)
-      if (
-        previous &&
-        previous.owner === owner &&
-        previous.tabs === tabs &&
-        previous.terminals === terminals &&
-        previous.now === now
-      ) {
-        return
-      }
-      const indexed =
-        previous && previous.tabs === tabs && previous.terminals === terminals
-          ? {
-              byPaneKey: previous.byPaneKey,
-              bySessionId: previous.bySessionId,
-              legacy: previous.legacy
-            }
-          : indexLiveTabs(tabs, terminals)
-      liveScopes.set(scopeId, { owner, tabs, terminals, now, ...indexed })
-      const pending = new Set<() => void>()
-      for (const listener of tabScopeListeners.get(scopeId) ?? []) {
-        pending.add(listener)
-      }
-      // Cross-host federated attachments wake only cards currently located on this host/worktree.
-      if (channelListeners.size > 0) {
-        const index = indexCache.forPublications(publications)
-        for (const [channel, listeners] of channelListeners) {
-          const [subHost, subIdentity]: [string, string] = JSON.parse(channel)
-          if (subHost === host) {
-            continue
-          }
-          const located = indexCache.lookup(index, subHost, subIdentity)
-          if (located && located.host === host && located.worktreeId === worktreeId) {
-            for (const listener of listeners) {
-              pending.add(listener)
-            }
-          }
-        }
-      }
-      notifyAll(pending)
+      liveScopes.update(publications, host, worktreeId, owner, tabs, terminals, now)
     },
     removeLiveTabs(host: string, worktreeId: string, owner: symbol): void {
-      const scopeId = mobileSenderPairKey(host, worktreeId)
-      if (liveScopes.get(scopeId)?.owner !== owner) {
-        return
-      }
-      liveScopes.delete(scopeId)
-      const pending = new Set<() => void>()
-      for (const listener of tabScopeListeners.get(scopeId) ?? []) {
-        pending.add(listener)
-      }
-      notifyAll(pending)
+      liveScopes.remove(publications, host, worktreeId, owner)
     },
-    subscribeSender(
-      host: string,
-      worktreeId: string,
-      identities: readonly string[],
-      notify: () => void
-    ): () => void {
-      const scopeId = mobileSenderPairKey(host, worktreeId)
-      const channels = identities.map((identity) => mobileSenderPairKey(host, identity))
-      addSetEntry(hostListeners, host, notify)
-      addSetEntry(tabScopeListeners, scopeId, notify)
-      for (const channel of channels) {
-        addSetEntry(channelListeners, channel, notify)
+    retainScope: scopeOwners.retain,
+    releaseScope(host: string, scope: string, owner: symbol): boolean {
+      const { released, hostEmpty } = scopeOwners.release(host, scope, owner)
+      if (!released) {
+        return false
       }
-      return () => {
-        removeSetEntry(hostListeners, host, notify)
-        removeSetEntry(tabScopeListeners, scopeId, notify)
-        for (const channel of channels) {
-          removeSetEntry(channelListeners, channel, notify)
+      omissionTracker.clearScope(mobileSenderPairKey(host, scope))
+      const scopes = Object.hasOwn(publications, host) ? publications[host] : undefined
+      if (hostEmpty) {
+        omissionTracker.clearHost((entryHost) => entryHost === host)
+        if (!scopes) {
+          indexCache.clearHost(host)
+          return false
         }
+        const next = { ...publications }
+        delete next[host]
+        commitPublications(next, [host])
+        return true
       }
-    }
+      if (!scopes || !Object.hasOwn(scopes, scope)) {
+        return false
+      }
+      const nextScopes = { ...scopes }
+      delete nextScopes[scope]
+      commitPublications({ ...publications, [host]: nextScopes }, [host])
+      return true
+    },
+    forgetHost(hostId: string): boolean {
+      const matches = (hostKey: string) => matchesMobileSenderHostId(hostKey, hostId)
+      const pending = new Set<() => void>()
+      let evicted = liveScopes.evictMatching(publications, matches, pending)
+      if (omissionTracker.clearHost(matches)) {
+        evicted = true
+      }
+      const removedHosts = Object.keys(publications).filter(matches)
+      if (removedHosts.length > 0) {
+        const next = { ...publications }
+        for (const hostKey of removedHosts) {
+          delete next[hostKey]
+        }
+        commitPublications(next, removedHosts, pending)
+        indexCache.clearHostMatching(matches)
+        return true
+      }
+      indexCache.clearHostMatching(matches)
+      notifyAll(pending)
+      return evicted
+    },
+    subscribeSender: subscriptions.subscribeSender
   }
 }
 

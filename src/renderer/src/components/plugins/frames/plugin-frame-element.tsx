@@ -3,13 +3,17 @@ import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../sha
 import type { PluginFrameGuest } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useWebviewDragPassthroughActive } from '../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
-import './plugin-frame-host'
 import { pluginWebviewFrameWindow, type PluginFrameWindow } from './plugin-frame-host-lanes'
+import { refuseFocusWhile } from './plugin-frame-focus'
+
+export { moveFocusOutOfPluginFrames, refuseFocusWhile } from './plugin-frame-focus'
 
 /** A mounted plugin frame: a srcdoc `<iframe>` (browser clients) or an isolated `<webview>` guest. */
 export type PluginFrameElement = HTMLElement
 
-type GuestElement = HTMLElement & { send: (channel: string, ...args: unknown[]) => void }
+type GuestElement = HTMLElement & {
+  send: (channel: string, ...args: unknown[]) => Promise<void> | void
+}
 
 function isGuestElement(element: HTMLElement): element is GuestElement {
   return element.tagName === 'WEBVIEW' && 'send' in element && typeof element.send === 'function'
@@ -63,7 +67,7 @@ function refuseFocus(element: HTMLElement | null): void {
     return
   }
   focusRefused.add(element)
-  element.addEventListener('focus', () => element.blur())
+  refuseFocusWhile(element, () => true)
 }
 
 type PluginFrameViewProps = {
@@ -106,8 +110,8 @@ export function PluginFrameView({
             refuseFocus(element)
           }}
           partition={guest.partition}
-          // Why unthrottled: a zero-size guest still has to answer events and pings promptly.
-          webpreferences={`${ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE},backgroundThrottling=false`}
+          // Stays throttled: one unthrottled guest keeps the whole owner window's compositor unthrottled.
+          webpreferences={ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE}
           src={guest.url}
           title={title}
           tabIndex={-1}

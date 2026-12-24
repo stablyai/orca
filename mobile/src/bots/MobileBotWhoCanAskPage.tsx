@@ -8,15 +8,18 @@ import { newBotMembers } from '../../../src/shared/bots/bot-access-request'
 import { readBotMembersFull } from '../../../src/shared/bots/bot-member-capacity'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import { ListGroup, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
 import type { Translate } from '../i18n/mobile-i18n'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { getUiIntlLocale, intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { botSharedApproves } from '../../../src/shared/bots/bot-access-grant'
 import type { PhoneAccessBot } from './bot-access-request-copy'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import {
@@ -26,7 +29,6 @@ import {
   type SheetBot
 } from './bot-sheet-operations'
 import { MobileBotWhoCanAskPicker } from './MobileBotWhoCanAskPicker'
-import { MobileBotPairedServers } from './MobileBotPairedServers'
 import type { RouteBot } from './use-route-bot'
 import { useWhoCanAskConnectors } from './use-who-can-ask-connectors'
 import type { WhoCanAskConnector } from './who-can-ask-connectors'
@@ -41,6 +43,7 @@ import {
 } from './MobileWhoCanAskRows'
 import type { BotAccessRequests } from './use-bot-access-requests'
 import { mobileBotAccessCopy, mobileBotAccessNames } from './mobile-bot-access-copy'
+import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 
 /** One connector's list: its people and Add people. */
 function ConnectorPeople(props: {
@@ -95,6 +98,8 @@ export function MobileBotWhoCanAskPage(props: {
   locked: boolean
   banner: ReactNode
   hostName: string
+  /** One connector's list alone, from its row in Connectors. */
+  only?: string
   routeBot: Pick<RouteBot, 'applyBot' | 'reads' | 'hostKey'>
   onBack: { label: string; onPress: () => void }
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
@@ -102,6 +107,7 @@ export function MobileBotWhoCanAskPage(props: {
   showToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { bot, access, client } = props
   const { applyBot } = props.routeBot
   const [removing, setRemoving] = useState<BotMember | null>(null)
@@ -135,172 +141,210 @@ export function MobileBotWhoCanAskPage(props: {
       : null
   )
 
-  if (picking && adding) {
-    const add = async (connector: WhoCanAskConnector, picked: BotMember[]) => {
-      if (!client) {
-        return
-      }
-      props.setSaving(true)
-      try {
-        const updates = {
-          addMembers: newBotMembers(bot.members, picked, {
-            listed: () => connector.listed,
-            stamp: connector.stamp
-          })
+  // Picking people slides in over Who can ask.
+  const levelNode = (): ReactNode => {
+    if (picking && adding) {
+      const add = async (connector: WhoCanAskConnector, picked: BotMember[]) => {
+        if (!client) {
+          return
         }
-        applyBot(
-          botUpdate.interpret(
-            await botUpdate.request(
-              client,
-              { botId: bot.id, updates },
-              { failWhenDisconnected: true }
-            )
-          ).bot
-        )
-      } catch (error) {
-        props.showToast(addFailedLine(error, picked, t), 2400)
-      } finally {
-        props.setSaving(false)
+        props.setSaving(true)
+        try {
+          const updates = {
+            addMembers: newBotMembers(bot.members, picked, {
+              listed: () => connector.listed,
+              stamp: connector.stamp
+            })
+          }
+          applyBot(
+            botUpdate.interpret(
+              await botUpdate.request(
+                client,
+                { botId: bot.id, updates },
+                { failWhenDisconnected: true }
+              )
+            ).bot
+          )
+        } catch (error) {
+          props.showToast(addFailedLine(error, picked, t), 2400)
+        } finally {
+          props.setSaving(false)
+        }
       }
-    }
-    return picking.confirming ? (
-      // Adding anyone lets them drive the agent, and through it the computer, so it always asks first.
-      <MobileBotAccessDecisionContent
-        grant={{
-          people: picking.picked.map((member) => ({
-            id: member.id,
-            name: member.name || member.id
-          })),
-          connector: adding.kind,
-          workspace: adding.workspace
-        }}
-        bot={bot}
-        onGrant={() => {
-          setPicking(null)
-          void add(adding, picking.picked)
-        }}
-        // Also called after Give access, which has closed the picker by then.
-        onClose={() => setPicking((open) => open && { ...open, confirming: false })}
-      />
-    ) : (
-      <MobileBotWhoCanAskPicker
-        connector={adding}
-        members={bot.members}
-        initialPicked={picking.picked}
-        onCancel={() => setPicking(null)}
-        onPicked={(picked) => setPicking({ key: adding.key, picked, confirming: true })}
-      />
-    )
-  }
-
-  if (removing) {
-    return (
-      <ConfirmContent
-        title={t('bots.settings.removeConfirmTitle', 'Remove {{name}}?', {
-          name: whoCanAskName(removing)
-        })}
-        message={t(
-          'bots.settings.removeConfirmMessage',
-          '{{name}} can no longer ask {{botName}}.',
-          { name: whoCanAskName(removing), botName: bot.name }
-        )}
-        confirmLabel={t('bots.settings.remove', 'Remove')}
-        destructive
-        onCancel={() => setRemoving(null)}
-        onConfirm={() => {
-          const member = removing
-          setRemoving(null)
-          void props.save(memberRemoval(member))
-        }}
-      />
-    )
-  }
-
-  const keepOnlyMe = async (host: RpcClient) => {
-    props.setSaving(true)
-    const failed = await removeEveryoneWhoCanAsk(host, bot, applyBot)
-    props.setSaving(false)
-    if (failed.length > 0) {
-      props.showToast(
-        mobileBotAccessCopy(t, 'fixOnlyMeFailed', {
-          names: mobileBotAccessNames(failed, getUiIntlLocale())
-        }),
-        2400
+      return picking.confirming ? (
+        // Adding anyone lets them drive the agent, and through it the computer, so it always asks first.
+        <MobileBotAccessDecisionContent
+          grant={{
+            people: picking.picked.map((member) => ({
+              id: member.id,
+              name: member.name || member.id,
+              ...(member.kind ? { [member.kind]: true as const } : {})
+            })),
+            connector: adding.kind,
+            ...(adding.service ? { service: adding.service } : {}),
+            workspace: adding.workspace,
+            invited:
+              adding.listed.some((member) => member.kind === undefined) ||
+              botSharedApproves(bot, adding.kind)
+          }}
+          bot={bot}
+          onGrant={() => {
+            setPicking(null)
+            void add(adding, picking.picked)
+          }}
+          // Also called after Give access, which has closed the picker by then.
+          onClose={() => setPicking((open) => open && { ...open, confirming: false })}
+        />
+      ) : (
+        <MobileBotWhoCanAskPicker
+          connector={adding}
+          members={bot.members}
+          initialPicked={picking.picked}
+          onCancel={() => setPicking(null)}
+          onPicked={(picked) => setPicking({ key: adding.key, picked, confirming: true })}
+        />
       )
     }
-  }
-  if (fixing) {
-    return (
-      <MobileAccessFixConfirm
-        fix={fixing}
-        bot={bot}
-        onCancel={() => setFixing(null)}
-        onConfirm={() => {
-          setFixing(null)
-          if (fixing === 'ask-for-approval') {
-            void props.save({ permissionMode: 'ask' })
-          } else if (client) {
-            void keepOnlyMe(client)
-          }
-        }}
-      />
-    )
-  }
 
-  // Any paired phone may grant (D3), so it always asks first, as the desktop does.
-  if (granting && access) {
-    return (
-      <MobileWhoCanAskReview
-        request={granting}
-        bot={bot}
-        busy={access.deciding || !props.online}
-        onDecide={(decision) => void access.decide(granting, decision)}
-        onClose={() => setGranting(null)}
-      />
-    )
-  }
+    if (removing) {
+      return (
+        <ConfirmContent
+          title={t('bots.settings.removeConfirmTitle', 'Remove {{name}}?', {
+            name: whoCanAskName(removing)
+          })}
+          message={t(
+            'bots.settings.removeConfirmMessage',
+            '{{name}} can no longer ask {{botName}}.',
+            { name: whoCanAskName(removing), botName: bot.name }
+          )}
+          confirmLabel={t('bots.settings.remove', 'Remove')}
+          destructive
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const member = removing
+            setRemoving(null)
+            void props.save(memberRemoval(member))
+          }}
+        />
+      )
+    }
 
-  const requests = access?.requests ?? []
-  return (
-    <>
-      <SheetHeader title={t('bots.settings.whoCanAsk', 'Who can ask')} onBack={props.onBack} />
-      {props.banner}
-      {access && requests.length > 0 ? (
-        <SettingsSection title={mobileBotAccessCopy(t, 'heading')} separatorInset={WHO_FACE_INSET}>
-          {requests.map((request) => (
-            <MobileWhoCanAskRequestRow
-              key={request.requestId}
-              request={request}
-              busy={access.deciding || !props.online}
-              onReview={() => setGranting(request)}
-              onDecline={() => void access.decide(request, 'declined')}
+    const keepOnlyMe = async (host: RpcClient) => {
+      props.setSaving(true)
+      const failed = await removeEveryoneWhoCanAsk(host, bot, applyBot)
+      props.setSaving(false)
+      if (failed.length > 0) {
+        props.showToast(
+          mobileBotAccessCopy(t, 'fixOnlyMeFailed', {
+            names: mobileBotAccessNames(t, failed, getUiIntlLocale())
+          }),
+          2400
+        )
+      }
+    }
+    if (fixing) {
+      return (
+        <MobileAccessFixConfirm
+          fix={fixing}
+          bot={bot}
+          onCancel={() => setFixing(null)}
+          onConfirm={() => {
+            setFixing(null)
+            if (fixing === 'ask-for-approval') {
+              void props.save({ permissionMode: 'ask' })
+            } else if (client) {
+              void keepOnlyMe(client)
+            }
+          }}
+        />
+      )
+    }
+
+    // Any paired phone may grant (D3), so it always asks first, as the desktop does.
+    if (granting && access) {
+      return (
+        <MobileWhoCanAskReview
+          request={granting}
+          bot={bot}
+          busy={access.deciding || !props.online}
+          onDecide={(decision) => void access.decide(granting, decision)}
+          onClose={() => setGranting(null)}
+        />
+      )
+    }
+
+    const requests = props.only ? [] : (access?.requests ?? [])
+    const shown = connectors.filter((entry) => !props.only || entry.key === props.only)
+    const outdated = shown.filter((entry) => entry.needsUpdate)
+    return (
+      <>
+        <SheetHeader title={t('bots.settings.whoCanAsk', 'Who can ask')} onBack={props.onBack} />
+        {props.banner}
+        {access && requests.length > 0 ? (
+          <SettingsSection
+            title={mobileBotAccessCopy(t, 'heading')}
+            separatorInset={WHO_FACE_INSET}
+          >
+            {requests.map((request) => (
+              <MobileWhoCanAskRequestRow
+                key={request.requestId}
+                request={request}
+                busy={access.deciding || !props.online}
+                onReview={() => setGranting(request)}
+                onDecline={() => void access.decide(request, 'declined')}
+              />
+            ))}
+          </SettingsSection>
+        ) : null}
+        {shown
+          // One an older computer can't add to is only its people: with none, the update row says it.
+          .filter((entry) => !entry.needsUpdate || entry.listed.length > 0)
+          .map((connector) => (
+            <ConnectorPeople
+              key={connector.key}
+              connector={connector}
+              members={bot.members.length}
+              locked={props.locked}
+              onRemove={setRemoving}
+              onAdd={() => setPicking({ key: connector.key, picked: [], confirming: false })}
             />
           ))}
-        </SettingsSection>
-      ) : null}
-      {connectors.map((connector) => (
-        <ConnectorPeople
-          key={connector.key}
-          connector={connector}
-          members={bot.members.length}
-          locked={props.locked}
-          onRemove={setRemoving}
-          onAdd={() => setPicking({ key: connector.key, picked: [], confirming: false })}
-        />
-      ))}
-      <MobileBotPairedServers
-        client={client}
-        bot={bot}
-        locked={props.locked}
-        showToast={props.showToast}
-      />
-      <MobileBotWhoCanAskEnd
-        bot={bot}
-        disabled={props.locked}
-        onKeepOnlyMe={() => setFixing('only-me')}
-        onAskForApproval={() => setFixing('ask-for-approval')}
-      />
-    </>
+        {outdated.length > 0 ? (
+          <ListGroup style={{ marginTop: 16 }}>
+            <HostUpdateNotice
+              variant="row"
+              feature={t('bots.whoCanAsk.needsUpdate', 'To add people from {{services}}', {
+                services: mobileBotAccessNames(
+                  t,
+                  [
+                    ...new Set(
+                      outdated.map((entry) => entry.service ?? CONNECTOR_SOURCE_NAMES[entry.kind])
+                    )
+                  ],
+                  intlLocale
+                )
+              })}
+            />
+          </ListGroup>
+        ) : null}
+        {props.only ? null : (
+          <MobileBotWhoCanAskEnd
+            bot={bot}
+            disabled={props.locked}
+            onKeepOnlyMe={() => setFixing('only-me')}
+            onAskForApproval={() => setFixing('ask-for-approval')}
+          />
+        )}
+      </>
+    )
+  }
+  return (
+    <PushLevels
+      level={picking && adding ? `pick:${picking.key}` : 'who'}
+      depth={picking && adding ? 1 : 0}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }
 
@@ -310,12 +354,16 @@ function addFailedLine(error: unknown, picked: readonly BotMember[], t: Translat
   if (!full) {
     return t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
       names: mobileBotAccessNames(
+        t,
         picked.map((member) => member.name || member.id),
         getUiIntlLocale()
       )
     })
   }
-  const values = { names: mobileBotAccessNames(full.names, getUiIntlLocale()), count: full.limit }
+  const values = {
+    names: mobileBotAccessNames(t, full.names, getUiIntlLocale()),
+    count: full.limit
+  }
   return full.scope === 'bot'
     ? t(
         'bots.whoCanAsk.fullBot',

@@ -11,6 +11,7 @@ import {
   wslMoveJournalDirectory
 } from './wsl-move-cutover-journal'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { releaseWslMoveCutoverProjects } from './wsl-move-released-projects'
 
 let userDataPath: string
 beforeEach(() => {
@@ -40,6 +41,25 @@ describe('WSL move journal', () => {
     )
   })
 
+  it('keeps released projects: they never shrink and only a finished move takes them', () => {
+    const released = { repoIds: ['repo-1'], folderWorkspaceIds: [] }
+    expect(() =>
+      writeWslMoveCutover(userDataPath, cutover('move-1', 'prepared', { released }))
+    ).toThrow('wsl_move_ledger_changed')
+    const scope = { repoIds: ['repo-1', 'repo-2'] }
+    seedWslMoveCutover(userDataPath, cutover('move-1', 'retained', {}, scope))
+    releaseWslMoveCutoverProjects(userDataPath, 'move-1', [{ kind: 'repo', id: 'repo-1' }])
+    const [record] = listWslMoveCutovers(userDataPath)
+    expect(record.released).toEqual(released)
+    const { released: _dropped, ...stale } = record
+    expect(() => writeWslMoveCutover(userDataPath, stale)).toThrow('wsl_move_ledger_changed')
+    const debian = cutover('move-2', 'client-rewritten', {}, scope, undefined, 'Debian')
+    seedWslMoveCutover(userDataPath, debian)
+    expect(() => writeWslMoveCutover(userDataPath, { ...debian, released })).toThrow(
+      'wsl_move_ledger_changed'
+    )
+  })
+
   it('fails closed on a manifest edited without re-signing it', () => {
     const record = cutover()
     const edited = {
@@ -56,5 +76,17 @@ describe('WSL move journal', () => {
     mkdirSync(wslMoveJournalDirectory(userDataPath), { recursive: true })
     writeFileSync(journalPath('move-1'), JSON.stringify(edited))
     expect(() => listWslMoveCutovers(userDataPath)).toThrow('stay fenced')
+  })
+
+  // Undo and host-health telemetry read who started the move from its record.
+  it('keeps the move initiator, and reads an unknown one as absent', () => {
+    writeWslMoveCutover(userDataPath, { ...cutover('move-1', 'prepared'), initiator: 'auto' })
+    expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBe('auto')
+    mkdirSync(wslMoveJournalDirectory(userDataPath), { recursive: true })
+    writeFileSync(
+      journalPath('move-1'),
+      JSON.stringify({ ...cutover('move-1', 'prepared'), initiator: 'robot' })
+    )
+    expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBeUndefined()
   })
 })

@@ -2,6 +2,7 @@
 // shell command not known to only read. Unknown tools and commands count as acting, so a person
 // is told to check rather than left to assume nothing happened.
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
+import { isOrcaCliPath, ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'
 import { isGeneratedImageOperation } from '../../native-chat/transcript/images/native-chat-generated-image'
 import type { AgentJournalItemBody } from '../journal/agent-session-journal-types'
 
@@ -111,15 +112,16 @@ const GIT_REFUSED = [
   '--receive-pack'
 ]
 
-function gitReads(given: readonly string[]): boolean {
+function gitReads(args: readonly string[]): boolean {
   // `git -C <dir>` and `--no-pager` come before the subcommand and change nothing it does.
-  let args = given
-  while (args[0] === '--no-pager' || (args[0] === '-C' && args[1] !== undefined)) {
-    args = args.slice(args[0] === '-C' ? 2 : 1)
+  let start = 0
+  while (args[start] === '--no-pager' || (args[start] === '-C' && args[start + 1] !== undefined)) {
+    start += args[start] === '-C' ? 2 : 1
   }
-  const [sub, ...rest] = args
+  const sub = args[start]
+  const rest = args.slice(start + 1)
   if (
-    args.some(
+    rest.some(
       (word) => word.startsWith('-c') || /^-[^-]*[oO]/.test(word) || namesOption(word, GIT_REFUSED)
     )
   ) {
@@ -177,6 +179,7 @@ const ORCA_READS: readonly (readonly string[])[] = [
   ['bot', 'connectors'],
   ['bot', 'list'],
   ['bot', 'chats'],
+  ['bot', 'asks'],
   ['bot', 'item', 'list'],
   ['bot', 'item', 'show'],
   ['bot', 'work', 'list'],
@@ -225,7 +228,7 @@ function unwrapShell(command: string): string {
 /** Whether every command in a shell line only reads. Anything this can't read plainly acts. */
 export function shellCommandOnlyReads(command: string): boolean {
   const line = unwrapShell(command)
-    .replaceAll('"${ORCA_CLI_COMMAND:-orca}"', 'orca')
+    .replaceAll(ORCA_CLI_SHELL_LAUNCHER, 'orca')
     .replace(/\s2>&1(?=\s|$)/g, ' ')
     .replace(/\s2?>\s*\/dev\/null(?=\s|$)/g, ' ')
   // Redirection, substitution, background jobs and here-docs can write or run anything.
@@ -238,10 +241,11 @@ export function shellCommandOnlyReads(command: string): boolean {
     if (parsed === null || parsed.words.length === 0) {
       return parsed !== null
     }
-    const [program, ...args] = parsed.words
-    const reads = program !== undefined && Object.hasOwn(READ_PROGRAMS, program)
+    const [word = '', ...args] = parsed.words
+    const program = isOrcaCliPath(word) ? 'orca' : word
+    const reads = Object.hasOwn(READ_PROGRAMS, program)
     // A glob can expand to a file named like a writing flag (`-delete`, `-i`), which the checks never see.
-    return reads && (!parsed.globbed || GLOB_SAFE.has(program!)) && READ_PROGRAMS[program!]!(args)
+    return reads && (!parsed.globbed || GLOB_SAFE.has(program)) && READ_PROGRAMS[program]!(args)
   })
 }
 

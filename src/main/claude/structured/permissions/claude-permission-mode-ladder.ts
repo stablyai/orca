@@ -8,10 +8,7 @@ import type {
   ClaudeBypassRefusal,
   ClaudeSession
 } from '../claude-structured-session-state'
-import {
-  ClaudeControlRequestTimeoutError,
-  isClaudeQueryClosed
-} from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { claudeLeftUnanswered } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import {
   claudeAllowedPermissionMode,
   claudeAutoRetryDue,
@@ -19,23 +16,11 @@ import {
   claudeOwesFullAccessFallback,
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 function causeField(error: unknown, field: string): unknown {
   const cause: unknown = error instanceof Error ? error.cause : undefined
-  return isRecord(cause) ? cause[field] : undefined
-}
-
-/** A timeout, a closed query or a transport failure: the request may never have reached Claude. */
-function claudeLeftUnanswered(error: unknown): boolean {
-  return (
-    error instanceof ClaudeControlRequestTimeoutError ||
-    isClaudeQueryClosed(error) ||
-    typeof causeField(error, 'errorClass') === 'string'
-  )
+  return isPlainRecord(cause) ? cause[field] : undefined
 }
 
 // Claude's answers to `set_permission_mode bypassPermissions` it can't apply.
@@ -107,7 +92,7 @@ function claudePermissionModeLadder(
   mode: PermissionMode
 ): PermissionMode[] {
   if (mode !== 'bypassPermissions') {
-    return [mode]
+    return [claudeAllowedPermissionMode(session, mode)]
   }
   const bypassKnown =
     session.bypassDisabled !== undefined ||

@@ -10,7 +10,10 @@ import { planBrowserPartitionCookieCopy } from '../browser-partition-cookie-copy
 import {
   exactCookieIdentity,
   groupByScope,
+  noteScopeChange,
+  savedCookieLiveSignature,
   savedCookiesAfterChanges,
+  valueScopeChange,
   withoutObservedUnrestored,
   withUnrestoredCookies,
   type ScopeChange
@@ -51,7 +54,7 @@ function liveCookie(overrides: Partial<Cookie> = {}): Cookie {
 }
 
 describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () => {
-  it('quit preserves restored siblings in a changed multi-member scope while live session cookies remain', () => {
+  it('quit preserves unchanged siblings in a changed multi-member scope without resurrecting rotated values', () => {
     const unpartitioned = sessionCookie({ value: 'u1' })
     const partitioned = sessionCookie({
       value: 'p1',
@@ -59,14 +62,15 @@ describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () =>
     })
     const key = cdpCookieScopeKey(unpartitioned)!
     const saved = groupByScope([unpartitioned, partitioned], cdpCookieScopeKey)
-    const changed = new Map<string, ScopeChange>([[key, 'value']])
+    const changed = new Map<string, ScopeChange>([
+      [key, valueScopeChange([savedCookieLiveSignature(unpartitioned)])]
+    ])
     const live = [liveCookie({ value: 'u2' }), liveCookie({ value: 'p1' })]
 
     const result = savedCookiesAfterChanges(saved, changed, live, { preserveUncertain: true })
 
     expect(result.certain).toBe(false)
     expect(result.cookies.map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
-      ['u1', undefined],
       ['p1', 'https://a.example']
     ])
   })
@@ -84,6 +88,197 @@ describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () =>
     const result = savedCookiesAfterChanges(saved, changed, [], { preserveUncertain: true })
 
     expect(result.cookies).toEqual([])
+  })
+
+  it('quit drops a multi-member scope on removal, re-sign-in, or persistent replacement while a sibling remains live', () => {
+    const unpartitioned = sessionCookie({ value: 'account-a' })
+    const partitioned = sessionCookie({
+      value: 'p1',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    })
+    const key = cdpCookieScopeKey(unpartitioned)!
+    const saved = groupByScope([unpartitioned, partitioned], cdpCookieScopeKey)
+    const changed = new Map<string, ScopeChange>([[key, 'other']])
+
+    // 'other' covers a removal, a re-sign-in and this persistent replacement alike.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        changed,
+        [
+          liveCookie({ value: 'pers', session: false, expirationDate: 9e9 }),
+          liveCookie({ value: 'p1' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([])
+  })
+
+  it('quit drops rotated, attribute-changed, and ambiguous equal-value twins on value change while keeping untouched siblings', () => {
+    const unpartitioned = sessionCookie({ value: 'u1', sameSite: 'Lax' })
+    const partitioned = sessionCookie({
+      value: 'p1',
+      sameSite: 'None',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    })
+    const key = cdpCookieScopeKey(unpartitioned)!
+    const saved = groupByScope([unpartitioned, partitioned], cdpCookieScopeKey)
+    const u1Overwritten = new Map<string, ScopeChange>([
+      [key, valueScopeChange([savedCookieLiveSignature(unpartitioned)])]
+    ])
+    const pureInsert = new Map<string, ScopeChange>([[key, valueScopeChange()]])
+
+    // Rotated unpartitioned cookie is dropped; untouched partitioned sibling is kept.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        u1Overwritten,
+        [
+          liveCookie({ value: 'u2', sameSite: 'lax' }),
+          liveCookie({ value: 'p1', sameSite: 'no_restriction' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([partitioned])
+
+    // Attribute-changed unpartitioned cookie (same value, stricter SameSite) is dropped; untouched sibling is kept.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        u1Overwritten,
+        [
+          liveCookie({ value: 'u1', sameSite: 'strict' }),
+          liveCookie({ value: 'p1', sameSite: 'no_restriction' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([partitioned])
+
+    // Adding a third partitioned twin without overwrites keeps both untouched saved siblings.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        pureInsert,
+        [
+          liveCookie({ value: 'u1', sameSite: 'lax' }),
+          liveCookie({ value: 'p1', sameSite: 'no_restriction' }),
+          liveCookie({ value: 'p2', sameSite: 'no_restriction' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([unpartitioned, partitioned])
+
+    // Ambiguous equal-value twins: one rotated, cannot tell which partition survived, so both drop.
+    const sameA = sessionCookie({ value: 'same' })
+    const sameB = sessionCookie({
+      value: 'same',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    })
+    const sameOverwritten = new Map<string, ScopeChange>([
+      [key, valueScopeChange([savedCookieLiveSignature(sameA)])]
+    ])
+    expect(
+      savedCookiesAfterChanges(
+        groupByScope([sameA, sameB], cdpCookieScopeKey),
+        sameOverwritten,
+        [liveCookie({ value: 'rotated' }), liveCookie({ value: 'same' })],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([])
+
+    // Fewer live session cookies than saved rows despite value-only change: drop rather than guess.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        u1Overwritten,
+        [liveCookie({ value: 'p1', sameSite: 'no_restriction' })],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([])
+  })
+
+  it('quit drops overwritten CHIPS twin signatures even when another partition still carries that signature', () => {
+    const partA = sessionCookie({
+      value: 'v1',
+      sameSite: 'None',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    })
+    const partB = sessionCookie({
+      value: 'v2',
+      sameSite: 'None',
+      partitionKey: { topLevelSite: 'https://b.example', hasCrossSiteAncestor: false }
+    })
+    const key = cdpCookieScopeKey(partA)!
+    const saved = groupByScope([partA, partB], cdpCookieScopeKey)
+    const sigA = savedCookieLiveSignature(partA)
+    const sigB = savedCookieLiveSignature(partB)
+
+    // Twin swap (A: v1->v2, B: v2->v1): both old signatures were overwritten, so both drop.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        new Map([[key, valueScopeChange([sigA, sigB])]]),
+        [
+          liveCookie({ value: 'v2', sameSite: 'no_restriction' }),
+          liveCookie({ value: 'v1', sameSite: 'no_restriction' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([])
+
+    // Chain rotation (A: v1->v2, B: v2->v3): B drops instead of retaining stale v2.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        new Map([[key, valueScopeChange([sigA, sigB])]]),
+        [
+          liveCookie({ value: 'v2', sameSite: 'no_restriction' }),
+          liveCookie({ value: 'v3', sameSite: 'no_restriction' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([])
+
+    // Overwrite A (v1->v3) + new partition C carrying v1: A drops, untouched B stays.
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        new Map([[key, valueScopeChange([sigA])]]),
+        [
+          liveCookie({ value: 'v3', sameSite: 'no_restriction' }),
+          liveCookie({ value: 'v2', sameSite: 'no_restriction' }),
+          liveCookie({ value: 'v1', sameSite: 'no_restriction' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([partB])
+
+    // Overwrite-tracking cap marks all signatures overwritten: multi-member twins fail closed at
+    // quit, while a rapidly rotating singleton still keeps its live value without forcing CDP.
+    const changes = new Map<string, ScopeChange>()
+    for (let i = 0; i < 40; i++) {
+      noteScopeChange(changes, key, valueScopeChange([`sig-${i}`]))
+    }
+    expect(changes.get(key)).toEqual({ kind: 'value', overwritten: 'all' })
+    expect(
+      savedCookiesAfterChanges(
+        saved,
+        changes,
+        [
+          liveCookie({ value: 'v1', sameSite: 'no_restriction' }),
+          liveCookie({ value: 'v2', sameSite: 'no_restriction' })
+        ],
+        { preserveUncertain: true }
+      ).cookies
+    ).toEqual([])
+    const singletonResult = savedCookiesAfterChanges(
+      groupByScope([partA], cdpCookieScopeKey),
+      changes,
+      [liveCookie({ value: 'v99', sameSite: 'no_restriction' })],
+      { preserveUncertain: true }
+    )
+    expect(singletonResult.certain).toBe(true)
+    expect(singletonResult.cookies).toEqual([{ ...partA, value: 'v99' }])
   })
 
   it('quit drops a lone saved cookie that was removed and set again (a sign-out and a new sign-in)', () => {

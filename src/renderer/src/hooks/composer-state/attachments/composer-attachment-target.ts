@@ -9,7 +9,7 @@ import type { ComposerModel } from '../composer-model'
 type TargetInput = Pick<
   ComposerModel,
   'selectedProjectGroup' | 'selectedRepoPath' | 'selectedRepoExecutionHostId' | 'connectionId'
-> & { selectedRepo: Pick<Repo, 'id'> | undefined }
+> & { selectedRepo: Pick<Repo, 'id' | 'kind' | 'folderUpgradeGitRootPath'> | undefined }
 
 export function resolveComposerAttachmentTarget(input: TargetInput) {
   const group = input.selectedProjectGroup
@@ -22,7 +22,7 @@ export function resolveComposerAttachmentTarget(input: TargetInput) {
     // Why: a paired server resolves files.* by worktree id; a bare path never matches one (#16558).
     worktreeId:
       !group && input.selectedRepo && repoPath
-        ? getRepoMainWorktreeId({ id: input.selectedRepo.id, path: repoPath })
+        ? getRepoMainWorktreeId({ ...input.selectedRepo, path: repoPath })
         : null,
     connectionId: group
       ? host?.kind === 'runtime'

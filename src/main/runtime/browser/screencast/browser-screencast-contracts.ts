@@ -46,6 +46,9 @@ export type BrowserScreencastParams = {
   downloadCopyStreams?: 1
   // The viewer saves the page as a PDF when its own input makes the page print: `print` events.
   prints?: 1
+  // The viewer writes clipboard text when its own input triggers an async or dialog-interrupted copy.
+  clipboardWrites?: 1
+  clipboardViewerId?: string
 } & BrowserCommandTargetParams
 
 export type BrowserScreencastStartResult = {
@@ -86,6 +89,7 @@ export type ActiveBrowserScreencastLane = {
   opened: Promise<BrowserScreencastLane>
   subscriptionIds: Set<string>
   appliedBudget: BrowserScreencastFrameBudget
+  lastFrame: Uint8Array<ArrayBufferLike> | null
 }
 
 export type ActiveBrowserScreencastPage = {
@@ -95,6 +99,10 @@ export type ActiveBrowserScreencastPage = {
   stopping: boolean
   subscribers: Map<string, ActiveBrowserScreencastSubscriber>
   viewportOwnerSubscriptionId: string | null
+  /** Last viewport confirmed applied on `session`; null while a change or handoff is in flight or after failure. */
+  appliedViewport?: BrowserScreencastViewport | null
+  /** Monotonic counter for page-wide viewport mutations so coalesced/superseded updates cannot confirm stale sizes. */
+  viewportMutationSeq?: number
   lanes: ActiveBrowserScreencastLane[]
   pointer: () => BrowserScreencastPointer
 }

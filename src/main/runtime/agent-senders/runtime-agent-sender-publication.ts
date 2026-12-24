@@ -16,7 +16,12 @@ type Content = Omit<AgentSenderScope, 'revision'>
  *  when what clients read changes, so every delivery can say "unchanged" without the rows; the
  *  epoch is new for each runtime, so a replaced runtime is never mistaken for an older one. */
 export class AgentSenderPublisher {
-  constructor(private readonly ownsScope: (worktreeId: string) => boolean = () => false) {}
+  constructor(
+    private readonly ownsScope: (worktreeId: string) => boolean = () => false,
+    /** The worktree scope whose frames carry a row. */
+    private readonly scopeOfRow: (row: { paneKey: string; worktreeId: string }) => string = (row) =>
+      row.worktreeId
+  ) {}
   readonly epoch = randomUUID()
   private revision = 0
   private publication: AgentSenderPublication = this.stamp({
@@ -108,10 +113,10 @@ export class AgentSenderPublisher {
       return content
     }
     for (const row of next.associations) {
-      contentOf(row.worktreeId).associations.push(row)
+      contentOf(this.scopeOfRow(row)).associations.push(row)
     }
     for (const row of next.attachments) {
-      contentOf(row.worktreeId).attachments.push(row)
+      contentOf(this.scopeOfRow(row)).attachments.push(row)
     }
     this.contents = contents
     // Refresh only already-observed scopes; unobserved worktrees materialize lazily on scope() read.

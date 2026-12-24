@@ -1,10 +1,10 @@
 // Activity's Chats on the phone: the desktop's tree, each chat with its workers one level down.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown, CircleAlert } from 'lucide-react-native'
+import { MobileNoMatchState, MobileStateView } from '../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { useNow } from '../hooks/use-now'
+import { ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -21,6 +21,7 @@ import {
   BOT_CHAT_TREE_FIRST_SHOWN,
   botChatIsOpen,
   botChatListView,
+  botChatMoreMatchesNote,
   botChatPlace,
   botChatTreeSlice,
   botChatTreeStepIsPartial,
@@ -34,22 +35,27 @@ import {
   type BotChatSearchAsk
 } from '../../../src/shared/bots/use-bot-chat-search'
 import { MobileBotTextButton } from './MobileBotTextButton'
-import { MobileBotWorkerRow } from './MobileBotWorkerRow'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
-import { MobileBotRowAge } from './items/MobileBotItemRow'
-import { MobileBotChatSearchNotes } from './MobileBotChatSearchNotes'
+import { MobileBotChatAge } from './items/MobileBotItemRow'
+import { MobileBotChatRunRows } from './MobileBotChatRunRows'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
+import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
+/** What a chat's row says in place of its line and time: a message of theirs held for its host. */
+export type BotChatTreeNote = (
+  chat: BotChatTreeChat
+) => { line: string; aside: React.ReactNode } | null
+
 export type BotChatTreeActions = {
   openChat: (chat: BotChatTreeChat) => void
+  /** False for a chat that can't open now: its row shows disabled, as a worker's that can't. */
+  opens?: (chat: BotChatTreeChat) => boolean
   openWorker: (worker: BotChatTreeWorker) => void
   /** Asks, then deletes the chat; absent where the host can't. */
   deleteChat?: (chat: BotChatTreeChat) => void
 }
-
-type TreeBot = { id: string; name: string }
 
 function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): string {
   const t = useMobileTranslation()
@@ -66,11 +72,17 @@ function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): stri
     return chatFoldSummary(t, counts)
   }
   const preview =
+    // Its computer already sends this as plain text.
     chat.preview ??
     (chat.origin === 'home'
       ? t('bots.chats.sayHi', 'Say hi to {{name}}', { name: bot.name })
-      : null)
-  return [place, chat.closed ? t('bots.chats.closedShort', 'closed') : null, preview]
+      : t('bots.chats.noMessages', 'No messages yet'))
+  return [
+    place,
+    chat.homeOf ? null : chat.person?.name,
+    chat.closed ? t('bots.chats.closedShort', 'closed') : null,
+    preview
+  ]
     .filter(Boolean)
     .join(' · ')
 }
@@ -84,13 +96,15 @@ function StepLink({ label, onPress }: { label: string; onPress: () => void }) {
   )
 }
 
-function ChatGroup({
+const ChatGroup = memo(function ChatGroup({
   bot,
   hostKey,
   chat,
   matches,
   loadMore,
-  actions
+  actions,
+  note,
+  underNewerRun
 }: {
   bot: TreeBot
   hostKey: string
@@ -98,6 +112,9 @@ function ChatGroup({
   matches: ReadonlySet<string> | null
   loadMore: (chatId: string) => void
   actions: BotChatTreeActions
+  note: ReturnType<BotChatTreeNote>
+  /** An older run in its newest run's open fold, whose icon stands for it. */
+  underNewerRun: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -107,7 +124,6 @@ function ChatGroup({
   const hasWorkers = chat.runningTotal + chat.finishedTotal > 0
   const open = botChatIsOpen(chat, fold, matches !== null)
   const slice = botChatTreeSlice(chat, shown, matches)
-  const now = useNow(60_000, chat.lastActiveAt > 0)
   const title =
     chat.origin === 'home'
       ? t('bots.chats.home', 'Home Chat')
@@ -137,6 +153,7 @@ function ChatGroup({
       onOpen={each.worktreeId ? () => actions.openWorker(each) : undefined}
     />
   )
+  const opens = actions.opens?.(chat) ?? true
   const openRow = () => openChat(chat, actions)
   return (
     <>
@@ -144,14 +161,19 @@ function ChatGroup({
         {(onLongPress) => (
           <ListRow
             title={title}
-            subtitle={line || undefined}
-            leading={<ChatBadgedIcon chat={chat} />}
+            wrapTitle
+            titleLines={2}
+            subtitle={note?.line ?? (line || undefined)}
+            leading={
+              underNewerRun ? null : <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+            }
             emphasis="content"
             strong={chat.unread}
             accessory={
               <>
-                {chat.lastActiveAt > 0 ? (
-                  <MobileBotRowAge at={chat.lastActiveAt} now={now} />
+                {note?.aside}
+                {!note && chat.lastActiveAt > 0 ? (
+                  <MobileBotChatAge at={chat.lastActiveAt} />
                 ) : null}
                 {chat.unseen ? (
                   <Text style={styles.newTag}>{t('bots.chats.newTag', 'New')}</Text>
@@ -178,7 +200,8 @@ function ChatGroup({
                 ) : null}
               </>
             }
-            onPress={unopenable ? undefined : openRow}
+            onPress={unopenable || !opens ? undefined : openRow}
+            disabled={!opens}
             onLongPress={onLongPress}
             accessibilityLabel={
               chat.unread ? `${label}, ${t('bots.chats.unread', 'Unread')}` : label
@@ -222,7 +245,7 @@ function ChatGroup({
       ) : null}
     </>
   )
-}
+})
 
 /** A chat opens as the desktop's do; a terminal run has no chat, so its terminal opens, as a worker's does. */
 function openChat(chat: BotChatTreeChat, actions: BotChatTreeActions) {
@@ -249,7 +272,11 @@ export function botOwnChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[
 
 /** Whether the bot's own chats are more than Home alone, so a search has something to find. */
 export function botChatTreeSearchable(ownChats: readonly BotChatTreeChat[]): boolean {
-  return !botChatListView(ownChats, { steps: 0, query: '', search: null }).onlyHome
+  const [first] = ownChats
+  return (
+    !!first &&
+    (ownChats.length > 1 || first.origin !== 'home' || first.runningTotal + first.finishedTotal > 0)
+  )
 }
 
 /** The bot's chats, Home first, each opening as the desktop's do; the panel's bottom bar searches them. */
@@ -260,7 +287,10 @@ export function MobileBotChatTree({
   loadMore,
   search,
   query,
-  actions
+  onClearSearch,
+  actions,
+  heading,
+  note
 }: {
   bot: TreeBot
   /** The phone's key for the bot's host; folds are kept under it. */
@@ -272,14 +302,21 @@ export function MobileBotChatTree({
   search: BotChatSearchAsk
   /** The panel's search bar's text. */
   query: string
+  onClearSearch?: () => void
   actions: BotChatTreeActions
+  /** In place of Chats and its count, with no search: a list of only someone's own chats. */
+  heading?: string
+  note?: BotChatTreeNote
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const [steps, setSteps] = useState(0)
   const searchState = useBotChatSearch(search, chats, query)
-  const view = botChatListView(chats, { steps, query, search: searchState })
-  const group = ({ chat, matches }: BotChatSearchHit) => (
+  const view = useMemo(() => {
+    const held = (chat: BotChatTreeChat) => Boolean(note?.(chat))
+    return botChatListView(chats, { steps, query, search: searchState, held })
+  }, [chats, steps, query, searchState, note])
+  const row = ({ chat, matches }: BotChatSearchHit, underNewerRun: boolean) => (
     <ChatGroup
       key={chat.chatId}
       bot={bot}
@@ -288,14 +325,49 @@ export function MobileBotChatTree({
       matches={matches}
       loadMore={loadMore}
       actions={actions}
+      note={note?.(chat) ?? null}
+      underNewerRun={underNewerRun}
     />
   )
+  if (searchState && !view.found.length) {
+    if (view.noMatch) {
+      return (
+        <MobileNoMatchState
+          message={t('bots.chats.noResults', 'Try a different chat or worker name.')}
+          onClear={onClearSearch}
+        />
+      )
+    }
+    if (view.searchFailed) {
+      return (
+        <MobileStateView
+          icon={CircleAlert}
+          title={t('bots.chats.searchFailedTitle', 'Couldn’t search chats')}
+          action={{ label: t('bots.chats.searchRetry', 'Try again'), onPress: searchState.retry }}
+        />
+      )
+    }
+    return (
+      <MobileStateView loading title={t('bots.chats.searching', 'Searching chats and workers…')} />
+    )
+  }
   return (
     <View>
-      <SectionHeader title={t('bots.chats.title', 'Chats')} count={chats.length} />
-      {view.found.length > 0 ? <ListGroup>{view.found.map(group)}</ListGroup> : null}
-      <MobileBotChatSearchNotes view={view} retry={searchState?.retry} />
-      {view.onlyHome ? (
+      <SectionHeader
+        title={heading ?? t('bots.chats.title', 'Chats')}
+        count={
+          heading || searchState?.pending
+            ? undefined
+            : searchState
+              ? view.found.length + view.moreMatches
+              : chats.length
+        }
+      />
+      <MobileBotChatRunRows hits={view.found} renderHit={row} />
+      {!searchState?.pending && view.moreMatches > 0 ? (
+        <Text style={styles.note}>{botChatMoreMatchesNote(t, view.moreMatches)}</Text>
+      ) : null}
+      {!searchState && !botChatTreeSearchable(chats) ? (
         <Text style={styles.note}>
           {t(
             'bots.chats.empty',
@@ -303,16 +375,16 @@ export function MobileBotChatTree({
           )}
         </Text>
       ) : null}
-      {view.older > 0 || steps > 0 ? (
+      {!searchState && (view.older > 0 || steps > 0) ? (
         <View style={styles.links}>
           {view.older > 0 ? (
             <MobileBotTextButton
               label={
-                botChatTreeStepIsPartial(view.older)
-                  ? t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
+                view.lastStep
+                  ? t('bots.chats.older', 'Show {{count}} older', { count: view.older })
+                  : t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
                       count: view.older
                     })
-                  : t('bots.chats.older', 'Show {{count}} older', { count: view.older })
               }
               onPress={() => setSteps(steps + 1)}
             />

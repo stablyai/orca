@@ -14,6 +14,8 @@ const PERMISSION_HOOK_LEAD_MS = 5_000
 
 export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWithGetUnpersistedTrackedTitleForPty {
   protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
+  /** The status a title leaves: its own, or the screen-read idle a mail handoff still rests on. */
+  protected abstract settleScreenIdle(ptyId: string, own: AgentStatus | null): AgentStatus | null
   protected abstract recordAgentPromptLifecycleState(
     ptyId: string,
     status: AgentStatus | null
@@ -102,9 +104,11 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     normalizedTitle: string,
     meta?: TerminalTitleFactMeta,
     /** `statusOnly`: no title was observed, so title evidence, clocks and display stay as they are.
-     *  `status`: the agent reported its status some other way, so the title is not classified. */
-    { statusOnly = false, status }: { statusOnly?: boolean; status?: AgentStatus } = {}
+     *  `status`: the agent reported its status some other way, so the title is not classified.
+     *  `deliverPendingMail`: false when the caller owns a filtered delivery batch. */
+    options: { statusOnly?: boolean; status?: AgentStatus; deliverPendingMail?: boolean } = {}
   ): boolean {
+    const { statusOnly = false, status, deliverPendingMail = true } = options
     if (meta?.staleWorkingTitleClear) {
       return this.applyStaleWorkingTitleClear(ptyId, rawTitle, normalizedTitle)
     }
@@ -118,8 +122,10 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       : identityOnlyTitle
         ? null
         : normalizedTitle
-    const agentStatus =
+    const agentStatus = this.settleScreenIdle(
+      ptyId,
       status ?? (identityOnlyTitle ? null : this.classifyPtyTitleStatus(ptyId, rawTitle))
+    )
     // Why before retiring the clear: the lifecycle counts a turn from the status the clear showed.
     this.recordAgentPromptLifecycleState(ptyId, agentStatus)
     let ptyRecordChanged = false
@@ -230,7 +236,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       leaf.lastAgentStatus = agentStatus
       leaf.lastAgentStatusObservedLive = true
     }
-    if (ptyInputEdge) {
+    if (ptyInputEdge && deliverPendingMail) {
       this.deliverPendingMessagesForPty(ptyId)
     }
     return ptyRecordChanged
@@ -274,6 +280,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     this.ptyTitleTrackersByPtyId.delete(ptyId)
     this.ptyForegroundAgent.forget(ptyId)
     this.openCodeRunLifetime.forgetPty(ptyId)
+    this.commandStartedAtByPtyId.delete(ptyId)
     this.mobileSessionTabsAgentStatusHeartbeat.removePty(ptyId)
     this.clientEvents.clearPtyTitleGate(ptyId)
     // Its tracker may have held the pane's only shown title; the flush reads it after teardown.
@@ -304,6 +311,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       // Why: the prior process's live frames say nothing about the replacement,
       // so the seed a same-id restore applies must not inherit its authority.
       pty.lastAgentStatusObservedLive = false
+      pty.screenIdleAgent = null
       pty.lastAgentStatusStartedAtEpochMs = null
       pty.lastAgentStatusWorkingStartedAtEpochMs = null
       pty.lastAgentStatusEndedTurn = false
@@ -326,11 +334,6 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     this.markPaneLiveTitlesDirty(ptyId)
     this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
     this.primeWaitBlockedBaselineFromSeededTail(ptyId)
-  }
-
-  protected setTerminalSideEffectConsumerAvailable(available: boolean): void {
-    this.terminalSideEffectLocalConsumerAvailable = available && this.onTerminalSideEffects !== null
-    this.refreshTerminalSideEffectConsumerAvailability()
   }
 
   protected refreshTerminalSideEffectConsumerAvailability(): void {

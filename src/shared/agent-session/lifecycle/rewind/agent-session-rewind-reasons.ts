@@ -7,6 +7,10 @@ export const AGENT_SESSION_REWIND_REASONS = [
   'history-limit',
   'provider-refused',
   'proof-mismatch',
-  'outcome-unknown'
+  'outcome-unknown',
+  'checkpoint-unavailable',
+  'workspace-busy',
+  'git-index-locked',
+  'file-restore-failed'
 ] as const
 export type AgentSessionRewindReason = (typeof AGENT_SESSION_REWIND_REASONS)[number]

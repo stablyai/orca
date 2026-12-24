@@ -8,6 +8,7 @@ import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../../../../../../shared/rpc-co
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
+import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
@@ -89,6 +90,14 @@ export function isWorkerOwnCoordinatorTarget(
   return sameOrcaSession(to, run.coordinator_orca_session_id)
 }
 
+/** Whether `dispatch:<id>`, or the follow-up that continues it, is still working. */
+function addressesWorkingDispatch(db: OrchestrationDb, to: string): boolean {
+  const latest = to.startsWith('dispatch:')
+    ? resolveWorkerLineage(db, to.slice('dispatch:'.length))?.latest
+    : undefined
+  return latest?.status === 'pending' || latest?.status === 'dispatched'
+}
+
 /** Record an active worker's status mail to its own coordinator as a passive progress note,
  *  without inserting mail or waking the coordinator. Returns null for any other send. */
 export function recordWorkerStatusNoteIfOwnCoordinator(
@@ -101,15 +110,28 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   },
   delivery: {
     to: string
-    params: { type?: string; subject: string; body?: string; threadId?: string; payload?: string }
+    params: {
+      type?: string
+      subject: string
+      body?: string
+      threadId?: string
+      payload?: string
+      interrupt?: boolean
+    }
+    forItem: string | undefined
     recordMutationReceipt: ((receipt: unknown) => void) | undefined
     withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
   }
 ): WorkerStatusNoteReceipt | null {
   const { db, dispatchId, finished, from, senderPaneKey } = sender
-  const { to, params, recordMutationReceipt, withSendWarnings } = delivery
+  const { to, params, forItem, recordMutationReceipt, withSendWarnings } = delivery
   // A threaded status (e.g. answering an open question via --thread-id) must still wake the asker.
-  if ((params.type ?? 'status') !== 'status' || finished || params.threadId) {
+  if (
+    (params.type ?? 'status') !== 'status' ||
+    finished ||
+    params.threadId ||
+    forItem !== undefined
+  ) {
     return null
   }
   const byId = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
@@ -126,6 +148,10 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   if (!isWorkerOwnCoordinatorTarget(db, dispatch, to)) {
     return null
   }
+  // `--interrupt` asks to stop the creator's turn; a finished creator has none, so it keeps the note.
+  if (params.interrupt && addressesWorkingDispatch(db, to)) {
+    return null
+  }
   const note = formatWorkerStatusNote(params.subject, params.body)
   const updated = db.recordWorkerProgress({ dispatchId: dispatch.id, note })
   const progressUpdatedAt =
@@ -139,7 +165,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
     },
     messages: [],
     recipients: 0,
-    next: `Recorded as passive progress note on task ${dispatch.task_id}; NOT delivered as mail and did not wake your coordinator. Use \`orca orchestration task-update --note "..."\` for passive updates, or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
+    next: `Orca recorded a passive progress note on task ${dispatch.task_id} without sending mail or waking your coordinator. Use \`orca orchestration task-update --note '<status>'\` for passive updates (in cmd.exe, \`--note "In progress"\`), or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
   })
   recordMutationReceipt?.(receipt)
   return receipt

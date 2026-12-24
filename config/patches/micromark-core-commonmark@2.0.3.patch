@@ -1,0 +1,50 @@
+diff --git a/dev/lib/html-flow.js b/dev/lib/html-flow.js
+index 254d9e32105c35541659fdafcb80e372f4b6c331..21617b1ce28ce257e2299050ad477d79076febe3 100644
+--- a/dev/lib/html-flow.js
++++ b/dev/lib/html-flow.js
+@@ -553,7 +553,6 @@ function tokenizeHtmlFlow(effects, ok, nok) {
+       code === codes.eof ||
+       code === codes.quotationMark ||
+       code === codes.apostrophe ||
+-      code === codes.slash ||
+       code === codes.lessThan ||
+       code === codes.equalsTo ||
+       code === codes.greaterThan ||
+diff --git a/dev/lib/html-text.js b/dev/lib/html-text.js
+index 386199fd79f026cae0c05ea860be519a47dc6960..ace35f55f44156f4a3e47716de23bf882b6fd6eb 100644
+--- a/dev/lib/html-text.js
++++ b/dev/lib/html-text.js
+@@ -651,7 +651,6 @@ function tokenizeHtmlText(effects, ok, nok) {
+     }
+ 
+     if (
+-      code === codes.slash ||
+       code === codes.greaterThan ||
+       markdownLineEndingOrSpace(code)
+     ) {
+diff --git a/lib/html-flow.js b/lib/html-flow.js
+index 2d4b5f39f127fc23a8803bface2f309eddb19231..e4bd9780145f14ff5e47c672ade8260c0c0ee74c 100644
+--- a/lib/html-flow.js
++++ b/lib/html-flow.js
+@@ -487,7 +487,7 @@ function tokenizeHtmlFlow(effects, ok, nok) {
+    * @type {State}
+    */
+   function completeAttributeValueUnquoted(code) {
+-    if (code === null || code === 34 || code === 39 || code === 47 || code === 60 || code === 61 || code === 62 || code === 96 || markdownLineEndingOrSpace(code)) {
++    if (code === null || code === 34 || code === 39 || code === 60 || code === 61 || code === 62 || code === 96 || markdownLineEndingOrSpace(code)) {
+       return completeAttributeNameAfter(code);
+     }
+     effects.consume(code);
+diff --git a/lib/html-text.js b/lib/html-text.js
+index a455bb09227fc88e0e72932bdd1a3daa00885910..0c060a5226ccf8781f5ee4ef348dbf866f1eebfc 100644
+--- a/lib/html-text.js
++++ b/lib/html-text.js
+@@ -570,7 +570,7 @@ function tokenizeHtmlText(effects, ok, nok) {
+     if (code === null || code === 34 || code === 39 || code === 60 || code === 61 || code === 96) {
+       return nok(code);
+     }
+-    if (code === 47 || code === 62 || markdownLineEndingOrSpace(code)) {
++    if (code === 62 || markdownLineEndingOrSpace(code)) {
+       return tagOpenBetween(code);
+     }
+     effects.consume(code);

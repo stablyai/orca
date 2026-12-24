@@ -1,7 +1,9 @@
+import { unwatchBunAotHelperMemory } from '../../runtime/bun-aot-helper-session-health'
 import { recordRelayedSpan } from '../../observability/tracer'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ChildProcess } from 'node:child_process'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { WSL_CHANNEL_CLOSE_GRACE_MS } from '../../wsl/execution/wsl-command-channel'
 import type { AiVaultServiceScanListener } from './session-scanner-service-request-deadline'
 import { trackAiVaultServiceStderr } from './session-scanner-service-exit'
 import {
@@ -10,14 +12,18 @@ import {
   aiVaultServiceLane,
   type AiVaultServiceInit,
   type AiVaultServiceLane,
-  type AiVaultServiceRequest,
-  type AiVaultSessionSearchInit
+  type AiVaultServiceRequest
 } from './session-scanner-service-protocol'
 
 export const AI_VAULT_SERVICE_READY_TIMEOUT_MS = 5_000
 export const AI_VAULT_SERVICE_MAX_CALLS = 16
-export const AI_VAULT_SERVICE_IDLE_TIMEOUT_MS = 10 * 60_000
+export const AI_VAULT_SERVICE_IDLE_TIMEOUT_MS = 5 * 60_000
+export const AI_VAULT_SERVICE_BACKGROUND_RECONCILE_IDLE_TIMEOUT_MS = 15_000
+export const AI_VAULT_SERVICE_BACKGROUND_RECONCILE_MS = 10 * 60_000
 export const AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS = 2_000
+/** A retiring service drains its lanes, then gives each WSL reader its EOF grace before exiting. */
+export const AI_VAULT_SERVICE_RETIRE_TIMEOUT_MS =
+  AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS + WSL_CHANNEL_CLOSE_GRACE_MS
 
 /** `afterOutOfMemory`: an earlier child exhausted its heap, so this one needs more room. */
 export type AiVaultServiceProcessFactory = (options: { afterOutOfMemory: boolean }) => ChildProcess
@@ -27,6 +33,7 @@ export type AiVaultServiceClientOptions = {
   init: () => Omit<AiVaultServiceInit, 'type' | 'protocol'>
   resolveSessionSearchRoots?: () => Promise<SessionSearchScanRoots>
   idleTimeoutMs?: number
+  backgroundReconcileMs?: number
   onStderr?: (text: string) => void
 }
 
@@ -94,27 +101,13 @@ export class AiVaultServiceInvalidations {
   }
 }
 
-export function createAiVaultServiceReadyWaiter(
-  timeoutMs: number,
-  onTimeout: () => void
-): AiVaultServiceReadyWaiter {
-  let resolve!: (child: ChildProcess) => void
-  let reject!: (error: Error) => void
-  const promise = new Promise<ChildProcess>((resolveReady, rejectReady) => {
-    resolve = resolveReady
-    reject = rejectReady
-  })
-  const timer = setTimeout(onTimeout, timeoutMs)
-  timer.unref?.()
-  return { promise, resolve, reject, timer }
-}
-
 export function retireAiVaultServiceChild(child: ChildProcess): void {
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners('message')
   child.removeAllListeners('disconnect')
   child.removeAllListeners('error')
   child.removeAllListeners('exit')
-  const killTimer = setTimeout(() => child.kill(), AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS)
+  const killTimer = setTimeout(() => child.kill(), AI_VAULT_SERVICE_RETIRE_TIMEOUT_MS)
   killTimer.unref?.()
   child.once('exit', () => clearTimeout(killTimer))
   child.send({ type: 'shutdown' }, () => undefined)
@@ -127,6 +120,7 @@ export function stopAiVaultServiceChild(child: ChildProcess, retire: boolean): v
     retireAiVaultServiceChild(child)
     return
   }
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners()
   child.kill()
 }
@@ -159,7 +153,7 @@ export function createAiVaultServicePendingCall(
   return call
 }
 
-function armAiVaultServiceCancellationTimeout(
+export function armAiVaultServiceCancellationTimeout(
   call: AiVaultServicePendingCall,
   onExpired: () => void
 ): void {
@@ -291,46 +285,35 @@ export type AiVaultServicePendingCall = {
   scanListener?: AiVaultServiceScanListener
 }
 
-export type AiVaultServiceReadyWaiter = {
-  promise: Promise<ChildProcess>
-  resolve: (child: ChildProcess) => void
-  reject: (error: Error) => void
-  timer: NodeJS.Timeout
-}
-
 export class AiVaultServiceIdleRetirement {
   private timer: NodeJS.Timeout | null = null
+  private idleSince: number | null = null
 
-  clear(): void {
+  /** Pause the timer without resetting elapsed idle time (e.g. during a brief periodic search pass). */
+  pause(): void {
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null
     }
   }
 
+  clear(): void {
+    this.pause()
+    this.idleSince = null
+  }
+
   schedule(busy: boolean, timeoutMs: number, retire: () => void): void {
     if (busy || this.timer) {
       return
     }
+    const now = Date.now()
+    this.idleSince ??= now
+    const remainingMs = Math.max(0, timeoutMs - (now - this.idleSince))
     this.timer = setTimeout(() => {
       this.timer = null
+      this.idleSince = null
       retire()
-    }, timeoutMs)
+    }, remainingMs)
     this.timer.unref?.()
-  }
-}
-
-/** Index reconciliation is invisible to the parent, so enabled indexing prevents idle retirement. */
-export class AiVaultServiceSessionSearchHold {
-  private enabled = false
-
-  get holdsChild(): boolean {
-    return this.enabled
-  }
-
-  record(init: AiVaultSessionSearchInit, child: ChildProcess | null): boolean {
-    this.enabled = init.settings.enabled
-    child?.send({ type: 'sessionSearch', init })
-    return this.enabled
   }
 }

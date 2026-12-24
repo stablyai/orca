@@ -11,6 +11,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import { redeemBotAccessRequest } from './bot-access-request-redeem'
 import {
   accessRequestRefusalLine,
+  botItemLinkNotOwnerLine,
   botLinkMissingLine,
   BOT_LINK_UPDATE_NOTICE,
   botLinkUnreachableLine,
@@ -23,11 +24,12 @@ import {
   type BotLinkMatch,
   type BotLinkResolution
 } from '../../../src/shared/bots/bot-link-resolution'
-import type { BotLinkTarget } from './bot-link-target'
+import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
 import { botPlaceClient, useOpenBotHome } from './use-open-bot-home'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import {
+  botLinkPublishGeneration,
   clearBotLink,
   continueBotLink,
   isPendingBotLink,
@@ -37,7 +39,13 @@ import {
 } from './pending-bot-link'
 import { useBotLinkHostAnswers, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 
-type BotLinkOpen = { computer: BotLinkComputerAnswer; bot: BotLinkMatch['bot'] }
+type BotLinkOpen = {
+  computer: BotLinkComputerAnswer
+  bot: BotLinkMatch['bot']
+  botItem?: number
+  /** The bots that computer lists, for an item another of them owns. */
+  hostBots?: readonly BotLinkMatch['bot'][]
+}
 
 /** Opens `orca://bot/…` links on the computer that lists the bot: a paired host, or a server it
  *  relays, on that paired host's screen. Stays mounted: unmounting would cancel the open. */
@@ -47,7 +55,16 @@ export function BotLinkRouter() {
   const router = useRouter()
   const t = useMobileTranslation()
   const open = useCallback(
-    ({ computer, bot }: BotLinkOpen) => openBotHome(computer, bot),
+    ({ computer, bot, botItem, hostBots }: BotLinkOpen) => {
+      // A newer link supersedes this open from the moment it is published, not once it opens something.
+      const generation = botLinkPublishGeneration()
+      const current = (): boolean => botLinkPublishGeneration() === generation
+      openBotHome(
+        computer,
+        bot,
+        botItem === undefined ? { current } : { item: botItem, hostBots, current }
+      )
+    },
     [openBotHome]
   )
   const showUpdateNeeded = useCallback(
@@ -198,9 +215,15 @@ function BotLinkResolver({
   const toOpen = useCallback(
     (match: BotLinkMatch): BotLinkOpen | null => {
       const computer = computers.get(match.hostId)
-      return computer ? { computer, bot: match.bot } : null
+      const listed = answers?.find((entry) => entry.hostId === match.hostId)?.answer
+      const opening = computer && {
+        computer,
+        bot: match.bot,
+        ...(listed?.kind === 'bots' ? { hostBots: listed.bots } : {})
+      }
+      return opening ? withLinkedItem(target, opening) : null
     },
-    [computers]
+    [computers, answers, target]
   )
 
   useEffect(() => {
@@ -282,12 +305,17 @@ function BotLinkResolver({
         )
         break
       case 'missing':
+        if (target.kind === 'bot' && target.botItem !== undefined) {
+          Alert.alert(t('bots.link.itemNotOpened', 'Can’t open this'), botItemLinkNotOwnerLine(t))
+          break
+        }
         Alert.alert(t('bots.link.botNotFound', 'Bot not found'), botLinkMissingLine(t))
     }
     onDone()
   }, [
     resolution,
     link,
+    target,
     thread,
     computers,
     hostsById,
@@ -320,7 +348,7 @@ function BotLinkResolver({
         // A relayed server says which paired computer reaches it.
         return computer.serverLabel
           ? [{ value: choice.hostId, label: computer.serverLabel, subtitle: paired.name }]
-          : hostPickerOptions([paired]).map((option) => ({ ...option, value: choice.hostId }))
+          : hostPickerOptions(t, [paired]).map((option) => ({ ...option, value: choice.hostId }))
       })}
       selected=""
       onSelect={(hostId) => {

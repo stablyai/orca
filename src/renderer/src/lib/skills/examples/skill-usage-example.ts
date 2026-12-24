@@ -3,4 +3,5 @@ export type SkillUsageExample = {
   title: string
   summary: string
   prompt: string
+  slashCommand?: string
 }

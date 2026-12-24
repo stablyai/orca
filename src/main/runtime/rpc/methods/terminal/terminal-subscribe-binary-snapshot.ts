@@ -1,3 +1,4 @@
+import { loadHeadlessEmulator } from '../../../../daemon/emulation/headless-emulator-loader'
 import {
   mobileSnapshotByteBudget,
   sendSnapshotFrames,
@@ -5,9 +6,10 @@ import {
   serializeStableMobileRendererSnapshot
 } from './terminal-snapshot-publication'
 import {
+  bufferedOutputAfterSnapshot,
   getOutputAfterSnapshotSeq,
   isTerminalReadPayloadIncomplete,
-  stripSnapshotBoundaryQuerySuffixes,
+  snapshotCoveredQueryReplay,
   trimPendingOutputCoveredBySnapshot
 } from './terminal-stream-replay'
 import type {
@@ -18,6 +20,7 @@ import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalStreamToken } from './terminal-stream-tokens'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
+import { startRendererMountWait } from './terminal-subscribe-binary-live'
 
 const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
 
@@ -45,12 +48,11 @@ async function publishSnapshot(
     clientId,
     isMobile,
     missingHeadlessStateBeforeMobileFit,
-    rendererMountRequestedBeforePty,
-    serializerGenerationBeforeMobileFit
+    rendererMountRequestedBeforePty
   } = args
   const { signal } = registration
   if (isMobile && clientId) {
-    await registration.addMobilePresence(ptyId, clientId, params.viewport)
+    await registration.addMobilePresence(ptyId, clientId, params.viewport, params.intent)
   } else if (clientId && params.viewport) {
     // Subscribe observes geometry; only explicit activity/claim may suppress the host.
     state.registeredRemoteDesktopDriver = true
@@ -65,11 +67,20 @@ async function publishSnapshot(
   }
 
   // After an exit only the held model is read: renderer seeding would build a model for a dead PTY.
-  const seedsFromRenderer = (): boolean =>
+  const needsRenderer = (): boolean =>
     missingHeadlessStateBeforeMobileFit && !registration.ptyExited
+  if (needsRenderer()) {
+    // Provider and renderer screens remain usable without a local model.
+    state.canSeedHeadlessFromRenderer = !!(await loadHeadlessEmulator().catch(() => null))
+    if (state.closed) {
+      return
+    }
+  }
   // Fit first so the seed uses the phone-owned grid.
   const hydratedFromRenderer =
-    seedsFromRenderer() && (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
+    state.canSeedHeadlessFromRenderer &&
+    needsRenderer() &&
+    (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
   if (state.closed) {
     return
   }
@@ -87,7 +98,7 @@ async function publishSnapshot(
   }
   // Missing model state, unlike blank text, means never-attached; null renderer answers fall back to mount wait even for stale host flags.
   const needsRendererScreen =
-    seedsFromRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
+    needsRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
   let rendererReady =
     needsRendererScreen &&
     (await runtime.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !== null
@@ -99,30 +110,7 @@ async function publishSnapshot(
     !rendererReady &&
     (rendererMountRequestedBeforePty || runtime.requestRendererTerminalTabMount(params.terminal))
   if (mountRequested) {
-    // Idle PTYs emit no later bytes; wait for evidence this remount settled before replay.
-    const mountWaitController = new AbortController()
-    const abortMountWait = (): void => mountWaitController.abort()
-    state.abortRendererMountWait = abortMountWait
-    if (signal.aborted) {
-      abortMountWait()
-    } else {
-      signal.addEventListener('abort', abortMountWait, { once: true })
-    }
-    const rendererReadyPromise = runtime
-      .waitForRendererTerminalSerializer(
-        ptyId,
-        serializerGenerationBeforeMobileFit,
-        undefined,
-        mountWaitController.signal
-      )
-      .catch(() => false)
-    const finishMountWait = (): void => {
-      signal.removeEventListener('abort', abortMountWait)
-      if (state.abortRendererMountWait === abortMountWait) {
-        state.abortRendererMountWait = () => {}
-      }
-    }
-    void rendererReadyPromise.then(finishMountWait, finishMountWait)
+    const rendererReadyPromise = startRendererMountWait(args, state)
     let deadlineTimer: ReturnType<typeof setTimeout> | null = null
     const initialDeadline = new Promise<boolean>((resolve) => {
       deadlineTimer = setTimeout(() => resolve(false), MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS)
@@ -143,7 +131,7 @@ async function publishSnapshot(
     }
   }
   let rendererSeed: { seq?: number } | null = null
-  if (rendererReady && seedsFromRenderer()) {
+  if (rendererReady && needsRenderer()) {
     if (!sendBinary) {
       read = await runtime.readTerminal(params.terminal)
     }
@@ -163,7 +151,7 @@ async function publishSnapshot(
     ) {
       serialized = stableRendererSnapshot
       // The PTY may have exited during the awaits: the phone still gets this screen, but a seed would outlive the PTY.
-      if (seedsFromRenderer()) {
+      if (state.canSeedHeadlessFromRenderer && needsRenderer()) {
         const trailingOutput = state.pendingOutput.flatMap((item) => {
           const output = getOutputAfterSnapshotSeq(item, stableRendererSnapshot.seq)
           const seq = item.meta?.seq
@@ -206,10 +194,14 @@ async function publishSnapshot(
   }
   const size = runtime.getTerminalSize(ptyId)
   state.displayMode = runtime.getMobileDisplayMode(ptyId)
-  // Layout seq is the mobile stale-event high-water; undefined is fail-open (docs/mobile-terminal-layout-state-machine.md).
+  // Layout seq is the mobile stale-event high-water; undefined is fail-open.
   const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Only output offsets cover buffered bytes; layout versions use a separate domain.
   let snapshotOutputSeq = serialized?.seq
+  // Phones have no escape-tail field: end the image in it so the next live chunk finishes the escape.
+  // An overflowed replay drops the live bytes that would complete it.
+  let escapeTail =
+    isMobile && !initialOutputOverflowed ? (serialized?.pendingEscapeTailAnsi ?? '') : ''
   emit({
     type: 'subscribed',
     streamId: state.streamId,
@@ -237,7 +229,7 @@ async function publishSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
-    data: serialized?.data ?? ''
+    data: (serialized?.data ?? '') + escapeTail
   })
   console.log('[mobile-terminal-stream] snapshot', {
     terminal: params.terminal,
@@ -273,48 +265,32 @@ async function publishSnapshot(
     state.pendingOutput = trimmed.chunks
     state.pendingOutputBytes = trimmed.bytes
     snapshotOutputSeq = recoverySeq
+    escapeTail = '' // The recovery image replaced the screen that ended in this tail.
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
   const queryReplayData = state.pendingQueryOverflowed
     ? ''
-    : state.pendingQuerySequences
-        .filter(
-          (query) =>
-            initialOutputOverflowed ||
-            (typeof snapshotOutputSeq === 'number' && query.startSeq < snapshotOutputSeq)
-        )
-        .map((query) => query.data)
-        .join('')
+    : snapshotCoveredQueryReplay(
+        state.pendingQuerySequences,
+        initialOutputOverflowed ? Infinity : snapshotOutputSeq,
+        escapeTail
+      )
   if (queryReplayData) {
     // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
     state.outputBatcher.push(queryReplayData)
   }
   if (!initialOutputOverflowed) {
     for (const item of bufferedOutput) {
-      const uncovered = getOutputAfterSnapshotSeq(item, snapshotOutputSeq)
-      let uncoveredData = uncovered?.data ?? null
-      let uncoveredMeta = uncovered?.meta
-      if (
-        uncoveredData &&
-        uncoveredData !== item.data &&
-        typeof snapshotOutputSeq === 'number' &&
-        typeof item.meta?.seq === 'number' &&
-        typeof item.meta.rawLength === 'number'
-      ) {
-        uncoveredData = stripSnapshotBoundaryQuerySuffixes(
-          uncoveredData,
-          snapshotOutputSeq,
-          snapshotOutputSeq,
-          state.pendingQuerySequences
-        )
-        if (!item.meta.transformed && item.meta.rawLength === item.data.length) {
-          uncoveredMeta = { ...item.meta, rawLength: uncoveredData.length }
-        }
-      }
-      if (uncoveredData) {
-        state.outputBatcher.push(uncoveredData, uncoveredMeta)
+      const output = bufferedOutputAfterSnapshot(
+        item,
+        snapshotOutputSeq,
+        state.pendingQuerySequences,
+        escapeTail
+      )
+      if (output) {
+        state.outputBatcher.push(output.data, output.meta)
       }
     }
   }

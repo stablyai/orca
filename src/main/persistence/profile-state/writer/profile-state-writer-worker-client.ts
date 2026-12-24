@@ -3,8 +3,6 @@ import type { AutomationRunsPatchInput } from '../automation-runs/profile-state-
 import { serializeAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 import { ProfileStateWriterConnection } from './profile-state-writer-connection'
-import './profile-state-writer-worker-path'
-import './profile-state-writer-errors'
 
 export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection {
   assertWritable(): void {
@@ -93,17 +91,5 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
 
   assertCurrentRevision(): Promise<number> {
     return this.dispatch({ command: 'assert-revision' }).then((response) => response.revision)
-  }
-
-  writeJsonExport(targetPath: string): Promise<number> {
-    return this.dispatch({ command: 'export-json', targetPath }).then(
-      (response) => response.exportedRevision ?? response.revision
-    )
-  }
-
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined> {
-    return this.dispatch({ command: 'export-latest', targetPath: dataFile }).then(
-      (response) => response.exportedRevision ?? undefined
-    )
   }
 }

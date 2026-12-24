@@ -15,12 +15,12 @@ import {
   type RemoteBrowserFrameDecodePacer
 } from './remote-browser-frame-decode-pacer'
 import type { RemoteBrowserFrameState } from './use-remote-browser-frame-state'
-import {
-  readRemoteCssViewportSize,
-  type RemoteBrowserPaneNotice,
-  type RemoteBrowserRuntimeTarget,
-  type RemoteBrowserStreamBridge
+import type {
+  RemoteBrowserPaneNotice,
+  RemoteBrowserRuntimeTarget,
+  RemoteBrowserStreamBridge
 } from './remote-browser-page-input-model'
+import { RemoteBrowserCssViewportSync } from './remote-browser-css-viewport-sync'
 
 export function useRemoteBrowserPageStream({
   activeRuntimeEnvironmentId,
@@ -76,6 +76,36 @@ export function useRemoteBrowserPageStream({
   const [reopenNonce, setReopenNonce] = useState(0)
   const lastFrameDeviceSizeRef = useRef<string | null>(null)
   const decodePacerRef = useRef<RemoteBrowserFrameDecodePacer | null>(null)
+  const runtimeTargetRef = useRef(runtimeTarget)
+  const runtimeWorktreeRef = useRef(runtimeWorktree)
+  const readRemoteViewportSizeRef = useRef<() => RemoteBrowserViewportSize | null>(() => null)
+  const cssViewportSyncRef = useRef<RemoteBrowserCssViewportSync | null>(null)
+  const getCssViewportSync = useCallback((): RemoteBrowserCssViewportSync => {
+    if (!cssViewportSyncRef.current) {
+      cssViewportSyncRef.current = new RemoteBrowserCssViewportSync({
+        readTarget: () => runtimeTargetRef.current(),
+        readWorktree: () => runtimeWorktreeRef.current,
+        readViewportSize: () => readRemoteViewportSizeRef.current(),
+        createOperationToken: (pageId) => lifecycle.tokens.createOperationToken(pageId),
+        isCurrentOperationToken: (token) => lifecycle.tokens.isCurrent(token),
+        evalCssViewport: (target, worktree, pageId) =>
+          callRuntimeRpc(
+            target,
+            'browser.eval',
+            {
+              worktree,
+              page: pageId,
+              expression: 'JSON.stringify({ width: window.innerWidth, height: window.innerHeight })'
+            },
+            { timeoutMs: 15_000, suppressFeatureInteraction: true }
+          ),
+        setCssViewportSize: (size) => {
+          remoteCssViewportSizeRef.current = size
+        }
+      })
+    }
+    return cssViewportSyncRef.current
+  }, [lifecycle, remoteCssViewportSizeRef])
 
   const rememberRemoteViewportSize = useCallback(
     (next: RemoteBrowserViewportSize): RemoteBrowserViewportSize => {
@@ -129,33 +159,15 @@ export function useRemoteBrowserPageStream({
       return readRemoteViewportSize()
     }, [readCurrentRemoteViewportSize, readRemoteViewportSize, rememberRemoteViewportSize])
 
+  useLayoutEffect(() => {
+    runtimeTargetRef.current = runtimeTarget
+    runtimeWorktreeRef.current = runtimeWorktree
+    readRemoteViewportSizeRef.current = readRemoteViewportSize
+  }, [readRemoteViewportSize, runtimeTarget, runtimeWorktree])
+
   const syncRemoteViewport = useCallback(
-    async (pageId: string): Promise<void> => {
-      const target = runtimeTarget()
-      const size = readRemoteViewportSize()
-      if (!target || !size) {
-        return
-      }
-      // The stream owns fitted emulation; an unowned browser.viewport would overwrite it with a size the host cannot paint.
-      try {
-        // Why: the streamed bitmap can include the host compositor surface, but CDP input wants the guest page's CSS viewport coords.
-        const viewport = await callRuntimeRpc(
-          target,
-          'browser.eval',
-          {
-            worktree: runtimeWorktree,
-            page: pageId,
-            expression: 'JSON.stringify({ width: window.innerWidth, height: window.innerHeight })'
-          },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        remoteCssViewportSizeRef.current = readRemoteCssViewportSize(viewport)
-      } catch {
-        // Unknown: pointer mapping falls back to the requested and per-frame sizes.
-        remoteCssViewportSizeRef.current = null
-      }
-    },
-    [readRemoteViewportSize, remoteCssViewportSizeRef, runtimeTarget, runtimeWorktree]
+    (pageId: string): Promise<void> => getCssViewportSync().sync(pageId),
+    [getCssViewportSync]
   )
 
   useEffect(() => {
@@ -177,9 +189,9 @@ export function useRemoteBrowserPageStream({
         if (!pageId || !isActiveRef.current) {
           return
         }
-        // Restart applies emulation before ready re-reads CSS size; reading now sees the old viewport.
+        // Restart or binary UpdateViewport applies emulation before confirmation re-reads CSS size; reading now sees the old viewport.
         if (lifecycle.restartForViewport(pageId)) {
-          remoteCssViewportSizeRef.current = null
+          getCssViewportSync().invalidate()
         } else {
           void syncRemoteViewport(pageId).catch(() => {})
         }
@@ -196,11 +208,11 @@ export function useRemoteBrowserPageStream({
       }
     }
   }, [
+    getCssViewportSync,
     isActive,
     isActiveRef,
     lifecycle,
     readRemoteViewportSize,
-    remoteCssViewportSizeRef,
     remoteViewportRef,
     remoteViewportTimerRef,
     syncRemoteViewport
@@ -231,7 +243,7 @@ export function useRemoteBrowserPageStream({
             const previousDeviceSize = lastFrameDeviceSizeRef.current
             lastFrameDeviceSizeRef.current = deviceSize
             if (previousDeviceSize !== null && previousDeviceSize !== deviceSize) {
-              remoteCssViewportSizeRef.current = null
+              getCssViewportSync().invalidate()
               const pageId = lifecycle.tokens.remotePage
               if (pageId) {
                 void syncRemoteViewportRef.current(pageId).catch(() => {})
@@ -246,18 +258,19 @@ export function useRemoteBrowserPageStream({
     },
     [
       commitDecodedFrame,
+      getCssViewportSync,
       imageRef,
       lifecycle,
       pendingFrameDecodeRef,
-      remoteCssViewportSizeRef,
       setPaneBusy
     ]
   )
 
   const clearStreamFrameWithQueue = useCallback((): void => {
     decodePacerRef.current?.clear()
+    getCssViewportSync().invalidate()
     clearStreamFrame()
-  }, [clearStreamFrame])
+  }, [clearStreamFrame, getCssViewportSync])
 
   // Publish only callbacks from a committed render.
   useLayoutEffect(() => {

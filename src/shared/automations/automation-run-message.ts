@@ -33,7 +33,7 @@ export type AutomationRunMessage = {
   /** As saved when it ran: a wait is deleted after, and a recurring one may be edited. */
   automation: BotAutomationFacts
   trigger: AutomationRunTrigger
-  /** When a scheduled run was due; the message's own time is when it ran. */
+  /** When a scheduled run, or the run a Rerun retries, was due; the message's own time is when it ran. */
   scheduledFor?: number
   /** A wait's run: how the wait ended, matching its Wait over card. */
   wait?: WaitEnding
@@ -42,6 +42,9 @@ export type AutomationRunMessage = {
   event?: AutomationRunMessageEvent
   /** UTF-16 length of the saved prompt at the head of the sent text. */
   instructionsLength: number
+  /** A teammate's automation: whom its run acts for (their account id); absent is the owner. Older
+   *  hosts drop it and read the run as the owner's. */
+  home?: string
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -117,7 +120,8 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     wait: WaitEndingSchema.optional(),
     toConversation: z.literal(true).optional(),
     event: EventSchema.optional(),
-    instructionsLength: z.number().int().nonnegative()
+    instructionsLength: z.number().int().nonnegative(),
+    home: z.string().min(1).max(128).optional()
   })
 )
 

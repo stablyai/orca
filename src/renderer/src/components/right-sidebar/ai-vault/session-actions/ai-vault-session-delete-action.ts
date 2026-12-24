@@ -7,14 +7,13 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '@/store/index'
 import { useDeleteOrcaChat } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { forgetAiVaultSessionResult } from '../scanning/ai-vault-session-result-cache'
-import '../session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
+  aiVaultSessionDeleteTarget,
   aiVaultSessionHostUpdateRequiredReason,
   aiVaultSessionRuntimeEnvironmentId,
   type AiVaultSessionDeleteHost
@@ -93,23 +92,17 @@ export function useAiVaultSessionDeleteAction({
           await deleteChat({
             hostId: session.executionHostId,
             sessionId: chat.sessionId,
-            pairingRevision: session.hostPairingRevision,
-            onBeforeDelete: () => {
-              closeAiVaultSessionTabs(session)
-            }
+            pairingRevision: session.hostPairingRevision
           })
         ) {
+          closeAiVaultSessionTabs(session)
           forgetAiVaultSessionResult(session.id)
           onDeleted?.(session)
           void refresh({ force: true })
         }
         return
       }
-      const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
-      // Fence to the pairing that listed this row (or its same-host rotation), never a re-pair elsewhere.
-      const pairingRevision = environmentId
-        ? resolveContinuedRuntimeEnvironmentRevision(environmentId, session.hostPairingRevision)
-        : undefined
+      const { environmentId, pairingRevision } = aiVaultSessionDeleteTarget(session)
       const hostLabel = selectExecutionHostDisplayLabel(
         useAppStore.getState(),
         session.executionHostId

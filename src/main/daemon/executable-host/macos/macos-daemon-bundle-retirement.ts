@@ -6,7 +6,7 @@ import { MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
 
 const LSREGISTER =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
-let collectionInFlight: Promise<void> | null = null
+const collectionInFlight = new Map<string, Promise<void>>()
 
 /** Delete only after a complete lsof scan reports no users. */
 export async function retireUnusedMacDaemonCopy(directory: string): Promise<void> {
@@ -31,7 +31,7 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
     const parent = join(directory, 'app.noindex')
     const bundles = await readdir(parent).catch(() => [])
     for (const bundle of bundles) {
-      if (bundle !== MAC_TERMINAL_HOST_BUNDLE && bundle !== 'Orca Terminal Host.app') {
+      if (bundle !== MAC_TERMINAL_HOST_BUNDLE) {
         continue
       }
       await runProcess({
@@ -47,21 +47,44 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
   }
 }
 
-async function collect(root: string, current: string): Promise<void> {
+async function collect(
+  root: string,
+  current: string,
+  prefix?: string,
+  protectedDirs?: ReadonlySet<string>
+): Promise<void> {
   const names = await readdir(root).catch(() => [])
   for (const name of names) {
+    if (prefix && !name.startsWith(prefix)) {
+      continue
+    }
     const directory = join(root, name)
-    // This process may still be copying its own staging directories.
-    if (directory !== current && !name.includes(`.staging-${process.pid}-`)) {
+    // Preserve current, in-flight staging dirs, and origin bundles still referenced by handed-over PTYs for TCC.
+    if (
+      directory !== current &&
+      !protectedDirs?.has(directory) &&
+      !name.includes(`.staging-${process.pid}-`) &&
+      !name.endsWith('.lock')
+    ) {
       await retireUnusedMacDaemonCopy(directory)
     }
   }
 }
 
-/** Coalesce background collection across simultaneous terminal launches. */
-export function retireOtherMacDaemonCopies(root: string, current: string): Promise<void> {
-  collectionInFlight ??= collect(root, current).finally(() => {
-    collectionInFlight = null
-  })
-  return collectionInFlight
+/** Coalesce background collection across simultaneous terminal launches, scoped by copy prefix. */
+export function retireOtherMacDaemonCopies(
+  root: string,
+  current: string,
+  prefix?: string,
+  protectedDirs?: ReadonlySet<string>
+): Promise<void> {
+  const key = `${root}\0${prefix ?? ''}`
+  let pending = collectionInFlight.get(key)
+  if (!pending) {
+    pending = collect(root, current, prefix, protectedDirs).finally(() => {
+      collectionInFlight.delete(key)
+    })
+    collectionInFlight.set(key, pending)
+  }
+  return pending
 }

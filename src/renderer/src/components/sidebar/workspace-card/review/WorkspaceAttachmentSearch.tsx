@@ -260,6 +260,7 @@ export function WorkspaceAttachmentSearch({
         <div className="mt-2 flex max-h-60 min-h-0 shrink flex-col overflow-hidden">
           <SmartWorkspaceSourceResultList
             focusBehavior="page"
+            returnFocusRef={props.inputRef}
             // Jira URL status owns its message; a Linear read of that URL cannot diagnose it.
             model={
               taskUrlProvider === 'jira' ? { ...controller, linearReadError: null } : controller
@@ -311,8 +312,8 @@ export function WorkspaceAttachmentSearch({
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" size="xs">
-                  <ChevronDown className="size-3" />
                   {t('workspace.links.referenceType', 'Reference type')}
+                  <ChevronDown className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

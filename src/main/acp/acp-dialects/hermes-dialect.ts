@@ -5,6 +5,8 @@ import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import type { AcpCompactionReply, AcpDialect, AcpRequestPresentation } from './acp-dialect'
 
 const TOOL_TITLE = /^([a-z][a-z0-9_]*)(?::\s+([\s\S]+)|$)/u
+// oxlint-disable-next-line no-control-regex -- Python str.strip() consumes U+001C-U+001F and keeps U+FEFF.
+const STEER_SPACE = /[\p{White_Space}\u001C-\u001F]/u
 const COMMAND_PREVIEW = /^\$ ([\s\S]+)$/u
 // Hermes renders a terminal result as markdown bullets: output (when any), exit code, then notes.
 // Other notes, such as where truncated output was saved, keep Hermes' own rendering.
@@ -82,15 +84,38 @@ function compactionReply(text: string): AcpCompactionReply | undefined {
       : undefined
 }
 
+function permissionToolCallId(method: string, params: unknown): string | undefined {
+  return method === 'session/request_permission'
+    ? readAcpPermissionRequest(params, () => {})?.toolCall.toolCallId
+    : undefined
+}
+
 function decisionRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
-  const request =
-    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  return request && DECISION_REQUEST.test(request.toolCall.toolCallId)
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId && DECISION_REQUEST.test(toolCallId)
     ? acpPermissionPresentation(params)
     : undefined
 }
 
+// Hermes drops a timed-out approval or question without `$/cancel_request`, and its turn cannot end
+// while one still waits; a model-switch confirmation belongs to no turn.
+function requestEndsWithPrompt(method: string, params: unknown): boolean {
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId !== undefined && !toolCallId.startsWith('model-confirm-')
+}
+
 export const HERMES_ACP_DIALECT: AcpDialect = {
+  steerCommand: {
+    receipt(text) {
+      // Match Python's 80-code-point preview, including astral characters and line breaks.
+      let end = text.length
+      while (end > 0 && STEER_SPACE.test(text.charAt(end - 1))) {
+        end -= 1
+      }
+      const preview = text.slice(0, end).replace(/^(.{80}).+$/su, '$1...')
+      return `⏩ Steer queued for the active turn: ${preview}`
+    }
+  },
   normalizeToolUpdate,
   // Titles are `<tool>: <preview>`; the preview is the call's input, not its name.
   toolName: (update) => (update.title ? TOOL_TITLE.exec(update.title)?.[1] : undefined),
@@ -102,6 +127,8 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   withheldCommands: ['compress', 'reset'],
   compactionReply,
   request: decisionRequest,
+  requestEndsWithPrompt,
   reopenMovesSession: true,
+  keepStricterAdoptedMode: true,
   modeChangeBusy: (error) => error.code === -32603 && MODE_CHANGE_BUSY.test(error.message)
 }

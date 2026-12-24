@@ -6,16 +6,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotSlack, slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { connectorAddAccessLabel } from '../bot-connectors'
-import { useConnectorSetup } from '../ConnectorSetupDialogs'
-import { BotConnectorRow, type BotConnectorFix } from '../BotConnectorRow'
-import type { BotConnectorTitle } from '../bot-connector-titles'
+import { connectorAddAccessLabel } from '../connectors/bot-connectors'
+import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
+import { BotConnectorRow, type BotConnectorFix } from '../connectors/BotConnectorRow'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { BotSlackSetupDialog } from './BotSlackSetupDialog'
+import { useOwnedSlackSetup } from './slack-setup-request'
 import { BotSlackSection } from './BotSlackSection'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
@@ -45,7 +45,6 @@ export function BotSlackCard({
   const t = useTranslate()
   const view = useBotSlack(bot)
   const confirm = useConfirmationDialog()
-  const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
   const [removing, setRemoving] = useState(false)
@@ -85,12 +84,13 @@ export function BotSlackCard({
     )
     setRemoving(false)
     if (!result.ok) {
-      toast.error(botSlackErrorMessage(result.error, hostName))
+      toast.error(botSlackErrorMessage(result, hostName))
     }
     await refreshBotSlack(bot)
   }
 
-  const openSetup = (): void => setSetupOpen(true)
+  const openSlackSetup = useOwnedSlackSetup(bot)
+  const openSetup = (): void => openSlackSetup(teamId)
   const fixes: Record<NonNullable<SlackCardFace['next']>, BotConnectorFix> = {
     retry: {
       label: t('bots.slack.setup.retry', 'Try again'),
@@ -130,10 +130,7 @@ export function BotSlackCard({
           ? {
               label: t('bots.slack.connection.appSettings', 'Slack app settings'),
               onClick: () =>
-                openBotHostPageOrSay(bot.hostId, slackAppSettingsUrl(installed.appId), {
-                  bot,
-                  local: 'system'
-                })
+                void openConnectorPageByDefault('cloud', bot, slackAppSettingsUrl(installed.appId))
             }
           : null
       }
@@ -157,7 +154,6 @@ export function BotSlackCard({
           : null
       }
     >
-      <BotSlackSetupDialog bot={bot} teamId={teamId} open={setupOpen} onOpenChange={setSetupOpen} />
       {addAccess.dialogs}
     </BotConnectorRow>
   )

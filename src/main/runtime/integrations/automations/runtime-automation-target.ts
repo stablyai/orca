@@ -4,6 +4,7 @@ import type {
   AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -20,10 +21,13 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type {
-  RuntimeAutomationTargetInput,
-  RuntimeAutomationTargetResolvers
+import {
+  assertAutomationRunContextMatchesTarget,
+  type RuntimeAutomationCreateInput,
+  type RuntimeAutomationTargetInput,
+  type RuntimeAutomationTargetResolvers
 } from './runtime-automation-run-context'
+import type { RuntimeAutomationController } from './runtime-automation-controller'
 
 export type { RuntimeAutomationTargetResolvers }
 
@@ -31,6 +35,7 @@ export type RuntimeAutomationTarget = {
   projectId: string
   workspaceMode: AutomationWorkspaceMode
   workspaceId?: string | null
+  workspace?: Awaited<ReturnType<RuntimeAutomationTargetResolvers['showManagedWorktree']>> | null
   repo: Repo | null
 }
 
@@ -85,7 +90,7 @@ export async function resolveRuntimeAutomationTarget(
     if (!workspaceId || !projectId) {
       throw new Error('Existing-workspace automation requires --workspace.')
     }
-    return { projectId, workspaceMode, workspaceId, repo }
+    return { projectId, workspaceMode, workspaceId, repo, workspace }
   }
   const projectId = repo?.id ?? workspace?.repoId ?? current?.projectId
   if (!projectId) {
@@ -94,10 +99,35 @@ export async function resolveRuntimeAutomationTarget(
   return { projectId, workspaceMode: 'new_per_run', workspaceId: null, repo }
 }
 
-export function requireAutomationBot(store: RuntimeStore | null, target: AutomationBotTarget): Bot {
+export async function resolveAutomationCreateTarget(
+  controller: Pick<RuntimeAutomationController, 'takesThreadReplies' | 'webhooks'>,
+  store: RuntimeStore,
+  resolvers: RuntimeAutomationTargetResolvers,
+  input: RuntimeAutomationCreateInput,
+  pendingOfferBotId?: string
+) {
+  const bot = requireCreatableAutomationBot(store, input, controller.webhooks, pendingOfferBotId)
+  assertThreadReplies(controller.takesThreadReplies, input.bot)
+  const target = bot
+    ? botAutomationTarget(bot)
+    : await resolveRuntimeAutomationTarget(resolvers, input)
+  assertAutomationRunContextMatchesTarget(input.runContext, target.repo)
+  if (input.reuseSession && target.workspaceMode !== 'existing') {
+    throw new Error('Session reuse requires an existing workspace target.')
+  }
+  return { bot, target }
+}
+
+export function requireAutomationBot(
+  store: RuntimeStore | null,
+  target: AutomationBotTarget,
+  pendingOfferBotId?: string
+): Bot {
   // Every client creates or retargets an automation to a bot through here.
   assertHostBotsEnabled(store?.getSettings())
-  const bot = store?.getBots?.().find((entry) => entry.id === target.botId)
+  const bots =
+    (pendingOfferBotId === target.botId && store?.getBotsIncludingPending?.()) || store?.getBots?.()
+  const bot = bots?.find((entry) => entry.id === target.botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }
@@ -107,10 +137,11 @@ export function requireAutomationBot(store: RuntimeStore | null, target: Automat
 /** Again at the write: a bot deleted while a save awaited its lookups must not get the automation. */
 export function assertAutomationBotAtWrite(
   store: RuntimeStore | null,
-  target: AutomationBotTarget | null | undefined
+  target: AutomationBotTarget | null | undefined,
+  pendingOfferBotId?: string
 ): void {
   if (target) {
-    requireAutomationBot(store, target)
+    requireAutomationBot(store, target, pendingOfferBotId)
   }
 }
 
@@ -193,12 +224,13 @@ export function assertThreadReplies(
 export function requireCreatableAutomationBot(
   store: RuntimeStore | null,
   input: BotOwnedSettings & { bot?: AutomationBotTarget; on?: readonly AutomationEventTrigger[] },
-  webhooks: { hearing(bot: Bot): Bot }
+  webhooks: { hearing(bot: Bot): Bot },
+  pendingOfferBotId?: string
 ): Bot | null {
   if (!input.bot) {
     return null
   }
-  const bot = requireAutomationBot(store, input.bot)
+  const bot = requireAutomationBot(store, input.bot, pendingOfferBotId)
   const agent = botAutomationAgent(input.bot, bot)
   assertNoBotOwnedSettings(input, agent)
   assertBotHearsEventTriggers(webhooks.hearing(bot), input.on)
@@ -209,7 +241,7 @@ export function requireCreatableAutomationBot(
 export type BotChatLookup = (bot: Bot, id: string) => Promise<{ title: string | null } | null>
 
 export function botChatGone(botName: string, id: string): string {
-  return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot "${botName}"\` lists.`
+  return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(botName)}\` lists.`
 }
 
 /** A target that runs in a chosen chat, once that is one of the bot's chats that takes mail; saved

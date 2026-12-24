@@ -41,6 +41,18 @@ export function hasScreencastViewportSize(viewport: BrowserScreencastViewport): 
   return viewport.viewportWidth !== undefined && viewport.viewportHeight !== undefined
 }
 
+export function screencastViewportsEqual(
+  a: BrowserScreencastViewport,
+  b: BrowserScreencastViewport
+): boolean {
+  return (
+    a.viewportWidth === b.viewportWidth &&
+    a.viewportHeight === b.viewportHeight &&
+    a.deviceScaleFactor === b.deviceScaleFactor &&
+    a.mobile === b.mobile
+  )
+}
+
 export function clampInteger(
   value: number | undefined,
   min: number,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import { Timer } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -7,6 +7,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '../../../../src/shared/orchestration/orchestration-runtime-capabilities'
 import {
@@ -15,6 +16,7 @@ import {
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
   subscribeWorkerAutoClose,
+  workerAutoClosePollIntervalMs,
   type WorkerAutoCloseState
 } from '../../../../src/shared/orchestration/workers/worker-auto-close'
 import type { MobileSessionTab } from './mobile-session-tabs'
@@ -101,18 +103,48 @@ export function useMobileWorkerAutoClose(
   )
   const state = useSyncExternalStore(subscribe, () => readPublishedWorkerAutoClose(key))
   const [nowMs, setNowMs] = useState(() => Date.now())
+  // Under another screen both countdown and poll pause; returning keeps the last poll's cadence.
+  const shown = useRouteShown()
+  const nextPollRef = useRef<{
+    client: RpcClient
+    key: string
+    at: number
+    intervalMs: number
+  } | null>(null)
 
   useEffect(() => {
     if (!key || !client || connState !== 'connected' || !subject || !supported) {
+      nextPollRef.current = null
       return
     }
+    const scheduled = nextPollRef.current
+    if (scheduled && (scheduled.client !== client || scheduled.key !== key)) {
+      nextPollRef.current = null
+    }
+    if (!shown) {
+      return
+    }
+    const current = nextPollRef.current
+    const initialDelayMs = current
+      ? Math.min(current.intervalMs, Math.max(0, current.at - Date.now()))
+      : 0
     return pollWorkerAutoClose(
       () => readMobileWorkerAutoClose(client, subject),
-      (next) => publishWorkerAutoClose(key, next)
+      (next) => {
+        const intervalMs = workerAutoClosePollIntervalMs(next)
+        nextPollRef.current = {
+          client,
+          key,
+          at: Date.now() + intervalMs,
+          intervalMs
+        }
+        publishWorkerAutoClose(key, next)
+      },
+      initialDelayMs
     )
-  }, [client, connState, key, supported])
+  }, [client, connState, key, shown, supported])
 
-  const ticking = state !== null && !state.kept && state.closesAt !== null
+  const ticking = shown && state !== null && !state.kept && state.closesAt !== null
   useEffect(() => {
     if (!ticking) {
       return
@@ -134,39 +166,47 @@ export function useMobileWorkerAutoClose(
   return { state, nowMs, keepOpen }
 }
 
-/** For a long-pressed worker tab the user kept open: the sheet's Allow Auto-Close, else nothing. */
-export function useMobileAllowAutoCloseActions(
+/** For a long-pressed worker tab: Keep open while it may still close, Allow auto-close once kept. */
+export function useMobileWorkerKeepOpenActions(
   client: RpcClient | null,
   subject: MobileWorkerSubject | null
 ): ActionSheetAction[] {
   const t = useMobileTranslation()
   const supported = useHostKeepsWorkersOpen()
-  const [kept, setKept] = useState<MobileWorkerSubject | null>(null)
+  const [read, setRead] = useState<{ subject: MobileWorkerSubject; kept: boolean } | null>(null)
   const key = subject ? JSON.stringify(subject) : null
   useEffect(() => {
-    setKept(null)
+    setRead(null)
     if (!client || !subject || !supported) {
       return
     }
     let cancelled = false
     void readMobileWorkerAutoClose(client, subject).then((state) => {
-      if (!cancelled && state?.kept) {
-        setKept(subject)
+      if (!cancelled && state) {
+        setRead({ subject, kept: state.kept })
       }
     })
     return () => {
       cancelled = true
     }
   }, [client, key, supported])
-  if (!client || !kept) {
+  if (!client || !read) {
     return []
   }
+  // The strip offers Keep open only once the countdown runs; this reaches a worker that still works.
   return [
-    {
-      id: 'allowAutoClose',
-      label: t('session.sheets.allowAutoClose', 'Allow auto-close'),
-      icon: Timer,
-      onPress: () => void setMobileWorkerKeptOpen(client, kept, false).catch(() => {})
-    }
+    read.kept
+      ? {
+          id: 'allowAutoClose',
+          label: t('session.sheets.allowAutoClose', 'Allow auto-close'),
+          icon: Timer,
+          onPress: () => void setMobileWorkerKeptOpen(client, read.subject, false).catch(() => {})
+        }
+      : {
+          id: 'keepOpen',
+          label: t('session.workerAutoClose.keepOpen', 'Keep open'),
+          icon: Timer,
+          onPress: () => void setMobileWorkerKeptOpen(client, read.subject, true).catch(() => {})
+        }
   ]
 }

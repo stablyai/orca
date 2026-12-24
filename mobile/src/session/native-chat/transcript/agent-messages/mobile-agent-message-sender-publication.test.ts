@@ -10,6 +10,9 @@ import type {
   AgentSenderPublication
 } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { MobileSessionTabsStreamHealth } from '../../../tabs/mobile-session-tabs-stream-health'
+import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
 import { createMobileAgentMessageSource } from './mobile-agent-message-context'
 import { createMobileAgentSenderStore } from './mobile-agent-sender-store'
 
@@ -462,5 +465,384 @@ describe('mobile agent message host-published sender identity', () => {
     expect(store.applySessionTabsResult(HOST_A, { worktree: WT, removed: true })).toBe(true)
     expect(store.hasPublication(HOST_A)).toBe(true)
     expect(source.view(sender)).toEqual({ agentType: 'claude' })
+  })
+
+  it('keeps senders during pending stream omission sync, blocks stale replies, and reconciles via poll despite racing ticks', async () => {
+    const store = createMobileAgentSenderStore()
+    const source = createMobileAgentMessageSource(HOST_A, WT, store)
+    const senderOld = senderOf(`orca_session_id:${SESSION_OLD}`, {
+      name: 'Old Chat',
+      agent: 'claude',
+      orcaSessionId: SESSION_OLD
+    })
+    const senderNew = senderOf(`orca_session_id:${SESSION_NEW}`, {
+      name: 'New Chat',
+      agent: 'gemini',
+      orcaSessionId: SESSION_NEW
+    })
+    const liveTabs = [
+      chatTab(SESSION_OLD, 'Old Live', 'claude', 'working'),
+      chatTab(SESSION_NEW, 'New Live', 'gemini', 'working')
+    ]
+    source.update(liveTabs, [], NOW)
+
+    const rev1 = pub(
+      [
+        {
+          identity: `orca_session_id:${SESSION_OLD}`,
+          paneKey: chatPaneKey(SESSION_OLD),
+          worktreeId: WT,
+          sessionId: SESSION_OLD
+        }
+      ],
+      { epoch: 'e1', revision: 1 }
+    )
+    const rev2 = pub(
+      [
+        {
+          identity: `orca_session_id:${SESSION_NEW}`,
+          paneKey: chatPaneKey(SESSION_NEW),
+          worktreeId: WT,
+          sessionId: SESSION_NEW
+        }
+      ],
+      { epoch: 'e1', revision: 2 }
+    )
+
+    let listCalls = 0
+    const pendingResolvers: ((response: RpcResponse) => void)[] = []
+    const client: RpcClient = {
+      sendRequest: async () => {
+        listCalls += 1
+        return await new Promise<RpcResponse>((resolve) => {
+          pendingResolvers.push(resolve)
+        })
+      },
+      subscribe: () => () => {},
+      updateTerminalSubscriptionViewport: () => {},
+      getState: () => 'connected',
+      getReconnectAttempt: () => 0,
+      getLastConnectedAt: () => NOW,
+      getGeneration: () => 1,
+      onStateChange: () => () => {},
+      notifyForeground: () => {},
+      close: () => {}
+    }
+
+    type Frame = {
+      type?: 'snapshot' | 'updated'
+      worktree: string
+      tabs: MobileSessionTab[]
+      agentSenderAssociations?: AgentSenderPublication
+      agentSenderAssociationsOmitted?: AgentSenderPublication['revision']
+    }
+
+    let appRevision = 0
+    const health = new MobileSessionTabsStreamHealth<Frame, MobileSessionTab>({
+      client,
+      scope: `id:${WT}`,
+      apply: (frame, frameSource) => {
+        store.applySessionTabsResult(HOST_A, frame, frameSource)
+        appRevision += 1
+        return { accepted: true, effectiveTabs: frame.tabs, applicationRevision: appRevision }
+      },
+      consumeAccepted: () => {},
+      observeListResult: (frame) => {
+        store.applySessionTabsResult(HOST_A, frame, 'list')
+      },
+      hasRecoveryNeed: () => store.needsSenderSync(HOST_A, WT),
+      getApplicationRevision: () => appRevision
+    })
+    health.setReconciliationActive(true)
+    const sub = health.beginSubscription()
+
+    sub.listener({
+      type: 'updated',
+      worktree: WT,
+      tabs: liveTabs,
+      agentSenderAssociations: rev1
+    })
+    expect(health.isCertified()).toBe(true)
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude', dot: 'working' })
+
+    // Stream omits rev 2 (> 640 KiB): retains rev 1 until list returns (no blank flicker) and does not fetch unthrottled.
+    sub.listener({
+      type: 'updated',
+      worktree: WT,
+      tabs: liveTabs,
+      agentSenderAssociationsOmitted: rev2.revision
+    })
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude', dot: 'working' })
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(listCalls).toBe(0)
+
+    // Scheduled 2 s poll starts one list fetch; a stale older reply (< rev 2) cannot win or clear sync.
+    const pollPromise = health.poll()
+    expect(pollPromise).not.toBeNull()
+    expect(listCalls).toBe(1)
+    expect(
+      store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev1 }, 'list')
+    ).toBe(false)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+
+    // A racing stream tick advances applicationRevision while list is in flight; observeListResult still lands rev 2.
+    sub.listener({ type: 'updated', worktree: WT, tabs: liveTabs })
+    pendingResolvers.shift()?.({
+      id: 'req-1',
+      ok: true,
+      result: { worktree: WT, tabs: liveTabs, agentSenderAssociations: rev2 }
+    })
+    await pollPromise
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude' })
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+    expect(health.poll()).toBeNull()
+
+    // Delayed omission for an already-delivered revision is a no-op.
+    expect(
+      store.applySessionTabsResult(
+        HOST_A,
+        { worktree: WT, agentSenderAssociationsOmitted: rev2.revision },
+        'stream'
+      )
+    ).toBe(false)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+
+    sub.cancel()
+    health.dispose()
+  })
+
+  it('clears stale senders and stops retrying when list also omits or fails repeatedly on a quiet stream', async () => {
+    const store = createMobileAgentSenderStore()
+    const source = createMobileAgentMessageSource(HOST_A, WT, store)
+    const sender = senderOf(`orca_session_id:${SESSION_OLD}`, {
+      name: 'Old Chat',
+      agent: 'claude',
+      orcaSessionId: SESSION_OLD
+    })
+    const liveTabs = [chatTab(SESSION_OLD, 'Old Live', 'claude', 'working')]
+    source.update(liveTabs, [], NOW)
+
+    const rev1 = pub(
+      [
+        {
+          identity: `orca_session_id:${SESSION_OLD}`,
+          paneKey: chatPaneKey(SESSION_OLD),
+          worktreeId: WT,
+          sessionId: SESSION_OLD
+        }
+      ],
+      { epoch: 'e1', revision: 1 }
+    )
+    store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev1 }, 'stream')
+    expect(source.view(sender)).toEqual({ agentType: 'claude', dot: 'working' })
+
+    // When list also omits rev 2 (> 8 MiB), stale rev 1 clears and repeated rev 2 stream markers do not re-arm sync.
+    const rev2 = { epoch: 'e1', revision: 2 }
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: rev2 },
+      'stream'
+    )
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(
+      store.applySessionTabsResult(
+        HOST_A,
+        { worktree: WT, agentSenderAssociationsOmitted: rev2 },
+        'list'
+      )
+    ).toBe(true)
+    expect(source.view(sender)).toEqual({ agentType: 'claude' })
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: rev2 },
+      'stream'
+    )
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+
+    // When list fails repeatedly on a quiet live stream, stale rev 3 clears and poll() stops issuing requests.
+    let failedListCalls = 0
+    const failingClient: RpcClient = {
+      sendRequest: async () => {
+        failedListCalls += 1
+        return {
+          id: `req-fail-${failedListCalls}`,
+          ok: false,
+          error: { code: 'reply_too_large', message: 'staging pool full' }
+        }
+      },
+      subscribe: () => () => {},
+      updateTerminalSubscriptionViewport: () => {},
+      getState: () => 'connected',
+      getReconnectAttempt: () => 0,
+      getLastConnectedAt: () => NOW,
+      getGeneration: () => 1,
+      onStateChange: () => () => {},
+      notifyForeground: () => {},
+      close: () => {}
+    }
+    type Frame = {
+      type?: 'updated'
+      worktree: string
+      tabs: MobileSessionTab[]
+      agentSenderAssociations?: AgentSenderPublication
+      agentSenderAssociationsOmitted?: AgentSenderPublication['revision']
+    }
+    const health = new MobileSessionTabsStreamHealth<Frame, MobileSessionTab>({
+      client: failingClient,
+      scope: `id:${WT}`,
+      apply: (frame, frameSource) => {
+        store.applySessionTabsResult(HOST_A, frame, frameSource)
+        return { accepted: true, effectiveTabs: frame.tabs }
+      },
+      consumeAccepted: () => {},
+      hasRecoveryNeed: () => store.needsSenderSync(HOST_A, WT),
+      onFetchFailed: () => {
+        store.noteSenderSyncFailure(HOST_A, WT)
+      }
+    })
+    health.setReconciliationActive(true)
+    const sub = health.beginSubscription()
+
+    const rev3 = pub([...rev1.associations], { epoch: 'e1', revision: 3 })
+    sub.listener({
+      type: 'updated',
+      worktree: WT,
+      tabs: liveTabs,
+      agentSenderAssociations: rev3
+    })
+    expect(source.view(sender)).toEqual({ agentType: 'claude', dot: 'working' })
+
+    sub.listener({
+      type: 'updated',
+      worktree: WT,
+      tabs: liveTabs,
+      agentSenderAssociationsOmitted: { epoch: 'e1', revision: 4 }
+    })
+    await health.poll()
+    await health.poll()
+    await health.poll()
+    expect(failedListCalls).toBe(3)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+    expect(source.view(sender)).toEqual({ agentType: 'claude' })
+    // Stream stays quiet: next poll stops rather than looping on an unsatisfied requirement.
+    expect(health.poll()).toBeNull()
+    expect(failedListCalls).toBe(3)
+
+    // A newer rev 5 re-arms sync with a fresh retry budget.
+    sub.listener({
+      type: 'updated',
+      worktree: WT,
+      tabs: liveTabs,
+      agentSenderAssociationsOmitted: { epoch: 'e1', revision: 5 }
+    })
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+
+    sub.cancel()
+    health.dispose()
+  })
+
+  it('clears stale senders on markerless near-cap list replies without letting superseded or activate replies wipe fresh senders', () => {
+    const store = createMobileAgentSenderStore()
+    const source = createMobileAgentMessageSource(HOST_A, WT, store)
+    const senderOld = senderOf(`orca_session_id:${SESSION_OLD}`, {
+      name: 'Old Chat',
+      agent: 'claude',
+      orcaSessionId: SESSION_OLD
+    })
+    const senderNew = senderOf(`orca_session_id:${SESSION_NEW}`, {
+      name: 'New Chat',
+      agent: 'gemini',
+      orcaSessionId: SESSION_NEW
+    })
+    const liveTabs = [
+      chatTab(SESSION_OLD, 'Old Live', 'claude', 'working'),
+      chatTab(SESSION_NEW, 'New Live', 'gemini', 'working')
+    ]
+    source.update(liveTabs, [], NOW)
+
+    const rev1 = pub(
+      [
+        {
+          identity: `orca_session_id:${SESSION_OLD}`,
+          paneKey: chatPaneKey(SESSION_OLD),
+          worktreeId: WT,
+          sessionId: SESSION_OLD
+        }
+      ],
+      { epoch: 'e1', revision: 1 }
+    )
+    const rev2 = pub(
+      [
+        {
+          identity: `orca_session_id:${SESSION_NEW}`,
+          paneKey: chatPaneKey(SESSION_NEW),
+          worktreeId: WT,
+          sessionId: SESSION_NEW
+        }
+      ],
+      { epoch: 'e1', revision: 2 }
+    )
+
+    store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev1 }, 'stream')
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude', dot: 'working' })
+
+    // Activate reply (default non-list source) omits agentSenderAssociations and preserves stored senders + pending sync.
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: rev2.revision },
+      'stream'
+    )
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(store.applySessionTabsResult(HOST_A, { worktree: WT })).toBe(false)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude', dot: 'working' })
+
+    // Near-cap markerless list reply clears stale rev1 senders, marks rev2 unsatisfiable, and stops re-arming.
+    expect(store.applySessionTabsResult(HOST_A, { worktree: WT }, 'list')).toBe(true)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+    expect(source.view(senderOld)).toEqual({ agentType: 'claude' })
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: rev2.revision },
+      'stream'
+    )
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+
+    // Markerless list reply also clears stale senders when no sync was pending.
+    store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev2 }, 'stream')
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+    expect(store.applySessionTabsResult(HOST_A, { worktree: WT }, 'list')).toBe(true)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini' })
+
+    // A superseded markerless list reply must NOT wipe fresh senders delivered by a racing stream frame,
+    // nor retire a newer pending omission started after the list fence, but DOES clear stale senders
+    // once a fenced list started after that omission returns markerless.
+    store.applySessionTabsResult(HOST_A, { worktree: WT, agentSenderAssociations: rev2 }, 'stream')
+    const beforeRev3Fence = store.captureListFence()
+    expect(
+      store.applySessionTabsResult(HOST_A, { worktree: WT }, 'superseded-list', beforeRev3Fence)
+    ).toBe(false)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+
+    store.applySessionTabsResult(
+      HOST_A,
+      { worktree: WT, agentSenderAssociationsOmitted: { epoch: 'e1', revision: 3 } },
+      'stream'
+    )
+    expect(
+      store.applySessionTabsResult(HOST_A, { worktree: WT }, 'superseded-list', beforeRev3Fence)
+    ).toBe(false)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(true)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini', dot: 'working' })
+
+    const afterRev3Fence = store.captureListFence()
+    expect(
+      store.applySessionTabsResult(HOST_A, { worktree: WT }, 'superseded-list', afterRev3Fence)
+    ).toBe(true)
+    expect(store.needsSenderSync(HOST_A, WT)).toBe(false)
+    expect(source.view(senderNew)).toEqual({ agentType: 'gemini' })
   })
 })

@@ -8,6 +8,8 @@ export type ManagedDataAccountSummary = {
   label: string
   integrations: string[]
   createdAt: number
+  /** Set when Orca saw a sign-in fail on this profile; cleared when it signs in again. */
+  signedOutAt?: number
 }
 
 export type ManagedDataAccountsState = {
@@ -28,6 +30,7 @@ export type CodexManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
 }
 
 export type CodexManagedAccountSummary = {
@@ -84,6 +87,13 @@ export type ClaudeManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
+}
+
+export type ClaudeMismatchedFolderLogin = {
+  email: string
+  organizationUuid: string | null
+  organizationName: string | null
 }
 
 export type ClaudeManagedAccountSummary = {
@@ -101,6 +111,8 @@ export type ClaudeManagedAccountSummary = {
   lastAuthenticatedAt: number
   /** Its folder holds no login yet, e.g. an account saved by an older Orca; it needs a sign-in. */
   needsSignIn?: true
+  /** Its folder holds a login for another identity; the saved account stays untouched until re-signed in. */
+  mismatchedLogin?: ClaudeMismatchedFolderLogin
   /** Its folder holds no login, so its launches run on System default, signed in to it. */
   runsOnSystemDefault?: true
   /** The host folder its launches use; a legacy account's saved path may name an older one. */
@@ -122,6 +134,8 @@ export type ClaudeAccountSignIn = {
   wslDistro?: string | null
 }
 
+export type ClaudeSystemDefaultSignInIssue = 'missing' | 'expired'
+
 export type ClaudeRateLimitAccountsState = {
   accounts: ClaudeManagedAccountSummary[]
   activeAccountId: string | null
@@ -133,6 +147,8 @@ export type ClaudeRateLimitAccountsState = {
   systemDefaultHome?: string
   /** An older Orca's copy-based switching once wrote an account's login into System default. */
   systemDefaultMayBeCopied?: boolean
+  /** The host's System default Claude login is missing, expired, or refused as signed out. */
+  systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
 }
 
 /** A Claude switch made over runtime RPC, e.g. from the phone. */
@@ -140,6 +156,10 @@ export type ClaudeAccountSelectionChange = {
   target: CodexAccountSelectionTarget
   before: { state: ClaudeRateLimitAccountsState; accountId: string | null }
   after: { state: ClaudeRateLimitAccountsState; accountId: string | null }
+  /** Terminals whose prompt held unsent text at the switch, or could not be read; the window leaves them running. */
+  unsentPtyIds?: readonly string[]
+  /** When main started reading those prompts; the window holds a terminal typed in since. */
+  promptsReadAt?: number
   /** The switching client's own choice for running sessions; absent, the host's setting decides. */
   runningSessions?: ClaudeAccountSwitchRunningSessions
   /** Nothing was selected: this answers the Ask a switch to this account left open. */
