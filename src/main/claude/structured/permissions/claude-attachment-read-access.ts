@@ -1,5 +1,5 @@
 // Per-session authorization for Claude Read calls into the shared attachment store (#53896).
-import { realpath, stat } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { isAgentSessionAttachmentStorePath } from '../../../../shared/agent-session/agent-session-attachments'
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
@@ -8,7 +8,7 @@ import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-sessi
 
 export type ClaudeAttachmentReadStore = Pick<
   AgentSessionAttachmentStore,
-  'rootDir' | 'whenWritten' | 'claimingSessions'
+  'rootDir' | 'whenWritten' | 'messageClaims'
 >
 
 function hasParentTraversalSegment(filePath: string): boolean {
@@ -38,30 +38,24 @@ export function candidateSessionAttachmentReadPath(
     : null
 }
 
-/** True only for a canonical committed regular file in the store claimed by `sessionId`. */
-export async function isClaudeSessionClaimedAttachmentRead(
+/** The real path of a committed regular file in the store that a message of `sessionId` claims, or
+ *  null. The read must open this path, so a link changed after the check leads nowhere else. */
+export async function claimedAttachmentRealPath(
   filePath: string,
   sessionId: string,
   store: ClaudeAttachmentReadStore
-): Promise<boolean> {
-  if (hasParentTraversalSegment(filePath)) {
-    return false
-  }
+): Promise<string | null> {
   try {
     await store.whenWritten(filePath)
     const [realRoot, realFile] = await Promise.all([realpath(store.rootDir), realpath(filePath)])
     const stored = parseAgentSessionAttachmentStorePath(realRoot, realFile)
-    if (!stored) {
-      return false
+    if (!stored || !(await lstat(realFile)).isFile()) {
+      return null
     }
-    const info = await stat(realFile)
-    if (!info.isFile()) {
-      return false
-    }
-    const claiming = await store.claimingSessions(join(store.rootDir, stored.uploadId, stored.name))
-    return claiming.includes(sessionId)
+    const claiming = await store.messageClaims(join(store.rootDir, stored.uploadId, stored.name))
+    return claiming.includes(sessionId) ? realFile : null
   } catch {
-    return false
+    return null
   }
 }
 

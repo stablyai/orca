@@ -26,8 +26,8 @@ import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-opti
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
 import {
   candidateSessionAttachmentReadPath,
+  claimedAttachmentRealPath,
   defaultClaudeAttachmentReadStore,
-  isClaudeSessionClaimedAttachmentRead,
   type ClaudeAttachmentReadStore
 } from './claude-attachment-read-access'
 
@@ -60,6 +60,16 @@ function needsUserAnswer(toolName: string, options: Parameters<CanUseTool>[2]): 
   return (
     USER_ANSWERED_TOOLS.has(toolName) ||
     ('requiresUserInteraction' in options && options.requiresUserInteraction === true)
+  )
+}
+
+/** Claude asks only because the file is outside the chat's folders: no rule, hook or policy wants a
+ *  person. The SDK forwards the reason's type, though its type omits it. */
+function asksOnlyForFolder(options: Parameters<CanUseTool>[2]): boolean {
+  return (
+    !options.matchedAskRule &&
+    'decisionReasonType' in options &&
+    options.decisionReasonType === 'workingDir'
   )
 }
 
@@ -179,19 +189,23 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
           ...(options.agentID ? { agentId: options.agentID } : {})
         })
       }).then((reply) => (reply === undefined ? denySafeResult(options.toolUseID) : reply))
-    if (!needsUserAnswer(toolName, options) && !options.matchedAskRule) {
+    if (!needsUserAnswer(toolName, options) && asksOnlyForFolder(options)) {
       const store = (deps.attachmentStore ?? defaultClaudeAttachmentReadStore)()
       const attachmentPath = candidateSessionAttachmentReadPath(toolName, input, store)
       if (attachmentPath && store) {
         return raceWithAbort(
-          isClaudeSessionClaimedAttachmentRead(attachmentPath, deps.sessionId, store),
+          claimedAttachmentRealPath(attachmentPath, deps.sessionId, store),
           options.signal
         ).then((outcome) => {
           if (outcome.aborted || options.signal.aborted) {
             return null
           }
           if (outcome.value) {
-            return { behavior: 'allow', updatedInput: input, ...echoed }
+            return {
+              behavior: 'allow',
+              updatedInput: { ...input, file_path: outcome.value },
+              ...echoed
+            }
           }
           return promptPerson()
         })

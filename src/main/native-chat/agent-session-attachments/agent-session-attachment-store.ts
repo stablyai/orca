@@ -279,14 +279,19 @@ export class AgentSessionAttachmentStore {
     return readAttachmentTextChunk(this.rootDir, request, maxContentBytes)
   }
 
-  /** The chats whose messages claim the stored file at `filePath`, and the one it was uploaded for this
-   *  launch; none for a path outside the store. */
+  /** The chats whose messages claim the stored file at `filePath`; none for a path outside the store. */
+  async messageClaims(filePath: string): Promise<readonly string[]> {
+    const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
+    return (stored && (await this.options.claimingSessions?.(stored.uploadId))) ?? []
+  }
+
+  /** The chats `messageClaims` gives, and the one the file was uploaded for this launch. */
   async claimingSessions(filePath: string): Promise<readonly string[]> {
     const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
     if (!stored) {
       return []
     }
-    const claimed = (await this.options.claimingSessions?.(stored.uploadId)) ?? []
+    const claimed = await this.messageClaims(filePath)
     const uploader = this.uploadedFor.chatOf(stored.uploadId)
     return uploader && !claimed.includes(uploader) ? [...claimed, uploader] : claimed
   }
