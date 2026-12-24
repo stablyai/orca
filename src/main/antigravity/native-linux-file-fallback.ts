@@ -44,13 +44,15 @@ async function readFallbackTokenFile(
   slot: AntigravityCredentialSlot
 ): Promise<AntigravityNativeCredential | null> {
   const path = join(appDataDir, antigravityTokenFileForSlot(slot))
-  const raw = await readAntigravityCredentialFile(path)
-  if (raw !== null) {
-    return parseAntigravityNativeCredential(raw)
+  let raw = await readAntigravityCredentialFile(path)
+  if (raw === null) {
+    if (await hasCrossProcessAntigravityCredentialSwitch(path)) {
+      return createAntigravityFileCredentialBackend(path).read()
+    }
+    // A switch may have published between the read and the check.
+    raw = await readAntigravityCredentialFile(path)
   }
-  return (await hasCrossProcessAntigravityCredentialSwitch(path))
-    ? createAntigravityFileCredentialBackend(path).read()
-    : null
+  return raw === null ? null : parseAntigravityNativeCredential(raw)
 }
 
 /** Reads the app-data unified slot first on non-bypassed Linux hosts whenever the app-data
