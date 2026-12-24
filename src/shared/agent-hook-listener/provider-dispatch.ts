@@ -236,7 +236,9 @@ export function normalizeProviderEvent(input: {
       )
       break
     case 'polytoken':
-      payload = normalizePolytokenEvent(state, eventName, promptText, paneKey, hookPayload)
+      resolvedPromptText =
+        eventName === 'pre_user_prompt' || extractedPrompt.source === 'prompt' ? promptText : ''
+      payload = normalizePolytokenEvent(state, eventName, resolvedPromptText, paneKey, hookPayload)
       break
     case 'kimi':
       payload = normalizeKimiEvent(state, eventName, promptText, paneKey, hookPayload)

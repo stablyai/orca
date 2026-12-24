@@ -16,7 +16,7 @@ it('passes flag-like Polytoken prompts as a single literal value', () => {
 })
 
 it('adds new to a Settings executable path without treating global option values as commands', () => {
-  const command = "'/opt/my app/polytoken' --working-dir 'new'"
+  const command = "'/opt/my app/polytoken-dev' --working-dir 'new'"
   const plan = buildAgentStartupPlan({
     agent: 'polytoken',
     prompt: 'hello',
@@ -36,5 +36,9 @@ it('replaces the Polytoken session command without replaying launch-only options
     `${prefix} continue 'new-id' --sessions-dir '/a b'`
   )
   expect(resume('polytoken attach old-id')).toBe("polytoken continue 'new-id'")
-  expect(resume('echo polytoken new; false')).toBe("polytoken continue 'new-id'")
+  expect(resume("'/opt/agent dir/custom-cli' new --sessions-dir /sessions --prompt old")).toBe(
+    "'/opt/agent dir/custom-cli' continue 'new-id' --sessions-dir /sessions"
+  )
+  expect(resume('echo polytoken new; false')).toBeUndefined()
+  expect(resume('polytoken new --sessions-dir')).toBeUndefined()
 })

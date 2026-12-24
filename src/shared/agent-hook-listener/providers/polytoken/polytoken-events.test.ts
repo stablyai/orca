@@ -34,7 +34,8 @@ it('keeps idle identity separate and tracks a question through failure and compl
     post('pre_tool_use', { tool_name: 'ask_user_question', input: { question: 'Which?' } })?.payload
       .state
   ).toBe('waiting')
-  expect(post('post_tool_use_failure', { error: 'failed' })?.payload).toMatchObject({
+  expect(post('post_tool_use_failure', { message: 'failed' })?.payload).toMatchObject({
+    prompt: 'read me',
     state: 'working',
     lastAssistantMessage: 'failed',
     lastAssistantMessageIsToolOutput: true
@@ -56,4 +57,10 @@ it('keeps idle identity separate and tracks a question through failure and compl
   expect(post('post_tool_use', { prompt_id: 'turn-2' })?.payload.state).toBe('working')
   expect(post('post_tool_use_failure', { prompt_id: 'turn-1', error: 'stale' })).toBeNull()
   expect(post('post_model_turn')).toBeNull()
+  const opener = post('pre_user_prompt', { prompt: 'no id' })
+  if (!opener) {
+    throw new Error('Missing opener')
+  }
+  upsertBoundedAgentHookStatus(state, opener)
+  expect(post('post_tool_use_failure', { prompt_id: 'turn-2', error: 'late' })).toBeNull()
 })

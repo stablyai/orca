@@ -23,5 +23,17 @@ export function isPolytokenHeadlessCommand(tokens: readonly string[]): boolean {
   if (command === 'attach') {
     return false
   }
-  return (command !== 'new' && command !== 'continue') || tokens.includes('--no-attach', index + 1)
+  if (command !== 'new' && command !== 'continue') {
+    return true
+  }
+  // ps can flatten a prompt into multiple tokens. Orca puts the prompt last.
+  for (const token of tokens.slice(index + 1)) {
+    if (token === '--prompt' || token.startsWith('--prompt=') || token === '--') {
+      break
+    }
+    if (token === '--no-attach') {
+      return true
+    }
+  }
+  return false
 }

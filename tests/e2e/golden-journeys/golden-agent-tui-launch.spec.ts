@@ -49,8 +49,8 @@ if (process.platform !== 'win32') {
       'tests',
       'e2e',
       'fixtures',
-      'golden-stub-agent',
-      'polytoken'
+      'polytoken-override',
+      'polytoken-dev'
     )
     await orcaPage.evaluate(async (command) => {
       await window.__store?.getState().updateSettings({
@@ -59,6 +59,9 @@ if (process.platform !== 'win32') {
       })
     }, quotePosixShell(executable))
     await launchGoldenStubAgentFromNewTab(orcaPage, /^Polytoken(?:\s|$)/i)
-    expect(await getTerminalContent(orcaPage)).toContain('Golden Stub Agent')
+    const tab = orcaPage.locator('[data-testid="sortable-tab"][data-active="true"]')
+    await expect(tab).toBeVisible()
+    await expect(tab).toHaveAttribute('data-tab-title', /Polytoken Override/)
+    expect(await getTerminalContent(orcaPage)).toContain('POLYTOKEN_OVERRIDE_NEW')
   })
 }

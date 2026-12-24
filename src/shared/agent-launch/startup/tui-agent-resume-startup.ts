@@ -200,10 +200,14 @@ export function buildAgentResumeStartupPlan(requested: {
   const suppressedCommand = suppression.args.length
     ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command
+  const command = buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell)
+  if (!command) {
+    return null
+  }
   // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
   const agentLaunch = withPowerShellCallOperator(
     withoutBlockedFullAccessSpawn(
-      { command: buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell) },
+      { command },
       { agent: args.agent, platform: args.platform, shell }
     ).command,
     args.shell

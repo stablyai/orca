@@ -33,7 +33,7 @@ export function buildAgentResumeLaunchCommand(
   baseCommand: string,
   resumeArgv: readonly string[],
   shell: AgentStartupShell
-): string {
+): string | undefined {
   const argv = resumeArgv.slice(1)
   if (agent === 'polytoken') {
     return polytokenResumeCommand(baseCommand, argv, shell)

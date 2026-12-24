@@ -61,8 +61,7 @@ export function normalizePolytokenEvent(
       if (
         previous?.payload.agentType === 'polytoken' &&
         !previous.providerSessionOnly &&
-        (previous.payload.state === 'done' ||
-          (promptId && activePromptId && promptId !== activePromptId))
+        (previous.payload.state === 'done' || (promptId && promptId !== activePromptId))
       ) {
         return null
       }
