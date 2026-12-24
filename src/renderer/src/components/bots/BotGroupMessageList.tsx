@@ -28,6 +28,32 @@ type BotGroupReadingAnchor =
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
 
+/** Estimated rows settle their heights in steps; while the follow policy holds, each settled height re-pins the tail. */
+function useFollowingTailPin({
+  isVisible,
+  totalSize,
+  scrollRef,
+  repinIfFollowing
+}: {
+  isVisible: boolean
+  totalSize: number
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  repinIfFollowing: () => void
+}): void {
+  useLayoutEffect(() => {
+    if (!isVisible) {
+      return
+    }
+    const element = scrollRef.current
+    if (!element) {
+      return
+    }
+    if (element.scrollHeight - element.clientHeight - element.scrollTop > 1) {
+      repinIfFollowing()
+    }
+  }, [isVisible, repinIfFollowing, scrollRef, totalSize])
+}
+
 export function BotGroupMessageList({
   messages,
   hostId,
@@ -40,6 +66,7 @@ export function BotGroupMessageList({
   programmaticScrollMarks,
   readerAtEnd,
   leaveEnd,
+  repinIfFollowing,
   ownerRows,
   roomContext,
   fileContexts,
@@ -62,6 +89,7 @@ export function BotGroupMessageList({
   programmaticScrollMarks: ProgrammaticScrollMarks
   readerAtEnd: () => boolean
   leaveEnd: () => void
+  repinIfFollowing: () => void
   ownerRows: ReadonlyMap<string, NativeChatMessage>
   roomContext: BotGroupFileContext | null
   fileContexts: ReadonlyMap<string, BotGroupFileContext>
@@ -231,6 +259,7 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  useFollowingTailPin({ isVisible, totalSize, scrollRef, repinIfFollowing })
 
   return (
     <div ref={sizerRef} data-bot-group-window className="relative w-full">
