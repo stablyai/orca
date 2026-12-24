@@ -53,7 +53,6 @@ export function homeRailBotsSource(args: {
   const { bots, allClients, hostStates, fallbackHostName } = args
   const clientsByHost = new Map(allClients.map((entry) => [entry.hostId, entry.client]))
   const targets: RailBotTarget[] = []
-  let needsYou = 0
   let anyOnline = false
   let firstHostName = ''
   for (const computer of bots.computers) {
@@ -68,11 +67,6 @@ export function homeRailBotsSource(args: {
     }
     if (computer.answer.kind !== 'bots' || !computer.answer.enabled) {
       continue
-    }
-    if (online) {
-      for (const count of Object.values(computer.answer.needsYou)) {
-        needsYou += count
-      }
     }
     const client = scopedClientFor(
       clientsByHost.get(computer.pairedHostId) ?? null,
@@ -94,7 +88,7 @@ export function homeRailBotsSource(args: {
   const connected = Object.values(hostStates).some((state) => state === 'connected')
   return {
     targets,
-    needsYou,
+    needsYou: bots.rows.reduce((sum, row) => sum + row.needsYou, 0),
     loading: bots.awaiting && targets.length === 0,
     online: anyOnline || connected,
     hostName: firstHostName || fallbackHostName
