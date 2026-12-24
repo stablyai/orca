@@ -58,7 +58,7 @@ export function sourceRefsForTarget(
   )
 }
 
-function sourceRefForTarget(refspecs: string[], target: string): string | undefined {
+export function sourceRefForTarget(refspecs: string[], target: string): string | undefined {
   const sources = sourceRefsForTarget(
     refspecs.filter((spec) => !spec.startsWith('^')),
     target

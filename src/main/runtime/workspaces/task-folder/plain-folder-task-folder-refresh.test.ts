@@ -295,6 +295,30 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.initial)
   })
 
+  it.each(
+    [
+      ['+refs/heads/release:refs/remotes/origin/main'],
+      ['+refs/heads/*:refs/remotes/origin/*', '^refs/heads/main'],
+      ['+refs/heads/*:refs/remotes/origin/*', '+refs/heads/release:refs/remotes/origin/main']
+    ].map((refspecs) => ({ refspecs }))
+  )(
+    'preserves inferred tracking ref when configured sources do not uniquely own it: $refspecs',
+    async ({ refspecs }) => {
+      const project = await fixture()
+      const member = await staleClone(project, 'mapped')
+      git(member.bare, 'update-ref', 'refs/heads/release', member.initial)
+      git(member.folder, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
+      git(member.folder, 'config', '--unset-all', 'remote.origin.fetch')
+      for (const refspec of refspecs) {
+        git(member.folder, 'config', '--add', 'remote.origin.fetch', refspec)
+      }
+
+      const heads = await createTask(project, [member], true, 'mapped-task')
+      expect(heads.get(member.name)).toBe(member.initial)
+      expect(ref(member, 'refs/remotes/origin/main')).toBe(member.initial)
+    }
+  )
+
   it('does not fetch when opted out or when refusing an existing task branch', async () => {
     const project = await fixture()
     const [disabled, existing] = await Promise.all([

@@ -1,3 +1,4 @@
+import { sourceRefForTarget } from '../../../../shared/git/branches/git-branch-cleanup-fetch'
 import { resolveRemoteHeadBranchViaExec } from '../../../../shared/git/refs/git-default-base-ref'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
@@ -28,6 +29,21 @@ async function inferredRemoteBase(repoPath: string, remote: string): Promise<str
   return undefined
 }
 
+async function ownsInferredTrackingRef(
+  repoPath: string,
+  remote: string,
+  branch: string,
+  ref: string
+): Promise<boolean> {
+  const refspecs = (
+    await runTaskFolderGit(repoPath, ['config', '--get-all', `remote.${remote}.fetch`])
+  )
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  return sourceRefForTarget(refspecs, ref) === `refs/heads/${branch}`
+}
+
 export async function refreshInferredTaskFolderBase(repoPath: string): Promise<string | undefined> {
   const wslDistro = parseWslUncPath(repoPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
@@ -41,6 +57,7 @@ export async function refreshInferredTaskFolderBase(repoPath: string): Promise<s
       !remote ||
       remote.remote !== 'origin' ||
       remote.branch === 'HEAD' ||
+      !(await ownsInferredTrackingRef(repoPath, remote.remote, remote.branch, remote.ref)) ||
       !(
         await remoteFetches.getOrStartRemoteTrackingBaseRefresh(
           repoPath,
