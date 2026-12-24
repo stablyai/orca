@@ -23,9 +23,12 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       args: '<device>',
       summary: 'Attach/start helper and make active for the worktree'
     },
-    usage: 'orca emulator attach [device] [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'focus', 'device'],
-    positionalArgs: ['device']
+    usage: 'orca emulator attach [device] [--worktree <selector>] [--share] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'share', 'focus', 'device'],
+    positionalArgs: ['device'],
+    notes: [
+      'Fails with emulator_device_in_use when another worktree is using the device; --share attaches to it anyway.'
+    ]
   },
   {
     path: ['emulator', 'tap'],

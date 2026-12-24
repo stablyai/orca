@@ -1,4 +1,9 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import {
+  requireFreeDevice,
+  deviceInUseError,
+  isDeviceInUseError
+} from '../../emulator/emulator-device-occupancy'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
@@ -21,6 +26,8 @@ export type RuntimeEmulatorAttachParams = {
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
+  /** Refuse a device another workspace is using instead of sharing it. */
+  exclusive?: boolean
 }
 type Result = {
   attached: boolean
@@ -198,6 +205,10 @@ export class RuntimeEmulatorAttach {
           notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
+        if (params.exclusive) {
+          device = await requireFreeDevice(bridge, worktreeId, device)
+          assertCurrent()
+        }
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
         if (!params.device && switching && !ofBackend(switching)) {
@@ -218,8 +229,18 @@ export class RuntimeEmulatorAttach {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
         assertCurrent()
+        // Another workspace may have attached the device while it was booting.
+        if (
+          params.exclusive &&
+          worktreeId &&
+          bridge.isDeviceOccupiedByOther(worktreeId, info.deviceUdid)
+        ) {
+          throw deviceInUseError(info.deviceUdid)
+        }
       } catch (error) {
-        await lease.release({ cleanupIfUnused: true }).catch(() => {})
+        // A device refused here belongs to its holder, so this attach must not request its shutdown.
+        const cleanupIfUnused = !isDeviceInUseError(error)
+        await lease.release({ cleanupIfUnused }).catch(() => {})
         if (error instanceof Error && error.message === 'selector_not_found') {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }

@@ -23,6 +23,13 @@ const sim = vi.hoisted(() => ({
 vi.mock('../../emulator/simctl-simulator-devices', async (importOriginal) => ({
   ...(await importOriginal<typeof SimctlSimulatorDevices>()),
   resolveSimulatorUdid: async (device: string) => device,
+  listSimulatorDevices: async () =>
+    ['SIM-A', 'SIM-B', 'SIM-C'].map((udid) => ({
+      udid,
+      name: udid,
+      state: sim.booted.has(udid) ? 'Booted' : 'Shutdown',
+      runtime: 'iOS'
+    })),
   ensureSimulatorBooted: async (udid: string) => {
     if (sim.booted.has(udid)) {
       return false
@@ -289,6 +296,77 @@ describe('ending an iOS simulator session', () => {
     })
 
     expect(sim.stoppedHelpers).toEqual(['SIM-A'])
+    expect(sim.poweredOff).toEqual([])
+  })
+})
+
+describe('an exclusive emulator attach', () => {
+  beforeEach(() => {
+    sim.bootPolled = Promise.resolve()
+    sim.poweredOff = []
+    sim.stoppedHelpers = []
+  })
+
+  it("refuses another workspace's simulator and leaves both workspaces attached", async () => {
+    const { attach, bridge } = iosHost(['SIM-A', 'SIM-B'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    await attach.attach({ worktree: 'wt2', device: 'SIM-B' })
+
+    await expect(
+      attach.attach({ worktree: 'wt2', device: 'SIM-A', exclusive: true })
+    ).rejects.toMatchObject({ code: 'emulator_device_in_use' })
+
+    expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-A')
+    expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe('SIM-B')
+    expect(sim.stoppedHelpers).toEqual([])
+  })
+
+  it('takes over a simulator that was shut down outside Orca', async () => {
+    const { attach, bridge } = iosHost(['SIM-A'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    sim.booted.delete('SIM-A')
+
+    await attach.attach({ worktree: 'wt2', device: 'SIM-A', exclusive: true })
+
+    expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe('SIM-A')
+    expect(bridge.getActiveForWorktree('wt1')).toBeNull()
+  })
+
+  it('keeps a device the previous holder attached during the check', async () => {
+    const { attach, bridge } = iosHost(['SIM-A', 'SIM-B'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    sim.booted.delete('SIM-A')
+    const ios = bridge.listBackends().find((backend) => backend.kind === 'ios')!
+    const devices = await ios.listDevices()
+    vi.spyOn(ios, 'listDevices').mockImplementationOnce(async () => {
+      await attach.attach({ worktree: 'wt1', device: 'SIM-B' })
+      return devices
+    })
+
+    await attach.attach({ worktree: 'wt2', device: 'SIM-A', exclusive: true })
+
+    expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-B')
+  })
+
+  it('lets only one of two workspaces have a simulator both attached while it booted', async () => {
+    const bootPolled = Promise.withResolvers<void>()
+    const { attach, bridge } = iosHost([])
+    sim.bootPolled = bootPolled.promise
+
+    const attaches = Promise.allSettled(
+      ['wt1', 'wt2'].map((worktree) =>
+        attach.attach({ worktree, device: 'SIM-A', exclusive: true })
+      )
+    )
+    await vi.waitFor(() => expect(sim.booted.has('SIM-A')).toBe(true))
+    bootPolled.resolve()
+    const results = await attaches
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'emulator_device_in_use' }
+    })
+    expect(await bridge.listActiveSessions()).toHaveLength(1)
     expect(sim.poweredOff).toEqual([])
   })
 })

@@ -131,7 +131,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree, focus },
+      { device, worktree, focus, exclusive: flags.get('share') !== true },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {

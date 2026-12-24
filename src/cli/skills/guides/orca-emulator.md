@@ -77,6 +77,11 @@ and retry.
 - `--worktree all` drops worktree scoping on every verb, not only on listing, so a mutating
   command passed `all` runs unscoped. Use it only for listing.
 
+`attach` fails with `emulator_device_in_use` when another worktree is using the device. Attach a
+different device, or pass `--share` only when both are meant to drive the same one. This is
+checked when you attach and is not a lock: a user can still open the device in another
+worktree's emulator pane.
+
 ## Constraints
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Tap an `ax`
