@@ -36,6 +36,7 @@ type Slot = {
   handle: string | null
   ownerId: number | null
   claimed: boolean
+  onRevoked: ((handle: string) => void) | null
   expires: number
   senderLifetime: ReturnType<typeof abortWhenRendererGone>
   ownerLifetime: ReturnType<typeof abortWhenRendererGone> | null
@@ -45,15 +46,21 @@ type Slot = {
 export function createPdfPageOpenAuthority() {
   const senders = new Map<number, Slot>()
   const handles = new Map<string, Slot>()
-  const releaseHandle = (slot: Slot): void => {
-    if (slot.handle) {
-      handles.delete(slot.handle)
+  const releaseHandle = (slot: Slot, notify = true): void => {
+    const handle = slot.handle
+    const onRevoked = slot.onRevoked
+    if (handle) {
+      handles.delete(handle)
       slot.handle = null
     }
+    slot.onRevoked = null
     slot.ownerLifetime?.dispose()
     slot.ownerLifetime = null
     slot.ownerId = null
     slot.claimed = false
+    if (notify && handle) {
+      onRevoked?.(handle)
+    }
   }
   const drop = (slot: Slot): void => {
     if (senders.get(slot.senderId) !== slot) {
@@ -76,6 +83,7 @@ export function createPdfPageOpenAuthority() {
       handle: null,
       ownerId: null,
       claimed: false,
+      onRevoked: null,
       expires: Date.now() + 30_000,
       senderLifetime,
       ownerLifetime: null,
@@ -108,7 +116,7 @@ export function createPdfPageOpenAuthority() {
       handles.set(handle, slot)
       return handle
     },
-    bind: (handle: string, owner: Renderer): boolean => {
+    bind: (handle: string, owner: Renderer, onRevoked?: (handle: string) => void): boolean => {
       if (!active(handle)) {
         return false
       }
@@ -117,6 +125,7 @@ export function createPdfPageOpenAuthority() {
         return false
       }
       slot.ownerId = owner.id
+      slot.onRevoked = onRevoked ?? null
       slot.ownerLifetime = ownerLifetime(owner)
       slot.ownerLifetime.signal.addEventListener('abort', () => releaseHandle(slot), { once: true })
       return true
@@ -159,7 +168,7 @@ export function createPdfPageOpenAuthority() {
     finish: (owner: Renderer, handle: string): void => {
       const slot = handles.get(handle)
       if (active(handle) && slot && slot.ownerId === owner.id && slot.claimed) {
-        releaseHandle(slot)
+        releaseHandle(slot, false)
       }
     },
     reset: (): void => {

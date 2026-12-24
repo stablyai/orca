@@ -277,6 +277,7 @@ export function openRoutedBotItemFile(
       fileLinkContext
     )
     if (!link) {
+      pdfReaderIntent?.dispose()
       showFileLinkUnresolvedToast(target.path)
       return
     }
@@ -295,6 +296,7 @@ export function openRoutedBotItemFile(
   }
   const resolved = resolveBotItemFileTarget(target.path, context)
   if (!resolved) {
+    pdfReaderIntent?.dispose()
     refuse(target.path)
     return
   }

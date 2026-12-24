@@ -1,4 +1,9 @@
-import type { PdfViewPosition } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import {
+  pdfViewPositionCache,
+  setWithLRU,
+  type EditorTabViewStateOwner,
+  type PdfViewPosition
+} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 
 /** Argument object for pdf.js `PDFViewer.scrollPageIntoView`. */
 export type PdfScrollDestination = {
@@ -118,4 +123,17 @@ export function createPdfViewPositionRecorder({
       flush()
     }
   }
+}
+
+export function createCachedPdfViewPositionRecorder(
+  key: string | null,
+  owner?: EditorTabViewStateOwner
+) {
+  return key
+    ? createPdfViewPositionRecorder({
+        key,
+        write: (cacheKey, position) =>
+          setWithLRU(pdfViewPositionCache, cacheKey, position, undefined, owner)
+      })
+    : null
 }

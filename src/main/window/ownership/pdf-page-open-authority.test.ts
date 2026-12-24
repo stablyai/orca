@@ -62,7 +62,10 @@ it('rejects cancelled, expired and renderer-disposed requests before delivery or
     if (!expired) {
       throw new Error('Expected handle')
     }
+    const notifications: string[] = []
+    expect(authority.bind(expired, owner, (handle) => notifications.push(handle))).toBe(true)
     vi.advanceTimersByTime(30_000)
+    expect(notifications).toEqual([expired])
     expect(authority.bind(expired, owner)).toBe(false)
     expect(authority.begin(sender, 4)).toBeNull()
     const gone = authority.begin(sender, 5)

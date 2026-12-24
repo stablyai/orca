@@ -74,6 +74,18 @@ function setPendingBotOpen(
   })
 }
 
+function bindPdfPageHandle(handle: string, owner: WebContents): boolean {
+  return pdfAuthority.bind(handle, owner, (revoked) => {
+    if (!owner.isDestroyed()) {
+      try {
+        owner.send('ownership:pdfPageOpenRevoked', revoked)
+      } catch {
+        // The owner may be closing.
+      }
+    }
+  })
+}
+
 /** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
 export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
   trackWebContentsDisposal(sender)
@@ -86,7 +98,7 @@ export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | nul
     }
     return null
   }
-  if (entry.request.pdfPageHandle && !pdfAuthority.bind(entry.request.pdfPageHandle, sender)) {
+  if (entry.request.pdfPageHandle && !bindPdfPageHandle(entry.request.pdfPageHandle, sender)) {
     return null
   }
   return entry.request
@@ -171,7 +183,7 @@ async function deliverBotOpenToOwner(
     pdfAuthority.retire(previous)
   }
   pendingByWebContentsId.delete(webContentsId)
-  if (request.pdfPageHandle && !pdfAuthority.bind(request.pdfPageHandle, window.webContents)) {
+  if (request.pdfPageHandle && !bindPdfPageHandle(request.pdfPageHandle, window.webContents)) {
     return false
   }
   options.beforeOpen?.(window)

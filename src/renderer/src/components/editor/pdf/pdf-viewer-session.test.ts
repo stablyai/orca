@@ -290,6 +290,7 @@ it('releases a claimed page while hidden and reclaims once visible', async () =>
     let releases = 0
     let finishes = 0
     const lease = createOwnedPdfPageClaim('synthetic', {
+      onPdfPageOpenRevoked: () => () => {},
       claimPdfPageOpen: () => {
         claims += 1
         return claims === 1 ? approval.promise : Promise.resolve(true)
@@ -338,6 +339,7 @@ it('releases an in-flight claim before a replacement session claims', async () =
   let releases = 0
   let finishes = 0
   const lease = createOwnedPdfPageClaim('synthetic', {
+    onPdfPageOpenRevoked: () => () => {},
     claimPdfPageOpen: () => {
       claims += 1
       return claims === 1 ? approval.promise : Promise.resolve(true)

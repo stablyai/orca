@@ -47,6 +47,7 @@ export type WindowOwnershipApi = {
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest, pdfTurn?: number) => Promise<{ ok: boolean }>
   cancelPdfPageOpen?: (turn: number) => Promise<void>
+  onPdfPageOpenRevoked?: (callback: (handle: string) => void) => () => void
   claimPdfPageOpen?: (handle: string) => Promise<boolean>
   releasePdfPageClaim?: (handle: string) => Promise<void>
   finishPdfPageClaim?: (handle: string) => Promise<void>

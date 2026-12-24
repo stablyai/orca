@@ -1,9 +1,14 @@
 const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
-export function watchUserScrollInput(container: HTMLElement, onInput: () => void): () => void {
+export function watchUserScrollInput(
+  container: HTMLElement,
+  onInput: () => void,
+  onDescendantPointer?: () => void
+): () => void {
   const handle = (event: Event): void => {
     const target = event.target
     if (event.type === 'pointerdown' && event.target !== container) {
+      onDescendantPointer?.()
       return
     }
     if (event instanceof KeyboardEvent) {

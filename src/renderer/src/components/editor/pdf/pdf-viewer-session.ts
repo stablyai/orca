@@ -8,13 +8,12 @@ import {
 import { applyPdfScalePreference, type PdfScalePreference } from './pdf-scale-preference'
 import {
   type EditorTabViewStateOwner,
-  pdfViewPositionCache,
-  setWithLRU
+  pdfViewPositionCache
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import {
   buildPdfScrollDestination,
   clampPdfViewPosition,
-  createPdfViewPositionRecorder
+  createCachedPdfViewPositionRecorder
 } from './pdf-view-position'
 import {
   attachPdfViewerViewportLifecycle,
@@ -94,13 +93,7 @@ export function createPdfViewerSession({
   attachPdfWheelZoom(container, viewer, scaleBounds, onWheelZoom, abortController.signal)
 
   // Why: each displayed document owns its scroll recorder and cache key.
-  const recorder = scrollCacheKey
-    ? createPdfViewPositionRecorder({
-        key: scrollCacheKey,
-        write: (key, position) =>
-          setWithLRU(pdfViewPositionCache, key, position, undefined, viewStateOwner)
-      })
-    : null
+  const recorder = createCachedPdfViewPositionRecorder(scrollCacheKey, viewStateOwner)
 
   const viewportLifecycle = attachPdfViewerViewportLifecycle({
     container,
@@ -139,7 +132,15 @@ export function createPdfViewerSession({
 
   const ensureInputWatcher = (): void => {
     if (!detachInputWatcher) {
-      const detach = watchUserScrollInput(container, markUserMoved)
+      const detach = watchUserScrollInput(container, markUserMoved, () => {
+        if (!pageNavigation.hasRequest() && !restoreSettled) {
+          userMoved = true
+          restoreSettled = true
+          restoreGeneration += 1
+          detachInputWatcher?.()
+          recorder?.arm()
+        }
+      })
       detachInputWatcher = (): void => {
         detachInputWatcher = null
         detach()

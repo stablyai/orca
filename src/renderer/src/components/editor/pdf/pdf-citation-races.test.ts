@@ -1,0 +1,94 @@
+// @vitest-environment happy-dom
+import { expect, it } from 'vitest'
+import { createOwnedPdfPageClaim } from './pdf-owner-page-claim'
+import { setup, settle } from './pdf-viewer-session-test-fixture'
+
+it('abandons a claimed page when revocation arrives before a delayed positive reply', async () => {
+  const handle = 'synthetic-handle'
+  const listeners = new Set<(value: string) => void>()
+  const reply = Promise.withResolvers<boolean>()
+  const claimed = Promise.withResolvers<void>()
+  const lease = createOwnedPdfPageClaim(handle, {
+    onPdfPageOpenRevoked: (f) => {
+      listeners.add(f)
+      return () => listeners.delete(f)
+    },
+    claimPdfPageOpen: async (value) => {
+      expect(value).toBe(handle)
+      claimed.resolve()
+      return await reply.promise
+    },
+    releasePdfPageClaim: async () => {},
+    finishPdfPageClaim: async () => {}
+  })
+  const { session, viewer, requests } = await setup()
+  let complete = 0
+  session.requestPage(
+    { fileId: 'f', viewStateId: 'v', page: 14, canApply: () => true, ...lease },
+    () => {
+      complete += 1
+    }
+  )
+  session.eventBus.dispatch('pagesinit', {})
+  requests[0].resolve()
+  await claimed.promise
+  listeners.forEach((listener) => listener('other-handle'))
+  expect(complete).toBe(0)
+  listeners.forEach((listener) => listener(handle))
+  expect(complete).toBe(1)
+  reply.resolve(true)
+  await settle()
+  expect(viewer.destinations).not.toContain(14)
+  expect(listeners.size).toBe(0)
+  session.dispose()
+})
+
+it('does not repeat a delayed ordinary restore after text selection begins', async () => {
+  const { session, viewer, requests, container } = await setup()
+  session.eventBus.dispatch('pagesinit', {})
+  session.eventBus.dispatch('pagesloaded', {})
+  const text = document.createElement('span')
+  container.append(text)
+  text.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  requests[0].resolve()
+  await settle()
+  expect(viewer.destinations).toEqual([3])
+  session.dispose()
+})
+
+it('settles a rejected or denied claim and removes its revocation listener', async () => {
+  for (const rejects of [false, true]) {
+    const listeners = new Set<(value: string) => void>()
+    const lease = createOwnedPdfPageClaim('synthetic', {
+      onPdfPageOpenRevoked: (f) => {
+        listeners.add(f)
+        return () => listeners.delete(f)
+      },
+      claimPdfPageOpen: async () => {
+        if (rejects) {
+          throw new Error('synthetic failure')
+        }
+        return false
+      },
+      releasePdfPageClaim: async () => {},
+      finishPdfPageClaim: async () => {}
+    })
+    const { session, viewer, requests } = await setup()
+    let complete = 0
+    session.requestPage(
+      { fileId: 'f', viewStateId: 'v', page: 14, canApply: () => true, ...lease },
+      () => {
+        complete += 1
+      }
+    )
+    session.eventBus.dispatch('pagesinit', {})
+    requests[0].resolve()
+    for (let i = 0; i < 8; i++) {
+      await settle()
+    }
+    expect(complete).toBe(1)
+    expect(viewer.destinations).not.toContain(14)
+    expect(listeners.size).toBe(0)
+    session.dispose()
+  }
+})

@@ -55,11 +55,21 @@ export function createPdfPageNavigation(
           return
         }
         if (current.request.claim) {
-          const allowed = await current.request.claim()
+          const allowed = await current.request.claim(() => {
+            if (!disposed && pending === current) {
+              current.request.releaseClaim?.()
+              pending = null
+              observer?.disconnect()
+              observer = null
+              current.complete()
+              onAbandoned()
+            }
+          })
           if (disposed || pending !== current || !current.request.canApply()) {
             return
           }
-          if (!allowed) {
+          if (!allowed || current.request.isClaimValid?.() === false) {
+            current.request.releaseClaim?.()
             pending = null
             current.complete()
             onAbandoned()

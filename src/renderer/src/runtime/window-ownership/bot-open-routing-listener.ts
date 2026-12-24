@@ -127,14 +127,12 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         : showBrowserOpenFailure(null)
     const isCurrent = beginLinkOpenRequest()
     const pdfReaderIntent =
-      target.kind === 'file' && target.pdfPage ? beginPdfReaderIntent() : undefined
+      target.kind === 'file' && target.pdfPage ? beginPdfReaderIntent(isCurrent) : undefined
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
-    if (!isCurrent()) {
-      return
-    }
-    if (!bot) {
-      return failed()
+    if (!isCurrent() || !bot) {
+      pdfReaderIntent?.dispose()
+      return isCurrent() ? failed() : undefined
     }
     if (target.kind === 'web' && !hasWindowOwnershipSnapshotHydrated()) {
       await waitForInitialOwnershipSync()
@@ -151,11 +149,13 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     if (!home && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
       await fetchBotHomeFolders(bot).catch(() => {})
       if (!isCurrent()) {
+        pdfReaderIntent?.dispose()
         return
       }
       home = findHome()
     }
     if (!home) {
+      pdfReaderIntent?.dispose()
       return failed()
     }
     if (target.kind === 'web') {

@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import {
   beginPdfReaderIntent,
   recordPdfReaderMovement,
+  preparePdfReaderIntent,
   registerPdfReader
 } from './pdf-reader-intent'
 import { watchUserScrollInput } from './pdf-viewer-session-input'
@@ -43,4 +44,35 @@ it('keeps no-input and newer intents independent of stale records', () => {
   expect(next.hasMoved('file', 'view')).toBe(false)
   next.dispose()
   unregister()
+})
+
+it('tracks a reader mounted and moved after an intent starts', () => {
+  const intent = beginPdfReaderIntent()
+  const remove = registerPdfReader('late-file', 'late-view')
+  expect(intent.hasMoved('late-file', 'late-view')).toBe(false)
+  recordPdfReaderMovement('late-file', 'late-view')
+  remove()
+  const remount = registerPdfReader('late-file', 'late-view')
+  expect(intent.hasMoved('late-file', 'late-view')).toBe(true)
+  expect(intent.hasMoved('late-file', 'other-view')).toBe(false)
+  intent.dispose()
+  remount()
+})
+
+it('keeps the owner intent through a nested open and stops tracking a superseded one', () => {
+  let ownerCurrent = true
+  const intent = beginPdfReaderIntent(() => ownerCurrent)
+  ownerCurrent = false
+  let nestedCurrent = true
+  expect(preparePdfReaderIntent(intent, 14, () => nestedCurrent)).toBe(intent)
+  const remove = registerPdfReader('file', 'view')
+  recordPdfReaderMovement('file', 'view')
+  expect(intent.hasMoved('file', 'view')).toBe(true)
+  nestedCurrent = false
+  const removeOther = registerPdfReader('other', 'view')
+  recordPdfReaderMovement('other', 'view')
+  expect(intent.hasMoved('other', 'view')).toBe(false)
+  intent.dispose()
+  remove()
+  removeOther()
 })
