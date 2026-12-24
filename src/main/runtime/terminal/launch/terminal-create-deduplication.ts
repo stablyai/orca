@@ -15,6 +15,7 @@ import { RuntimeAgentSessionCreation } from '../../session-construction/agent-se
 import { RuntimeAgentSessionResumption } from '../../session-construction/agent-session/runtime-agent-session-resumption'
 import { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/workspace-removal-target'
 import { RuntimeAgentLaunchPreparation } from './runtime-agent-launch-preparation'
+import type { TerminalPaneWaits } from '../view/terminal-pane-waits'
 import { RemoteTerminalCreates } from './remote-terminal-creates'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { WorktreeCreateDedupeOptions } from '../../workspaces/creation/worktree-create-idempotency'
@@ -82,7 +83,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     agentTeamsEnv?: Record<string, string>
   ): Record<string, string>
   abstract getAuthoritativeWindowId(missingWindowMessage?: string): number
-  abstract waitForTerminalHandle(tabId: string, timeoutMs?: number): Promise<string>
+  abstract readonly paneWaits: TerminalPaneWaits
 
   createAgentSession(
     request: RuntimeCreateAgentSessionRequest,
