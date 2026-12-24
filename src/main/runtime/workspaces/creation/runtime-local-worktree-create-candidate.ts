@@ -79,7 +79,6 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   const retiredNameRegistry =
     shouldRetireGeneratedName &&
     args.store?.getRetiredWorktreeNameRegistry &&
-    args.store.addRetiredWorktreeName &&
     args.store.mergeRetiredWorktreeNames
       ? await getRetiredNameRegistryForRepo(
           args.store as Parameters<typeof getRetiredNameRegistryForRepo>[0],

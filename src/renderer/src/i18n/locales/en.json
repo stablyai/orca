@@ -31139,6 +31139,9 @@
     "settings": {
       "availabilityCheckFailed": "Could not check emulator availability."
     },
+    "menu": {
+      "chooseDevice": "Choose Emulator Device…"
+    },
     "picker": {
       "choose": "Choose emulator",
       "search": "Search devices…",
