@@ -1,4 +1,4 @@
-import type { Bot } from '../../shared/bot-types'
+import { BotNameSchema, type Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
   type BotRosterClient,
@@ -12,7 +12,8 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag
+  getRepeatedStringFlag,
+  getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -95,6 +96,22 @@ export async function findBot(
 }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
+  'bot rename': async ({ flags, client, json }) => {
+    const selector = getRequiredStringFlag(flags, 'bot')
+    const name = BotNameSchema.safeParse(getRequiredStringFlag(flags, 'name'))
+    if (!name.success) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        name.error.issues[0]?.message ?? 'Invalid bot name'
+      )
+    }
+    const bot = await findBot(client, selector)
+    const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+      botId: bot.id,
+      updates: { name: name.data }
+    })
+    printResult(result, json, ({ bot: saved }) => `Renamed bot to ${JSON.stringify(saved.name)}.`)
+  },
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

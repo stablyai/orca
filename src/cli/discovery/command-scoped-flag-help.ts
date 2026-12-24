@@ -17,6 +17,29 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot rename': {
+    bot: '--bot <id-or-name>     Bot to rename (also accepted positionally)',
+    name: '--name <new-name>      New display name'
+  },
+  'bot group create': {
+    name: '--name <name>         Name of the new bot group',
+    bot: '--bot <id-or-name>     A bot to include (repeat for each)'
+  },
+  'bot group add': {
+    group: '--group <id-or-name>  Bot group to change',
+    bot: '--bot <id-or-name>     A bot to add (repeat for each)'
+  },
+  'bot group remove': {
+    group: '--group <id-or-name>  Bot group to change',
+    bot: '--bot <id-or-name>     A bot to remove (repeat for each)'
+  },
+  'bot group rename': {
+    group: '--group <id-or-name>  Bot group to rename',
+    name: '--name <new-name>      New group name'
+  },
+  'bot group delete': {
+    group: '--group <id-or-name>  Bot group to delete'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

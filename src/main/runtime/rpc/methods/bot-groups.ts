@@ -29,6 +29,14 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   )
 }
 
+/** Create, edit and delete a group from the owner's window, phone or local CLI. */
+export function assertBotGroupManager(context: Pick<RpcContext, 'caller'>): void {
+  if (context.caller?.kind === 'local-cli') {
+    return
+  }
+  assertBotGroupOwner(context)
+}
+
 /** Bots on other computers join or leave only from this computer's own window. */
 function assertRemoteRosterCaller(
   context: Pick<RpcContext, 'caller' | 'runtime'>,
@@ -66,7 +74,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupCreate,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupManager(context)
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
       return {
@@ -82,7 +90,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupUpdate,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupManager(context)
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
       return { group: await groups.update(params) }
@@ -189,7 +197,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupDelete,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupManager(context)
       const groups = await botGroups(context.runtime)
       await groups.delete(params.groupId)
       return { deleted: true }
