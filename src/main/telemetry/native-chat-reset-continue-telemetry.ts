@@ -35,7 +35,7 @@ type Host = {
 }
 type Read = { turnItemId: string; resetsAt?: number; signedOut?: unknown; switchOnly?: true }
 type Entry = {
-  key: string
+  turnItemId: string
   resetsAt: number
   dueAt?: number
   goneAt?: number
@@ -81,15 +81,19 @@ export class NativeChatResetContinueTracker {
 
   observe = (id: string, read: Read | null, register = false): void =>
     safe(() => {
-      const [now, e, at] = [this.now(), this.active.get(id), validAt(read)]
-      const key = read && at !== undefined ? JSON.stringify([read.turnItemId, at]) : undefined
+      const now = this.now()
+      const e = this.active.get(id)
+      const at = validAt(read)
       if (!e) {
+        if (this.disposed || !register || !read || at === undefined || !(at > now)) {
+          return
+        }
         const { store, isBotHome } = this.host
-        const rec = !this.disposed && register && key && at! > now ? store.getRecord(id) : null
+        const rec = store.getRecord(id)
         if (rec?.location.executionHostId === store.hostId) {
           this.active.set(id, {
-            key: key!,
-            resetsAt: at!,
+            turnItemId: read.turnItemId,
+            resetsAt: at,
             provider: agents.isNativeChatAgent(rec.provider) ? rec.provider : 'other',
             bot: isBotHome?.(rec.location.workspaceId) === true || isBotGroupMemberSession(id),
             held: false
@@ -98,7 +102,7 @@ export class NativeChatResetContinueTracker {
       } else if (!read) {
         e.dueAt ??= e.goneAt === undefined && now >= e.resetsAt ? now : undefined
         e.goneAt ??= now
-      } else if (e.key !== key) {
+      } else if (e.turnItemId !== read.turnItemId || e.resetsAt !== at) {
         this.settle(id, e, 'ended', now)
       } else {
         e.goneAt = undefined
