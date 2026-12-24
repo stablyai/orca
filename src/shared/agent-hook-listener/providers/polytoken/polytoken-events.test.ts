@@ -55,6 +55,8 @@ it('keeps idle identity separate and tracks a question through failure and compl
   const { hostTurn } = reduceHostTurnEnd(stop, next, 100, true)
   upsertBoundedAgentHookStatus(state, { ...next, nativeTurnKey: undefined, hostTurn })
   expect(post('post_tool_use', { prompt_id: 'turn-2' })?.payload.state).toBe('working')
+  expect(post('post_tool_use', { prompt_id: 'turn-2', session_id: 'previous' })).toBeNull()
+  expect(post('post_tool_use_failure', { call_id: 'old', error: 'stale' })).toBeNull()
   expect(post('post_tool_use_failure', { prompt_id: 'turn-1', error: 'stale' })).toBeNull()
   expect(post('post_model_turn')).toBeNull()
   const opener = post('pre_user_prompt', { prompt: 'no id' })

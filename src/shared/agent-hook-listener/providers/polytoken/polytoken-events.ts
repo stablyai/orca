@@ -65,10 +65,12 @@ export function normalizePolytokenEvent(
       const callId = readString(body, 'call_id')
       const sameSession = session && session === readString(body, 'session_id')
       const sameCall = activeCall && activeCall === callId && sameSession
-      if (previous?.payload.agentType === 'polytoken' && !previous.providerSessionOnly) {
+      if (previous?.payload.agentType === 'polytoken') {
         if (
+          previous.providerSessionOnly ||
           previous.payload.state === 'done' ||
-          (promptId && (activePromptId ? promptId !== activePromptId : !sameCall))
+          (session && !sameSession) ||
+          (promptId && activePromptId ? promptId !== activePromptId : !sameCall)
         ) {
           return null
         }
