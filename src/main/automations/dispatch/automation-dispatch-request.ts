@@ -1,3 +1,4 @@
+import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -7,7 +8,7 @@ import type {
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
-import type { AutomationRunWriter } from '../run-history/run-writer'
+import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
   AutomationBotLauncher,
   AutomationLauncher,
@@ -44,7 +45,7 @@ type DispatchContext = Pick<
   'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
-  runs: AutomationRunWriter
+  runs: CancellableRunWriter
   isActive(): boolean
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
@@ -125,7 +126,7 @@ export async function requestAutomationDispatch(
     })
   }
   const returnDurable = async (current: AutomationRun) => {
-    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     return current
   }
 
@@ -181,6 +182,7 @@ export async function requestAutomationDispatch(
       automation,
       run,
       target: launchTarget,
+      trackCompletion: ctx.runs.trackCompletion,
       // The status check and the store write share one synchronous step, so a settled run stays settled.
       transition: (result) => {
         const current = readRun()
@@ -255,7 +257,9 @@ export async function runAutomationRequestPrecheck(
   store: Store,
   automationId: string,
   runId: string,
-  resolveTarget: (automation: Automation) => AutomationRunTargetResult
+  resolveTarget: (automation: Automation) => AutomationRunTargetResult,
+  signal: AbortSignal,
+  botPrecheckHomeOf?: BotPrecheckHomeOf
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -272,11 +276,17 @@ export async function runAutomationRequestPrecheck(
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
+  const botEnv =
+    automation.bot && 'bot' in target && botPrecheckHomeOf
+      ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
+      : undefined
   return await runAutomationPrecheck({
     precheck: automation.precheck,
+    signal,
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd }
+        : { type: 'local', cwd: target.cwd },
+    ...(botEnv && automation.executionTargetType !== 'ssh' ? { env: botEnv } : {})
   })
 }

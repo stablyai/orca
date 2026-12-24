@@ -159,7 +159,7 @@ export function normalizeClaudeEvent(
     return null
   }
   if (backgroundTasks.present && eventAgentId === undefined) {
-    updateClaudeRunningNonAgentTask(state, paneKey, backgroundTasks)
+    updateClaudeRunningNonAgentTask(state, paneKey, backgroundTasks.runningNonAgentTasks)
   }
   if (sessionCronInventoryPresent && eventAgentId === undefined) {
     if (hasActiveSessionCron) {
@@ -328,6 +328,7 @@ export function normalizeClaudeEvent(
     updateToolSnapshot: true,
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
-    sessionBoundary: isManualCompactCompletion ? true : undefined
+    sessionBoundary: isManualCompactCompletion ? true : undefined,
+    hasEarlierTurns: isManualCompactCompletion
   })
 }

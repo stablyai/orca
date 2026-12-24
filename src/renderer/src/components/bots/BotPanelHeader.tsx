@@ -24,9 +24,10 @@ import type { BotNow } from '../../../../shared/bots/bot-now'
 import { lookedDay } from '../../../../shared/bots/bot-look-around'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
-import { BotPictureButton } from './BotPictureButton'
+import { BotPictureButton } from './avatars/BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { BotShareFlow } from './sharing/BotShareFlow'
@@ -156,6 +157,7 @@ export function BotPanelHeader({
   picture,
   offline = false,
   readOnly = false,
+  search = null,
   filter = null
 }: {
   bot: Bot
@@ -167,6 +169,8 @@ export function BotPanelHeader({
   offline?: boolean
   /** A shared agent seen by a teammate: its settings and actions stay with its owner. */
   readOnly?: boolean
+  /** The Items search toggle, before the filter. */
+  search?: React.ReactNode
   /** The Items filter, before the gear. */
   filter?: React.ReactNode
 }): React.JSX.Element {
@@ -221,8 +225,9 @@ export function BotPanelHeader({
           </BotPanelHostLine>
         )}
       </div>
-      {filter || !readOnly ? (
+      {search || filter || !readOnly ? (
         <div className="flex shrink-0 items-center gap-1">
+          {search}
           {filter}
           {readOnly ? null : (
             <BotPanelHeaderActions
@@ -313,7 +318,7 @@ function BotPanelHeaderActions({
             {folderPath ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => window.api.ui.writeClipboardText(folderPath)}>
+                <DropdownMenuItem onSelect={() => void copyPathText(folderPath)}>
                   <Copy />
                   {t('bots.row.copyPath', 'Copy Path')}
                 </DropdownMenuItem>

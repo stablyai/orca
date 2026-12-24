@@ -5,7 +5,6 @@ import {
   withSkippedIdentityFileDetail,
   type SkippedIdentityFiles
 } from '../authentication/ssh-auth-resolution'
-import type { SshCredentialKind } from './ssh-connection-callbacks'
 import { collectKeyboardInteractiveResponses } from '../authentication/ssh-keyboard-interactive'
 import { resolveEffectiveProxy, spawnProxyCommand } from '../system-transport/ssh-proxy-command'
 import { resolveWithSshG, type SshResolvedConfig } from '../config/ssh-g-config-resolution'
@@ -14,6 +13,7 @@ import {
   requiresSystemSshForSecurityKey,
   shouldUseSystemSshTransport
 } from '../system-transport/ssh-transport-selection'
+import { findSystemSshForSecurityKey } from '../system-transport/system-ssh-binary'
 import {
   installSsh2HostKeyVerification,
   readHostKeyTrustSources,
@@ -30,30 +30,6 @@ const SSH_KEYBOARD_INTERACTIVE_MAX_PROMPTS = 8
 
 export abstract class SshConnectionAttempt extends SshConnectionSystemTransport {
   // Why: callers claim the generation so their catch can tell their own failure from a superseded one.
-  /** Gate every credential rung by generation: stale verifier denials are deliberately unrecorded, so error shape cannot prevent orphan prompts. Undefined falls through to the original failure. */
-  private async requestCredential(
-    kind: SshCredentialKind,
-    detail: string,
-    connectGeneration: number,
-    echo?: boolean
-  ): Promise<string | null | undefined> {
-    if (!this.isCurrentConnectAttempt(connectGeneration)) {
-      return undefined
-    }
-    this.openCredentialPrompts += 1
-    try {
-      return await this.callbacks.onCredentialRequest?.(
-        this.target.id,
-        kind,
-        detail,
-        echo,
-        this.credentialAbortController.signal
-      )
-    } finally {
-      this.openCredentialPrompts -= 1
-    }
-  }
-
   private async answerKeyboardInteractive(
     hostDetail: string,
     name: string,
@@ -107,24 +83,45 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
   protected async attemptConnect(connectGeneration = ++this.connectGeneration): Promise<void> {
     this.credentialAbortController.abort()
     this.credentialAbortController = new AbortController()
+    const { signal } = this.credentialAbortController
     this.setState('connecting')
     this.killProxy()
+    this.ssh2AgentForwardEnabled = false
     this.keyboardInteractiveCancelled = false
-    this.keyboardInteractivePasswordState = { passwordAutoAnswered: false }
+    this.keyboardInteractivePasswordState = {
+      passwordAutoAnswered: false,
+      unprovenNewPassword: null
+    }
 
     const resolved = await resolveWithSshG(this.target.configHost || this.target.label).catch(
       () => null
     )
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      throw createCancelledConnectAttemptError()
+    }
     this.hostKeyResolvedConfig = resolved
     const usesConfiguredSystemTransport = shouldUseSystemSshTransport(this.target, resolved)
-    const requiresSecurityKeyTransport = usesConfiguredSystemTransport
-      ? false
-      : await requiresSystemSshForSecurityKey(this.target, resolved)
+    const requiresSecurityKeyTransport = await requiresSystemSshForSecurityKey(
+      this.target,
+      resolved,
+      signal
+    )
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
     if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
-      await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
+      const securityKeySshPath = requiresSecurityKeyTransport
+        ? await findSystemSshForSecurityKey({ host: this.target.configHost || this.target.host })
+        : null
+      if (!this.isCurrentConnectAttempt(connectGeneration)) {
+        throw createCancelledConnectAttemptError()
+      }
+      await this.doSystemSshProbeWithControlMasterRetry(
+        connectGeneration,
+        resolved,
+        false,
+        securityKeySshPath
+      )
       return
     }
     // ssh2 lacks GSSAPI; config-backed Kerberos hosts try OpenSSH SSO before credential fallback.
@@ -233,6 +230,10 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     if (verdict.pinnedByOrcaStore && isCurrentAttempt()) {
       this.orcaStorePinnedGeneration = connectGeneration
     }
+    if (isCurrentAttempt()) {
+      // The handshake that asked for it failed, so the host never accepted it.
+      this.keyboardInteractivePasswordState.unprovenNewPassword = null
+    }
     return runSsh2Handshake(config, {
       label: this.target.label,
       pendingClients: this.pendingSsh2Clients,
@@ -252,10 +253,17 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       hostKeyRejection: () => verdict.rejection,
       adoptClient: (client) => {
         this.client = client
+        this.ssh2AgentForwardEnabled = Boolean(config.agentForward)
         this.proxyProcess = null
         this.setupDisconnectHandler(client)
       },
-      onConnected: () => this.setState('connected')
+      onConnected: () => {
+        const { unprovenNewPassword } = this.keyboardInteractivePasswordState
+        if (unprovenNewPassword) {
+          this.cachedPassword = unprovenNewPassword
+        }
+        this.setState('connected')
+      }
     })
   }
 }

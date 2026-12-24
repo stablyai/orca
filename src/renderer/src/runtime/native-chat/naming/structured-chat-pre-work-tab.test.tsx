@@ -248,7 +248,7 @@ describe('resolvePreWorkChatTabPresentation', () => {
         baseAgent: 'claude',
         preWorkStagedAgent: 'codex',
         tabLabel: 'Claude Chat',
-        conversationName: 'User Title',
+        conversationName: 'Claude Chat',
         customLabel: null,
         userNamed: true,
         isBotChat: false

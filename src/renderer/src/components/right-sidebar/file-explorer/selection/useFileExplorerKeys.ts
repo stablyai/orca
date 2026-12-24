@@ -3,6 +3,8 @@ import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
@@ -18,6 +20,7 @@ import {
 } from '../mutations/fileExplorerUndoRedo'
 import {
   applyFileExplorerNavigation,
+  createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
 import { useFileExplorerPreviewScheduler } from './file-explorer-preview-navigation'
@@ -61,10 +64,10 @@ export function useFileExplorerKeys(opts: {
   activeWorktreeId: string | null
   pathOwner: LocalPathOpenOwner
 }): void {
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   const rowProjectionRef = useRef(opts.rowProjection)
   rowProjectionRef.current = opts.rowProjection
@@ -87,22 +90,8 @@ export function useFileExplorerKeys(opts: {
   const explorerFilesActive =
     rightSidebarOpen && rightSidebarTab === 'explorer' && rightSidebarExplorerView === 'files'
   const preview = useFileExplorerPreviewScheduler(opts, explorerFilesActive)
-  const startRenameRef = useRef(opts.startRename)
-  startRenameRef.current = opts.startRename
-  const requestDeleteRef = useRef(opts.requestDelete)
-  requestDeleteRef.current = opts.requestDelete
-  const requestDeleteAllRef = useRef(opts.requestDeleteAll)
-  requestDeleteAllRef.current = opts.requestDeleteAll
-  const activateNodeRef = useRef(opts.activateNode)
-  activateNodeRef.current = opts.activateNode
-  const moveSelectionRef = useRef(opts.moveSelection)
-  moveSelectionRef.current = opts.moveSelection
-  const toggleDirRef = useRef(opts.toggleDir)
-  toggleDirRef.current = opts.toggleDir
-  const scrollToIndexRef = useRef(opts.scrollToIndex)
-  scrollToIndexRef.current = opts.scrollToIndex
-  const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
-  activeWorktreeIdRef.current = opts.activeWorktreeId
+  const handlersRef = useRef(opts)
+  handlersRef.current = opts
 
   useEffect(() => {
     // Use virtual-row data-index; inline rename has no TreeNode and falls back to the row above.
@@ -137,11 +126,10 @@ export function useFileExplorerKeys(opts: {
       )
     }
 
-    const focusRowAtIndex = (index: number): void => {
-      opts.containerRef.current
-        ?.querySelector<HTMLButtonElement>(`[data-index="${index}"] button`)
-        ?.focus()
-    }
+    const rowFocus = createFileExplorerRowFocusController(
+      () => opts.containerRef.current,
+      focusInExplorer
+    )
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
 
@@ -174,7 +162,7 @@ export function useFileExplorerKeys(opts: {
           event: e,
           platform,
           keybindings,
-          activeWorktreeId: activeWorktreeIdRef.current,
+          activeWorktreeId: handlersRef.current.activeWorktreeId,
           containerRef: opts.containerRef
         })
       ) {
@@ -201,20 +189,23 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
+      const focusedButton = document.activeElement
+      const segmentPath =
+        focusedButton instanceof HTMLElement ? focusedButton.dataset.compactPath : undefined
       if (
         applyFileExplorerNavigation(
           {
             rowProjection: rowProjectionRef.current,
-            activeWorktreeId: activeWorktreeIdRef.current,
+            activeWorktreeId: handlersRef.current.activeWorktreeId,
             selectedNode: selectedNodeRef.current,
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,
             handlers: {
-              moveSelection: moveSelectionRef.current,
-              toggleDir: toggleDirRef.current,
-              scrollToIndex: scrollToIndexRef.current,
-              focusRowAtIndex,
+              moveSelection: handlersRef.current.moveSelection,
+              toggleDir: handlersRef.current.toggleDir,
+              scrollToIndex: handlersRef.current.scrollToIndex,
+              focusRowAtIndex: rowFocus.focusRowAtIndex,
               onNavigateNode: preview.schedule,
               cancelPendingPreview: preview.cancel
             }
@@ -234,12 +225,13 @@ export function useFileExplorerKeys(opts: {
         document.activeElement.closest('[data-explorer-toolbar]') !== null
       const focused = findFocusedIndex()
       const node =
+        (segmentPath ? rowProjectionRef.current.getRowByPath(segmentPath) : null) ??
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
         e.preventDefault()
         preview.cancel()
-        activateNodeRef.current(node)
+        handlersRef.current.activateNode(node)
         return
       }
 
@@ -254,7 +246,7 @@ export function useFileExplorerKeys(opts: {
           !e.shiftKey
         ) {
           e.preventDefault()
-          startRenameRef.current(node)
+          handlersRef.current.startRename(node)
           return
         }
       }
@@ -283,7 +275,7 @@ export function useFileExplorerKeys(opts: {
         const deletableNodes = targetNodes.filter((target) => !target.outsideProject)
         if (deletableNodes.length > 0) {
           e.preventDefault()
-          requestDeleteAllRef.current(deletableNodes)
+          handlersRef.current.requestDeleteAll(deletableNodes)
         }
         return
       }
@@ -292,21 +284,24 @@ export function useFileExplorerKeys(opts: {
       }
       if (wantsCopyRelativePath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'relative', pathOwnerRef.current)
         )
         return
       }
       if (wantsCopyPath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'absolute', pathOwnerRef.current)
         )
       }
     }
 
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    return () => {
+      rowFocus.cancel()
+      removeAppKeyListener('keydown', onKeyDown)
+    }
   }, [
     keybindings,
     explorerFilesActive,

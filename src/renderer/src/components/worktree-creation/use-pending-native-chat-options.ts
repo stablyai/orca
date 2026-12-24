@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { firstFrameOptionState } from '@/components/native-chat/session/options/structured/structured-agent-session-option-first-frame'
@@ -50,10 +51,12 @@ export function usePendingNativeChatOptions(
   } | null>(null)
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const launchSeed = useMemo(
     () =>
-      target?.kind === 'local' && agent ? structuredLaunchSeedOptions(settings, agent) : undefined,
+      target?.kind === 'local' && agent
+        ? structuredLaunchSeedOptions(settings, agent, 'chat')
+        : undefined,
     [agent, settings, target?.kind]
   )
   const seedsModel = launchSeed?.model !== undefined

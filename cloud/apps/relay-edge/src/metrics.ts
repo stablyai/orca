@@ -17,7 +17,13 @@ export type MetricEvent =
   // The seat's socket refused a conn-open (closing): label = error name.
   | 'conn_open_send_failed'
   | 'phone_open'
+  // A phone splice ended: label '<role>:<code>', reason = the splice phase it ended in
+  // ('auth' | 'pending' | 'spliced'), so a phone that gives up while still authorizing shows apart.
   | 'phone_close'
+  // A header-auth phone's authorizePhone: value = ms, label 'ok' | 'refused:<code>' | 'error' (RPC
+  // threw, answered 4503) | 'closed' (the host closed the splice during the RPC) | 'abandoned' (the
+  // phone hung up while the RPC was still in flight; value = ms since the upgrade).
+  | 'phone_auth'
   | 'alarm_lag_ms'
   | 'pong_rtt_ms'
   | 'splice_bytes'
@@ -62,6 +68,12 @@ export type MetricEvent =
   // that close code; double2 = seconds between last-known-alive and the actual close.
   // reason 'keepalive' | 'legacy' of the new control.
   | 'reconnect_gap'
+  // A host's control came back although its last one never closed here: the object was reset (code
+  // update, runtime restart), which drops sockets without close events. Written instead of
+  // reconnect_gap. A count only: the object cannot know when it was reset, and it usually starts
+  // again only when the desktop returns. For the same reason label 'rebind' (else 'new') does not
+  // mean a quick return. reason 'keepalive' | 'legacy'.
+  | 'control_lost'
   // Pre-auth socket refused by the per-source limiter: label 'phone' | 'data' | 'health' | 'resolve'. Unpushed-host phones: 'not_on_edge'.
   | 'preauth_limited'
   | 'not_on_edge'
@@ -72,11 +84,34 @@ export type MetricEvent =
   // An ingress mode is configured but malformed, so it is off: label names the problem (per isolate).
   | 'ingress_config_invalid'
   // Edge-native director endpoints (director.ts): label '<route>:<status>' ('assign:200',
-  // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate).
+  // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate). Also,
+  // besides the status: 'resolve:unassigned' (a host not held here), and from the host object
+  // 'assign:elsewhere' / 'assign:take_back'. Alerts: alerts-rules.ts (DIRECTOR_NON_STATUS_LABELS).
+  // From the legacy director's pushes: 'legacy_<op>:refused' (DIRECTOR_TAKE_BACK), and
+  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone).
   | 'director'
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
   | 'front_door_director'
+  // A phone met a full host (32 live slots): label 'refused' (4429) | 'reclaimed' (it replaced its own
+  // silent splice, SLOT_RECLAIM_SILENT_MS), reason = its credential kind, place = the desktop's.
+  // value = distinct devices holding slots; double2 = slots of the dialing device; double3 = age of
+  // the oldest slot in s (-1 unknown); double4..7 = slots whose phone last spoke < 1 min, < 5 min,
+  // < 30 min, >= 30 min ago; double8 = unknown (older version, or still attaching); double9 = slots
+  // silent both ways past the threshold (the reclaim one, else SILENCE_TIMEOUT_MS); double10 = those
+  // of the dialing device; double11 = slots still waiting for the desktop.
+  | 'slots_full'
+  // A desktop's data socket refused before it could attach: label 'late:timeout' | 'late:phone_gone' |
+  // 'late:data_gone' | 'late:closed' (value = ms since that connection ended) | 'duplicate' |
+  // 'not_pending' | 'bad_ticket' | 'unknown' (value -1; includes a late one after the object slept) |
+  // 'host_refused' (value -1): its ticket was good but the host object did not confirm it; reason
+  // '4401' (the host no longer holds that connection) | '4429' (the call or its write failed).
+  | 'data_refused'
+  // A phone closed 4404 attach-timeout: label 'no_data' | 'data_unproven' (a data socket was
+  // open but had not attached), reason = the desktop control's place, double2 = alarm lag in ms.
+  | 'attach_timeout'
+  // SPLICE_COLO_SAMPLE: label = the splice object's own colo, reason = the desktop's place.
+  | 'splice_colo'
 
 // blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified

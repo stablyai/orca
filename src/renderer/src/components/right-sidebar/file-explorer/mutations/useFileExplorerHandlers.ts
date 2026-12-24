@@ -1,10 +1,7 @@
 import { useCallback, useRef } from 'react'
-import type React from 'react'
-import type { RefObject } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import type { TreeNode } from '../tree/file-explorer-types'
-import { FILE_EXPLORER_DRAGGABLE_SELECTOR } from './file-explorer-drag-scroll-marker'
 import { translate } from '@/i18n/i18n'
 import {
   openFileExplorerFileNode,
@@ -27,7 +24,6 @@ type UseFileExplorerHandlersParams = {
   statPath: (path: string) => Promise<{ isDirectory: boolean; escapesWorktree?: boolean }>
   markPathAsDirectory: (path: string) => void
   setSelectedPath: (path: string) => void
-  scrollRef: RefObject<HTMLDivElement | null>
 }
 
 type UseFileExplorerHandlersReturn = {
@@ -35,7 +31,6 @@ type UseFileExplorerHandlersReturn = {
   handleKeyboardActivate: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void
   handlePreviewNavigate: (node: TreeNode) => void
-  handleWheelCapture: (e: React.WheelEvent<HTMLDivElement>) => void
 }
 
 export async function activateFileExplorerNode(args: {
@@ -132,8 +127,7 @@ export function useFileExplorerHandlers({
   loadDir,
   statPath,
   markPathAsDirectory,
-  setSelectedPath,
-  scrollRef
+  setSelectedPath
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
   const lastClick = useRef<{
     worktreeId: string | null
@@ -188,7 +182,10 @@ export function useFileExplorerHandlers({
   )
 
   const handleClick = useCallback((node: TreeNode) => openNode(node, true, false), [openNode])
-  const handleKeyboardActivate = useCallback((node: TreeNode) => openNode(node, true, true), [openNode])
+  const handleKeyboardActivate = useCallback(
+    (node: TreeNode) => openNode(node, true, true),
+    [openNode]
+  )
   const handleDoubleClick = useCallback(
     (node: TreeNode) => {
       if (!activeWorktreeId || node.isDirectory) {
@@ -224,30 +221,10 @@ export function useFileExplorerHandlers({
     [activeWorktreeId, openFile]
   )
 
-  const handleWheelCapture = useCallback(
-    (e: React.WheelEvent<HTMLDivElement>) => {
-      const container = scrollRef.current
-      if (!container || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) {
-        return
-      }
-      const target = e.target
-      if (!(target instanceof Element) || !target.closest(FILE_EXPLORER_DRAGGABLE_SELECTOR)) {
-        return
-      }
-      if (container.scrollHeight <= container.clientHeight) {
-        return
-      }
-      e.preventDefault()
-      container.scrollTop += e.deltaY
-    },
-    [scrollRef]
-  )
-
   return {
     handleClick,
     handleKeyboardActivate,
     handleDoubleClick,
-    handlePreviewNavigate,
-    handleWheelCapture
+    handlePreviewNavigate
   }
 }

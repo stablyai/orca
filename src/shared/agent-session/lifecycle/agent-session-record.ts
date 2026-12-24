@@ -21,7 +21,6 @@ import {
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
-export type { AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
   isAgentSessionConversationCommandRecord,
@@ -52,7 +51,7 @@ import {
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
 export { isAgentSessionOptions }
-export type { AgentSessionProviderConversationTitle }
+export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -122,6 +121,9 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
+export type AgentSessionBotContextKeys = Partial<
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+>
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
@@ -171,6 +173,10 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  /** Key of the instructions the context's own prompt holds, which a compaction keeps; absent: unknown. */
+  openedInstructionsKey?: string
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number

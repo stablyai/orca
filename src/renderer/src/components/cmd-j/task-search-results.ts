@@ -24,6 +24,8 @@ export type CmdJTaskSearchResult = {
   sourceContext: TaskSourceContext
   initialRepoId: string | null
   hostLabel: string
+  /** The repo a repo-backed result was read in; absent for account sources (Linear, Jira). */
+  repoPath?: string
 }
 
 export function isCmdJTaskSearchQuery(query: string): boolean {
@@ -40,7 +42,8 @@ export function makeCmdJTaskSearchResult(
   task: CmdJTask,
   sourceContext: TaskSourceContext,
   initialRepoId: string | null,
-  hostLabel: string
+  hostLabel: string,
+  repoPath?: string
 ): CmdJTaskSearchResult {
   const identifier =
     task.provider === 'linear'
@@ -62,7 +65,8 @@ export function makeCmdJTaskSearchResult(
     status,
     sourceContext,
     initialRepoId,
-    hostLabel
+    hostLabel,
+    ...(repoPath ? { repoPath } : {})
   }
 }
 

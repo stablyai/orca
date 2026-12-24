@@ -157,6 +157,7 @@ export type EditorFilesSlice = {
       captureRecentlyClosed?: boolean
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
+      discardUnsavedDraft?: boolean
     }
   ) => void
   closeAllFiles: () => void
@@ -165,7 +166,11 @@ export type EditorFilesSlice = {
   reopenClosedEditorTab: (worktreeId: string) => boolean
   /** Activation uses the file's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
-  setActiveFile: (fileId: string, targetWorktreeId?: string) => void
+  setActiveFile: (
+    fileId: string,
+    targetWorktreeId?: string,
+    opts?: { preservePreview?: boolean; recordFocus?: boolean }
+  ) => void
   /** `written`: a save made disk match, so even a read-only view may mark its record clean. */
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
   setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void
@@ -253,7 +258,11 @@ export type EditorFilesSlice = {
     check: OpenCheckRunDetailsState['check'],
     state: CheckRunDetailsTabPatch
   ) => void
-  reloadOpenCheckRunDetailsTab: (fileId: string) => Promise<void>
+  /** `wakeWslDistro`: the tab's Refresh, a user act that may start a stopped WSL distro. */
+  reloadOpenCheckRunDetailsTab: (
+    fileId: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => Promise<void>
   openBranchAllDiffs: (
     worktreeId: string,
     worktreePath: string,

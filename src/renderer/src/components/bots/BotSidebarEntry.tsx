@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -15,7 +15,7 @@ import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
+import { BotSidebarDragFrame } from './BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
@@ -42,31 +42,20 @@ import {
 } from './bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 
-// The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
-export const BOT_WORKSPACE_LINE_INDENT = 19
-// The new card style's wider lane; the line itself is always a Compact card.
-const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
-
-/** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
-/** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
-export type BotSidebarEntryDrag = {
-  index: number
-  dragging: boolean
-  /** Some bot is dragging, so rows slide to their drop offsets. */
-  settling: boolean
-  /** How far this row slides to open the drop gap. */
-  offset: number
-  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
-}
+// One small step in from the bot's avatar, so its chats read as nested and titles keep their room.
+export const BOT_WORKSPACE_LINE_INDENT = 16
 
 export { useBotSidebarEntryWorkspaces }
 
-export function BotSidebarEntry({
+/** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
+export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   bot,
   home,
   isActive,
+  isPreviewed = false,
   onOpen,
-  drag,
+  dragIndex,
+  rowRef,
   beginRename = false,
   onBeginRenameConsumed,
   alwaysExpanded = false,
@@ -77,8 +66,11 @@ export function BotSidebarEntry({
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
+  /** A held Previous/Next key is on this bot's card. */
+  isPreviewed?: boolean
   onOpen: () => void
-  drag?: BotSidebarEntryDrag
+  dragIndex?: number
+  rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   alwaysExpanded?: boolean
@@ -91,12 +83,12 @@ export function BotSidebarEntry({
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
-  const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    collapsedGroups.has(groupKey)
+  )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
@@ -115,10 +107,17 @@ export function BotSidebarEntry({
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
+  const [frontRowShown, setFrontRowShown] = useState(false)
+  // The chat in front marks its own row, so the card marks itself only when that row is not listed.
+  const chatRowIsCurrent = isActive && !isPreviewed && frontRowShown
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
-  const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
+  const listedOnlyHere = useAppStoreKey(
+    'hideBotCreatedWorkspaces',
+    (hideBotCreatedWorkspaces) => hideBotCreatedWorkspaces !== false
+  )
   useEffect(() => {
     if (windowMarkerKey) {
       return
@@ -135,17 +134,23 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
+    <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
       <BotRow
         bot={bot}
         home={home}
-        isActive={isActive}
+        isActive={isActive && !chatRowIsCurrent}
         onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
-        dragHandle={drag !== undefined && !offline}
+        windowMarkerCounts={liveCounts}
+        dragHandle={dragIndex !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
-        selection={selection}
+        // A plain click also selects the card, which would draw as a second highlight beside the row's.
+        selection={
+          selection && chatRowIsCurrent && !selection.isBatchSelection
+            ? { ...selection, isMultiSelected: false }
+            : selection
+        }
         // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={
           alwaysExpanded || offline || windowMarkerKey
@@ -153,7 +158,7 @@ export function BotSidebarEntry({
             : {
                 folded,
                 total: workspaces.length,
-                counts: countLiveBotWorkspaces(statuses.values()),
+                counts: liveCounts,
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
         }
@@ -166,11 +171,7 @@ export function BotSidebarEntry({
             'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
             bot.paused && 'opacity-60'
           )}
-          style={{
-            marginLeft: newCardStyle
-              ? BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE
-              : BOT_WORKSPACE_LINE_INDENT
-          }}
+          style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}
         >
           <BotSidebarList
             bot={bot}
@@ -182,13 +183,14 @@ export function BotSidebarEntry({
             allowFold={!alwaysExpanded}
             onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
+            onFrontRowShown={setFrontRowShown}
             onShortcutWorkersChange={onShortcutWorkersChange}
           />
         </div>
       )}
     </BotSidebarDragFrame>
   )
-}
+})
 
 /** An unfolded bot's chats with their workspaces; with no chats read, its workspaces flat.
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
@@ -201,6 +203,7 @@ export function BotSidebarList({
   lineLive,
   onFoldBot,
   onOpen,
+  onFrontRowShown,
   allowFold = true,
   onShortcutWorkersChange
 }: {
@@ -213,6 +216,7 @@ export function BotSidebarList({
   lineLive: BotLineLive
   onFoldBot?: () => void
   onOpen: () => void
+  onFrontRowShown: (shown: boolean) => void
   allowFold?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
@@ -263,6 +267,7 @@ export function BotSidebarList({
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
         onOpen={onOpen}
+        onFrontRowShown={onFrontRowShown}
         onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )
@@ -298,13 +303,15 @@ export function BotSidebarList({
           </span>
         </div>
       )}
-      <AttachedWorktreeCards
-        roots={shown}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
-        lineOwnerHostId={bot.hostId}
-        onOpen={onOpen}
-      />
+      <div className="-ml-1 flex flex-col gap-1">
+        <AttachedWorktreeCards
+          roots={shown}
+          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+          compactLine
+          lineOwnerHostId={bot.hostId}
+          onOpen={onOpen}
+        />
+      </div>
       {capped.hiddenCount > 0 ? (
         <Button
           type="button"
@@ -323,44 +330,5 @@ export function BotSidebarList({
         </Button>
       ) : null}
     </>
-  )
-}
-
-function ignorePointerDown(): void {}
-
-/** One entry of the Bots section's reorder, a bot's or a group's; the drag measures this frame. */
-export function BotSidebarDragFrame({
-  id,
-  drag,
-  children
-}: {
-  id: string
-  drag: BotSidebarEntryDrag | undefined
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div
-      className={cn(
-        'flex flex-col',
-        // The floating copy is the affordance, as for a dragged workspace row.
-        drag?.dragging && 'pointer-events-none opacity-0'
-      )}
-      data-bot-sidebar-entry={id}
-      data-project-group-header-id={drag ? id : undefined}
-      data-project-group-header-index={drag?.index}
-      data-project-group-header-bucket={drag ? ROOT_PROJECT_GROUP_HEADER_BUCKET : undefined}
-      onPointerDown={drag?.onPointerDown}
-    >
-      {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}
-      <div
-        className={cn(
-          'flex flex-col',
-          drag?.settling && 'transition-transform duration-150 ease-out will-change-transform'
-        )}
-        style={drag?.offset ? { transform: `translateY(${drag.offset}px)` } : undefined}
-      >
-        {children}
-      </div>
-    </div>
   )
 }

@@ -20,6 +20,7 @@ import { usePluginTerminalThemes, usePluginThemes } from '@/store/plugins/appear
 import { PluginThemeSwatch, ThemeColorSwatch } from '../../../plugins/page/PluginThemeSwatch'
 import {
   isPluginTerminalThemeSelected,
+  pluginTerminalFor,
   terminalThemeUpdate
 } from '../../../plugins/state/plugin-theme-apply'
 import { findCodeEditorTheme } from '@/lib/editor/appearance/code-editor-theme'
@@ -180,14 +181,9 @@ export function AppearanceThemeSlotSelect({
   const active = themes.find((theme) => theme.id === selectedId)
   const value =
     selectedId === MATCH_TERMINAL_APP_THEME ? MATCH_TERMINAL_APP_THEME : (active?.id ?? BUILT_IN)
-  const terminal = active
-    ? pluginTerminalThemes.find(
-        (theme) =>
-          theme.pluginKey === active.pluginKey && (theme.mode === base || theme.mode === 'unknown')
-      )
-    : undefined
+  const terminal = active ? pluginTerminalFor(active, pluginTerminalThemes) : null
   const terminalInUse =
-    terminal !== undefined && isPluginTerminalThemeSelected(settings, terminal, base === 'dark')
+    terminal !== null && isPluginTerminalThemeSelected(settings, terminal, base === 'dark')
   const labels = themeOptionLabels(themes, catalog.themes, t)
   return (
     <div className="flex flex-col items-end gap-1">

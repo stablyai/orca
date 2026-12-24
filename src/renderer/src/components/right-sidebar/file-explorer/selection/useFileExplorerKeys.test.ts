@@ -6,7 +6,7 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { shouldPreviewFileExplorerNavigation } from './file-explorer-preview-navigation'
-import { resolveMonacoMountFocus } from '@/components/editor/monaco/use-monaco-pending-focus'
+import { resolveMountedEditorAutoFocus } from '@/components/editor/monaco/monaco-view-state-persistence'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -525,14 +525,26 @@ describe('useFileExplorerKeys arrow-key preview navigation', () => {
         token: 42
       }
     })
-    const shouldFocus = resolveMonacoMountFocus({
+    const autoFocusOwnerRef = { current: true }
+    const shouldFocus = resolveMountedEditorAutoFocus({
       fileId: '/repo/a.ts',
       worktreeId: 'wt-1',
       viewStateId: 'pane-1',
-      suppressForReveal: false
+      suppressedBySiblingReveal: false,
+      autoFocusOwnerRef
     })
     expect(useAppStore.getState().pendingEditorFocusRequest).toBeNull()
     expect(shouldFocus()).toBe(false)
+
+    // Without a pending focus request, mounting while focus stays in Explorer must not steal focus.
+    const shouldFocusWithoutRequest = resolveMountedEditorAutoFocus({
+      fileId: '/repo/a.ts',
+      worktreeId: 'wt-1',
+      viewStateId: 'pane-1',
+      suppressedBySiblingReveal: false,
+      autoFocusOwnerRef
+    })
+    expect(shouldFocusWithoutRequest()).toBe(false)
   })
 
   it('clears an earlier unconsumed pending editor focus request when opening a preview with focusEditor: false', () => {

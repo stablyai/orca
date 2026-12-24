@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { decideFileExplorerReset } from '../navigation/file-explorer-reset'
 import {
   fileExplorerTreeOwner,
@@ -22,7 +23,9 @@ type UseFileExplorerTreeLoadEffectsParams = {
   workspaceKey: string | null
   visibleFilesWorktreePath: string | null
   displayRootPath?: string | null
+  /** Open folders that are shown; `savedExpanded` also has those inside a closed parent. */
   expanded: Set<string>
+  savedExpanded: ReadonlySet<string>
   dirCache: Record<string, DirCache>
   loadingDirPaths: ReadonlySet<string>
   rootError: string | null
@@ -32,6 +35,7 @@ type UseFileExplorerTreeLoadEffectsParams = {
     depth: number,
     options?: { force?: boolean; wakeWslDistro?: boolean }
   ) => Promise<boolean>
+  refreshReopenedDirs: (dirPaths: readonly string[], startAfter: Promise<unknown>) => Promise<void>
   refreshTree: () => Promise<unknown>
   resetAndLoad: (options?: { wakeWslDistro?: boolean }) => void
   resetSelection: () => void
@@ -44,11 +48,13 @@ export function useFileExplorerTreeLoadEffects({
   visibleFilesWorktreePath,
   displayRootPath = visibleFilesWorktreePath,
   expanded,
+  savedExpanded,
   dirCache,
   loadingDirPaths,
   rootError,
   isDirStale,
   loadDir,
+  refreshReopenedDirs,
   refreshTree,
   resetAndLoad,
   resetSelection,
@@ -65,8 +71,11 @@ export function useFileExplorerTreeLoadEffects({
       staleRefreshRef.current = null
     }
   }, [visibleFilesWorktreePath])
-  const followSymlinks = useAppStore((s) => s.settings?.followSymlinkedDirectories ?? false)
-  const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
+  const followSymlinks = useAppStoreKey(
+    'settings',
+    (settings) => settings?.followSymlinkedDirectories ?? false
+  )
+  const sshConnectedGeneration = useAppStoreKey('sshConnectedGeneration')
 
   const lastWorkspaceOwnerKeyRef = useRef<string | null>(null)
   const lastOwnerKeyRef = useRef<string | null>(null)
@@ -180,34 +189,54 @@ export function useFileExplorerTreeLoadEffects({
 
   // Only a folder expanded since the last run of this mount is the user acting (E9): a mount, a
   // workspace switch or a host loss re-running this with the same folders must not wake WSL.
-  const seenExpandedRef = useRef<{ worktreePath: string | null; dirs: ReadonlySet<string> }>({
-    worktreePath: null,
-    dirs: new Set()
-  })
+  const seenExpandedRef = useRef<{
+    worktreePath: string | null
+    dirs: ReadonlySet<string>
+    saved: ReadonlySet<string>
+  }>({ worktreePath: null, dirs: new Set(), saved: new Set() })
   useEffect(() => {
     if (!visibleFilesWorktreePath) {
       return
     }
     const seen = seenExpandedRef.current
     const sameWorkspace = seen.worktreePath === visibleFilesWorktreePath
-    seenExpandedRef.current = { worktreePath: visibleFilesWorktreePath, dirs: new Set(expanded) }
+    seenExpandedRef.current = {
+      worktreePath: visibleFilesWorktreePath,
+      dirs: new Set(expanded),
+      saved: new Set(savedExpanded)
+    }
+    const openedReads: Promise<boolean>[] = []
+    const reopened: string[] = []
     for (const dirPath of expanded) {
       // Refresh waves premark owned dirs; skip them to prevent unbounded duplicate loadDir fan-out.
       if (loadingDirPaths.has(dirPath)) {
         continue
       }
       // Collapsed caches are unverified after watcher overflow; only root/expanded dirs were refreshed.
-      if (dirCache[dirPath]?.error) {
+      const stale = isDirStale(dirPath)
+      // A deferred error gets one fresh read on expansion. Starting that read clears the mark.
+      if (dirCache[dirPath]?.error && !stale) {
         continue
       }
-      const decision = decideExpandedDirLoad(dirCache[dirPath], isDirStale(dirPath))
+      const decision = decideExpandedDirLoad(dirCache[dirPath], stale)
       if (decision === 'skip') {
         continue
       }
-      void loadDir(dirPath, fileExplorerDirDepth(visibleFilesWorktreePath, dirPath), {
-        ...(sameWorkspace && !seen.dirs.has(dirPath) ? { wakeWslDistro: true } : {}),
-        ...(decision === 'reload' ? { force: true } : {})
-      })
+      const newlyShown = sameWorkspace && !seen.dirs.has(dirPath)
+      if (newlyShown && seen.saved.has(dirPath)) {
+        reopened.push(dirPath)
+        continue
+      }
+      openedReads.push(
+        loadDir(dirPath, fileExplorerDirDepth(visibleFilesWorktreePath, dirPath), {
+          ...(newlyShown ? { wakeWslDistro: true } : {}),
+          ...(decision === 'reload' ? { force: true } : {})
+        })
+      )
+    }
+    if (reopened.length > 0) {
+      // The opened parent's read may be starting a stopped WSL distro that would refuse these.
+      void refreshReopenedDirs(reopened, Promise.allSettled(openedReads))
     }
   }, [expanded, visibleFilesWorktreePath]) // eslint-disable-line react-hooks/exhaustive-deps
 

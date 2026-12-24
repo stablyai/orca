@@ -38,7 +38,7 @@ export async function searchDrive(
   api: GoogleApi,
   args: { query?: string; in?: string; pageToken?: string; limit?: number }
 ): Promise<DriveListView> {
-  const folder = args.in ? await resolveFolder(api, args.in) : undefined
+  const folder = args.in ? await resolveFolder(api, args.in, 'search') : undefined
   const words = args.query?.trim()
   const terms = [
     ...(words
@@ -60,10 +60,10 @@ export async function searchDrive(
   if (args.pageToken) {
     url.searchParams.set('pageToken', args.pageToken)
   }
-  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema))
+  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema), folder?.headers)
   return {
     account: api.email,
-    ...(folder ? { folder } : {}),
+    ...(folder ? { folder: { id: folder.id, name: folder.name } } : {}),
     files: list.files.map(summarize),
     ...(list.incompleteSearch ? { incompleteSearch: true } : {}),
     ...(list.nextPageToken ? { nextPageToken: list.nextPageToken } : {})

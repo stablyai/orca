@@ -12,7 +12,6 @@ import { titleAfterInferredInterrupt } from '../../../../../../shared/workspace-
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 import {
   CURSOR_AGENT_REATTACH_HEADER,
-  terminalOwnsDomFocus,
   hasCursorAgentReattachPayloadScreenSignal
 } from '../reattach/cursor-agent-reattach-screen'
 
@@ -221,19 +220,13 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   session.reattachReplayPayloadHasCursorAgentSignal = false
   // Only the latest replay generation may judge post-parse agent-screen evidence.
   session.reattachReplayPayloadSignalGeneration = 0
-  session.rememberReattachPayloadAgentSignal = (
-    data: string,
-    opts: { fullScreenReplay: boolean; imageTitle?: string }
-  ): void => {
+  session.rememberReattachPayloadAgentSignal = (data: string, imageTitle?: string): void => {
     session.reattachReplayPayloadSignalGeneration += 1
     // Post-parse checks for this replay must judge the same title its reset did.
-    session.reattachReplayImageTitle = opts.imageTitle
+    session.reattachReplayImageTitle = imageTitle
     // Agent names in history are not liveness; require restored Cursor screen shape.
-    const signal = hasCursorAgentReattachPayloadScreenSignal(data)
-    // Incremental frames may add evidence; only authoritative full-screen repaint may clear it.
-    session.reattachReplayPayloadHasCursorAgentSignal = opts.fullScreenReplay
-      ? signal
-      : session.reattachReplayPayloadHasCursorAgentSignal || signal
+    session.reattachReplayPayloadHasCursorAgentSignal =
+      hasCursorAgentReattachPayloadScreenSignal(data)
   }
   session.isCursorAgentNativeTitle = (title: string): boolean => {
     return title.trim().toLowerCase() === CURSOR_AGENT_REATTACH_HEADER.toLowerCase()
@@ -258,11 +251,5 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     // Why: ordinary shells can inherit stale ?25l/?1004h from replay bytes.
     // Preserve those modes only when reattach still looks agent-owned.
     return session.hasLiveAgentReattachSignal(imageTitle)
-  }
-  session.shouldSendFocusedAgentReattachFocusIn = (imageTitle?: string): boolean => {
-    return (
-      terminalOwnsDomFocus(session.pane.terminal) &&
-      session.shouldPreserveAgentReattachModes(imageTitle)
-    )
   }
 }
