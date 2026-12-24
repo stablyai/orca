@@ -4,7 +4,7 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { HostFileRefusal } from '@/components/terminal-pane/host-files/host-file-refusal'
 import type * as TerminalHostWorkspaceFileModule from '@/components/terminal-pane/host-files/terminal-host-workspace-file'
-import type { ServedSshRuntimeChannelState } from '../../../components/editor/markdown/link-routing/markdown-ssh-served-channel'
+import type { ServedSshRuntimeChannelState } from './markdown-ssh-served-channel'
 
 const resolveHostWorkspaceFileMock = vi.fn()
 const statRuntimePathMock = vi.fn()
@@ -30,14 +30,14 @@ vi.mock('@/components/terminal-pane/links/files/terminal-remote-file-download-op
     downloadAndOpenRemoteTerminalFileMock(...args)
 }))
 
-import { resolveRemoteMarkdownFileLink } from '../../../components/editor/markdown/link-routing/markdown-remote-file-link'
-import { openRemoteMarkdownFileWithSystemDefault } from '../../../components/editor/markdown/link-routing/markdown-remote-file-system-open'
+import { resolveRemoteMarkdownFileLink } from './markdown-remote-file-link'
+import { openRemoteMarkdownFileWithSystemDefault } from './markdown-remote-file-system-open'
 import {
   MARKDOWN_REHYPE_NORMALIZATION_PLUGINS,
   MARKDOWN_REMARK_PLUGINS
-} from '../../../components/editor/markdown-preview/render-tree/markdown-preview-plugins'
-import { markdownPreviewUrlTransform } from '../../../components/editor/markdown-preview/links/markdown-preview-url-transform'
-import { resolveMarkdownLinkTarget } from './markdown-internal-links'
+} from '../../markdown-preview/render-tree/markdown-preview-plugins'
+import { markdownPreviewUrlTransform } from '../../markdown-preview/links/markdown-preview-url-transform'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
