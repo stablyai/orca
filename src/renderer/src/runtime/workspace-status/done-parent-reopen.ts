@@ -139,8 +139,14 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: bool
     if (rawWorking) {
       working.add(identity)
     }
-    const wasKnown = work.known.has(identity) && work.known.get(identity) === child.instanceId
-    work.known.set(identity, child.instanceId)
+    // A row listed before its instance loaded matches any instance: filling it in is no new child.
+    const knownInstance = work.known.get(identity)
+    const wasKnown =
+      work.known.has(identity) &&
+      (knownInstance === undefined ||
+        child.instanceId === undefined ||
+        knownInstance === child.instanceId)
+    work.known.set(identity, child.instanceId ?? knownInstance)
     if (seedOnly || !work.baselineHosts.has(host)) {
       continue
     }
