@@ -56,9 +56,13 @@ async function walkFolder(root: FileSystemDirectoryEntry): Promise<BrowserFolder
     }
   }
   try {
+    if (root.name.includes('\\')) {
+      throw new Error(`'${root.name}' has a backslash in its name`)
+    }
     await visit(root, '', 1)
   } catch (error) {
-    folder.error = error instanceof Error ? error.message : String(error)
+    // Entries API errors may carry only a DOMException name, and an empty reason would read as success.
+    folder.error = (error instanceof Error && error.message) || `Could not read '${root.name}'`
   }
   return folder
 }

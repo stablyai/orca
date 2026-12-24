@@ -28,7 +28,7 @@ function stageBrowserFolder(
   folder: BrowserFolder,
   totalBytesBefore: number
 ): { source: StagedRuntimeUploadSource; byteLength: number } {
-  if (folder.error) {
+  if (folder.error !== undefined) {
     return { source: { sourcePath, status: 'failed', reason: folder.error }, byteLength: 0 }
   }
   const entries: StagedRuntimeUploadEntry[] = [{ relativePath: '', kind: 'directory' }]

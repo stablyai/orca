@@ -106,4 +106,26 @@ describe('holdBrowserDrop', () => {
 
     expect(readBrowserFolder(paths[0]!)?.error).toMatch(/backslash/)
   })
+
+  it('refuses a dropped folder whose own name has a backslash', async () => {
+    const { paths } = await holdBrowserDrop(drop(dirEntry('a\\b', {})))
+
+    expect(readBrowserFolder(paths[0]!)?.error).toMatch(/backslash/)
+  })
+
+  it('keeps a reason when the browser fails a read without a message', async () => {
+    const broken = {
+      name: 'broken',
+      isFile: false,
+      isDirectory: true,
+      createReader: () => ({
+        readEntries: (_ok: unknown, fail: (error: DOMException) => void) =>
+          fail(new DOMException('', 'NotReadableError'))
+      })
+    } as never as FileSystemEntry
+
+    const { paths } = await holdBrowserDrop(drop(broken))
+
+    expect(readBrowserFolder(paths[0]!)?.error).toBe("Could not read 'broken'")
+  })
 })
