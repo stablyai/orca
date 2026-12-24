@@ -1253,7 +1253,10 @@
           "doIt": "代わりにやってもらう",
           "guideHere": "ここで案内してもらう",
           "guideBrowser": "ブラウザで案内してもらう",
-          "doItNote": "{{bot}} が操作します"
+          "doItNote": "{{bot}} が操作します",
+          "guideBrowserHow": "ここで1つずつ手順を見ながら操作します",
+          "guideHereHow": "Orca であなたが操作します",
+          "stays": "サインイン情報はコンピュータに残ります。"
         },
         "progress": {
           "heading": "Google をセットアップ中",
@@ -1261,7 +1264,12 @@
         },
         "continue": "続行",
         "connect": {
-          "signIn": "Google にサインイン"
+          "signIn": "Google にサインイン",
+          "finish": "サインインして完了",
+          "inOrca": "コンピュータの Orca で操作",
+          "orOnComputer": "{{email}} を使うには、コンピュータでサインインしてください。",
+          "signedInAs": "{{email}} としてサインインしました。",
+          "whichAccount": "{{bot}} でどのアカウントを使いますか？"
         },
         "connected": {
           "heading": "Google に接続済み"
@@ -1279,7 +1287,8 @@
           "copyForAdmin": "管理者向けにコピー",
           "checkAgain": "再確認",
           "continue": "続行",
-          "startOver": "最初からやり直す"
+          "startOver": "最初からやり直す",
+          "orOnComputer": "コンピュータの Orca で「{{action}}」を実行してください"
         },
         "otherAccount": "アカウントを切り替え",
         "letMe": "これは自分でやる",
@@ -1321,6 +1330,15 @@
             "type": "アプリケーションの種類で<b>デスクトップアプリ</b>を選択し、<b>作成</b>をクリックしてください。",
             "agent": "<b>このクライアントを AI 搭載 Agent に使用する</b>が表示されたら、チェックを入れてください。",
             "download": "<b>JSON をダウンロード</b>をクリックしてください。キーは Orca が保存します。"
+          },
+          "branding": {
+            "accept": "<b>同意します</b>にチェックを入れ、<b>作成</b>をクリック",
+            "app": "アプリ名 <b>Orca</b>",
+            "begin": "<b>スタートガイド</b>をクリック",
+            "emails": "<b>サポート</b>と<b>連絡先</b>に自分のメールアドレスを入力",
+            "isEither": "対象は Gmail なら<b>外部</b>、仕事用なら<b>内部</b>",
+            "isExternal": "対象 <b>外部</b>",
+            "isInternal": "対象 <b>内部</b>"
           }
         },
         "blocker": {
@@ -1335,9 +1353,33 @@
           "needsPermission": "あと少しです: {{services}} を許可してください。Google はサービスごとにチェックボックスを表示するので、すべてにチェックを入れてください。",
           "apiOff": "Google Cloud で {{services}} がオフになっています。",
           "adminBlocked": "会社の Google 管理者が {{services}} をブロックしています。",
-          "checkFailed": "Orca は {{services}} を確認できませんでした。"
+          "checkFailed": "Orca は {{services}} を確認できませんでした。",
+          "pausedHere": "ここで一時停止しています。ここまでの内容は保存されています。"
         },
-        "adminRequest": "管理コンソール（セキュリティ › API の制御 › サードパーティ製アプリのアクセスを管理）で、この Google アプリを「信頼できる」に設定してください: {{clientId}}"
+        "adminRequest": "管理コンソール（セキュリティ › API の制御 › サードパーティ製アプリのアクセスを管理）で、この Google アプリを「信頼できる」に設定してください: {{clientId}}",
+        "account": {
+          "which": "どの Google アカウントにしますか？"
+        },
+        "capsule": {
+          "stopped": "Google のセットアップを停止しました"
+        },
+        "changeAccount": "別の Google アカウントを使う",
+        "changeServices": "{{bot}} が使える内容を変更",
+        "connectHow": "{{bot}} が Google Cloud でセットアップします。",
+        "connectTitle": "Google に接続",
+        "dontSetUp": "Google をセットアップしない",
+        "endedCapsule": "Google のセットアップが終了しました",
+        "fallbackTitle": "Google のセットアップ",
+        "keepChatting": "このままチャットを続けられます。",
+        "letBot": "{{bot}} に任せる",
+        "paused": "Google のセットアップは一時停止中です",
+        "savedSoFar": "ここまでの内容は保存されています。",
+        "services": {
+          "canUse": "{{bot}} に何を使わせますか？",
+          "changesToo": "選んだ内容の読み取りと変更ができます。",
+          "findsNames": "連絡先から名前を検索することもできます。"
+        },
+        "stopSetup": "セットアップを停止"
       },
       "importDone": {
         "title": "{{name}} を {{app}} からインポートしました",
@@ -1379,7 +1421,8 @@
         "signingSecret": "署名シークレット",
         "sampleCall": "サンプル呼び出し",
         "send": "送信"
-      }
+      },
+      "finishOnComputer": "コンピュータの Orca で完了してください"
     },
     "eventRow": {
       "running": "実行中",
